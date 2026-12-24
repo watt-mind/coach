@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-6">
     <!-- Next Fueling Task (The "Next Steps") -->
-    <UCard color="primary" variant="subtle">
+    <UCard>
       <template #header>
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
@@ -152,7 +152,7 @@
             size="xs"
             block
             class="mt-3"
-            color="primary"
+            color="neutral"
             variant="outline"
             icon="i-lucide-utensils"
             @click="

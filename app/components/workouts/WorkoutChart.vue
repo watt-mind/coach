@@ -705,7 +705,7 @@
     ]
 
     // Use sport specific Power zones if available
-    if (effectiveSportSettings.value?.powerZones && effectiveSportSettings.value.ftp) {
+    if (effectiveSportSettings.value?.powerZones?.length && effectiveSportSettings.value.ftp) {
       const ftp = effectiveSportSettings.value.ftp
       distribution = effectiveSportSettings.value.powerZones.map((z: any, i: number) => ({
         name: `Z${i + 1}`,

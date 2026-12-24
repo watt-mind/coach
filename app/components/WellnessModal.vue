@@ -780,8 +780,8 @@
         <p class="text-default font-medium font-sans">{{ fetchError }}</p>
         <UButton
           v-if="props.date"
-          color="primary"
-          variant="soft"
+          color="neutral"
+          variant="outline"
           icon="i-lucide-refresh-cw"
           @click="
             () => {

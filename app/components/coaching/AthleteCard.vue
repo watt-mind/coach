@@ -59,7 +59,7 @@
           <p class="text-xs text-muted font-medium mb-0.5">
             {{ t('athlete_card_fitness') }}
           </p>
-          <p v-if="!athlete.isMasked" class="text-lg font-semibold text-info leading-tight">
+          <p v-if="!athlete.isMasked" class="text-lg font-semibold text-highlighted leading-tight">
             {{ currentCTL !== undefined && currentCTL !== null ? Math.round(currentCTL) : '--' }}
           </p>
           <p v-else class="text-lg font-semibold text-dimmed leading-tight">--</p>
@@ -186,8 +186,8 @@
               ? 'i-lucide-lock'
               : 'i-lucide-chart-column'
           "
-          :variant="canInteract ? 'soft' : 'ghost'"
-          :color="canInteract ? 'primary' : 'neutral'"
+          :variant="canInteract ? 'outline' : 'ghost'"
+          color="neutral"
           size="sm"
           :disabled="!canInteract"
           @click.stop="
@@ -359,8 +359,8 @@
         {
           label: t.value('athlete_card_fitness'),
           data: history.map((w: any) => w.ctl),
-          borderColor: '#3b82f6',
-          backgroundColor: 'rgba(59, 130, 246, 0.1)',
+          borderColor: '#3f7fd9',
+          backgroundColor: 'rgba(63, 127, 217, 0.1)',
           borderWidth: 2,
           pointRadius: 0,
           tension: 0.4,

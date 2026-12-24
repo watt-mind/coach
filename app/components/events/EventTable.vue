@@ -12,7 +12,7 @@
       <p>{{ t('table_empty') }}</p>
       <UButton
         class="mt-4 font-semibold"
-        color="primary"
+        color="neutral"
         variant="outline"
         size="sm"
         icon="i-lucide-plus"

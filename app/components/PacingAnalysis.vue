@@ -21,7 +21,7 @@
       <!-- Summary Metrics -->
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         <div
-          class="p-5 bg-elevated rounded-xl border border-default group transition-all cursor-pointer hover:border-default active:scale-[0.98]"
+          class="p-3 rounded-lg group cursor-pointer hover:bg-muted transition-colors"
           @click="
             () => {
               void emit('open-metric', {
@@ -46,7 +46,7 @@
         </div>
 
         <div
-          class="p-5 bg-elevated rounded-xl border border-default group transition-all cursor-pointer hover:border-default active:scale-[0.98]"
+          class="p-3 rounded-lg group cursor-pointer hover:bg-muted transition-colors"
           @click="
             () => {
               void emit('open-metric', {
@@ -78,7 +78,7 @@
 
         <div
           v-if="streams.pacingStrategy && splitVerdictApplicable"
-          class="p-5 bg-success/10 rounded-xl border border-success/25 md:col-span-2 lg:col-span-1 group transition-all cursor-pointer hover:border-success/25 active:scale-[0.98]"
+          class="p-3 rounded-lg md:col-span-2 lg:col-span-1 group cursor-pointer hover:bg-muted transition-colors"
           @click="
             () => {
               emit('open-metric', {

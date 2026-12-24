@@ -100,7 +100,7 @@
               <UButton
                 size="xs"
                 color="neutral"
-                variant="soft"
+                variant="outline"
                 @click="
                   () => {
                     void moveBlock(blockIndex, -1)
@@ -112,7 +112,7 @@
               <UButton
                 size="xs"
                 color="neutral"
-                variant="soft"
+                variant="outline"
                 @click="
                   () => {
                     void moveBlock(blockIndex, 1)
@@ -123,8 +123,8 @@
               </UButton>
               <UButton
                 size="xs"
-                color="primary"
-                variant="soft"
+                color="neutral"
+                variant="outline"
                 @click="
                   () => {
                     void openLibraryPicker(blockIndex)
@@ -225,7 +225,7 @@
                       <UButton
                         size="xs"
                         color="neutral"
-                        variant="soft"
+                        variant="outline"
                         @click="
                           () => {
                             void addSetRow(step)
@@ -237,7 +237,7 @@
                       <UButton
                         size="xs"
                         color="neutral"
-                        variant="soft"
+                        variant="outline"
                         :disabled="step.setRows.length <= 1"
                         @click="
                           () => {
@@ -250,7 +250,7 @@
                       <UButton
                         size="xs"
                         color="neutral"
-                        variant="soft"
+                        variant="outline"
                         @click="
                           () => {
                             void openAdvancedStep(blockIndex, stepIndex)
@@ -262,7 +262,7 @@
                       <UButton
                         size="xs"
                         color="neutral"
-                        variant="soft"
+                        variant="outline"
                         :loading="savingLibraryExerciseId === step.id"
                         @click="
                           () => {
@@ -369,8 +369,8 @@
       class="sticky bottom-0 flex flex-col gap-3 rounded-xl border border-default/70 bg-default/95 p-4 backdrop-blur sm:flex-row sm:items-center sm:justify-between"
     >
       <UButton
-        color="primary"
-        variant="soft"
+        color="neutral"
+        variant="outline"
         icon="i-lucide-plus"
         size="lg"
         @click="
@@ -450,8 +450,8 @@
             <div class="text-sm text-muted">{{ t('editor_pick_or_create') }}</div>
             <UButton
               size="sm"
-              color="primary"
-              variant="soft"
+              color="neutral"
+              variant="outline"
               @click="
                 () => {
                   void openCustomExerciseModal()
@@ -614,7 +614,7 @@
                 <UButton
                   size="sm"
                   color="neutral"
-                  variant="soft"
+                  variant="outline"
                   :disabled="!canAddParameter(customExerciseForm)"
                   @click="
                     () => {
@@ -642,7 +642,7 @@
                   <UButton
                     size="xs"
                     color="neutral"
-                    variant="soft"
+                    variant="outline"
                     @click="
                       () => {
                         void addCustomSetRow()
@@ -654,7 +654,7 @@
                   <UButton
                     size="xs"
                     color="neutral"
-                    variant="soft"
+                    variant="outline"
                     :disabled="customExerciseForm.setRows.length <= 1"
                     @click="
                       () => {
@@ -816,7 +816,7 @@
                 <UButton
                   size="sm"
                   color="neutral"
-                  variant="soft"
+                  variant="outline"
                   :disabled="!activeStep || !canAddParameter(activeStep)"
                   @click="
                     () => {
@@ -867,7 +867,7 @@
           <div class="mt-auto flex gap-2">
             <UButton
               color="neutral"
-              variant="soft"
+              variant="outline"
               :loading="savingLibraryExerciseId === activeStep.id"
               @click="
                 () => {

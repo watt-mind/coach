@@ -92,11 +92,7 @@
             class="flex gap-1 ml-1 border-l border-default pl-2"
           >
             <UTooltip v-for="supp in supplements" :key="supp" :text="supp">
-              <div
-                class="w-6 h-6 rounded-full bg-elevated flex items-center justify-center border border-default"
-              >
-                <UIcon :name="getSupplementIcon(supp)" class="w-3.5 h-3.5 text-muted" />
-              </div>
+              <UIcon :name="getSupplementIcon(supp)" class="size-5 shrink-0 text-muted" />
             </UTooltip>
           </div>
         </div>
@@ -389,7 +385,7 @@
         <UButton
           block
           color="neutral"
-          variant="soft"
+          variant="outline"
           @click="
             () => {
               showCarbExplainModal = false

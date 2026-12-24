@@ -68,12 +68,12 @@
   }
 
   const categoryColors: Record<string, string> = {
-    GI_DISTRESS: '#f97316',
-    MUSCLE_PAIN: '#ef4444',
-    FATIGUE: '#8b5cf6',
-    CRAMPING: '#ef4444',
-    DIZZINESS: '#eab308',
-    HUNGER: '#3b82f6'
+    GI_DISTRESS: '#e5813a',
+    MUSCLE_PAIN: '#d9534f',
+    FATIGUE: '#8c6fd1',
+    CRAMPING: '#d9534f',
+    DIZZINESS: '#dfa52d',
+    HUNGER: '#3f7fd9'
   }
 
   const chartData = computed(() => {
@@ -86,7 +86,7 @@
         {
           label: t.value('chart_energy'),
           data: props.points.map((p) => p.level),
-          borderColor: '#3b82f6',
+          borderColor: '#3f7fd9',
           borderWidth: 2,
           fill: true,
           tension: chartSettings.value.smooth ? 0.4 : 0,
@@ -101,9 +101,9 @@
             },
             borderColor: (ctx: any) => {
               const point = props.points[ctx.p1DataIndex]
-              if (point?.dataType === 'future') return 'rgba(59, 130, 246, 0.5)'
-              if (point?.intakeProvenance === 'assumed') return 'rgba(59, 130, 246, 0.75)'
-              return '#3b82f6'
+              if (point?.dataType === 'future') return 'rgba(63, 127, 217, 0.5)'
+              if (point?.intakeProvenance === 'assumed') return 'rgba(63, 127, 217, 0.75)'
+              return '#3f7fd9'
             }
           },
           backgroundColor: (context: any) => {
@@ -112,8 +112,8 @@
             if (!chartArea) return null
             const gradient = ctx.createLinearGradient(0, chartArea.bottom, 0, chartArea.top)
             const op = chartSettings.value.opacity ?? 0.1
-            gradient.addColorStop(0, `rgba(239, 68, 68, ${op * 0.5})`)
-            gradient.addColorStop(0.3, `rgba(59, 130, 246, ${op})`)
+            gradient.addColorStop(0, `rgba(217, 83, 79, ${op * 0.5})`)
+            gradient.addColorStop(0.3, `rgba(63, 127, 217, ${op})`)
             return gradient
           },
           pointRadius: (ctx: any) => {
@@ -125,10 +125,10 @@
           pointBackgroundColor: (ctx: any) => {
             const p = props.points[ctx.dataIndex]
             if (!p?.eventType || !chartSettings.value.showMarkers) return 'transparent'
-            if (p.eventIcon === 'i-tabler-layers-intersect') return '#8b5cf6'
+            if (p.eventIcon === 'i-tabler-layers-intersect') return '#8c6fd1'
             // Keyed off provenance rather than the label's wording.
-            if (p.eventProvenance && p.eventProvenance !== 'logged') return '#a855f7'
-            return p.eventType === 'workout' ? '#ef4444' : '#10b981'
+            if (p.eventProvenance && p.eventProvenance !== 'logged') return '#8c6fd1'
+            return p.eventType === 'workout' ? '#d9534f' : '#1f9d68'
           },
           pointStyle: (ctx: any) => {
             const p = props.points[ctx.dataIndex]
@@ -164,7 +164,7 @@
               const pTime = p.timestamp
               return Math.abs(eTime.getTime() - pTime) < (15 * 60000) / 2
             })
-            return event ? categoryColors[event.category] || '#f97316' : 'transparent'
+            return event ? categoryColors[event.category] || '#e5813a' : 'transparent'
           },
           pointStyle: 'rectRounded',
           showLine: false
@@ -243,7 +243,7 @@
               xMax: endIdx,
               yMin: 0,
               yMax: 100, // Full height to avoid clipping issues
-              backgroundColor: `rgba(239, 68, 68, ${opacity * 0.4})`, // Slightly lower opacity for full height
+              backgroundColor: `rgba(217, 83, 79, ${opacity * 0.4})`, // Slightly lower opacity for full height
               borderColor: 'transparent',
               borderWidth: 0,
               drawTime: 'beforeDatasetsDraw', // Background style
@@ -266,7 +266,7 @@
           type: 'box' as const,
           xMin: startIdx,
           xMax: endIdx,
-          backgroundColor: 'rgba(59, 130, 246, 0.1)',
+          backgroundColor: 'rgba(63, 127, 217, 0.1)',
           borderColor: 'transparent',
           borderWidth: 0,
           drawTime: 'beforeDatasetsDraw'

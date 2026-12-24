@@ -276,7 +276,10 @@
 <template>
   <UDashboardPanel id="user-bug-report">
     <template #header>
-      <UDashboardNavbar :title="report?.title || tr('issues_detail_title', 'Issue Details')">
+      <UDashboardNavbar
+        :ui="{ title: 'hidden!' }"
+        :title="report?.title || tr('issues_detail_title', 'Issue Details')"
+      >
         <template #leading>
           <UButton
             icon="i-lucide-arrow-left"
@@ -476,11 +479,7 @@
                 >
                   <!-- Auto-generated: Reported Event -->
                   <div class="flex gap-4 relative">
-                    <div
-                      class="size-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0 ring-4 ring-white dark:ring-gray-950 z-10"
-                    >
-                      <UIcon name="i-lucide-flag" class="size-4 text-muted" />
-                    </div>
+                    <UIcon name="i-lucide-flag" class="size-5 shrink-0 text-muted" />
                     <div class="pt-1">
                       <p class="text-xs font-semibold">
                         {{ tr('issues_detail_reported_event', 'Issue Reported') }}

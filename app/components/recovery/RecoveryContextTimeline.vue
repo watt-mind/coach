@@ -46,9 +46,7 @@
       <div v-for="group in groupedItems" :key="group.dateKey">
         <div class="mb-3 flex items-center justify-between gap-2">
           <div class="flex items-center gap-3">
-            <div class="flex size-8 items-center justify-center rounded-full bg-elevated">
-              <UIcon name="i-lucide-calendar-days" class="size-4 text-muted" />
-            </div>
+            <UIcon name="i-lucide-calendar-days" class="size-5 shrink-0 text-muted" />
             <div>
               <p class="text-sm font-semibold text-highlighted">
                 {{

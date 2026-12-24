@@ -108,7 +108,7 @@
             {{ fetchErrorMessage }}
           </p>
           <UButton
-            color="primary"
+            color="neutral"
             variant="outline"
             class="mt-4"
             @click="

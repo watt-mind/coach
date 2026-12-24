@@ -50,7 +50,7 @@
           <UButton
             v-if="workoutId"
             color="neutral"
-            variant="soft"
+            variant="outline"
             icon="i-lucide-map"
             :to="`/workouts/${workoutId}/map`"
             >{{ t('stream_modal_open_map') }}</UButton
@@ -135,7 +135,7 @@
   const workoutStreams = ref<Record<string, any> | null>(null)
   const timeData = ref<number[]>([])
 
-  const chartColor = computed(() => props.color || '#3b82f6')
+  const chartColor = computed(() => props.color || '#3f7fd9')
   const yAxisLabel = computed(() => props.unit || '')
   const workoutId = computed(() => props.workoutId)
   const isGpsStream = computed(() => props.streamKey === 'latlng')

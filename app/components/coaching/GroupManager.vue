@@ -102,8 +102,8 @@
 
           <UButton
             block
-            color="primary"
-            variant="soft"
+            color="neutral"
+            variant="outline"
             :label="t('group_create_cta', 'Create New Group')"
             icon="i-lucide-plus"
             @click="

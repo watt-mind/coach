@@ -9,8 +9,8 @@
         <slot name="actions"></slot>
         <UButton
           size="xs"
-          color="primary"
-          variant="soft"
+          color="neutral"
+          variant="outline"
           icon="i-lucide-plus"
           @click="
             () => {

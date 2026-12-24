@@ -30,7 +30,7 @@
             <UButton
               size="xs"
               color="neutral"
-              variant="soft"
+              variant="outline"
               icon="i-lucide-clipboard"
               :disabled="!intervalsPreviewText"
               @click="
@@ -52,7 +52,7 @@
             <UButton
               size="xs"
               color="neutral"
-              variant="soft"
+              variant="outline"
               icon="i-lucide-clipboard"
               @click="
                 () => {

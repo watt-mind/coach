@@ -88,7 +88,7 @@
           <UIcon name="i-lucide-calendar" class="w-12 h-12 text-dimmed mx-auto mb-3" />
           <h4 class="text-sm font-semibold text-highlighted mb-1">{{ t('wizard_no_events') }}</h4>
           <p class="text-muted text-sm mb-4">{{ t('wizard_no_events_hint') }}</p>
-          <UButton to="/events" color="primary" variant="soft" icon="i-lucide-plus">
+          <UButton to="/events" color="neutral" variant="outline" icon="i-lucide-plus">
             {{ t('wizard_go_to_events') }}
           </UButton>
         </div>

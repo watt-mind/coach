@@ -53,7 +53,7 @@
             <div class="flex items-center gap-2">
               <UButton
                 color="neutral"
-                variant="soft"
+                variant="outline"
                 icon="i-lucide-folder-open"
                 class="min-w-0 flex-1 justify-start rounded-xl px-3 lg:hidden"
                 @click="
@@ -80,7 +80,7 @@
             <UCard :ui="{ body: 'p-4' }" class="sticky top-4 space-y-6">
               <UButton
                 color="neutral"
-                variant="soft"
+                variant="outline"
                 icon="i-lucide-folder-open"
                 class="w-full justify-start rounded-xl px-3"
                 @click="
@@ -128,8 +128,8 @@
                 <UButton
                   v-if="selectedTab === 'my'"
                   size="sm"
-                  color="primary"
-                  variant="soft"
+                  color="neutral"
+                  variant="outline"
                   icon="i-lucide-folder-open"
                   @click="
                     () => {
@@ -320,8 +320,8 @@
 
                     <UButton
                       size="xs"
-                      color="primary"
-                      variant="soft"
+                      color="neutral"
+                      variant="outline"
                       :label="
                         canEditPlan(plan) ? tl('plans_architect') : tl('plans_add_to_library')
                       "
@@ -531,8 +531,8 @@
     <template #footer>
       <div class="flex w-full justify-end">
         <UButton
-          color="primary"
-          variant="soft"
+          color="neutral"
+          variant="outline"
           @click="
             () => {
               showContextModal = false

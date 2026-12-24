@@ -19,8 +19,8 @@
           </p>
           <div class="flex flex-wrap gap-2">
             <UButton
-              color="warning"
-              variant="soft"
+              color="error"
+              variant="outline"
               :loading="clearingSchedule"
               @click="
                 () => {
@@ -31,8 +31,8 @@
               {{ t('danger_button_clear_future') }}
             </UButton>
             <UButton
-              color="warning"
-              variant="soft"
+              color="error"
+              variant="outline"
               :loading="clearingPastSchedule"
               @click="
                 () => {
@@ -43,8 +43,8 @@
               {{ t('danger_button_clear_past') }}
             </UButton>
             <UButton
-              color="warning"
-              variant="soft"
+              color="error"
+              variant="outline"
               :loading="clearingOrphanedSchedule"
               @click="
                 () => {
@@ -77,8 +77,8 @@
             {{ t('danger_athlete_wipe_desc') }}
           </p>
           <UButton
-            color="warning"
-            variant="soft"
+            color="error"
+            variant="outline"
             :loading="wipingProfiles"
             @click="
               () => {
@@ -110,8 +110,8 @@
             {{ t('danger_ai_wipe_desc') }}
           </p>
           <UButton
-            color="warning"
-            variant="soft"
+            color="error"
+            variant="outline"
             :loading="wipingAnalysis"
             @click="
               () => {
@@ -143,8 +143,8 @@
             {{ t('danger_activities_wipe_desc') }}
           </p>
           <UButton
-            color="warning"
-            variant="soft"
+            color="error"
+            variant="outline"
             :loading="wipingSyncedActivities"
             @click="
               () => {
@@ -166,8 +166,8 @@
             {{ t('danger_wellness_wipe_desc') }}
           </p>
           <UButton
-            color="warning"
-            variant="soft"
+            color="error"
+            variant="outline"
             :loading="wipingWellness"
             @click="
               () => {
@@ -189,8 +189,8 @@
             {{ t('danger_nutrition_wipe_desc') }}
           </p>
           <UButton
-            color="warning"
-            variant="soft"
+            color="error"
+            variant="outline"
             :loading="wipingNutrition"
             @click="
               () => {
@@ -254,8 +254,8 @@
             {{ t('danger_export_desc') }}
           </p>
           <UButton
-            color="primary"
-            variant="soft"
+            color="error"
+            variant="outline"
             icon="i-lucide-download"
             :loading="exportingData"
             @click="

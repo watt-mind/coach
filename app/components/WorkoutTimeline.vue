@@ -169,7 +169,7 @@
       metrics.push({
         key: 'heartrate',
         label: t.value('timeline_heartrate'),
-        color: 'rgb(239, 68, 68)',
+        color: 'rgb(217, 83, 79)',
         unit: 'bpm'
       })
     }
@@ -177,7 +177,7 @@
       metrics.push({
         key: 'altitude',
         label: t.value('timeline_altitude'),
-        color: 'rgb(34, 197, 94)',
+        color: 'rgb(31, 157, 104)',
         unit: getElevationUnitLabel(userStore.profile?.distanceUnits)
       })
     }
@@ -185,7 +185,7 @@
       metrics.push({
         key: 'velocity',
         label: t.value('timeline_velocity'),
-        color: 'rgb(59, 130, 246)',
+        color: 'rgb(63, 127, 217)',
         unit: 'm/s'
       })
     }
@@ -193,7 +193,7 @@
       metrics.push({
         key: 'watts',
         label: t.value('timeline_watts'),
-        color: 'rgb(168, 85, 247)',
+        color: 'rgb(140, 111, 209)',
         unit: 'W'
       })
     }
@@ -201,7 +201,7 @@
       metrics.push({
         key: 'cadence',
         label: t.value('timeline_cadence'),
-        color: 'rgb(245, 158, 11)',
+        color: 'rgb(223, 165, 45)',
         unit: 'rpm'
       })
     }
@@ -233,7 +233,7 @@
       metrics.push({
         key: 'torque',
         label: t.value('timeline_torque'),
-        color: 'rgb(249, 115, 22)',
+        color: 'rgb(229, 129, 58)',
         unit: 'N-m'
       })
     }
@@ -241,7 +241,7 @@
       metrics.push({
         key: 'temp',
         label: t.value('timeline_temp'),
-        color: 'rgb(6, 182, 212)',
+        color: 'rgb(42, 163, 176)',
         unit: 'deg'
       })
     }
@@ -249,7 +249,7 @@
       metrics.push({
         key: 'respiration',
         label: t.value('timeline_respiration'),
-        color: 'rgb(236, 72, 153)',
+        color: 'rgb(209, 97, 155)',
         unit: 'brpm'
       })
     }
@@ -271,7 +271,7 @@
       metrics.push({
         key: 'targetPower',
         label: t.value('timeline_target_power'),
-        color: 'rgb(16, 185, 129)',
+        color: 'rgb(31, 157, 104)',
         unit: 'W'
       })
     }

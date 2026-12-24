@@ -11,9 +11,7 @@
     <template #header>
       <div class="flex items-center justify-between w-full">
         <div class="flex items-center gap-2">
-          <div class="p-1.5 bg-primary/10 rounded-lg">
-            <UIcon name="i-lucide-utensils" class="w-5 h-5 text-muted" />
-          </div>
+          <UIcon name="i-lucide-utensils" class="size-5 shrink-0 text-muted" />
           <div>
             <h3 class="text-base font-semibold text-highlighted">
               {{ t('rec_heading') }}
@@ -141,9 +139,7 @@
 
         <!-- Error / Empty State -->
         <div v-else class="flex flex-col items-center justify-center py-12 text-center">
-          <div class="p-3 bg-elevated rounded-full mb-4">
-            <UIcon name="i-lucide-search-x" class="size-8 text-dimmed" />
-          </div>
+          <UIcon name="i-lucide-search-x" class="size-5 shrink-0 text-muted mb-4" />
           <p class="text-sm font-semibold">{{ t('no_matches') }}</p>
           <p class="text-xs text-muted mt-1 max-w-xs">
             {{ t('no_matches_desc') }}

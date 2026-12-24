@@ -7,7 +7,8 @@
       </h2>
       <UButton
         v-if="!showWizard"
-        variant="soft"
+        color="neutral"
+        variant="outline"
         size="sm"
         icon="i-lucide-plus"
         @click="

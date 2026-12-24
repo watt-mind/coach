@@ -44,7 +44,7 @@
             />
             <UButton
               color="neutral"
-              variant="subtle"
+              variant="outline"
               icon="i-lucide-library"
               :label="tr('index_workouts', 'Workouts')"
               size="sm"
@@ -53,7 +53,7 @@
             />
             <UButton
               color="neutral"
-              variant="subtle"
+              variant="outline"
               icon="i-lucide-dumbbell"
               :label="tr('index_exercises', 'Exercises')"
               size="sm"
@@ -62,7 +62,7 @@
             />
             <UButton
               color="neutral"
-              variant="subtle"
+              variant="outline"
               icon="i-lucide-scroll-text"
               :label="tr('index_plans', 'Plans')"
               size="sm"

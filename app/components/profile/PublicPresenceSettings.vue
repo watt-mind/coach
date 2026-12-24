@@ -348,7 +348,7 @@
               </div>
               <UButton
                 color="neutral"
-                variant="soft"
+                variant="outline"
                 size="sm"
                 @click="
                   () => {

@@ -115,7 +115,7 @@
               <UButton
                 :loading="loading"
                 :disabled="!username || !password"
-                color="success"
+                color="primary"
                 @click="
                   () => {
                     void handleConnect()

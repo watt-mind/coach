@@ -16,8 +16,8 @@
             <UButton
               icon="i-lucide-refresh-cw"
               size="sm"
-              variant="soft"
-              color="primary"
+              variant="outline"
+              color="neutral"
               :loading="autodetecting"
               :label="t('basic_personal_info_autodetect')"
               class="w-full sm:w-auto justify-center"
@@ -85,7 +85,7 @@
           </div>
           <UButton
             color="neutral"
-            variant="soft"
+            variant="outline"
             size="sm"
             class="w-full sm:w-auto justify-center"
             @click="

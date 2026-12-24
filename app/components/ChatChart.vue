@@ -101,25 +101,25 @@
   const chartData = computed(() => {
     // Vibrant, distinct color palette with good contrast
     const defaultColors = [
-      'rgb(59, 130, 246)', // blue
-      'rgb(239, 68, 68)', // red
-      'rgb(34, 197, 94)', // green
-      'rgb(245, 158, 11)', // amber
-      'rgb(168, 85, 247)', // purple
-      'rgb(236, 72, 153)', // pink
-      'rgb(14, 165, 233)', // sky
-      'rgb(251, 146, 60)', // orange
-      'rgb(20, 184, 166)', // teal
+      'rgb(63, 127, 217)', // blue
+      'rgb(217, 83, 79)', // red
+      'rgb(31, 157, 104)', // green
+      'rgb(223, 165, 45)', // amber
+      'rgb(140, 111, 209)', // purple
+      'rgb(209, 97, 155)', // pink
+      'rgb(42, 163, 176)', // sky
+      'rgb(229, 129, 58)', // orange
+      'rgb(42, 163, 176)', // teal
       'rgb(217, 70, 239)', // fuchsia
       'rgb(132, 204, 22)', // lime
-      'rgb(244, 63, 94)' // rose
+      'rgb(217, 83, 79)' // rose
     ]
 
     return {
       labels: props.chartData.labels || [],
       datasets: props.chartData.datasets.map((dataset, index) => {
         const color =
-          dataset.color || defaultColors[index % defaultColors.length] || 'rgb(59, 130, 246)'
+          dataset.color || defaultColors[index % defaultColors.length] || 'rgb(63, 127, 217)'
         const defaultBorderColor =
           props.chartData.type === 'doughnut'
             ? colorMode.value === 'dark'

@@ -48,9 +48,7 @@
             v-else-if="coaches.length === 0"
             class="text-center py-12 bg-muted/30 rounded-none sm:rounded-lg border-y sm:border border-default px-4"
           >
-            <div class="bg-elevated p-3 rounded-full mb-3 inline-block">
-              <UIcon name="i-lucide-graduation-cap" class="w-6 h-6 text-dimmed" />
-            </div>
+            <UIcon name="i-lucide-graduation-cap" class="size-5 shrink-0 text-muted mb-3" />
             <p class="text-muted text-sm">{{ t('team_no_coaches') }}</p>
           </div>
 
@@ -196,9 +194,7 @@
             v-else-if="teams.length === 0"
             class="text-center py-12 bg-muted/30 rounded-none sm:rounded-xl border-y sm:border-2 border-dashed border-default px-4"
           >
-            <div class="bg-elevated p-3 rounded-full mb-3 inline-block">
-              <UIcon name="i-lucide-shield-check" class="w-6 h-6 text-dimmed" />
-            </div>
+            <UIcon name="i-lucide-shield-check" class="size-5 shrink-0 text-muted mb-3" />
             <p class="text-muted text-sm">{{ t('team_no_teams') }}</p>
             <div class="flex items-center justify-center gap-2 mt-4">
               <UButton

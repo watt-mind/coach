@@ -39,7 +39,7 @@
           </UFormField>
           <UButton
             color="neutral"
-            variant="soft"
+            variant="outline"
             icon="i-lucide-search"
             class="mb-[2px]"
             @click="

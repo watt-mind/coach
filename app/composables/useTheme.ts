@@ -10,16 +10,16 @@ export const useTheme = () => {
     // These are approximations for standard Tailwind colors to be used in Canvas/Charts
     // where CSS classes can't be used directly.
     const colors: Record<string, Record<number, string>> = {
-      orange: { 400: '#fb923c', 500: '#f97316', 600: '#ea580c' },
-      indigo: { 400: '#818cf8', 500: '#6366f1', 600: '#4f46e5' },
-      rose: { 400: '#fb7185', 500: '#f43f5e', 600: '#e11d48' },
-      green: { 400: '#4ade80', 500: '#22c55e', 600: '#16a34a' },
-      amber: { 400: '#fbbf24', 500: '#f59e0b', 600: '#d97706' },
-      red: { 400: '#f87171', 500: '#ef4444', 600: '#dc2626' },
-      blue: { 400: '#60a5fa', 500: '#3b82f6', 600: '#2563eb' },
+      orange: { 400: '#e5813a', 500: '#e5813a', 600: '#e5813a' },
+      indigo: { 400: '#6577d6', 500: '#6577d6', 600: '#6577d6' },
+      rose: { 400: '#d9534f', 500: '#d9534f', 600: '#d9534f' },
+      green: { 400: '#1f9d68', 500: '#1f9d68', 600: '#1f9d68' },
+      amber: { 400: '#dfa52d', 500: '#dfa52d', 600: '#dfa52d' },
+      red: { 400: '#d9534f', 500: '#d9534f', 600: '#d9534f' },
+      blue: { 400: '#3f7fd9', 500: '#3f7fd9', 600: '#3f7fd9' },
       zinc: { 400: '#a1a1aa', 500: '#71717a', 600: '#52525b', 800: '#27272a' },
-      purple: { 400: '#c084fc', 500: '#a855f7', 600: '#9333ea' },
-      cyan: { 400: '#22d3ee', 500: '#06b6d4', 600: '#0891b2' }
+      purple: { 400: '#8c6fd1', 500: '#8c6fd1', 600: '#8c6fd1' },
+      cyan: { 400: '#2aa3b0', 500: '#2aa3b0', 600: '#2aa3b0' }
     }
 
     return colors[colorName]?.[shade] || colors.zinc?.[500] || '#71717a'

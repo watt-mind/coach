@@ -14,7 +14,7 @@
 
           <UButton
             :to="publicProfileUrl"
-            color="primary"
+            color="neutral"
             variant="outline"
             class="w-full sm:w-auto justify-center"
             icon="i-lucide-external-link"
@@ -143,7 +143,7 @@
           </div>
           <UButton
             color="neutral"
-            variant="soft"
+            variant="outline"
             size="sm"
             class="w-full sm:w-auto justify-center"
             @click="

@@ -202,7 +202,7 @@
 
                 <UButton
                   color="neutral"
-                  variant="soft"
+                  variant="outline"
                   block
                   icon="i-lucide-square-pen"
                   @click="
@@ -605,15 +605,15 @@
         {
           label: t.value('overview_duration_h'),
           data: durationData,
-          backgroundColor: '#3b82f6', // blue-500
+          backgroundColor: '#3f7fd9', // blue-500
           borderRadius: 4,
           yAxisID: 'y'
         },
         {
           label: 'TSS',
           data: tssData,
-          borderColor: '#f59e0b', // warning-500
-          backgroundColor: '#f59e0b',
+          borderColor: '#dfa52d', // warning-500
+          backgroundColor: '#dfa52d',
           type: 'line' as const,
           tension: 0.3,
           pointRadius: 4,
@@ -682,14 +682,14 @@
     if (!labels.length) return null
 
     const colors: Record<string, string> = {
-      Ride: '#ef4444',
-      VirtualRide: '#f97316',
-      Run: '#3b82f6',
-      Swim: '#0ea5e9',
-      WeightTraining: '#f59e0b',
-      Gym: '#f59e0b',
-      Walk: '#10b981',
-      Yoga: '#8b5cf6',
+      Ride: '#d9534f',
+      VirtualRide: '#e5813a',
+      Run: '#3f7fd9',
+      Swim: '#2aa3b0',
+      WeightTraining: '#dfa52d',
+      Gym: '#dfa52d',
+      Walk: '#1f9d68',
+      Yoga: '#8c6fd1',
       Other: '#9ca3af'
     }
 
@@ -700,7 +700,7 @@
       datasets: [
         {
           data,
-          backgroundColor: labels.map((l) => colors[l] || '#6366f1'),
+          backgroundColor: labels.map((l) => colors[l] || '#6577d6'),
           borderWidth: 0,
           hoverOffset: 10
         }
@@ -725,13 +725,13 @@
     if (!labels.length) return null
 
     const colors: Record<string, string> = {
-      Endurance: '#10b981', // emerald-500
-      Recovery: '#34d399', // emerald-400
-      Threshold: '#f59e0b', // warning-500
-      VO2Max: '#ef4444', // error-500
-      Anaerobic: '#ec4899', // pink-500
-      SweetSpot: '#fbbf24', // amber-400
-      Sprint: '#8b5cf6', // purple-500
+      Endurance: '#1f9d68', // emerald-500
+      Recovery: '#1f9d68', // emerald-400
+      Threshold: '#dfa52d', // warning-500
+      VO2Max: '#d9534f', // error-500
+      Anaerobic: '#d1619b', // pink-500
+      SweetSpot: '#dfa52d', // amber-400
+      Sprint: '#8c6fd1', // purple-500
       Other: '#9ca3af'
     }
 
@@ -740,7 +740,7 @@
       datasets: [
         {
           data,
-          backgroundColor: labels.map((l) => colors[l] || '#6366f1'),
+          backgroundColor: labels.map((l) => colors[l] || '#6577d6'),
           borderWidth: 0,
           hoverOffset: 10
         }

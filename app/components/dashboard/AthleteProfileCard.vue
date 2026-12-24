@@ -114,7 +114,7 @@
                   to="/profile/settings"
                   icon="i-lucide-pencil"
                   color="neutral"
-                  variant="soft"
+                  variant="outline"
                   size="xs"
                   class="-my-1"
                   @click.stop
@@ -131,7 +131,7 @@
                   to="/profile/settings"
                   icon="i-lucide-pencil"
                   color="neutral"
-                  variant="soft"
+                  variant="outline"
                   size="xs"
                   class="-my-1"
                   @click.stop
@@ -148,7 +148,7 @@
                   to="/profile/settings"
                   icon="i-lucide-pencil"
                   color="neutral"
-                  variant="soft"
+                  variant="outline"
                   size="xs"
                   class="-my-1"
                   @click.stop
@@ -286,7 +286,7 @@
                     to="/profile/settings"
                     icon="i-lucide-pencil"
                     color="neutral"
-                    variant="soft"
+                    variant="outline"
                     size="xs"
                     class="-my-1"
                     @click.stop
@@ -333,7 +333,7 @@
                     to="/profile/settings"
                     icon="i-lucide-pencil"
                     color="neutral"
-                    variant="soft"
+                    variant="outline"
                     size="xs"
                     class="-my-1"
                     @click.stop
@@ -349,7 +349,7 @@
                     to="/profile/settings"
                     icon="i-lucide-pencil"
                     color="neutral"
-                    variant="soft"
+                    variant="outline"
                     size="xs"
                     class="-my-1"
                     @click.stop
@@ -729,6 +729,7 @@
   import { normalizeStressScore } from '~/utils/wellness'
 
   const { t } = useTranslate('dashboard')
+  const { t: tEvents } = useTranslate('events')
   const userStore = useUserStore()
 
   const profileModuleClass = 'group block w-full py-4 text-left first:pt-0 last:pb-0'
@@ -1213,7 +1214,10 @@
   }
 
   function formatEventMeta(event: any): string {
-    const type = event?.subType || event?.type || t.value('athlete_profile_event')
+    const storedType = event?.subType || event?.type
+    const type = storedType
+      ? eventTypeLabel(tEvents.value, storedType)
+      : t.value('athlete_profile_event')
     const location = [event?.city, event?.country].filter(Boolean).join(', ')
     if (location) return `${type} · ${location}`
     return type

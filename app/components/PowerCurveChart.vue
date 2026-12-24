@@ -114,9 +114,9 @@
       if (!chartArea) return
 
       const colorForState = (state: string) => {
-        if (state === 'fresh') return 'rgba(59, 130, 246, 0.08)'
-        if (state === 'aging') return 'rgba(245, 158, 11, 0.08)'
-        if (state === 'stale') return 'rgba(239, 68, 68, 0.08)'
+        if (state === 'fresh') return 'rgba(63, 127, 217, 0.08)'
+        if (state === 'aging') return 'rgba(223, 165, 45, 0.08)'
+        if (state === 'stale') return 'rgba(217, 83, 79, 0.08)'
         return 'rgba(100, 116, 139, 0.06)'
       }
 
@@ -230,9 +230,9 @@
         const point = currentByDuration.get(duration)
         const state = point?.freshnessState
 
-        if (state === 'fresh') return '#3b82f6' // blue
-        if (state === 'aging') return '#f59e0b' // amber
-        if (state === 'stale') return '#ef4444' // red
+        if (state === 'fresh') return '#3f7fd9' // blue
+        if (state === 'aging') return '#dfa52d' // amber
+        if (state === 'stale') return '#d9534f' // red
         return '#64748b' // slate
       }
 

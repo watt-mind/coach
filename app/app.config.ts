@@ -26,6 +26,106 @@ export default defineAppConfig({
         }
       }
     },
+    // Notices: ordinary text on a faint tint, only the icon carries the color.
+    alert: {
+      slots: {
+        root: 'rounded-xl',
+        title: 'font-semibold text-highlighted',
+        description: 'text-toned opacity-100'
+      },
+      compoundVariants: [
+        {
+          color: 'primary',
+          variant: 'soft',
+          class: { root: 'bg-primary/5 text-default ring-0', icon: 'text-primary' }
+        },
+        {
+          color: 'primary',
+          variant: 'subtle',
+          class: { root: 'bg-primary/5 text-default ring-0', icon: 'text-primary' }
+        },
+        {
+          color: 'primary',
+          variant: 'outline',
+          class: { root: 'bg-primary/5 text-default ring-0', icon: 'text-primary' }
+        },
+        {
+          color: 'success',
+          variant: 'soft',
+          class: { root: 'bg-success/5 text-default ring-0', icon: 'text-success' }
+        },
+        {
+          color: 'success',
+          variant: 'subtle',
+          class: { root: 'bg-success/5 text-default ring-0', icon: 'text-success' }
+        },
+        {
+          color: 'success',
+          variant: 'outline',
+          class: { root: 'bg-success/5 text-default ring-0', icon: 'text-success' }
+        },
+        {
+          color: 'info',
+          variant: 'soft',
+          class: { root: 'bg-info/5 text-default ring-0', icon: 'text-info' }
+        },
+        {
+          color: 'info',
+          variant: 'subtle',
+          class: { root: 'bg-info/5 text-default ring-0', icon: 'text-info' }
+        },
+        {
+          color: 'info',
+          variant: 'outline',
+          class: { root: 'bg-info/5 text-default ring-0', icon: 'text-info' }
+        },
+        {
+          color: 'warning',
+          variant: 'soft',
+          class: { root: 'bg-warning/5 text-default ring-0', icon: 'text-warning' }
+        },
+        {
+          color: 'warning',
+          variant: 'subtle',
+          class: { root: 'bg-warning/5 text-default ring-0', icon: 'text-warning' }
+        },
+        {
+          color: 'warning',
+          variant: 'outline',
+          class: { root: 'bg-warning/5 text-default ring-0', icon: 'text-warning' }
+        },
+        {
+          color: 'error',
+          variant: 'soft',
+          class: { root: 'bg-error/5 text-default ring-0', icon: 'text-error' }
+        },
+        {
+          color: 'error',
+          variant: 'subtle',
+          class: { root: 'bg-error/5 text-default ring-0', icon: 'text-error' }
+        },
+        {
+          color: 'error',
+          variant: 'outline',
+          class: { root: 'bg-error/5 text-default ring-0', icon: 'text-error' }
+        },
+        {
+          color: 'neutral',
+          variant: 'soft',
+          class: { root: 'bg-elevated/50 text-default ring-0' }
+        },
+        {
+          color: 'neutral',
+          variant: 'subtle',
+          class: { root: 'bg-elevated/50 text-default ring-0' }
+        },
+        {
+          color: 'neutral',
+          variant: 'outline',
+          class: { root: 'bg-elevated/50 text-default ring-0' }
+        }
+      ]
+    },
     button: {
       slots: {
         base: 'font-medium'

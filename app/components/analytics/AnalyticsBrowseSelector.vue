@@ -289,11 +289,7 @@
           "
         >
           <div class="flex items-start gap-3">
-            <div
-              class="flex h-10 w-10 items-center justify-center rounded-xl border border-default/60 bg-muted/30"
-            >
-              <UIcon :name="widgetIcon(widget)" class="h-4 w-4 text-primary" />
-            </div>
+            <UIcon :name="widgetIcon(widget)" class="size-5 shrink-0 text-muted" />
             <div class="min-w-0 flex-1 space-y-1">
               <div class="truncate font-semibold text-highlighted">
                 {{ presetText(widget.name) }}
@@ -342,11 +338,7 @@
           "
         >
           <div class="flex items-start gap-3">
-            <div
-              class="flex h-10 w-10 items-center justify-center rounded-xl border border-default/60 bg-muted/30"
-            >
-              <UIcon :name="widgetIcon(widget)" class="h-4 w-4 text-primary" />
-            </div>
+            <UIcon :name="widgetIcon(widget)" class="size-5 shrink-0 text-muted" />
             <div class="min-w-0 flex-1 space-y-1">
               <div class="truncate font-semibold text-highlighted">
                 {{ presetText(widget.name) }}

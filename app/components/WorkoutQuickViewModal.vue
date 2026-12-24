@@ -35,9 +35,7 @@
                 :key="badge.label"
                 :text="badge.label"
               >
-                <div class="p-1.5 bg-muted rounded-lg border border-default">
-                  <UIcon :name="badge.icon" class="w-3.5 h-3.5 text-dimmed" />
-                </div>
+                <UIcon :name="badge.icon" class="size-5 shrink-0 text-muted" />
               </UTooltip>
             </div>
           </div>
@@ -332,7 +330,7 @@
         <div class="flex gap-2">
           <UButton
             color="neutral"
-            variant="soft"
+            variant="outline"
             class="font-semibold text-xs px-5 py-2.5"
             @click="
               () => {

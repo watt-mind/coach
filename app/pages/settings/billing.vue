@@ -479,7 +479,7 @@
     if (prefersReducedMotion.value) return
     celebrationPlayed.value = true
 
-    const colors = ['#60a5fa', '#34d399', '#f59e0b', '#f87171', '#a78bfa', '#22d3ee']
+    const colors = ['#3f7fd9', '#1f9d68', '#dfa52d', '#d9534f', '#8c6fd1', '#2aa3b0']
     confettiPieces.value = Array.from({ length: 42 }, (_, index) => ({
       id: index,
       left: index % 2 === 0 ? Math.random() * 26 : 74 + Math.random() * 26,
@@ -763,12 +763,10 @@
               :description="t('billing_old_account_desc')"
             />
             <div class="flex items-start gap-4">
-              <div class="p-3 bg-primary/10 rounded-lg">
-                <UIcon
-                  :name="getTierIcon(userStore.user?.subscriptionTier)"
-                  class="w-8 h-8 text-primary"
-                />
-              </div>
+              <UIcon
+                :name="getTierIcon(userStore.user?.subscriptionTier)"
+                class="size-5 shrink-0 text-muted"
+              />
               <div>
                 <div class="text-xl font-bold">
                   {{
@@ -870,8 +868,8 @@
                 <!-- New Change Plan Button for Premium Users -->
                 <UButton
                   v-if="isPremium"
-                  color="primary"
-                  variant="soft"
+                  color="neutral"
+                  variant="outline"
                   @click="
                     () => {
                       showPlansModal = true
@@ -1183,7 +1181,7 @@
     --duration: 1400ms;
     --rotation: 0deg;
     --scale: 1;
-    --color: #60a5fa;
+    --color: #3f7fd9;
     position: absolute;
     bottom: -1rem;
     width: 0.52rem;

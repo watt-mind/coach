@@ -2,7 +2,7 @@
   import { useDebounce } from '@vueuse/core'
   import { useTranslate } from '@tolgee/vue'
   import IssueFormModal from '~/components/issues/IssueFormModal.vue'
-  import { mobileListCardUi, mobileStatCardUi } from '~/utils/mobile-surface-ui'
+  import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
   const { t } = useTranslate('common')
   const tr = (key: string, fallback: string) => {
@@ -163,48 +163,22 @@
         </div>
 
         <!-- Summary Stats -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-0 sm:gap-4">
-          <UCard :ui="mobileStatCardUi">
-            <div class="flex items-center gap-3">
-              <div>
-                <UIcon name="i-lucide-ticket" class="size-5 text-muted" />
-              </div>
-              <div>
-                <p class="text-xs font-medium text-muted">
-                  {{ tr('issues_total_label', 'Total Issues') }}
-                </p>
-                <p class="text-xl font-bold">{{ stats.total }}</p>
-              </div>
-            </div>
-          </UCard>
-          <UCard :ui="mobileStatCardUi">
-            <div class="flex items-center gap-3">
-              <div class="p-2 bg-warning/10 rounded-lg">
-                <UIcon name="i-lucide-clock" class="size-5 text-warning" />
-              </div>
-              <div>
-                <p class="text-xs font-medium text-muted">
-                  {{ tr('issues_active_label', 'Active Issues') }}
-                </p>
-                <p class="text-xl font-bold">{{ stats.active }}</p>
-              </div>
-            </div>
-          </UCard>
-          <UCard :ui="mobileStatCardUi">
-            <div class="flex items-center gap-3">
-              <div class="p-2 bg-success/10 rounded-lg">
-                <UIcon name="i-lucide-circle-check" class="size-5 text-success" />
-              </div>
-              <div>
-                <p class="text-xs font-medium text-muted">
-                  {{ tr('issues_resolved_label', 'Resolved') }}
-                </p>
-                <p class="text-xl font-bold text-success">
-                  {{ stats.resolved }}
-                </p>
-              </div>
-            </div>
-          </UCard>
+        <div class="grid grid-cols-3 gap-2 px-4 sm:gap-4 sm:px-0">
+          <UiStatCard
+            :label="tr('issues_total_label', 'Total Issues')"
+            :value="stats.total"
+            icon="i-lucide-ticket"
+          />
+          <UiStatCard
+            :label="tr('issues_active_label', 'Active Issues')"
+            :value="stats.active"
+            icon="i-lucide-clock"
+          />
+          <UiStatCard
+            :label="tr('issues_resolved_label', 'Resolved')"
+            :value="stats.resolved"
+            icon="i-lucide-circle-check"
+          />
         </div>
 
         <!-- Toolbar -->

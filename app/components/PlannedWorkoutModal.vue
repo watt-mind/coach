@@ -338,7 +338,7 @@
           class="flex flex-col gap-3 pt-4"
         >
           <UButton
-            color="success"
+            color="primary"
             block
             class="font-semibold text-xs py-2.5"
             :loading="loading"
@@ -353,8 +353,8 @@
           </UButton>
 
           <UButton
-            color="primary"
-            variant="soft"
+            color="neutral"
+            variant="outline"
             block
             class="font-semibold text-xs py-2.5"
             :loading="loading"
@@ -474,7 +474,7 @@
           <!-- Action Buttons -->
           <div v-if="availableWorkouts.length > 0" class="flex gap-2 pt-2">
             <UButton
-              color="success"
+              color="primary"
               :disabled="!selectedWorkoutId"
               :loading="loading"
               class="flex-1"
@@ -600,7 +600,7 @@
 
           <div class="flex gap-2 pt-2">
             <UButton
-              color="success"
+              color="primary"
               :disabled="!isManualWorkoutValid"
               :loading="loading"
               class="flex-1"
@@ -650,7 +650,7 @@
           <UButton
             v-if="showSaveToLibrary && plannedWorkout"
             color="neutral"
-            variant="soft"
+            variant="outline"
             :loading="savingToLibrary"
             @click="
               () => {
@@ -708,7 +708,7 @@
           {{ t('detail_cancel') }}
         </UButton>
         <UButton
-          color="success"
+          color="primary"
           :loading="loading"
           @click="
             () => {

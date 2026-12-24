@@ -1218,9 +1218,7 @@
                     "
                   >
                     <div class="flex items-start gap-3">
-                      <div class="rounded-xl border border-default/70 bg-muted/20 p-2">
-                        <UIcon :name="presetIcon(preset)" class="h-4 w-4 text-primary" />
-                      </div>
+                      <UIcon :name="presetIcon(preset)" class="size-5 shrink-0 text-muted" />
                       <div class="min-w-0 flex-1">
                         <div class="flex items-center gap-2">
                           <div class="truncate font-semibold text-highlighted">
@@ -1479,7 +1477,7 @@
                 v-if="activeRange"
                 size="xs"
                 color="neutral"
-                variant="soft"
+                variant="outline"
                 icon="i-lucide-x"
                 @click="
                   () => {
@@ -1521,8 +1519,8 @@
                   </div>
                   <UButton
                     size="sm"
-                    color="primary"
-                    variant="soft"
+                    color="neutral"
+                    variant="outline"
                     icon="i-lucide-plus"
                     :disabled="!selectedWorkoutId"
                     @click="

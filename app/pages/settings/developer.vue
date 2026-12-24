@@ -54,9 +54,7 @@
     <UCard :ui="profileSettingsCardUi">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="flex items-start gap-3">
-          <div class="p-2 bg-primary/10 rounded-lg shrink-0">
-            <UIcon name="i-lucide-book-open" class="w-6 h-6 text-muted" />
-          </div>
+          <UIcon name="i-lucide-book-open" class="size-5 shrink-0 text-muted" />
           <div class="min-w-0">
             <h3 class="text-base font-semibold text-highlighted">
               {{ t('dev_section_api_title') }}
@@ -96,9 +94,7 @@
     <UCard :ui="profileSettingsCardUi">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="flex items-start gap-3">
-          <div class="p-2 bg-error/10 rounded-lg shrink-0">
-            <UIcon name="i-lucide-bug" class="w-6 h-6 text-muted" />
-          </div>
+          <UIcon name="i-lucide-bug" class="size-5 shrink-0 text-muted" />
           <div class="min-w-0">
             <h3 class="text-base font-semibold text-highlighted">
               {{ t('dev_section_tickets_title') }}
@@ -125,9 +121,7 @@
     <UCard :ui="profileSettingsCardUi">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="flex items-start gap-3">
-          <div class="p-2 bg-warning/10 rounded-lg shrink-0">
-            <UIcon name="i-lucide-database" class="w-6 h-6 text-muted" />
-          </div>
+          <UIcon name="i-lucide-database" class="size-5 shrink-0 text-muted" />
           <div class="min-w-0">
             <h3 class="text-base font-semibold text-highlighted">
               {{ t('dev_section_data_title') }}

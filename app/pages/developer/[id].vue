@@ -56,6 +56,7 @@
               />
               <div class="text-center">
                 <UButton
+                  color="neutral"
                   :label="t('change_logo')"
                   icon="i-lucide-camera"
                   size="xs"
@@ -186,7 +187,7 @@
                 <UButton
                   :label="t('regenerate')"
                   icon="i-lucide-refresh-cw"
-                  color="warning"
+                  color="neutral"
                   variant="outline"
                   @click="
                     () => {
@@ -208,9 +209,10 @@
               />
               <div class="flex justify-end mt-2">
                 <UButton
+                  color="neutral"
                   :label="t('update_redirects')"
                   size="xs"
-                  variant="soft"
+                  variant="outline"
                   :loading="updating"
                   @click="
                     () => {
@@ -227,9 +229,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
           <UCard>
             <div class="flex items-center gap-4">
-              <div class="p-3 bg-primary/10 rounded-xl">
-                <UIcon name="i-lucide-users" class="w-6 h-6 text-primary" />
-              </div>
+              <UIcon name="i-lucide-users" class="size-5 shrink-0 text-muted" />
               <div>
                 <p class="text-xs text-muted font-medium">
                   {{ t('authorized_users') }}
@@ -326,8 +326,8 @@
               <UButton
                 :label="t('view_logs')"
                 icon="i-lucide-list"
-                color="primary"
-                variant="soft"
+                color="neutral"
+                variant="outline"
                 @click="
                   () => {
                     isLogsModalOpen = true

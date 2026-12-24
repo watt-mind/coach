@@ -115,8 +115,8 @@
   <div class="w-full space-y-2">
     <UButton
       v-if="impersonatedEmail"
-      color="warning"
-      variant="soft"
+      color="neutral"
+      variant="outline"
       size="sm"
       block
       icon="i-lucide-user-x"

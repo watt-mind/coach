@@ -20,7 +20,7 @@
         <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
           <UButton
             color="neutral"
-            variant="soft"
+            variant="outline"
             class="w-full sm:w-auto"
             @click="
               () => {
@@ -32,7 +32,7 @@
           </UButton>
           <UButton
             :to="publicPageUrl"
-            color="primary"
+            color="neutral"
             variant="outline"
             class="w-full sm:w-auto"
             icon="i-lucide-external-link"

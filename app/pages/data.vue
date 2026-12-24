@@ -151,7 +151,7 @@
             </div>
 
             <div class="text-center">
-              <div class="text-3xl font-bold text-success">
+              <div class="text-3xl font-bold text-highlighted">
                 {{ dataSummary.wellness }}
               </div>
               <div class="text-sm text-toned mt-1">
@@ -169,7 +169,7 @@
             </div>
 
             <div class="text-center">
-              <div class="text-3xl font-bold text-warning">
+              <div class="text-3xl font-bold text-highlighted">
                 {{ dataSummary.nutrition }}
               </div>
               <div class="text-sm text-toned mt-1">

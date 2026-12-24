@@ -1021,11 +1021,10 @@
                     "
                   >
                     <div class="flex items-start justify-between gap-3">
-                      <div
-                        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-default/60 bg-muted/30"
-                      >
-                        <UIcon :name="workoutTypeIcon(workout.type)" class="h-4 w-4 text-primary" />
-                      </div>
+                      <UIcon
+                        :name="workoutTypeIcon(workout.type)"
+                        class="size-5 shrink-0 text-muted"
+                      />
                       <div class="min-w-0 flex-1">
                         <div class="flex flex-wrap items-center gap-2">
                           <div class="truncate font-semibold text-highlighted">
@@ -1140,9 +1139,7 @@
                       "
                     >
                       <div class="flex items-start gap-3">
-                        <div class="rounded-xl border border-default bg-muted/30 p-2">
-                          <UIcon :name="presetIcon(preset)" class="h-5 w-5 text-primary" />
-                        </div>
+                        <UIcon :name="presetIcon(preset)" class="size-5 shrink-0 text-muted" />
                         <div class="min-w-0 flex-1">
                           <div class="flex flex-wrap items-center gap-2">
                             <div class="font-semibold text-highlighted">

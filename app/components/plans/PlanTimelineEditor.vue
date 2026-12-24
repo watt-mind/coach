@@ -5,8 +5,8 @@
         {{ t('dashboard_edit_plan_structure') }}
       </h3>
       <UButton
-        color="primary"
-        variant="soft"
+        color="neutral"
+        variant="outline"
         icon="i-lucide-plus"
         size="sm"
         @click="

@@ -315,8 +315,8 @@
             :content="{ align: 'end' }"
           >
             <UButton
-              variant="soft"
-              color="primary"
+              variant="outline"
+              color="neutral"
               icon="i-lucide-plus"
               size="sm"
               class="w-full sm:w-auto justify-center sm:justify-start"
@@ -470,11 +470,7 @@
     >
       <div class="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-4">
         <div class="flex items-center gap-3">
-          <div
-            class="size-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary"
-          >
-            <UIcon name="i-lucide-zap" class="size-5" />
-          </div>
+          <UIcon name="i-lucide-zap" class="size-5 shrink-0 text-muted" />
           <div class="hidden md:block">
             <p class="text-xs font-semibold text-highlighted">
               {{ t('availability_saved_automatically') }}

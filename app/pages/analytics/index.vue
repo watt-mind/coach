@@ -866,8 +866,8 @@
                   <div class="flex justify-end border-t border-default pt-3">
                     <UButton
                       size="xs"
-                      color="primary"
-                      variant="soft"
+                      color="neutral"
+                      variant="outline"
                       @click="
                         () => {
                           void applyCustomRange()
@@ -1318,8 +1318,8 @@
       <div class="space-y-6">
         <!-- Explorer Shortcut -->
         <UButton
-          color="primary"
-          variant="subtle"
+          color="neutral"
+          variant="outline"
           class="flex items-start justify-start p-4 gap-4 text-left h-auto w-full group"
           to="/analytics/browse"
           @click="
@@ -1328,9 +1328,7 @@
             }
           "
         >
-          <div class="p-2 bg-primary/10 rounded-lg">
-            <UIcon name="i-lucide-monitor-play" class="w-5 h-5 text-muted" />
-          </div>
+          <UIcon name="i-lucide-monitor-play" class="size-5 shrink-0 text-muted" />
           <div class="flex-1 min-w-0">
             <p class="text-sm font-semibold text-highlighted transition-colors truncate">
               {{ t('hub_go_explorer') }}
@@ -1344,7 +1342,7 @@
 
         <UButton
           color="neutral"
-          variant="subtle"
+          variant="outline"
           class="flex items-start justify-start p-4 gap-4 text-left h-auto w-full group border-2 border-default/60"
           to="/analytics/workout-explorer"
           @click="
@@ -1353,9 +1351,7 @@
             }
           "
         >
-          <div class="p-2 bg-elevated rounded-lg">
-            <UIcon name="i-lucide-activity" class="w-5 h-5 text-toned" />
-          </div>
+          <UIcon name="i-lucide-activity" class="size-5 shrink-0 text-muted" />
           <div class="flex-1 min-w-0">
             <p class="text-sm font-semibold text-highlighted transition-colors truncate">
               {{ t('hub_open_workout_explorer') }}
@@ -1434,7 +1430,7 @@
                 v-for="widget in filteredCustomWidgets"
                 :key="widget.id"
                 color="neutral"
-                variant="subtle"
+                variant="outline"
                 class="flex items-start justify-start p-4 gap-4 text-left h-auto w-full group"
                 @click="
                   () => {
@@ -1469,7 +1465,7 @@
                 v-for="preset in filteredSystemWidgets"
                 :key="preset.id"
                 color="neutral"
-                variant="subtle"
+                variant="outline"
                 class="flex items-start justify-start p-4 gap-4 text-left h-auto w-full group"
                 @click="
                   () => {

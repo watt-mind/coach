@@ -681,7 +681,7 @@
           v-if="flattenedSteps.length"
           size="xs"
           color="neutral"
-          variant="soft"
+          variant="outline"
           icon="i-lucide-list"
           @click="
             () => {
@@ -695,7 +695,7 @@
           v-if="plannedWorkout?.structuredWorkout?.messages?.length"
           size="xs"
           color="neutral"
-          variant="soft"
+          variant="outline"
           icon="i-lucide-messages-square"
           @click="
             () => {
@@ -708,7 +708,7 @@
         <UButton
           size="xs"
           color="neutral"
-          variant="soft"
+          variant="outline"
           icon="i-lucide-square-code"
           @click="
             () => {
@@ -723,7 +723,7 @@
           :to="plannedWorkoutLink"
           size="xs"
           color="neutral"
-          variant="soft"
+          variant="outline"
           icon="i-lucide-external-link"
         >
           {{ t('planned_open') }}

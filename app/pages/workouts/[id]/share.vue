@@ -205,7 +205,7 @@
                     <UButton
                       icon="i-lucide-download"
                       color="neutral"
-                      variant="soft"
+                      variant="outline"
                       size="sm"
                       @click="
                         () => {
@@ -218,7 +218,7 @@
                     <UButton
                       icon="i-lucide-external-link"
                       color="neutral"
-                      variant="soft"
+                      variant="outline"
                       size="sm"
                       :to="item.url"
                       target="_blank"

@@ -6,35 +6,31 @@
     :title="t('missing_fields_guide_title')"
     :close="
       dismissible
-        ? { color: 'warning', variant: 'link', label: t('missing_fields_guide_dismiss') }
+        ? { color: 'neutral', variant: 'link', label: t('missing_fields_guide_dismiss') }
         : false
     "
     @update:open="handleDismiss"
   >
     <template #description>
-      <p class="text-sm text-warning">
+      <p class="text-sm">
         {{ t('missing_fields_guide_description') }}
       </p>
 
-      <ul class="mt-4 space-y-3">
-        <li
-          v-for="item in guideItems"
-          :key="item.field"
-          class="rounded-xl border border-warning/25 bg-default p-3"
-        >
+      <ul class="mt-3 divide-y divide-default border-t border-default">
+        <li v-for="item in guideItems" :key="item.field" class="py-3 last:pb-0">
           <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div class="min-w-0 space-y-1">
-              <p class="text-sm font-semibold text-warning">
+              <p class="text-sm font-semibold text-highlighted">
                 {{ t(item.guide.titleKey) }}
               </p>
-              <p class="text-sm leading-relaxed text-warning">
+              <p class="text-sm leading-relaxed">
                 {{ t(item.guide.descriptionKey) }}
               </p>
             </div>
 
             <UButton
-              color="warning"
-              variant="soft"
+              color="neutral"
+              variant="outline"
               size="sm"
               class="shrink-0 self-start"
               icon="i-lucide-arrow-right"

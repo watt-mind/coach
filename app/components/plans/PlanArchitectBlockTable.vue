@@ -327,8 +327,8 @@
           <tr class="border-t border-default/70">
             <td colspan="8" class="px-3 py-3">
               <UButton
-                color="primary"
-                variant="soft"
+                color="neutral"
+                variant="outline"
                 icon="i-lucide-plus"
                 :label="t('architect_add_block')"
                 block

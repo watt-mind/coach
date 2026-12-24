@@ -236,7 +236,7 @@
                 <UButton
                   icon="i-lucide-chevron-left"
                   color="neutral"
-                  variant="soft"
+                  variant="outline"
                   class="size-11 min-h-11 min-w-11 shrink-0"
                   :aria-label="tr('calendar_previous', 'Previous')"
                   @click="
@@ -248,7 +248,7 @@
                 <UButton
                   icon="i-lucide-chevron-right"
                   color="neutral"
-                  variant="soft"
+                  variant="outline"
                   class="size-11 min-h-11 min-w-11 shrink-0"
                   :aria-label="tr('calendar_next', 'Next')"
                   @click="

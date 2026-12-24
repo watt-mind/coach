@@ -119,92 +119,54 @@
                 @dismiss="handleCompleteSetup"
               />
 
-              <!-- Garmin Attribution -->
-              <div v-if="isGarminConnected" class="flex justify-end px-4 sm:px-0">
-                <div class="flex items-center gap-1.5">
-                  <span class="text-xs font-medium text-muted">{{ t('attribution_garmin') }}</span>
-                  <img
-                    src="/images/logos/Garmin-Tag-black-high-res.png"
-                    class="h-5 w-auto dark:hidden"
-                    alt="Garmin"
-                  />
-                  <img
-                    src="/images/logos/Garmin-Tag-white-high-res.png"
-                    class="h-5 w-auto hidden dark:block"
-                    alt="Garmin"
-                  />
-                </div>
-              </div>
-
-              <div v-if="userStore.isTrialActive" class="px-4 sm:px-0">
-                <div
-                  class="relative overflow-hidden rounded-xl p-4 sm:p-6 group"
-                  :class="isTrialEndingSoon ? 'bg-amber-600' : 'bg-primary'"
-                >
-                  <!-- Decorative Icon -->
-                  <div
-                    class="absolute -right-4 -bottom-4 opacity-10 transform -rotate-12 group-hover:scale-110 transition-transform duration-700"
-                  >
-                    <UIcon name="i-lucide-sparkles" class="w-32 h-32 text-white" />
-                  </div>
-
-                  <div
-                    class="relative flex flex-col md:flex-row md:items-center justify-between gap-4"
-                  >
-                    <div class="flex items-start gap-4">
-                      <div class="p-3 bg-white/20 rounded-xl backdrop-blur-sm shrink-0">
-                        <UIcon name="i-lucide-zap" class="w-6 h-6 text-white" />
+              <UCard
+                v-if="userStore.isTrialActive"
+                :ui="{ root: 'rounded-none sm:rounded-xl', body: 'p-4 sm:px-5 sm:py-4' }"
+              >
+                <div class="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+                  <div class="flex items-start gap-3">
+                    <UIcon
+                      name="i-lucide-zap"
+                      class="mt-0.5 size-5 shrink-0"
+                      :class="isTrialEndingSoon ? 'text-warning' : 'text-primary'"
+                    />
+                    <div>
+                      <div class="flex flex-wrap items-center gap-2">
+                        <h3 class="text-sm font-semibold text-highlighted">
+                          {{ trialAccessTitle }}
+                        </h3>
+                        <UBadge
+                          :color="isTrialEndingSoon ? 'warning' : 'neutral'"
+                          variant="subtle"
+                          size="sm"
+                        >
+                          {{ t('trial_badge') }}
+                        </UBadge>
                       </div>
-                      <div>
-                        <div class="flex flex-wrap items-center gap-2">
-                          <h3 class="text-base font-semibold text-white">
-                            {{ trialAccessTitle }}
-                          </h3>
-                          <UBadge
-                            color="neutral"
-                            variant="subtle"
-                            size="xs"
-                            class="bg-white/12 text-white ring-white/20"
-                          >
-                            {{ t('trial_badge') }}
-                          </UBadge>
-                        </div>
-                        <p class="text-white/80 text-sm font-medium leading-relaxed max-w-xl">
-                          {{
-                            isTrialEndingSoon
-                              ? t('trial_ending_soon_desc', {
-                                  date: trialEndsAtLabel
-                                })
-                              : t('trial_unlock_improvement')
-                          }}
-                        </p>
-                      </div>
+                      <p class="max-w-xl text-sm text-muted">
+                        {{
+                          isTrialEndingSoon
+                            ? t('trial_ending_soon_desc', { date: trialEndsAtLabel })
+                            : t('trial_unlock_improvement')
+                        }}
+                      </p>
                     </div>
-                    <div
-                      class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0"
+                  </div>
+                  <div class="flex shrink-0 items-center gap-2">
+                    <UButton to="/settings/ai" color="neutral" variant="ghost" size="sm">
+                      {{ t('trial_view_usage') }}
+                    </UButton>
+                    <UButton
+                      to="/settings/billing"
+                      :color="isTrialEndingSoon ? 'primary' : 'neutral'"
+                      :variant="isTrialEndingSoon ? 'solid' : 'outline'"
+                      size="sm"
                     >
-                      <UButton
-                        to="/settings/ai"
-                        color="neutral"
-                        variant="subtle"
-                        size="sm"
-                        class="justify-center bg-white/10 hover:bg-white/20 text-white font-semibold border-none"
-                      >
-                        {{ t('trial_view_usage') }}
-                      </UButton>
-                      <UButton
-                        to="/settings/billing"
-                        color="neutral"
-                        variant="solid"
-                        size="sm"
-                        class="justify-center bg-white text-primary hover:bg-elevated font-semibold border-none"
-                      >
-                        {{ t('trial_keep_access') }}
-                      </UButton>
-                    </div>
+                      {{ t('trial_keep_access') }}
+                    </UButton>
                   </div>
                 </div>
-              </div>
+              </UCard>
 
               <DashboardSystemMessageCard />
 
@@ -224,17 +186,15 @@
                     @open-checkin="openCheckinModal"
                   />
 
-                  <div class="grid flex-1 grid-cols-1 gap-3 sm:gap-5 xl:grid-cols-2">
-                    <!-- Monthly Progress Comparison -->
-                    <DashboardMonthlyComparisonCard v-if="canUseDashboardActions" />
+                  <!-- Monthly Progress Comparison -->
+                  <DashboardMonthlyComparisonCard v-if="canUseDashboardActions" class="flex-1" />
 
-                    <!-- Performance Overview Card -->
-                    <DashboardPerformanceScoresCard
-                      ref="performanceScoresCard"
-                      @open-score-modal="openScoreModal"
-                      @open-training-load="openTrainingLoadModal"
-                    />
-                  </div>
+                  <!-- Performance Overview Card -->
+                  <DashboardPerformanceScoresCard
+                    ref="performanceScoresCard"
+                    @open-score-modal="openScoreModal"
+                    @open-training-load="openTrainingLoadModal"
+                  />
                 </div>
 
                 <!-- Athlete Profile Card - shown when connected -->
@@ -303,7 +263,7 @@
                           {{ upcomingWorkoutsError }}
                         </p>
                         <UButton
-                          variant="soft"
+                          variant="outline"
                           color="neutral"
                           size="xs"
                           icon="i-lucide-refresh-cw"
@@ -520,13 +480,6 @@
   } = useOnboardingStatus()
   const userStore = useUserStore()
   const { missingFields } = storeToRefs(userStore)
-
-  const isGarminConnected = computed(() => {
-    return (
-      integrationStore.integrationStatus?.integrations?.some((i: any) => i.provider === 'garmin') ??
-      false
-    )
-  })
 
   const recommendationStore = useRecommendationStore()
 

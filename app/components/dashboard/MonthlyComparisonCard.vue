@@ -74,7 +74,7 @@
       </div>
 
       <!-- Chart Container -->
-      <div class="relative min-h-[260px] w-full flex-1">
+      <div class="relative min-h-[280px] w-full flex-1">
         <ClientOnly>
           <Line
             :key="`monthly-comp-${selectedMetric}-${selectedSport}-${viewMode}`"
@@ -338,9 +338,7 @@
   })
 
   const diffIcon = computed(() => {
-    if (percentDiff.value > 5) return 'i-lucide-trending-up'
-    if (percentDiff.value < -5) return 'i-lucide-trending-down'
-    return 'i-lucide-minus'
+    return percentDiff.value >= 0 ? 'i-lucide-trending-up' : 'i-lucide-trending-down'
   })
 
   const unitLabel = computed(() => {
@@ -478,7 +476,7 @@
           value: `${formatValue(targetValue)}${unitLabel.value}`
         }),
         data: labels.map(() => targetValue),
-        borderColor: theme.isDark.value ? '#fbbf24' : '#d97706', // amber
+        borderColor: theme.isDark.value ? '#dfa52d' : '#dfa52d', // amber
         borderWidth: 1,
         borderDash: [10, 5],
         pointRadius: 0,
@@ -503,7 +501,7 @@
         position: 'bottom' as const,
         labels: {
           usePointStyle: true,
-          pointStyle: 'line' as const,
+          pointStyle: 'circle' as const,
           padding: 16,
           font: { size: 12 },
           color: theme.colors.value.chartText
@@ -544,6 +542,7 @@
         ticks: {
           color: theme.colors.value.chartText,
           font: { size: 11 },
+          padding: 8,
           callback: (val: any) => (val === 0 ? '0' : `${formatValue(val)}${unitLabel.value}`)
         },
         border: { display: false }

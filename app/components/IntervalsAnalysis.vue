@@ -310,18 +310,18 @@
     // Choose dataset based on detection metric
     let datasetLabel = t.value('intervals_card_power')
     let datasetData = data.value.chartData.power
-    let color = 'rgb(168, 85, 247)' // Purple
+    let color = 'rgb(140, 111, 209)' // Purple
     let unit = 'W'
 
     if (metric === 'heartrate' || (!datasetData.length && data.value.chartData.heartrate.length)) {
       datasetLabel = t.value('intervals_card_hr')
       datasetData = data.value.chartData.heartrate
-      color = 'rgb(239, 68, 68)' // Red
+      color = 'rgb(217, 83, 79)' // Red
       unit = 'bpm'
     } else if (metric === 'pace' || (!datasetData.length && data.value.chartData.pace.length)) {
       datasetLabel = t.value('intervals_card_pace')
       datasetData = data.value.chartData.pace
-      color = 'rgb(59, 130, 246)' // Blue
+      color = 'rgb(63, 127, 217)' // Blue
       unit = 'm/s'
     }
 
@@ -352,12 +352,12 @@
         const shading =
           interval.type === 'WORK'
             ? isDark
-              ? 'rgba(74, 222, 128, 0.1)'
-              : 'rgba(74, 222, 128, 0.2)' // Green tint
+              ? 'rgba(31, 157, 104, 0.1)'
+              : 'rgba(31, 157, 104, 0.2)' // Green tint
             : interval.type === 'STEADY'
               ? isDark
-                ? 'rgba(34, 211, 238, 0.18)'
-                : 'rgba(34, 211, 238, 0.22)' // Cyan tint - a STEADY box covers the whole
+                ? 'rgba(42, 163, 176, 0.18)'
+                : 'rgba(42, 163, 176, 0.22)' // Cyan tint - a STEADY box covers the whole
               : null // trace, so it needs enough alpha to read against the black panel
 
         if (shading) {

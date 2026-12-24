@@ -301,8 +301,8 @@
                   {{ t('builder_metrics') }}
                 </h3>
                 <UButton
-                  color="primary"
-                  variant="soft"
+                  color="neutral"
+                  variant="outline"
                   icon="i-lucide-plus"
                   size="xs"
                   :label="t('builder_add_metric')"

@@ -105,8 +105,8 @@
               </template>
               <template #actions>
                 <UButton
-                  color="warning"
-                  variant="soft"
+                  color="neutral"
+                  variant="outline"
                   size="xs"
                   icon="i-lucide-refresh-cw"
                   @click="
@@ -295,11 +295,7 @@
                 </ClientOnly>
 
                 <!-- Strategy Summary Card -->
-                <UCard
-                  color="primary"
-                  variant="subtle"
-                  :ui="{ root: 'rounded-none sm:rounded-xl' }"
-                >
+                <UCard :ui="{ root: 'rounded-none sm:rounded-xl' }">
                   <template #header>
                     <div class="flex items-center gap-2">
                       <UIcon name="i-lucide-sparkles" class="size-5 text-muted" />
@@ -805,7 +801,7 @@
       isRange: false,
       editable: true,
       deletable: true,
-      color: 'rgba(249, 115, 22, 0.18)',
+      color: 'rgba(229, 129, 58, 0.18)',
       icon: 'i-lucide-heart-pulse',
       overlayStyle: 'marker',
       origin: t.value('logged_manually'),

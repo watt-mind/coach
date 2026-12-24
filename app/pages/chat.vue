@@ -2391,7 +2391,7 @@
             >
               <template #actions>
                 <UButton
-                  color="warning"
+                  color="neutral"
                   variant="outline"
                   size="xs"
                   :label="t('legacy_banner_action')"
@@ -2506,8 +2506,8 @@
               class="min-w-0 flex-1 [&_input]:text-base"
             />
             <UButton
-              color="primary"
-              variant="soft"
+              color="neutral"
+              variant="outline"
               icon="i-lucide-plus"
               @click="
                 () => {

@@ -15,8 +15,8 @@
             <UButton
               icon="i-lucide-refresh-cw"
               size="sm"
-              variant="soft"
-              color="primary"
+              variant="outline"
+              color="neutral"
               :loading="autodetecting"
               :label="t('sports_autodetect')"
               class="flex-1 sm:flex-none justify-center"
@@ -29,8 +29,8 @@
             <UButton
               icon="i-lucide-plus"
               size="sm"
-              variant="soft"
-              color="primary"
+              variant="outline"
+              color="neutral"
               :label="t('sports_add_sport')"
               class="flex-1 sm:flex-none justify-center"
               @click="
@@ -699,8 +699,9 @@
                   >
                     <template #actions>
                       <UButton
+                        color="neutral"
                         size="xs"
-                        variant="soft"
+                        variant="outline"
                         @click="
                           () => {
                             void recalculateZones('power', 'edit')
@@ -875,8 +876,9 @@
                   >
                     <template #actions>
                       <UButton
+                        color="neutral"
                         size="xs"
-                        variant="soft"
+                        variant="outline"
                         @click="
                           () => {
                             void recalculateZones('hr', 'edit')
@@ -984,8 +986,9 @@
                         "
                       />
                       <UButton
+                        color="neutral"
                         size="xs"
-                        variant="soft"
+                        variant="outline"
                         @click="
                           () => {
                             void recalculateZones('pace', 'edit')
@@ -1304,8 +1307,9 @@
                 >
                   <template #actions>
                     <UButton
+                      color="neutral"
                       size="xs"
-                      variant="soft"
+                      variant="outline"
                       @click="
                         () => {
                           void recalculateZones('power', 'add')
@@ -1364,8 +1368,9 @@
                 >
                   <template #actions>
                     <UButton
+                      color="neutral"
                       size="xs"
-                      variant="soft"
+                      variant="outline"
                       @click="
                         () => {
                           void recalculateZones('hr', 'add')
@@ -1611,8 +1616,9 @@
                         "
                       />
                       <UButton
+                        color="neutral"
                         size="xs"
-                        variant="soft"
+                        variant="outline"
                         @click="
                           () => {
                             void recalculateZones('pace', 'add')

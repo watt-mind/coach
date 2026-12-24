@@ -195,10 +195,10 @@
     // Visual Health Indicators (Color coding based on dynamic baseline)
     const pointColors = data.map((w, i) => {
       const s = stats[i]
-      if (!s) return 'rgb(234, 179, 8)'
-      if (w.hrv > s.mean + s.stdDev) return 'rgb(34, 197, 94)' // Green (Optimal)
-      if (w.hrv < s.mean - s.stdDev) return 'rgb(239, 68, 68)' // Red (Strained)
-      return 'rgb(234, 179, 8)' // Yellow (Normal)
+      if (!s) return 'rgb(140, 111, 209)'
+      if (w.hrv > s.mean + s.stdDev) return 'rgb(31, 157, 104)' // Green (Optimal)
+      if (w.hrv < s.mean - s.stdDev) return 'rgb(217, 83, 79)' // Red (Strained)
+      return 'rgb(140, 111, 209)' // Normal: same as the line
     })
 
     const datasets: any[] = [
@@ -207,8 +207,8 @@
         label: t.value('chart_sleep_title'),
         data: data.map((w) => w.sleepHours || 0),
         backgroundColor: theme.isDark.value
-          ? 'rgba(59, 130, 246, 0.1)'
-          : 'rgba(59, 130, 246, 0.05)',
+          ? 'rgba(63, 127, 217, 0.1)'
+          : 'rgba(63, 127, 217, 0.05)',
         borderColor: 'transparent',
         borderWidth: 0,
         yAxisID: 'y2',
@@ -221,14 +221,14 @@
         type: settings.value.type || 'line',
         label: t.value('chart_hrv_title'),
         data: data.map((w) => Math.round(w.hrv)),
-        borderColor: 'rgb(168, 85, 247)',
-        backgroundColor: `rgba(168, 85, 247, ${settings.value.opacity ?? 0.15})`,
+        borderColor: 'rgb(140, 111, 209)',
+        backgroundColor: `rgba(140, 111, 209, ${settings.value.opacity ?? 0.15})`,
         fill: settings.value.type === 'line' ? 'origin' : false,
         tension: settings.value.smooth ? 0.4 : 0,
         yAxisID: 'y',
         pointBackgroundColor: pointColors,
         pointBorderColor: pointColors,
-        pointRadius: settings.value.type === 'bar' ? 0 : 4,
+        pointRadius: settings.value.type === 'bar' ? 0 : 3,
         pointHoverRadius: 7,
         zIndex: 10,
         spanGaps: true,
@@ -264,7 +264,7 @@
         type: 'line',
         label: t.value('chart_rhr_title'),
         data: data.map((w) => Math.round(w.restingHr)),
-        borderColor: 'rgb(239, 68, 68)',
+        borderColor: 'rgb(217, 83, 79)',
         backgroundColor: 'transparent',
         borderDash: [5, 5],
         tension: settings.value.smooth ? 0.4 : 0,

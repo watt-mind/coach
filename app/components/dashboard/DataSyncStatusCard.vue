@@ -180,7 +180,7 @@
     </div>
 
     <template #footer>
-      <UButton to="/settings" block variant="outline" size="sm">
+      <UButton color="neutral" to="/settings" block variant="outline" size="sm">
         {{ t('data_sync_manage_connections') }}
       </UButton>
     </template>

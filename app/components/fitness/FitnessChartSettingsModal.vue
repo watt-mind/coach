@@ -276,7 +276,7 @@
     smooth: true,
     showPoints: false,
     showLabels: false,
-    opacity: 0.5,
+    opacity: 0.15,
     yScale: 'dynamic',
     yMin: 0,
     showWellnessEvents: true,

@@ -240,7 +240,7 @@
       datasets.push({
         label: t.value('detail_power'),
         data: data.value.chartData.power,
-        color: 'rgba(245, 158, 11, 0.4)', // amber-500 with low opacity
+        color: 'rgba(223, 165, 45, 0.4)', // amber-500 with low opacity
         unit: 'W'
       })
     }
@@ -267,7 +267,7 @@
       datasets.push({
         label: t.value('detail_heart_rate'),
         data: data.value.chartData.heartrate,
-        color: '#ef4444', // red-500
+        color: '#d9534f', // red-500
         unit: 'bpm'
       })
     }

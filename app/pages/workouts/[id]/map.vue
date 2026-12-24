@@ -899,14 +899,14 @@
 
   function getStreamMetadataMap() {
     return {
-      heartrate: { label: t.value('detail_heart_rate'), color: '#ef4444', unit: ' bpm' },
-      altitude: { label: t.value('detail_altitude'), color: '#10b981', unit: 'm' },
-      watts: { label: t.value('detail_power'), color: '#8b5cf6', unit: 'W' },
-      velocity: { label: t.value('map_pace'), color: '#3b82f6', unit: '' }, // Pace is complex to add as suffix
-      cadence: { label: t.value('detail_cadence'), color: '#f59e0b', unit: ' rpm' },
-      temp: { label: t.value('map_temperature'), color: '#06b6d4', unit: '°C' },
-      grade: { label: t.value('detail_grade'), color: '#14b8a6', unit: '%' },
-      distance: { label: t.value('metrics_distance'), color: '#6366f1', unit: 'm' }
+      heartrate: { label: t.value('detail_heart_rate'), color: '#d9534f', unit: ' bpm' },
+      altitude: { label: t.value('detail_altitude'), color: '#1f9d68', unit: 'm' },
+      watts: { label: t.value('detail_power'), color: '#8c6fd1', unit: 'W' },
+      velocity: { label: t.value('map_pace'), color: '#3f7fd9', unit: '' }, // Pace is complex to add as suffix
+      cadence: { label: t.value('detail_cadence'), color: '#dfa52d', unit: ' rpm' },
+      temp: { label: t.value('map_temperature'), color: '#2aa3b0', unit: '°C' },
+      grade: { label: t.value('detail_grade'), color: '#2aa3b0', unit: '%' },
+      distance: { label: t.value('metrics_distance'), color: '#6577d6', unit: 'm' }
     } as Record<string, { label: string; color: string; unit: string }>
   }
 

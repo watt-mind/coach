@@ -52,7 +52,7 @@
         </div>
         <div v-else class="flex items-center gap-2">
           <UButton
-            color="success"
+            color="primary"
             variant="solid"
             size="sm"
             class="font-semibold"
@@ -125,7 +125,7 @@
           </div>
           <div v-else class="flex items-center gap-2">
             <UButton
-              color="success"
+              color="primary"
               variant="solid"
               size="sm"
               class="font-semibold"
@@ -189,7 +189,7 @@
           </div>
           <div v-else class="flex items-center gap-2">
             <UButton
-              color="success"
+              color="primary"
               variant="solid"
               size="sm"
               class="font-semibold"
@@ -252,7 +252,7 @@
         </div>
         <div v-else class="flex items-center gap-2">
           <UButton
-            color="success"
+            color="primary"
             variant="solid"
             size="sm"
             class="font-semibold"
@@ -314,7 +314,7 @@
         </div>
         <div v-else class="flex items-center gap-2">
           <UButton
-            color="success"
+            color="primary"
             variant="solid"
             size="sm"
             class="font-semibold"
@@ -376,7 +376,7 @@
         </div>
         <div v-else class="flex items-center gap-2">
           <UButton
-            color="success"
+            color="primary"
             variant="solid"
             size="sm"
             class="font-semibold"
@@ -438,7 +438,7 @@
         </div>
         <div v-else class="flex items-center gap-2">
           <UButton
-            color="success"
+            color="primary"
             variant="solid"
             size="sm"
             class="font-semibold"
@@ -498,7 +498,7 @@
         </div>
         <div v-else class="flex items-center gap-2">
           <UButton
-            color="success"
+            color="primary"
             variant="solid"
             size="sm"
             class="font-semibold"
@@ -568,7 +568,7 @@
         </div>
         <div v-else class="flex items-center gap-2">
           <UButton
-            color="success"
+            color="primary"
             variant="solid"
             size="sm"
             class="font-semibold"
@@ -630,7 +630,7 @@
         </div>
         <div v-else class="flex items-center gap-2">
           <UButton
-            color="success"
+            color="primary"
             variant="solid"
             size="sm"
             class="font-semibold"
@@ -692,7 +692,7 @@
         </div>
         <div v-else class="flex items-center gap-2">
           <UButton
-            color="success"
+            color="primary"
             variant="solid"
             size="sm"
             class="font-semibold"
@@ -763,7 +763,7 @@
         </div>
         <div v-else class="flex items-center gap-2">
           <UButton
-            color="success"
+            color="primary"
             variant="solid"
             size="sm"
             class="font-semibold"
@@ -823,7 +823,7 @@
         </div>
         <div v-else class="flex items-center gap-2">
           <UButton
-            color="success"
+            color="primary"
             variant="solid"
             size="sm"
             class="font-semibold"
@@ -884,7 +884,7 @@
           </div>
           <div v-else class="flex items-center gap-2">
             <UButton
-              color="success"
+              color="primary"
               variant="solid"
               size="sm"
               class="font-semibold"
@@ -944,7 +944,7 @@
         </div>
         <div v-else class="flex items-center gap-2">
           <UButton
-            color="success"
+            color="primary"
             variant="solid"
             size="sm"
             class="font-semibold"
@@ -1216,7 +1216,7 @@
         <div class="flex justify-end">
           <UButton
             color="neutral"
-            variant="soft"
+            variant="outline"
             @click="
               () => {
                 intervalsSettingsModalOpen = false
@@ -1284,7 +1284,7 @@
         <div class="flex justify-end">
           <UButton
             color="neutral"
-            variant="soft"
+            variant="outline"
             @click="
               () => {
                 providerSettingsModalOpen = false

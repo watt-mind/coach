@@ -63,8 +63,8 @@
           {{ t('steps_structure') }}
         </h4>
         <UButton
-          color="primary"
-          variant="soft"
+          color="neutral"
+          variant="outline"
           size="xs"
           icon="i-lucide-plus"
           class="font-semibold text-xs"

@@ -26,7 +26,7 @@
       <div v-else class="space-y-8">
         <!-- Summary Stats -->
         <div class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-          <div class="bg-muted/50 rounded-xl p-3 sm:p-4 border border-default">
+          <div class="rounded-xl p-3 sm:p-4">
             <div class="text-xs font-medium text-muted mb-1">
               {{ t('ftp_current') }}
             </div>
@@ -36,7 +36,7 @@
             </div>
           </div>
 
-          <div class="bg-muted/50 rounded-xl p-3 sm:p-4 border border-default">
+          <div class="rounded-xl p-3 sm:p-4">
             <div class="text-xs font-medium text-muted mb-1">
               {{ t('ftp_peak') }}
             </div>
@@ -46,7 +46,7 @@
             </div>
           </div>
 
-          <div class="bg-muted/50 rounded-xl p-3 sm:p-4 border border-default">
+          <div class="rounded-xl p-3 sm:p-4">
             <div class="text-xs font-medium text-muted mb-1">
               {{ t('ftp_floor') }}
             </div>
@@ -56,7 +56,7 @@
             </div>
           </div>
 
-          <div class="bg-muted/50 rounded-xl p-3 sm:p-4 border border-default">
+          <div class="rounded-xl p-3 sm:p-4">
             <div class="text-xs font-medium text-muted mb-1">
               {{ t('ftp_delta') }}
             </div>
@@ -245,13 +245,13 @@
       datasets.push({
         label: t.value('ftp_dataset_estimated'),
         data: labels.map((label: string) => estimatedMap.get(label) ?? null),
-        borderColor: theme.isDark.value ? 'rgba(16, 185, 129, 0.95)' : '#10b981',
+        borderColor: theme.isDark.value ? 'rgba(31, 157, 104, 0.95)' : '#1f9d68',
         backgroundColor: 'transparent',
         borderWidth: 2,
         borderDash: [6, 4],
         pointRadius: 2,
         pointHoverRadius: 5,
-        pointBackgroundColor: theme.isDark.value ? 'rgba(16, 185, 129, 0.95)' : '#10b981',
+        pointBackgroundColor: theme.isDark.value ? 'rgba(31, 157, 104, 0.95)' : '#1f9d68',
         pointBorderColor: theme.isDark.value ? '#111827' : '#fff',
         pointBorderWidth: 1.5,
         tension: chartSettings.value.smooth ? 0.35 : 0,

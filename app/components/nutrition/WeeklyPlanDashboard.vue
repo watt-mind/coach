@@ -3,9 +3,7 @@
     <template #header>
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2">
-          <div class="rounded-lg bg-primary/10 p-1.5">
-            <UIcon name="i-lucide-calendar-range" class="h-5 w-5 text-muted" />
-          </div>
+          <UIcon name="i-lucide-calendar-range" class="size-5 shrink-0 text-muted" />
           <div>
             <div class="flex items-center gap-2">
               <h3 class="text-base font-semibold text-highlighted">
@@ -62,7 +60,7 @@
           </UButton>
           <UButton
             color="neutral"
-            variant="soft"
+            variant="outline"
             size="xs"
             icon="i-lucide-shopping-cart"
             @click="
@@ -474,8 +472,8 @@
                   <UButton
                     v-if="win.status === 'planned'"
                     size="xs"
-                    color="success"
-                    variant="soft"
+                    color="neutral"
+                    variant="outline"
                     icon="i-lucide-check"
                     @click="
                       () => {
@@ -488,8 +486,8 @@
                   <UButton
                     v-if="win.status === 'planned'"
                     size="xs"
-                    color="warning"
-                    variant="soft"
+                    color="neutral"
+                    variant="outline"
                     icon="i-lucide-skip-forward"
                     @click="
                       () => {
@@ -563,7 +561,7 @@
           <UButton
             size="sm"
             color="neutral"
-            variant="soft"
+            variant="outline"
             icon="i-lucide-shopping-cart"
             @click="
               () => {

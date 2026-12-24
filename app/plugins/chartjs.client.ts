@@ -1,10 +1,12 @@
-import { defaults } from 'chart.js'
+import { Chart as ChartJS, Legend, Tooltip, defaults } from 'chart.js'
 import { ensureChartJsAnnotationDefaults } from '~/utils/chartjs-annotation'
 
 export default defineNuxtPlugin(() => {
   ensureChartJsAnnotationDefaults()
 
   // Canvas text does not inherit the page's font, so charts need it set here.
+  ChartJS.register(Legend, Tooltip)
+
   defaults.font.family = "'Inter Variable', system-ui, sans-serif"
   defaults.font.size = 11
   defaults.plugins.legend.labels.usePointStyle = true

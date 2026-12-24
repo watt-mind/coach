@@ -174,7 +174,7 @@
               <UButton
                 v-if="app.homepageUrl"
                 :label="tr('apps_website', 'Website')"
-                color="success"
+                color="primary"
                 variant="solid"
                 size="sm"
                 class="font-semibold"

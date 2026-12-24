@@ -186,8 +186,8 @@
             {{ searchQuery ? t('exercises_empty_search_desc') : t('exercises_empty_desc') }}
           </p>
           <UButton
-            color="primary"
-            variant="soft"
+            color="neutral"
+            variant="outline"
             @click="
               () => {
                 void openCreateModal()
@@ -983,7 +983,7 @@
                 <UButton
                   size="sm"
                   color="neutral"
-                  variant="soft"
+                  variant="outline"
                   icon="i-lucide-plus"
                   :disabled="!canAddParameter(form)"
                   @click="

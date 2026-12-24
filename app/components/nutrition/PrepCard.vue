@@ -2,9 +2,7 @@
   <div v-bind="attrs" class="bg-warning/5 rounded-xl p-4 sm:p-6 space-y-4">
     <div class="flex items-center justify-between">
       <div class="flex items-center gap-3">
-        <div class="p-2 bg-warning/10 rounded-full flex-shrink-0">
-          <UIcon name="i-lucide-flask-conical" class="w-6 h-6 text-muted" />
-        </div>
+        <UIcon name="i-lucide-flask-conical" class="size-5 shrink-0 text-muted" />
         <div>
           <h3 class="text-base font-semibold text-warning">
             {{ t('prep_title') }}
@@ -256,7 +254,7 @@
 
         <UButton
           color="neutral"
-          variant="soft"
+          variant="outline"
           block
           class="font-semibold text-xs"
           @click="

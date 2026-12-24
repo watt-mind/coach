@@ -387,11 +387,11 @@
   })
 
   const chartColor = computed(() => {
-    if (isPowerHrRatioMetric.value) return '#f97316' // orange
-    if (streamKey.value === 'heartrate') return '#ef4444' // pink/red
-    if (streamKey.value === 'watts') return '#8b5cf6' // purple
-    if (streamKey.value === 'velocity') return '#3b82f6' // blue
-    return '#3b82f6'
+    if (isPowerHrRatioMetric.value) return '#e5813a' // orange
+    if (streamKey.value === 'heartrate') return '#d9534f' // pink/red
+    if (streamKey.value === 'watts') return '#8c6fd1' // purple
+    if (streamKey.value === 'velocity') return '#3f7fd9' // blue
+    return '#3f7fd9'
   })
 
   type HistoryPoint = {

@@ -431,7 +431,7 @@
           <!-- AI Features Section -->
           <div v-if="!showWizard" class="flex gap-3 px-4 sm:px-0">
             <UButton
-              color="primary"
+              color="neutral"
               variant="outline"
               icon="i-lucide-sparkles"
               size="sm"
@@ -447,7 +447,7 @@
             </UButton>
             <UButton
               v-if="activeGoals.length > 0"
-              color="primary"
+              color="neutral"
               variant="outline"
               icon="i-lucide-badge-check"
               size="sm"
@@ -504,11 +504,7 @@
             <div v-else-if="suggestions" class="space-y-6">
               <div v-if="suggestions.executive_summary" class="backdrop-blur">
                 <div class="flex items-start gap-3">
-                  <div
-                    class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/12 text-primary"
-                  >
-                    <UIcon name="i-lucide-zap" class="h-4 w-4" />
-                  </div>
+                  <UIcon name="i-lucide-zap" class="size-5 shrink-0 text-muted mt-0.5" />
                   <div class="space-y-1">
                     <p class="text-xs font-semibold text-primary/80">
                       {{ t('page_ai_readout') }}
@@ -723,11 +719,7 @@
 
                 <div class="backdrop-blur">
                   <div class="flex items-start gap-3">
-                    <div
-                      class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-success/10 text-success"
-                    >
-                      <UIcon name="i-lucide-shield-check" class="h-4 w-4" />
-                    </div>
+                    <UIcon name="i-lucide-shield-check" class="size-5 shrink-0 text-muted mt-0.5" />
                     <div class="space-y-1">
                       <p class="text-xs font-semibold text-success">
                         {{ t('page_overall_assessment') }}
@@ -922,11 +914,7 @@
 
               <div v-if="review.action_plan" class="rounded-xl bg-muted p-5">
                 <div class="flex items-center gap-3">
-                  <div
-                    class="flex h-10 w-10 items-center justify-center rounded-full bg-success/10 text-success"
-                  >
-                    <UIcon name="i-lucide-map" class="h-4 w-4" />
-                  </div>
+                  <UIcon name="i-lucide-map" class="size-5 shrink-0 text-muted" />
                   <div>
                     <p class="text-xs font-semibold text-success">
                       {{ t('page_action_plan') }}

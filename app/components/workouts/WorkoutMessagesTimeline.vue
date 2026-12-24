@@ -119,10 +119,10 @@
 
   function getStepColor(type: string): string {
     const colors: Record<string, string> = {
-      Warmup: '#10b981', // green
-      Active: '#f59e0b', // amber
-      Rest: '#6366f1', // indigo
-      Cooldown: '#06b6d4' // cyan
+      Warmup: '#1f9d68', // green
+      Active: '#dfa52d', // amber
+      Rest: '#6577d6', // indigo
+      Cooldown: '#2aa3b0' // cyan
     }
     return colors[type] || '#9ca3af'
   }

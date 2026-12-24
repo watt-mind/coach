@@ -710,8 +710,8 @@
                               </UButton>
                               <UButton
                                 size="xs"
-                                color="primary"
-                                variant="soft"
+                                color="neutral"
+                                variant="outline"
                                 @click="
                                   () => {
                                     datePickerOpen = false
@@ -802,8 +802,8 @@
                               </UButton>
                               <UButton
                                 size="xs"
-                                color="primary"
-                                variant="soft"
+                                color="neutral"
+                                variant="outline"
                                 @click="
                                   () => {
                                     overlayPickerOpen = false
@@ -887,8 +887,8 @@
               <UButton
                 :label="t('browse_open_explorer')"
                 icon="i-lucide-library"
-                color="primary"
-                variant="soft"
+                color="neutral"
+                variant="outline"
                 class="lg:hidden"
                 @click="
                   () => {

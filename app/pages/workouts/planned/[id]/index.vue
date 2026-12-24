@@ -1,10 +1,7 @@
 <template>
   <UDashboardPanel id="planned-workout-details">
     <template #header>
-      <UDashboardNavbar>
-        <template #title>
-          <span class="hidden sm:inline">{{ workout?.title || t('detail_title') }}</span>
-        </template>
+      <UDashboardNavbar :ui="{ title: 'hidden!' }">
         <template #leading>
           <UButton
             color="neutral"
@@ -139,7 +136,7 @@
                 <UButton
                   size="xs"
                   color="neutral"
-                  variant="soft"
+                  variant="outline"
                   @click="
                     () => {
                       void resolveStructureConflict('keep_local')
@@ -243,7 +240,7 @@
                 <UButton
                   :aria-label="$t({ key: 'a11y_previous', ns: 'common' })"
                   color="neutral"
-                  variant="subtle"
+                  variant="outline"
                   size="sm"
                   icon="i-lucide-chevron-left"
                   class="rounded-lg"
@@ -272,7 +269,7 @@
                 <UButton
                   :aria-label="$t({ key: 'a11y_next', ns: 'common' })"
                   color="neutral"
-                  variant="subtle"
+                  variant="outline"
                   size="sm"
                   icon="i-lucide-chevron-right"
                   class="rounded-lg"
@@ -669,7 +666,7 @@
                     <div class="flex flex-col sm:flex-row gap-2 self-start">
                       <UButton
                         color="neutral"
-                        variant="soft"
+                        variant="outline"
                         icon="i-lucide-eye"
                         class="font-semibold whitespace-nowrap"
                         @click="
@@ -785,7 +782,7 @@
             <UButton
               size="xs"
               color="neutral"
-              variant="soft"
+              variant="outline"
               icon="i-lucide-clipboard"
               :disabled="!intervalsPreviewText"
               @click="
@@ -807,7 +804,7 @@
             <UButton
               size="xs"
               color="neutral"
-              variant="soft"
+              variant="outline"
               icon="i-lucide-clipboard"
               @click="
                 () => {
@@ -953,8 +950,8 @@
       <div class="p-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
         <UButton
           block
-          color="primary"
-          variant="soft"
+          color="neutral"
+          variant="outline"
           icon="i-lucide-file-text"
           label="Zwift (.zwo)"
           @click="
@@ -965,8 +962,8 @@
         />
         <UButton
           block
-          color="primary"
-          variant="soft"
+          color="neutral"
+          variant="outline"
           icon="i-lucide-cpu"
           label="Garmin (.fit)"
           @click="
@@ -1414,7 +1411,7 @@
         <UButton
           to="/profile/settings?tab=sports"
           color="neutral"
-          variant="soft"
+          variant="outline"
           icon="i-lucide-external-link"
         >
           {{ t('detail_open_sport_settings') }}

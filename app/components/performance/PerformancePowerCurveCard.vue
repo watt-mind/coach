@@ -79,9 +79,7 @@
       <template #content>
         <div class="p-6 space-y-4">
           <div class="flex items-center gap-3">
-            <div class="p-2 rounded-lg bg-elevated">
-              <UIcon name="i-lucide-zap" class="size-5 text-muted" />
-            </div>
+            <UIcon name="i-lucide-zap" class="size-5 shrink-0 text-muted" />
             <div>
               <h3 class="text-base font-semibold text-highlighted">
                 {{ t('power_curve_heading') }}
@@ -92,13 +90,13 @@
             </div>
           </div>
 
-          <div class="p-4 bg-muted/50 rounded-xl border border-default">
+          <div class="p-4 rounded-xl">
             <p class="text-sm leading-relaxed text-default font-medium">
               {{ t('power_curve_explainer_summary') }}
             </p>
           </div>
 
-          <div class="p-4 bg-muted/50 rounded-xl border border-default">
+          <div class="p-4 rounded-xl">
             <p class="text-sm leading-relaxed text-default font-medium">
               {{ t('power_curve_freshness_intro') }}
               <span class="font-semibold text-info"> {{ t('power_curve_fresh') }}</span>

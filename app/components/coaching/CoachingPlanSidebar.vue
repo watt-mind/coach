@@ -30,7 +30,7 @@
           <UButton
             size="sm"
             color="neutral"
-            variant="soft"
+            variant="outline"
             icon="i-lucide-folder-open"
             class="h-8 min-w-0 flex-1 justify-start rounded-xl px-3"
             @click="

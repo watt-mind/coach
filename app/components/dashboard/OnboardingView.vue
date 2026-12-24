@@ -152,7 +152,7 @@
           </div>
         </template>
 
-        <UCard class="bg-muted/40">
+        <UCard>
           <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 class="text-base font-semibold text-highlighted">{{ t('fallback_title') }}</h3>
@@ -176,7 +176,7 @@
       </div>
 
       <div class="lg:col-span-1">
-        <UCard class="bg-muted/50 sticky top-4">
+        <UCard class="sticky top-4">
           <template #header>
             <h3 class="text-base font-semibold text-highlighted">
               {{ t('getting_started_header') }}

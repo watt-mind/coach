@@ -7,8 +7,8 @@
       <UButton
         v-if="allowManage"
         size="xs"
-        color="primary"
-        variant="soft"
+        color="neutral"
+        variant="outline"
         icon="i-lucide-folder-plus"
         @click="
           () => {

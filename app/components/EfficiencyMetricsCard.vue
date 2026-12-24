@@ -11,7 +11,7 @@
       <!-- Variability Index -->
       <div
         v-if="metrics.variabilityIndex !== null && metrics.variabilityIndex !== undefined"
-        class="bg-muted border border-default rounded-xl p-5 group transition-all hover:border-primary/25 cursor-pointer active:scale-[0.98]"
+        class="rounded-lg p-3 group cursor-pointer hover:bg-muted transition-colors"
         @click="
           () => {
             emit('open-metric', {
@@ -64,7 +64,7 @@
       <!-- Efficiency Factor -->
       <div
         v-if="metrics.efficiencyFactor !== null && metrics.efficiencyFactor !== undefined"
-        class="bg-muted border border-default rounded-xl p-5 group transition-all hover:border-primary/25 cursor-pointer active:scale-[0.98]"
+        class="rounded-lg p-3 group cursor-pointer hover:bg-muted transition-colors"
         @click="
           () => {
             emit('open-metric', {
@@ -117,7 +117,7 @@
       <!-- Decoupling -->
       <div
         v-if="metrics.decoupling !== null && metrics.decoupling !== undefined"
-        class="bg-muted border border-default rounded-xl p-5 group transition-all hover:border-primary/25 cursor-pointer active:scale-[0.98]"
+        class="rounded-lg p-3 group cursor-pointer hover:bg-muted transition-colors"
         @click="
           () => {
             emit('open-metric', {
@@ -171,7 +171,7 @@
       <!-- Power/HR Ratio -->
       <div
         v-if="metrics.powerHrRatio !== null && metrics.powerHrRatio !== undefined"
-        class="bg-muted border border-default rounded-xl p-5 group transition-all hover:border-primary/25 cursor-pointer active:scale-[0.98]"
+        class="rounded-lg p-3 group cursor-pointer hover:bg-muted transition-colors"
         @click="
           () => {
             emit('open-metric', {
@@ -212,7 +212,7 @@
       <!-- Polarization Index -->
       <div
         v-if="metrics.polarizationIndex !== null && metrics.polarizationIndex !== undefined"
-        class="bg-muted border border-default rounded-xl p-5 group transition-all hover:border-primary/25 cursor-pointer active:scale-[0.98]"
+        class="rounded-lg p-3 group cursor-pointer hover:bg-muted transition-colors"
         @click="
           () => {
             emit('open-metric', {
@@ -253,7 +253,7 @@
       <!-- L/R Balance -->
       <div
         v-if="metrics.lrBalance !== null && metrics.lrBalance !== undefined"
-        class="bg-muted border border-default rounded-xl p-5 group transition-all hover:border-primary/25 cursor-pointer active:scale-[0.98]"
+        class="rounded-lg p-3 group cursor-pointer hover:bg-muted transition-colors"
         @click="
           () => {
             emit('open-metric', {

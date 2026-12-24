@@ -48,8 +48,8 @@
       <UTooltip :text="buttonTooltip">
         <UButton
           size="sm"
-          color="primary"
-          variant="soft"
+          color="neutral"
+          variant="outline"
           icon="i-lucide-sparkles"
           :loading="loading"
           :disabled="isRestricted"

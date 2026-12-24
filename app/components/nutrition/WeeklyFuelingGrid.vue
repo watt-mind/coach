@@ -99,7 +99,7 @@
 
         <UButton
           color="neutral"
-          variant="soft"
+          variant="outline"
           block
           class="font-semibold text-xs"
           @click="

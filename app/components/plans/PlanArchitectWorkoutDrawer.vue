@@ -31,11 +31,7 @@
         "
       >
         <div class="flex min-w-0 items-center gap-3">
-          <div
-            class="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary sm:h-8 sm:w-8 sm:rounded-xl"
-          >
-            <UIcon name="i-lucide-layers" class="h-4 w-4" />
-          </div>
+          <UIcon name="i-lucide-layers" class="size-5 shrink-0 text-muted" />
           <div class="hidden min-w-0 sm:block">
             <div class="text-xs font-semibold text-primary/80">
               {{ t('architect_workouts_drawer') }}
@@ -87,7 +83,7 @@
               <UButton
                 size="sm"
                 color="neutral"
-                variant="soft"
+                variant="outline"
                 icon="i-lucide-folder-open"
                 class="h-9 min-w-0 flex-1 justify-start rounded-xl px-3"
                 @click="
@@ -103,7 +99,7 @@
                 <UButton
                   size="sm"
                   color="neutral"
-                  variant="soft"
+                  variant="outline"
                   icon="i-lucide-funnel"
                   class="h-9 shrink-0 rounded-xl px-3"
                 >
@@ -216,7 +212,7 @@
             <UButton
               size="xs"
               color="neutral"
-              variant="soft"
+              variant="outline"
               icon="i-lucide-folder-open"
               class="min-w-0 max-w-[220px] shrink-0 justify-start rounded-xl px-3 h-8"
               :disabled="librarySource === 'all'"
@@ -316,11 +312,7 @@
           <div class="flex flex-col gap-3 sm:hidden">
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2">
-                <div
-                  class="flex h-8 w-8 items-center justify-center rounded-xl bg-primary/10 text-primary"
-                >
-                  <UIcon name="i-lucide-layers" class="h-4 w-4" />
-                </div>
+                <UIcon name="i-lucide-layers" class="size-5 shrink-0 text-muted" />
                 <div class="text-sm font-semibold text-highlighted">{{ t('wizard_workouts') }}</div>
               </div>
 
@@ -499,8 +491,8 @@
                   <UDropdownMenu :items="scheduleMenuItems(template)" :content="{ align: 'end' }">
                     <UButton
                       size="xs"
-                      color="primary"
-                      variant="soft"
+                      color="neutral"
+                      variant="outline"
                       icon="i-lucide-plus"
                       class="h-8 w-8 rounded-xl p-0 opacity-0 transition-opacity group-hover/card:opacity-100 sm:h-7 sm:w-7"
                       :title="t('architect_add_to_calendar')"

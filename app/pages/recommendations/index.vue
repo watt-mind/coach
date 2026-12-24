@@ -1,13 +1,9 @@
 <template>
   <UDashboardPanel id="recommendations">
     <template #header>
-      <UDashboardNavbar>
+      <UDashboardNavbar :ui="{ title: 'hidden!' }">
         <template #leading>
           <UDashboardSidebarCollapse />
-        </template>
-        <template #title>
-          <span class="hidden sm:inline">{{ t('page_title') }}</span>
-          <span class="sm:hidden">{{ t('page_title_short') }}</span>
         </template>
         <template #right>
           <div class="flex items-center gap-3">

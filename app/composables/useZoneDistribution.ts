@@ -28,13 +28,13 @@ export interface ZoneDistributionWorkout {
 
 export function useZoneDistribution(workouts: ZoneDistributionWorkout[] | undefined | null) {
   const distribution: Zone[] = [
-    { name: 'Strength', min: -1, max: -1, duration: 0, color: '#a855f7' }, // Purple
+    { name: 'Strength', min: -1, max: -1, duration: 0, color: '#8c6fd1' }, // Purple
     { name: 'Z1', min: 0, max: 0.55, duration: 0, color: '#9ca3af' }, // gray-400
-    { name: 'Z2', min: 0.55, max: 0.75, duration: 0, color: '#3b82f6' }, // blue-500
-    { name: 'Z3', min: 0.75, max: 0.9, duration: 0, color: '#22c55e' }, // green-500
-    { name: 'Z4', min: 0.9, max: 1.05, duration: 0, color: '#eab308' }, // yellow-500
-    { name: 'Z5', min: 1.05, max: 1.2, duration: 0, color: '#f97316' }, // orange-500
-    { name: 'Z6', min: 1.2, max: 9.99, duration: 0, color: '#ef4444' } // red-500
+    { name: 'Z2', min: 0.55, max: 0.75, duration: 0, color: '#3f7fd9' }, // blue-500
+    { name: 'Z3', min: 0.75, max: 0.9, duration: 0, color: '#1f9d68' }, // green-500
+    { name: 'Z4', min: 0.9, max: 1.05, duration: 0, color: '#dfa52d' }, // yellow-500
+    { name: 'Z5', min: 1.05, max: 1.2, duration: 0, color: '#e5813a' }, // orange-500
+    { name: 'Z6', min: 1.2, max: 9.99, duration: 0, color: '#d9534f' } // red-500
   ]
 
   if (!workouts) return distribution
@@ -48,24 +48,24 @@ export function useZoneDistribution(workouts: ZoneDistributionWorkout[] | undefi
         if (typeof w.structuredWorkout.duration === 'number' && w.structuredWorkout.duration > 0) {
           duration = w.structuredWorkout.duration
         } else if (Array.isArray(w.structuredWorkout.exercises)) {
-           // Calculate from exercises
-           // sets * reps * time per rep + rest
-           // Let's assume some defaults if not explicit
-           const REP_DURATION = 5 // seconds
-           const REST_BETWEEN_SETS = 60 // seconds - simplified assumption if not in data
+          // Calculate from exercises
+          // sets * reps * time per rep + rest
+          // Let's assume some defaults if not explicit
+          const REP_DURATION = 5 // seconds
+          const REST_BETWEEN_SETS = 60 // seconds - simplified assumption if not in data
 
-           let calculatedDuration = 0
-           w.structuredWorkout.exercises.forEach((ex: any) => {
-             if (Array.isArray(ex.sets)) {
-               ex.sets.forEach((set: any) => {
-                 const setDuration = set.durationSec || (set.reps ? set.reps * REP_DURATION : 0)
-                 calculatedDuration += setDuration + REST_BETWEEN_SETS
-               })
-             }
-           })
-           if (calculatedDuration > 0) {
-             duration = calculatedDuration
-           }
+          let calculatedDuration = 0
+          w.structuredWorkout.exercises.forEach((ex: any) => {
+            if (Array.isArray(ex.sets)) {
+              ex.sets.forEach((set: any) => {
+                const setDuration = set.durationSec || (set.reps ? set.reps * REP_DURATION : 0)
+                calculatedDuration += setDuration + REST_BETWEEN_SETS
+              })
+            }
+          })
+          if (calculatedDuration > 0) {
+            duration = calculatedDuration
+          }
         }
       }
 
@@ -106,13 +106,14 @@ export function useZoneDistribution(workouts: ZoneDistributionWorkout[] | undefi
 
         // Find matching zone based on intensity
         // Filter out Strength zone
-        const intensityZones = distribution.filter(z => z.name !== 'Strength')
+        const intensityZones = distribution.filter((z) => z.name !== 'Strength')
 
         // Z1: 0 - 0.55
         // ...
         // Z6: 1.20+
         const zone =
-          intensityZones.find((z) => intensity <= z.max) || intensityZones[intensityZones.length - 1]
+          intensityZones.find((z) => intensity <= z.max) ||
+          intensityZones[intensityZones.length - 1]
         if (zone) {
           zone.duration += duration
         }

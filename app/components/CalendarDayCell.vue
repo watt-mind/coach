@@ -251,7 +251,7 @@
                   v-if="
                     activity.source === 'completed' &&
                     (activity.ctl || activity.atl) &&
-                    settings?.showTrainingStress !== false
+                    settings?.showTrainingStress
                   "
                   class="flex flex-wrap items-center gap-x-1.5 text-2xs text-muted mt-0.5"
                 >
@@ -412,7 +412,7 @@
             class="w-3 h-3 shrink-0"
             :class="getNutritionClass('calories')"
           />
-          <span class="font-medium" :class="getNutritionClass('calories')">
+          <span class="font-medium text-muted">
             {{
               dayNutrition.isEstimate
                 ? dayNutrition.caloriesGoal
@@ -426,7 +426,7 @@
             class="w-3 h-3 shrink-0"
             :class="getNutritionClass('protein')"
           />
-          <span class="font-medium" :class="getNutritionClass('protein')">
+          <span class="font-medium text-muted">
             {{
               dayNutrition.isEstimate
                 ? Math.round(dayNutrition.proteinGoal)
@@ -440,7 +440,7 @@
             class="w-3 h-3 shrink-0"
             :class="getNutritionClass('carbs')"
           />
-          <span class="font-medium" :class="getNutritionClass('carbs')">
+          <span class="font-medium text-muted">
             {{
               dayNutrition.isEstimate
                 ? Math.round(dayNutrition.carbsGoal)
@@ -454,7 +454,7 @@
             class="w-3 h-3 shrink-0"
             :class="getNutritionClass('fat')"
           />
-          <span class="font-medium" :class="getNutritionClass('fat')">
+          <span class="font-medium text-muted">
             {{
               dayNutrition.isEstimate
                 ? Math.round(dayNutrition.fatGoal)

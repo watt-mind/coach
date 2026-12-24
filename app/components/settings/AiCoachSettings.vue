@@ -24,7 +24,7 @@
           />
           <UButton
             color="neutral"
-            variant="soft"
+            variant="outline"
             icon="i-lucide-volume-2"
             :label="t('coach_voice_button')"
             @click="

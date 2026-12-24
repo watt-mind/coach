@@ -49,7 +49,7 @@
 
         <div class="grid grid-cols-2 gap-2 sm:w-[270px] shrink-0">
           <div
-            class="rounded border border-default px-3 py-2 bg-muted/70 cursor-pointer hover:border-primary/25 transition-colors"
+            class="rounded px-3 py-2 cursor-pointer transition-colors hover:bg-muted transition-colors"
             role="button"
             tabindex="0"
             @click="
@@ -66,7 +66,7 @@
             </p>
           </div>
           <div
-            class="rounded border border-default px-3 py-2 bg-muted/70 cursor-pointer hover:border-primary/25 transition-colors"
+            class="rounded px-3 py-2 cursor-pointer transition-colors hover:bg-muted transition-colors"
             role="button"
             tabindex="0"
             @click="

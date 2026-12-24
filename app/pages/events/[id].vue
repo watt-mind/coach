@@ -15,8 +15,8 @@
             <div class="flex items-center gap-2">
               <UButton
                 icon="i-lucide-square-pen"
-                color="primary"
-                variant="soft"
+                color="neutral"
+                variant="outline"
                 size="sm"
                 class="font-semibold"
                 @click="
@@ -119,18 +119,21 @@
                   <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
                     <UiStatCard
                       v-if="event.distance"
+                      flat
                       :label="t('page_detail_distance')"
                       :value="eventDistanceValue(event.distance)"
                       :unit="distanceUnit"
                     />
                     <UiStatCard
                       v-if="event.elevation"
+                      flat
                       :label="t('page_detail_elevation')"
                       :value="elevationValue(event.elevation)"
                       :unit="elevationUnit"
                     />
                     <UiStatCard
                       v-if="event.expectedDuration"
+                      flat
                       :label="t('page_detail_duration')"
                       :value="event.expectedDuration"
                       unit="h"

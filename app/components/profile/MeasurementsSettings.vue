@@ -293,7 +293,7 @@
         <div v-if="hasMoreEntries" class="flex justify-center pt-4">
           <UButton
             color="neutral"
-            variant="soft"
+            variant="outline"
             :loading="loadingMore"
             @click="
               () => {

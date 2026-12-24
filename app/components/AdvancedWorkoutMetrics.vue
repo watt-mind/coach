@@ -15,8 +15,7 @@
       <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
         <!-- 1. Aerobic Decoupling (Drift) & EF Decay -->
         <div
-          class="bg-muted rounded-xl p-5 border border-default border-l-4 cursor-pointer hover:border-primary/25 transition-all active:scale-[0.98] group"
-          :class="getDriftColor(data.advanced.decoupling)"
+          class="rounded-lg p-3 cursor-pointer group hover:bg-muted transition-colors"
           @click="
             () => {
               data.advanced.decoupling !== null &&
@@ -81,7 +80,7 @@
 
         <!-- 2. W' Balance (Anaerobic Battery) -->
         <div
-          class="bg-muted rounded-xl p-5 border border-default border-l-4 border-purple-500 cursor-pointer hover:border-default transition-all active:scale-[0.98] group"
+          class="rounded-lg p-3 cursor-pointer group hover:bg-muted transition-colors"
           @click="
             () => {
               emit('open-metric', {
@@ -148,7 +147,7 @@
 
         <!-- 3. Quadrant Analysis (Pedaling Style) -->
         <div
-          class="bg-muted rounded-xl p-5 border border-default border-l-4 border-warning cursor-pointer hover:border-warning/25 transition-all active:scale-[0.98] group"
+          class="rounded-lg p-3 cursor-pointer group hover:bg-muted transition-colors"
           @click="
             () => {
               void emit('open-metric', {
@@ -246,7 +245,7 @@
 
         <!-- 4. Coasting Analysis -->
         <div
-          class="bg-muted rounded-xl p-5 border border-default border-l-4 border-blue-500 cursor-pointer hover:border-default transition-all active:scale-[0.98] group"
+          class="rounded-lg p-3 cursor-pointer group hover:bg-muted transition-colors"
           @click="
             () => {
               data.advanced.coasting &&
@@ -308,7 +307,7 @@
 
         <!-- 5. Matches Burnt -->
         <div
-          class="bg-muted rounded-xl p-5 border border-default border-l-4 border-error cursor-pointer hover:border-error/25 transition-all active:scale-[0.98] group"
+          class="rounded-lg p-3 cursor-pointer group hover:bg-muted transition-colors"
           @click="
             () => {
               void emit('open-metric', {
@@ -368,8 +367,7 @@
 
         <!-- 6. Fatigue Sensitivity (Late Fade) -->
         <div
-          class="bg-muted rounded-xl p-5 border border-default border-l-4 cursor-pointer hover:border-primary/25 transition-all active:scale-[0.98] group"
-          :class="getFadeColor(data.advanced.fatigueSensitivity?.decay)"
+          class="rounded-lg p-3 cursor-pointer group hover:bg-muted transition-colors"
           @click="
             () => {
               data.advanced.fatigueSensitivity &&
@@ -425,7 +423,7 @@
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6 pt-6 border-t border-default">
         <!-- 7. Stability Metrics -->
-        <div class="border-l-4 border-success">
+        <div>
           <div class="flex items-center justify-between mb-8">
             <h3 class="text-base font-semibold text-highlighted">
               {{ t('advanced_stability_title') }}
@@ -657,20 +655,6 @@
     }
   }
 
-  function getDriftColor(val: number | null) {
-    if (val === null) return 'border-default'
-    if (val < 5) return 'border-success' // Good
-    if (val < 10) return 'border-warning' // Moderate
-    return 'border-error' // High
-  }
-
-  function getFadeColor(val: number | null | undefined) {
-    if (val === undefined || val === null) return 'border-default'
-    if (val < 5) return 'border-success' // Excellent
-    if (val < 10) return 'border-warning' // Warning
-    return 'border-error' // Heavy Fade
-  }
-
   function formatDuration(seconds: number) {
     const mins = Math.floor(seconds / 60)
     const secs = Math.round(seconds % 60)
@@ -733,8 +717,8 @@
         {
           label: t.value('advanced_wprime_balance'),
           data: values,
-          borderColor: 'rgb(168, 85, 247)', // Purple
-          backgroundColor: 'rgba(168, 85, 247, 0.1)',
+          borderColor: 'rgb(140, 111, 209)', // Purple
+          backgroundColor: 'rgba(140, 111, 209, 0.1)',
           fill: true,
           tension: 0.1
         }
@@ -754,8 +738,8 @@
         {
           label: t.value('advanced_ef'),
           data: values,
-          borderColor: 'rgb(34, 197, 94)', // Green
-          backgroundColor: 'rgba(34, 197, 94, 0.1)',
+          borderColor: 'rgb(31, 157, 104)', // Green
+          backgroundColor: 'rgba(31, 157, 104, 0.1)',
           fill: false,
           tension: 0.4
         }
@@ -778,8 +762,8 @@
         {
           label: t.value('advanced_recovery_drop'),
           data: drops,
-          borderColor: 'rgb(34, 197, 94)',
-          backgroundColor: 'rgba(34, 197, 94, 0.1)',
+          borderColor: 'rgb(31, 157, 104)',
+          backgroundColor: 'rgba(31, 157, 104, 0.1)',
           fill: true,
           tension: 0.3,
           pointRadius: 4,

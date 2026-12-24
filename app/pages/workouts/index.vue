@@ -452,7 +452,7 @@
               <div class="flex justify-end">
                 <UButton
                   color="neutral"
-                  variant="soft"
+                  variant="outline"
                   @click="
                     () => {
                       showRelativeEffortExplain = false
@@ -532,7 +532,7 @@
               <div class="flex justify-end">
                 <UButton
                   color="neutral"
-                  variant="soft"
+                  variant="outline"
                   @click="
                     () => {
                       showSummaryMetricModal = false
@@ -608,7 +608,7 @@
 
         const ctx = chart.ctx
         ctx.save()
-        ctx.strokeStyle = pluginOptions?.color || '#a855f7'
+        ctx.strokeStyle = pluginOptions?.color || '#8c6fd1'
         ctx.lineWidth = pluginOptions?.width || 2
         ctx.beginPath()
         ctx.moveTo(x, yScale.top)
@@ -1272,20 +1272,20 @@
         {
           data,
           backgroundColor: [
-            'rgba(59, 130, 246, 0.8)', // blue for Run
-            'rgba(34, 197, 94, 0.8)', // green for Ride
-            'rgba(234, 179, 8, 0.8)', // yellow for Swim
-            'rgba(168, 85, 247, 0.8)', // purple for Other
-            'rgba(239, 68, 68, 0.8)', // red
-            'rgba(6, 182, 212, 0.8)' // cyan
+            'rgba(63, 127, 217, 0.8)', // blue for Run
+            'rgba(31, 157, 104, 0.8)', // green for Ride
+            'rgba(223, 165, 45, 0.8)', // yellow for Swim
+            'rgba(140, 111, 209, 0.8)', // purple for Other
+            'rgba(217, 83, 79, 0.8)', // red
+            'rgba(42, 163, 176, 0.8)' // cyan
           ],
           borderColor: [
-            'rgb(59, 130, 246)',
-            'rgb(34, 197, 94)',
-            'rgb(234, 179, 8)',
-            'rgb(168, 85, 247)',
-            'rgb(239, 68, 68)',
-            'rgb(6, 182, 212)'
+            'rgb(63, 127, 217)',
+            'rgb(31, 157, 104)',
+            'rgb(223, 165, 45)',
+            'rgb(140, 111, 209)',
+            'rgb(217, 83, 79)',
+            'rgb(42, 163, 176)'
           ],
           borderWidth: 2
         }
@@ -1439,8 +1439,8 @@
         type: 'bar',
         label: t.value('index_daily_load'),
         data: dailyLoadSeries.value.values,
-        backgroundColor: 'rgba(34, 197, 94, 0.65)',
-        borderColor: 'rgba(34, 197, 94, 1)',
+        backgroundColor: 'rgba(31, 157, 104, 0.65)',
+        borderColor: 'rgba(31, 157, 104, 1)',
         borderWidth: 1.5,
         borderRadius: 4
       },
@@ -1448,8 +1448,8 @@
         type: 'line',
         label: t.value('index_7d_average'),
         data: dailyLoadSeries.value.average,
-        borderColor: 'rgba(16, 185, 129, 1)',
-        backgroundColor: 'rgba(16, 185, 129, 0.2)',
+        borderColor: 'rgba(31, 157, 104, 1)',
+        backgroundColor: 'rgba(31, 157, 104, 0.2)',
         borderWidth: 2,
         pointRadius: 0,
         pointHoverRadius: 4,
@@ -1470,8 +1470,8 @@
           type: 'bar',
           label: t.value('index_weekly_hours'),
           data: hours,
-          backgroundColor: 'rgba(99, 102, 241, 0.65)',
-          borderColor: 'rgba(99, 102, 241, 1)',
+          backgroundColor: 'rgba(101, 119, 214, 0.65)',
+          borderColor: 'rgba(101, 119, 214, 1)',
           borderWidth: 1.5,
           borderRadius: 4
         },
@@ -1479,11 +1479,11 @@
           type: 'line',
           label: t.value('index_4w_average'),
           data: avg,
-          borderColor: 'rgba(79, 70, 229, 1)',
+          borderColor: 'rgba(101, 119, 214, 1)',
           borderWidth: 2,
           pointRadius: 3,
           pointBackgroundColor: '#ffffff',
-          pointBorderColor: 'rgba(79, 70, 229, 1)',
+          pointBorderColor: 'rgba(101, 119, 214, 1)',
           tension: 0.3
         }
       ]
@@ -1643,9 +1643,11 @@
           pointRadius: (context: any) => (context.dataIndex === currentIndex ? 7 : 5),
           pointBorderWidth: 2,
           pointBorderColor: (context: any) =>
-            context.dataIndex === currentIndex ? 'rgba(168, 85, 247, 1)' : 'rgba(17, 24, 39, 0.85)',
+            context.dataIndex === currentIndex
+              ? 'rgba(140, 111, 209, 1)'
+              : 'rgba(17, 24, 39, 0.85)',
           pointBackgroundColor: (context: any) =>
-            context.dataIndex === currentIndex ? 'rgba(168, 85, 247, 0.65)' : '#ffffff',
+            context.dataIndex === currentIndex ? 'rgba(140, 111, 209, 0.65)' : '#ffffff',
           tension: 0.2
         }
       ]
@@ -1874,7 +1876,7 @@
       },
       currentWeekMarker: {
         index: weeklySeries.value.length - 1,
-        color: 'rgba(168, 85, 247, 0.9)',
+        color: 'rgba(140, 111, 209, 0.9)',
         width: 2
       }
     },

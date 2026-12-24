@@ -86,7 +86,7 @@
               v-for="(segment, idx) in highlightSegmentParts"
               :key="`highlight-segment-${idx}`"
               :lat-lngs="segment"
-              :color="'#3b82f6'"
+              :color="'#3f7fd9'"
               :weight="8"
               :opacity="1"
               class="z-[1500]"
@@ -99,7 +99,7 @@
               v-for="(seg, idx) in highlightSegments"
               :key="idx"
               :lat-lngs="seg"
-              :color="'#ef4444'"
+              :color="'#d9534f'"
               :weight="8"
               :opacity="1"
               class="z-[1400]"
@@ -164,7 +164,7 @@
             :lat-lng="highlightPoint"
             :radius="8"
             :color="'white'"
-            :fill-color="'#3b82f6'"
+            :fill-color="'#3f7fd9'"
             :fill-opacity="1"
             :weight="3"
             class="z-[2000]"
@@ -379,7 +379,7 @@
 
   const attribution =
     '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-  const primaryColor = '#22c55e'
+  const primaryColor = '#1f9d68'
 
   const latLngs = computed(() => {
     if (!props.coordinates || !Array.isArray(props.coordinates)) return []

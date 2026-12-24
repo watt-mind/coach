@@ -44,7 +44,7 @@
 
         <div v-else class="text-center py-24">
           <p class="text-muted">{{ t('bests_load_failed') }}</p>
-          <UButton color="primary" variant="subtle" class="mt-4" @click="() => refresh()">{{
+          <UButton color="neutral" variant="outline" class="mt-4" @click="() => refresh()">{{
             t('bests_retry')
           }}</UButton>
         </div>

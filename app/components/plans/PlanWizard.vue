@@ -1138,7 +1138,7 @@
         >
         <UButton
           size="xl"
-          color="success"
+          color="primary"
           :loading="activating"
           icon="i-lucide-circle-check"
           @click="

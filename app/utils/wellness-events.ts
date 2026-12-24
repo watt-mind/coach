@@ -64,14 +64,14 @@ function drawMarker(
   const markerTop = top + 10
   const markerBottom = bottom - 8
 
-  ctx.strokeStyle = event.color || 'rgba(20, 184, 166, 0.45)'
+  ctx.strokeStyle = event.color || 'rgba(42, 163, 176, 0.45)'
   ctx.lineWidth = 2
   ctx.beginPath()
   ctx.moveTo(x, markerTop)
   ctx.lineTo(x, markerBottom)
   ctx.stroke()
 
-  ctx.fillStyle = event.color || 'rgba(20, 184, 166, 0.85)'
+  ctx.fillStyle = event.color || 'rgba(42, 163, 176, 0.85)'
   ctx.beginPath()
   ctx.arc(x, markerTop + 6, 5, 0, Math.PI * 2)
   ctx.fill()

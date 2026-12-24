@@ -47,7 +47,7 @@
               <UButton
                 :aria-label="selectedDateLabel"
                 color="neutral"
-                variant="subtle"
+                variant="outline"
                 icon="i-lucide-calendar"
                 size="sm"
                 class="font-semibold"

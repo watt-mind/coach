@@ -18,8 +18,8 @@
             <UButton
               v-if="nutrition"
               icon="i-lucide-sparkles"
-              color="primary"
-              variant="soft"
+              color="neutral"
+              variant="outline"
               size="sm"
               class="font-semibold"
               :loading="generatingPlan"

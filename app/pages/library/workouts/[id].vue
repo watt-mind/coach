@@ -1,10 +1,7 @@
 <template>
   <UDashboardPanel id="workout-template-details">
     <template #header>
-      <UDashboardNavbar>
-        <template #title>
-          <span class="hidden sm:inline">{{ template?.title || t('workout_title_fallback') }}</span>
-        </template>
+      <UDashboardNavbar :ui="{ title: 'hidden!' }">
         <template #leading>
           <UButton
             color="neutral"

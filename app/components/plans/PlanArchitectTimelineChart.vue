@@ -79,19 +79,19 @@
     const even = index % 2 === 0
 
     if (type.includes('BUILD')) {
-      return even ? 'rgba(16, 185, 129, 0.08)' : 'rgba(16, 185, 129, 0.06)'
+      return even ? 'rgba(31, 157, 104, 0.08)' : 'rgba(31, 157, 104, 0.06)'
     }
 
     if (type.includes('PEAK')) {
-      return even ? 'rgba(14, 165, 233, 0.08)' : 'rgba(14, 165, 233, 0.06)'
+      return even ? 'rgba(42, 163, 176, 0.08)' : 'rgba(42, 163, 176, 0.06)'
     }
 
     if (type.includes('RECOVERY') || type.includes('DELOAD') || type.includes('TAPER')) {
-      return even ? 'rgba(245, 158, 11, 0.08)' : 'rgba(245, 158, 11, 0.06)'
+      return even ? 'rgba(223, 165, 45, 0.08)' : 'rgba(223, 165, 45, 0.06)'
     }
 
     if (type.includes('BASE')) {
-      return even ? 'rgba(34, 197, 94, 0.08)' : 'rgba(34, 197, 94, 0.06)'
+      return even ? 'rgba(31, 157, 104, 0.08)' : 'rgba(31, 157, 104, 0.06)'
     }
 
     return even ? 'rgba(148, 163, 184, 0.05)' : 'rgba(148, 163, 184, 0.035)'
@@ -100,29 +100,29 @@
   function blockBorder(blockType: string) {
     const type = String(blockType || '').toUpperCase()
 
-    if (type.includes('BUILD')) return 'rgba(16, 185, 129, 0.22)'
-    if (type.includes('PEAK')) return 'rgba(14, 165, 233, 0.22)'
+    if (type.includes('BUILD')) return 'rgba(31, 157, 104, 0.22)'
+    if (type.includes('PEAK')) return 'rgba(42, 163, 176, 0.22)'
     if (type.includes('RECOVERY') || type.includes('DELOAD') || type.includes('TAPER')) {
-      return 'rgba(245, 158, 11, 0.22)'
+      return 'rgba(223, 165, 45, 0.22)'
     }
-    if (type.includes('BASE')) return 'rgba(34, 197, 94, 0.22)'
+    if (type.includes('BASE')) return 'rgba(31, 157, 104, 0.22)'
 
     return 'rgba(148, 163, 184, 0.16)'
   }
 
   function activityColor(label: string) {
-    if (label === 'Run') return 'rgba(16, 185, 129, 0.22)'
-    if (label === 'Ride') return 'rgba(14, 165, 233, 0.22)'
+    if (label === 'Run') return 'rgba(31, 157, 104, 0.22)'
+    if (label === 'Ride') return 'rgba(42, 163, 176, 0.22)'
     if (label === 'Gym') return 'rgba(217, 70, 239, 0.22)'
-    if (label === 'Rest/Recovery') return 'rgba(245, 158, 11, 0.22)'
+    if (label === 'Rest/Recovery') return 'rgba(223, 165, 45, 0.22)'
     return 'rgba(148, 163, 184, 0.22)'
   }
 
   function activityBorder(label: string) {
-    if (label === 'Run') return 'rgba(16, 185, 129, 0.5)'
-    if (label === 'Ride') return 'rgba(14, 165, 233, 0.5)'
+    if (label === 'Run') return 'rgba(31, 157, 104, 0.5)'
+    if (label === 'Ride') return 'rgba(42, 163, 176, 0.5)'
     if (label === 'Gym') return 'rgba(217, 70, 239, 0.5)'
-    if (label === 'Rest/Recovery') return 'rgba(245, 158, 11, 0.5)'
+    if (label === 'Rest/Recovery') return 'rgba(223, 165, 45, 0.5)'
     return 'rgba(148, 163, 184, 0.45)'
   }
 
@@ -158,7 +158,7 @@
       }),
       backgroundColor: activityColor(label),
       borderColor: props.weeks.map((week) =>
-        props.selectedWeekId === week.weekId ? '#6366f1' : activityBorder(label)
+        props.selectedWeekId === week.weekId ? '#6577d6' : activityBorder(label)
       ),
       borderWidth: props.weeks.map((week) => (props.selectedWeekId === week.weekId ? 1 : 0)),
       borderSkipped: false,
@@ -178,7 +178,7 @@
           borderColor: '#cbd5e1',
           backgroundColor: 'rgba(203, 213, 225, 0.18)',
           pointBackgroundColor: props.weeks.map((week) =>
-            props.selectedWeekId === week.weekId ? '#6366f1' : '#cbd5e1'
+            props.selectedWeekId === week.weekId ? '#6577d6' : '#cbd5e1'
           ),
           pointBorderColor: '#0f172a',
           pointBorderWidth: 1.5,
@@ -333,8 +333,8 @@
                   xMax: selectedIndex + 0.5,
                   yMin: 0,
                   yScaleID: 'y',
-                  backgroundColor: 'rgba(99, 102, 241, 0.08)',
-                  borderColor: 'rgba(99, 102, 241, 0.35)',
+                  backgroundColor: 'rgba(101, 119, 214, 0.08)',
+                  borderColor: 'rgba(101, 119, 214, 0.35)',
                   borderWidth: 1,
                   drawTime: 'beforeDatasetsDraw'
                 }

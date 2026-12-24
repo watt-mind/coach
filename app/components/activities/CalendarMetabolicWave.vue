@@ -33,8 +33,8 @@
       >
         <defs>
           <linearGradient :id="`wave-gradient-${weekIndex}-${index}`" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.2" />
-            <stop offset="100%" stop-color="#3b82f6" stop-opacity="0" />
+            <stop offset="0%" stop-color="#3f7fd9" stop-opacity="0.2" />
+            <stop offset="100%" stop-color="#3f7fd9" stop-opacity="0" />
           </linearGradient>
         </defs>
 
@@ -47,7 +47,7 @@
           v-if="showPastLine(day.date)"
           :d="generatePath(getDayPoints(day.date), false, false, true)"
           fill="none"
-          stroke="#2563eb"
+          stroke="#3f7fd9"
           stroke-width="2"
           stroke-linecap="round"
           stroke-linejoin="round"

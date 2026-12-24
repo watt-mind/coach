@@ -10,11 +10,7 @@
     <template #header>
       <div class="flex items-center justify-between gap-3">
         <div class="flex items-center gap-2">
-          <div
-            class="flex h-9 w-9 items-center justify-center rounded-xl bg-elevated text-info ring-1 ring-default"
-          >
-            <UIcon name="i-tabler-droplet" class="h-5 w-5" />
-          </div>
+          <UIcon name="i-tabler-droplet" class="size-5 shrink-0 text-muted" />
           <div>
             <h3 class="text-base font-semibold text-highlighted">
               {{ title }}
@@ -102,11 +98,7 @@
   <div v-else class="space-y-3">
     <div v-if="showHeader" class="flex items-center justify-between gap-3">
       <div class="flex items-center gap-2">
-        <div
-          class="flex h-8 w-8 items-center justify-center rounded-xl bg-elevated text-info ring-1 ring-default"
-        >
-          <UIcon name="i-tabler-droplet" class="h-4.5 w-4.5" />
-        </div>
+        <UIcon name="i-tabler-droplet" class="size-5 shrink-0 text-muted" />
         <div>
           <h3 class="text-base font-semibold text-highlighted">
             {{ title }}

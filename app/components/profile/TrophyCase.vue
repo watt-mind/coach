@@ -109,9 +109,7 @@
     <div v-for="cat in activeCategories" :key="cat.id" class="space-y-4">
       <!-- Section Header -->
       <div class="flex items-center gap-4 px-4 sm:px-0">
-        <div class="p-2 rounded-lg bg-elevated text-highlighted">
-          <UIcon :name="cat.icon" class="w-6 h-6" />
-        </div>
+        <UIcon :name="cat.icon" class="size-5 shrink-0 text-muted" />
         <div>
           <h3 class="text-base font-semibold text-highlighted">
             {{ cat.title }}
@@ -178,11 +176,7 @@
                 v-if="pb.metadata?.avgHr || pb.workout?.averageHr"
                 class="flex items-center gap-2 group/stat"
               >
-                <div
-                  class="w-9 h-9 rounded-lg bg-elevated/50 flex items-center justify-center border border-default group-hover/stat:border-error/25 transition-colors"
-                >
-                  <UIcon name="i-lucide-heart" class="w-6 h-6 text-muted" />
-                </div>
+                <UIcon name="i-lucide-heart" class="size-5 shrink-0 text-muted" />
                 <div>
                   <div class="text-xs font-medium text-muted mb-0.5">
                     {{ t('trophy_avg_hr') }}
@@ -197,11 +191,7 @@
                 v-if="pb.metadata?.avgCadence || pb.workout?.averageCadence"
                 class="flex items-center gap-2 group/stat"
               >
-                <div
-                  class="w-9 h-9 rounded-lg bg-elevated/50 flex items-center justify-center border border-default group-hover/stat:border-default transition-colors"
-                >
-                  <UIcon name="i-lucide-rotate-cw" class="w-6 h-6 text-muted" />
-                </div>
+                <UIcon name="i-lucide-rotate-cw" class="size-5 shrink-0 text-muted" />
                 <div>
                   <div class="text-xs font-medium text-muted mb-0.5">
                     {{ t('trophy_avg_cadence') }}

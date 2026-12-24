@@ -11,13 +11,7 @@ export type AnalyticsPresetCategory =
 export type AnalyticsPresetAudience = 'athlete' | 'coach' | 'both'
 export type AnalyticsPresetScope = 'self' | 'athlete' | 'athletes' | 'athlete_group' | 'team'
 export type AnalyticsVisualType =
-  | 'line'
-  | 'bar'
-  | 'combo'
-  | 'stackedBar'
-  | 'scatter'
-  | 'horizontalBar'
-  | 'heatmap'
+  'line' | 'bar' | 'combo' | 'stackedBar' | 'scatter' | 'horizontalBar' | 'heatmap'
 
 export type AnalyticsOverlayType =
   | 'rollingAverage'
@@ -148,7 +142,7 @@ function targetLine(
   id: string,
   label: string,
   value: number,
-  color = '#10b981',
+  color = '#1f9d68',
   description?: string
 ): AnalyticsOverlayOption {
   return {
@@ -165,7 +159,7 @@ function thresholdLine(
   id: string,
   label: string,
   value: number,
-  color = '#f59e0b',
+  color = '#dfa52d',
   description?: string
 ): AnalyticsOverlayOption {
   return {
@@ -581,7 +575,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
     availableOverlays: [
       rolling7d,
       previousPeriod,
-      targetLine('sleep-target', '8h Target', 8, '#3b82f6', 'Reference sleep goal.')
+      targetLine('sleep-target', '8h Target', 8, '#3f7fd9', 'Reference sleep goal.')
     ]
   }),
   queryPreset({
@@ -642,8 +636,8 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
       'This is a monitoring chart rather than a training-performance chart, so threshold references matter more than small day-to-day changes.',
     defaultOverlays: ['bp-systolic-threshold', 'bp-diastolic-threshold'],
     availableOverlays: [
-      thresholdLine('bp-systolic-threshold', 'Systolic Ref', 120, '#ef4444'),
-      thresholdLine('bp-diastolic-threshold', 'Diastolic Ref', 80, '#f97316')
+      thresholdLine('bp-systolic-threshold', 'Systolic Ref', 120, '#d9534f'),
+      thresholdLine('bp-diastolic-threshold', 'Diastolic Ref', 80, '#e5813a')
     ]
   }),
   endpointPreset({
@@ -776,8 +770,8 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
     defaultOverlays: ['acwr-sweet-spot'],
     availableOverlays: [
       baselineBand,
-      thresholdLine('acwr-sweet-spot', 'Sweet Spot (1.3)', 1.3, '#10b981'),
-      thresholdLine('acwr-danger-zone', 'Danger Zone (1.5)', 1.5, '#ef4444')
+      thresholdLine('acwr-sweet-spot', 'Sweet Spot (1.3)', 1.3, '#1f9d68'),
+      thresholdLine('acwr-danger-zone', 'Danger Zone (1.5)', 1.5, '#d9534f')
     ]
   }),
   endpointPreset({
@@ -911,7 +905,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
       'Adherence should be read against a target line so you can tell acceptable execution apart from a real compliance issue.',
     defaultOverlays: ['adherence-target'],
     availableOverlays: [
-      targetLine('adherence-target', '85% Target', 85, '#10b981', 'Target adherence threshold.')
+      targetLine('adherence-target', '85% Target', 85, '#1f9d68', 'Target adherence threshold.')
     ]
   }),
   endpointPreset({
@@ -1216,7 +1210,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
     defaultOverlays: ['sleep-target'],
     availableOverlays: [
       rolling7d,
-      targetLine('sleep-target', '8h Target', 8, '#3b82f6', 'Reference sleep goal.')
+      targetLine('sleep-target', '8h Target', 8, '#3f7fd9', 'Reference sleep goal.')
     ]
   }),
   queryPreset({

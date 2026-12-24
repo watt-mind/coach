@@ -109,8 +109,8 @@
       <div class="flex gap-2">
         <UButton
           :loading="generating"
-          variant="soft"
-          color="primary"
+          variant="outline"
+          color="neutral"
           size="xs"
           icon="i-lucide-sparkles"
           @click="
@@ -121,7 +121,7 @@
         >
           {{ t('nutrition_fueling_generate_button') }}
         </UButton>
-        <UButton to="/plan" variant="soft" color="neutral" size="xs">{{
+        <UButton to="/plan" variant="outline" color="neutral" size="xs">{{
           t('nutrition_fueling_set_goal_button')
         }}</UButton>
       </div>

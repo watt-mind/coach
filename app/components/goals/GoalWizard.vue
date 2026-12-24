@@ -47,8 +47,8 @@
           v-if="aiSuggestionAvailable"
           icon="i-lucide-sparkles"
           size="sm"
-          color="primary"
-          variant="soft"
+          color="neutral"
+          variant="outline"
           :loading="generatingSuggestion"
           @click="
             () => {

@@ -100,7 +100,7 @@
                   <UButton
                     :aria-label="$t({ key: 'a11y_previous', ns: 'common' })"
                     color="neutral"
-                    variant="subtle"
+                    variant="outline"
                     size="sm"
                     icon="i-lucide-chevron-left"
                     class="rounded-lg"
@@ -129,7 +129,7 @@
                   <UButton
                     :aria-label="$t({ key: 'a11y_next', ns: 'common' })"
                     color="neutral"
-                    variant="subtle"
+                    variant="outline"
                     size="sm"
                     icon="i-lucide-chevron-right"
                     class="rounded-lg"
@@ -208,16 +208,14 @@
 
                       <div class="relative flex items-center justify-between gap-3 pt-0">
                         <div class="flex items-start gap-3 min-w-0 z-10">
-                          <div class="p-2 rounded-lg shrink-0 bg-primary/10 text-primary">
-                            <UIcon
-                              :name="
-                                workout?.type?.toLowerCase().includes('run')
-                                  ? 'i-lucide-flame'
-                                  : 'i-lucide-zap'
-                              "
-                              class="w-5 h-5"
-                            />
-                          </div>
+                          <UIcon
+                            :name="
+                              workout?.type?.toLowerCase().includes('run')
+                                ? 'i-lucide-flame'
+                                : 'i-lucide-zap'
+                            "
+                            class="size-5 shrink-0 text-muted"
+                          />
                           <div class="min-w-0 flex-1">
                             <div class="flex items-center gap-2">
                               <h4 class="text-sm font-semibold text-highlighted break-words">
@@ -367,7 +365,7 @@
               <UButton
                 size="xs"
                 color="neutral"
-                variant="soft"
+                variant="outline"
                 icon="i-lucide-clipboard"
                 :disabled="!intervalsPreviewText"
                 @click="
@@ -389,7 +387,7 @@
               <UButton
                 size="xs"
                 color="neutral"
-                variant="soft"
+                variant="outline"
                 icon="i-lucide-clipboard"
                 @click="
                   () => {

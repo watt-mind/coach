@@ -6,11 +6,7 @@
           <div class="flex items-start justify-between gap-4">
             <div class="max-w-xl">
               <div class="flex items-center gap-2">
-                <div
-                  class="flex size-10 items-center justify-center rounded-xl bg-elevated text-toned"
-                >
-                  <UIcon name="i-lucide-heart-handshake" class="size-5" />
-                </div>
+                <UIcon name="i-lucide-heart-handshake" class="size-5 shrink-0 text-muted" />
                 <p class="text-xs font-medium text-muted">
                   {{ t('recovery_context_label') }}
                 </p>

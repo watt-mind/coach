@@ -83,7 +83,7 @@
             <UButton
               icon="i-lucide-calculator"
               color="neutral"
-              variant="subtle"
+              variant="outline"
               @click="
                 () => {
                   void calculateBMR()
@@ -271,8 +271,8 @@
           <UButton
             icon="i-lucide-plus"
             size="xs"
-            color="primary"
-            variant="soft"
+            color="neutral"
+            variant="outline"
             :label="t('nutrition_button_add_meal')"
             @click="
               () => {

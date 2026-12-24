@@ -588,7 +588,7 @@
                   <div v-if="achievements.length > 0" class="flex flex-wrap gap-1.5 mt-2">
                     <template v-for="pb in achievements" :key="pb.type">
                       <div
-                        class="flex items-center gap-1 bg-warning/10 text-warning px-2 py-0.5 rounded-full border border-warning/25 font-semibold text-2xs animate-pulse-slow"
+                        class="flex items-center gap-1 text-warning px-2 py-0.5 rounded-full font-semibold text-2xs animate-pulse-slow"
                       >
                         <UIcon name="i-lucide-trophy" class="w-2.5 h-2.5" />
                         {{ pb.label }}
@@ -662,7 +662,7 @@
             </div>
 
             <!-- SECONDARY METRIC GRID -->
-            <div class="p-5 rounded-xl bg-muted border border-default">
+            <div class="p-5 rounded-xl">
               <div class="grid grid-cols-3 gap-x-4 gap-y-8">
                 <div v-if="workout.averageWatts" class="flex flex-col items-center">
                   <span class="text-2xs font-medium text-muted mb-1">{{ t('detail_power') }}</span>
@@ -738,7 +738,7 @@
                 }}
               </UButton>
 
-              <div v-if="showTagEditor" class="p-4 bg-muted border border-default rounded-xl">
+              <div v-if="showTagEditor" class="p-4 rounded-xl">
                 <UInputTags
                   v-model="localTagDraft"
                   :placeholder="t('detail_add_tags_ellipsis')"
@@ -788,7 +788,7 @@
                 <UIcon name="i-lucide-chart-column" class="w-3.5 h-3.5 text-muted" />
                 {{ t('detail_performance_metrics') }}
               </h2>
-              <div class="p-4 rounded-xl bg-muted border border-default min-h-[200px]">
+              <div class="p-4 rounded-xl min-h-[200px]">
                 <PerformanceScoreChart
                   v-if="workout.overallScore || workout.technicalScore"
                   :scores="{
@@ -998,7 +998,7 @@
                       :aria-label="$t({ key: 'a11y_previous', ns: 'common' })"
                       icon="i-lucide-chevron-left"
                       color="neutral"
-                      variant="subtle"
+                      variant="outline"
                       size="sm"
                       class="rounded-lg"
                       @click="
@@ -1019,7 +1019,7 @@
                       :aria-label="$t({ key: 'a11y_next', ns: 'common' })"
                       icon="i-lucide-chevron-right"
                       color="neutral"
-                      variant="subtle"
+                      variant="outline"
                       size="sm"
                       class="rounded-lg"
                       @click="
@@ -1033,8 +1033,8 @@
                     <UButton
                       :to="`/workouts/${workout.id}/map`"
                       icon="i-lucide-map"
-                      color="primary"
-                      variant="subtle"
+                      color="neutral"
+                      variant="outline"
                       size="sm"
                       class="order-3 w-full justify-center font-semibold sm:order-none sm:ml-2 sm:w-auto"
                     >
@@ -1129,7 +1129,7 @@
                             :text="`${pb.label}: ${pb.displayValue}${pb.unit === 's' ? '' : pb.unit}`"
                           >
                             <div
-                              class="flex items-center gap-0.5 bg-warning/10 text-warning px-1.5 py-0.5 rounded-full border border-warning/25 lowercase font-semibold text-2xs"
+                              class="flex items-center gap-0.5 text-warning px-1.5 py-0.5 rounded-full lowercase font-semibold text-2xs"
                             >
                               <UIcon name="i-lucide-trophy" class="w-2.5 h-2.5" />
                               {{ pb.label }}
@@ -1216,7 +1216,7 @@
                 >
                   <div
                     v-if="workout.trainingLoad"
-                    class="group cursor-pointer rounded-xl border border-default bg-elevated p-3.5 transition-all hover:border-default active:scale-[0.98] sm:p-4"
+                    class="group cursor-pointer rounded-lg p-3.5 sm:p-4 hover:bg-muted transition-colors"
                     @click="
                       () => {
                         handleOpenMetric({
@@ -1254,7 +1254,7 @@
                   </div>
                   <div
                     v-if="workout.averageHr"
-                    class="group cursor-pointer rounded-xl border border-default bg-elevated p-3.5 transition-all hover:border-default active:scale-[0.98] sm:p-4"
+                    class="group cursor-pointer rounded-lg p-3.5 sm:p-4 hover:bg-muted transition-colors"
                     @click="
                       () => {
                         handleOpenMetric({
@@ -1293,7 +1293,7 @@
                   </div>
                   <div
                     v-if="workout.averageWatts"
-                    class="group cursor-pointer rounded-xl border border-default bg-elevated p-3.5 transition-all hover:border-default active:scale-[0.98] sm:p-4"
+                    class="group cursor-pointer rounded-lg p-3.5 sm:p-4 hover:bg-muted transition-colors"
                     @click="
                       () => {
                         handleOpenMetric({
@@ -1332,7 +1332,7 @@
                   </div>
                   <div
                     v-if="workout.normalizedPower"
-                    class="group cursor-pointer rounded-xl border border-default bg-elevated p-3.5 transition-all hover:border-default active:scale-[0.98] sm:p-4"
+                    class="group cursor-pointer rounded-lg p-3.5 sm:p-4 hover:bg-muted transition-colors"
                     @click="
                       () => {
                         handleOpenMetric({
@@ -1425,7 +1425,7 @@
                 </p>
                 <UButton
                   color="neutral"
-                  variant="subtle"
+                  variant="outline"
                   size="xs"
                   class="mt-6 font-semibold text-xs"
                   @click="
@@ -1445,7 +1445,7 @@
             <div
               v-for="detection in detectedThresholds"
               :key="detection.type"
-              class="relative overflow-hidden bg-muted border border-default rounded-xl p-6 sm:p-8 transition-all duration-300 group"
+              class="border-y border-default bg-default p-4 sm:rounded-xl sm:border sm:p-5"
             >
               <!-- Decorative Accent -->
               <div class="absolute top-0 left-0 w-1 h-full bg-primary" />
@@ -1454,11 +1454,7 @@
                 <!-- Left: Content & Context -->
                 <div class="flex-1 space-y-4">
                   <div class="flex items-center gap-3">
-                    <div
-                      class="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center border border-primary/25"
-                    >
-                      <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-muted" />
-                    </div>
+                    <UIcon name="i-lucide-sparkles" class="size-5 shrink-0 text-muted" />
                     <h3 class="text-base font-semibold text-highlighted">
                       {{ t('level_up_detected', { sport: detection.sportName }) }}
                     </h3>
@@ -2448,7 +2444,7 @@
                 v-if="hasExtrasMeta"
                 icon="i-lucide-square-code"
                 color="neutral"
-                variant="soft"
+                variant="outline"
                 size="sm"
                 class="font-semibold text-xs px-2.5 py-1"
                 @click="
@@ -2546,8 +2542,8 @@
 
                           <UButton
                             size="xs"
-                            color="warning"
-                            variant="soft"
+                            color="neutral"
+                            variant="outline"
                             icon="i-lucide-unlink"
                             class="font-semibold shrink-0"
                             :loading="unlinkingDuplicateId === workout.id"
@@ -2569,8 +2565,8 @@
                     <div class="mt-4 pt-4 border-t border-warning/25">
                       <UButton
                         size="xs"
-                        color="warning"
-                        variant="soft"
+                        color="neutral"
+                        variant="outline"
                         icon="i-lucide-repeat"
                         class="font-semibold"
                         :loading="promoting"
@@ -2668,8 +2664,8 @@
 
                       <UButton
                         size="xs"
-                        color="warning"
-                        variant="soft"
+                        color="neutral"
+                        variant="outline"
                         icon="i-lucide-unlink"
                         class="font-semibold shrink-0"
                         :loading="unlinkingDuplicateId === dup.id"
@@ -2702,7 +2698,7 @@
 
                 <NuxtLink
                   :to="`/workouts/planned/${workout.plannedWorkout.id}`"
-                  class="block p-4 bg-primary/10 rounded-xl border border-primary/25 hover:border-primary transition-all"
+                  class="block p-4 rounded-xl"
                 >
                   <div
                     class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4"
@@ -4511,28 +4507,28 @@
         color: '#6b7280',
         unit: userStore.distanceUnitLabel
       },
-      velocity: { label: velocityLabel, color: '#3b82f6', unit: velocityUnit },
-      heartrate: { label: t.value('detail_heart_rate'), color: '#ef4444', unit: 'bpm' },
-      cadence: { label: t.value('detail_cadence'), color: '#f59e0b', unit: 'rpm' },
-      watts: { label: t.value('metrics_avg_power'), color: '#8b5cf6', unit: 'W' },
+      velocity: { label: velocityLabel, color: '#3f7fd9', unit: velocityUnit },
+      heartrate: { label: t.value('detail_heart_rate'), color: '#d9534f', unit: 'bpm' },
+      cadence: { label: t.value('detail_cadence'), color: '#dfa52d', unit: 'rpm' },
+      watts: { label: t.value('metrics_avg_power'), color: '#8c6fd1', unit: 'W' },
       altitude: {
         label: t.value('detail_altitude'),
-        color: '#10b981',
+        color: '#1f9d68',
         unit: getElevationUnitLabel(userStore.profile?.distanceUnits || 'Kilometers')
       },
-      latlng: { label: 'GPS', color: '#6366f1', unit: '' },
-      grade: { label: t.value('detail_grade'), color: '#14b8a6', unit: '%' },
+      latlng: { label: 'GPS', color: '#6577d6', unit: '' },
+      grade: { label: t.value('detail_grade'), color: '#2aa3b0', unit: '%' },
       moving: { label: t.value('detail_moving'), color: '#9ca3af', unit: '' },
-      torque: { label: t.value('detail_torque'), color: '#f97316', unit: 'N-m' },
+      torque: { label: t.value('detail_torque'), color: '#e5813a', unit: 'N-m' },
       temp: {
         label: t.value('metrics_temp'),
-        color: '#06b6d4',
+        color: '#2aa3b0',
         unit: userStore.temperatureUnitLabel
       },
-      respiration: { label: t.value('detail_respiration'), color: '#ec4899', unit: 'brpm' },
+      respiration: { label: t.value('detail_respiration'), color: '#d1619b', unit: 'brpm' },
       hrv: { label: 'HRV', color: '#84cc16', unit: 'ms' },
       leftRightBalance: { label: t.value('detail_fact_group_lr'), color: '#d946ef', unit: '%' },
-      targetPower: { label: t.value('detail_target_power'), color: '#10b981', unit: 'W' }
+      targetPower: { label: t.value('detail_target_power'), color: '#1f9d68', unit: 'W' }
     }
 
     const streamKeys = Object.keys(streamMetadata)

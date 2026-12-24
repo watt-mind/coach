@@ -221,11 +221,11 @@
             />
 
             <!-- View Switcher -->
-            <div class="flex items-center bg-elevated rounded-xl p-1 border border-default/50">
+            <div class="flex items-center">
               <UButton
                 icon="i-lucide-calendar"
-                :color="viewMode === 'calendar' ? 'primary' : 'neutral'"
-                variant="ghost"
+                color="neutral"
+                :variant="viewMode === 'calendar' ? 'soft' : 'ghost'"
                 size="sm"
                 class="size-11 min-h-11 min-w-11 rounded-lg"
                 :aria-label="t('controls_view_calendar')"
@@ -237,8 +237,8 @@
               />
               <UButton
                 icon="i-lucide-list"
-                :color="viewMode === 'list' ? 'primary' : 'neutral'"
-                variant="ghost"
+                color="neutral"
+                :variant="viewMode === 'list' ? 'soft' : 'ghost'"
                 size="sm"
                 class="size-11 min-h-11 min-w-11 rounded-lg"
                 :aria-label="t('controls_view_list')"
@@ -251,9 +251,7 @@
             </div>
 
             <!-- Month Navigation -->
-            <div
-              class="flex items-center gap-1 bg-elevated rounded-xl p-1 border border-default/50"
-            >
+            <div class="flex items-center gap-1">
               <UButton
                 v-if="!isCurrentMonth"
                 :label="t('controls_today')"
@@ -470,10 +468,7 @@
                   </div>
 
                   <!-- Week Spacer -->
-                  <div
-                    v-if="calendarSettings.showWeekSeparator"
-                    class="col-span-8 h-4 bg-transparent"
-                  />
+                  <div v-if="calendarSettings.showWeekSeparator" class="col-span-8 h-2 bg-muted" />
                 </template>
               </div>
 
@@ -1230,7 +1225,7 @@
     alignActivitiesByTime: false,
     showWellness: true,
     showNutrition: true,
-    showTrainingStress: true
+    showTrainingStress: false
   }
 
   const calendarSettings = computed(() => {
@@ -2805,7 +2800,7 @@
 
   /* Success Shimmer for active week */
   .active-week-indicator {
-    background: linear-gradient(90deg, transparent, rgba(34, 197, 94, 0.05), transparent);
+    background: linear-gradient(90deg, transparent, rgba(31, 157, 104, 0.05), transparent);
     background-size: 200% 100%;
     animation: shimmer 3s infinite;
   }

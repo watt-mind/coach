@@ -39,7 +39,7 @@
             :lat-lng="scrubPoint"
             :radius="8"
             :color="'white'"
-            :fill-color="'#10b981'"
+            :fill-color="'#1f9d68'"
             :fill-opacity="1"
             :weight="3"
             class="z-[2000]"
@@ -51,7 +51,7 @@
             :lat-lng="startPoint"
             :radius="5"
             :color="'white'"
-            :fill-color="'#22c55e'"
+            :fill-color="'#1f9d68'"
             :fill-opacity="1"
             :weight="2"
           />
@@ -60,7 +60,7 @@
             :lat-lng="endPoint"
             :radius="5"
             :color="'white'"
-            :fill-color="'#ef4444'"
+            :fill-color="'#d9534f'"
             :fill-opacity="1"
             :weight="2"
           />
@@ -171,7 +171,7 @@
   const { tileUrl } = useMapTiles()
 
   const attribution = '&copy; OpenStreetMap contributors &copy; CARTO'
-  const primaryColor = '#10b981'
+  const primaryColor = '#1f9d68'
 
   const mapOptions = computed(() => ({
     scrollWheelZoom: false,

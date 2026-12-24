@@ -226,7 +226,7 @@
             <UButton
               block
               variant="outline"
-              color="primary"
+              color="neutral"
               icon="i-lucide-fast-forward"
               :loading="adapting === 'RECALCULATE_WEEK'"
               @click="
@@ -244,7 +244,7 @@
             <UButton
               block
               variant="outline"
-              color="primary"
+              color="neutral"
               icon="i-lucide-circle-arrow-right"
               :loading="adapting === 'PUSH_FORWARD'"
               @click="
@@ -340,8 +340,8 @@
                       : 6 + (w % (block.recoveryWeekIndex || 4)) * 2 + 'px',
                   backgroundColor:
                     w % (block.recoveryWeekIndex || 4) === 0
-                      ? 'rgba(16, 185, 129, 0.6)'
-                      : 'rgba(59, 130, 246, 0.5)'
+                      ? 'rgba(31, 157, 104, 0.6)'
+                      : 'rgba(63, 127, 217, 0.5)'
                 }"
               />
             </div>
@@ -374,7 +374,7 @@
               left: `${event.position}%`,
               top: '30px',
               backgroundColor:
-                event.priority === 'A' ? '#fbbf24' : event.priority === 'B' ? '#94a3b8' : '#cd7f32'
+                event.priority === 'A' ? '#dfa52d' : event.priority === 'B' ? '#94a3b8' : '#cd7f32'
             }"
           >
             <div
@@ -382,7 +382,7 @@
               :style="{
                 backgroundColor:
                   event.priority === 'A'
-                    ? '#fbbf24'
+                    ? '#dfa52d'
                     : event.priority === 'B'
                       ? '#94a3b8'
                       : '#cd7f32'
@@ -397,7 +397,7 @@
                 :style="{
                   backgroundColor:
                     event.priority === 'A'
-                      ? '#fbbf24'
+                      ? '#dfa52d'
                       : event.priority === 'B'
                         ? '#94a3b8'
                         : '#cd7f32'
@@ -473,8 +473,8 @@
           </UTooltip>
           <UButton
             size="xs"
-            color="primary"
-            variant="soft"
+            color="neutral"
+            variant="outline"
             class="sm:flex-none justify-center"
             @click="
               () => {
@@ -1041,8 +1041,8 @@
               <div class="mt-2 flex justify-center">
                 <UButton
                   size="xs"
-                  color="primary"
-                  variant="soft"
+                  color="neutral"
+                  variant="outline"
                   :loading="generatingWorkouts"
                   @click="
                     () => {
@@ -1604,11 +1604,11 @@
   function getBlockTypeColor(type: string) {
     const colors: Record<string, string> = {
       PREP: 'rgb(148, 163, 184)', // Slate 400
-      BASE: 'rgb(59, 130, 246)', // Blue
-      BUILD: 'rgb(245, 158, 11)', // Amber
-      PEAK: 'rgb(239, 68, 68)', // Red
-      RACE: 'rgb(168, 85, 247)', // Purple
-      TRANSITION: 'rgb(16, 185, 129)' // Green
+      BASE: 'rgb(63, 127, 217)', // Blue
+      BUILD: 'rgb(223, 165, 45)', // Amber
+      PEAK: 'rgb(217, 83, 79)', // Red
+      RACE: 'rgb(140, 111, 209)', // Purple
+      TRANSITION: 'rgb(31, 157, 104)' // Green
     }
     return colors[type] || 'rgb(0, 220, 130)' // Brand Green
   }

@@ -58,7 +58,7 @@
           <!-- Custom Report Button -->
           <UButton
             variant="outline"
-            color="primary"
+            color="neutral"
             class="flex flex-col items-start p-4 h-auto text-left border-dashed"
             @click="
               () => {
@@ -274,7 +274,7 @@
                       <div class="flex items-center gap-2">
                         <UButton
                           size="xs"
-                          color="primary"
+                          color="neutral"
                           variant="outline"
                           @click="
                             () => {
@@ -329,7 +329,7 @@
                 <div class="flex flex-wrap items-center gap-2">
                   <UButton
                     size="sm"
-                    color="primary"
+                    color="neutral"
                     variant="outline"
                     class="min-h-11"
                     @click="

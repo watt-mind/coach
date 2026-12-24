@@ -11,22 +11,15 @@
         variant: 'link',
         onClick: (e: Event) => e.stopPropagation()
       }"
-      class="mb-6 w-full transition-all duration-200"
-      :class="[
-        { 'cursor-pointer': isShare || !!message.targetUrl },
-        isAdvert
-          ? 'bg-warning/10! lg:bg-warning/10! ring-1 ring-warning/25!'
-          : isShare
-            ? 'bg-elevated! lg:bg-elevated! ring-1 ring-default!'
-            : 'hover:bg-muted/50'
-      ]"
+      class="w-full bg-default ring-default"
+      :class="[{ 'cursor-pointer': isShare || !!message.targetUrl }]"
       :ui="{
-        root: 'rounded-none sm:rounded-lg',
-        icon: isAdvert ? 'text-warning' : isShare ? 'text-info' : undefined,
+        root: 'rounded-none sm:rounded-xl p-4 sm:px-5',
+        icon: isAdvert ? 'text-warning' : isShare ? 'text-primary' : undefined,
         close: isAdvert
           ? 'text-muted hover:text-highlighted transition-colors'
           : isShare
-            ? 'text-info hover:text-default transition-colors'
+            ? 'text-muted hover:text-highlighted transition-colors'
             : undefined,
         description: 'w-full'
       }"
@@ -42,17 +35,7 @@
           class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 lg:gap-8 relative z-10"
         >
           <div class="flex flex-col gap-2 lg:gap-1 flex-1 min-w-0">
-            <h3
-              v-if="message.title"
-              class="text-base font-semibold text-highlighted"
-              :class="
-                isAdvert
-                  ? 'text-highlighted font-semibold lg:text-base'
-                  : isShare
-                    ? 'text-default font-semibold lg:text-base'
-                    : 'text-highlighted'
-              "
-            >
+            <h3 v-if="message.title" class="text-base font-semibold text-highlighted">
               {{ message.title }}
             </h3>
             <!-- eslint-disable vue/no-v-html -- system messages are written by admins -->
@@ -74,16 +57,8 @@
             <UButton
               :label="message.actionLabel"
               size="xs"
-              :color="isAdvert ? 'warning' : isShare ? 'primary' : color"
+              :color="isAdvert || isShare ? 'primary' : color"
               variant="solid"
-              class="font-semibold transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 lg:brightness-105 lg:px-6 lg:py-2"
-              :class="
-                isAdvert
-                  ? 'shadow-lg shadow-amber-500/20 hover:shadow-amber-500/35'
-                  : isShare
-                    ? 'shadow-lg shadow-sky-500/20 hover:shadow-sky-500/35'
-                    : ''
-              "
               @click.stop="handleAction"
             />
             <span

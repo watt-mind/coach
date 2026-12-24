@@ -164,7 +164,7 @@
     alignActivitiesByTime: false,
     showWellness: true,
     showNutrition: true,
-    showTrainingStress: true
+    showTrainingStress: false
   }
 
   // Local state for the form, initialized from store

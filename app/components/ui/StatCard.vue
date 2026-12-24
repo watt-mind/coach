@@ -2,8 +2,11 @@
   <component
     :is="clickable ? 'button' : 'div'"
     :type="clickable ? 'button' : undefined"
-    class="block w-full rounded-xl border border-default bg-default p-4 text-left"
-    :class="clickable && 'transition-colors hover:border-accented hover:bg-muted/50'"
+    class="block w-full text-left"
+    :class="[
+      !flat && 'rounded-xl border border-default bg-default p-4',
+      clickable && 'transition-colors hover:border-accented hover:bg-muted/50'
+    ]"
   >
     <div class="mb-1 flex items-center justify-between gap-2">
       <span class="min-w-0 text-sm text-muted">{{ label }}</span>
@@ -36,5 +39,7 @@
     iconClass?: string
     loading?: boolean
     clickable?: boolean
+    /** Without its own box, for use inside a card. */
+    flat?: boolean
   }>()
 </script>

@@ -75,8 +75,8 @@
         </p>
         <UButton
           size="xs"
-          color="primary"
-          variant="soft"
+          color="neutral"
+          variant="outline"
           class="mt-6 font-semibold text-xs"
           @click="
             () => {

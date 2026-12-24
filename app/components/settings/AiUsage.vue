@@ -46,9 +46,7 @@
                 {{ t('usage_requests_count', { count: data?.summary?.totalCalls ?? 0 }) }}
               </div>
             </div>
-            <div class="bg-success/10 rounded-full p-3">
-              <UIcon name="i-lucide-banknote" class="w-6 h-6 text-muted" />
-            </div>
+            <UIcon name="i-lucide-banknote" class="size-5 shrink-0 text-muted" />
           </div>
         </div>
 
@@ -72,9 +70,7 @@
                 }}
               </div>
             </div>
-            <div class="bg-elevated rounded-full p-3">
-              <UIcon name="i-lucide-chart-column" class="w-6 h-6 text-muted" />
-            </div>
+            <UIcon name="i-lucide-chart-column" class="size-5 shrink-0 text-muted" />
           </div>
         </div>
 
@@ -93,9 +89,7 @@
                 {{ t('usage_tokens_used', { tokens: formatNumber(data.summary.totalTokens) }) }}
               </div>
             </div>
-            <div class="bg-elevated rounded-full p-3">
-              <UIcon name="i-lucide-zap" class="w-6 h-6 text-muted" />
-            </div>
+            <UIcon name="i-lucide-zap" class="size-5 shrink-0 text-muted" />
           </div>
         </div>
       </div>

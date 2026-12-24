@@ -95,8 +95,8 @@
                       <UButton
                         v-if="!rec.implementationGuide"
                         icon="i-lucide-sparkles"
-                        color="primary"
-                        variant="soft"
+                        color="neutral"
+                        variant="outline"
                         :loading="generatingGuide"
                         @click="
                           () => {
@@ -124,8 +124,8 @@
                       </UButton>
                       <UButton
                         v-if="rec.status === 'ACTIVE'"
-                        color="success"
-                        variant="soft"
+                        color="neutral"
+                        variant="outline"
                         icon="i-lucide-check"
                         class="font-semibold"
                         @click="

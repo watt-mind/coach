@@ -1106,18 +1106,18 @@
         {
           label: t.value('calories_consumed'),
           data: last30Days.map((n) => n.calories),
-          borderColor: colorMode.value === 'dark' ? 'rgb(59, 130, 246)' : 'rgb(37, 99, 235)',
+          borderColor: colorMode.value === 'dark' ? 'rgb(63, 127, 217)' : 'rgb(63, 127, 217)',
           backgroundColor:
-            colorMode.value === 'dark' ? 'rgba(59, 130, 246, 0.1)' : 'rgba(37, 99, 235, 0.1)',
+            colorMode.value === 'dark' ? 'rgba(63, 127, 217, 0.1)' : 'rgba(63, 127, 217, 0.1)',
           fill: true,
           tension: 0.4
         },
         {
           label: t.value('calorie_goal'),
           data: last30Days.map((n) => n.caloriesGoal || 0),
-          borderColor: colorMode.value === 'dark' ? 'rgb(251, 146, 60)' : 'rgb(249, 115, 22)',
+          borderColor: colorMode.value === 'dark' ? 'rgb(229, 129, 58)' : 'rgb(229, 129, 58)',
           backgroundColor:
-            colorMode.value === 'dark' ? 'rgba(251, 146, 60, 0.1)' : 'rgba(249, 115, 22, 0.1)',
+            colorMode.value === 'dark' ? 'rgba(229, 129, 58, 0.1)' : 'rgba(229, 129, 58, 0.1)',
           borderDash: [5, 5],
           fill: false,
           tension: 0.4
@@ -1158,14 +1158,14 @@
         {
           data: [Math.round(avgProtein), Math.round(avgCarbs), Math.round(avgFat)],
           backgroundColor: [
-            colorMode.value === 'dark' ? 'rgba(34, 197, 94, 0.8)' : 'rgba(22, 163, 74, 0.8)',
-            colorMode.value === 'dark' ? 'rgba(59, 130, 246, 0.8)' : 'rgba(37, 99, 235, 0.8)',
-            colorMode.value === 'dark' ? 'rgba(251, 146, 60, 0.8)' : 'rgba(249, 115, 22, 0.8)'
+            colorMode.value === 'dark' ? 'rgba(31, 157, 104, 0.8)' : 'rgba(31, 157, 104, 0.8)',
+            colorMode.value === 'dark' ? 'rgba(63, 127, 217, 0.8)' : 'rgba(63, 127, 217, 0.8)',
+            colorMode.value === 'dark' ? 'rgba(229, 129, 58, 0.8)' : 'rgba(229, 129, 58, 0.8)'
           ],
           borderColor: [
-            colorMode.value === 'dark' ? 'rgb(34, 197, 94)' : 'rgb(22, 163, 74)',
-            colorMode.value === 'dark' ? 'rgb(59, 130, 246)' : 'rgb(37, 99, 235)',
-            colorMode.value === 'dark' ? 'rgb(251, 146, 60)' : 'rgb(249, 115, 22)'
+            colorMode.value === 'dark' ? 'rgb(31, 157, 104)' : 'rgb(31, 157, 104)',
+            colorMode.value === 'dark' ? 'rgb(63, 127, 217)' : 'rgb(63, 127, 217)',
+            colorMode.value === 'dark' ? 'rgb(229, 129, 58)' : 'rgb(229, 129, 58)'
           ],
           borderWidth: 2
         }
@@ -1185,9 +1185,9 @@
         {
           label: t.value('nutrition_score'),
           data: withScores.map((n) => (n as any).overallScore),
-          borderColor: colorMode.value === 'dark' ? 'rgb(168, 85, 247)' : 'rgb(147, 51, 234)',
+          borderColor: colorMode.value === 'dark' ? 'rgb(140, 111, 209)' : 'rgb(140, 111, 209)',
           backgroundColor:
-            colorMode.value === 'dark' ? 'rgba(168, 85, 247, 0.1)' : 'rgba(147, 51, 234, 0.1)',
+            colorMode.value === 'dark' ? 'rgba(140, 111, 209, 0.1)' : 'rgba(140, 111, 209, 0.1)',
           fill: true,
           tension: 0.4
         }
@@ -1208,8 +1208,8 @@
           label: t.value('water_liters'),
           data: withWater.map((n) => parseFloat((n.waterMl / 1000).toFixed(1))),
           backgroundColor:
-            colorMode.value === 'dark' ? 'rgba(56, 189, 248, 0.8)' : 'rgba(14, 165, 233, 0.8)',
-          borderColor: colorMode.value === 'dark' ? 'rgb(56, 189, 248)' : 'rgb(14, 165, 233)',
+            colorMode.value === 'dark' ? 'rgba(42, 163, 176, 0.8)' : 'rgba(42, 163, 176, 0.8)',
+          borderColor: colorMode.value === 'dark' ? 'rgb(42, 163, 176)' : 'rgb(42, 163, 176)',
           borderWidth: 2
         }
       ]

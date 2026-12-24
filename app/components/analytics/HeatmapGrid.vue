@@ -34,15 +34,15 @@
     const intensity = Math.max(0.12, Math.min(1, Math.abs(value) / 100))
 
     if (props.mode === 'fatigue') {
-      if (value >= 10) return `rgba(16, 185, 129, ${intensity})`
-      if (value >= -10) return `rgba(245, 158, 11, ${intensity})`
-      return `rgba(239, 68, 68, ${intensity})`
+      if (value >= 10) return `rgba(31, 157, 104, ${intensity})`
+      if (value >= -10) return `rgba(223, 165, 45, ${intensity})`
+      return `rgba(217, 83, 79, ${intensity})`
     }
 
-    if (value >= 80) return `rgba(16, 185, 129, ${intensity})`
-    if (value >= 60) return `rgba(59, 130, 246, ${intensity})`
-    if (value >= 40) return `rgba(245, 158, 11, ${intensity})`
-    return `rgba(239, 68, 68, ${intensity})`
+    if (value >= 80) return `rgba(31, 157, 104, ${intensity})`
+    if (value >= 60) return `rgba(63, 127, 217, ${intensity})`
+    if (value >= 40) return `rgba(223, 165, 45, ${intensity})`
+    return `rgba(217, 83, 79, ${intensity})`
   }
 </script>
 

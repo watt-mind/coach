@@ -198,8 +198,8 @@
               <div class="flex items-center gap-2">
                 <UButton
                   size="sm"
-                  color="primary"
-                  variant="soft"
+                  color="neutral"
+                  variant="outline"
                   icon="i-lucide-folder-open"
                   @click="
                     () => {
@@ -254,8 +254,8 @@
                 }}
               </p>
               <UButton
-                color="primary"
-                variant="soft"
+                color="neutral"
+                variant="outline"
                 @click="
                   () => {
                     void createNewTemplate()
@@ -414,8 +414,8 @@
 
                     <UButton
                       size="xs"
-                      color="primary"
-                      variant="soft"
+                      color="neutral"
+                      variant="outline"
                       icon="i-lucide-plus"
                       class="h-7 w-7 shrink-0 rounded-full"
                       :ui="{ base: 'h-7 w-7 items-center justify-center p-0' }"
@@ -545,8 +545,8 @@
 
                         <UButton
                           size="xs"
-                          color="primary"
-                          variant="soft"
+                          color="neutral"
+                          variant="outline"
                           icon="i-lucide-plus"
                           class="h-7 w-7 shrink-0 rounded-full"
                           :ui="{ base: 'h-7 w-7 items-center justify-center p-0' }"

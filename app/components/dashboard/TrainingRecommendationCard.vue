@@ -109,8 +109,8 @@
           </div>
           <UButton
             size="xs"
-            color="primary"
-            variant="soft"
+            color="neutral"
+            variant="outline"
             icon="i-lucide-sparkles"
             @click="
               () => {
@@ -286,7 +286,7 @@
           </UButton>
           <UButton
             v-if="canAccept"
-            color="success"
+            color="primary"
             variant="solid"
             size="sm"
             class="whitespace-nowrap"
