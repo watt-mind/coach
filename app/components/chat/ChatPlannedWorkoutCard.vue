@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { computed, onUnmounted, ref, watch } from 'vue'
+  import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
   import { useTranslate } from '@tolgee/vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import WorkoutMessagesTimeline from '~/components/workouts/WorkoutMessagesTimeline.vue'
@@ -390,6 +390,8 @@
   let runPollTimer: ReturnType<typeof setInterval> | null = null
   let workoutPollTimer: ReturnType<typeof setInterval> | null = null
   let cardActive = true
+  // Only the newest startPolling() call may create timers after its requests resolve
+  let latestPollingStart = 0
 
   const clearRunPolling = () => {
     if (runPollTimer) {
@@ -467,6 +469,8 @@
 
   const startPolling = async () => {
     if (!cardActive) return
+    const pollingStart = ++latestPollingStart
+    const isSuperseded = () => !cardActive || pollingStart !== latestPollingStart
     clearPolling()
     pollStartedAt.value = Date.now()
 
@@ -483,6 +487,7 @@
 
     if (hasWorkout) {
       await fetchWorkout()
+      if (isSuperseded()) return
       workoutPollTimer = setInterval(async () => {
         if (!cardActive) {
           clearPolling()
@@ -509,6 +514,7 @@
 
     if (hasRun) {
       await fetchRunStatus()
+      if (isSuperseded()) return
       runPollTimer = setInterval(async () => {
         if (!cardActive) {
           clearRunPolling()
@@ -588,21 +594,25 @@
     }
   }
 
-  watch(
-    [
-      workoutId,
-      runId,
-      () => props.response?.status,
-      () => props.response?.success,
-      () => props.toolName,
-      () => props.args?.date,
-      () => props.args?.title
-    ],
-    () => {
-      startPolling()
-    },
-    { immediate: true }
-  )
+  // Watched from onMounted: a server render (shared chats) never unmounts, so its
+  // polling timers would run forever
+  onMounted(() => {
+    watch(
+      [
+        workoutId,
+        runId,
+        () => props.response?.status,
+        () => props.response?.success,
+        () => props.toolName,
+        () => props.args?.date,
+        () => props.args?.title
+      ],
+      () => {
+        startPolling()
+      },
+      { immediate: true }
+    )
+  })
 
   onUnmounted(() => {
     cardActive = false

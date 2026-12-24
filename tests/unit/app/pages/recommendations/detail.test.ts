@@ -159,3 +159,55 @@ describe('Recommendation detail history rendering (CW-648)', () => {
     expect(wrapper.text()).not.toContain('History unavailable for this recommendation.')
   })
 })
+
+describe('Recommendation guide polling (CW-1245)', () => {
+  const fetchMock: any = vi.fn()
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    fetchMock.mockReset()
+    fetchMock.mockImplementation(async () => recResponse.value)
+    fetchMock.raw = vi.fn().mockResolvedValue({ _data: null })
+    vi.stubGlobal('$fetch', fetchMock)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  const open = async (id: string) => {
+    routeId.value = id
+    recResponse.value = buildRec()
+    const wrapper = await mountPage()
+    vi.useFakeTimers()
+    fetchMock.mockClear()
+    return wrapper
+  }
+  const polls = () => fetchMock.mock.calls.filter(([url]: [string]) => !url.endsWith('/guide'))
+
+  it('keeps one timer and clears it when the page is left', async () => {
+    const wrapper = await open('rec-poll')
+    const { generateGuide } = wrapper.vm as any
+
+    await generateGuide()
+    await generateGuide()
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(polls()).toHaveLength(1)
+
+    wrapper.unmount()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(polls()).toHaveLength(1)
+  })
+
+  it('does not start polling when the page is left before the request ends', async () => {
+    const wrapper = await open('rec-left')
+
+    const started = (wrapper.vm as any).generateGuide()
+    wrapper.unmount()
+    await started
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(polls()).toHaveLength(0)
+  })
+})

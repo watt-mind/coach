@@ -150,7 +150,6 @@
     if (import.meta.client) {
       window.removeEventListener('pageshow', handlePageShow)
       window.removeEventListener('focus', handleFocus)
-      stopPastDuePolling()
     }
   })
 
@@ -169,41 +168,18 @@
   }
 
   const polling = ref(false)
-  const pastDuePollingInterval = ref<any>(null)
 
-  // Start polling if user is PAST_DUE
-  watch(
+  usePastDuePolling(
     () => userStore.user?.subscriptionStatus,
-    (newStatus) => {
-      if (newStatus === 'PAST_DUE') {
-        startPastDuePolling()
-      } else {
-        stopPastDuePolling()
-      }
-    },
-    { immediate: true }
-  )
-
-  function startPastDuePolling() {
-    if (pastDuePollingInterval.value) return
-
-    // Poll every 5 seconds while in PAST_DUE state
-    pastDuePollingInterval.value = setInterval(async () => {
+    async () => {
       try {
         await $fetch<any, string & {}>('/api/stripe/sync', { method: 'POST' })
         await userStore.fetchUser(true)
       } catch (e) {
         console.warn('Background status sync failed:', e)
       }
-    }, 5000)
-  }
-
-  function stopPastDuePolling() {
-    if (pastDuePollingInterval.value) {
-      clearInterval(pastDuePollingInterval.value)
-      pastDuePollingInterval.value = null
     }
-  }
+  )
 
   async function pollSubscription(maxAttempts = 5, interval = 3000) {
     const minPollingMs = 1750

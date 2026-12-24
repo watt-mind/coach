@@ -1183,6 +1183,8 @@
     chatWs.onopen = async () => {
       try {
         const { token } = await ($fetch as any)('/api/websocket-token')
+        // Left the page meanwhile: a ping timer started now would never be cleared
+        if (!chatPageActive) return
         chatWs?.send(JSON.stringify({ type: 'authenticate', token }))
 
         if (chatWsPingTimer) {
