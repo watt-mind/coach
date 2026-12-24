@@ -677,6 +677,111 @@ export function normalizePlannedStepType(
   return targetSaysWork ? 'WORK' : 'RECOVERY'
 }
 
+/** How far below a harder step a target has to be, as a fraction of threshold, to be easy. */
+const EASY_STEP_MIN_GAP = 0.15
+/** Easy steps up to this long are recovery, longer ones can be an endurance block. */
+const EASY_STEP_SHORT_SEC = 300
+/** Targets up to this fraction of threshold (zone 1) are recovery at any length. */
+const EASY_STEP_ZONE_1_FACTOR = 0.55
+/** The same limit for RPE, where 4 out of 10 is already an endurance effort. */
+const EASY_STEP_ZONE_1_RPE_FACTOR = 0.3
+/** Longest step next to the first or last effort that is a warm-up or cool-down, not a ride. */
+const EASY_STEP_EDGE_MAX_SEC = 1200
+
+export type PlannedStepContextEvidence = PlannedStepTypeEvidence & {
+  /** 0 or empty for untimed steps. */
+  durationSeconds?: number | null
+  /** The metric `intensityFactor` comes from. */
+  metric?: 'power' | 'heartRate' | 'pace' | 'rpe' | null
+  ramp?: boolean
+}
+
+/**
+ * Types of all steps of a plan, in the order they are performed (CW-1182).
+ *
+ * Applies `normalizePlannedStepType` to each step, and then reads the ones without
+ * a recovery label against their neighbours: plans often type the easy part of a
+ * repeat `Active`. Such a step is recovery when its target is clearly below a
+ * work-intensity step (`PLANNED_WORK_INTENSITY_FACTOR` or more) on both sides, or
+ * directly next to one at the start or end of the efforts.
+ *
+ * Everything else stays work: steps without a target, ramps, longer endurance
+ * blocks between intervals, and all steps of a session without a harder one.
+ */
+export function resolvePlannedStepTypes(
+  steps: PlannedStepContextEvidence[]
+): Array<Interval['type'] | undefined> {
+  const types = steps.map((step) => normalizePlannedStepType(step))
+  const factors = steps.map((step) =>
+    typeof step.intensityFactor === 'number' && Number.isFinite(step.intensityFactor)
+      ? step.intensityFactor
+      : null
+  )
+  const isWork = (index: number) => (types[index] ?? 'WORK') === 'WORK'
+  const hardLevels = factors.map((factor, index) =>
+    factor !== null && factor >= PLANNED_WORK_INTENSITY_FACTOR && isWork(index) ? factor : 0
+  )
+
+  let hardest = 0
+  const hardestBefore = hardLevels.map((level) => {
+    const before = hardest
+    hardest = Math.max(hardest, level)
+    return before
+  })
+  hardest = 0
+  const hardestAfter = [...hardLevels]
+    .reverse()
+    .map((level) => {
+      const after = hardest
+      hardest = Math.max(hardest, level)
+      return after
+    })
+    .reverse()
+
+  const isEasyNextTo = (index: number, level: number) => {
+    const factor = factors[index]
+    return (
+      typeof factor === 'number' &&
+      factor < PLANNED_WORK_INTENSITY_FACTOR &&
+      level - factor >= EASY_STEP_MIN_GAP - 1e-9
+    )
+  }
+  const isCandidate = (index: number, maxZone1Seconds: number) => {
+    const { durationSeconds, metric, ramp } = steps[index]!
+    if (!isWork(index) || ramp) return false
+    const seconds = Number(durationSeconds) || 0
+    if (seconds <= EASY_STEP_SHORT_SEC) return true
+    const limit = metric === 'rpe' ? EASY_STEP_ZONE_1_RPE_FACTOR : EASY_STEP_ZONE_1_FACTOR
+    return factors[index]! <= limit + 1e-9 && seconds <= maxZone1Seconds
+  }
+
+  const isBetween = steps.map(
+    (_, index) =>
+      isEasyNextTo(index, Math.min(hardestBefore[index]!, hardestAfter[index]!)) &&
+      isCandidate(index, Infinity)
+  )
+  isBetween.forEach((between, index) => {
+    if (between) types[index] = 'RECOVERY'
+  })
+
+  // Before the first and after the last effort only an unbroken run of easy steps counts
+  const markEdge = (indexes: number[]) => {
+    let level = 0
+    for (const index of indexes) {
+      if (hardLevels[index]) level = hardLevels[index]!
+      else if (types[index] === 'RECOVERY') continue
+      else if (isEasyNextTo(index, level) && isCandidate(index, EASY_STEP_EDGE_MAX_SEC)) {
+        types[index] = 'RECOVERY'
+      } else level = 0
+    }
+  }
+  const indexes = steps.map((_, index) => index)
+  markEdge(indexes.filter((index) => !hardestAfter[index]))
+  markEdge(indexes.filter((index) => !hardestBefore[index]).reverse())
+
+  return types
+}
+
 function getTargetMidpoint(
   target: PlannedStep['power'] | PlannedStep['heartRate'] | PlannedStep['pace']
 ) {

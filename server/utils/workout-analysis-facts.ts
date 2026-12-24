@@ -2,12 +2,11 @@ import { calculateFatigueSensitivity, calculateStabilityMetrics } from './perfor
 import { toIntensityFactorFromTarget } from './structured-workout-persistence'
 import {
   detectIntervals,
-  normalizePlannedStepType,
   resolveHrWorkThreshold,
+  resolvePlannedStepTypes,
   resolveProviderIntervalTypes,
   smoothData,
   toInclusiveProviderEndIndex,
-  PLANNED_WORK_INTENSITY_FACTOR,
   type Interval
 } from './interval-detection'
 import { parseLegacyLoadPreference, type MetricTarget } from './workout-target-policy'
@@ -1762,6 +1761,40 @@ function resolvePlannedStepMetric(
   return null
 }
 
+function getPlannedStepIntensity(
+  step: any,
+  metric: FlattenedPlannedStep['metric'],
+  refs: AnalysisRefs
+): number | null {
+  if (metric === 'power') return toIntensityFactorFromTarget(step.power, 'power', refs)
+  if (metric === 'pace') return toIntensityFactorFromTarget(step.pace, 'pace', refs)
+  if (metric === 'heartRate') {
+    return toIntensityFactorFromTarget(step.heartRate || step.hr, 'heartRate', refs)
+  }
+  if (metric === 'rpe' && typeof step.rpe === 'number') return clamp(step.rpe / 10, 0.3, 1.5)
+  return null
+}
+
+/**
+ * Types of the executable steps of a plan. Adherence and detection both use this, always
+ * with the step's own primary metric, so that they cannot disagree about a step.
+ */
+function classifyPlannedSteps(steps: any[], refs: AnalysisRefs) {
+  return resolvePlannedStepTypes(
+    steps.map((step) => {
+      const metric = resolvePlannedStepMetric(step)
+      return {
+        type: step.type,
+        name: step.name,
+        intensityFactor: getPlannedStepIntensity(step, metric, refs),
+        durationSeconds: plannedStepDurationSeconds(step),
+        metric,
+        ramp: Boolean(step.ramp)
+      }
+    })
+  )
+}
+
 function flattenPlannedSteps(
   steps: any[],
   refs: AnalysisRefs,
@@ -1769,22 +1802,15 @@ function flattenPlannedSteps(
   demotedMetrics?: PlannedStepMetric[] | null
 ): FlattenedPlannedStep[] {
   const flattened: FlattenedPlannedStep[] = []
+  const executableSteps = listExecutablePlannedSteps(steps).map(({ step }) => step)
+  const types = classifyPlannedSteps(executableSteps, refs)
 
-  for (const { step } of listExecutablePlannedSteps(steps)) {
+  for (const [index, step] of executableSteps.entries()) {
     const durationSeconds = plannedStepDurationSeconds(step)
     if (durationSeconds <= 0) continue
 
     const stepType = String(step.type || 'Interval')
-    const stepName = String(step.name || '').toLowerCase()
     const normalizedType = stepType.toLowerCase()
-    const recoveryTokens = [
-      'rest',
-      'recovery',
-      'cooldown',
-      'warmup',
-      'recuperación',
-      'enfriamiento'
-    ]
     const metric = resolvePlannedStepMetric(step, metricOrder, demotedMetrics)
     const targetValue =
       metric === 'power'
@@ -1796,30 +1822,7 @@ function flattenPlannedSteps(
             : metric === 'rpe'
               ? Number(step.rpe)
               : null
-    let intensityFactor: number | null = null
-    if (metric === 'power') intensityFactor = toIntensityFactorFromTarget(step.power, 'power', refs)
-    else if (metric === 'pace')
-      intensityFactor = toIntensityFactorFromTarget(step.pace, 'pace', refs)
-    else if (metric === 'heartRate')
-      intensityFactor = toIntensityFactorFromTarget(step.heartRate || step.hr, 'heartRate', refs)
-    else if (metric === 'rpe' && typeof step.rpe === 'number')
-      intensityFactor = clamp(step.rpe / 10, 0.3, 1.5)
-
-    // Same rule as the shared `normalizePlannedStepType` (which was lifted
-    // from here): a recovery label only sticks when the step's own numeric
-    // target does not contradict it. Kept inline because this path needs the
-    // work/recovery split rather than the four detection types, but the
-    // threshold is the shared constant so the two cannot drift apart.
-    const hasRecoveryLabel = recoveryTokens.some(
-      (token) => normalizedType.includes(token) || stepName.includes(token)
-    )
-    const isWarmOrCool = normalizedType.includes('warm') || normalizedType.includes('cool')
-    const isRecovery =
-      isWarmOrCool ||
-      (hasRecoveryLabel &&
-        (intensityFactor === null ||
-          !Number.isFinite(intensityFactor) ||
-          intensityFactor < PLANNED_WORK_INTENSITY_FACTOR))
+    const intensityFactor = getPlannedStepIntensity(step, metric, refs)
 
     flattened.push({
       type: stepType,
@@ -1846,7 +1849,7 @@ function flattenPlannedSteps(
       ramp: Boolean(
         step.ramp || normalizedType.includes('warm') || normalizedType.includes('cool')
       ),
-      classification: isRecovery ? 'recovery' : 'work'
+      classification: (types[index] ?? 'WORK') === 'WORK' ? 'work' : 'recovery'
     })
   }
 
@@ -2005,7 +2008,7 @@ function mapIntervalsToActual(intervals: any[]): ActualInterval[] {
  *
  * This is also the ONLY place in the detection pipeline that classifies a step:
  * it is the last layer that can resolve an intensity factor, so it runs the
- * shared `normalizePlannedStepType` with the name AND that intensity factor and
+ * shared `resolvePlannedStepTypes` with the name AND that intensity factor and
  * emits a resolved type. `flattenPlannedStepsForDetection` downstream then
  * takes that type as the answer instead of re-deriving it from the free-text
  * name, which is what used to undo the promotion (CW-414).
@@ -2036,36 +2039,18 @@ function toDetectionPlannedSteps(
     ramp?: boolean
   }> = []
 
-  for (const { step } of listExecutablePlannedSteps(steps)) {
-    const metric = resolvePlannedStepMetric(step)
-    const intensity =
-      metric === 'power'
-        ? toIntensityFactorFromTarget(step.power, 'power', refs)
-        : metric === 'pace'
-          ? toIntensityFactorFromTarget(step.pace, 'pace', refs)
-          : metric === 'heartRate'
-            ? toIntensityFactorFromTarget(step.heartRate || step.hr, 'heartRate', refs)
-            : metric === 'rpe' && typeof step.rpe === 'number'
-              ? clamp(step.rpe / 10, 0.3, 1.5)
-              : null
-    // One call, one rule: the recovery label (from the type or the name) is
-    // honoured unless this step's own numeric target says otherwise. The
-    // RECOVERY -> WORK promotion of CW-402 is the intensity veto inside
-    // `normalizePlannedStepType`; the name demotion the adherence path has
-    // always applied now happens here too, gated by the same intensity, so
-    // both sides of the analysis classify a step identically (CW-414).
-    const type = normalizePlannedStepType({
-      type: step.type,
-      name: step.name,
-      intensityFactor: intensity
-    })
+  const executableSteps = listExecutablePlannedSteps(steps).map(({ step }) => step)
+  // One rule for both sides of the analysis: the RECOVERY -> WORK promotion of CW-402, the
+  // name demotion of CW-414 and the easy steps between harder ones of CW-1182.
+  const types = classifyPlannedSteps(executableSteps, refs)
 
+  for (const [index, step] of executableSteps.entries()) {
     planned.push({
       name: step.name,
       durationSeconds:
         Number(step.durationSeconds || step.duration || step.duration_s || 0) || undefined,
       duration: Number(step.duration || step.durationSeconds || step.duration_s || 0) || undefined,
-      type,
+      type: types[index],
       power: step.power,
       heartRate: step.heartRate || step.hr,
       pace: step.pace,
