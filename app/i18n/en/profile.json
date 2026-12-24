@@ -773,6 +773,7 @@
   "public_join_fallback_note": "No active invite fallback note",
   "public_join_fallback_note_placeholder": "Shown when you preview the page without an active public invite.",
   "public_join_steps": "Join steps",
+  "public_join_steps_default_hint": "Default texts you don't change are shown in each visitor's language.",
   "public_join_step_number": "Step {number}",
   "public_join_step_title": "Step title",
   "public_join_step_desc": "Step description",

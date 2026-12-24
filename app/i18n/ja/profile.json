@@ -773,6 +773,7 @@
   "public_join_fallback_note": "有効な招待がない場合のメモ",
   "public_join_fallback_note_placeholder": "有効な公開招待がない状態でプレビューすると表示されます。",
   "public_join_steps": "参加の手順",
+  "public_join_steps_default_hint": "変更していない初期テキストは、訪問者それぞれの言語で表示されます。",
   "public_join_step_number": "ステップ {number}",
   "public_join_step_title": "ステップのタイトル",
   "public_join_step_desc": "ステップの説明",

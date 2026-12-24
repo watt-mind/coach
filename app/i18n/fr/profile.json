@@ -773,6 +773,7 @@
   "public_join_fallback_note": "Note en l'absence d'invitation active",
   "public_join_fallback_note_placeholder": "Affiché lors de l'aperçu de la page sans invitation publique active.",
   "public_join_steps": "Étapes d'inscription",
+  "public_join_steps_default_hint": "Les textes par défaut que vous ne modifiez pas s'affichent dans la langue de chaque visiteur.",
   "public_join_step_number": "Étape {number}",
   "public_join_step_title": "Titre de l'étape",
   "public_join_step_desc": "Description de l'étape",

@@ -773,6 +773,7 @@
   "public_join_fallback_note": "Пояснение при отсутствии приглашения",
   "public_join_fallback_note_placeholder": "Показывается при предпросмотре страницы без активного публичного приглашения.",
   "public_join_steps": "Шаги присоединения",
+  "public_join_steps_default_hint": "Стандартные тексты, которые вы не меняете, показываются на языке каждого посетителя.",
   "public_join_step_number": "Шаг {number}",
   "public_join_step_title": "Название шага",
   "public_join_step_desc": "Описание шага",

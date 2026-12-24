@@ -773,6 +773,7 @@
   "public_join_fallback_note": "Nota cuando no hay invitación activa",
   "public_join_fallback_note_placeholder": "Se muestra al previsualizar la página sin una invitación pública activa.",
   "public_join_steps": "Pasos para unirse",
+  "public_join_steps_default_hint": "Los textos predeterminados que no cambies se muestran en el idioma de cada visitante.",
   "public_join_step_number": "Paso {number}",
   "public_join_step_title": "Título del paso",
   "public_join_step_desc": "Descripción del paso",

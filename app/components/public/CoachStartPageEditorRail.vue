@@ -512,6 +512,7 @@
                     <div class="mt-4 flex items-center justify-between gap-3">
                       <div class="text-sm text-muted">
                         {{ t('pp_form_short_hint') }}
+                        {{ t('pp_default_texts_hint') }}
                       </div>
                       <UButton
                         color="neutral"

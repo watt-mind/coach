@@ -773,6 +773,7 @@
   "public_join_fallback_note": "无有效邀请时的说明",
   "public_join_fallback_note_placeholder": "在没有有效公开邀请的情况下预览页面时显示。",
   "public_join_steps": "加入步骤",
+  "public_join_steps_default_hint": "你未修改的默认文字会以每位访客的语言显示。",
   "public_join_step_number": "步骤 {number}",
   "public_join_step_title": "步骤标题",
   "public_join_step_desc": "步骤描述",
