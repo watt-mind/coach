@@ -70,7 +70,7 @@
         </div>
 
         <!-- Dashboard Branding -->
-        <div class="px-4 sm:px-0">
+        <div class="px-1 sm:px-0">
           <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ t('branding_title') }}
           </h1>
@@ -118,7 +118,7 @@
 
         <!-- 2. Athlete Profile Scores -->
         <div v-if="sectionSettings.athleteProfile?.visible !== false" class="space-y-4">
-          <div class="flex items-center justify-between px-4 sm:px-0">
+          <div class="flex items-center justify-between px-1 sm:px-0">
             <h2 class="text-lg font-semibold text-highlighted">
               {{ t('profile_header') }}
             </h2>
@@ -210,7 +210,7 @@
           v-if="sectionSettings.records?.visible !== false && hasPersonalBests"
           class="space-y-4"
         >
-          <h2 class="text-lg font-semibold text-highlighted px-4 sm:px-0">
+          <h2 class="text-lg font-semibold text-highlighted px-1 sm:px-0">
             {{ t('bests_header') }}
           </h2>
           <PerformanceBestsSummary :personal-bests="profileData?.personalBests || []" />
@@ -475,7 +475,7 @@
               <div class="lg:col-span-1 space-y-4">
                 <UCard
                   :ui="{
-                    root: 'rounded-none sm:rounded-xl'
+                    root: 'rounded-xl'
                   }"
                 >
                   <template #header>
@@ -631,7 +631,7 @@
               <div class="lg:col-span-1 space-y-4">
                 <UCard
                   :ui="{
-                    root: 'rounded-none sm:rounded-xl'
+                    root: 'rounded-xl'
                   }"
                 >
                   <template #header>

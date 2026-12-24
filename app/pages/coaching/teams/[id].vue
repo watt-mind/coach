@@ -32,9 +32,9 @@
 
     <template #body>
       <div v-if="loading" class="p-0 sm:p-6 space-y-6">
-        <USkeleton class="h-20 w-full rounded-none sm:rounded-xl" />
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-0 md:gap-6">
-          <USkeleton v-for="i in 3" :key="i" class="h-40 w-full rounded-none sm:rounded-xl" />
+        <USkeleton class="h-20 w-full rounded-xl" />
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-6">
+          <USkeleton v-for="i in 3" :key="i" class="h-40 w-full rounded-xl" />
         </div>
       </div>
 
@@ -46,7 +46,7 @@
 
       <div v-else class="p-0 sm:p-6 space-y-6">
         <!-- Team Header Card -->
-        <div class="px-4 sm:px-0">
+        <div class="px-1 sm:px-0">
           <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ team.name }}
           </h1>
@@ -58,7 +58,7 @@
         <!-- Load failures for the roster/invites sub-requests. These must never be rendered as
              an empty roster or an empty invite list — a coach has to be able to tell "nothing
              pending" apart from "we could not load it". -->
-        <div v-if="rosterError || invitesError" class="px-4 sm:px-0 space-y-3">
+        <div v-if="rosterError || invitesError" class="px-1 sm:px-0 space-y-3">
           <UAlert
             v-if="rosterError"
             color="error"
@@ -127,7 +127,7 @@
           <!-- Roster Tab -->
           <template #roster>
             <div class="space-y-6 pt-4">
-              <div class="flex items-center justify-between px-4 sm:px-0">
+              <div class="flex items-center justify-between px-1 sm:px-0">
                 <h3 class="text-base font-semibold text-highlighted">
                   {{ t('team_detail_roster_title', 'Team Roster') }}
                 </h3>
@@ -194,7 +194,7 @@
                   />
                 </div>
               </div>
-              <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-0 md:gap-6">
+              <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-6">
                 <div v-for="rel in roster" :key="rel.id" class="relative group/roster">
                   <CoachingAthleteCard
                     :athlete="rel.athlete"
@@ -367,7 +367,7 @@
           <!-- Staff Tab -->
           <template #staff>
             <div class="space-y-4 pt-4">
-              <div class="flex items-center justify-between px-4 sm:px-0">
+              <div class="flex items-center justify-between px-1 sm:px-0">
                 <h3 class="text-base font-semibold text-highlighted">
                   {{ t('team_detail_staff_title', 'Team Staff') }}
                 </h3>

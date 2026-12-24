@@ -2,7 +2,7 @@
   <UCard
     v-if="!embedded"
     :ui="{
-      root: 'rounded-none sm:rounded-lg shadow-none sm:shadow h-full',
+      root: 'rounded-xl  h-full',
       body: 'p-4 sm:p-5'
     }"
     class="flex flex-col"

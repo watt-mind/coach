@@ -1,7 +1,5 @@
 <template>
-  <div
-    class="flex flex-col gap-5 border-y border-default bg-default p-4 sm:rounded-xl sm:border sm:p-5"
-  >
+  <div class="flex flex-col gap-5 border border-default bg-default p-4 rounded-xl sm:p-5">
     <div class="flex items-center justify-between">
       <h2 class="text-base font-semibold text-highlighted">
         {{ t('adherence_title') }}

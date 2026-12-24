@@ -503,7 +503,7 @@
 
 <template>
   <div class="space-y-6">
-    <header v-if="isPremium || showSuccessMessage" class="px-4 sm:px-0">
+    <header v-if="isPremium || showSuccessMessage" class="px-1 sm:px-0">
       <div class="flex items-center justify-between">
         <div>
           <h1 class="text-2xl font-bold tracking-tight text-highlighted">

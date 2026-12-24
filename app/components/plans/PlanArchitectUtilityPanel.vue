@@ -1,6 +1,6 @@
 <template>
   <aside
-    class="flex min-h-full flex-col overflow-hidden rounded-none border-y border-default/80 bg-default/90 backdrop-blur sm:rounded-xl sm:border"
+    class="flex min-h-full flex-col overflow-hidden rounded-none border border-default/80 bg-default/90 backdrop-blur sm:rounded-xl"
   >
     <div class="border-b border-default/80 px-4 py-4 sm:px-5">
       <div class="flex items-start justify-between gap-3">

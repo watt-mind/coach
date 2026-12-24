@@ -19,7 +19,7 @@
 
     <template #body>
       <div class="w-full p-0 sm:p-6" :class="isFullWidth ? 'max-w-full' : 'max-w-4xl mx-auto'">
-        <div class="px-4 sm:px-0">
+        <div class="px-1 sm:px-0">
           <NuxtPage />
         </div>
       </div>

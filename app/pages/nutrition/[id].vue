@@ -83,7 +83,7 @@
           <!-- 0. THE DATE HEADER -->
           <UCard
             :ui="{
-              root: 'rounded-none sm:rounded-xl shadow-none sm:shadow border-x-0 sm:border-x'
+              root: 'rounded-xl  border-x'
             }"
             class="overflow-hidden"
             :class="[
@@ -205,12 +205,12 @@
               fat: nutrition.fat || 0
             }"
             :hide-banner="true"
-            class="px-4 sm:px-0 md:!-mt-4"
+            class="px-1 sm:px-0 md:!-mt-4"
           />
 
           <!-- Mobile-only Banner (Duplicate for mobile logic simplicity) -->
           <div
-            class="md:hidden rounded-none sm:rounded-xl p-4 border-y sm:border border-default transition-all duration-500"
+            class="md:hidden rounded-xl p-4 border border-default transition-all duration-500"
             :class="[
               fuelState === 3
                 ? 'bg-error/10 border-error/25'
@@ -252,9 +252,7 @@
           </div>
 
           <!-- 1.5 LIVE ENERGY CHART -->
-          <div
-            class="bg-default rounded-none sm:rounded-xl border-y sm:border border-default p-4 sm:p-6"
-          >
+          <div class="bg-default rounded-xl border border-default p-4 sm:p-6">
             <div class="flex items-center justify-between mb-4">
               <div class="flex items-center gap-1.5">
                 <h4 class="text-sm font-semibold text-highlighted flex items-center gap-1.5">
@@ -373,7 +371,7 @@
           </div>
 
           <!-- 2. THE TIMELINE (The What & When) -->
-          <div class="space-y-4 px-4 sm:px-0">
+          <div class="space-y-4 px-1 sm:px-0">
             <div class="flex items-center justify-between">
               <h2 class="text-lg font-semibold text-highlighted">
                 {{ t('fueling_timeline') }}
@@ -442,7 +440,7 @@
             <UCard
               v-if="nutrition.aiAnalysisJson"
               :ui="{
-                root: 'rounded-none sm:rounded-xl shadow-none sm:shadow border-x-0 sm:border-x',
+                root: 'rounded-xl  border-x',
                 body: 'p-4 sm:p-6'
               }"
               class="mt-4 sm:mt-8 overflow-hidden"
@@ -503,7 +501,7 @@
             <UCard
               v-else
               :ui="{
-                root: 'rounded-none sm:rounded-xl shadow-none sm:shadow border-x-0 sm:border-x',
+                root: 'rounded-xl  border-x',
                 body: 'p-4 sm:p-6'
               }"
               class="mt-4 sm:mt-8 overflow-hidden"
@@ -543,7 +541,7 @@
           </div>
 
           <!-- 4. MANUAL NOTES -->
-          <div class="px-4 sm:px-0">
+          <div class="px-1 sm:px-0">
             <NotesEditor
               v-model="nutrition.notes"
               :notes-updated-at="nutrition.notesUpdatedAt"

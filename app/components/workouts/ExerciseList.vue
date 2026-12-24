@@ -1,7 +1,5 @@
 <template>
-  <div
-    class="bg-default rounded-none sm:rounded-xl border-x-0 sm:border-x border-y border-default overflow-hidden"
-  >
+  <div class="bg-default rounded-xl border border-default overflow-hidden">
     <div
       v-for="(workoutExercise, eIndex) in exercises"
       :key="workoutExercise.id"

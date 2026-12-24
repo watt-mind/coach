@@ -1,8 +1,5 @@
 <template>
-  <div
-    v-if="status"
-    class="border-y border-default bg-default px-4 py-3 sm:rounded-xl sm:border sm:pl-5"
-  >
+  <div v-if="status" class="border border-default bg-default px-4 py-3 rounded-xl sm:pl-5">
     <div class="flex flex-col gap-3 sm:gap-4 sm:flex-row sm:items-center sm:justify-between">
       <div class="min-w-0 flex-1 space-y-0.5">
         <div class="flex items-start gap-2">

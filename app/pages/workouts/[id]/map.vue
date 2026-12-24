@@ -872,7 +872,7 @@
 
   const mapCardClass = computed(() => {
     const base =
-      'relative h-[34svh] min-h-[240px] max-h-[320px] overflow-hidden rounded-none border-y border-default bg-muted shadow-sm sm:h-[320px] sm:max-h-none sm:rounded-xl sm:border'
+      'relative h-[34svh] min-h-[240px] max-h-[320px] overflow-hidden rounded-none border border-default bg-muted shadow-sm sm:h-[320px] sm:max-h-none sm:rounded-xl '
     if (layoutMode.value === 'chart-focus') {
       return `${base} lg:col-start-3 lg:col-span-1 lg:row-start-2 lg:h-auto lg:min-h-0`
     }
@@ -881,7 +881,7 @@
 
   const splitsCardClass = computed(() => {
     const base =
-      'flex min-h-[240px] flex-col overflow-hidden rounded-none border-y border-default bg-default shadow-sm sm:min-h-[220px] sm:rounded-xl sm:border'
+      'flex min-h-[240px] flex-col overflow-hidden rounded-none border border-default bg-default shadow-sm sm:min-h-[220px] sm:rounded-xl '
     if (layoutMode.value === 'chart-focus') {
       return `${base} lg:col-start-3 lg:col-span-1 lg:row-start-1 lg:min-h-0`
     }
@@ -890,7 +890,7 @@
 
   const chartsCardClass = computed(() => {
     const base =
-      'flex min-h-[320px] flex-col overflow-hidden rounded-none border-y border-default bg-default shadow-sm sm:min-h-[380px] sm:rounded-xl sm:border'
+      'flex min-h-[320px] flex-col overflow-hidden rounded-none border border-default bg-default shadow-sm sm:min-h-[380px] sm:rounded-xl '
     if (layoutMode.value === 'chart-focus') {
       return `${base} lg:col-start-1 lg:col-span-2 lg:row-span-2 lg:min-h-0`
     }

@@ -50,7 +50,7 @@
     <template #body>
       <div class="p-0 sm:p-6 space-y-8">
         <!-- Dashboard Branding -->
-        <div class="px-4 sm:px-0">
+        <div class="px-1 sm:px-0">
           <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ t('page_title_short') }}
           </h1>
@@ -62,7 +62,7 @@
 
         <!-- Pinned / Focus Section -->
         <section>
-          <div class="flex items-center gap-2 mb-4 px-4 sm:px-0">
+          <div class="flex items-center gap-2 mb-4 px-1 sm:px-0">
             <UIcon name="i-lucide-paperclip" class="w-5 h-5 text-muted" />
             <h2 class="text-lg font-semibold text-highlighted">
               {{ t('page_focus_area') }}
@@ -70,7 +70,7 @@
           </div>
           <div
             v-if="sortedPinnedRecs && sortedPinnedRecs.length > 0"
-            class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-0 md:gap-4"
+            class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-3 md:gap-4"
           >
             <RecommendationCard
               v-for="rec in sortedPinnedRecs"
@@ -80,13 +80,13 @@
               @update-status="updateStatus"
             />
           </div>
-          <div v-else class="py-8 text-center text-muted px-4 sm:px-0">
+          <div v-else class="py-8 text-center text-muted px-1 sm:px-0">
             {{ t('page_pin_hint') }}
           </div>
         </section>
 
         <!-- Filter Toolbar -->
-        <div class="flex items-center justify-between pb-4 border-b border-default px-4 sm:px-0">
+        <div class="flex items-center justify-between pb-4 border-b border-default px-1 sm:px-0">
           <div class="flex items-center gap-2">
             <USelectMenu
               v-model="selectedCategory"
@@ -100,18 +100,18 @@
 
         <!-- Current Advices Section -->
         <section>
-          <div class="flex items-center gap-2 mb-4 px-4 sm:px-0">
+          <div class="flex items-center gap-2 mb-4 px-1 sm:px-0">
             <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-muted" />
             <h2 class="text-lg font-semibold text-highlighted">{{ t('page_current') }}</h2>
           </div>
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-0 lg:gap-4">
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-4">
             <div v-if="activePending" class="col-span-full py-8 flex justify-center">
               <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-dimmed" />
             </div>
             <template v-else>
               <div
                 v-if="sortedActiveRecs?.length === 0"
-                class="col-span-full py-8 text-center text-muted px-4 sm:px-0"
+                class="col-span-full py-8 text-center text-muted px-1 sm:px-0"
               >
                 {{ t('page_empty') }}
               </div>
@@ -129,7 +129,7 @@
         <!-- History Section -->
         <section v-if="sortedHistoryRecs?.length > 0 || historyPending">
           <div
-            class="flex items-center justify-between gap-2 mb-4 pt-4 border-t border-default cursor-pointer select-none px-4 sm:px-0"
+            class="flex items-center justify-between gap-2 mb-4 pt-4 border-t border-default cursor-pointer select-none px-1 sm:px-0"
             @click="
               () => {
                 isHistoryOpen = !isHistoryOpen
@@ -159,7 +159,7 @@
             />
           </div>
 
-          <div v-if="isHistoryOpen" class="grid grid-cols-1 lg:grid-cols-2 gap-0 lg:gap-4">
+          <div v-if="isHistoryOpen" class="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-4">
             <div v-if="historyPending" class="col-span-full py-8 flex justify-center">
               <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-dimmed" />
             </div>

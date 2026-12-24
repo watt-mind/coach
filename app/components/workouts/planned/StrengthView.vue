@@ -3,12 +3,12 @@
     :class="[
       'px-0 py-4 sm:p-6 transition-colors',
       isBlueprint
-        ? 'bg-default/95 border-x-0 border-y border-default/80 rounded-none shadow-sm sm:border sm:rounded-xl'
-        : 'bg-default border-x-0 border-y border-default shadow-sm rounded-none sm:border sm:rounded-xl'
+        ? 'bg-default/95 border-x-0 border border-default/80 rounded-none shadow-sm  sm:rounded-xl'
+        : 'bg-default border-x-0 border border-default shadow-sm rounded-none  sm:rounded-xl'
     ]"
   >
     <div
-      class="mb-4 flex flex-col gap-3 px-4 sm:px-0 sm:flex-row sm:items-center sm:justify-between"
+      class="mb-4 flex flex-col gap-3 px-1 sm:px-0 sm:flex-row sm:items-center sm:justify-between"
     >
       <h3 class="text-base font-semibold text-highlighted">{{ t('strength_title') }}</h3>
       <div class="grid grid-cols-2 gap-2 sm:flex">
@@ -135,7 +135,7 @@
       <div
         v-for="(block, blockIndex) in blocks"
         :key="block.id"
-        class="overflow-hidden rounded-none border-x-0 border-y border-default/70 bg-default/70 sm:rounded-xl sm:border"
+        class="overflow-hidden rounded-none border-x-0 border border-default/70 bg-default/70 sm:rounded-xl"
       >
         <div class="border-b border-default/70 bg-muted/20 px-4 py-3 sm:px-5 sm:py-4">
           <div class="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">

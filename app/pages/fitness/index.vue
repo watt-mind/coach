@@ -95,7 +95,7 @@
           </div>
 
           <!-- Dashboard Branding -->
-          <div class="px-4 sm:px-0">
+          <div class="px-1 sm:px-0">
             <h1 class="text-2xl font-bold tracking-tight text-highlighted">
               {{ t('branding_title') }}
             </h1>
@@ -249,7 +249,7 @@
 
           <!-- Filter Area -->
           <UCard
-            :ui="{ root: 'rounded-none sm:rounded-lg shadow-none sm:shadow', body: 'p-3' }"
+            :ui="{ root: 'rounded-xl ', body: 'p-3' }"
             class="bg-muted/50 border-dashed border-default"
           >
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">

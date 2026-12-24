@@ -1,5 +1,5 @@
 <template>
-  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 px-4 sm:px-0 sm:gap-4">
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 px-1 sm:px-0 sm:gap-4">
     <UiStatCard
       :label="t('highlights_total_distance')"
       :value="distanceValue(data?.period.totalDistance)"

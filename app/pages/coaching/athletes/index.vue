@@ -34,7 +34,7 @@
 
     <template #body>
       <div class="p-0 sm:p-6 space-y-6">
-        <div class="px-4 sm:px-0">
+        <div class="px-1 sm:px-0">
           <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ tr('athletes_title', 'My Athletes') }}
           </h1>
@@ -47,7 +47,7 @@
              of the page so a coach scanning for "anything wrong" cannot scroll past one. A failure
              must never be rendered as an empty list — missing a real connection request costs a
              client, and a roster that failed to load must not read as "you have no athletes". -->
-        <div v-if="listError || requestsError || invitesError" class="px-4 sm:px-0 space-y-3">
+        <div v-if="listError || requestsError || invitesError" class="px-1 sm:px-0 space-y-3">
           <UAlert
             v-if="listError"
             color="error"
@@ -263,7 +263,7 @@
           </div>
         </UCard>
 
-        <div v-if="loading" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-0 md:gap-6">
+        <div v-if="loading" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-6">
           <UCard v-for="i in 3" :key="i" :ui="mobileListCardUi">
             <template #header>
               <div class="flex items-center gap-3">
@@ -334,7 +334,7 @@
           </div>
         </div>
 
-        <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-0 md:gap-6">
+        <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-6">
           <CoachingAthleteCard
             v-for="rel in filteredAthletes"
             :key="rel.id"
@@ -347,7 +347,7 @@
 
         <div
           v-if="activeGroupId !== 'all' && filteredAthletes.length === 0"
-          class="py-12 text-center flex flex-col items-center justify-center bg-muted/20 rounded-none sm:rounded-lg border-y sm:border border-default"
+          class="py-12 text-center flex flex-col items-center justify-center bg-muted/20 rounded-xl border border-default"
         >
           <p class="text-muted text-sm font-medium">
             {{ tr('athletes_no_group', 'No athletes assigned to this group yet.') }}

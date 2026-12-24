@@ -31,7 +31,7 @@
 
     <template #body>
       <div class="space-y-4 p-0 sm:p-6">
-        <div class="px-4 sm:px-0">
+        <div class="px-1 sm:px-0">
           <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ tr('recovery_page_title', 'Recovery History') }}
           </h1>
@@ -46,7 +46,7 @@
           <UiGarminCredit />
         </div>
 
-        <div v-if="pending" class="space-y-4 px-4 sm:px-0">
+        <div v-if="pending" class="space-y-4 px-1 sm:px-0">
           <USkeleton class="h-24 w-full rounded-lg" />
           <USkeleton class="h-48 w-full rounded-lg" />
           <USkeleton class="h-64 w-full rounded-lg" />
@@ -83,7 +83,7 @@
         <template v-else>
           <RecoveryContextStrip :items="activeToday" @select="openRecoveryItem" />
 
-          <div class="px-4 sm:px-0">
+          <div class="px-1 sm:px-0">
             <div class="space-y-3 border-y border-default py-4 sm:hidden">
               <div class="grid grid-cols-2 gap-3">
                 <div>

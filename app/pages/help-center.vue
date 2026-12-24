@@ -108,7 +108,7 @@
     <template #body>
       <div class="p-0 sm:p-6 space-y-8 max-w-5xl mx-auto pb-24">
         <!-- Branding Header -->
-        <div class="px-4 sm:px-0">
+        <div class="px-1 sm:px-0">
           <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ t('help_header') }}
           </h1>
@@ -118,7 +118,7 @@
         </div>
 
         <!-- Primary Actions -->
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-0 md:gap-6">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-6">
           <UCard
             :ui="{ ...mobileListCardUi, body: 'p-0 sm:p-0' }"
             class="hover:ring-accented transition-shadow group"
@@ -203,7 +203,7 @@
           </UCard>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-0 md:gap-6">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-6">
           <UCard :ui="mobileListCardUi" class="md:col-span-2">
             <div class="space-y-3">
               <div class="flex items-center gap-2">
@@ -293,10 +293,10 @@
 
         <!-- Secondary Resources -->
         <div class="space-y-4">
-          <h2 class="text-lg font-semibold text-highlighted px-4 sm:px-0">
+          <h2 class="text-lg font-semibold text-highlighted px-1 sm:px-0">
             {{ t('help_resources_header') }}
           </h2>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-0 sm:gap-4">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
             <template v-for="link in helpLinks" :key="link.title">
               <UCard
                 v-if="!link.disabled"
@@ -336,10 +336,10 @@
 
         <!-- Account Diagnostics -->
         <div class="space-y-4 pt-4 border-t border-default">
-          <h2 class="text-lg font-semibold text-highlighted px-4 sm:px-0">
+          <h2 class="text-lg font-semibold text-highlighted px-1 sm:px-0">
             {{ t('help_diagnostics_header') }}
           </h2>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-0 sm:gap-4">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
             <UCard
               :ui="{ ...mobileListCardUi, body: 'p-0 sm:p-0' }"
               class="hover:bg-muted/50 transition-colors group"

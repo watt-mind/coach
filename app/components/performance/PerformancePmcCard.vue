@@ -1,7 +1,7 @@
 <template>
   <UCard
     :ui="{
-      root: 'rounded-none sm:rounded-xl'
+      root: 'rounded-xl'
     }"
   >
     <template #header>

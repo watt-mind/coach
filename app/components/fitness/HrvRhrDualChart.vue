@@ -1,5 +1,5 @@
 <template>
-  <UCard :ui="{ root: 'rounded-none sm:rounded-lg shadow-none sm:shadow', body: 'p-4 sm:p-6' }">
+  <UCard :ui="{ root: 'rounded-xl ', body: 'p-4 sm:p-6' }">
     <template #header>
       <div class="flex items-center justify-between w-full">
         <div class="space-y-1">

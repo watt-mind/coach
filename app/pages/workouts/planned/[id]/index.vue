@@ -99,7 +99,7 @@
       <div class="max-w-5xl mx-auto w-full p-0 sm:p-6 space-y-4 sm:space-y-8 pb-24">
         <!-- Loading State -->
         <div v-if="loading" class="p-4 sm:p-0 space-y-6">
-          <UCard :ui="{ root: 'rounded-none sm:rounded-xl shadow-none sm:shadow' }">
+          <UCard :ui="{ root: 'rounded-xl ' }">
             <div class="flex items-center justify-between mb-4">
               <div class="space-y-2">
                 <USkeleton class="h-8 w-64" />
@@ -233,7 +233,7 @@
           </UAlert>
           <!-- Header Card -->
           <div
-            class="bg-default rounded-none sm:rounded-xl p-4 sm:p-6 border-x-0 sm:border-x border-y border-default overflow-hidden relative"
+            class="bg-default rounded-xl p-4 sm:p-6 border border-default overflow-hidden relative"
           >
             <div class="flex items-center justify-between mb-6 pb-4 border-b border-default">
               <div class="flex items-center gap-4">
@@ -429,11 +429,11 @@
           </div>
 
           <!-- Extended Stats Grid -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-0 sm:gap-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
             <div
               v-for="kpi in workoutKpis"
               :key="kpi.label"
-              class="bg-default p-5 rounded-none sm:rounded-xl border-x-0 sm:border-x border-y sm:border-y border-default overflow-hidden relative group hover:border-primary/25 transition-all"
+              class="bg-default p-5 rounded-xl border border-default overflow-hidden relative group hover:border-primary/25 transition-all"
             >
               <div class="flex items-center justify-between mb-4">
                 <div class="flex items-center gap-2">
@@ -481,10 +481,7 @@
             </div>
           </div>
 
-          <div
-            v-if="coachAdviceText"
-            class="bg-elevated rounded-none sm:rounded-xl p-6 border-y sm:border border-default"
-          >
+          <div v-if="coachAdviceText" class="bg-elevated rounded-xl p-6 border border-default">
             <div class="flex flex-col gap-4">
               <div class="flex items-center justify-between gap-4">
                 <div class="flex items-center gap-3">
@@ -507,7 +504,7 @@
 
           <!-- Workout Visualization -->
           <div class="space-y-4">
-            <h2 class="text-lg font-semibold text-highlighted px-4 sm:px-0">
+            <h2 class="text-lg font-semibold text-highlighted px-1 sm:px-0">
               {{ t('detail_execution_plan') }}
             </h2>
 
@@ -520,7 +517,7 @@
               :sport-settings="sportSettings"
               :generating="generating"
               :allow-edit="true"
-              class="rounded-none sm:rounded-xl"
+              class="rounded-xl"
               @add-messages="openMessageModal"
               @view="openViewModal"
               @adjust="openAdjustModal"
@@ -529,10 +526,7 @@
             />
 
             <!-- No Structured Data -->
-            <div
-              v-else
-              class="bg-default rounded-none sm:rounded-xl p-12 border-y sm:border border-default"
-            >
+            <div v-else class="bg-default rounded-xl p-12 border border-default">
               <div class="text-center">
                 <div
                   class="w-16 h-16 bg-muted rounded-full flex items-center justify-center mx-auto mb-4"
@@ -566,18 +560,18 @@
 
           <!-- Coaching Messages Timeline -->
           <div v-if="workout.structuredWorkout?.messages?.length" class="space-y-4">
-            <h2 class="text-lg font-semibold text-highlighted px-4 sm:px-0">
+            <h2 class="text-lg font-semibold text-highlighted px-1 sm:px-0">
               {{ t('detail_coaching_cues') }}
             </h2>
             <WorkoutMessagesTimeline
               :workout="workout.structuredWorkout"
-              class="rounded-none sm:rounded-xl border-y sm:border border-default"
+              class="rounded-xl border border-default"
             />
           </div>
 
           <!-- Nutrition & Fueling Prep -->
           <div v-if="nutritionEnabled" class="space-y-4">
-            <h2 class="text-lg font-semibold text-highlighted px-4 sm:px-0">
+            <h2 class="text-lg font-semibold text-highlighted px-1 sm:px-0">
               {{ t('detail_fueling_logistics') }}
             </h2>
             <NutritionPrepCard
@@ -591,18 +585,16 @@
               :nutrition-settings="nutritionSettings"
               :can-edit-strategy="Boolean(workout?.id)"
               :updating-strategy="updatingFuelingStrategy"
-              class="rounded-none sm:rounded-xl border-y sm:border border-default"
+              class="rounded-xl border border-default"
               @change-fueling-strategy="updateFuelingStrategy"
             />
           </div>
 
           <div v-if="generationExplanation" class="space-y-4">
-            <h2 class="text-lg font-semibold text-highlighted px-4 sm:px-0">
+            <h2 class="text-lg font-semibold text-highlighted px-1 sm:px-0">
               {{ t('detail_why_structure') }}
             </h2>
-            <div
-              class="bg-default rounded-none sm:rounded-xl p-6 border-y sm:border border-default"
-            >
+            <div class="bg-default rounded-xl p-6 border border-default">
               <div class="flex flex-col gap-4">
                 <div class="flex flex-wrap items-center gap-2">
                   <UBadge color="primary" variant="soft" size="sm" class="font-semibold text-xs">

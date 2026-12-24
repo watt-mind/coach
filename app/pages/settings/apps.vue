@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-6">
-    <header class="px-4 sm:px-0">
+    <header class="px-1 sm:px-0">
       <div class="flex items-start justify-between gap-4">
         <div>
           <h1 class="text-2xl font-bold tracking-tight text-highlighted">{{ t('apps_header') }}</h1>
@@ -118,7 +118,7 @@
         </p>
       </div>
 
-      <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-0 md:gap-4 mt-6">
+      <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4 mt-6">
         <UCard
           v-for="app in mergedApps"
           :key="app.id"

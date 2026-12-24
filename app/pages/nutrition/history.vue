@@ -61,7 +61,7 @@
     <template #body>
       <div class="p-0 sm:p-6 space-y-4 sm:space-y-6">
         <!-- Page Header -->
-        <div class="px-4 sm:px-0">
+        <div class="px-1 sm:px-0">
           <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ t('history_page_title') }}
           </h1>
@@ -104,7 +104,7 @@
 
         <!-- Nutrition Quality Scores -->
         <div class="space-y-6">
-          <div class="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-0">
+          <div class="flex flex-wrap items-center justify-between gap-2 px-1 sm:px-0">
             <h2 class="text-lg font-semibold text-highlighted">
               {{ t('history_quality_header') }}
             </h2>
@@ -117,7 +117,7 @@
           </div>
 
           <div v-if="nutritionScoresLoading" class="space-y-6">
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-0 md:gap-4">
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3 md:gap-4">
               <UCard v-for="i in 5" :key="i" :ui="mobileStatCardUi">
                 <div class="space-y-2">
                   <USkeleton class="h-4 w-20" />
@@ -164,7 +164,7 @@
 
           <div v-else-if="nutritionTrendsData" class="space-y-6">
             <!-- Score Cards -->
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-0 md:gap-4">
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3 md:gap-4">
               <ScoreCard
                 :title="t('score_overall')"
                 :score="nutritionTrendsData.summary?.avgOverall"
@@ -245,12 +245,12 @@
             </div>
 
             <!-- Trend Chart and Radar Chart Side by Side -->
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-0 lg:gap-6">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 lg:gap-6">
               <!-- Score Trends (2/3 width) -->
               <div class="lg:col-span-2">
                 <UCard
                   :ui="{
-                    root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
+                    root: 'rounded-xl ',
                     body: 'p-4 sm:p-6'
                   }"
                 >
@@ -272,7 +272,7 @@
               <div class="lg:col-span-1">
                 <UCard
                   :ui="{
-                    root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
+                    root: 'rounded-xl ',
                     body: 'p-4 sm:p-6'
                   }"
                 >
@@ -313,11 +313,11 @@
         />
 
         <!-- Charts Section -->
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-0 lg:gap-6">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-6">
           <!-- Calorie Tracking Chart -->
           <UCard
             :ui="{
-              root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
+              root: 'rounded-xl ',
               body: 'p-4 sm:p-6'
             }"
           >
@@ -337,7 +337,7 @@
           <!-- Macro Distribution Chart -->
           <UCard
             :ui="{
-              root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
+              root: 'rounded-xl ',
               body: 'p-4 sm:p-6'
             }"
           >
@@ -357,7 +357,7 @@
           <!-- Nutrition Scores Chart -->
           <UCard
             :ui="{
-              root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
+              root: 'rounded-xl ',
               body: 'p-4 sm:p-6'
             }"
           >
@@ -377,7 +377,7 @@
           <!-- Hydration Chart -->
           <UCard
             :ui="{
-              root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
+              root: 'rounded-xl ',
               body: 'p-4 sm:p-6'
             }"
           >
@@ -398,7 +398,7 @@
         <!-- Filters -->
         <UCard
           :ui="{
-            root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
+            root: 'rounded-xl ',
             body: 'p-3'
           }"
           class="bg-muted/50 border-dashed"
@@ -565,7 +565,7 @@
         <UCard
           v-if="!loading && allRecommendations.length > 0"
           :ui="{
-            root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
+            root: 'rounded-xl ',
             body: 'p-4 sm:p-6'
           }"
         >

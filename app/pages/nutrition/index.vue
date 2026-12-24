@@ -79,7 +79,7 @@
     <template #body>
       <div class="p-0 sm:p-6 space-y-4 sm:space-y-6 quick-capture-inset">
         <!-- Dashboard Branding -->
-        <div class="px-4 sm:px-0">
+        <div class="px-1 sm:px-0">
           <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ t('branding_title') }}
           </h1>
@@ -125,7 +125,7 @@
               <div id="top-section" class="lg:col-span-2 space-y-4 sm:space-y-6">
                 <UCard
                   :ui="{
-                    root: 'rounded-none sm:rounded-xl',
+                    root: 'rounded-xl',
                     body: 'p-4 sm:p-6'
                   }"
                 >
@@ -264,7 +264,7 @@
                   </UAlert>
                 </UCard>
 
-                <UCard :ui="{ root: 'rounded-none sm:rounded-xl' }">
+                <UCard :ui="{ root: 'rounded-xl' }">
                   <template #header>
                     <h3 class="text-base font-semibold text-highlighted">
                       {{ t('periodization_header') }}
@@ -295,7 +295,7 @@
                 </ClientOnly>
 
                 <!-- Strategy Summary Card -->
-                <UCard :ui="{ root: 'rounded-none sm:rounded-xl' }">
+                <UCard :ui="{ root: 'rounded-xl' }">
                   <template #header>
                     <div class="flex items-center gap-2">
                       <UIcon name="i-lucide-sparkles" class="size-5 text-muted" />
@@ -314,7 +314,7 @@
                   </p>
                 </UCard>
 
-                <UCard :ui="{ root: 'rounded-none sm:rounded-xl' }">
+                <UCard :ui="{ root: 'rounded-xl' }">
                   <template #header>
                     <div class="flex items-center justify-between gap-3">
                       <div class="flex items-center gap-2">
@@ -372,7 +372,7 @@
                 </UCard>
 
                 <!-- Hydration Debt Card -->
-                <UCard :ui="{ root: 'rounded-none sm:rounded-xl' }">
+                <UCard :ui="{ root: 'rounded-xl' }">
                   <template #header>
                     <div class="flex items-center gap-2">
                       <UIcon name="i-lucide-droplets" class="size-5 text-muted" />

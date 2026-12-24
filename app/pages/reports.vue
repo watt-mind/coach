@@ -132,7 +132,7 @@
     <template #body>
       <div class="p-0 sm:p-6 space-y-6">
         <!-- Dashboard Branding -->
-        <div class="px-4 sm:px-0">
+        <div class="px-1 sm:px-0">
           <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ t('list_title', 'Reports') }}
           </h1>
@@ -144,7 +144,7 @@
 
         <!-- Reports Table -->
         <div
-          class="bg-default rounded-none sm:rounded-lg overflow-hidden ring-0 sm:ring-1 ring-default border-y sm:border border-default"
+          class="bg-default rounded-xl overflow-hidden ring-1 ring-default border border-default"
         >
           <div v-if="reportStore.status === 'pending'" class="hidden md:block overflow-x-auto">
             <table class="min-w-full divide-y divide-default">

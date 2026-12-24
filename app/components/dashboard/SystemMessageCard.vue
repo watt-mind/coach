@@ -14,7 +14,7 @@
       class="w-full bg-default ring-default"
       :class="[{ 'cursor-pointer': isShare || !!message.targetUrl }]"
       :ui="{
-        root: 'rounded-none sm:rounded-xl p-4 sm:px-5',
+        root: 'rounded-xl p-4 sm:px-5',
         icon: isAdvert ? 'text-warning' : isShare ? 'text-primary' : undefined,
         close: isAdvert
           ? 'text-muted hover:text-highlighted transition-colors'

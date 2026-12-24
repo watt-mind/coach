@@ -118,7 +118,7 @@
           <div class="space-y-4">
             <div
               v-if="selectedPlanIds.length"
-              class="flex flex-wrap items-center justify-between gap-3 rounded-none border-y bg-muted px-4 py-4 sm:rounded-xl sm:p-4"
+              class="flex flex-wrap items-center justify-between gap-3 rounded-xl border-y bg-muted px-4 py-4 sm:p-4"
             >
               <div class="text-sm font-medium text-highlighted">
                 {{ tl('plans_selected', { count: selectedPlanIds.length }) }}
@@ -156,7 +156,7 @@
 
             <div
               v-if="loading && !planItems.length"
-              class="grid grid-cols-1 gap-0 md:grid-cols-2 md:gap-4 xl:grid-cols-3"
+              class="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3"
             >
               <UCard v-for="i in 6" :key="i" class="min-h-[200px]" :ui="mobileListCardUi">
                 <USkeleton class="mb-4 h-4 w-3/4" />
@@ -170,7 +170,7 @@
 
             <div
               v-else-if="filteredPlans.length === 0"
-              class="border-y border-dashed border-default bg-muted/50 px-4 py-20 text-center sm:rounded-xl sm:border"
+              class="border border-dashed border-default bg-muted/50 px-4 py-20 text-center rounded-xl"
             >
               <UIcon name="i-lucide-copy" class="mb-4 h-12 w-12 text-dimmed" />
               <h3 class="text-base font-semibold text-highlighted">
@@ -190,7 +190,7 @@
               >
             </div>
 
-            <div v-else class="grid grid-cols-1 gap-0 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
+            <div v-else class="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
               <UCard
                 v-for="plan in filteredPlans"
                 :key="plan.id"

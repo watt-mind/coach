@@ -21,7 +21,7 @@
     <template #body>
       <div class="p-0 sm:p-6 space-y-8">
         <!-- 1. Header & Utility Bar -->
-        <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 px-4 sm:px-0">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 px-1 sm:px-0">
           <div>
             <h1 class="text-2xl font-bold tracking-tight text-highlighted">
               {{ tr('index_title', 'Strategic Overview') }}
@@ -75,15 +75,15 @@
         <!-- CoachingBanner is mounted once in app/app.vue (CW-541) -->
 
         <!-- Loading State -->
-        <div v-if="loading" class="grid grid-cols-1 lg:grid-cols-3 gap-0 lg:gap-8 px-0">
-          <USkeleton class="lg:col-span-2 h-[400px] rounded-none sm:rounded-xl" />
-          <USkeleton class="h-[400px] rounded-none sm:rounded-xl" />
+        <div v-if="loading" class="grid grid-cols-1 lg:grid-cols-3 gap-3 lg:gap-8 px-0">
+          <USkeleton class="lg:col-span-2 h-[400px] rounded-xl" />
+          <USkeleton class="h-[400px] rounded-xl" />
         </div>
 
         <!-- Empty State -->
         <div
           v-else-if="overviewData.athletes.length === 0"
-          class="py-24 text-center border-y sm:border-2 border-dashed border-default rounded-none sm:rounded-xl px-4"
+          class="py-24 text-center border border-dashed border-default rounded-xl px-4"
         >
           <div class="bg-elevated p-6 rounded-full inline-block mb-4">
             <UIcon name="i-lucide-users" class="w-12 h-12 text-dimmed" />
@@ -130,7 +130,7 @@
 
         <!-- 2. Main Strategic Grid -->
         <div v-else class="space-y-8">
-          <div class="grid grid-cols-1 lg:grid-cols-3 gap-0 lg:gap-8 items-start">
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 lg:gap-8 items-start">
             <!-- Weekly Compliance (2/3) -->
             <div class="lg:col-span-2">
               <CoachingWeeklyCompliance
@@ -147,7 +147,7 @@
 
           <!-- 3. Full Roster Grid (Original Element) -->
           <div class="space-y-4">
-            <div class="flex items-center justify-between px-4 sm:px-0">
+            <div class="flex items-center justify-between px-1 sm:px-0">
               <h2 class="text-lg font-semibold text-highlighted">
                 {{ tr('index_roster_title', 'Your Roster') }}
               </h2>
@@ -161,7 +161,7 @@
               />
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-0 sm:gap-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
               <UCard
                 v-for="athlete in overviewData.athletes.slice(0, 8)"
                 :key="athlete.id"

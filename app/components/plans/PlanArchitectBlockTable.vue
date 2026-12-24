@@ -1,7 +1,5 @@
 <template>
-  <div
-    class="overflow-hidden rounded-none border-y border-default/70 bg-muted/10 sm:rounded-xl sm:border"
-  >
+  <div class="overflow-hidden rounded-none border border-default/70 bg-muted/10 sm:rounded-xl">
     <div class="overflow-x-auto">
       <table class="w-full min-w-[860px] table-fixed text-xs text-left">
         <thead class="bg-muted/20">

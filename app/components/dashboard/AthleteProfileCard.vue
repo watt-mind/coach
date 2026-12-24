@@ -2,7 +2,7 @@
   <UCard
     v-if="isOnboarded"
     :ui="{
-      root: 'rounded-none sm:rounded-xl'
+      root: 'rounded-xl'
     }"
     class="flex flex-col overflow-hidden"
   >
@@ -63,7 +63,7 @@
     <!-- Loading skeleton -->
     <div
       v-if="userStore?.loading && !userStore?.profile"
-      class="space-y-4 animate-pulse flex-grow px-4 sm:px-0"
+      class="space-y-4 animate-pulse flex-grow px-1 sm:px-0"
     >
       <div>
         <div class="h-4 bg-accented rounded w-32 mb-2" />

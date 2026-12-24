@@ -1,7 +1,7 @@
 <template>
   <div
     v-if="isVisible && missingFields.length > 0"
-    class="border-y border-default bg-default px-4 py-3 sm:rounded-xl sm:border sm:pl-5"
+    class="border border-default bg-default px-4 py-3 rounded-xl sm:pl-5"
   >
     <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
       <div class="flex items-start gap-2">

@@ -55,14 +55,14 @@
         </div>
 
         <div v-else-if="rec" class="space-y-6 sm:space-y-8">
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted px-4 sm:px-0">
+          <h1 class="text-2xl font-bold tracking-tight text-highlighted px-1 sm:px-0">
             {{ rec.title }}
           </h1>
 
           <!-- Main Content Section -->
-          <div class="grid grid-cols-1 lg:grid-cols-3 gap-0 lg:gap-6">
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 lg:gap-6">
             <!-- Left: Main Detail (2/3) -->
-            <div class="lg:col-span-2 space-y-0 sm:space-y-6">
+            <div class="lg:col-span-2 space-y-4 sm:space-y-6">
               <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }">
                 <template #header>
                   <div class="flex items-center justify-between">
@@ -147,13 +147,13 @@
               <!-- Action Plan / Implementation Guide -->
               <div v-if="rec.implementationGuide" class="space-y-4">
                 <h3
-                  class="text-base font-semibold text-highlighted px-4 sm:px-0 flex items-center gap-2"
+                  class="text-base font-semibold text-highlighted px-1 sm:px-0 flex items-center gap-2"
                 >
                   <UIcon name="i-lucide-clipboard-list" class="w-6 h-6 text-muted" />
                   {{ t('detail_action_plan') }}
                 </h3>
 
-                <div class="grid gap-0 sm:gap-6">
+                <div class="grid gap-3 sm:gap-6">
                   <!-- Strategy Summary -->
                   <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }">
                     <h4 class="text-sm font-semibold text-highlighted mb-2 flex items-center gap-2">
@@ -166,7 +166,7 @@
                   </UCard>
 
                   <!-- Key Actions -->
-                  <div class="grid grid-cols-1 md:grid-cols-2 gap-0 md:gap-4">
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
                     <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }" class="h-full">
                       <h4
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
@@ -210,7 +210,7 @@
                   </div>
 
                   <!-- Pitfalls & Metrics -->
-                  <div class="grid grid-cols-1 md:grid-cols-2 gap-0 md:gap-4">
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
                     <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }">
                       <h4
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
@@ -265,7 +265,7 @@
 
               <!-- Evolution History -->
               <div v-if="hasHistoryTimeline" class="space-y-4">
-                <h3 class="text-base font-semibold text-highlighted px-4 sm:px-0">
+                <h3 class="text-base font-semibold text-highlighted px-1 sm:px-0">
                   {{ t('detail_history') }}
                 </h3>
                 <div class="relative ml-4 pl-6 border-l-2 border-default space-y-8">
@@ -305,17 +305,17 @@
                 </div>
               </div>
               <div v-else-if="hasUnsupportedHistory" class="space-y-4">
-                <h3 class="text-base font-semibold text-highlighted px-4 sm:px-0">
+                <h3 class="text-base font-semibold text-highlighted px-1 sm:px-0">
                   {{ t('detail_history') }}
                 </h3>
-                <p class="text-sm text-muted px-4 sm:px-0">
+                <p class="text-sm text-muted px-1 sm:px-0">
                   {{ t('detail_history_unavailable') }}
                 </p>
               </div>
             </div>
 
             <!-- Right: Meta Info (1/3) -->
-            <div class="space-y-0 sm:space-y-6">
+            <div class="space-y-4 sm:space-y-6">
               <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }">
                 <template #header>
                   <h3 class="text-base font-semibold text-highlighted">

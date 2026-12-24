@@ -1,7 +1,5 @@
 <template>
-  <div
-    class="bg-default rounded-none sm:rounded-xl p-6 border-x-0 sm:border-x border-y border-default"
-  >
+  <div class="bg-default rounded-xl p-6 border border-default">
     <!-- Loading State -->
     <div v-if="loading" class="flex flex-col items-center justify-center py-12">
       <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary mb-4" />

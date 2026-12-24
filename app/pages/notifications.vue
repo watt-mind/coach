@@ -87,7 +87,7 @@
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 max-w-4xl mx-auto space-y-0 sm:space-y-4 pb-24">
+      <div class="p-0 sm:p-6 max-w-4xl mx-auto space-y-3 sm:space-y-4 pb-24">
         <UAlert
           v-if="error"
           color="error"
@@ -114,13 +114,13 @@
           </template>
         </UAlert>
 
-        <div v-if="loading && notifications.length === 0" class="flex flex-col gap-0 sm:gap-4">
-          <USkeleton v-for="i in 5" :key="i" class="h-24 w-full rounded-none sm:rounded-xl" />
+        <div v-if="loading && notifications.length === 0" class="flex flex-col gap-3 sm:gap-4">
+          <USkeleton v-for="i in 5" :key="i" class="h-24 w-full rounded-xl" />
         </div>
 
         <div
           v-else-if="notifications.length === 0 && !error"
-          class="py-24 text-center px-4 sm:px-0"
+          class="py-24 text-center px-1 sm:px-0"
         >
           <UIcon name="i-lucide-bell-off" class="w-16 h-16 text-dimmed mx-auto mb-4" />
           <h2 class="text-lg font-semibold text-highlighted">
@@ -131,7 +131,7 @@
           </p>
         </div>
 
-        <div v-else class="space-y-0 sm:space-y-3">
+        <div v-else class="space-y-3 sm:space-y-3">
           <UCard
             v-for="notification in notifications"
             :key="notification.id"
@@ -194,7 +194,7 @@
             </div>
           </UCard>
 
-          <div v-if="total > limit" class="flex justify-center pt-8 px-4 sm:px-0">
+          <div v-if="total > limit" class="flex justify-center pt-8 px-1 sm:px-0">
             <UPagination v-model:page="page" :total="total" :items-per-page="limit" />
           </div>
         </div>

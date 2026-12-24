@@ -108,7 +108,7 @@
   <div class="space-y-10">
     <div v-for="cat in activeCategories" :key="cat.id" class="space-y-4">
       <!-- Section Header -->
-      <div class="flex items-center gap-4 px-4 sm:px-0">
+      <div class="flex items-center gap-4 px-1 sm:px-0">
         <UIcon :name="cat.icon" class="size-5 shrink-0 text-muted" />
         <div>
           <h3 class="text-base font-semibold text-highlighted">

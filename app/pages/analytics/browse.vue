@@ -542,9 +542,7 @@
           class="min-w-0 flex-1 overflow-y-auto bg-default/30 px-0 pb-8 pt-0 sm:px-6 sm:pt-3 lg:px-8"
         >
           <div v-if="selectedWidget" class="mx-auto flex h-full max-w-5xl flex-col">
-            <div
-              class="mb-4 border-y border-default bg-default p-4 sm:mb-6 sm:rounded-xl sm:border sm:p-6"
-            >
+            <div class="mb-4 border border-default bg-default p-4 sm:mb-6 rounded-xl sm:p-6">
               <div class="space-y-3">
                 <div class="flex flex-wrap items-center gap-2">
                   <h2 class="text-lg font-semibold text-highlighted">
@@ -840,9 +838,9 @@
             </div>
 
             <UCard
-              class="min-h-[350px] flex-1 border-x-0 border-y-2 border-primary/25 bg-muted/30 sm:min-h-[450px] sm:rounded-xl sm:border-2"
+              class="min-h-[350px] flex-1 bg-muted/30 sm:min-h-[450px] rounded-xl"
               :ui="{
-                root: 'rounded-none sm:rounded-xl',
+                root: 'rounded-xl',
                 body: 'p-0 sm:p-4 h-full min-h-[350px] sm:min-h-[450px]'
               }"
             >
@@ -864,7 +862,7 @@
             </UCard>
 
             <div
-              class="mt-4 border-y border-default/60 bg-default/90 p-4 sm:mt-6 sm:max-w-3xl sm:rounded-xl sm:border"
+              class="mt-4 border border-default/60 bg-default/90 p-4 sm:mt-6 sm:max-w-3xl rounded-xl"
             >
               <div class="text-xs font-medium text-muted">
                 {{ t('why_use') }}

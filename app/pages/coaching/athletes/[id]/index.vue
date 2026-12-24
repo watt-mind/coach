@@ -91,7 +91,7 @@
 
       <div v-else-if="athlete" class="p-0 sm:p-6 space-y-6">
         <div
-          class="flex flex-col gap-4 px-4 sm:px-0 lg:flex-row lg:items-center lg:justify-between"
+          class="flex flex-col gap-4 px-1 sm:px-0 lg:flex-row lg:items-center lg:justify-between"
         >
           <div class="flex items-center gap-5">
             <UAvatar

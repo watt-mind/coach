@@ -80,7 +80,7 @@
 
       <div v-else-if="wellness" class="p-0 sm:p-6 space-y-4 sm:space-y-6 pb-24">
         <!-- Dashboard Branding -->
-        <div class="px-4 sm:px-0">
+        <div class="px-1 sm:px-0">
           <div class="flex items-center gap-2 text-xs font-medium text-muted mb-1">
             <UIcon name="i-lucide-calendar" class="size-3" />
             {{ formatLongDate(wellness.date) }}
@@ -95,7 +95,7 @@
         </div>
 
         <!-- 1. Key Metrics Summary Grid -->
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 px-4 sm:px-0">
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 px-1 sm:px-0">
           <!-- Recovery -->
           <div
             v-if="wellness.recoveryScore"
@@ -227,9 +227,7 @@
         </div>
 
         <!-- 2. AI Analysis Section -->
-        <UCard
-          :ui="{ root: 'rounded-none sm:rounded-lg shadow-none sm:shadow', body: 'p-4 sm:p-6' }"
-        >
+        <UCard :ui="{ root: 'rounded-xl ', body: 'p-4 sm:p-6' }">
           <template #header>
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2">
@@ -402,9 +400,7 @@
         </UCard>
 
         <!-- 3. Heart Rate & Vitals -->
-        <UCard
-          :ui="{ root: 'rounded-none sm:rounded-lg shadow-none sm:shadow', body: 'p-4 sm:p-6' }"
-        >
+        <UCard :ui="{ root: 'rounded-xl ', body: 'p-4 sm:p-6' }">
           <template #header>
             <h3 class="text-base font-semibold text-highlighted">
               {{ t('detail_vitals_title') }}
@@ -451,7 +447,7 @@
 
         <!-- 4. Sleep & Subjective -->
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
-          <UCard :ui="{ root: 'rounded-none sm:rounded-lg shadow-none sm:shadow', body: 'p-0' }">
+          <UCard :ui="{ root: 'rounded-xl ', body: 'p-0' }">
             <template #header>
               <div class="px-4 sm:px-6 py-4 flex items-center justify-between">
                 <h3 class="text-base font-semibold text-highlighted">
@@ -477,9 +473,7 @@
             </div>
           </UCard>
 
-          <UCard
-            :ui="{ root: 'rounded-none sm:rounded-lg shadow-none sm:shadow', body: 'p-4 sm:p-6' }"
-          >
+          <UCard :ui="{ root: 'rounded-xl ', body: 'p-4 sm:p-6' }">
             <template #header>
               <h3 class="text-base font-semibold text-highlighted">
                 {{ t('detail_subjective_title') }}
@@ -521,9 +515,7 @@
         </div>
 
         <!-- 5. Physical Metrics -->
-        <UCard
-          :ui="{ root: 'rounded-none sm:rounded-lg shadow-none sm:shadow', body: 'p-4 sm:p-6' }"
-        >
+        <UCard :ui="{ root: 'rounded-xl ', body: 'p-4 sm:p-6' }">
           <template #header>
             <h3 class="text-base font-semibold text-highlighted">
               {{ t('detail_body_title') }}
@@ -570,7 +562,7 @@
         </UCard>
 
         <!-- 6. Raw Technical Data -->
-        <div class="space-y-4 px-4 sm:px-0">
+        <div class="space-y-4 px-1 sm:px-0">
           <JsonViewer
             v-if="wellness.rawJson"
             :title="t('detail_raw_data')"

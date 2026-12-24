@@ -2,7 +2,7 @@
   <div
     :class="[
       mapHeight,
-      'w-full rounded-none sm:rounded-xl overflow-hidden border-x-0 sm:border-x border-y border-default z-0 bg-elevated flex items-center justify-center shadow-none sm:shadow group'
+      'w-full rounded-xl overflow-hidden border border-default z-0 bg-elevated flex items-center justify-center  group'
     ]"
   >
     <client-only>

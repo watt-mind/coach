@@ -123,7 +123,7 @@
 
           <div class="space-y-4">
             <div
-              class="flex flex-col gap-3 rounded-none border-y border-default/70 bg-muted/10 px-4 py-4 md:flex-row md:flex-wrap md:items-center sm:rounded-xl sm:border sm:p-4"
+              class="flex flex-col gap-3 rounded-xl border border-default/70 bg-muted/10 px-4 py-4 md:flex-row md:flex-wrap md:items-center sm:p-4"
             >
               <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                 <UTooltip :text="tl('workouts_all_types')">
@@ -190,7 +190,7 @@
 
             <div
               v-if="librarySource !== 'all' && selectedTemplateIds.length"
-              class="flex flex-wrap items-center justify-between gap-3 rounded-none border-y bg-muted px-4 py-4 sm:rounded-xl sm:p-4"
+              class="flex flex-wrap items-center justify-between gap-3 rounded-xl border-y bg-muted px-4 py-4 sm:p-4"
             >
               <div class="text-sm font-medium text-highlighted">
                 {{ tl('workouts_selected', { count: selectedTemplateIds.length }) }}
@@ -226,7 +226,7 @@
 
             <div
               v-if="loading && !templateItems.length"
-              class="grid grid-cols-1 gap-0 md:grid-cols-2 md:gap-4 xl:grid-cols-3"
+              class="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3"
             >
               <UCard v-for="i in 6" :key="i" class="min-h-[200px]" :ui="mobileListCardUi">
                 <USkeleton class="mb-4 h-4 w-3/4" />
@@ -240,7 +240,7 @@
 
             <div
               v-else-if="librarySource !== 'all' && filteredTemplates.length === 0"
-              class="border-y border-dashed border-default bg-muted/50 px-4 py-20 text-center sm:rounded-xl sm:border"
+              class="border border-dashed border-default bg-muted/50 px-4 py-20 text-center rounded-xl"
             >
               <UIcon name="i-lucide-bookmark-x" class="w-12 h-12 text-dimmed mb-4" />
               <h3 class="text-base font-semibold text-highlighted">
@@ -268,7 +268,7 @@
 
             <div
               v-else-if="librarySource !== 'all'"
-              class="grid grid-cols-1 gap-0 md:grid-cols-2 md:gap-4 xl:grid-cols-3"
+              class="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3"
             >
               <UCard
                 v-for="template in filteredTemplates"
@@ -450,7 +450,7 @@
 
                 <div
                   v-if="group.items.length"
-                  class="grid grid-cols-1 gap-0 md:grid-cols-2 md:gap-4 xl:grid-cols-3"
+                  class="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3"
                 >
                   <UCard
                     v-for="template in group.items"

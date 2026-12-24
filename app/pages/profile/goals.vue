@@ -418,7 +418,7 @@
     <template #body>
       <div class="p-0 sm:p-6 space-y-4 sm:space-y-6">
         <!-- Page Header -->
-        <div v-if="!showWizard" class="px-4 sm:px-0">
+        <div v-if="!showWizard" class="px-1 sm:px-0">
           <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ t('page_title') }}
           </h1>
@@ -429,7 +429,7 @@
 
         <div class="space-y-6">
           <!-- AI Features Section -->
-          <div v-if="!showWizard" class="flex gap-3 px-4 sm:px-0">
+          <div v-if="!showWizard" class="flex gap-3 px-1 sm:px-0">
             <UButton
               color="neutral"
               variant="outline"
@@ -1001,13 +1001,13 @@
             />
           </div>
 
-          <div v-if="loading" class="space-y-0 sm:space-y-4">
-            <USkeleton v-for="i in 2" :key="i" class="h-32 w-full rounded-none sm:rounded-lg" />
+          <div v-if="loading" class="space-y-3 sm:space-y-4">
+            <USkeleton v-for="i in 2" :key="i" class="h-32 w-full rounded-xl" />
           </div>
 
           <div
             v-else-if="goals.length === 0 && !showWizard"
-            class="text-center py-12 border-y sm:border-2 border-dashed border-default rounded-none sm:rounded-lg px-4"
+            class="text-center py-12 border border-dashed border-default rounded-xl px-4"
           >
             <div
               class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary/10 mb-4"
@@ -1036,7 +1036,7 @@
 
           <div
             v-else-if="!showWizard"
-            class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-0 md:gap-4"
+            class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4"
           >
             <GoalCard
               v-for="goal in goals"

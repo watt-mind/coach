@@ -97,7 +97,7 @@
         </div>
 
         <!-- Dashboard Branding -->
-        <div class="px-4 sm:px-0">
+        <div class="px-1 sm:px-0">
           <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ t('index_title') }}
           </h1>
@@ -202,7 +202,7 @@
             <!-- Biometric Integrity Radar -->
             <UCard
               :ui="{
-                root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
+                root: 'rounded-xl ',
                 body: 'p-4 sm:p-6'
               }"
             >
@@ -331,7 +331,7 @@
           <div class="lg:col-span-3 space-y-4">
             <UCard
               :ui="{
-                root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
+                root: 'rounded-xl ',
                 body: 'p-3'
               }"
               class="bg-muted/50 border-dashed"

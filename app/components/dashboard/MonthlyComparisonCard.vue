@@ -1,6 +1,6 @@
 <template>
   <UCard
-    :ui="{ root: 'rounded-none sm:rounded-xl', body: 'flex flex-1 flex-col' }"
+    :ui="{ root: 'rounded-xl', body: 'flex flex-1 flex-col' }"
     class="flex flex-col overflow-hidden"
   >
     <template #header>

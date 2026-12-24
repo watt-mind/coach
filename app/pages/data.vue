@@ -108,7 +108,7 @@
     <template #body>
       <div class="p-0 sm:p-6 space-y-4 sm:space-y-6">
         <!-- Page Header -->
-        <div class="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-0">
+        <div class="flex flex-wrap items-center justify-between gap-3 px-1 sm:px-0">
           <div>
             <h1 class="text-2xl font-bold tracking-tight text-highlighted">
               {{ tr('data_page_title', 'Data Management') }}
@@ -133,9 +133,7 @@
 
         <!-- Data Summary -->
         <div id="summary" class="scroll-mt-20" />
-        <div
-          class="bg-default rounded-none sm:rounded-lg ring-0 sm:ring-1 ring-default border-y sm:border border-default p-4 sm:p-6"
-        >
+        <div class="bg-default rounded-xl ring-1 ring-default border border-default p-4 sm:p-6">
           <h2 class="text-lg font-semibold text-highlighted mb-4">
             {{ tr('data_summary_title', 'Data Summary') }}
           </h2>
@@ -182,7 +180,7 @@
         <!-- Fitness Data Table (WHOOP & Wellness) -->
         <div id="fitness" class="scroll-mt-20" />
         <div
-          class="bg-default rounded-none sm:rounded-lg ring-0 sm:ring-1 ring-default border-y sm:border border-default overflow-hidden"
+          class="bg-default rounded-xl ring-1 ring-default border border-default overflow-hidden"
         >
           <div class="px-6 py-4 border-b border-default">
             <h2 class="text-lg font-semibold text-highlighted">
@@ -320,7 +318,7 @@
         <!-- Planned Workouts Section -->
         <div id="planned" class="scroll-mt-20" />
         <div
-          class="bg-default rounded-none sm:rounded-lg ring-0 sm:ring-1 ring-default border-y sm:border border-default overflow-hidden"
+          class="bg-default rounded-xl ring-1 ring-default border border-default overflow-hidden"
         >
           <div class="px-6 py-4 border-b border-default">
             <h2 class="text-lg font-semibold text-highlighted">
@@ -433,7 +431,7 @@
         <!-- Racing Events Section -->
         <div id="events" class="scroll-mt-20" />
         <div
-          class="bg-default rounded-none sm:rounded-lg ring-0 sm:ring-1 ring-default border-y sm:border border-default overflow-hidden"
+          class="bg-default rounded-xl ring-1 ring-default border border-default overflow-hidden"
         >
           <div class="px-6 py-4 border-b border-default">
             <h2 class="text-lg font-semibold text-highlighted">
@@ -513,7 +511,7 @@
         <!-- Recent Workouts Table -->
         <div id="workouts" class="scroll-mt-20" />
         <div
-          class="bg-default rounded-none sm:rounded-lg ring-0 sm:ring-1 ring-default border-y sm:border border-default overflow-hidden"
+          class="bg-default rounded-xl ring-1 ring-default border border-default overflow-hidden"
         >
           <div class="px-6 py-4 border-b border-default flex justify-between items-center">
             <h2 class="text-lg font-semibold text-highlighted">
@@ -699,7 +697,7 @@
         <!-- Nutrition Data Table -->
         <div id="nutrition" class="scroll-mt-20" />
         <div
-          class="bg-default rounded-none sm:rounded-lg ring-0 sm:ring-1 ring-default border-y sm:border border-default overflow-hidden"
+          class="bg-default rounded-xl ring-1 ring-default border border-default overflow-hidden"
         >
           <div class="px-6 py-4 border-b border-default">
             <div class="flex justify-between items-center">

@@ -21,10 +21,10 @@
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 max-w-4xl mx-auto space-y-0 sm:space-y-6 pb-24">
-        <div v-if="pending && !report" class="space-y-0 sm:space-y-6">
+      <div class="p-0 sm:p-6 max-w-4xl mx-auto space-y-4 sm:space-y-6 pb-24">
+        <div v-if="pending && !report" class="space-y-4 sm:space-y-6">
           <!-- Header Skeleton -->
-          <div class="mb-6 px-4 sm:px-0">
+          <div class="mb-6 px-1 sm:px-0">
             <div class="space-y-2 mb-4">
               <USkeleton class="h-8 w-64" />
               <div class="flex items-center gap-2">
@@ -48,9 +48,9 @@
           </UCard>
         </div>
 
-        <div v-else-if="report" class="space-y-0 sm:space-y-6">
+        <div v-else-if="report" class="space-y-4 sm:space-y-6">
           <!-- Header -->
-          <div class="mb-6 px-4 sm:px-0">
+          <div class="mb-6 px-1 sm:px-0">
             <div class="mb-4">
               <h2 class="text-2xl font-bold tracking-tight text-highlighted">{{ reportTitle }}</h2>
               <UiGarminCredit />
@@ -116,7 +116,7 @@
           <!-- Content - Structured JSON Display -->
           <div
             v-if="report.status === 'COMPLETED' && report.analysisJson"
-            class="space-y-0 sm:space-y-6"
+            class="space-y-4 sm:space-y-6"
           >
             <!-- Quick Take / Executive Summary -->
             <UCard :ui="mobileListCardUi">

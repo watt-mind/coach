@@ -1,5 +1,5 @@
 <template>
-  <UCard :ui="{ root: 'rounded-none sm:rounded-lg shadow-none sm:shadow' }">
+  <UCard :ui="{ root: 'rounded-xl ' }">
     <template #header>
       <div class="flex items-center justify-between">
         <h3 class="text-base font-semibold text-highlighted">{{ t('data_sync_header') }}</h3>

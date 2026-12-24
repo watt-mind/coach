@@ -3,7 +3,7 @@
     <article
       v-for="block in sortedBlocks"
       :key="block.id"
-      class="overflow-hidden rounded-none border-y bg-default transition-colors sm:rounded-xl sm:border"
+      class="overflow-hidden rounded-none border bg-default transition-colors sm:rounded-xl"
       :class="blockChrome(block).card"
     >
       <div class="border-b px-4 py-5 sm:p-6" :class="blockChrome(block).header">

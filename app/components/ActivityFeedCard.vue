@@ -1,7 +1,7 @@
 <template>
   <div
     :id="'workout-' + workout.id"
-    class="group cursor-pointer bg-default border-y sm:border sm:rounded-xl border-default transition-colors hover:border-accented overflow-hidden w-full max-w-full relative flex flex-col"
+    class="group cursor-pointer bg-default border rounded-xl border-default transition-colors hover:border-accented overflow-hidden w-full max-w-full relative flex flex-col"
     @click="
       () => {
         void $emit('click')
@@ -251,14 +251,6 @@
   const elevationUnitLabel = computed(() =>
     getElevationUnitLabel(userStore.profile?.distanceUnits || 'Kilometers')
   )
-
-  function getIntensityColorClass(intensity: number | null, type: 'text' | 'bg' = 'text') {
-    const val = intensity || 0
-    if (val < 0.75) return type === 'text' ? 'text-primary' : 'bg-primary'
-    if (val < 0.85) return type === 'text' ? 'text-warning' : 'bg-yellow-500'
-    if (val < 0.95) return type === 'text' ? 'text-warning' : 'bg-orange-500'
-    return type === 'text' ? 'text-error' : 'bg-red-500'
-  }
 </script>
 
 <style scoped>

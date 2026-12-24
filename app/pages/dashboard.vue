@@ -121,7 +121,7 @@
 
               <UCard
                 v-if="userStore.isTrialActive"
-                :ui="{ root: 'rounded-none sm:rounded-xl', body: 'p-4 sm:px-5 sm:py-4' }"
+                :ui="{ root: 'rounded-xl', body: 'p-4 sm:px-5 sm:py-4' }"
               >
                 <div class="flex flex-col justify-between gap-4 md:flex-row md:items-center">
                   <div class="flex items-start gap-3">
@@ -223,7 +223,7 @@
 
                 <div class="space-y-4 sm:space-y-8">
                   <!-- Upcoming Workouts Card -->
-                  <UCard :ui="{ root: 'rounded-none sm:rounded-xl' }" class="flex flex-col">
+                  <UCard :ui="{ root: 'rounded-xl' }" class="flex flex-col">
                     <template #header>
                       <div class="flex items-center justify-between">
                         <h3

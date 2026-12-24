@@ -675,7 +675,7 @@
   )
   const shellClass = computed(() =>
     isBottomSurface.value
-      ? 'overflow-hidden rounded-t-xl border-x-0 border-t border-default/80 bg-default/95 shadow-sm backdrop-blur sm:rounded-xl sm:border'
+      ? 'overflow-hidden rounded-t-xl border-x-0 border-t border-default/80 bg-default/95 shadow-sm backdrop-blur rounded-xl sm:border'
       : 'flex h-full flex-col overflow-hidden rounded-xl border border-default/80 bg-default shadow-sm'
   )
   const toolbarClass = computed(() =>

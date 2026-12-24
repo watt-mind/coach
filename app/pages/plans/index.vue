@@ -7,7 +7,7 @@
     <template #body>
       <div class="p-0 sm:p-6 space-y-4 sm:space-y-6">
         <!-- Page Header -->
-        <div class="px-4 sm:px-0">
+        <div class="px-1 sm:px-0">
           <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ t('index_plans') }}
           </h1>
@@ -19,15 +19,15 @@
         <!-- Templates Section -->
         <div>
           <h3
-            class="text-base font-semibold text-highlighted mb-4 flex items-center gap-2 px-4 sm:px-0"
+            class="text-base font-semibold text-highlighted mb-4 flex items-center gap-2 px-1 sm:px-0"
           >
             <UIcon name="i-lucide-bookmark" class="w-5 h-5 text-primary" />
             {{ t('index_templates') }}
           </h3>
-          <div v-if="templates.length === 0" class="text-muted text-sm px-4 sm:px-0">
+          <div v-if="templates.length === 0" class="text-muted text-sm px-1 sm:px-0">
             {{ t('index_no_templates') }}
           </div>
-          <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-0 md:gap-4">
+          <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
             <UCard
               v-for="plan in templates"
               :key="plan.id"
@@ -108,7 +108,7 @@
 
         <!-- Past Plans Section -->
         <div>
-          <div class="flex items-center justify-between mb-4 px-4 sm:px-0">
+          <div class="flex items-center justify-between mb-4 px-1 sm:px-0">
             <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
               <UIcon name="i-lucide-clock" class="w-5 h-5 text-muted" />
               {{ t('index_history') }}
@@ -119,10 +119,10 @@
               }}
             </div>
           </div>
-          <div v-if="history.length === 0" class="text-muted text-sm px-4 sm:px-0">
+          <div v-if="history.length === 0" class="text-muted text-sm px-1 sm:px-0">
             {{ t('index_no_history') }}
           </div>
-          <div v-else class="space-y-0 sm:space-y-3">
+          <div v-else class="space-y-3 sm:space-y-3">
             <UCard
               v-for="plan in paginatedHistory"
               :key="plan.id"
@@ -148,7 +148,7 @@
             </UCard>
 
             <!-- Show More / Pagination -->
-            <div v-if="history.length > 3" class="flex justify-center pt-2 px-4 sm:px-0">
+            <div v-if="history.length > 3" class="flex justify-center pt-2 px-1 sm:px-0">
               <UButton
                 v-if="!showAllHistory"
                 color="neutral"

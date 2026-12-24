@@ -2,7 +2,7 @@
   <UCard
     v-if="isOnboarded"
     class="lg:col-span-2 overflow-hidden flex flex-col h-full"
-    :ui="{ root: 'rounded-none sm:rounded-xl' }"
+    :ui="{ root: 'rounded-xl' }"
   >
     <template #header>
       <div class="flex items-center justify-between">

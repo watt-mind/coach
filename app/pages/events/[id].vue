@@ -67,7 +67,7 @@
             <!-- 0. THE DATE HEADER -->
             <UCard
               :ui="{
-                root: 'rounded-none sm:rounded-xl shadow-none sm:shadow border-x-0 sm:border-x'
+                root: 'rounded-xl  border-x'
               }"
               class="overflow-hidden"
             >
@@ -111,7 +111,7 @@
               <div class="lg:col-span-2 space-y-4 sm:space-y-8">
                 <UCard
                   :ui="{
-                    root: 'rounded-none sm:rounded-xl shadow-none sm:shadow border-x-0 sm:border-x',
+                    root: 'rounded-xl  border-x',
                     body: 'p-4 sm:p-6'
                   }"
                 >
@@ -200,7 +200,7 @@
                 <UCard
                   v-if="event.goals && event.goals.length > 0"
                   :ui="{
-                    root: 'rounded-none sm:rounded-xl shadow-none sm:shadow border-x-0 sm:border-x',
+                    root: 'rounded-xl  border-x',
                     header: 'border-b border-default',
                     body: 'p-4 sm:p-6'
                   }"
@@ -249,10 +249,7 @@
                 </UCard>
 
                 <!-- Empty State for Sidebar -->
-                <div
-                  v-else
-                  class="bg-muted/50 rounded-none sm:rounded-xl p-8 text-center border-y sm:border border-default"
-                >
+                <div v-else class="bg-muted/50 rounded-xl p-8 text-center border border-default">
                   <UIcon name="i-lucide-flag" class="w-8 h-8 text-dimmed mx-auto mb-3" />
                   <p class="text-xs font-medium text-muted">
                     {{ t('page_detail_no_goals') }}

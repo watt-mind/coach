@@ -1,9 +1,5 @@
 <template>
-  <UCard
-    v-if="isOnboarded"
-    :ui="{ root: 'rounded-none sm:rounded-xl' }"
-    class="flex flex-col overflow-hidden"
-  >
+  <UCard v-if="isOnboarded" :ui="{ root: 'rounded-xl' }" class="flex flex-col overflow-hidden">
     <template #header>
       <div class="flex items-center justify-between w-full">
         <div class="flex items-center gap-2">

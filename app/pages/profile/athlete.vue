@@ -92,7 +92,7 @@
 
         <div v-else-if="profile" class="space-y-4 sm:space-y-6">
           <!-- Header -->
-          <div class="mb-6 px-4 sm:px-0">
+          <div class="mb-6 px-1 sm:px-0">
             <div class="flex items-center justify-between mb-4">
               <div>
                 <h2 class="text-lg font-semibold text-highlighted">
@@ -148,7 +148,7 @@
           <!-- Content - Structured Profile Display -->
           <div
             v-if="profile.status === 'COMPLETED' && profile.analysisJson"
-            class="space-y-0 sm:space-y-6"
+            class="space-y-4 sm:space-y-6"
           >
             <!-- Executive Summary -->
             <UCard :ui="athleteProfileCardUi">

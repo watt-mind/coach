@@ -1,5 +1,5 @@
 <template>
-  <div class="px-4 sm:px-0">
+  <div class="px-1 sm:px-0">
     <div class="border-t border-default px-1 py-4">
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div class="min-w-0">

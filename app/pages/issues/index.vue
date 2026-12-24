@@ -153,7 +153,7 @@
     <template #body>
       <div class="p-0 sm:p-6 space-y-6 pb-24">
         <!-- Branding Header -->
-        <div class="px-4 sm:px-0">
+        <div class="px-1 sm:px-0">
           <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ tr('issues_header', 'Issues') }}
           </h1>
@@ -164,31 +164,19 @@
 
         <!-- Summary Stats -->
         <div class="grid grid-cols-3 gap-2 px-4 sm:gap-4 sm:px-0">
-          <UiStatCard
-            :label="tr('issues_total_label', 'Total Issues')"
-            :value="stats.total"
-            icon="i-lucide-ticket"
-          />
-          <UiStatCard
-            :label="tr('issues_active_label', 'Active Issues')"
-            :value="stats.active"
-            icon="i-lucide-clock"
-          />
-          <UiStatCard
-            :label="tr('issues_resolved_label', 'Resolved')"
-            :value="stats.resolved"
-            icon="i-lucide-circle-check"
-          />
+          <UiStatCard :label="tr('issues_total_label', 'Total Issues')" :value="stats.total" />
+          <UiStatCard :label="tr('issues_active_label', 'Active Issues')" :value="stats.active" />
+          <UiStatCard :label="tr('issues_resolved_label', 'Resolved')" :value="stats.resolved" />
         </div>
 
         <!-- Toolbar -->
-        <UDashboardToolbar class="p-0 border-none px-4 sm:px-0">
+        <UDashboardToolbar class="p-0 border-none px-1 sm:px-0">
           <template #left>
             <USelect
               v-model="filterStatus"
               :items="statusOptions"
               size="sm"
-              class="w-40"
+              class="w-32 sm:w-40"
               color="neutral"
               variant="outline"
               :aria-label="tr('issues_filter_status', 'Filter issues by status')"
@@ -200,7 +188,7 @@
               icon="i-lucide-search"
               :placeholder="tr('issues_search_placeholder', 'Search issues...')"
               size="sm"
-              class="w-64"
+              class="w-44 sm:w-64"
             >
               <template v-if="searchQuery" #trailing>
                 <UButton
@@ -222,14 +210,14 @@
 
         <!-- Tickets Grid -->
         <div v-if="pending">
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-0 sm:gap-6">
-            <USkeleton v-for="i in 4" :key="i" class="h-48 w-full rounded-none sm:rounded-xl" />
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-6">
+            <USkeleton v-for="i in 4" :key="i" class="h-48 w-full rounded-xl" />
           </div>
         </div>
 
         <div
           v-else-if="!filteredReports.length"
-          class="py-24 text-center bg-default rounded-none sm:rounded-xl border-y sm:border border-dashed border-default"
+          class="py-24 text-center bg-default rounded-xl border border-dashed border-default"
         >
           <UIcon name="i-lucide-ticket" class="w-12 h-12 text-dimmed mx-auto mb-4" />
           <h2 class="text-lg font-semibold text-highlighted">
@@ -241,7 +229,7 @@
         </div>
 
         <div v-else class="space-y-6">
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-0 sm:gap-6">
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-6">
             <UCard
               v-for="report in filteredReports"
               :key="report.id"
@@ -336,7 +324,7 @@
           <!-- Pagination -->
           <div
             v-if="reportsData && reportsData.totalPages > 1"
-            class="flex justify-center mt-8 px-4 sm:px-0"
+            class="flex justify-center mt-8 px-1 sm:px-0"
           >
             <UPagination v-model:page="page" :items-per-page="limit" :total="reportsData.total" />
           </div>

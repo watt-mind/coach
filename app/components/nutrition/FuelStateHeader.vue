@@ -49,7 +49,7 @@
     </div>
 
     <!-- Macro Summary Charts -->
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 px-4 sm:px-0">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 px-1 sm:px-0">
       <div
         v-for="macro in macros"
         :key="macro.label"

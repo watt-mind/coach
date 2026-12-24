@@ -88,7 +88,7 @@
         </div>
 
         <div
-          class="hidden flex-col gap-3 rounded-none border-y border-default/70 bg-muted/10 px-4 py-4 md:flex md:flex-row md:flex-wrap md:items-center sm:rounded-xl sm:border sm:p-4"
+          class="hidden flex-col gap-3 rounded-xl border border-default/70 bg-muted/10 px-4 py-4 md:flex md:flex-row md:flex-wrap md:items-center sm:p-4"
         >
           <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             <UButton
@@ -164,7 +164,7 @@
 
         <div
           v-if="loading && !exerciseItems.length"
-          class="grid grid-cols-1 gap-0 md:grid-cols-2 md:gap-4 xl:grid-cols-3"
+          class="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3"
         >
           <UCard v-for="i in 6" :key="i" class="min-h-[220px]" :ui="mobileListCardUi">
             <USkeleton class="mb-4 h-5 w-2/3" />
@@ -176,7 +176,7 @@
 
         <div
           v-else-if="filteredExercises.length === 0"
-          class="border-y border-dashed border-default bg-muted/50 px-4 py-20 text-center sm:rounded-xl sm:border"
+          class="border border-dashed border-default bg-muted/50 px-4 py-20 text-center rounded-xl"
         >
           <UIcon name="i-tabler-barbell" class="mb-4 h-12 w-12 text-dimmed" />
           <h3 class="text-base font-semibold text-highlighted">
@@ -198,7 +198,7 @@
           </UButton>
         </div>
 
-        <div v-else class="grid grid-cols-1 gap-0 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
+        <div v-else class="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
           <UCard
             v-for="exercise in filteredExercises"
             :key="exercise.id"

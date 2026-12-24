@@ -1,7 +1,5 @@
 <template>
-  <div
-    class="bg-default rounded-none sm:rounded-lg overflow-hidden ring-0 sm:ring-1 ring-default border-y sm:border border-default"
-  >
+  <div class="bg-default rounded-xl overflow-hidden ring-1 ring-default border border-default">
     <div v-if="loading" class="p-8 text-center text-toned">
       <UIcon name="i-lucide-loader-2" class="size-8 animate-spin mx-auto mb-2" />
       {{ t('table_loading') }}

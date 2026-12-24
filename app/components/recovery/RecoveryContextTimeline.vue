@@ -1,8 +1,5 @@
 <template>
-  <UCard
-    :ui="{ root: 'rounded-none sm:rounded-lg shadow-none sm:shadow', body: 'p-4 sm:p-5' }"
-    class="overflow-hidden"
-  >
+  <UCard :ui="{ root: 'rounded-xl ', body: 'p-4 sm:p-5' }" class="overflow-hidden">
     <div class="flex items-center justify-between gap-4">
       <div class="max-w-2xl">
         <p class="text-xs font-medium text-muted">{{ t('recovery_context_timeline_label') }}</p>

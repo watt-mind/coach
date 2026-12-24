@@ -129,9 +129,7 @@
         </div>
       </div>
 
-      <div
-        class="hidden sm:block overflow-x-auto border-y sm:border border-default sm:rounded-xl bg-default"
-      >
+      <div class="hidden sm:block overflow-x-auto border border-default rounded-xl bg-default">
         <table class="min-w-full divide-y divide-default">
           <thead class="bg-muted/50">
             <tr>

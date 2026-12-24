@@ -213,10 +213,10 @@
 
     <template #body>
       <div
-        class="max-w-6xl mx-auto w-full p-0 sm:p-6 pb-24 space-y-0 sm:space-y-6 overflow-x-hidden"
+        class="max-w-6xl mx-auto w-full p-0 sm:p-6 pb-24 space-y-4 sm:space-y-6 overflow-x-hidden"
       >
-        <!-- DESKTOP COMMAND CENTER HUD (hidden sm:block) -->
-        <div v-if="workout && !loading" class="hidden sm:flex flex-col gap-6">
+        <!-- Title, key numbers and scores -->
+        <div v-if="workout && !loading" class="flex flex-col gap-4 sm:gap-6">
           <!-- TITLE, MAP & ACTIONS -->
           <div class="flex flex-col gap-5">
             <div class="flex items-start justify-between gap-6">
@@ -481,467 +481,11 @@
           </div>
         </div>
 
-        <!-- MOBILE HUD HEADER (sm:hidden) -->
-        <div
-          v-if="workout && !loading"
-          class="sm:hidden flex flex-col bg-default relative overflow-hidden"
-        >
-          <!-- GHOST BACKGROUND ROUTE FOR HUD -->
-          <UiWorkoutRoutePreview
-            v-if="workout.summaryPolyline"
-            :polyline="workout.summaryPolyline"
-            mode="background"
-            class="opacity-[0.08] z-0"
-          />
-
-          <!-- HUD CONTENT -->
-          <div class="relative z-10 px-5 pt-6 pb-8 flex flex-col gap-8">
-            <!-- HUD TOP: Navigation, Title & Source -->
-            <div class="flex flex-col gap-4">
-              <div class="flex items-center justify-between">
-                <div class="flex items-center gap-3">
-                  <UButton
-                    :aria-label="$t({ key: 'a11y_previous', ns: 'common' })"
-                    icon="i-lucide-chevron-left"
-                    color="neutral"
-                    variant="subtle"
-                    size="xs"
-                    class="rounded-lg bg-elevated"
-                    @click="
-                      () => {
-                        void navigateDate(-1)
-                      }
-                    "
-                  />
-                  <div class="flex flex-col">
-                    <span class="text-2xs text-primary font-semibold">
-                      {{ formatDateWeekday(workout.date) }}
-                    </span>
-                    <span class="text-xs text-muted font-medium">
-                      {{ formatDatePrimary(workout.date) }}
-                    </span>
-                  </div>
-                  <UButton
-                    :aria-label="$t({ key: 'a11y_next', ns: 'common' })"
-                    icon="i-lucide-chevron-right"
-                    color="neutral"
-                    variant="subtle"
-                    size="xs"
-                    class="rounded-lg bg-elevated"
-                    @click="
-                      () => {
-                        void navigateDate(1)
-                      }
-                    "
-                  />
-                </div>
-
-                <div>
-                  <UiDataAttribution
-                    v-if="
-                      [
-                        'strava',
-                        'garmin',
-                        'zwift',
-                        'apple_health',
-                        'whoop',
-                        'intervals',
-                        'withings',
-                        'hevy',
-                        'wahoo',
-                        'rouvy',
-                        'fit_file'
-                      ].includes(workout.source)
-                    "
-                    :provider="workout.source"
-                    :device-name="workout.deviceName"
-                    :fallback-label="getWorkoutSourceLabel(workout, t)"
-                    mode="minimal"
-                  />
-                </div>
-              </div>
-
-              <div class="flex items-start justify-between gap-4">
-                <div class="flex-1 min-w-0">
-                  <h1
-                    class="text-2xl font-bold tracking-tight text-highlighted mb-1 transition-all duration-500"
-                    :class="[
-                      workout.title.length > 25 ? 'text-lg sm:text-xl' : 'text-2xl sm:text-3xl'
-                    ]"
-                  >
-                    {{ workout.title }}
-                  </h1>
-                  <div class="flex items-center gap-2 text-xs text-muted">
-                    <UIcon
-                      :name="getWorkoutIcon(workout.type)"
-                      class="w-3.5 h-3.5"
-                      :class="getWorkoutColorClass(workout.type)"
-                    />
-                    <span>{{
-                      workout.type ? formatActivityType(workout.type) : t('detail_activity')
-                    }}</span>
-                    <span v-if="workout.deviceName" class="opacity-30">•</span>
-                    <span v-if="workout.deviceName" class="truncate">{{ workout.deviceName }}</span>
-                  </div>
-
-                  <!-- Achievements (Mobile) -->
-                  <div v-if="achievements.length > 0" class="flex flex-wrap gap-1.5 mt-2">
-                    <template v-for="pb in achievements" :key="pb.type">
-                      <div
-                        class="flex items-center gap-1 text-warning px-2 py-0.5 rounded-full font-semibold text-2xs animate-pulse-slow"
-                      >
-                        <UIcon name="i-lucide-trophy" class="w-2.5 h-2.5" />
-                        {{ pb.label }}
-                      </div>
-                    </template>
-                  </div>
-                </div>
-
-                <!-- FLOATING MAP PREVIEW -->
-                <NuxtLink
-                  v-if="workout.summaryPolyline"
-                  :to="`/workouts/${workout.id}/map`"
-                  class="shrink-0 w-20 h-20 rounded-xl bg-black border border-default overflow-hidden relative group"
-                >
-                  <UiWorkoutRoutePreview
-                    :polyline="workout.summaryPolyline"
-                    size="w-full h-full"
-                    class="text-primary"
-                  />
-                  <div
-                    class="absolute inset-0 bg-primary/5 group-hover:bg-primary/10 transition-colors"
-                  />
-                  <div
-                    class="absolute bottom-0 left-0 right-0 py-1 px-1 bg-black/60 backdrop-blur-sm text-center"
-                  >
-                    <span class="text-2xs font-semibold text-primary">{{
-                      t('detail_map_upper')
-                    }}</span>
-                  </div>
-                </NuxtLink>
-              </div>
-            </div>
-
-            <!-- HERO DATA ROW -->
-            <div class="flex items-center justify-between py-2 border-y border-default">
-              <div v-if="workout.distanceMeters" class="flex-1 flex flex-col items-center gap-1">
-                <span class="text-2xs font-medium text-muted">{{ t('metrics_distance') }}</span>
-                <div class="flex items-baseline gap-1">
-                  <span
-                    class="whitespace-nowrap text-2xl font-bold text-highlighted tracking-tight"
-                  >
-                    {{ distanceValue(workout.distanceMeters) }}
-                  </span>
-                  <span class="text-xs font-medium text-muted">{{ distanceUnit }}</span>
-                </div>
-              </div>
-
-              <div class="w-px h-10 bg-elevated" />
-
-              <div class="flex-1 flex flex-col items-center gap-1">
-                <span class="text-2xs font-medium text-muted">{{ t('detail_time') }}</span>
-                <span class="whitespace-nowrap text-2xl font-bold text-highlighted tracking-tight">
-                  {{ formatDurationShort(workout.durationSec) }}
-                </span>
-              </div>
-
-              <div class="w-px h-10 bg-elevated" />
-
-              <div
-                v-if="workout.tss || workout.trainingLoad"
-                class="flex-1 flex flex-col items-center gap-1"
-              >
-                <span class="text-2xs font-medium text-muted">TSS</span>
-                <span
-                  class="whitespace-nowrap text-2xl font-bold tabular-nums tracking-tight animate-pulse-slow"
-                  :class="getIntensityColorClass(workout.intensity, 'text')"
-                >
-                  {{ Math.round(workout.tss || workout.trainingLoad) }}
-                </span>
-              </div>
-            </div>
-
-            <!-- SECONDARY METRIC GRID -->
-            <div class="p-5 rounded-xl">
-              <div class="grid grid-cols-3 gap-x-4 gap-y-8">
-                <div v-if="workout.averageWatts" class="flex flex-col items-center">
-                  <span class="text-2xs font-medium text-muted mb-1">{{ t('detail_power') }}</span>
-                  <div class="flex items-baseline gap-0.5">
-                    <span class="text-base font-semibold text-muted tabular-nums">{{
-                      workout.averageWatts
-                    }}</span>
-                    <span class="text-2xs font-medium text-muted">W</span>
-                  </div>
-                </div>
-                <div v-if="workout.normalizedPower" class="flex flex-col items-center">
-                  <span class="text-2xs font-medium text-muted mb-1">NP</span>
-                  <div class="flex items-baseline gap-0.5">
-                    <span class="text-base font-semibold text-info tabular-nums">{{
-                      workout.normalizedPower
-                    }}</span>
-                    <span class="text-2xs font-medium text-muted">W</span>
-                  </div>
-                </div>
-                <div v-if="workout.averageHr" class="flex flex-col items-center">
-                  <span class="text-2xs font-medium text-muted mb-1">{{ t('detail_heart') }}</span>
-                  <div class="flex items-baseline gap-0.5">
-                    <span class="text-base font-semibold text-muted tabular-nums">{{
-                      workout.averageHr
-                    }}</span>
-                    <span class="text-2xs font-medium text-muted">bpm</span>
-                  </div>
-                </div>
-                <div v-if="workout.elevationGain" class="flex flex-col items-center">
-                  <span class="text-2xs font-medium text-muted mb-1">{{ t('detail_gain') }}</span>
-                  <div class="flex items-baseline gap-0.5">
-                    <span class="text-base font-semibold text-highlighted">{{
-                      elevationValue(workout.elevationGain)
-                    }}</span>
-                    <span class="text-2xs font-medium text-muted">{{ elevationUnit }}</span>
-                  </div>
-                </div>
-                <div v-if="workout.averageCadence" class="flex flex-col items-center">
-                  <span class="text-2xs font-medium text-muted mb-1">RPM</span>
-                  <span class="text-base font-semibold text-highlighted">{{
-                    workout.averageCadence
-                  }}</span>
-                </div>
-                <div v-if="workout.intensity" class="flex flex-col items-center">
-                  <span class="text-2xs font-medium text-muted mb-1">IF</span>
-                  <span class="text-base font-semibold text-default tabular-nums">{{
-                    workout.intensity.toFixed(2)
-                  }}</span>
-                </div>
-              </div>
-            </div>
-
-            <!-- Tags (Mobile) -->
-            <div class="flex flex-col gap-3">
-              <UButton
-                color="neutral"
-                variant="subtle"
-                size="sm"
-                icon="i-lucide-hash"
-                class="bg-elevated font-semibold text-xs py-2"
-                @click="
-                  () => {
-                    showTagEditor = !showTagEditor
-                  }
-                "
-              >
-                {{
-                  showTagEditor
-                    ? t('detail_close_tag_editor')
-                    : workout.tags?.length
-                      ? t('detail_manage_tags', { count: workout.tags.length })
-                      : t('detail_add_tags')
-                }}
-              </UButton>
-
-              <div v-if="showTagEditor" class="p-4 rounded-xl">
-                <UInputTags
-                  v-model="localTagDraft"
-                  :placeholder="t('detail_add_tags_ellipsis')"
-                  color="neutral"
-                  variant="outline"
-                  size="sm"
-                />
-                <div class="flex items-center justify-end gap-2 mt-3">
-                  <UButton
-                    color="neutral"
-                    variant="ghost"
-                    size="xs"
-                    @click="
-                      () => {
-                        void resetLocalTags()
-                      }
-                    "
-                    >{{ t('detail_reset') }}</UButton
-                  >
-                  <UButton
-                    color="primary"
-                    variant="solid"
-                    size="xs"
-                    :loading="savingTags"
-                    @click="
-                      () => {
-                        void saveLocalTags()
-                      }
-                    "
-                    >{{ t('detail_save') }}</UButton
-                  >
-                </div>
-              </div>
-            </div>
-
-            <!-- Description (Mobile) -->
-            <div
-              v-if="workout.description"
-              class="p-4 bg-muted border-l-2 border-primary/25 rounded-r-xl text-muted text-xs leading-relaxed whitespace-pre-wrap"
-            >
-              {{ workout.description }}
-            </div>
-
-            <!-- Performance Metrics Chart (Mobile) -->
-            <div class="flex flex-col gap-4">
-              <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
-                <UIcon name="i-lucide-chart-column" class="w-3.5 h-3.5 text-muted" />
-                {{ t('detail_performance_metrics') }}
-              </h2>
-              <div class="p-4 rounded-xl min-h-[200px]">
-                <PerformanceScoreChart
-                  v-if="workout.overallScore || workout.technicalScore"
-                  :scores="{
-                    overall: workout.overallScore,
-                    technical: workout.technicalScore,
-                    effort: workout.effortScore,
-                    pacing: workout.pacingScore,
-                    execution: workout.executionScore
-                  }"
-                />
-                <div
-                  v-else
-                  class="h-full flex flex-col items-center justify-center text-center opacity-40 py-8"
-                >
-                  <UIcon name="i-lucide-sparkles" class="w-6 h-6 mb-2 text-dimmed" />
-                  <span class="text-2xs font-semibold text-highlighted">{{
-                    t('detail_no_score_data')
-                  }}</span>
-                </div>
-              </div>
-            </div>
-
-            <!-- System Impact Grid (Mobile 2x2) -->
-            <div class="flex flex-col gap-4">
-              <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
-                <UIcon name="i-lucide-heart" class="w-3.5 h-3.5 text-muted" />
-                {{ t('impact_header') }}
-              </h2>
-              <div class="grid grid-cols-2 gap-3">
-                <!-- CTL -->
-                <div
-                  class="p-4 rounded-xl border border-primary/25 bg-default flex flex-col justify-between cursor-pointer active:bg-elevated transition-all"
-                  @click="
-                    () => {
-                      handleOpenMetric({
-                        key: 'Fitness (CTL)',
-                        value: workout.ctl ? Math.round(workout.ctl) : 0
-                      })
-                    }
-                  "
-                >
-                  <div class="flex items-center gap-2 opacity-60 mb-2">
-                    <UIcon name="i-lucide-heart" class="w-3 h-3 text-primary" />
-                    <span class="text-2xs font-medium text-muted">{{ t('detail_fitness') }}</span>
-                  </div>
-                  <span class="text-2xl font-bold text-highlighted tabular-nums">{{
-                    workout.ctl ? Math.round(workout.ctl) : '-'
-                  }}</span>
-                </div>
-                <!-- ATL -->
-                <div
-                  class="p-4 rounded-xl border border-warning/25 bg-default flex flex-col justify-between cursor-pointer active:bg-elevated transition-all"
-                  @click="
-                    () => {
-                      handleOpenMetric({
-                        key: 'Fatigue (ATL)',
-                        value: workout.atl ? Math.round(workout.atl) : 0
-                      })
-                    }
-                  "
-                >
-                  <div class="flex items-center gap-2 opacity-60 mb-2">
-                    <UIcon name="i-lucide-flame" class="w-3 h-3 text-muted" />
-                    <span class="text-2xs font-medium text-muted">{{ t('detail_fatigue') }}</span>
-                  </div>
-                  <span class="text-2xl font-bold text-highlighted tabular-nums">{{
-                    workout.atl ? Math.round(workout.atl) : '-'
-                  }}</span>
-                </div>
-                <!-- TSS -->
-                <div
-                  class="p-4 rounded-xl border border-primary/25 bg-default flex flex-col justify-between cursor-pointer active:bg-elevated transition-all"
-                  @click="
-                    () => {
-                      handleOpenMetric({
-                        key: 'TSS (Load)',
-                        value: Math.round(workout.tss || workout.trainingLoad || 0)
-                      })
-                    }
-                  "
-                >
-                  <div class="flex items-center gap-2 opacity-60 mb-2">
-                    <UIcon name="i-lucide-zap" class="w-3 h-3 text-primary" />
-                    <span class="text-2xs font-medium text-muted">{{ t('detail_load') }}</span>
-                  </div>
-                  <span class="text-2xl font-bold text-highlighted tabular-nums">{{
-                    Math.round(workout.tss || workout.trainingLoad || 0)
-                  }}</span>
-                </div>
-                <!-- TSB -->
-                <div
-                  class="p-4 rounded-xl border border-default bg-default flex flex-col justify-between cursor-pointer active:bg-elevated transition-all"
-                  @click="
-                    () => {
-                      handleOpenMetric({ key: 'Form (TSB)', value: calculateForm(workout) || 0 })
-                    }
-                  "
-                >
-                  <div class="flex items-center gap-2 opacity-60 mb-2">
-                    <UIcon name="i-lucide-scale" class="w-3 h-3 text-muted" />
-                    <span class="text-2xs font-medium text-muted">{{ t('detail_form') }}</span>
-                  </div>
-                  <span class="text-2xl font-bold text-highlighted tabular-nums">
-                    {{
-                      calculateForm(workout) !== null
-                        ? (calculateForm(workout)! > 0 ? '+' : '') + calculateForm(workout)
-                        : '-'
-                    }}
-                  </span>
-                </div>
-              </div>
-
-              <!-- Explanation Accordion (Mobile) -->
-              <div class="mt-2">
-                <UAccordion
-                  :items="[{ label: t('impact_calc_title'), slot: 'explanation' }]"
-                  :ui="{
-                    trigger: 'text-highlighted font-semibold text-xs',
-                    root: 'bg-elevated rounded-lg border border-default shadow-sm'
-                  }"
-                  variant="ghost"
-                  size="xs"
-                >
-                  <template #explanation>
-                    <div class="px-4 pb-4 text-2xs text-toned space-y-3 pt-2 font-medium">
-                      <p>
-                        <strong class="text-highlighted">{{ t('impact_source_label') }}</strong>
-                        <span v-if="workout.source === 'intervals'" class="text-toned">
-                          {{ t('impact_source_intervals', { link: 'Intervals.icu' }) }}
-                        </span>
-                        <span v-else class="text-toned">
-                          {{ t('impact_source_local') }}
-                        </span>
-                      </p>
-                      <ul class="list-disc pl-5 space-y-1.5 leading-relaxed text-toned">
-                        <li>{{ tt('tss_load') }}</li>
-                        <li>{{ tt('fitness_ctl') }}</li>
-                        <li>{{ tt('fatigue_atl') }}</li>
-                        <li>{{ tt('form_tsb') }}</li>
-                      </ul>
-                    </div>
-                  </template>
-                </UAccordion>
-              </div>
-            </div>
-          </div>
-        </div>
-
         <!-- Loading State -->
         <div v-if="loading" class="p-4 sm:p-0 space-y-6">
           <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div class="lg:col-span-2">
-              <UCard :ui="{ root: 'rounded-none sm:rounded-xl shadow-none sm:shadow' }">
+              <UCard :ui="{ root: 'rounded-xl ' }">
                 <div class="space-y-4">
                   <USkeleton class="h-8 w-3/4" />
                   <div class="flex gap-3">
@@ -956,7 +500,7 @@
               </UCard>
             </div>
             <div class="lg:col-span-1">
-              <UCard :ui="{ root: 'rounded-none sm:rounded-xl shadow-none sm:shadow' }">
+              <UCard :ui="{ root: 'rounded-xl ' }">
                 <USkeleton class="h-4 w-32 mb-4" />
                 <div class="flex justify-center items-center h-48">
                   <USkeleton class="h-32 w-32 rounded-full" />
@@ -979,473 +523,13 @@
         <div v-else-if="workout" class="flex flex-col gap-4 sm:gap-8">
           <!-- Header Section: Workout Info (2/3) + Performance Scores (1/3) -->
           <div id="header" class="scroll-mt-20" />
-          <div
-            v-if="false"
-            class="hidden sm:grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6"
-            :style="sectionStyle('overview')"
-          >
-            <!-- Workout Info Card - 2/3 -->
-            <div class="lg:col-span-2">
-              <div
-                class="bg-default rounded-none sm:rounded-xl p-4 sm:p-6 h-full border-x-0 sm:border-x border-y border-default"
-              >
-                <!-- Navigation & Date -->
-                <div
-                  class="mb-6 flex flex-col gap-4 border-b border-default pb-4 sm:mb-8 sm:flex-row sm:items-center sm:justify-between sm:pb-6"
-                >
-                  <div class="flex w-full flex-wrap items-center gap-3 sm:gap-4">
-                    <UButton
-                      :aria-label="$t({ key: 'a11y_previous', ns: 'common' })"
-                      icon="i-lucide-chevron-left"
-                      color="neutral"
-                      variant="outline"
-                      size="sm"
-                      class="rounded-lg"
-                      @click="
-                        () => {
-                          void navigateDate(-1)
-                        }
-                      "
-                    />
-                    <div class="flex flex-col">
-                      <div class="text-xs font-semibold text-primary">
-                        {{ formatDateWeekday(workout.date) }}
-                      </div>
-                      <div class="text-xs font-semibold text-highlighted sm:text-sm">
-                        {{ formatDatePrimary(workout.date) }}
-                      </div>
-                    </div>
-                    <UButton
-                      :aria-label="$t({ key: 'a11y_next', ns: 'common' })"
-                      icon="i-lucide-chevron-right"
-                      color="neutral"
-                      variant="outline"
-                      size="sm"
-                      class="rounded-lg"
-                      @click="
-                        () => {
-                          void navigateDate(1)
-                        }
-                      "
-                    />
-
-                    <!-- Map Analysis shortcut -->
-                    <UButton
-                      :to="`/workouts/${workout.id}/map`"
-                      icon="i-lucide-map"
-                      color="neutral"
-                      variant="outline"
-                      size="sm"
-                      class="order-3 w-full justify-center font-semibold sm:order-none sm:ml-2 sm:w-auto"
-                    >
-                      {{ t('map_analysis') }}
-                    </UButton>
-
-                    <div class="ml-auto flex flex-wrap items-center justify-end gap-2 sm:items-end">
-                      <template v-if="workout.deviceName">
-                        <UiDataAttribution
-                          v-if="
-                            detectProvider(workout.deviceName) &&
-                            detectProvider(workout.deviceName) !== workout.source
-                          "
-                          :provider="detectProvider(workout.deviceName) || ''"
-                          :device-name="workout.deviceName"
-                        />
-                        <span
-                          v-else-if="
-                            !detectProvider(workout.deviceName) &&
-                            workout.source !== 'garmin' &&
-                            workout.source !== 'zwift'
-                          "
-                          class="px-3 py-1 rounded-full text-xs font-semibold bg-elevated text-highlighted"
-                        >
-                          {{ workout.deviceName }}
-                        </span>
-                      </template>
-
-                      <UiDataAttribution
-                        v-if="
-                          [
-                            'strava',
-                            'garmin',
-                            'zwift',
-                            'apple_health',
-                            'whoop',
-                            'intervals',
-                            'withings',
-                            'hevy'
-                          ].includes(workout.source)
-                        "
-                        :provider="workout.source"
-                        :device-name="workout.deviceName"
-                      />
-                      <span
-                        v-else
-                        :class="getSourceBadgeClass(workout.source)"
-                        class="font-semibold text-xs"
-                      >
-                        {{ getWorkoutSourceLabel(workout) }}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="mb-4 flex items-start justify-between sm:mb-6">
-                  <div class="flex-1">
-                    <h1 class="text-2xl font-bold tracking-tight text-highlighted mb-2">
-                      {{ workout.title }}
-                    </h1>
-                    <div class="flex flex-wrap gap-2 text-xs font-medium text-muted sm:gap-3">
-                      <div class="flex items-center gap-1">
-                        <UIcon name="i-lucide-clock" class="w-3.5 h-3.5" />
-                        {{ formatDuration(workout.durationSec) }}
-                      </div>
-                      <div v-if="workout.type" class="flex items-center gap-1">
-                        <UIcon name="i-lucide-tag" class="w-3.5 h-3.5" />
-                        {{ formatActivityType(workout.type) }}
-                        <UButton
-                          color="neutral"
-                          variant="ghost"
-                          size="xs"
-                          icon="i-lucide-hash"
-                          class="ml-1"
-                          :ui="{ base: 'px-1.5' }"
-                          @click="
-                            () => {
-                              showTagEditor = !showTagEditor
-                            }
-                          "
-                        >
-                          <span v-if="workout.tags?.length" class="text-2xs font-semibold">
-                            {{ workout.tags.length }}
-                          </span>
-                        </UButton>
-                      </div>
-
-                      <!-- Personal Best Badges -->
-                      <div v-if="achievements.length > 0" class="flex items-center gap-1.5 ml-2">
-                        <template v-for="pb in achievements" :key="pb.type">
-                          <UTooltip
-                            :text="`${pb.label}: ${pb.displayValue}${pb.unit === 's' ? '' : pb.unit}`"
-                          >
-                            <div
-                              class="flex items-center gap-0.5 text-warning px-1.5 py-0.5 rounded-full lowercase font-semibold text-2xs"
-                            >
-                              <UIcon name="i-lucide-trophy" class="w-2.5 h-2.5" />
-                              {{ pb.label }}
-                            </div>
-                          </UTooltip>
-                        </template>
-                      </div>
-                    </div>
-
-                    <div v-if="showTagEditor" class="mt-5 space-y-3">
-                      <div
-                        class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between"
-                      >
-                        <div class="min-w-0 flex-1">
-                          <div class="text-xs font-medium text-muted mb-2">
-                            {{ t('detail_tags_title') }}
-                          </div>
-                          <UInputTags
-                            v-model="localTagDraft"
-                            :placeholder="t('detail_add_local_tags')"
-                            color="neutral"
-                            variant="outline"
-                            size="sm"
-                          />
-                          <p class="mt-2 text-xs font-medium text-muted">
-                            {{ t('detail_local_tags_hint') }}
-                          </p>
-                        </div>
-                        <div class="flex items-center gap-2 shrink-0">
-                          <UButton
-                            color="neutral"
-                            variant="ghost"
-                            size="sm"
-                            :disabled="!hasLocalTagChanges || savingTags"
-                            @click="
-                              () => {
-                                void resetLocalTags()
-                              }
-                            "
-                          >
-                            {{ t('detail_reset') }}
-                          </UButton>
-                          <UButton
-                            color="primary"
-                            variant="solid"
-                            size="sm"
-                            icon="i-lucide-tag"
-                            :loading="savingTags"
-                            :disabled="!hasLocalTagChanges"
-                            @click="
-                              () => {
-                                void saveLocalTags()
-                              }
-                            "
-                          >
-                            {{ t('detail_save_tags') }}
-                          </UButton>
-                        </div>
-                      </div>
-
-                      <div
-                        v-if="intervalsSourceTags.length > 0"
-                        class="flex flex-wrap items-center gap-2"
-                      >
-                        <span class="text-xs font-medium text-muted"> Intervals </span>
-                        <UBadge
-                          v-for="tag in intervalsSourceTags"
-                          :key="tag"
-                          color="neutral"
-                          variant="subtle"
-                          size="sm"
-                          class="font-semibold lowercase"
-                        >
-                          {{ tag }}
-                        </UBadge>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Key Stats Grid -->
-                <div
-                  class="mt-4 grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:grid-cols-4 sm:gap-4"
-                >
-                  <div
-                    v-if="workout.trainingLoad"
-                    class="group cursor-pointer rounded-lg p-3.5 sm:p-4 hover:bg-muted transition-colors"
-                    @click="
-                      () => {
-                        handleOpenMetric({
-                          key: 'TSS (Load)',
-                          label: t('metrics_tss'),
-                          value: Math.round(workout.trainingLoad),
-                          unit: ''
-                        })
-                      }
-                    "
-                  >
-                    <div class="flex items-center justify-between mb-1">
-                      <UTooltip
-                        :popper="{ placement: 'top' }"
-                        :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
-                        arrow
-                      >
-                        <div
-                          class="text-xs font-semibold text-info border-b border-dashed border-default inline-block cursor-help"
-                        >
-                          {{ t('metrics_tss') }}
-                        </div>
-                        <template #content>
-                          <div class="text-left text-sm">{{ tt('training_load') }}</div>
-                        </template>
-                      </UTooltip>
-                      <UIcon
-                        name="i-lucide-search"
-                        class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
-                      />
-                    </div>
-                    <div class="text-xl font-bold tracking-tight text-highlighted sm:text-2xl">
-                      {{ Math.round(workout.trainingLoad) }}
-                    </div>
-                  </div>
-                  <div
-                    v-if="workout.averageHr"
-                    class="group cursor-pointer rounded-lg p-3.5 sm:p-4 hover:bg-muted transition-colors"
-                    @click="
-                      () => {
-                        handleOpenMetric({
-                          key: 'Avg HR',
-                          label: t('metrics_avg_hr'),
-                          value: workout.averageHr,
-                          unit: 'bpm'
-                        })
-                      }
-                    "
-                  >
-                    <div class="flex items-center justify-between mb-1">
-                      <UTooltip
-                        :popper="{ placement: 'top' }"
-                        :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
-                        arrow
-                      >
-                        <div
-                          class="text-xs font-semibold text-muted mb-1 border-b border-dashed border-default inline-block cursor-help"
-                        >
-                          {{ t('metrics_avg_hr') }}
-                        </div>
-                        <template #content>
-                          <div class="text-left text-sm">{{ tt('avg_hr') }}</div>
-                        </template>
-                      </UTooltip>
-                      <UIcon
-                        name="i-lucide-search"
-                        class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
-                      />
-                    </div>
-                    <div class="text-xl font-bold tracking-tight text-highlighted sm:text-2xl">
-                      {{ workout.averageHr }}
-                      <span class="text-xs font-semibold text-muted">bpm</span>
-                    </div>
-                  </div>
-                  <div
-                    v-if="workout.averageWatts"
-                    class="group cursor-pointer rounded-lg p-3.5 sm:p-4 hover:bg-muted transition-colors"
-                    @click="
-                      () => {
-                        handleOpenMetric({
-                          key: 'Avg Power',
-                          label: t('metrics_avg_power'),
-                          value: workout.averageWatts,
-                          unit: 'W'
-                        })
-                      }
-                    "
-                  >
-                    <div class="flex items-center justify-between mb-1">
-                      <UTooltip
-                        :popper="{ placement: 'top' }"
-                        :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
-                        arrow
-                      >
-                        <div
-                          class="text-xs font-semibold text-muted mb-1 border-b border-dashed border-default inline-block cursor-help"
-                        >
-                          {{ t('metrics_avg_power') }}
-                        </div>
-                        <template #content>
-                          <div class="text-left text-sm">{{ tt('avg_power') }}</div>
-                        </template>
-                      </UTooltip>
-                      <UIcon
-                        name="i-lucide-search"
-                        class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
-                      />
-                    </div>
-                    <div class="text-xl font-bold tracking-tight text-highlighted sm:text-2xl">
-                      {{ workout.averageWatts
-                      }}<span class="text-xs font-semibold text-muted">W</span>
-                    </div>
-                  </div>
-                  <div
-                    v-if="workout.normalizedPower"
-                    class="group cursor-pointer rounded-lg p-3.5 sm:p-4 hover:bg-muted transition-colors"
-                    @click="
-                      () => {
-                        handleOpenMetric({
-                          key: 'Norm Power',
-                          label: t('metrics_np'),
-                          value: workout.normalizedPower,
-                          unit: 'W'
-                        })
-                      }
-                    "
-                  >
-                    <div class="flex items-center justify-between mb-1">
-                      <UTooltip
-                        :popper="{ placement: 'top' }"
-                        :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
-                        arrow
-                      >
-                        <div
-                          class="text-xs font-semibold text-info mb-1 border-b border-dashed border-default inline-block cursor-help"
-                        >
-                          {{ t('metrics_np') }}
-                        </div>
-                        <template #content>
-                          <div class="text-left text-sm">{{ tt('norm_power') }}</div>
-                        </template>
-                      </UTooltip>
-                      <UIcon
-                        name="i-lucide-search"
-                        class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
-                      />
-                    </div>
-                    <div class="text-xl font-bold tracking-tight text-highlighted sm:text-2xl">
-                      {{ workout.normalizedPower
-                      }}<span class="text-xs font-semibold text-info">W</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div v-if="workout.description" class="mt-6">
-                  <p class="text-sm text-default whitespace-pre-wrap leading-relaxed font-medium">
-                    {{ workout.description }}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <!-- Performance Scores Card - 1/3 -->
-            <div id="scores" class="scroll-mt-20 lg:col-span-1">
-              <div
-                v-if="
-                  workout.overallScore ||
-                  workout.technicalScore ||
-                  workout.effortScore ||
-                  workout.pacingScore ||
-                  workout.executionScore
-                "
-                class="bg-default rounded-none sm:rounded-xl p-4 sm:p-6 border-x-0 sm:border-x border-y border-default h-full"
-              >
-                <h2
-                  class="text-lg font-semibold text-highlighted mb-4 flex items-center gap-2 sm:mb-6"
-                >
-                  <UIcon name="i-lucide-star" class="w-4 h-4 text-warning" />
-                  {{ t('performance_summary_header') }}
-                </h2>
-                <div class="h-[180px] sm:h-[200px]">
-                  <PerformanceScoreChart
-                    :scores="{
-                      overall: workout.overallScore,
-                      technical: workout.technicalScore,
-                      effort: workout.effortScore,
-                      pacing: workout.pacingScore,
-                      execution: workout.executionScore
-                    }"
-                  />
-                </div>
-              </div>
-              <!-- Placeholder for when analysis is missing -->
-              <div
-                v-else
-                class="bg-default rounded-none sm:rounded-xl p-4 sm:p-6 border-x-0 sm:border-x border-y border-default h-full flex flex-col items-center justify-center text-center"
-              >
-                <div class="w-12 h-12 bg-muted rounded-full flex items-center justify-center mb-4">
-                  <UIcon name="i-lucide-sparkles" class="w-6 h-6 text-dimmed" />
-                </div>
-                <h2 class="text-lg font-semibold text-highlighted mb-2">
-                  {{ t('analysis_required_title') }}
-                </h2>
-                <p class="text-xs text-muted font-medium leading-relaxed max-w-[140px]">
-                  {{ t('analysis_required_desc') }}
-                </p>
-                <UButton
-                  color="neutral"
-                  variant="outline"
-                  size="xs"
-                  class="mt-6 font-semibold text-xs"
-                  @click="
-                    () => {
-                      void scrollToSection('analysis')
-                    }
-                  "
-                >
-                  {{ t('analysis_required_button') }}
-                </UButton>
-              </div>
-            </div>
-          </div>
 
           <!-- Refactored Threshold Detection Banner -->
           <template v-if="detectedThresholds.length > 0">
             <div
               v-for="detection in detectedThresholds"
               :key="detection.type"
-              class="border-y border-default bg-default p-4 sm:rounded-xl sm:border sm:p-5"
+              class="border border-default bg-default p-4 rounded-xl sm:p-5"
             >
               <!-- Decorative Accent -->
               <div class="absolute top-0 left-0 w-1 h-full bg-primary" />
@@ -1579,7 +663,7 @@
           <div
             v-if="isSectionEnabled('nutrition')"
             id="nutrition"
-            class="scroll-mt-20 flex flex-col gap-6 border-y border-default bg-default p-4 sm:rounded-xl sm:border sm:p-5"
+            class="scroll-mt-20 flex flex-col gap-6 border border-default bg-default p-4 rounded-xl sm:p-5"
             :style="sectionStyle('nutrition')"
           >
             <div class="flex items-center justify-between">
@@ -1705,7 +789,7 @@
           <div
             v-if="shouldRenderSection('analysis')"
             id="analysis"
-            class="scroll-mt-20 space-y-0 sm:space-y-6"
+            class="scroll-mt-20 space-y-4 sm:space-y-6"
             :style="sectionStyle('analysis')"
           >
             <h2 class="text-lg font-semibold text-highlighted hidden sm:block">
@@ -1725,7 +809,7 @@
             </div>
 
             <!-- DETAILED INSIGHT -->
-            <div class="border-y border-default bg-default p-4 sm:rounded-xl sm:border sm:p-5">
+            <div class="border border-default bg-default p-4 rounded-xl sm:p-5">
               <div class="flex items-center justify-between mb-4">
                 <div class="flex items-center gap-3">
                   <h3 class="text-base font-semibold text-highlighted">
@@ -2043,7 +1127,7 @@
               {{ t('sections_power_curve') }}
             </h2>
             <div
-              class="bg-default rounded-none sm:rounded-xl p-6 sm:p-10 border-x-0 sm:border-x border-y border-default relative overflow-hidden"
+              class="bg-default rounded-xl p-6 sm:p-10 border border-default relative overflow-hidden"
             >
               <PowerCurveChart :workout-id="workout.id" />
             </div>
@@ -2071,9 +1155,7 @@
                 {{ t('interval_audit') }}
               </UButton>
             </h2>
-            <div
-              class="bg-default rounded-none sm:rounded-xl p-0 border-x-0 sm:border-x border-y border-default relative overflow-hidden"
-            >
+            <div class="bg-default rounded-xl p-0 border border-default relative overflow-hidden">
               <IntervalsAnalysis
                 :workout-id="workout.id"
                 class="!bg-transparent !border-none !p-6 sm:!p-10"
@@ -2102,7 +1184,7 @@
             :style="sectionStyle('map')"
           >
             <h2
-              class="text-lg font-semibold text-highlighted px-4 sm:px-0 flex items-center justify-between w-full"
+              class="text-lg font-semibold text-highlighted px-1 sm:px-0 flex items-center justify-between w-full"
             >
               <span>{{ t('sections_map') }}</span>
               <UButton
@@ -2208,7 +1290,7 @@
               v-model="workout.notes"
               :notes-updated-at="workout.notesUpdatedAt"
               :api-endpoint="`/api/workouts/${workout.id}/notes`"
-              class="rounded-none sm:rounded-xl border-x-0 sm:border-x border-y"
+              class="rounded-xl border"
               @update:notes-updated-at="workout.notesUpdatedAt = $event"
             />
           </div>
@@ -2224,7 +1306,7 @@
               {{ t('sections_metrics') }}
             </h2>
             <div
-              class="bg-default rounded-none sm:rounded-xl p-6 border-x-0 sm:border-x border-y border-default grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-3"
+              class="bg-default rounded-xl p-6 border border-default grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-3"
             >
               <div
                 v-for="metric in availableMetrics"
@@ -2285,7 +1367,7 @@
 
             <div
               v-if="hasAnalysisFactsPanel"
-              class="bg-default rounded-none sm:rounded-xl p-6 border-x-0 sm:border-x border-y border-default"
+              class="bg-default rounded-xl p-6 border border-default"
             >
               <div class="flex flex-col gap-5">
                 <div class="flex items-center justify-between gap-4 flex-wrap">
@@ -2417,9 +1499,7 @@
             <h2 class="text-lg font-semibold text-highlighted px-5 sm:px-0">
               {{ t('sections_streams') }}
             </h2>
-            <div
-              class="bg-default rounded-none sm:rounded-xl p-6 border-x-0 sm:border-x border-y border-default flex flex-wrap gap-2.5"
-            >
+            <div class="bg-default rounded-xl p-6 border border-default flex flex-wrap gap-2.5">
               <UBadge
                 v-for="stream in availableStreams"
                 :key="stream.key"
@@ -2468,9 +1548,7 @@
             <h2 class="text-lg font-semibold text-highlighted px-5 sm:px-0">
               {{ t('version_header') }}
             </h2>
-            <div
-              class="bg-default rounded-none sm:rounded-xl p-6 border-x-0 sm:border-x border-y border-default"
-            >
+            <div class="bg-default rounded-xl p-6 border border-default">
               <!-- Case 1: This is a duplicate -->
               <div v-if="workout.isDuplicate" class="bg-warning/5 p-4 rounded-lg">
                 <div class="flex items-start gap-3">
@@ -3048,7 +2126,7 @@
   const { t } = useTranslate('workout')
   const { t: tt } = useTranslate('workout-tooltips')
 
-  const { distanceValue, distanceUnit, elevationValue, elevationUnit } = useDistanceUnits()
+  const { distanceValue, distanceUnit } = useDistanceUnits()
   const {
     formatDate: baseFormatDate,
     formatDateTime,
@@ -5123,14 +4201,6 @@
     return `${m}:${s.toString().padStart(2, '0')}`
   }
 
-  function getIntensityColorClass(intensity: number | null, type: 'text' | 'bg' = 'text') {
-    const val = intensity || 0
-    if (val < 0.75) return type === 'text' ? 'text-primary' : 'bg-primary'
-    if (val < 0.85) return type === 'text' ? 'text-warning' : 'bg-yellow-500'
-    if (val < 0.95) return type === 'text' ? 'text-warning' : 'bg-orange-500'
-    return type === 'text' ? 'text-error' : 'bg-red-500'
-  }
-
   function formatDistance(meters: number) {
     return formatDist(meters, userStore.profile?.distanceUnits || 'Kilometers')
   }
@@ -5159,13 +4229,6 @@
     if (workout.source === 'manual') return false
     if (workout.source === 'fit_file') return Boolean(workout.oauthAppId)
     return true
-  }
-
-  function getScoreCircleClass(score: number) {
-    if (score >= 8) return 'bg-success/10 text-success'
-    if (score >= 6) return 'bg-elevated text-default'
-    if (score >= 4) return 'bg-warning/10 text-warning'
-    return 'bg-error/10 text-error'
   }
 
   function shouldShowExercises(workout: any) {
@@ -5335,16 +4398,6 @@
     return Math.round(workout.ctl - workout.atl)
   }
 
-  function getFormClass(form: number | null) {
-    if (form === null) return 'bg-elevated border border-default text-muted'
-
-    if (form >= 25) return 'bg-elevated border border-default text-default' // Transition
-    if (form >= 5) return 'bg-success/10 border border-success/25 text-success' // Fresh
-    if (form >= -10) return 'bg-elevated border border-default text-highlighted' // Grey zone / Neutral
-    if (form >= -30) return 'bg-warning/10 border border-warning/25 text-warning' // Optimal Training
-    return 'bg-error/10 border border-error/25 text-error' // High Risk
-  }
-
   function highlightTechnicalData(text: string): string {
     if (!text) return ''
     // Regex to match numbers followed by units or specific technical terms
@@ -5414,16 +4467,6 @@
       path: '/chat',
       query: { workoutId: workout.value.id }
     })
-  }
-
-  function detectProvider(name: string | undefined): string | undefined {
-    if (!name) return undefined
-    const lower = name.toLowerCase()
-    if (lower.includes('zwift')) return 'zwift'
-    if (lower.includes('rouvy')) return 'rouvy'
-    if (lower.includes('garmin')) return 'garmin'
-    if (lower.includes('apple')) return 'apple_health'
-    return undefined
   }
 
   // Section Catalog Definition
