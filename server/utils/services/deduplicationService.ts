@@ -14,6 +14,17 @@ export interface DuplicateGroup {
   toShow?: string[]
 }
 
+export type HiddenWorkoutIssue = 'cycle' | 'no_link' | 'foreign_link' | 'separate_recording'
+
+export interface DuplicateRepairPlan {
+  /** Hidden workouts that need a new state, and what is wrong with the current one. */
+  issues: Array<{ id: string; issue: HiddenWorkoutIssue }>
+  /** Groups for `mergeDuplicateGroup`. */
+  merges: DuplicateGroup[]
+  /** Workouts without any copy, which only have to become visible. */
+  toShow: string[]
+}
+
 export interface MergeDuplicateGroupResult {
   deletedCount: number
   keptCount: number
@@ -71,6 +82,23 @@ function isSameFitFile(w1: any, w2: any): boolean {
   return w1.externalId !== w2.externalId && fitFileId(w1) !== '' && fitFileId(w1) === fitFileId(w2)
 }
 
+/**
+ * Two recordings of one source with different ids, the second of which starts after the first one
+ * ended: short pieces done back to back, not copies. An unknown duration proves nothing.
+ */
+function areSeparateRecordings(w1: any, w2: any): boolean {
+  if (w1.source !== w2.source || !w1.externalId || !w2.externalId) return false
+  if (w1.externalId === w2.externalId) return false
+
+  const gapSec = (new Date(w2.date).getTime() - new Date(w1.date).getTime()) / 1000
+  const firstDurationSec = gapSec < 0 ? w2.durationSec : w1.durationSec
+  // Durations are rounded to whole seconds.
+  return gapSec !== 0 && firstDurationSec > 0 && Math.abs(gapSec) >= firstDurationSec - 1
+}
+
+/** Largest start difference that areDuplicates accepts. */
+const MAX_COPY_START_GAP_MS = 3 * 60 * 60 * 1000
+
 /** The workouts a hidden one is linked to in turn, ending with the visible one if there is one. */
 function followDuplicateLinks(workout: any, workoutsById: Map<string, any>): any[] {
   const chain = [workout]
@@ -125,6 +153,7 @@ export const deduplicationService = {
     const processed = new Set<string>()
     const workoutsById = new Map(workouts.map((w) => [w.id, w]))
     const areSeparated = separationCheck(workouts, workoutsById)
+    const areOfSeparateRecordings = this.separateRecordingsCheck(workouts)
     const legs = this.assignFitLegs(workouts)
     const { wholeCopyIds, copiesByLeg, legsToShow } = this.findWholeCopies(
       workouts,
@@ -156,7 +185,10 @@ export const deduplicationService = {
         if (isOtherLeg) continue
         if (duplicates.some((member) => areSeparated(member, other))) continue
 
-        if (this.areDuplicates(workout, other)) {
+        if (
+          this.areDuplicates(workout, other) &&
+          !duplicates.some((member) => areOfSeparateRecordings(member, other))
+        ) {
           duplicates.push(other)
           processed.add(other.id)
         }
@@ -231,6 +263,88 @@ export const deduplicationService = {
   },
 
   /**
+   * Plans the repair of hidden workouts that no visible workout stands for, and of separate
+   * recordings that an earlier version of `areDuplicates` merged. Expects all workouts of one
+   * athlete. Links that no version would have made on its own are taken as made by hand and kept.
+   */
+  planDuplicateRepair(workouts: any[]): DuplicateRepairPlan {
+    const workoutsById = new Map(workouts.map((w) => [w.id, w]))
+    const families = new Map<string, any[]>()
+    for (const workout of workouts) {
+      if (!workout.isDuplicate) continue
+      const end = followDuplicateLinks(workout, workoutsById).at(-1)
+      // Every member of a cycle ends at another one, so name the cycle after its smallest id.
+      const key = followDuplicateLinks(end, workoutsById)
+        .map((w) => w.id)
+        .sort()[0]
+      families.set(key, [...(families.get(key) ?? []), workout])
+    }
+
+    const issues: DuplicateRepairPlan['issues'] = []
+    for (const members of families.values()) {
+      const end = followDuplicateLinks(members[0], workoutsById).at(-1)
+      const core = followDuplicateLinks(end, workoutsById)
+      const merged = [...core]
+      for (const known of merged) {
+        merged.push(...members.filter((w) => !merged.includes(w) && this.lookAlike(known, w)))
+      }
+
+      let issue: HiddenWorkoutIssue
+      if (end.isDuplicate) {
+        if (!end.duplicateOf) issue = 'no_link'
+        else issue = workoutsById.has(end.duplicateOf) ? 'cycle' : 'foreign_link'
+      } else {
+        const hasSeparateRecordings = merged.some((w1) =>
+          merged.some((w2) => !isSameFitFile(w1, w2) && areSeparateRecordings(w1, w2))
+        )
+        if (!hasSeparateRecordings) continue
+        issue = 'separate_recording'
+      }
+      issues.push(...merged.filter((w) => w.isDuplicate).map((w) => ({ id: w.id, issue })))
+    }
+    if (issues.length === 0) return { issues, merges: [], toShow: [] }
+
+    // Group again as if these had never been hidden.
+    const affectedIds = new Set(issues.map(({ id }) => id))
+    const reset = workouts.map((w) =>
+      affectedIds.has(w.id) ? { ...w, isDuplicate: false, duplicateOf: null } : w
+    )
+    const resetById = new Map(reset.map((w) => [w.id, w]))
+    const alone = new Set(affectedIds)
+    const merges: DuplicateGroup[] = []
+    for (const group of this.findDuplicateGroups(reset)) {
+      const affected = group.workouts.filter((w) => affectedIds.has(w.id))
+      if (affected.length === 0) continue
+      for (const w of affected) alone.delete(w.id)
+
+      // Copies that already have a visible workout keep it, and the others join them.
+      const settled = group.workouts.filter((w) => {
+        const primary = findVisiblePrimary(resetById.get(w.id), resetById)
+        return !affectedIds.has(w.id) && !affected.some((a) => a.id === primary?.id)
+      })
+      const target = settled.find((w) => !w.isDuplicate) ?? settled[0]
+      if (!target || group.wholeCopyIds) {
+        const isDone =
+          !group.toShow &&
+          !workoutsById.get(group.bestWorkoutId).isDuplicate &&
+          group.toDelete.every((id) => workoutsById.get(id).duplicateOf === group.bestWorkoutId)
+        if (!isDone) merges.push(group)
+        continue
+      }
+      const toLink = affected.filter((w) => workoutsById.get(w.id).duplicateOf !== target.id)
+      if (toLink.length === 0) continue
+      merges.push({
+        workouts: [target, ...toLink],
+        bestWorkoutId: target.id,
+        toDelete: toLink.map((w) => w.id),
+        ...(target.isDuplicate ? { keepWinnerHidden: true } : {})
+      })
+    }
+
+    return { issues, merges, toShow: [...alone] }
+  },
+
+  /**
    * Whether another copy of this workout was unlinked from its plan by the athlete. Copies are the
    * workouts already merged with it and those that deduplication would merge with it.
    */
@@ -264,18 +378,66 @@ export const deduplicationService = {
     for (const workout of workouts) {
       if (assigned.has(workout.id)) continue
 
-      const rank = (leg: any) => ({
-        otherSport: this.areTypesSimilar(leg.type, workout.type) ? 0 : 1,
-        startGap: Math.abs(new Date(leg.date).getTime() - new Date(workout.date).getTime())
-      })
-      const best = legs
-        .filter((leg) => this.areDuplicates(leg, workout))
-        .map((leg) => ({ leg, ...rank(leg) }))
-        .sort((a, b) => a.otherSport - b.otherSport || a.startGap - b.startGap)[0]
-      if (best) assigned.set(workout.id, best.leg)
+      const best = this.findBestMatch(workout, legs)
+      if (best) assigned.set(workout.id, best)
     }
 
     return assigned
+  },
+
+  /** The candidate a workout is most likely a copy of: the same sport first, then the closest start. */
+  findBestMatch(workout: any, candidates: any[]): any {
+    return candidates
+      .filter((candidate) => this.areDuplicates(candidate, workout))
+      .map((candidate) => ({
+        candidate,
+        otherSport: this.areTypesSimilar(candidate.type, workout.type) ? 0 : 1,
+        startGap: Math.abs(new Date(candidate.date).getTime() - new Date(workout.date).getTime())
+      }))
+      .sort((a, b) => a.otherSport - b.otherSport || a.startGap - b.startGap)[0]?.candidate
+  },
+
+  /**
+   * Tells whether two workouts are, or are copies of, separate recordings of one source. A copy
+   * from another provider can resemble several of them and belongs to its best match only, so that
+   * it does not bring them together.
+   */
+  separateRecordingsCheck(workouts: any[]): SeparationCheck {
+    const startOf = (w: any) => new Date(w.date).getTime()
+    const sorted = [...workouts].sort((a, b) => startOf(a) - startOf(b))
+    const indexById = new Map(sorted.map((w, index) => [w.id, index]))
+    const recordingsById = new Map<string, Map<string, any>>()
+
+    /** For each source, the workout that is this one or its best match. */
+    const recordingsOf = (workout: any) => {
+      const known = recordingsById.get(workout.id)
+      if (known) return known
+
+      const nearbyBySource = new Map<string, any[]>()
+      for (const step of [-1, 1]) {
+        for (let i = indexById.get(workout.id)! + step; sorted[i]; i += step) {
+          if (Math.abs(startOf(sorted[i]) - startOf(workout)) > MAX_COPY_START_GAP_MS) break
+          const { source } = sorted[i]
+          nearbyBySource.set(source, [...(nearbyBySource.get(source) ?? []), sorted[i]])
+        }
+      }
+      const recordings = new Map<string, any>()
+      for (const [source, nearby] of nearbyBySource) {
+        const best = this.findBestMatch(workout, nearby)
+        if (best) recordings.set(source, best)
+      }
+      recordings.set(workout.source, workout)
+      recordingsById.set(workout.id, recordings)
+      return recordings
+    }
+
+    return (w1, w2) => {
+      const others = recordingsOf(w2)
+      return [...recordingsOf(w1)].some(
+        ([source, recording]) =>
+          others.has(source) && areSeparateRecordings(recording, others.get(source))
+      )
+    }
   },
 
   /**
@@ -423,6 +585,11 @@ export const deduplicationService = {
    * Comparison logic to determine if two workouts are duplicates.
    */
   areDuplicates(w1: any, w2: any): boolean {
+    return !areSeparateRecordings(w1, w2) && this.lookAlike(w1, w2)
+  },
+
+  /** Compares start, duration, sport and title, even of workouts known to be separate. */
+  lookAlike(w1: any, w2: any): boolean {
     if (isSameFitFile(w1, w2)) return false
 
     // DEBUG: Check for specific problematic pair

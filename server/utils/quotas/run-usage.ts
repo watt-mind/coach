@@ -26,3 +26,36 @@ export async function hasRetriedRunUsage(options: {
   })
   return Boolean(earlier)
 }
+
+/** `errorType` of a successful call whose run ended without a result. */
+const RELEASED_RUN = 'run_failed'
+
+/** Failed attempts a day that give their unit back. Above it, failing is no longer free. */
+const MAX_RELEASED_ATTEMPTS_PER_DAY = 10
+
+/** A run that ends without a result gives back the unit of the allowance that it took itself. */
+export async function releaseRunUsage(options: {
+  userId: string
+  operation: string
+  usageId: string
+}) {
+  try {
+    const releasedAttempts = await prisma.llmUsage.count({
+      where: {
+        userId: options.userId,
+        operation: options.operation,
+        errorType: RELEASED_RUN,
+        createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) }
+      }
+    })
+    if (releasedAttempts >= MAX_RELEASED_ATTEMPTS_PER_DAY) return
+
+    await prisma.llmUsage.updateMany({
+      where: { id: options.usageId, counted: true },
+      data: { counted: false, errorType: RELEASED_RUN }
+    })
+  } catch (error) {
+    // The failure of the run is what matters to the caller.
+    console.error('[Quota] Failed to release the usage of a failed run:', error)
+  }
+}

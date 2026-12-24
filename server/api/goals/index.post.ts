@@ -1,6 +1,7 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
+import { applyGoalRaceType } from '../../utils/goal-race-type'
 import { getUserTimezone, toStoredDay } from '../../utils/date'
 
 defineRouteMeta({
@@ -282,6 +283,15 @@ export default defineEventHandler(async (event) => {
         events: eventsToConnect.length > 0 ? { connect: eventsToConnect } : undefined
       }
     })
+
+    if (isEventGoal && !data.eventData) {
+      await applyGoalRaceType({
+        userId: user.id,
+        raceType: data.eventType,
+        linkedEventIds: [...new Set(eventsToConnect.map((e) => e.id))],
+        eventId: data.eventId
+      })
+    }
 
     return {
       success: true,

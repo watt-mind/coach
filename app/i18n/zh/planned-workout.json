@@ -156,6 +156,7 @@
   "detail_toast_structure_failed": "结构生成失败。",
   "detail_adjust_failed": "调整失败",
   "detail_generation_failed": "生成失败",
+  "detail_generation_rejected": "生成的训练未通过检查。本次不会占用你的配额。请重试。",
   "detail_usage_limit": "已达使用上限",
   "detail_pro_feature": "Pro 功能",
   "detail_publish_intervals": "发布到 Intervals.icu",

@@ -156,6 +156,7 @@
   "detail_toast_structure_failed": "Die Strukturerstellung ist fehlgeschlagen.",
   "detail_adjust_failed": "Anpassung fehlgeschlagen",
   "detail_generation_failed": "Generierung fehlgeschlagen",
+  "detail_generation_rejected": "Das erstellte Workout hat unsere Prüfung nicht bestanden. Es wird nicht auf dein Kontingent angerechnet. Bitte versuche es erneut.",
   "detail_usage_limit": "Nutzungslimit erreicht",
   "detail_pro_feature": "Pro-Funktion",
   "detail_publish_intervals": "Auf Intervals.icu veröffentlichen",

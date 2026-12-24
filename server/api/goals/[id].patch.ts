@@ -1,4 +1,5 @@
 import { prisma } from '../../utils/db'
+import { applyGoalRaceType } from '../../utils/goal-race-type'
 import { requireAuth } from '../../utils/auth-guard'
 import { getUserTimezone, toStoredDay } from '../../utils/date'
 
@@ -237,6 +238,15 @@ export default defineEventHandler(async (event) => {
       where: { id },
       data
     })
+
+    if ((data.type ?? existingGoal.type) === 'EVENT' && !eventData) {
+      await applyGoalRaceType({
+        userId,
+        raceType: data.eventType,
+        linkedEventIds: requestedEventIds ?? existingGoal.events.map((e) => e.id),
+        eventId
+      })
+    }
 
     return {
       success: true,

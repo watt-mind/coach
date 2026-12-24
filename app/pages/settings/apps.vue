@@ -322,7 +322,10 @@
   import { useResolvedTranslate } from '~/composables/useResolvedTranslate'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
 
+  import { INTERVALS_CONNECT_ERROR_COOKIE } from '~~/shared/integration-errors'
   const { t, tr } = useResolvedTranslate('settings')
+  const { p: intervalsConnectText } = useConnectI18n('intervals')
+  const intervalsConnectError = useCookie<string | null>(INTERVALS_CONNECT_ERROR_COOKIE)
   const toast = useToast()
   const router = useRouter()
   const route = useRoute()
@@ -877,6 +880,18 @@
 
   // Handle OAuth callback messages
   onMounted(() => {
+    if (intervalsConnectError.value === 'account-already-linked') {
+      toast.add({
+        title: tr('apps_toast_connection_failed', 'Connection Failed'),
+        description: intervalsConnectText(
+          'account_linked',
+          'This Intervals.icu account is connected to another Coach Watts account. Disconnect it there or contact support.'
+        ),
+        color: 'error'
+      })
+      intervalsConnectError.value = null
+    }
+
     if (
       route.query.whoop_success ||
       route.query.oura_success ||

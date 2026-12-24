@@ -156,6 +156,7 @@
   "detail_toast_structure_failed": "Het genereren van de structuur is mislukt.",
   "detail_adjust_failed": "Aanpassen mislukt",
   "detail_generation_failed": "Genereren mislukt",
+  "detail_generation_rejected": "De gegenereerde training is niet door onze controle gekomen. Dit telt niet mee voor je tegoed. Probeer het opnieuw.",
   "detail_usage_limit": "Gebruikslimiet bereikt",
   "detail_pro_feature": "Pro-functie",
   "detail_publish_intervals": "Publiceren op Intervals.icu",

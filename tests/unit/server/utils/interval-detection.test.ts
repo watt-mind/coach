@@ -5,10 +5,16 @@ import {
   findPeakEfforts,
   normalizePlannedStepType,
   resolveHrWorkThreshold,
+  resolvePlannedStepTypes,
   resolveProviderIntervalTypes,
+  smoothData,
   timeWeightedMean
 } from '../../../../server/utils/interval-detection'
-import { getActualIntervalsForAnalysis } from '../../../../server/utils/workout-analysis-facts'
+import {
+  buildWorkoutAnalysisFactsV2,
+  getActualIntervalsForAnalysis,
+  getPlannedWorkIntervalsForAnalysis
+} from '../../../../server/utils/workout-analysis-facts'
 
 describe('detectIntervals', () => {
   it('leaves heart-rate sensor gaps out of an interval average', () => {
@@ -1267,5 +1273,275 @@ describe('planned pace targets', () => {
     starts.forEach((start, index) =>
       expect(Math.abs(start - STARTS[index]!)).toBeLessThanOrEqual(10)
     )
+  })
+})
+
+describe('easy steps of a plan that are typed as work (CW-1182)', () => {
+  const FTP = 325
+  const REFS = { ftp: FTP, lthr: 160, maxHr: 190, thresholdPace: 4 }
+  const step = (durationSeconds: number, percent: number, type = 'Active') => ({
+    type,
+    durationSeconds,
+    power: { value: percent, units: '%' }
+  })
+  const repeat = (reps: number, ...steps: any[]) => ({ reps, steps })
+  const flatten = (steps: any[]): any[] =>
+    steps.flatMap((node) =>
+      node.steps ? Array.from({ length: node.reps }, () => flatten(node.steps)).flat() : [node]
+    )
+  /** A ride that follows the plan exactly, as streams or as one provider lap per step. */
+  const rideAsPlanned = (steps: any[], withLaps = false) => {
+    const flat = flatten(steps)
+    const watts = flat.flatMap((node) =>
+      Array.from({ length: node.durationSeconds }, () => (node.power.value / 100) * FTP)
+    )
+    return {
+      id: 'workout-cw-1182',
+      title: 'Session',
+      type: 'Ride',
+      durationSec: watts.length,
+      ftp: FTP,
+      streams: withLaps ? null : { time: watts.map((_, index) => index), watts },
+      rawJson: withLaps
+        ? {
+            icu_intervals: flat.map((node) => ({
+              type: 'WORK',
+              moving_time: node.durationSeconds,
+              average_watts: (node.power.value / 100) * FTP,
+              intensity: node.power.value
+            }))
+          }
+        : undefined
+    }
+  }
+  const typesOf = (...steps: Array<[number, number | null, string?]>) =>
+    resolvePlannedStepTypes(
+      steps.map(([durationSeconds, intensityFactor, type = 'Active']) => ({
+        type,
+        durationSeconds,
+        intensityFactor,
+        metric: 'power' as const
+      }))
+    )
+
+  it.each([
+    ['15 x 30/30', 15, 30, 30],
+    ['17 x 40/20', 17, 40, 20],
+    ['10 x 20/40', 10, 20, 40]
+  ])('finds the hard reps of %s', (_name, reps, on, off) => {
+    const steps = [
+      step(600, 55, 'Warmup'),
+      repeat(reps, step(on, 120), step(off, 40)),
+      step(600, 50, 'Cooldown')
+    ]
+    const plan = { durationSec: 0, structuredWorkout: { steps } }
+
+    expect(getPlannedWorkIntervalsForAnalysis(plan, REFS)).toHaveLength(reps)
+    const work = getActualIntervalsForAnalysis(rideAsPlanned(steps), plan, REFS).filter(
+      (interval) => interval.classification === 'work'
+    )
+    expect(work).toHaveLength(reps)
+    for (const interval of work) expect(interval.avgPower).toBeGreaterThan(FTP)
+  })
+
+  it('reports no missed intervals for a session done as planned with provider laps', () => {
+    const steps = [step(600, 50), repeat(4, step(240, 108), step(180, 45)), step(600, 45)]
+    const workout = rideAsPlanned(steps, true)
+    const { adherence } = buildWorkoutAnalysisFactsV2({
+      workout,
+      plannedWorkout: { durationSec: workout.durationSec, structuredWorkout: { steps } },
+      sportSettings: { ftp: FTP } as any
+    })
+
+    expect(adherence.workIntervalHitRate).toBe(100)
+    expect(adherence.structureMatched).toBe(true)
+    expect(adherence.executionClassification).toBe('as_prescribed')
+  })
+
+  it('keeps an endurance block between threshold intervals as work', () => {
+    expect(
+      typesOf([600, 0.5, 'Warmup'], [600, 1], [300, 0.5], [600, 1], [1200, 0.68], [600, 1])
+    ).toEqual(['WARMUP', 'WORK', 'RECOVERY', 'WORK', 'WORK', 'WORK'])
+  })
+
+  it('keeps five-minute blocks that are close to the efforts or only lead up to one', () => {
+    expect(typesOf([600, 0.9], [300, 0.75], [600, 0.9])).toEqual(Array(3).fill('WORK'))
+    expect(typesOf([300, 0.7], [300, 0.7], [300, 0.7], [30, 1.5])).toEqual(Array(4).fill('WORK'))
+    expect(typesOf([240, 1.1], [300, 0.65], [240, 1.1])).toEqual(['WORK', 'RECOVERY', 'WORK'])
+  })
+
+  it('treats every recovery of a set alike, including the last one', () => {
+    const set = (reps: number, effort: [number, number], easy: [number, number]) =>
+      typesOf(...Array.from({ length: reps }, () => [effort, easy]).flat(), [600, 0.5])
+    const expected = (reps: number) => [
+      ...Array(reps).fill(['WORK', 'RECOVERY']).flat(),
+      'RECOVERY'
+    ]
+    expect(set(4, [240, 1.08], [240, 0.6])).toEqual(expected(4))
+    expect(set(5, [300, 1.05], [300, 0.6])).toEqual(expected(5))
+    expect(set(3, [900, 0.9], [300, 0.65])).toEqual(expected(3))
+    const byHeartRate = [0.95, 0.7, 0.95, 0.7].map((intensityFactor) => ({
+      type: 'Active',
+      durationSeconds: 240,
+      intensityFactor,
+      metric: 'heartRate' as const
+    }))
+    expect(resolvePlannedStepTypes(byHeartRate)).toEqual(['WORK', 'RECOVERY', 'WORK', 'RECOVERY'])
+  })
+
+  it('keeps every step of a ride without hard steps', () => {
+    expect(typesOf([1200, 0.6], [2400, 0.7], [300, 0.5], [1200, 0.65])).toEqual(
+      Array(4).fill('WORK')
+    )
+    const steps = [step(1200, 60), step(2400, 70), step(1200, 60)]
+    const workout = rideAsPlanned(steps)
+    const { adherence } = buildWorkoutAnalysisFactsV2({
+      workout,
+      plannedWorkout: { durationSec: workout.durationSec, structuredWorkout: { steps } },
+      sportSettings: { ftp: FTP } as any
+    })
+    expect(adherence.workIntervalHitRate).toBe(100)
+  })
+
+  it('keeps ramps, close targets and steps without a target', () => {
+    expect(typesOf([60, 0.5], [60, 0.6], [60, 0.7], [60, 0.8], [60, 0.9])).toEqual(
+      Array(5).fill('WORK')
+    )
+    expect(typesOf([120, 0.9], [120, 0.78], [120, 0.9])).toEqual(Array(3).fill('WORK'))
+    expect(typesOf([120, 1.1], [120, null], [120, 1.1])).toEqual(Array(3).fill('WORK'))
+    expect(
+      resolvePlannedStepTypes([
+        { type: 'Active', durationSeconds: 60, intensityFactor: 1.1 },
+        { type: 'Active', durationSeconds: 60, intensityFactor: 0.6, ramp: true },
+        { type: 'Active', durationSeconds: 60, intensityFactor: 1.1 }
+      ])
+    ).toEqual(Array(3).fill('WORK'))
+  })
+
+  it('treats an easy start and end next to the efforts as recovery, but not a long ride', () => {
+    expect(typesOf([600, 0.5], [30, 1.2], [30, 0.4], [30, 1.2], [30, 0.4], [600, 0.5])).toEqual([
+      'RECOVERY',
+      'WORK',
+      'RECOVERY',
+      'WORK',
+      'RECOVERY',
+      'RECOVERY'
+    ])
+    expect(typesOf([3600, 0.55], [20, 1.5], [180, 0.5], [20, 1.5], [1500, 0.65])).toEqual([
+      'WORK',
+      'WORK',
+      'RECOVERY',
+      'WORK',
+      'WORK'
+    ])
+  })
+
+  it.each([
+    ['a share of FTP', { power: { value: 1.1 } }, { power: { value: 0.4 } }],
+    ['watts', { power: { value: 360, units: 'w' } }, { power: { value: 130, units: 'w' } }],
+    [
+      'a percent range',
+      { power: { range: { start: 105, end: 115 }, units: '%' } },
+      { power: { range: { start: 35, end: 45 }, units: '%' } }
+    ],
+    [
+      'power zones',
+      { power: { value: 5, units: 'power_zone' } },
+      { power: { value: 1, units: 'power_zone' } }
+    ],
+    [
+      'bpm',
+      { heartRate: { value: 160, units: 'bpm' } },
+      { heartRate: { value: 115, units: 'bpm' } }
+    ],
+    ['m/s', { pace: { value: 4.2, units: 'm/s' } }, { pace: { value: 2.6, units: 'm/s' } }],
+    ['min/km', { pace: { value: 4, units: '/km' } }, { pace: { value: 6.5, units: '/km' } }],
+    ['RPE', { rpe: 9 }, { rpe: 3 }]
+  ])('compares targets given in %s', (_name, hard, easy) => {
+    const steps = [
+      repeat(
+        3,
+        { type: 'Active', durationSeconds: 180, ...hard },
+        { type: 'Active', durationSeconds: 120, ...easy }
+      )
+    ]
+    expect(getPlannedWorkIntervalsForAnalysis({ structuredWorkout: { steps } }, REFS)).toHaveLength(
+      3
+    )
+  })
+})
+
+describe('repeated efforts shorter than 30 seconds without a plan (CW-1184)', () => {
+  const FTP = 250
+  const detectWork = (segments: Array<[seconds: number, watts: number]>, smooth = false) => {
+    const watts = segments.flatMap(([seconds, value]) =>
+      Array.from({ length: seconds }, () => value)
+    )
+    const time = watts.map((_, index) => index)
+    const smoothed = smooth ? smoothData(watts, 30) : undefined
+    return detectIntervals(time, watts, 'power', FTP, undefined, smoothed).filter(
+      (interval) => interval.type === 'WORK'
+    )
+  }
+  const series = (reps: number, on: number, off: number): Array<[number, number]> =>
+    Array.from({ length: reps }, () => [
+      [on, 400],
+      [off, 120]
+    ]).flat() as Array<[number, number]>
+
+  it.each([
+    [15, 45],
+    [20, 40],
+    [29, 60]
+  ])('finds 10 x %i s with %i s easy', (on, off) => {
+    const work = detectWork([[600, 140], ...series(10, on, off), [600, 120]])
+
+    expect(work).toHaveLength(10)
+    work.forEach((interval, index) => {
+      if (on < 25) expect(interval.start_index).toBe(600 + index * (on + off))
+      expect(interval.avg_power).toBeGreaterThan(FTP)
+    })
+  })
+
+  it('finds a series next to a longer interval, which stays the same', () => {
+    const longer: Array<[number, number]> = [
+      [600, 140],
+      [600, 245],
+      [300, 120]
+    ]
+    const work = detectWork([...longer, ...series(8, 20, 40)])
+
+    expect(work).toHaveLength(9)
+    expect(work[0]).toEqual(detectWork(longer)[0])
+  })
+
+  it('ignores single surges, short groups and uneven surges', () => {
+    expect(
+      detectWork([
+        [900, 140],
+        [20, 450],
+        [900, 140]
+      ])
+    ).toHaveLength(0)
+    expect(detectWork([[900, 140], ...series(5, 20, 40), [900, 140]])).toHaveLength(0)
+    const gaps = [60, 95, 60, 150, 45, 210, 70, 120, 35, 80]
+    expect(
+      detectWork(
+        gaps.flatMap((gap, index): Array<[number, number]> => [
+          [15 + ((index * 5) % 5), 400],
+          [gap, 150]
+        ])
+      )
+    ).toHaveLength(0)
+  })
+
+  it.each([
+    // The wide smoothing of the analysis joins reps with short breaks, as before
+    [30, 30, false, 12],
+    [40, 20, false, 12],
+    [30, 30, true, 1],
+    [30, 90, true, 12]
+  ])('keeps the result for %i/%i s (smoothed: %s)', (on, off, smooth, count) => {
+    expect(detectWork([[600, 140], ...series(12, on, off), [600, 120]], smooth)).toHaveLength(count)
   })
 })

@@ -106,6 +106,7 @@
   "connect_intervals_key_placeholder": "Gib deinen API-Schlüssel ein",
   "connect_intervals_key_help": "Du findest ihn im Abschnitt „API Key“ unter intervals.icu/settings",
   "connect_intervals_success_desc": "Erfolgreich als {name} mit Intervals.icu verbunden",
+  "connect_intervals_account_linked": "Dieses Intervals.icu-Konto ist mit einem anderen Coach-Watts-Konto verbunden. Trenne die Verbindung dort oder kontaktiere den Support.",
   "connect_liftosaur_premium_title": "Liftosaur Premium erforderlich",
   "connect_liftosaur_premium_desc": "Die Liftosaur-REST-API steht Konten mit aktivem Premium-Abo zur Verfügung.",
   "connect_liftosaur_create_title": "API-Schlüssel erstellen",

@@ -156,6 +156,7 @@
   "detail_toast_structure_failed": "Не удалось создать структуру.",
   "detail_adjust_failed": "Не удалось изменить",
   "detail_generation_failed": "Ошибка генерации",
+  "detail_generation_rejected": "Созданная тренировка не прошла проверку. Она не учитывается в вашем лимите. Попробуйте ещё раз.",
   "detail_usage_limit": "Достигнут лимит",
   "detail_pro_feature": "Функция Pro",
   "detail_publish_intervals": "Опубликовать в Intervals.icu",

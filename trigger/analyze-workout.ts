@@ -1,6 +1,5 @@
 import './init'
 import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
-import { generateStructuredAnalysis } from '../server/utils/gemini'
 import { prisma } from '../server/utils/db'
 import { attachStreamToWorkout } from '../server/utils/repositories/workoutStreamRepository'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
@@ -22,12 +21,11 @@ import { pbDetectionService } from '../server/utils/services/pbDetectionService'
 import { isWorkoutEligibleForAutomaticInsights } from '../server/utils/automatic-workout-insights'
 import { buildWorkoutAnalysisFactsV2 } from '../server/utils/workout-analysis-facts'
 import {
-  analysisSchema,
   buildWorkoutAnalysisData,
   buildWorkoutAnalysisPrompt,
-  clampAnalysisScore,
-  type StructuredAnalysis
+  clampAnalysisScore
 } from '../server/utils/services/workout-analysis-prompt'
+import { generateWorkoutAnalysis } from '../server/utils/services/workout-analysis-generation'
 import { BACKGROUND_AI_RETRY, isRetryAttempt } from '../server/utils/task-retry'
 import {
   ANALYSIS_RESULT_STATUSES,
@@ -297,17 +295,13 @@ export const analyzeWorkoutTask = task({
       logger.log(`Generating structured analysis with Gemini (${aiSettings.aiModelPreference})`)
 
       // Generate structured JSON analysis
-      const structuredAnalysis = await generateStructuredAnalysis<StructuredAnalysis>(
+      const structuredAnalysis = await generateWorkoutAnalysis({
         prompt,
-        analysisSchema,
-        aiSettings.aiModelPreference,
-        {
-          userId: workout.userId,
-          operation: 'workout_analysis',
-          entityType: 'Workout',
-          entityId: workout.id
-        }
-      )
+        model: aiSettings.aiModelPreference,
+        userId: workout.userId,
+        workoutId: workout.id,
+        facts: analysisFactsV2
+      })
 
       // Also generate markdown for fallback/export
       const markdownAnalysis = convertStructuredToMarkdown(structuredAnalysis)

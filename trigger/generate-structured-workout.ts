@@ -13,7 +13,8 @@ import { workoutRepository } from '../server/utils/repositories/workoutRepositor
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { getUserTimezone, getUserLocalDate } from '../server/utils/date'
 import { checkQuota, resolveEffectiveTierForUser } from '../server/utils/quotas/engine'
-import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
+import { hasRetriedRunUsage, releaseRunUsage } from '../server/utils/quotas/run-usage'
+import { repairMissingRecovery } from '../server/utils/structured-workout-recovery'
 import {
   hasRenderableStructure,
   estimateStepDistanceMeters,
@@ -798,6 +799,10 @@ export async function runGenerateStructuredWorkout(
     return result
   }
 
+  // Set while the run holds no saved result, so that a failure gives its allowance back.
+  let unsavedRunOwner: string | null = null
+  let countedUsageId: string | null = null
+
   try {
     let workout: any = null
     if (plannedWorkoutId) {
@@ -917,6 +922,7 @@ export async function runGenerateStructuredWorkout(
       }
     }
     logStage('quota-check-passed')
+    unsavedRunOwner = workout.userId
 
     // Fetch Sport Specific Settings
     const sportSettings = await sportSettingsRepository.getForActivityType(
@@ -1161,12 +1167,19 @@ OUTPUT JSON matching the schema.`
         })
         const attemptPrompt =
           !ftp && attempt > 1 ? `${promptForAttempt}\n\n${UNKNOWN_FTP_RULE}` : promptForAttempt
+        const counted: boolean = !hasCountedCall
+        const usageTracking = {
+          counted,
+          onUsageLogged: (usageId: string) => {
+            if (counted) countedUsageId = usageId
+          }
+        }
         if (generatorMode === 'draft_json_v1') {
           const draft = await generateStructuredAnalysis(
             attemptPrompt,
             workoutPlanDraftSchema,
             'flash',
-            { ...aiOptions, counted: !hasCountedCall }
+            { ...aiOptions, ...usageTracking }
           )
           lastAiOutputForRetry = draft
           console.log(
@@ -1181,7 +1194,7 @@ OUTPUT JSON matching the schema.`
             attemptPrompt,
             isStrength ? strengthWorkoutStructureSchema : workoutStructureSchema,
             'flash',
-            { ...aiOptions, counted: !hasCountedCall }
+            { ...aiOptions, ...usageTracking }
           )
           lastAiOutputForRetry = structure
         }
@@ -1294,6 +1307,15 @@ OUTPUT JSON matching the schema.`
           generatorMode
         })
         continue
+      }
+
+      // With no retry left, a missing recovery is added here instead of failing the generation.
+      if (attempt >= 2 && !isStrength && !hasValidRepeatBlockRecovery(structure.steps).valid) {
+        const addedSeconds = repairMissingRecovery(structure.steps, {
+          plannedDurationSec: Number(workout.durationSec || 0),
+          workoutType: workout.type
+        })
+        logStage('recovery-repaired', { addedSeconds })
       }
 
       structure = normalizeStructuredWorkoutForPersistence(structure, {
@@ -1708,6 +1730,7 @@ OUTPUT JSON matching the schema.`
       if (write.stale) {
         return finalizeAndReturn({ success: false, stale: true, entityId, entityType })
       }
+      unsavedRunOwner = null
       const updatedWorkout = await (prisma as any).plannedWorkout.findUnique({
         where: { id: entityId }
       })
@@ -1929,6 +1952,7 @@ OUTPUT JSON matching the schema.`
         where: { id: entityId },
         data: templateData
       })
+      unsavedRunOwner = null
       logStage('template-updated', {
         updatedDurationSec: updatedTemplate.durationSec,
         updatedTss: updatedTemplate.tss,
@@ -1939,6 +1963,13 @@ OUTPUT JSON matching the schema.`
     logStage('completed')
     return finalizeAndReturn({ success: true, entityId, entityType })
   } catch (error) {
+    if (unsavedRunOwner && countedUsageId) {
+      await releaseRunUsage({
+        userId: unsavedRunOwner,
+        operation: 'generate_structured_workout',
+        usageId: countedUsageId
+      })
+    }
     await failStructureGenerationTaskFromPayload(payload, error)
     throw error
   }

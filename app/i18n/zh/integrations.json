@@ -106,6 +106,7 @@
   "connect_intervals_key_placeholder": "输入你的 API 密钥",
   "connect_intervals_key_help": "可在 intervals.icu/settings 的“API Key”部分找到",
   "connect_intervals_success_desc": "已以 {name} 身份连接到 Intervals.icu",
+  "connect_intervals_account_linked": "此 Intervals.icu 账号已连接到另一个 Coach Watts 账号。请在那里断开连接，或联系支持团队。",
   "connect_liftosaur_premium_title": "需要 Liftosaur Premium",
   "connect_liftosaur_premium_desc": "Liftosaur REST API 仅向拥有有效 Premium 订阅的账户开放。",
   "connect_liftosaur_create_title": "创建 API 密钥",

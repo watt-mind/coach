@@ -156,6 +156,7 @@
   "detail_toast_structure_failed": "Falló la generación de la estructura.",
   "detail_adjust_failed": "Error al ajustar",
   "detail_generation_failed": "Error al generar",
+  "detail_generation_rejected": "El entrenamiento generado no ha superado nuestras comprobaciones. No se descuenta de tu cuota. Inténtalo de nuevo.",
   "detail_usage_limit": "Límite de uso alcanzado",
   "detail_pro_feature": "Función Pro",
   "detail_publish_intervals": "Publicar en Intervals.icu",

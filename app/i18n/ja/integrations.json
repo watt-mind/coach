@@ -106,6 +106,7 @@
   "connect_intervals_key_placeholder": "APIキーを入力",
   "connect_intervals_key_help": "intervals.icu/settingsの「API Key」セクションにあります",
   "connect_intervals_success_desc": "{name}としてIntervals.icuに接続しました",
+  "connect_intervals_account_linked": "このIntervals.icuアカウントは、別のCoach Wattsアカウントに接続されています。そちらで接続を解除するか、サポートにお問い合わせください。",
   "connect_liftosaur_premium_title": "Liftosaur Premiumが必要です",
   "connect_liftosaur_premium_desc": "Liftosaur REST APIは、有効なPremiumサブスクリプションがあるアカウントで利用できます。",
   "connect_liftosaur_create_title": "APIキーを作成する",

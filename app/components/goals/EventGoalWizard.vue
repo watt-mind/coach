@@ -272,6 +272,11 @@
                 :items="eventSubTypeItems"
                 size="xl"
                 class="w-full"
+                @update:model-value="
+                  () => {
+                    raceTypeChosen = true
+                  }
+                "
               />
             </UFormField>
           </div>
@@ -503,6 +508,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { eventTypeLabel } from '~/utils/event-labels'
+  import { sportForRaceType } from '../../../shared/race-types'
 
   const { distanceUnit, elevationUnit, eventDistanceValue, elevationValue } = useDistanceUnits()
   const props = defineProps<{
@@ -555,7 +561,7 @@
     targetValue: undefined as number | undefined,
     targetDate: undefined as string | undefined,
     eventDate: undefined as string | undefined,
-    eventType: 'Road Race',
+    eventType: '',
     distance: undefined as number | undefined,
     elevation: undefined as number | undefined,
     expectedDuration: undefined as number | undefined,
@@ -567,6 +573,9 @@
     externalId: undefined as string | undefined,
     source: undefined as string | undefined
   })
+
+  // The race type is only saved when the user picks one, so other edits leave it alone.
+  const raceTypeChosen = ref(false)
 
   const goalTypes = computed(() => [
     {
@@ -622,7 +631,8 @@
   ]
 
   const eventSubTypeItems = computed(() =>
-    eventSubTypes.map((value) => ({
+    // An event can carry a race type that is not offered here.
+    [...new Set([...eventSubTypes, form.eventType].filter(Boolean))].map((value) => ({
       label:
         value === 'Cyclotour'
           ? tEvents.value('type_cyclotour_toertocht')
@@ -764,7 +774,8 @@
         form.distance = primaryEvent.distance ?? undefined
         form.elevation = primaryEvent.elevation ?? undefined
         form.expectedDuration = primaryEvent.expectedDuration ?? undefined
-        form.eventType = primaryEvent.type ?? 'Road Race'
+        form.eventType = primaryEvent.subType || ''
+        raceTypeChosen.value = false
         form.terrain = primaryEvent.terrain ?? 'Rolling'
       }
     } else {
@@ -794,7 +805,8 @@
     // Construct AI Context
     let aiContext = `Type: ${selectedType.value}. Goal: ${form.title}. Phase Preference: ${form.phase}.`
     if (selectedType.value === 'EVENT') {
-      aiContext += ` Race Type: ${form.eventType}. Distance: ${form.distance}km. Elevation: ${form.elevation}m. Terrain: ${form.terrain}. Expected Duration: ${form.expectedDuration}h.`
+      if (form.eventType) aiContext += ` Race Type: ${form.eventType}.`
+      aiContext += ` Distance: ${form.distance}km. Elevation: ${form.elevation}m. Terrain: ${form.terrain}. Expected Duration: ${form.expectedDuration}h.`
     }
 
     // Construct Payload
@@ -817,13 +829,14 @@
 
     // Handle Event Specifics
     if (selectedType.value === 'EVENT') {
-      // Only send event metadata during creation or if explicitly overriding
-      // In edit mode, we only want to update the GOAL itself, not the linked EVENT
+      if (raceTypeChosen.value) payload.eventType = form.eventType
+
+      // Only send event metadata during creation. In edit mode, a newly picked race type is the
+      // only thing that also changes the linked EVENT.
       if (!isEditMode.value) {
         if (form.eventDate) {
           payload.eventDate = getUserDateFromLocal(form.eventDate, '00:00:00').toISOString()
         }
-        payload.eventType = form.eventType
         payload.distance = form.distance
         payload.elevation = form.elevation
         payload.duration = form.expectedDuration
@@ -837,7 +850,8 @@
             title: form.title,
             // Events are stored as a calendar day, unlike the goal's own dates
             date: `${form.eventDate || form.targetDate}T00:00:00.000Z`,
-            subType: form.eventType,
+            type: sportForRaceType(form.eventType),
+            subType: form.eventType || undefined,
             distance: form.distance,
             elevation: form.elevation,
             expectedDuration: form.expectedDuration,
@@ -880,7 +894,10 @@
       form.eventDate = props.goal.eventDate
         ? formatStoredDay(props.goal.eventDate, timezone.value, 'yyyy-MM-dd')
         : undefined
-      form.eventType = props.goal.eventType || 'Road Race'
+      // Event goals keep the race type on the event; older ones may have none at all.
+      const onlyEvent = props.goal.events?.length === 1 ? props.goal.events[0] : undefined
+      form.eventType = onlyEvent?.subType || props.goal.eventType || ''
+      raceTypeChosen.value = false
       form.distance = props.goal.distance
       form.elevation = props.goal.elevation
       form.expectedDuration = props.goal.duration

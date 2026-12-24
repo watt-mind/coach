@@ -243,6 +243,76 @@ describe('deduplicationService.areDuplicates', () => {
   })
 })
 
+describe('deduplicationService with separate recordings of one source (CW-1181)', () => {
+  const piece = (id: string, source: string, time: string, durationSec: number, extra = {}) => ({
+    id,
+    source,
+    externalId: `${source}-${id}`,
+    title: 'Rowing',
+    type: 'Rowing',
+    date: new Date(`2026-12-20T${time}Z`),
+    durationSec,
+    isDuplicate: false,
+    duplicateOf: null,
+    ...extra
+  })
+  const first = piece('a', 'garmin', '14:20:00', 570)
+  const second = piece('b', 'garmin', '14:33:00', 447)
+  const permutations = (items: any[]): any[][] =>
+    items.length < 2
+      ? [items]
+      : items.flatMap((item, i) =>
+          permutations(items.filter((_, j) => j !== i)).map((rest) => [item, ...rest])
+        )
+  const groupsOf = (workouts: any[]) =>
+    deduplicationService
+      .findDuplicateGroups(workouts)
+      .map((group) => group.workouts.map((w) => w.id).sort())
+      .sort()
+  const expectGroups = (workouts: any[], expected: string[][]) => {
+    for (const order of permutations(workouts)) expect(groupsOf(order)).toEqual(expected)
+  }
+
+  it('keeps two pieces apart that do not overlap', () => {
+    expect(deduplicationService.areDuplicates(first, second)).toBe(false)
+    expectGroups([first, second], [])
+  })
+
+  it('groups a copy from another provider with its own piece only', () => {
+    expectGroups([first, second, piece('copy', 'strava', '14:20:04', 575)], [['a', 'copy']])
+    expectGroups([first, second, piece('copy', 'strava', '14:32:55', 447)], [['b', 'copy']])
+    // An hour off, and the piece an hour later is another one.
+    const later = piece('b', 'garmin', '15:20:00', 570)
+    expectGroups([first, later, piece('copy', 'strava', '15:20:00', 570)], [['b', 'copy']])
+  })
+
+  it('does not join copies of different pieces from different providers', () => {
+    const copies = [
+      piece('copy-a', 'strava', '14:20:04', 575),
+      piece('copy-b', 'intervals', '14:33:02', 447)
+    ]
+    expectGroups(
+      [first, second, ...copies],
+      [
+        ['a', 'copy-a'],
+        ['b', 'copy-b']
+      ]
+    )
+  })
+
+  it('still matches overlapping recordings and unknown durations', () => {
+    const upload = piece('a2', 'garmin', '14:25:00', 570)
+    expect(deduplicationService.areDuplicates(first, upload)).toBe(true)
+    const [unknown, short] = [
+      { ...first, durationSec: 0 },
+      { ...second, durationSec: 240 }
+    ]
+    expect(deduplicationService.areDuplicates(unknown, short)).toBe(true)
+    const sameId = { ...second, externalId: first.externalId }
+    expect(deduplicationService.areDuplicates(first, sameId)).toBe(true)
+  })
+})
+
 describe('deduplicationService.areTypesSimilar', () => {
   it('identifies cycling type variations as similar', () => {
     expect(deduplicationService.areTypesSimilar('VirtualRide', 'INDOOR_CYCLING')).toBe(true)
@@ -719,6 +789,158 @@ describe('deduplicationService with a changed winner (CW-798)', () => {
       expect(await run()).toBe(0)
     }
   )
+})
+
+describe('deduplicationService.planDuplicateRepair (CW-1180)', () => {
+  const row = (
+    id: string,
+    source: string,
+    time: string,
+    duplicateOf?: string | null,
+    extra = {}
+  ) => ({
+    id,
+    source,
+    externalId: `${source}-${id}`,
+    title: 'Rowing',
+    type: 'Rowing',
+    date: new Date(`2026-12-20T${time}:00Z`),
+    durationSec: 570,
+    // Pre-linked so the merge does not go looking for a planned workout.
+    plannedWorkoutId: 'planned-existing',
+    isDuplicate: duplicateOf !== undefined,
+    duplicateOf: duplicateOf ?? null,
+    ...extra
+  })
+
+  /** Applies the plan the way the repair command does, and returns the link of each workout. */
+  const repair = async (rows: any[]) => {
+    const plan = deduplicationService.planDuplicateRepair(structuredClone(rows))
+    const find = (id: string) => rows.find((w) => w.id === id)!
+    const { tx } = installTransactionDouble({ liveWorkoutIds: rows.map((w) => w.id) })
+    tx.workout.update = vi.fn(async ({ where, data }: any) =>
+      Object.assign(find(where.id), data)
+    ) as any
+    ;(tx.workout as any).updateMany = vi.fn(async ({ where, data }: any) => {
+      for (const id of where.id.in) {
+        if (where.duplicateOf.in.includes(find(id).duplicateOf)) Object.assign(find(id), data)
+      }
+    })
+    for (const group of plan.merges) await deduplicationService.mergeDuplicateGroup(group)
+    for (const id of plan.toShow) Object.assign(find(id), { isDuplicate: false, duplicateOf: null })
+
+    expect(deduplicationService.planDuplicateRepair(structuredClone(rows))).toMatchObject({
+      merges: [],
+      toShow: []
+    })
+    for (const w of rows) expect(w.isDuplicate).toBe(w.duplicateOf !== null)
+    return {
+      issues: plan.issues.map(({ issue }) => issue),
+      links: Object.fromEntries(rows.map((w) => [w.id, w.duplicateOf]))
+    }
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('shows the best copy of a cycle of two or three', async () => {
+    expect(
+      await repair([row('a', 'strava', '10:00', 'b'), row('b', 'garmin', '10:00', 'a')])
+    ).toEqual({ issues: ['cycle', 'cycle'], links: { a: 'b', b: null } })
+    expect(
+      await repair([
+        row('a', 'strava', '10:00', 'b'),
+        row('b', 'garmin', '10:00', 'c'),
+        row('c', 'whoop', '10:00', 'a', { averageHr: 150 })
+      ])
+    ).toEqual({ issues: ['cycle', 'cycle', 'cycle'], links: { a: 'c', b: 'c', c: null } })
+  })
+
+  it('shows a workout without a usable link only if no copy of it is visible', async () => {
+    expect(await repair([row('a', 'strava', '10:00', null)])).toEqual({
+      issues: ['no_link'],
+      links: { a: null }
+    })
+    expect(await repair([row('a', 'strava', '10:00', 'of-another-account')])).toEqual({
+      issues: ['foreign_link'],
+      links: { a: null }
+    })
+    // The visible copy stays, even if the hidden one has more data.
+    expect(
+      await repair([
+        row('a', 'garmin', '10:00', null, { averageHr: 150 }),
+        row('b', 'strava', '10:00')
+      ])
+    ).toEqual({ issues: ['no_link'], links: { a: 'b', b: null } })
+  })
+
+  it('separates recordings that were merged, with their copies', async () => {
+    expect(
+      await repair([
+        row('a', 'garmin', '14:20', 'b'),
+        row('copy-a', 'strava', '14:20', 'b'),
+        row('b', 'garmin', '14:33')
+      ])
+    ).toEqual({
+      issues: Array(2).fill('separate_recording'),
+      links: { a: null, 'copy-a': 'a', b: null }
+    })
+    expect(
+      await repair([
+        row('a', 'garmin', '14:20', 'copy-a'),
+        row('b', 'garmin', '14:33', 'copy-a'),
+        row('copy-a', 'strava', '14:20')
+      ])
+    ).toMatchObject({ links: { a: 'copy-a', b: null, 'copy-a': null } })
+  })
+
+  it('leaves healthy groups and merges made by hand alone', async () => {
+    const rows = [
+      row('a', 'garmin', '10:00'),
+      row('b', 'strava', '10:00', 'a'),
+      row('c', 'whoop', '10:00', 'b'),
+      row('by-hand', 'garmin', '18:00', 'a'),
+      row('visible', 'garmin', '12:00')
+    ]
+    expect(deduplicationService.planDuplicateRepair(rows)).toEqual({
+      issues: [],
+      merges: [],
+      toShow: []
+    })
+    // The same when the workout it was merged into needs a repair.
+    expect(
+      await repair([
+        row('a', 'garmin', '10:00', 'b'),
+        row('b', 'strava', '10:00', 'a'),
+        row('by-hand', 'garmin', '18:00', 'b')
+      ])
+    ).toEqual({ issues: ['cycle', 'cycle'], links: { a: null, b: 'a', 'by-hand': 'b' } })
+  })
+
+  it('keeps copies apart that the athlete separated', async () => {
+    expect(
+      await repair([
+        row('a', 'garmin', '10:00', null, { separatedFromIds: ['b'] }),
+        row('b', 'strava', '10:00')
+      ])
+    ).toMatchObject({ links: { a: null, b: null } })
+  })
+
+  it('shows the parts of a multisession file and hides the whole copy', async () => {
+    const part = (n: number, time: string, duplicateOf: string) =>
+      row(`part-${n}`, 'fit_file', time, duplicateOf, {
+        externalId: n === 1 ? 'tri.fit' : `tri.fit_session_${n}`,
+        durationSec: 1500
+      })
+    expect(
+      await repair([
+        part(1, '10:00', 'whole'),
+        part(2, '10:26', 'whole'),
+        row('whole', 'garmin', '10:00', 'part-1', { durationSec: 3060 })
+      ])
+    ).toMatchObject({ links: { 'part-1': null, 'part-2': null, whole: 'part-1' } })
+  })
 })
 
 describe('deduplicationService with a whole copy of a split FIT file (CW-1137)', () => {
