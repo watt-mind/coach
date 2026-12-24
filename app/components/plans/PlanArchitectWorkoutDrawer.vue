@@ -48,9 +48,9 @@
 
         <div class="flex shrink-0 items-center gap-3">
           <span class="hidden text-xs text-muted sm:inline">{{
-            t('architect_item_count', { count: templates.length })
+            t('architect_item_count', { count: normalizedTemplates.length })
           }}</span>
-          <span class="text-xs text-muted sm:hidden">{{ templates.length }}</span>
+          <span class="text-xs text-muted sm:hidden">{{ normalizedTemplates.length }}</span>
           <UIcon
             :name="open ? 'i-heroicons-chevron-down' : 'i-heroicons-chevron-up'"
             class="hidden h-4 w-4 text-muted sm:block"
