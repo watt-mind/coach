@@ -131,3 +131,68 @@ export function calculateWeekTargets(options: WeekTargetOptions): {
     tssTarget: Math.round((targetMinutes / 60) * TSS_PER_HOUR)
   }
 }
+
+export interface UpcomingWeeksOptions {
+  blocks: Array<{
+    type: string
+    order: number
+    durationWeeks: number
+    weeks: Array<{
+      id: string
+      weekNumber: number
+      startDate: Date
+      endDate: Date
+      isRecovery: boolean
+      volumeTargetMinutes: number
+    }>
+  }>
+  /** The athlete's calendar day at UTC midnight. */
+  today: Date
+  /** The new weekly loading volume. Without it, only weeks whose recovery status changes move. */
+  baseVolumeMinutes?: number | null
+  /** The stored volume of the plan, if any. */
+  currentVolumeMinutes?: number | null
+  /** The new recovery rhythm. The current week keeps its status. */
+  recoveryRhythm?: number | null
+  rampBaseMinutes?: number | null
+}
+
+/** New targets for the current and coming weeks after a change of the plan's settings. */
+export function recalculateUpcomingWeeks(options: UpcomingWeeksOptions) {
+  const { today, baseVolumeMinutes, recoveryRhythm, rampBaseMinutes } = options
+  const upcoming = [...options.blocks]
+    .sort((a, b) => a.order - b.order)
+    .flatMap((block) =>
+      [...block.weeks]
+        .sort((a, b) => a.weekNumber - b.weekNumber)
+        .filter((week) => week.endDate >= today)
+        .map((week) => ({ block, week }))
+    )
+  const keptVolume =
+    options.currentVolumeMinutes ??
+    deriveBaseVolumeMinutesFromWeeks(upcoming.map(({ week }) => week))
+
+  let loadingWeekOrdinal = 0
+  return upcoming.flatMap(({ block, week }) => {
+    const isRecovery =
+      recoveryRhythm && week.startDate > today
+        ? isRecoveryWeek(week.weekNumber, recoveryRhythm, block.type)
+        : week.isRecovery
+    if (!isRecovery) loadingWeekOrdinal++
+    if (!baseVolumeMinutes && isRecovery === week.isRecovery) return []
+
+    return {
+      id: week.id,
+      isRecovery,
+      ...calculateWeekTargets({
+        blockType: block.type,
+        weekNumber: week.weekNumber,
+        blockDurationWeeks: block.durationWeeks,
+        isRecovery,
+        baseVolumeMinutes: baseVolumeMinutes || keptVolume,
+        rampBaseMinutes: baseVolumeMinutes ? rampBaseMinutes : null,
+        loadingWeekOrdinal: Math.max(1, loadingWeekOrdinal)
+      })
+    }
+  })
+}

@@ -1,10 +1,12 @@
+import { createError } from 'h3'
 import { prisma } from '../db'
 import { getUserLocalDate, getUserTimezone } from '../date'
 import { shiftUpcomingWorkouts } from '../plan-logic'
 import {
   calculateWeekTargets,
   deriveBaseVolumeMinutesFromWeeks,
-  isRecoveryWeek
+  isRecoveryWeek,
+  recalculateUpcomingWeeks
 } from '../plans/week-targets'
 import {
   markMovedPlannedWorkouts,
@@ -12,11 +14,69 @@ import {
   queueMovedPlannedWorkouts,
   removeGeneratedPlannedWorkouts
 } from '../planned-workout-service'
+import { getRampBaseMinutes } from '../plans/recent-volume'
 import { trainingPlanRepository } from '../repositories/trainingPlanRepository'
+import { hasPlanEnded } from '../plans/ended-plan'
 import { trainingBlockRepository } from '../repositories/trainingBlockRepository'
 import { trainingWeekRepository } from '../repositories/trainingWeekRepository'
 
+export interface PlanSettings {
+  volumeHours?: number
+  recoveryRhythm?: number
+  strategy?: string
+  customInstructions?: string
+}
+
 export const planService = {
+  /**
+   * Changes the settings an athlete chose in the plan wizard. Weeks that are over keep their
+   * targets; workouts change only when they are generated again.
+   */
+  async updateSettings(userId: string, planId: string, settings: PlanSettings) {
+    const plan = await trainingPlanRepository.getById(planId, userId, {
+      include: { blocks: { include: { weeks: true } } }
+    })
+    if (!plan) throw createError({ statusCode: 404, message: 'Plan not found' })
+    if (hasPlanEnded(plan.status)) {
+      throw createError({
+        statusCode: 409,
+        message: 'This plan has ended, so its settings can no longer be changed.'
+      })
+    }
+
+    const { volumeHours, strategy, customInstructions } = settings
+    const recoveryRhythm =
+      settings.recoveryRhythm === plan.recoveryRhythm ? undefined : settings.recoveryRhythm
+    const weeklyVolumeMinutes = volumeHours ? Math.round(volumeHours * 60) : undefined
+    const today = getUserLocalDate(await getUserTimezone(userId))
+    const weeks = recalculateUpcomingWeeks({
+      blocks: plan.blocks as any[],
+      today,
+      baseVolumeMinutes: weeklyVolumeMinutes,
+      currentVolumeMinutes: plan.weeklyVolumeMinutes,
+      recoveryRhythm,
+      rampBaseMinutes: volumeHours ? await getRampBaseMinutes(userId) : null
+    })
+
+    await prisma.$transaction(async (tx) => {
+      await tx.trainingPlan.update({
+        where: { id: planId, userId },
+        data: { weeklyVolumeMinutes, recoveryRhythm, strategy, customInstructions }
+      })
+      if (recoveryRhythm) {
+        await tx.trainingBlock.updateMany({
+          where: { trainingPlanId: planId, weeks: { some: { endDate: { gte: today } } } },
+          data: { recoveryWeekIndex: recoveryRhythm }
+        })
+      }
+      for (const { id, ...targets } of weeks) {
+        await tx.trainingWeek.update({ where: { id }, data: targets })
+      }
+    })
+
+    return { success: true, updatedWeeks: weeks.length }
+  },
+
   /**
    * Declaratively replans the structure of a training plan.
    * Handles adding, deleting, updating blocks and reflowing all dates.
@@ -32,11 +92,11 @@ export const planService = {
 
     if (!plan) throw new Error('Plan not found')
 
-    // TrainingPlan does not persist the wizard's volumeHours, so recover the
+    // The wizard's volumeHours is not stored, so without a later change recover the
     // athlete's loading volume from the weeks that already exist. (CW-318)
-    const baseVolumeMinutes = deriveBaseVolumeMinutesFromWeeks(
-      plan.blocks.flatMap((b) => (b as any).weeks || [])
-    )
+    const baseVolumeMinutes =
+      plan.weeklyVolumeMinutes ??
+      deriveBaseVolumeMinutesFromWeeks(plan.blocks.flatMap((b) => (b as any).weeks || []))
 
     const today = getUserLocalDate(await getUserTimezone(userId))
 

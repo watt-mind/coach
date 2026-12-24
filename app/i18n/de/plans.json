@@ -731,5 +731,14 @@
   "editor_type_testing_desc": "Ein Block zur Leistungsmessung (FTP, VO2max oder Zeitfahren).",
   "editor_type_transition": "Übergang/Off-Season",
   "editor_type_transition_desc": "Mentale und körperliche Erholung mit freiem Training oder Ausgleichssport.",
-  "editor_update_failed": "Plan konnte nicht aktualisiert werden"
+  "editor_update_failed": "Plan konnte nicht aktualisiert werden",
+  "settings_title": "Planeinstellungen ändern",
+  "settings_hint": "Neue Ziele gelten ab dieser Woche. Beim Neuerstellen werden die offenen Workouts des aktuellen Blocks ersetzt. Spätere Blöcke nutzen die neuen Einstellungen, sobald du sie erstellst.",
+  "settings_availability": "Wöchentliche Verfügbarkeit ändern",
+  "settings_save": "Nur speichern",
+  "settings_save_regenerate": "Speichern und neu erstellen",
+  "settings_saved": "Planeinstellungen gespeichert",
+  "settings_save_failed": "Einstellungen konnten nicht gespeichert werden",
+  "settings_availability_saved": "Wöchentliche Verfügbarkeit gespeichert",
+  "settings_availability_load_failed": "Verfügbarkeit konnte nicht geladen werden"
 }

@@ -116,9 +116,9 @@ export default defineEventHandler(async (event) => {
     )
 
     // 4. Create weeks for the new block, inheriting the plan's loading volume (CW-318)
-    const baseVolumeMinutes = deriveBaseVolumeMinutesFromWeeks(
-      plan.blocks.flatMap((b: any) => b.weeks || [])
-    )
+    const baseVolumeMinutes =
+      (plan as any).weeklyVolumeMinutes ??
+      deriveBaseVolumeMinutesFromWeeks(plan.blocks.flatMap((b: any) => b.weeks || []))
     const recoveryRhythm = recoveryWeekIndex || (plan as any).recoveryRhythm || 4
 
     for (let i = 1; i <= durationWeeks; i++) {

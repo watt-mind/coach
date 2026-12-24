@@ -7,6 +7,7 @@ import {
   computeRampBaseMinutes,
   applyRampCap,
   scaleTssTargetToVolume,
+  recalculateUpcomingWeeks,
   DEFAULT_WEEKLY_VOLUME_MINUTES,
   RECOVERY_WEEK_FACTOR,
   RAMP_FLOOR_MINUTES
@@ -177,5 +178,51 @@ describe('scaleTssTargetToVolume (CW-1196)', () => {
 
   it('uses the usual TSS per hour for a week without targets', () => {
     expect(scaleTssTargetToVolume({ volumeTargetMinutes: 0, tssTarget: 0 }, 120)).toBe(100)
+  })
+})
+
+describe('recalculateUpcomingWeeks (CW-1218)', () => {
+  const day = (offset: number) => new Date(Date.UTC(2026, 2, 2 + offset))
+  const week = (weekNumber: number, extra = {}) => ({
+    id: `w${weekNumber}`,
+    weekNumber,
+    startDate: day((weekNumber - 1) * 7),
+    endDate: day((weekNumber - 1) * 7 + 6),
+    isRecovery: weekNumber === 4,
+    volumeTargetMinutes: weekNumber === 4 ? 180 : 300,
+    ...extra
+  })
+  const blocks = [
+    { type: 'BASE', order: 1, durationWeeks: 4, weeks: [1, 2, 3, 4].map((n) => week(n)) }
+  ]
+  const today = day(9) // in week 2
+
+  it('gives the current and coming weeks the new volume', () => {
+    expect(recalculateUpcomingWeeks({ blocks, today, baseVolumeMinutes: 600 })).toEqual([
+      { id: 'w2', isRecovery: false, volumeTargetMinutes: 600, tssTarget: 500 },
+      { id: 'w3', isRecovery: false, volumeTargetMinutes: 600, tssTarget: 500 },
+      { id: 'w4', isRecovery: true, volumeTargetMinutes: 360, tssTarget: 300 }
+    ])
+  })
+
+  it('builds a higher volume up from recent training', () => {
+    const volumes = recalculateUpcomingWeeks({
+      blocks,
+      today,
+      baseVolumeMinutes: 600,
+      rampBaseMinutes: 400
+    }).map((w) => w.volumeTargetMinutes)
+    expect(volumes.slice(0, 2)).toEqual([400, 440])
+  })
+
+  it('changes only weeks whose recovery status changes with a new rhythm', () => {
+    expect(recalculateUpcomingWeeks({ blocks, today, recoveryRhythm: 3 })).toEqual([
+      { id: 'w3', isRecovery: true, volumeTargetMinutes: 180, tssTarget: 150 },
+      { id: 'w4', isRecovery: false, volumeTargetMinutes: 300, tssTarget: 250 }
+    ])
+  })
+
+  it('leaves targets alone when neither changes', () => {
+    expect(recalculateUpcomingWeeks({ blocks, today })).toEqual([])
   })
 })

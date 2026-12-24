@@ -217,6 +217,7 @@
       v-model:open="showAdaptModal"
       :title="t('dashboard_adapt_title')"
       :description="t('dashboard_adapt_description')"
+      :ui="{ content: 'max-w-3xl' }"
     >
       <template #body>
         <div class="p-6 space-y-4">
@@ -261,6 +262,12 @@
               {{ t('dashboard_push_forward_hint') }}
             </p>
           </div>
+
+          <PlanSettingsForm
+            :plan="plan"
+            class="border-t border-default pt-5"
+            @saved="handleSettingsSaved"
+          />
         </div>
       </template>
     </UModal>
@@ -1117,6 +1124,7 @@
   import WeeklyZoneSummary from '~/components/ui/WeeklyZoneSummary.vue'
   import PlanAIModal from '~/components/plans/PlanAIModal.vue'
   import PlanOverviewModal from '~/components/plans/PlanOverviewModal.vue'
+  import PlanSettingsForm from '~/components/plans/PlanSettingsForm.vue'
   import PlanTimelineEditor from '~/components/plans/PlanTimelineEditor.vue'
   import { TRAINING_BLOCK_FOCUSES } from '~/utils/training-constants'
   import {
@@ -1955,6 +1963,14 @@
         })
       }
     }
+  }
+
+  function handleSettingsSaved(regenerate: boolean) {
+    showAdaptModal.value = false
+    emit('refresh')
+    if (!regenerate || !currentBlock.value) return
+    selectedBlockId.value = currentBlock.value.id
+    void generateWorkoutsForBlock()
   }
 
   async function adaptPlan(type: string) {

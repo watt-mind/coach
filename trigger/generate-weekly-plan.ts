@@ -585,6 +585,9 @@ CONTEXT FROM MASTER PLAN:
 - Target Weekly Volume: ${Math.round(fullContext.volumeTargetMinutes / 60)} hours
 - Target Weekly TSS: ${weekTssTarget ?? 'not set'}
 `
+      if (fullContext.block.plan.customInstructions) {
+        planContext += `- Athlete's instructions for the whole plan: ${fullContext.block.plan.customInstructions}\n`
+      }
       // Override phase instruction with strict block context
       phaseInstruction = `\nCURRENT PHASE: ${fullContext.block.type}. Focus strictly on ${fullContext.block.primaryFocus}. This is Week ${fullContext.weekNumber} of the block.`
     }

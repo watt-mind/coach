@@ -1517,6 +1517,7 @@ model TrainingPlan {
   activityTypes          Json?
   customInstructions     String?
   recoveryRhythm         Int             @default(4)
+  weeklyVolumeMinutes Int? // loading volume chosen after creation; null: derived from the weeks
   hasBeenSavedAsTemplate Boolean         @default(false)
   folderId               String?
   teamId                 String?
