@@ -14,7 +14,7 @@ vi.mock('../../../../server/utils/db', async () => {
 vi.mock('../../../../server/utils/stripe', () => ({
   stripe: {
     customers: { retrieve: vi.fn(), list: vi.fn(), create: vi.fn(), update: vi.fn() },
-    subscriptions: { list: vi.fn() }
+    subscriptions: { list: vi.fn(), retrieve: vi.fn() }
   }
 }))
 vi.mock('../../../../server/utils/repositories/auditLogRepository', () => ({
@@ -46,6 +46,11 @@ describe('ensureStripeCustomerForUser', () => {
     vi.resetAllMocks()
     db.seed(user)
     vi.mocked(stripe.subscriptions.list).mockResolvedValue({ data: [] } as any)
+    // Stripe still knows the subscription, so the plan was bought in this account and is over.
+    vi.mocked(stripe.subscriptions.retrieve).mockResolvedValue({
+      id: 'sub_old',
+      status: 'canceled'
+    } as any)
     vi.mocked(stripe.customers.create).mockResolvedValue({ id: 'cus_created' } as any)
     candidates()
   })

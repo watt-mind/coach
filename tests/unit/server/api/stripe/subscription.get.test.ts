@@ -9,7 +9,10 @@ vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.mock('../../../../../server/utils/session', () => ({ getServerSession: vi.fn() }))
 
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { user: { findUnique: vi.fn() } }
+  prisma: {
+    user: { findUnique: vi.fn() },
+    providerSubscription: { findFirst: vi.fn(async () => null) }
+  }
 }))
 
 vi.mock('../../../../../server/utils/stripe', () => ({

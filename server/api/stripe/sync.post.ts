@@ -5,6 +5,7 @@ import type { SubscriptionTier } from '@prisma/client'
 import type Stripe from 'stripe'
 import { resolveSubscriptionTier } from '../../utils/subscription-tier'
 import { ensureStripeCustomerForUser } from '../../utils/stripe-customer'
+import { keepOldStripePlan } from '../../utils/old-stripe-plan'
 import { trackStripeInRevenueCat } from '../../utils/revenuecat'
 import { applyRefundHold, readPaidStripeSubscriptions } from '../../utils/stripe-refunds'
 import {
@@ -60,6 +61,7 @@ export default defineEventHandler(async (event) => {
     ;({ customerId, source } = await ensureStripeCustomerForUser(user, { createIfMissing: false }))
   } catch (error: any) {
     if (error?.statusCode === 404) {
+      if (error.data?.oldStripePlan) return { status: 'plan_kept' }
       // A stored customer that no longer exists has just had its billing fields reset to FREE.
       if (user.stripeCustomerId) {
         await recordStripeSubscription(user.id, null, syncedAt)
@@ -83,9 +85,11 @@ export default defineEventHandler(async (event) => {
   })
 
   const current = findCurrentStripeSubscription(subscriptions.data)
+  const knownIds = subscriptions.data.map((item) => item.id)
 
   if (!current) {
-    await recordStripeSubscription(user.id, null, syncedAt)
+    if (await keepOldStripePlan(stripe, user.id, { knownIds })) return { status: 'plan_kept' }
+    await recordStripeSubscription(user.id, null, syncedAt, knownIds)
     await clearPendingChange(user.id)
     return { status: source === 'reattached' ? 'reattached_but_empty' : 'synced_empty' }
   }
@@ -114,6 +118,9 @@ export default defineEventHandler(async (event) => {
     toStripeProviderState(current, tier)
   )
   const others = await readPaidStripeSubscriptions(stripe, subscriptions.data, current.id, config)
+  if (others.length === 0 && !isProviderSubscriptionEntitled(state)) {
+    await keepOldStripePlan(stripe, user.id, { knownIds })
+  }
   await recordStripeSubscription(
     user.id,
     state,

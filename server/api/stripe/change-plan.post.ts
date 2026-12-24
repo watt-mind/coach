@@ -5,6 +5,7 @@ import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { stripe } from '../../utils/stripe'
 import { isLifetimeSubscriber, stripeBillingResetData } from '../../utils/lifetime-subscription'
+import { isUnknownToStripe, keepOldStripePlan } from '../../utils/old-stripe-plan'
 import { assertNoActiveStoreSubscription } from '../../utils/provider-subscriptions'
 import { resolveSubscriptionTier } from '../../utils/subscription-tier'
 import { assertPublishedStripePrice } from '../../utils/stripe-price-catalog'
@@ -91,19 +92,19 @@ export default defineEventHandler(async (event) => {
 
   let subscription
 
-  // If the stored subscription belongs to another Stripe instance, recover by
-  // clearing the stale billing linkage and letting the frontend start checkout.
+  // A subscription that Stripe does not know cannot be changed, so the frontend starts a
+  // checkout. A plan from the old account is kept until that is paid; one that is over is reset.
   try {
     subscription = await stripe.subscriptions.retrieve(user.stripeSubscriptionId)
   } catch (error: any) {
-    if (error?.type !== 'StripeInvalidRequestError' && error?.code !== 'resource_missing') {
-      throw error
-    }
+    if (!isUnknownToStripe(error)) throw error
 
-    await prisma.user.update({
-      where: { id: userId },
-      data: stripeBillingResetData(isLifetimeSubscriber(user))
-    })
+    if (!(await keepOldStripePlan(stripe, userId))) {
+      await prisma.user.update({
+        where: { id: userId },
+        data: stripeBillingResetData(isLifetimeSubscriber(user))
+      })
+    }
 
     return {
       status: 'checkout_required'

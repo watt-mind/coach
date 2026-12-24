@@ -10,6 +10,7 @@ import {
   STRIPE_REFUNDED_STATUS,
   upsertProviderSubscription
 } from '../../utils/provider-subscriptions'
+import { keepOldStripePlan } from '../../utils/old-stripe-plan'
 import { trackStripeInRevenueCat } from '../../utils/revenuecat'
 import { getSubscriptionPeriodEnd } from '../../utils/stripe-subscription-period'
 import {
@@ -32,12 +33,16 @@ async function hasOtherPaidPlan(
   if (user.subscriptionStatus === 'CONTRIBUTOR' || process.env.E2E_MODE === 'true') {
     return hasOtherPaidStripeSubscription(user.id, subscriptionId)
   }
-  return keepOtherPaidStripeSubscription(
+  const hasOtherPaid = await keepOtherPaidStripeSubscription(
     stripe,
     user.id,
     customerId,
     subscriptionId,
     useRuntimeConfig()
+  )
+  return (
+    hasOtherPaid ||
+    Boolean(await keepOldStripePlan(stripe, user.id, { knownIds: [subscriptionId] }))
   )
 }
 
