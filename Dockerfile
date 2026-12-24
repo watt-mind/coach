@@ -1,4 +1,4 @@
-# Use Node.js 22 as the base image
+# Use Node.js 24 as the base image
 FROM node:24-slim AS base
 
 ENV PNPM_HOME="/pnpm"
@@ -224,6 +224,17 @@ COPY --from=builder /app/start.sh ./start.sh
 
 # Make start.sh executable
 RUN chmod +x ./start.sh
+
+# The pnpm version from package.json, stored where every user can read it, so that
+# `pnpm cw:worker` and `pnpm cw:cli` start without a download.
+ENV COREPACK_HOME="/usr/local/share/corepack"
+RUN corepack install && pnpm --version
+
+# The app and the worker run without root (CW-127). The code stays owned by root, so a
+# process that is taken over cannot change it. Only the default folder of the CLI
+# exports is writable; the worker's crash reports go to /tmp.
+RUN install -d -o node -g node backups
+USER node
 
 # Expose the port the app runs on
 EXPOSE 3000
