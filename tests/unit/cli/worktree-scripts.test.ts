@@ -357,6 +357,18 @@ describe('parallel provisioning', () => {
     }
   })
 
+  it('refreshes a worktree while git is still adding another one', () => {
+    expect(run('worktree-up.sh', ['CW-101']).status).toBe(0)
+    expect(run('worktree-up.sh', ['CW-102']).status).toBe(0)
+    // A `locked` entry that git cannot read, as one that `git worktree add` is
+    // just removing: every command that lists the worktrees dies on it.
+    mkdirSync(join(main, '.git/worktrees/CW-102/locked'))
+
+    const { status, output } = run('worktree-up.sh', ['CW-101'])
+
+    expect(status, output).toBe(0)
+  })
+
   it('gives up with a clear error when the lock stays taken', () => {
     mkdirSync(join(main, '.git/worktree-git.lock'))
 
