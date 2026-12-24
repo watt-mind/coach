@@ -843,5 +843,7 @@
   "comm_load_failed_title": "无法加载你的通知偏好",
   "comm_load_failed_desc": "未能加载你保存的偏好，下面的开关可能与实际设置不符。为避免覆盖已保存的偏好，成功加载前无法保存。",
   "comm_retry": "重试",
-  "sports_sport_profile": "运动档案"
+  "sports_sport_profile": "运动档案",
+  "trophy_half_marathon": "半程马拉松",
+  "trophy_marathon": "马拉松"
 }

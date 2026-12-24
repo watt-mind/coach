@@ -209,6 +209,18 @@ function endpointPreset(
   } as AnalyticsSystemPreset
 }
 
+/** Names of rolling ranges such as `90d`, as keys of the `performance` namespace. */
+export const RANGE_LABEL_KEYS: Record<string, string> = {
+  '7d': 'period_7_days',
+  '14d': 'period_14_days',
+  '30d': 'period_30_days',
+  '56d': 'period_8_weeks',
+  '84d': 'period_12_weeks',
+  '90d': 'period_90_days',
+  '180d': 'period_180_days',
+  ytd: 'period_ytd'
+}
+
 export const ANALYTICS_PRESET_CATEGORIES: Array<{ label: string; value: AnalyticsPresetCategory }> =
   [
     { label: 'Performance', value: 'performance' },

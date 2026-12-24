@@ -843,5 +843,7 @@
   "comm_load_failed_title": "Nem sikerült betölteni a kommunikációs beállításaidat",
   "comm_load_failed_desc": "Nem sikerült betölteni a mentett beállításaidat, ezért az alábbi kapcsolók eltérhetnek a valós beállításaidtól. Amíg a betöltés nem sikerül, a mentést letiltottuk, hogy ne íródjanak felül.",
   "comm_retry": "Újra",
-  "sports_sport_profile": "Sportprofil"
+  "sports_sport_profile": "Sportprofil",
+  "trophy_half_marathon": "Félmaraton",
+  "trophy_marathon": "Maraton"
 }

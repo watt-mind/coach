@@ -76,7 +76,6 @@
   "pmc_form_tip": "«Оптимальный» диапазон формы для гонок обычно от +5 до +25. Сильно отрицательный TSB (ниже -20) означает высокую усталость и необходимость восстановления.",
   "pmc_load_error": "Не удалось загрузить показатели",
   "pmc_modal_tip": "Совет",
-  "pmc_modal_description": "Научное объяснение показателей тренировочной нагрузки и их влияния на тренированность, усталость и форму.",
   "pmc_modal_formula": "Способ расчёта",
   "pmc_per_session": "За тренировку",
   "pmc_recovery_context": "Заметки о восстановлении: {events}",
@@ -87,7 +86,7 @@
   "profile_header": "Профиль спортсмена",
   "profile_nutrition_title": "Соблюдение плана питания",
   "profile_recovery_title": "Восстановительная способность",
-  "profile_sync": "Синхронизация: {date}",
+  "profile_sync": "Обновлено: {date}",
   "toast_generation_started_desc": "ИИ формирует выводы по всем показателям. Это может занять несколько минут.",
   "toast_generation_started_title": "Начато формирование выводов",
   "toast_generation_failed_title": "Не удалось создать",
@@ -193,7 +192,7 @@
   "highlights_training_load": "Тренировочная нагрузка (TSS)",
   "highlights_points": "баллы",
   "highlights_load_ratio": "Соотношение нагрузок (ACWR)",
-  "highlights_load_ratio_help": "Отношение острой нагрузки к хронической. 0,8–1,3 оптимально. >1,5 означает высокий риск травмы.",
+  "highlights_load_ratio_help": "Нагрузка за последние 7 дней по сравнению со средней за 6 недель. От 0,8 до 1,3 — хороший диапазон; выше 1,5 риск травмы растёт. Нужны тренировки минимум за 4 недели.",
   "highlights_no_data": "Нет данных",
   "highlights_optimal": "Оптимально",
   "highlights_high_risk": "Высокий риск",
@@ -203,8 +202,6 @@
   "bests_summary_running": "Бег",
   "bests_summary_cycling": "Велоспорт",
   "bests_summary_swimming": "Плавание",
-  "bests_summary_peak": "Пик {value}",
-  "bests_summary_max_climb": "Макс. набор высоты",
   "chart_empty": "Пока нет данных",
   "chart_power": "Мощность",
   "chart_heart_rate": "Пульс",
@@ -232,5 +229,6 @@
   "scope_sports": "Виды спорта",
   "scope_tags": "Теги",
   "generation_failed": "Не удалось создать",
-  "zones_empty": "За этот период нет данных о тренировках."
+  "zones_empty": "За этот период нет данных о тренировках.",
+  "highlights_too_little_data": "Недостаточно данных"
 }

@@ -843,5 +843,7 @@
   "comm_load_failed_title": "No se pudieron cargar tus preferencias de comunicación",
   "comm_load_failed_desc": "No hemos podido cargar tus preferencias guardadas, así que los interruptores de abajo pueden no reflejar tus ajustes reales. El guardado está desactivado hasta que se carguen para no sobrescribirlas.",
   "comm_retry": "Reintentar",
-  "sports_sport_profile": "Perfil deportivo"
+  "sports_sport_profile": "Perfil deportivo",
+  "trophy_half_marathon": "Media maratón",
+  "trophy_marathon": "Maratón"
 }

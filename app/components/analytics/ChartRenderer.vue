@@ -234,8 +234,8 @@
       maintainAspectRatio: false,
       layout: {
         padding: isMobile.value
-          ? { left: 0, right: 0, top: 0, bottom: 0 }
-          : { left: 8, right: 8, top: 8, bottom: 8 }
+          ? { left: 0, right: 0, top: props.wellnessEvents?.length ? 18 : 0, bottom: 0 }
+          : { left: 8, right: 8, top: props.wellnessEvents?.length ? 18 : 8, bottom: 8 }
       },
       indexAxis: isHorizontal ? ('y' as const) : ('x' as const),
       onHover: (event: any, elements: any[]) => {

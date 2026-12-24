@@ -1,6 +1,6 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { ANALYTICS_SYSTEM_PRESETS } from '~/utils/analytics-presets'
+  import { ANALYTICS_SYSTEM_PRESETS, RANGE_LABEL_KEYS } from '~/utils/analytics-presets'
   import draggable from 'vuedraggable'
   import { useDebounceFn } from '@vueuse/core'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
@@ -8,6 +8,9 @@
   const { serverError } = useServerMessage()
 
   const { t } = useTranslate('analytics')
+  const { t: tc } = useTranslate('common')
+  const { t: tp } = useTranslate('performance')
+  const { formatDate } = useFormat()
   const { presetText, categoryText } = usePresetText()
 
   definePageMeta({
@@ -47,6 +50,10 @@
     pending: loadingDashboards
   } = await useFetch('/api/analytics/dashboards')
   const { data: customWidgets, refresh: refreshWidgets } = await useFetch('/api/analytics/widgets')
+  const { data: coachedAthletes } = await useFetch<any[]>('/api/coaching/athletes', {
+    key: 'analytics-browse-roster'
+  })
+  const hasAthletes = computed(() => Boolean(coachedAthletes.value?.length))
 
   const filteredCustomWidgets = computed(() => {
     const search = widgetSearch.value.trim().toLowerCase()
@@ -103,7 +110,7 @@
 
   const toolItems = computed(() => [
     {
-      label: t.value('chart_explorer'),
+      label: tc.value('navigation_charts'),
       icon: 'i-ph-monitor-play-bold',
       to: '/analytics/browse'
     },
@@ -601,12 +608,17 @@
     }
   }
 
+  function rangeText(value: string) {
+    const key = RANGE_LABEL_KEYS[value]
+    return key ? tp.value(key) : value.toUpperCase()
+  }
+
   const dateRangeLabel = computed(() => {
     if (selectedRangeKey.value === 'custom' && customStartDate.value && customEndDate.value) {
-      return `${customStartDate.value} - ${customEndDate.value}`
+      return `${formatDate(customStartDate.value, 'MMM d, yyyy')} – ${formatDate(customEndDate.value, 'MMM d, yyyy')}`
     }
 
-    return selectedRangeKey.value.toUpperCase()
+    return rangeText(selectedRangeKey.value)
   })
 
   const expandedWidget = computed(
@@ -653,17 +665,23 @@
         icon: 'i-ph-pencil-simple-bold',
         onSelect: () => editWidget(widget)
       },
-      widget.scopeMode === 'override'
-        ? {
-            label: t.value('hub_use_tab_scope'),
-            icon: 'i-ph-stack-bold',
-            onSelect: () => resetWidgetScope(widget.instanceId)
-          }
-        : {
-            label: t.value('hub_pin_scope'),
-            icon: 'i-ph-push-pin-bold',
-            onSelect: () => pinCurrentScopeToWidget(widget.instanceId)
-          },
+      ...(!hasAthletes.value
+        ? []
+        : widget.scopeMode === 'override'
+          ? [
+              {
+                label: t.value('hub_use_tab_scope'),
+                icon: 'i-ph-stack-bold',
+                onSelect: () => resetWidgetScope(widget.instanceId)
+              }
+            ]
+          : [
+              {
+                label: t.value('hub_pin_scope'),
+                icon: 'i-ph-push-pin-bold',
+                onSelect: () => pinCurrentScopeToWidget(widget.instanceId)
+              }
+            ]),
       {
         label: t.value('remove'),
         icon: 'i-ph-trash-bold',
@@ -783,12 +801,9 @@
             <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
               {{ $t({ key: 'navigation_analytics', ns: 'common' }) }}
             </h1>
-            <p v-if="activeDashboard?.name" class="mt-1 text-sm text-muted">
-              {{ activeDashboard.name }}
-            </p>
           </div>
 
-          <div class="flex items-center gap-3 md:justify-end">
+          <div v-if="localTabs.length" class="flex items-center gap-3 md:justify-end">
             <AnalyticsScopeSelector v-model="activeScope" class="min-w-0 flex-1 md:flex-none" />
 
             <UPopover v-model:open="datePickerOpen">
@@ -816,53 +831,16 @@
 
                   <div class="flex flex-wrap gap-2">
                     <UButton
+                      v-for="range in ['30d', '90d', '180d', 'ytd'] as const"
+                      :key="range"
                       size="xs"
-                      :variant="selectedRangeKey === '30d' ? 'soft' : 'outline'"
-                      :aria-pressed="selectedRangeKey === '30d'"
-                      color="neutral"
-                      @click="
-                        () => {
-                          void applyQuickRange('30d')
-                        }
-                      "
-                      >30D</UButton
+                      :variant="selectedRangeKey === range ? 'soft' : 'outline'"
+                      :color="selectedRangeKey === range ? 'primary' : 'neutral'"
+                      :aria-pressed="selectedRangeKey === range"
+                      @click="applyQuickRange(range)"
                     >
-                    <UButton
-                      size="xs"
-                      :variant="selectedRangeKey === '90d' ? 'soft' : 'outline'"
-                      :aria-pressed="selectedRangeKey === '90d'"
-                      color="neutral"
-                      @click="
-                        () => {
-                          void applyQuickRange('90d')
-                        }
-                      "
-                      >90D</UButton
-                    >
-                    <UButton
-                      size="xs"
-                      :variant="selectedRangeKey === '180d' ? 'soft' : 'outline'"
-                      :aria-pressed="selectedRangeKey === '180d'"
-                      color="neutral"
-                      @click="
-                        () => {
-                          void applyQuickRange('180d')
-                        }
-                      "
-                      >180D</UButton
-                    >
-                    <UButton
-                      size="xs"
-                      :variant="selectedRangeKey === 'ytd' ? 'soft' : 'outline'"
-                      :aria-pressed="selectedRangeKey === 'ytd'"
-                      color="neutral"
-                      @click="
-                        () => {
-                          void applyQuickRange('ytd')
-                        }
-                      "
-                      >YTD</UButton
-                    >
+                      {{ rangeText(range) }}
+                    </UButton>
                     <UButton
                       size="xs"
                       :variant="selectedRangeKey === 'custom' ? 'soft' : 'outline'"
@@ -994,6 +972,7 @@
             />
 
             <UButton
+              v-if="localTabs.length"
               color="neutral"
               variant="outline"
               icon="i-ph-plus-bold"
@@ -1040,16 +1019,20 @@
                 >
                   <template #header>
                     <div class="flex items-center justify-between">
-                      <div class="flex items-center gap-2 drag-handle cursor-move">
-                        <UIcon name="i-ph-dots-six-vertical-bold" class="w-4 h-4 text-primary" />
-                        <h2 class="text-base font-semibold text-highlighted truncate max-w-[200px]">
+                      <div class="drag-handle flex min-w-0 flex-1 cursor-move items-center gap-2">
+                        <UIcon
+                          name="i-ph-dots-six-vertical-bold"
+                          class="w-4 h-4 shrink-0 text-muted"
+                        />
+                        <h2 class="min-w-0 truncate text-base font-semibold text-highlighted">
                           {{ presetText(element.name) }}
                         </h2>
                         <UBadge
-                          v-if="element.scopeMode === 'override'"
-                          color="primary"
+                          v-if="hasAthletes && element.scopeMode === 'override'"
+                          color="neutral"
                           variant="soft"
                           size="xs"
+                          class="max-sm:hidden"
                         >
                           {{ t('hub_scoped') }}
                         </UBadge>
@@ -1272,18 +1255,6 @@
     <template #body>
       <AnalyticsFieldManager />
     </template>
-    <template #footer>
-      <UButton
-        :label="t('close')"
-        color="neutral"
-        variant="outline"
-        @click="
-          () => {
-            isFieldManagerOpen = false
-          }
-        "
-      />
-    </template>
   </UModal>
 
   <!-- Widget Library Modal -->
@@ -1322,7 +1293,7 @@
         <UButton
           color="neutral"
           variant="outline"
-          class="flex items-start justify-start p-4 gap-4 text-left h-auto w-full group border-2 border-default"
+          class="flex items-start justify-start p-4 gap-4 text-left h-auto w-full group"
           to="/analytics/workout-explorer"
           @click="
             () => {
@@ -1339,7 +1310,7 @@
               {{ t('hub_open_workout_explorer_hint') }}
             </p>
           </div>
-          <UIcon name="i-ph-arrow-right-bold" class="w-4 h-4 text-dimmed self-center" />
+          <UIcon name="i-ph-arrow-right-bold" class="w-4 h-4 text-muted self-center" />
         </UButton>
 
         <div class="space-y-3">
@@ -1402,10 +1373,10 @@
           </div>
         </div>
 
-        <div class="space-y-6 max-h-[50vh] overflow-y-auto pr-1">
+        <div class="space-y-6">
           <!-- Custom Widgets Section -->
           <div v-if="filteredCustomWidgets?.length" class="space-y-2">
-            <h3 class="text-sm font-semibold text-primary">
+            <h3 class="text-sm font-semibold text-highlighted">
               {{ t('hub_my_visualizations') }}
             </h3>
             <div class="grid grid-cols-1 gap-3">
@@ -1430,8 +1401,9 @@
                   >
                     {{ presetText(widget.name) }}
                   </p>
-                  <p class="text-xs text-muted font-medium capitalize">
-                    {{ widget.config.source }} • {{ widget.config.grouping }}
+                  <p class="text-xs text-muted font-medium">
+                    {{ t(widget.config.source || 'workouts') }} ·
+                    {{ t(widget.config.grouping || 'weekly') }}
                   </p>
                 </div>
                 <UIcon name="i-ph-plus-bold" class="w-4 h-4 text-dimmed self-center" />
@@ -1463,16 +1435,16 @@
                         ? 'i-ph-chart-line-up-bold'
                         : 'i-ph-chart-bar-bold'
                     "
-                    class="w-5 h-5 text-primary"
+                    class="w-5 h-5 text-muted"
                   />
                 </div>
                 <div class="flex-1 min-w-0">
                   <p
-                    class="text-sm font-semibold text-highlighted group-hover:text-primary transition-colors truncate"
+                    class="text-sm font-semibold text-highlighted group-hover:text-primary transition-colors"
                   >
                     {{ presetText(preset.name) }}
                   </p>
-                  <p class="text-2xs text-muted font-normal line-clamp-1">
+                  <p class="text-2xs text-muted font-normal line-clamp-2 whitespace-normal">
                     {{ presetText(preset.description) }}
                   </p>
                 </div>
@@ -1502,18 +1474,6 @@
         </div>
       </div>
     </template>
-    <template #footer>
-      <UButton
-        :label="t('close')"
-        color="neutral"
-        variant="outline"
-        @click="
-          () => {
-            isWidgetLibraryOpen = false
-          }
-        "
-      />
-    </template>
   </UModal>
 
   <UModal
@@ -1536,18 +1496,6 @@
           }"
         />
       </div>
-    </template>
-    <template #footer>
-      <UButton
-        :label="t('close')"
-        color="neutral"
-        variant="outline"
-        @click="
-          () => {
-            isExpandedWidgetOpen = false
-          }
-        "
-      />
     </template>
   </UModal>
 </template>

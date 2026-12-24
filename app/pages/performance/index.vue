@@ -267,6 +267,7 @@
   const { serverError } = useServerMessage()
 
   const { t } = useTranslate('performance')
+  const { activityTypeLabel } = useEnumLabel()
   const { t: tCommon } = useTranslate('common')
 
   const userStore = useUserStore()
@@ -421,7 +422,7 @@
     const options = [{ label: t.value('highlights_all_sports'), value: 'all' }]
     if (sportsData.value) {
       sportsData.value.forEach((sport: string) => {
-        options.push({ label: sport, value: sport })
+        options.push({ label: activityTypeLabel(sport), value: sport })
       })
     }
     return options
@@ -836,7 +837,9 @@
   })
 
   const scoreSummary = (score?: number | null) =>
-    score ? `${t.value('fold_overall_score', { score })} · ${periodLabel.value}` : periodLabel.value
+    score
+      ? `${t.value('fold_overall_score', { score: Math.round(score * 10) / 10 })} · ${periodLabel.value}`
+      : periodLabel.value
 
   function openProfileModal(key: string) {
     const item = PROFILE_SCORES.find((score) => score.key === key)!

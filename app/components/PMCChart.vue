@@ -70,20 +70,27 @@
       v-model:open="showExplanation"
       :ui="{ content: 'sm:max-w-lg' }"
       :title="activeExplanation.title"
-      :description="t('pmc_modal_description')"
     >
       <template #body>
         <div class="space-y-4">
+          <p class="flex flex-wrap items-baseline gap-x-2">
+            <span class="text-2xl font-semibold tabular-nums text-highlighted">{{
+              activeExplanation.value
+            }}</span>
+            <span v-if="activeExplanation.note" class="text-sm text-muted">{{
+              activeExplanation.note
+            }}</span>
+          </p>
           <p class="text-sm leading-relaxed text-default">{{ activeExplanation.description }}</p>
 
           <div v-if="activeExplanation.formula" class="space-y-1">
             <p class="text-xs font-medium text-muted">{{ t('pmc_modal_formula') }}</p>
-            <code class="text-xs font-semibold text-info">{{ activeExplanation.formula }}</code>
+            <p class="text-sm text-default">{{ activeExplanation.formula }}</p>
           </div>
 
-          <div class="rounded-lg bg-primary/10 p-3">
-            <p class="text-xs font-semibold text-primary">{{ t('pmc_modal_tip') }}</p>
-            <p class="mt-1 text-sm leading-relaxed text-default">{{ activeExplanation.tip }}</p>
+          <div class="space-y-1">
+            <p class="text-xs font-medium text-muted">{{ t('pmc_modal_tip') }}</p>
+            <p class="text-sm leading-relaxed text-default">{{ activeExplanation.tip }}</p>
           </div>
         </div>
       </template>
@@ -244,39 +251,42 @@
   const explanations = computed(() => ({
     fitness: {
       title: t.value('pmc_card_fitness'),
-      icon: 'i-ph-chart-line-up-bold',
-      color: 'text-info',
       description: t.value('pmc_fitness_description'),
       formula: t.value('pmc_fitness_formula'),
       tip: t.value('pmc_fitness_tip')
     },
     fatigue: {
       title: t.value('pmc_card_fatigue'),
-      icon: 'i-ph-fire-bold',
-      color: 'text-warning',
       description: t.value('pmc_fatigue_description'),
       formula: t.value('pmc_fatigue_formula'),
       tip: t.value('pmc_fatigue_tip')
     },
     form: {
       title: t.value('pmc_card_form'),
-      icon: 'i-ph-scales-bold',
-      color: 'text-warning',
       description: t.value('pmc_form_description'),
       formula: t.value('pmc_form_formula'),
       tip: t.value('pmc_form_tip')
     },
     tss: {
       title: t.value('pmc_tss_title'),
-      icon: 'i-ph-calculator-bold',
-      color: 'text-muted',
       description: t.value('pmc_tss_description'),
       formula: 'TSS = (sec * NP * IF) / (FTP * 3600) * 100',
       tip: t.value('pmc_tss_tip')
     }
   }))
 
-  const activeExplanation = computed(() => explanations.value[explanationType.value])
+  const activeExplanation = computed(() => {
+    const metric = metrics.value.find((item) => item.type === explanationType.value)
+    return {
+      ...explanations.value[explanationType.value],
+      value: metric?.value ?? (pmcData.value?.summary?.currentCTL ?? 0).toFixed(1),
+      note: metric
+        ? metric.note
+        : ctlChange.value
+          ? t.value('pmc_change', { change: signed(ctlChange.value) })
+          : ''
+    }
+  })
 
   function openExplanation(type: 'fitness' | 'fatigue' | 'form' | 'tss') {
     explanationType.value = type
@@ -385,6 +395,8 @@
 
   const loadOptions = computed(() => ({
     ...baseOptions.value,
+    // Room for the names of the marked days.
+    layout: { padding: { top: 20, right: 36 } },
     plugins: {
       legend: { display: false },
       datalabels: {
