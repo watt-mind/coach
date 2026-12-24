@@ -406,6 +406,54 @@ describe('runDeleteUserAccount and AI usage', () => {
   })
 })
 
+describe('scheduleAccountDeletion and Stripe', () => {
+  const schedule = () =>
+    scheduleAccountDeletion({ userId: 'user-1', actor: { type: 'self', id: 'user-1' } })
+
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.stubEnv('NUXT_STRIPE_SECRET_KEY', 'sk_test')
+    vi.stubEnv('NUXT_STRIPE_PRO_PRODUCT_ID', 'prod_pro')
+    vi.mocked(dispatchTask).mockResolvedValue({ id: 'job-1' })
+    mocks.accounts.mockResolvedValue([])
+    mocks.sessions.mockResolvedValue({ data: [] })
+    mocks.transaction.mockImplementation((steps) => Promise.all(steps))
+    userHas()
+    stripeHas([subscription('sub_1')])
+  })
+
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('cancels the subscription before the job starts', async () => {
+    await schedule()
+
+    expect(canceled()).toEqual(['sub_1'])
+    expect(mocks.cancel.mock.invocationCallOrder[0]!).toBeLessThan(
+      vi.mocked(dispatchTask).mock.invocationCallOrder[0]!
+    )
+  })
+
+  it('starts no deletion when Stripe fails', async () => {
+    mocks.cancel.mockRejectedValue(new Error('Stripe is down'))
+
+    await expect(schedule()).rejects.toMatchObject({ statusCode: 503 })
+
+    expect(dispatchTask).not.toHaveBeenCalled()
+  })
+
+  it('lets a worker without a Stripe key finish what the request settled', async () => {
+    await schedule()
+    vi.stubEnv('NUXT_STRIPE_SECRET_KEY', '')
+    vi.stubEnv('STRIPE_SECRET_KEY', '')
+
+    await runDeleteUserAccount(vi.mocked(dispatchTask).mock.calls[0]![1] as any)
+
+    expect(mocks.deleteUser).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('scheduleAccountDeletion and Sign in with Apple', () => {
   const appleFetch = vi.fn()
   const schedule = () =>
@@ -418,7 +466,7 @@ describe('scheduleAccountDeletion and Sign in with Apple', () => {
     vi.stubEnv('APPLE_ID', 'com.example.web')
     vi.stubEnv('APPLE_CLIENT_SECRET', 'client-secret')
     vi.mocked(dispatchTask).mockResolvedValue({ id: 'job-1' })
-    userHas()
+    userHas({ stripeCustomerId: null, stripeSubscriptionId: null })
     mocks.accounts.mockResolvedValue([{ refresh_token: 'refresh-1', access_token: 'access-1' }])
     appleFetch.mockResolvedValue({ ok: true, status: 200 })
   })

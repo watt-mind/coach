@@ -1,3 +1,4 @@
+import { createError } from 'h3'
 import Stripe from 'stripe'
 import { prisma } from '../db'
 import { logAction } from '../audit'
@@ -16,6 +17,12 @@ import {
 
 type DeletionActorType = 'self' | 'admin'
 
+const STRIPE_IDS = {
+  stripeCustomerId: true,
+  stripeSubscriptionId: true,
+  providerSubscriptions: { where: { provider: 'STRIPE' }, select: { externalId: true } }
+} as const
+
 interface ScheduleAccountDeletionOptions {
   userId: string
   actor: {
@@ -33,13 +40,24 @@ export async function scheduleAccountDeletion(options: ScheduleAccountDeletionOp
     where: { id: userId },
     select: {
       id: true,
-      name: true,
-      email: true
+      ...STRIPE_IDS
     }
   })
 
   if (!user) {
     throw new Error('User not found')
+  }
+
+  // Before anything else, so that a failure leaves the account as it was. The worker may have no
+  // Stripe key.
+  try {
+    await cancelStripeSubscriptions(user)
+  } catch (error) {
+    console.error('Account deletion not scheduled: Stripe could not be settled', { userId, error })
+    throw createError({
+      statusCode: 503,
+      message: 'The subscription could not be canceled, so the account was not deleted. Try again.'
+    })
   }
 
   // Read before the job starts, because it deletes them.
@@ -49,6 +67,7 @@ export async function scheduleAccountDeletion(options: ScheduleAccountDeletionOp
     'delete-user-account',
     {
       userId,
+      stripeSettled: true,
       notificationEmail: {
         requestedAt: new Date().toISOString(),
         initiatedBy: actor.type,
@@ -152,12 +171,15 @@ async function expireOpenCheckouts(stripe: Stripe, customerId: string, userId: s
  * recognised by name. So only subscriptions to a configured product or price are canceled, and
  * stored ones that were bought through this user's own checkout.
  */
-async function cancelStripeSubscriptions(user: {
-  id: string
-  stripeCustomerId: string | null
-  stripeSubscriptionId: string | null
-  providerSubscriptions: { externalId: string }[]
-}) {
+async function cancelStripeSubscriptions(
+  user: {
+    id: string
+    stripeCustomerId: string | null
+    stripeSubscriptionId: string | null
+    providerSubscriptions: { externalId: string }[]
+  },
+  { alreadySettled = false } = {}
+) {
   const storedIds = new Set(
     [user.stripeSubscriptionId, ...user.providerSubscriptions.map((row) => row.externalId)].filter(
       (id): id is string => Boolean(id?.startsWith('sub_'))
@@ -167,10 +189,16 @@ async function cancelStripeSubscriptions(user: {
 
   const secretKey = stripeEnv('STRIPE_SECRET_KEY')
   if (!secretKey) {
+    if (alreadySettled) return
     // Without the row nobody could find a subscription that keeps charging.
     throw new Error('Stripe is not configured, so subscriptions cannot be checked')
   }
-  const stripe = new Stripe(secretKey, { apiVersion: '2025-12-15.clover' as any })
+  const stripe = new Stripe(secretKey, {
+    apiVersion: '2025-12-15.clover' as any,
+    // The athlete waits for this; the job has its own attempts.
+    timeout: 10_000,
+    maxNetworkRetries: 1
+  })
 
   const subscriptions = new Map<string, Stripe.Subscription>()
   if (user.stripeCustomerId) {
@@ -240,13 +268,15 @@ async function cancelStripeSubscriptions(user: {
 
 export async function runDeleteUserAccount(payload: {
   userId: string
+  /** The request that scheduled the deletion already ended the Stripe subscriptions. */
+  stripeSettled?: boolean
   notificationEmail?: {
     requestedAt: string
     initiatedBy: 'self' | 'admin'
     actorEmail?: string | null
   }
 }) {
-  const { userId, notificationEmail } = payload
+  const { userId, stripeSettled, notificationEmail } = payload
 
   try {
     const user = await prisma.user.findUnique({
@@ -255,9 +285,7 @@ export async function runDeleteUserAccount(payload: {
         id: true,
         email: true,
         name: true,
-        stripeCustomerId: true,
-        stripeSubscriptionId: true,
-        providerSubscriptions: { where: { provider: 'STRIPE' }, select: { externalId: true } }
+        ...STRIPE_IDS
       }
     })
 
@@ -267,7 +295,8 @@ export async function runDeleteUserAccount(payload: {
       return { success: true, userId }
     }
 
-    await cancelStripeSubscriptions(user)
+    // Again if this worker has a Stripe key, for a checkout that was paid meanwhile.
+    await cancelStripeSubscriptions(user, { alreadySettled: stripeSettled })
 
     const garminIntegration = await prisma.integration.findFirst({
       where: { userId, provider: 'garmin' }
