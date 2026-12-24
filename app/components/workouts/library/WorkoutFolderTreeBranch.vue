@@ -59,21 +59,21 @@
           :items="[
             [
               {
-                label: t.value('folder_add_subfolder'),
+                label: t('folder_add_subfolder'),
                 icon: 'i-heroicons-folder-plus',
                 onSelect: () => $emit('create-folder', node.id)
               }
             ],
             [
               {
-                label: t.value('folder_rename'),
+                label: t('folder_rename'),
                 icon: 'i-heroicons-pencil-square',
                 onSelect: () => $emit('rename-folder', node)
               }
             ],
             [
               {
-                label: t.value('folder_delete'),
+                label: t('folder_delete'),
                 icon: 'i-heroicons-trash',
                 color: 'error',
                 onSelect: () => $emit('delete-folder', node)
