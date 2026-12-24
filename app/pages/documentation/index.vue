@@ -27,6 +27,7 @@
     <div class="grid grid-cols-1 gap-8 mt-8">
       <!-- Athlete Card -->
       <UCard
+        v-press
         class="hover:ring-2 hover:ring-primary-500 transition-all cursor-pointer group flex flex-col h-full"
         @click="
           () => {
@@ -60,6 +61,7 @@
 
       <!-- Coach Card -->
       <UCard
+        v-press
         class="hover:ring-2 hover:ring-primary-500 transition-all cursor-pointer group flex flex-col h-full"
         @click="
           () => {
@@ -96,6 +98,7 @@
 
       <!-- Developer Card -->
       <UCard
+        v-press
         class="hover:ring-2 hover:ring-primary-500 transition-all cursor-pointer group flex flex-col h-full"
         @click="
           () => {
@@ -130,6 +133,7 @@
 
       <!-- Help Card -->
       <UCard
+        v-press
         class="hover:ring-2 hover:ring-primary-500 transition-all cursor-pointer group flex flex-col h-full"
         @click="
           () => {

@@ -36,7 +36,7 @@
               <div class="text-sm font-medium text-highlighted">
                 {{ section.label }}
               </div>
-              <USwitch v-model="settings[section.key].visible" />
+              <USwitch v-model="settings[section.key].visible" :aria-label="section.label" />
             </div>
           </div>
         </div>

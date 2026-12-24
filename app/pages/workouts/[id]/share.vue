@@ -93,9 +93,9 @@
                   <p class="text-xs font-semibold text-primary">
                     {{ t('share_preview') }}
                   </p>
-                  <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+                  <h2 class="text-2xl font-semibold tracking-tight text-highlighted">
                     {{ workout?.title || t('share_variants') }}
-                  </h1>
+                  </h2>
                 </div>
                 <p class="max-w-2xl text-sm text-toned">
                   {{ t('share_pick_layout') }}
@@ -108,6 +108,7 @@
                     {{ t('share_link') }}
                   </p>
                   <UInput
+                    :aria-label="t('share_link')"
                     :model-value="shareLink"
                     readonly
                     class="w-full"
@@ -141,6 +142,7 @@
                     <UButton
                       v-for="option in ratioOptions"
                       :key="option.value"
+                      :aria-pressed="selectedRatio === option.value"
                       :color="selectedRatio === option.value ? 'primary' : 'neutral'"
                       :variant="selectedRatio === option.value ? 'solid' : 'outline'"
                       size="sm"
@@ -188,7 +190,7 @@
                         />
                       </div>
                     </div>
-                    <p class="mt-2 text-center text-xs font-semibold text-white/70">
+                    <p class="mt-2 text-center text-xs font-semibold text-white">
                       {{ t('share_story_frame') }}
                     </p>
                   </div>

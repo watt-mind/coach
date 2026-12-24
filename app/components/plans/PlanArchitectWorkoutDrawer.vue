@@ -33,7 +33,7 @@
         <div class="flex min-w-0 items-center gap-3">
           <UIcon name="i-ph-stack-bold" class="size-5 shrink-0 text-muted" />
           <div class="hidden min-w-0 sm:block">
-            <div class="text-xs font-semibold text-primary/80">
+            <div class="text-xs font-semibold text-primary">
               {{ t('architect_workouts_drawer') }}
             </div>
             <div class="truncate text-base font-semibold text-highlighted sm:text-sm">
@@ -60,6 +60,7 @@
             <div class="flex items-center gap-2">
               <UInput
                 v-model="localSearch"
+                :aria-label="t('architect_search_items')"
                 :placeholder="t('architect_search_items')"
                 size="sm"
                 icon="i-ph-magnifying-glass-bold"
@@ -114,6 +115,7 @@
                       </div>
                       <USelectMenu
                         v-model="selectedType"
+                        :aria-label="t('dashboard_type')"
                         value-key="value"
                         :items="typeFilterOptions"
                         size="sm"
@@ -128,6 +130,7 @@
                       </div>
                       <USelectMenu
                         v-model="selectedDuration"
+                        :aria-label="t('wizard_duration')"
                         value-key="value"
                         :items="durationFilterOptions"
                         size="sm"
@@ -160,6 +163,8 @@
               <UBadge
                 v-for="chip in activeRailFilterChips"
                 :key="chip.key"
+                v-press
+                :aria-label="`${$t({ key: 'a11y_delete', ns: 'common' })}: ${chip.label}`"
                 color="neutral"
                 variant="soft"
                 class="cursor-pointer rounded-full px-2.5 py-1 text-2xs font-semibold"
@@ -180,6 +185,7 @@
                 v-for="option in librarySourceOptions"
                 :key="option.value"
                 size="xs"
+                :aria-pressed="librarySource === option.value"
                 :color="librarySource === option.value ? 'primary' : 'neutral'"
                 :variant="librarySource === option.value ? 'solid' : 'ghost'"
                 class="h-8 shrink-0 justify-start rounded-xl px-3"
@@ -195,6 +201,7 @@
 
             <UButton
               size="xs"
+              :aria-pressed="selectedScope === 'all'"
               :color="selectedScope === 'all' ? 'primary' : 'neutral'"
               :variant="selectedScope === 'all' ? 'solid' : 'ghost'"
               icon="i-ph-squares-four-bold"
@@ -232,6 +239,7 @@
                 <UButton
                   :aria-label="t('architect_all_types')"
                   size="xs"
+                  :aria-pressed="selectedType === 'all'"
                   :color="selectedType === 'all' ? 'primary' : 'neutral'"
                   :variant="selectedType === 'all' ? 'solid' : 'ghost'"
                   icon="i-ph-squares-four-bold"
@@ -247,6 +255,7 @@
                 <UButton
                   :aria-label="type.label"
                   size="xs"
+                  :aria-pressed="selectedType === type.value"
                   :color="selectedType === type.value ? 'primary' : 'neutral'"
                   :variant="selectedType === type.value ? 'solid' : 'ghost'"
                   :icon="type.icon"
@@ -265,6 +274,7 @@
                 v-for="range in durationRanges"
                 :key="range.label"
                 size="xs"
+                :aria-pressed="selectedDuration === range.value"
                 :color="selectedDuration === range.value ? 'primary' : 'neutral'"
                 :variant="selectedDuration === range.value ? 'solid' : 'ghost'"
                 class="h-8 shrink-0 rounded-xl px-3 text-xs font-semibold"
@@ -368,6 +378,7 @@
             <UInput
               v-if="mobileSearchOpen || localSearch"
               v-model="localSearch"
+              :aria-label="t('architect_search_items')"
               :placeholder="t('architect_search_items')"
               size="sm"
               icon="i-ph-magnifying-glass-bold"
@@ -379,6 +390,7 @@
                 <UButton
                   :aria-label="t('architect_all_types')"
                   size="xs"
+                  :aria-pressed="selectedType === 'all'"
                   :color="selectedType === 'all' ? 'primary' : 'neutral'"
                   :variant="selectedType === 'all' ? 'solid' : 'ghost'"
                   icon="i-ph-squares-four-bold"
@@ -394,6 +406,7 @@
                 <UButton
                   :aria-label="type.label"
                   size="xs"
+                  :aria-pressed="selectedType === type.value"
                   :color="selectedType === type.value ? 'primary' : 'neutral'"
                   :variant="selectedType === type.value ? 'solid' : 'ghost'"
                   :icon="type.icon"
@@ -412,6 +425,7 @@
                 v-for="range in durationRanges"
                 :key="range.label"
                 size="xs"
+                :aria-pressed="selectedDuration === range.value"
                 :color="selectedDuration === range.value ? 'primary' : 'neutral'"
                 :variant="selectedDuration === range.value ? 'solid' : 'ghost'"
                 class="h-9 shrink-0 rounded-xl px-3 text-xs font-semibold"
@@ -452,6 +466,7 @@
               v-for="template in filteredTemplates"
               :key="template.id"
               draggable="true"
+              data-mouse-shortcut
               class="group/card relative flex h-[12.5rem] cursor-grab flex-col rounded-xl border border-default bg-muted p-3.5 transition hover:border-primary/40 hover:bg-muted active:cursor-grabbing sm:h-[11.5rem] sm:rounded-xl sm:p-4"
               @dragstart="onTemplateDragStart($event, template)"
               @dragend="onTemplateDragEnd"
@@ -463,7 +478,11 @@
             >
               <div class="flex min-h-0 items-start justify-between gap-3">
                 <div class="min-w-0 flex-1">
-                  <div class="line-clamp-2 text-base font-semibold text-highlighted sm:text-sm">
+                  <!-- Not a <button>: Firefox doesn't start a drag on one. -->
+                  <div
+                    v-press
+                    class="line-clamp-2 text-base font-semibold text-highlighted sm:text-sm"
+                  >
                     {{ template.title }}
                   </div>
                   <div class="mt-1 text-xs font-medium text-muted">
@@ -471,7 +490,7 @@
                   </div>
                   <div
                     v-if="librarySource === 'all' && template.ownerScope"
-                    class="mt-1 text-xs font-semibold text-primary/80"
+                    class="mt-1 text-xs font-semibold text-primary"
                   >
                     {{
                       template.ownerScope === 'coach'

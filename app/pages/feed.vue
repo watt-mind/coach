@@ -53,6 +53,7 @@
                 v-model="selectedSport"
                 :items="sportOptions"
                 :placeholder="t('feed_all_sports')"
+                :aria-label="t('feed_all_sports')"
                 class="w-40"
                 size="sm"
                 value-key="value"
@@ -62,6 +63,7 @@
                 v-model="selectedIntensity"
                 :items="intensityOptions"
                 :placeholder="t('feed_all_intensity')"
+                :aria-label="t('feed_all_intensity')"
                 class="w-56"
                 size="sm"
                 value-key="value"
@@ -71,6 +73,7 @@
                 v-model="limit"
                 :items="[10, 20, 50, 100]"
                 :placeholder="t('feed_limit')"
+                :aria-label="t('feed_limit')"
                 class="w-24"
                 size="sm"
               />
@@ -101,9 +104,9 @@
 
         <div v-else-if="status === 'error'" class="text-center py-24 px-4">
           <UIcon name="i-ph-warning-bold" class="w-16 h-16 text-error mx-auto mb-4" />
-          <h3 class="text-base font-semibold text-highlighted">
+          <h2 class="text-base font-semibold text-highlighted">
             {{ t('feed_error_title') }}
-          </h3>
+          </h2>
           <p class="text-sm text-muted mt-2">
             {{ fetchErrorMessage }}
           </p>

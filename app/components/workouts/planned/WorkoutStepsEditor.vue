@@ -14,6 +14,7 @@
         <div class="flex items-center gap-2">
           <span class="text-xs font-medium text-muted">{{ t('steps_editing') }}</span>
           <USelect
+            :aria-label="t('steps_editing')"
             :model-value="activeMetric"
             :items="[
               { label: t('steps_metric_power_ftp'), value: 'power' },
@@ -43,6 +44,7 @@
 
       <USlider
         v-model="durationFactor"
+        :aria-label="t('steps_scaling')"
         :min="0.5"
         :max="2"
         :step="0.05"

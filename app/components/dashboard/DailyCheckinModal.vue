@@ -131,6 +131,7 @@
           <UCard
             v-for="q in localQuestions"
             :key="q.id"
+            data-mouse-shortcut
             :ui="{ body: 'p-3 sm:p-6' }"
             class="cursor-pointer transition-all hover:ring-2 hover:ring-primary/25"
             :class="{ 'ring-2 ring-primary/25': isExpanded(q.id) }"
@@ -141,9 +142,13 @@
             "
           >
             <div class="flex items-start justify-between gap-3">
-              <label class="text-sm font-medium text-highlighted block flex-1 cursor-pointer">
+              <button
+                type="button"
+                class="block flex-1 cursor-pointer text-left text-sm font-medium text-highlighted"
+                :aria-expanded="isExpanded(q.id)"
+              >
                 {{ q.text }}
-              </label>
+              </button>
               <UButton
                 icon="i-ph-trash-bold"
                 color="neutral"
@@ -170,6 +175,7 @@
               <URadioGroup
                 v-model="answers[q.id]"
                 :name="q.id"
+                :aria-label="q.text"
                 orientation="horizontal"
                 :items="[
                   { label: tr('daily_checkin_answer_yes', 'Yes'), value: 'YES' },
@@ -182,11 +188,12 @@
           <!-- User Notes -->
           <UCard :ui="{ body: 'p-3 sm:p-6' }">
             <div class="space-y-3">
-              <label class="text-sm font-medium text-highlighted block">
+              <p class="text-sm font-medium text-highlighted block" aria-hidden="true">
                 {{ tr('daily_checkin_share_label', 'Do you have anything to share?') }}
-              </label>
+              </p>
               <UTextarea
                 v-model="userNotes"
+                :aria-label="tr('daily_checkin_share_label', 'Do you have anything to share?')"
                 :placeholder="
                   tr(
                     'daily_checkin_share_placeholder',

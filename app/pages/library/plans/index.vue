@@ -34,6 +34,7 @@
                 v-for="option in librarySourceOptions"
                 :key="option.value"
                 size="xs"
+                :aria-pressed="librarySource === option.value"
                 :color="librarySource === option.value ? 'primary' : 'neutral'"
                 :variant="librarySource === option.value ? 'solid' : 'ghost'"
                 class="shrink-0 rounded-xl px-3"
@@ -64,6 +65,7 @@
 
               <UInput
                 v-model="searchQuery"
+                :aria-label="tl('plans_search')"
                 icon="i-ph-magnifying-glass-bold"
                 :placeholder="tl('plans_search')"
                 class="min-w-0 flex-1 md:w-64 md:flex-none"
@@ -185,6 +187,7 @@
               <UCard
                 v-for="plan in filteredPlans"
                 :key="plan.id"
+                data-mouse-shortcut
                 class="group relative flex cursor-pointer flex-col transition-colors hover:ring-accented"
                 :ui="mobileListCardUi"
                 :draggable="selectedTab === 'my'"
@@ -200,11 +203,12 @@
                   <div class="flex items-start justify-between gap-2">
                     <div class="min-w-0 flex-1">
                       <div class="flex items-center gap-2">
-                        <div
-                          class="line-clamp-2 font-semibold text-highlighted group-hover:text-primary"
+                        <button
+                          type="button"
+                          class="text-left line-clamp-2 font-semibold text-highlighted group-hover:text-primary"
                         >
                           {{ plan.name || tl('plans_untitled') }}
-                        </div>
+                        </button>
                         <UButton
                           :aria-label="
                             plan.isFavorite
@@ -456,6 +460,7 @@
             v-for="tab in planTabs"
             :key="tab.value"
             class="w-full justify-start gap-3 rounded-xl border px-3 py-2 text-left"
+            :aria-pressed="selectedTab === tab.value"
             :color="selectedTab === tab.value ? 'primary' : 'neutral'"
             :variant="selectedTab === tab.value ? 'soft' : 'ghost'"
             :icon="tab.icon"
@@ -479,6 +484,7 @@
                 v-for="option in librarySourceOptions"
                 :key="option.value"
                 size="sm"
+                :aria-pressed="librarySource === option.value"
                 :color="librarySource === option.value ? 'primary' : 'neutral'"
                 :variant="librarySource === option.value ? 'soft' : 'ghost'"
                 class="rounded-xl px-3"

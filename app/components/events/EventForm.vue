@@ -92,9 +92,9 @@
 
     <!-- Course Profile -->
     <div class="space-y-4">
-      <h4 class="text-sm font-semibold text-highlighted">
+      <h3 class="text-sm font-semibold text-highlighted">
         {{ t('form_course_profile') }}
-      </h4>
+      </h3>
       <div class="grid grid-cols-2 md:grid-cols-4 gap-6">
         <UFormField :label="t('form_distance', { unit: distanceUnit })" name="distance">
           <UInputNumber

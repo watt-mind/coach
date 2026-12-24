@@ -89,6 +89,7 @@
               v-model="selectedCategory"
               :items="categories"
               :placeholder="t('page_all_categories')"
+              :aria-label="t('page_all_categories')"
               class="w-48"
               clear
             />
@@ -126,6 +127,7 @@
         <!-- History Section -->
         <section v-if="sortedHistoryRecs?.length > 0 || historyPending">
           <div
+            data-mouse-shortcut
             class="flex items-center justify-between gap-2 mb-4 pt-4 border-t border-default cursor-pointer select-none px-1 sm:px-0"
             @click="
               () => {
@@ -136,7 +138,9 @@
             <div class="flex items-center gap-2">
               <UIcon name="i-ph-clock-bold" class="w-5 h-5 text-primary" />
               <h2 class="text-lg font-semibold text-highlighted">
-                {{ t('page_history') }}
+                <button type="button" class="text-left" :aria-expanded="isHistoryOpen">
+                  {{ t('page_history') }}
+                </button>
               </h2>
               <UBadge
                 v-if="sortedHistoryRecs?.length > 0"
@@ -263,6 +267,7 @@
   }))
 
   const toast = useToast()
+  const { showQuotaPaywall } = useQuotaPaywall()
 
   // State
   const isHistoryOpen = ref(false)
@@ -276,7 +281,10 @@
 
   // Global listener for ANY recommendation generation completing
   // This works even if the page was refreshed or opened in another tab
-  onTaskCompleted('generate-recommendations', async () => {
+  onTaskCompleted('generate-recommendations', async (run) => {
+    // An automatic run over its daily maximum: there is nothing new to show.
+    if (run.output?.skipped) return
+
     // Add a small delay to ensure DB write consistency
     setTimeout(async () => {
       await refreshAll()
@@ -360,6 +368,12 @@
         // Fallback if no jobId returned, wait a bit and refresh
         setTimeout(refreshAll, 5000)
         refreshingAdvice.value = false
+      } else if ((error.statusCode ?? error.status) === 429) {
+        refreshingAdvice.value = false
+        await showQuotaPaywall({
+          operation: 'generate_recommendations',
+          reason: 'quota_exceeded'
+        })
       } else {
         toast.add({
           title: t.value('page_toast_error'),

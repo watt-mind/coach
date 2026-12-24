@@ -34,6 +34,7 @@
     'retry-load'
   ])
   const toast = useToast()
+  const { showQuotaPaywall } = useQuotaPaywall()
   const { t } = useTranslate('chat')
   const messageListRef = ref<HTMLElement | null>(null)
   let listActive = true
@@ -223,6 +224,22 @@
       name: entry?.name || entry?.toolName || null,
       state: entry?.state || null
     }))
+  // Screen readers get a new answer once, when it is complete, not while it streams.
+  const answerAnnouncement = ref('')
+  let answerBeforeTurn = ''
+  const latestAnswerText = () => getSpeakableText(latestSpeakableAssistantMessage.value)
+  watch(normalizedStatus, (status, previous) => {
+    const busy = (value?: string) => value === 'submitted' || value === 'streaming'
+    if (busy(status)) {
+      if (!busy(previous)) answerBeforeTurn = latestAnswerText()
+      answerAnnouncement.value = ''
+      return
+    }
+    const text = latestAnswerText()
+    if (status === 'ready' && busy(previous) && text && text !== answerBeforeTurn) {
+      answerAnnouncement.value = `${t.value({ key: 'answer_ready', ns: 'a11y' })}: ${text}`
+    }
+  })
   const scrollSignature = computed(() =>
     JSON.stringify({
       status: normalizedStatus.value,
@@ -550,6 +567,10 @@
       }
 
       stopPlayback()
+      if ((error?.statusCode ?? error?.status) === 429) {
+        await showQuotaPaywall({ operation: 'chat_tts', reason: 'quota_exceeded' })
+        return
+      }
       toast.add({
         title: t.value('msg_speech_failed'),
         description: errorText(error) || t.value('msg_speech_failed_desc'),
@@ -807,6 +828,7 @@
 
 <template>
   <div ref="messageListRef" class="flex-1 overflow-y-auto">
+    <div class="sr-only" aria-live="polite">{{ answerAnnouncement }}</div>
     <UContainer class="h-full max-w-[47.5rem]">
       <div v-if="loading" class="space-y-6 py-8">
         <div v-for="i in 3" :key="i" class="flex flex-col space-y-4">
@@ -847,6 +869,7 @@
 
       <div v-else class="h-full flex flex-col">
         <UChatMessages
+          aria-live="off"
           :messages="filteredMessages"
           :status="status"
           :user="{
@@ -874,6 +897,7 @@
           <template #content="{ message }">
             <div v-if="message.role === 'user' && isEditingMessage(message)" class="space-y-3">
               <UTextarea
+                :aria-label="t('msg_edit_placeholder')"
                 :model-value="editingContent || ''"
                 :rows="editorRows()"
                 autofocus
@@ -951,6 +975,7 @@
                       size="xs"
                       :icon="indicator.icon"
                       class="rounded-full"
+                      tabindex="0"
                     >
                       {{ indicator.label }}
                     </UBadge>

@@ -12,6 +12,7 @@
       <!-- Variability Index -->
       <div
         v-if="metrics.variabilityIndex !== null && metrics.variabilityIndex !== undefined"
+        data-mouse-shortcut
         class="rounded-lg p-3 group cursor-pointer hover:bg-muted transition-colors"
         @click="
           () => {
@@ -31,10 +32,12 @@
             :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
             arrow
           >
-            <span
+            <button
+              type="button"
               class="text-xs font-medium text-muted border-b border-dashed border-accented cursor-help"
-              >{{ t('efficiency_vi') }}</span
             >
+              {{ t('efficiency_vi') }}
+            </button>
             <template #content>
               <div class="text-left text-sm">{{ tt('variability_index') }}</div>
             </template>
@@ -65,6 +68,7 @@
       <!-- Efficiency Factor -->
       <div
         v-if="metrics.efficiencyFactor !== null && metrics.efficiencyFactor !== undefined"
+        data-mouse-shortcut
         class="rounded-lg p-3 group cursor-pointer hover:bg-muted transition-colors"
         @click="
           () => {
@@ -84,10 +88,12 @@
             :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
             arrow
           >
-            <span
+            <button
+              type="button"
               class="text-xs font-medium text-muted border-b border-dashed border-accented cursor-help"
-              >{{ t('efficiency_ef') }}</span
             >
+              {{ t('efficiency_ef') }}
+            </button>
             <template #content>
               <div class="text-left text-sm">{{ tt('efficiency_factor') }}</div>
             </template>
@@ -118,6 +124,7 @@
       <!-- Decoupling -->
       <div
         v-if="metrics.decoupling !== null && metrics.decoupling !== undefined"
+        data-mouse-shortcut
         class="rounded-lg p-3 group cursor-pointer hover:bg-muted transition-colors"
         @click="
           () => {
@@ -138,10 +145,12 @@
             :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
             arrow
           >
-            <span
+            <button
+              type="button"
               class="text-xs font-medium text-muted border-b border-dashed border-accented cursor-help"
-              >{{ t('efficiency_decoupling') }}</span
             >
+              {{ t('efficiency_decoupling') }}
+            </button>
             <template #content>
               <div class="text-left text-sm">{{ tt('aerobic_decoupling') }}</div>
             </template>
@@ -172,6 +181,7 @@
       <!-- Power/HR Ratio -->
       <div
         v-if="metrics.powerHrRatio !== null && metrics.powerHrRatio !== undefined"
+        data-mouse-shortcut
         class="rounded-lg p-3 group cursor-pointer hover:bg-muted transition-colors"
         @click="
           () => {
@@ -189,10 +199,12 @@
             :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
             arrow
           >
-            <span
+            <button
+              type="button"
               class="text-xs font-medium text-muted border-b border-dashed border-accented cursor-help"
-              >{{ t('efficiency_phr') }}</span
             >
+              {{ t('efficiency_phr') }}
+            </button>
             <template #content>
               <div class="text-left text-sm">{{ tt('power_hr_ratio') }}</div>
             </template>
@@ -213,6 +225,7 @@
       <!-- Polarization Index -->
       <div
         v-if="metrics.polarizationIndex !== null && metrics.polarizationIndex !== undefined"
+        data-mouse-shortcut
         class="rounded-lg p-3 group cursor-pointer hover:bg-muted transition-colors"
         @click="
           () => {
@@ -230,10 +243,12 @@
             :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
             arrow
           >
-            <span
+            <button
+              type="button"
               class="text-xs font-medium text-muted border-b border-dashed border-accented cursor-help"
-              >{{ t('efficiency_pi') }}</span
             >
+              {{ t('efficiency_pi') }}
+            </button>
             <template #content>
               <div class="text-left text-sm">{{ tt('polarization_index') }}</div>
             </template>
@@ -254,6 +269,7 @@
       <!-- L/R Balance -->
       <div
         v-if="metrics.lrBalance !== null && metrics.lrBalance !== undefined"
+        data-mouse-shortcut
         class="rounded-lg p-3 group cursor-pointer hover:bg-muted transition-colors"
         @click="
           () => {
@@ -274,10 +290,12 @@
             :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
             arrow
           >
-            <span
+            <button
+              type="button"
               class="text-xs font-medium text-muted border-b border-dashed border-accented cursor-help"
-              >{{ t('efficiency_lr') }}</span
             >
+              {{ t('efficiency_lr') }}
+            </button>
             <template #content>
               <div class="text-left text-sm">{{ tt('lr_balance') }}</div>
             </template>
@@ -325,28 +343,28 @@
       </h4>
       <ul class="text-xs font-medium text-default space-y-3">
         <li class="flex gap-2">
-          <span class="font-semibold opacity-40">01</span>
+          <span class="font-semibold text-dimmed">01</span>
           <span
             ><strong>{{ t('efficiency_method_vi_name') }}</strong>
             {{ t('efficiency_method_vi') }}</span
           >
         </li>
         <li class="flex gap-2">
-          <span class="font-semibold opacity-40">02</span>
+          <span class="font-semibold text-dimmed">02</span>
           <span
             ><strong>{{ t('efficiency_method_ef_name') }}</strong>
             {{ t('efficiency_method_ef') }}</span
           >
         </li>
         <li class="flex gap-2">
-          <span class="font-semibold opacity-40">03</span>
+          <span class="font-semibold text-dimmed">03</span>
           <span
             ><strong>{{ t('efficiency_method_decoupling_name') }}</strong>
             {{ t('efficiency_method_decoupling') }}</span
           >
         </li>
         <li class="flex gap-2">
-          <span class="font-semibold opacity-40">04</span>
+          <span class="font-semibold text-dimmed">04</span>
           <span
             ><strong>{{ t('efficiency_method_lr_name') }}</strong>
             {{ t('efficiency_method_lr') }}</span

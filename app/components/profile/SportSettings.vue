@@ -4,9 +4,9 @@
       <template #header>
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('sports_header') }}
-            </h3>
+            </h2>
             <p class="mt-1 text-sm text-muted">
               {{ t('sports_description') }}
             </p>
@@ -53,9 +53,9 @@
         >
           <UIcon name="i-ph-medal-bold" class="w-8 h-8 text-dimmed" />
         </div>
-        <h3 class="text-base font-semibold text-highlighted">
+        <h2 class="text-base font-semibold text-highlighted">
           {{ t('sports_empty_title') }}
-        </h3>
+        </h2>
         <p class="text-muted mt-2 max-w-sm mx-auto mb-6">
           {{ t('sports_empty_desc') }}
         </p>
@@ -116,7 +116,7 @@
                   </UFormField>
                 </div>
                 <div v-else class="flex-1">
-                  <h4
+                  <h3
                     v-if="item.content.name"
                     class="text-sm font-semibold text-highlighted flex items-center gap-2"
                   >
@@ -128,7 +128,7 @@
                       size="xs"
                       >{{ t('sports_badge_default') }}</UBadge
                     >
-                  </h4>
+                  </h3>
                 </div>
                 <div class="flex gap-2 shrink-0 self-end sm:self-auto">
                   <template v-if="editingIndex !== index">
@@ -234,9 +234,9 @@
 
               <!-- General Settings -->
               <section class="space-y-4">
-                <h4 class="text-sm font-semibold text-highlighted border-b pb-2">
+                <h3 class="text-sm font-semibold text-highlighted border-b pb-2">
                   {{ t('sports_section_general') }}
-                </h4>
+                </h3>
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   <!-- Warmup -->
                   <div>
@@ -514,12 +514,12 @@
                 class="space-y-4"
                 :class="sectionHighlightClass('sport-power')"
               >
-                <h4
+                <h3
                   class="text-sm font-semibold text-highlighted border-b pb-2 flex items-center gap-2"
                 >
                   <UIcon name="i-ph-lightning-bold" class="w-4 h-4 text-primary" />
                   {{ t('sports_section_power') }}
-                </h4>
+                </h3>
                 <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
                   <!-- FTP -->
                   <div>
@@ -738,12 +738,12 @@
                 class="space-y-4"
                 :class="sectionHighlightClass('sport-hr')"
               >
-                <h4
+                <h3
                   class="text-sm font-semibold text-highlighted border-b pb-2 flex items-center gap-2"
                 >
                   <UIcon name="i-ph-heart-bold" class="w-4 h-4 text-primary" />
                   {{ t('sports_section_hr') }}
-                </h4>
+                </h3>
                 <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
                   <!-- LTHR -->
                   <div>
@@ -914,9 +914,9 @@
 
               <!-- Pace Settings -->
               <section :id="sectionDomId('sport-pace', index)" class="space-y-4">
-                <h4 class="text-sm font-semibold text-highlighted border-b pb-2">
+                <h3 class="text-sm font-semibold text-highlighted border-b pb-2">
                   {{ t('sports_form_threshold_pace') }}
-                </h4>
+                </h3>
                 <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
                   <div>
                     <template v-if="editingIndex === index">
@@ -975,6 +975,7 @@
                   >
                     <template #actions>
                       <USelectMenu
+                        :aria-label="$t({ key: 'pace_unit', ns: 'a11y' })"
                         :model-value="getPaceUnitForForm(editForm)"
                         :items="[...PACE_DISPLAY_UNITS]"
                         value-key="value"
@@ -1137,7 +1138,11 @@
                     {{ formatDetectedDelta('ftp') }}
                   </div>
                 </div>
-                <UCheckbox v-model="workoutDetectApply.ftp" :disabled="!canApplyDetection('ftp')" />
+                <UCheckbox
+                  v-model="workoutDetectApply.ftp"
+                  aria-label="FTP"
+                  :disabled="!canApplyDetection('ftp')"
+                />
               </div>
             </div>
 
@@ -1151,6 +1156,7 @@
                 </div>
                 <UCheckbox
                   v-model="workoutDetectApply.lthr"
+                  aria-label="LTHR"
                   :disabled="!canApplyDetection('lthr')"
                 />
               </div>
@@ -1166,6 +1172,7 @@
                 </div>
                 <UCheckbox
                   v-model="workoutDetectApply.maxHr"
+                  :aria-label="t('sports_max_hr')"
                   :disabled="!canApplyDetection('maxHr')"
                 />
               </div>
@@ -1181,6 +1188,7 @@
                 </div>
                 <UCheckbox
                   v-model="workoutDetectApply.thresholdPace"
+                  :aria-label="t('sports_threshold_pace')"
                   :disabled="!canApplyDetection('thresholdPace')"
                 />
               </div>
@@ -1236,9 +1244,9 @@
           <UForm :state="addForm" class="space-y-8" @submit="addSport">
             <!-- Activity Types -->
             <section class="space-y-4">
-              <h4 class="text-sm font-semibold text-highlighted border-b pb-2">
+              <h3 class="text-sm font-semibold text-highlighted border-b pb-2">
                 {{ t('sports_section_general') }}
-              </h4>
+              </h3>
               <UFormField
                 :label="t('sports_form_profile_name')"
                 name="name"
@@ -1269,10 +1277,10 @@
             <!-- Power Settings -->
             <section class="space-y-4">
               <div class="flex items-center justify-between border-b pb-2">
-                <h4 class="text-sm font-semibold text-highlighted flex items-center gap-2">
+                <h3 class="text-sm font-semibold text-highlighted flex items-center gap-2">
                   <UIcon name="i-ph-lightning-bold" class="w-4 h-4 text-primary" />
                   {{ t('sports_section_power') }}
-                </h4>
+                </h3>
               </div>
               <div class="grid grid-cols-2 gap-4">
                 <UFormField
@@ -1325,10 +1333,10 @@
             <!-- Heart Rate Settings -->
             <section class="space-y-4">
               <div class="flex items-center justify-between border-b pb-2">
-                <h4 class="text-sm font-semibold text-highlighted flex items-center gap-2">
+                <h3 class="text-sm font-semibold text-highlighted flex items-center gap-2">
                   <UIcon name="i-ph-heart-bold" class="w-4 h-4 text-primary" />
                   {{ t('sports_section_hr') }}
-                </h4>
+                </h3>
               </div>
               <div class="grid grid-cols-2 gap-4">
                 <UFormField
@@ -1605,6 +1613,7 @@
                   >
                     <template #actions>
                       <USelectMenu
+                        :aria-label="$t({ key: 'pace_unit', ns: 'a11y' })"
                         :model-value="getPaceUnitForForm(addForm)"
                         :items="[...PACE_DISPLAY_UNITS]"
                         value-key="value"

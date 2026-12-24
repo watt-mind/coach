@@ -3,7 +3,10 @@
     <!-- Loading State -->
     <USkeleton v-if="loading && executionMetric" class="h-64 w-full sm:h-80" />
     <div v-else-if="loading" class="flex flex-col items-center justify-center py-12">
-      <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary mb-4" />
+      <div
+        aria-hidden="true"
+        class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary mb-4"
+      />
       <p class="text-xs font-medium text-muted">
         {{ t('timeline_loading') }}
       </p>

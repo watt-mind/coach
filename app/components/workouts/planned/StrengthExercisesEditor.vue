@@ -41,7 +41,13 @@
             <div class="text-xs text-muted">
               {{ t('editor_duration_min') }}
             </div>
-            <UInput v-model.number="manualDurationMinutes" type="number" min="1" class="mt-2" />
+            <UInput
+              v-model.number="manualDurationMinutes"
+              :aria-label="t('editor_duration_min')"
+              type="number"
+              min="1"
+              class="mt-2"
+            />
           </div>
           <div class="">
             <div class="text-xs text-muted">
@@ -49,6 +55,7 @@
             </div>
             <UInput
               v-model="manualTssInput"
+              :aria-label="t('editor_tss_override')"
               type="number"
               min="0"
               step="1"
@@ -79,9 +86,15 @@
               </div>
 
               <div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_160px]">
-                <UInput v-model="block.title" size="lg" :placeholder="t('editor_block_title')" />
+                <UInput
+                  v-model="block.title"
+                  :aria-label="`${blockIndex + 1}. ${t('editor_block_title')}`"
+                  size="lg"
+                  :placeholder="t('editor_block_title')"
+                />
                 <UInput
                   v-model.number="block.durationSec"
+                  :aria-label="`${block.title || blockIndex + 1}: ${t('editor_block_duration')}`"
                   type="number"
                   min="0"
                   :placeholder="t('editor_block_duration')"
@@ -90,6 +103,7 @@
 
               <UTextarea
                 v-model="block.notes"
+                :aria-label="`${block.title || blockIndex + 1}: ${t('editor_block_notes')}`"
                 :rows="2"
                 autoresize
                 :placeholder="t('editor_block_notes')"
@@ -331,18 +345,21 @@
                           <td v-if="step.loadMode !== 'none'" class="px-3 py-2">
                             <UInput
                               v-model="row.loadValue"
+                              :aria-label="`${step.name || stepIndex + 1}: ${t('strength_set')} ${row.index}, ${loadModeLabel(step.loadMode)}`"
                               :placeholder="loadModePlaceholder(step.loadMode)"
                             />
                           </td>
                           <td class="px-3 py-2">
                             <UInput
                               v-model="row.value"
+                              :aria-label="`${step.name || stepIndex + 1}: ${t('strength_set')} ${row.index}, ${prescriptionColumnLabel(step.prescriptionMode)}`"
                               :placeholder="prescriptionPlaceholder(step.prescriptionMode)"
                             />
                           </td>
                           <td v-if="step.showRestColumn" class="px-3 py-2">
                             <UInput
                               v-model="row.restOverride"
+                              :aria-label="`${step.name || stepIndex + 1}: ${t('strength_set')} ${row.index}, ${t('editor_rest_override')}`"
                               :placeholder="t('editor_use_default')"
                             />
                           </td>
@@ -441,6 +458,7 @@
         <div class="space-y-4">
           <UInput
             v-model="libraryQuery"
+            :aria-label="t('editor_search_placeholder')"
             icon="i-ph-magnifying-glass-bold"
             class="w-full"
             :placeholder="t('editor_search_placeholder')"
@@ -547,8 +565,13 @@
       <template #body>
         <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
           <div class="space-y-4">
-            <UInput v-model="customExerciseForm.title" :placeholder="t('editor_exercise_title')" />
+            <UInput
+              v-model="customExerciseForm.title"
+              :aria-label="t('editor_exercise_title')"
+              :placeholder="t('editor_exercise_title')"
+            />
             <USelect
+              :aria-label="t('strength_movement_pattern')"
               :items="movementPatternOptions"
               :model-value="selectValue(customExerciseForm.movementPattern)"
               class="w-full"
@@ -557,14 +580,20 @@
               "
             />
             <USelect
+              :aria-label="t('strength_intent')"
               :items="intentOptions"
               :model-value="selectValue(customExerciseForm.intent)"
               class="w-full"
               @update:model-value="customExerciseForm.intent = normalizeSelectValue($event)"
             />
-            <UInput v-model="customExerciseForm.videoUrl" :placeholder="t('editor_video_url')" />
+            <UInput
+              v-model="customExerciseForm.videoUrl"
+              :aria-label="t('editor_video_url')"
+              :placeholder="t('editor_video_url')"
+            />
             <UTextarea
               v-model="customExerciseForm.notes"
+              :aria-label="t('editor_instructions_notes')"
               :rows="4"
               autoresize
               :placeholder="t('editor_instructions_notes')"
@@ -587,6 +616,11 @@
                   }}
                 </div>
                 <USelect
+                  :aria-label="
+                    parameterIndex === 0
+                      ? t('editor_primary_metric')
+                      : t('editor_additional_metric')
+                  "
                   :items="
                     parameterIndex === 0
                       ? primaryParameterOptions
@@ -627,6 +661,7 @@
                 <UInput
                   v-if="customExerciseForm.showRestColumn"
                   v-model="customExerciseForm.defaultRest"
+                  :aria-label="t('editor_default_rest')"
                   class="max-w-48"
                   :placeholder="t('editor_default_rest')"
                 />
@@ -697,19 +732,25 @@
                       <td v-if="customExerciseForm.loadMode !== 'none'" class="px-3 py-2">
                         <UInput
                           v-model="row.loadValue"
+                          :aria-label="`${t('strength_set')} ${row.index}, ${loadModeLabel(customExerciseForm.loadMode)}`"
                           :placeholder="loadModePlaceholder(customExerciseForm.loadMode)"
                         />
                       </td>
                       <td class="px-3 py-2">
                         <UInput
                           v-model="row.value"
+                          :aria-label="`${t('strength_set')} ${row.index}, ${prescriptionColumnLabel(customExerciseForm.prescriptionMode)}`"
                           :placeholder="
                             prescriptionPlaceholder(customExerciseForm.prescriptionMode)
                           "
                         />
                       </td>
                       <td v-if="customExerciseForm.showRestColumn" class="px-3 py-2">
-                        <UInput v-model="row.restOverride" :placeholder="t('editor_use_default')" />
+                        <UInput
+                          v-model="row.restOverride"
+                          :aria-label="`${t('strength_set')} ${row.index}, ${t('editor_rest_override')}`"
+                          :placeholder="t('editor_use_default')"
+                        />
                       </td>
                     </tr>
                   </tbody>
@@ -755,22 +796,33 @@
     >
       <template #content>
         <div v-if="activeStep" class="flex h-full flex-col gap-4 p-6">
-          <UInput v-model="activeStep.name" :placeholder="t('editor_exercise_name')" size="lg" />
+          <UInput
+            v-model="activeStep.name"
+            :aria-label="t('editor_exercise_name')"
+            :placeholder="t('editor_exercise_name')"
+            size="lg"
+          />
 
           <div class="grid gap-3 md:grid-cols-2">
             <USelect
+              :aria-label="t('strength_movement_pattern')"
               :items="movementPatternOptions"
               :model-value="selectValue(activeStep.movementPattern)"
               @update:model-value="activeStep.movementPattern = normalizeSelectValue($event)"
             />
             <USelect
+              :aria-label="t('strength_intent')"
               :items="intentOptions"
               :model-value="selectValue(activeStep.intent)"
               @update:model-value="activeStep.intent = normalizeSelectValue($event)"
             />
           </div>
 
-          <UInput v-model="activeStep.videoUrl" :placeholder="t('editor_video_url')" />
+          <UInput
+            v-model="activeStep.videoUrl"
+            :aria-label="t('editor_video_url')"
+            :placeholder="t('editor_video_url')"
+          />
 
           <div class="rounded-xl border border-default bg-muted p-4">
             <div class="text-sm font-semibold text-highlighted">
@@ -790,6 +842,11 @@
                   }}
                 </div>
                 <USelect
+                  :aria-label="
+                    parameterIndex === 0
+                      ? t('editor_primary_metric')
+                      : t('editor_additional_metric')
+                  "
                   :items="
                     parameterIndex === 0
                       ? primaryParameterOptions
@@ -829,6 +886,7 @@
                 <UInput
                   v-if="activeStep.showRestColumn"
                   v-model="activeStep.defaultRest"
+                  :aria-label="t('editor_default_rest')"
                   class="max-w-48"
                   :placeholder="t('editor_default_rest')"
                 />
@@ -859,6 +917,7 @@
 
           <UTextarea
             v-model="activeStep.notes"
+            :aria-label="t('editor_notes_placeholder')"
             :rows="6"
             autoresize
             :placeholder="t('editor_notes_placeholder')"

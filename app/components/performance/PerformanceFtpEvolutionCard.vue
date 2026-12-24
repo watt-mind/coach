@@ -5,6 +5,7 @@
       <div class="flex items-center gap-2">
         <USelect
           v-model="period"
+          :aria-label="$t({ key: 'time_period', ns: 'a11y' })"
           :items="periodOptions"
           class="w-36"
           size="xs"

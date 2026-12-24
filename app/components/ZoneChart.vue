@@ -39,6 +39,7 @@
           :key="type"
           :color="selectedZoneType === type ? 'primary' : 'neutral'"
           :variant="selectedZoneType === type ? 'solid' : 'ghost'"
+          :aria-pressed="selectedZoneType === type"
           size="xs"
           class="font-semibold text-xs px-3"
           @click="
@@ -107,17 +108,17 @@
                 <UIcon :name="getProfileIcon(trainingProfile.type)" class="w-8 h-8" />
               </div>
               <div class="flex-1">
-                <h5 class="text-xl font-semibold tracking-tight mb-1">
+                <h4 class="text-xl font-semibold tracking-tight mb-1">
                   {{
                     t('zone_profile_name', {
                       type: t(`zone_type_${trainingProfile.type.toLowerCase()}`)
                     })
                   }}
-                </h5>
-                <p class="text-sm font-medium opacity-90 leading-relaxed max-w-2xl">
+                </h4>
+                <p class="text-sm font-medium leading-relaxed max-w-2xl">
                   {{ trainingProfile.description }}
                 </p>
-                <div class="mt-4 flex items-center gap-2 text-xs font-semibold opacity-80">
+                <div class="mt-4 flex items-center gap-2 text-xs font-semibold">
                   <UIcon name="i-ph-chart-pie-slice-bold" class="size-3.5" />
                   {{ t('zone_distribution', { distribution: trainingProfile.distribution }) }}
                 </div>

@@ -239,9 +239,9 @@
         >
           <div class="space-y-6">
             <div class="space-y-4">
-              <h3 class="text-base font-semibold text-highlighted">
+              <h2 class="text-base font-semibold text-highlighted">
                 {{ t('builder_data_scope') }}
-              </h3>
+              </h2>
               <p class="text-xs text-muted leading-relaxed">
                 {{ t('builder_scope_hint') }}
               </p>
@@ -251,9 +251,9 @@
             <div class="border-t border-default" />
 
             <div>
-              <h3 class="text-base font-semibold text-highlighted mb-4">
+              <h2 class="text-base font-semibold text-highlighted mb-4">
                 {{ t('builder_core_definition') }}
-              </h3>
+              </h2>
               <div class="space-y-4">
                 <UFormField :label="t('builder_name')" :help="t('builder_name_help')">
                   <UInput
@@ -276,9 +276,9 @@
             <div class="border-t border-default" />
 
             <div>
-              <h3 class="text-base font-semibold text-highlighted mb-4">
+              <h2 class="text-base font-semibold text-highlighted mb-4">
                 {{ t('builder_time_aggregation') }}
-              </h3>
+              </h2>
               <div class="space-y-4">
                 <UFormField :label="t('builder_time_range')" :help="t('builder_time_range_help')">
                   <USelect
@@ -298,9 +298,9 @@
 
             <div>
               <div class="flex items-center justify-between mb-4">
-                <h3 class="text-base font-semibold text-highlighted">
+                <h2 class="text-base font-semibold text-highlighted">
                   {{ t('builder_metrics') }}
-                </h3>
+                </h2>
                 <UButton
                   color="neutral"
                   variant="outline"

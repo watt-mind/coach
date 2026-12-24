@@ -7,6 +7,7 @@
         <button
           v-for="type in goalTypes"
           :key="type.id"
+          :aria-pressed="selectedType === type.id"
           class="p-4 rounded-lg border-2 text-left transition-all hover:border-primary hover:bg-primary/5 dark:hover:bg-primary/10"
           :class="selectedType === type.id ? 'border-primary bg-primary/5' : 'border-default'"
           @click="
@@ -68,6 +69,7 @@
           </label>
           <UInput
             v-model="form.title"
+            :aria-label="t('wizard_goal_title')"
             :placeholder="t('wizard_title_placeholder', { unit: userStore.weightUnitLabel })"
             size="lg"
             autofocus
@@ -81,6 +83,7 @@
               <label class="text-sm font-medium mb-2 block">{{ t('wizard_start_weight') }}</label>
               <UInputNumber
                 v-model="form.startValue"
+                :aria-label="t('wizard_start_weight')"
                 placeholder="99.0"
                 size="lg"
                 :min="0"
@@ -95,6 +98,7 @@
               <label class="text-sm font-medium mb-2 block">{{ t('wizard_target_weight') }}</label>
               <UInputNumber
                 v-model="form.targetValue"
+                :aria-label="t('wizard_target_weight')"
                 placeholder="96.0"
                 size="lg"
                 :min="0"
@@ -111,7 +115,12 @@
               <UIcon name="i-ph-calendar-blank-bold" class="w-4 h-4 text-muted" />
               {{ t('wizard_target_date') }}
             </label>
-            <UInput v-model="form.targetDate" type="date" size="lg" />
+            <UInput
+              v-model="form.targetDate"
+              :aria-label="t('wizard_target_date')"
+              type="date"
+              size="lg"
+            />
             <p class="text-xs text-muted mt-1">{{ t('wizard_target_date_hint') }}</p>
           </div>
         </template>
@@ -123,7 +132,12 @@
               <UIcon name="i-ph-calendar-blank-bold" class="w-4 h-4 text-muted" />
               {{ t('wizard_event_date') }}
             </label>
-            <UInput v-model="form.eventDate" type="date" size="lg" />
+            <UInput
+              v-model="form.eventDate"
+              :aria-label="t('wizard_event_date')"
+              type="date"
+              size="lg"
+            />
             <p class="text-xs text-muted mt-1">{{ t('wizard_event_date_hint') }}</p>
           </div>
           <div>
@@ -133,6 +147,7 @@
             </label>
             <USelect
               v-model="form.eventType"
+              :aria-label="t('wizard_event_type')"
               :items="eventTypeItems"
               size="lg"
               :ui="{ content: 'min-w-[200px]' }"
@@ -150,6 +165,7 @@
             </label>
             <USelect
               v-model="form.metric"
+              :aria-label="t('wizard_metric')"
               :items="metricItems"
               size="lg"
               :ui="{ content: 'min-w-[250px]' }"
@@ -159,11 +175,23 @@
           <div class="grid grid-cols-2 gap-4">
             <div>
               <label class="text-sm font-medium mb-2 block">{{ t('wizard_current_value') }}</label>
-              <UInputNumber v-model="form.startValue" placeholder="250" size="lg" :min="0" />
+              <UInputNumber
+                v-model="form.startValue"
+                :aria-label="t('wizard_current_value')"
+                placeholder="250"
+                size="lg"
+                :min="0"
+              />
             </div>
             <div>
               <label class="text-sm font-medium mb-2 block">{{ t('wizard_target_value') }}</label>
-              <UInputNumber v-model="form.targetValue" placeholder="260" size="lg" :min="0" />
+              <UInputNumber
+                v-model="form.targetValue"
+                :aria-label="t('wizard_target_value')"
+                placeholder="260"
+                size="lg"
+                :min="0"
+              />
             </div>
           </div>
         </template>
@@ -175,6 +203,7 @@
             <div class="flex gap-3">
               <UInputNumber
                 v-model="form.targetValue"
+                :aria-label="t('wizard_weekly_target')"
                 class="flex-1"
                 placeholder="10"
                 size="lg"
@@ -182,6 +211,7 @@
               />
               <USelect
                 v-model="form.metric"
+                :aria-label="$t({ key: 'unit', ns: 'a11y' })"
                 :items="unitItems"
                 size="lg"
                 class="w-40"
@@ -196,6 +226,7 @@
           <label class="text-sm font-medium mb-3 block">{{ t('wizard_priority') }}</label>
           <div class="flex flex-col gap-2">
             <button
+              :aria-pressed="form.priority === 'HIGH'"
               type="button"
               class="flex items-center gap-3 p-3 rounded-lg border-2 transition-all text-left"
               :class="
@@ -213,6 +244,7 @@
               <span class="text-sm text-muted">{{ t('wizard_priority_high_hint') }}</span>
             </button>
             <button
+              :aria-pressed="form.priority === 'MEDIUM'"
               type="button"
               class="flex items-center gap-3 p-3 rounded-lg border-2 transition-all text-left"
               :class="
@@ -230,6 +262,7 @@
               <span class="text-sm text-muted">{{ t('wizard_priority_medium_hint') }}</span>
             </button>
             <button
+              :aria-pressed="form.priority === 'LOW'"
               type="button"
               class="flex items-center gap-3 p-3 rounded-lg border-2 transition-all text-left"
               :class="
@@ -253,6 +286,7 @@
           <label class="text-sm font-medium mb-2 block">{{ t('wizard_description') }}</label>
           <UTextarea
             v-model="form.description"
+            :aria-label="t('wizard_description')"
             :rows="3"
             :placeholder="t('wizard_description_placeholder')"
             size="lg"

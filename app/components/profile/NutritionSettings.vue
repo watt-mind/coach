@@ -4,9 +4,9 @@
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-3">
           <div>
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('nutrition_header_enable') }}
-            </h3>
+            </h2>
             <p class="text-sm text-muted">
               {{ t('nutrition_desc_enable') }}
             </p>
@@ -14,6 +14,7 @@
         </div>
         <USwitch
           v-model="localSettings.nutritionTrackingEnabled"
+          :aria-label="t('nutrition_header_enable')"
           size="lg"
           @update:model-value="saveSettings"
         />
@@ -41,9 +42,9 @@
       <template #header>
         <div class="flex items-center justify-between">
           <div>
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('nutrition_header_metabolic') }}
-            </h3>
+            </h2>
             <p class="mt-1 text-sm text-muted">
               {{ t('nutrition_desc_metabolic') }}
             </p>
@@ -222,6 +223,11 @@
             </div>
             <USlider
               v-model.number="localSettings.targetAdjustmentPercent"
+              :aria-label="
+                t('nutrition_label_aggressiveness', {
+                  pct: `${localSettings.targetAdjustmentPercent > 0 ? '+' : ''}${localSettings.targetAdjustmentPercent}`
+                })
+              "
               :min="adjustmentRange.min"
               :max="adjustmentRange.max"
               :step="adjustmentRange.step"
@@ -261,9 +267,9 @@
       <template #header>
         <div class="flex items-center justify-between">
           <div>
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('nutrition_header_meal_schedule') }}
-            </h3>
+            </h2>
             <p class="mt-1 text-sm text-muted">
               {{ t('nutrition_desc_meal_schedule') }}
             </p>
@@ -291,10 +297,18 @@
         >
           <UInput
             v-model="meal.name"
+            :aria-label="`${Number(index) + 1}. ${t('nutrition_placeholder_meal_name')}`"
             :placeholder="t('nutrition_placeholder_meal_name')"
             class="flex-1"
           />
-          <UInput v-model="meal.time" type="time" class="w-32" />
+          <UInput
+            v-model="meal.time"
+            :aria-label="
+              $t({ key: 'meal_time', ns: 'a11y', params: { name: meal.name || Number(index) + 1 } })
+            "
+            type="time"
+            class="w-32"
+          />
           <UButton
             :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
             icon="i-ph-trash-bold"
@@ -316,9 +330,9 @@
 
     <UCard :ui="profileSettingsCardUi">
       <template #header>
-        <h3 class="text-base font-semibold text-highlighted">
+        <h2 class="text-base font-semibold text-highlighted">
           {{ t('nutrition_header_constraints') }}
-        </h3>
+        </h2>
         <p class="mt-1 text-sm text-muted">
           {{ t('nutrition_desc_constraints') }}
         </p>
@@ -414,12 +428,12 @@
       <template #header>
         <div class="flex items-center justify-between">
           <div>
-            <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
+            <h2 class="text-base font-semibold text-highlighted flex items-center gap-2">
               {{ t('nutrition_header_fuel_calibration') }}
               <UBadge size="xs" color="primary" variant="subtle">{{
                 t('nutrition_badge_pro')
               }}</UBadge>
-            </h3>
+            </h2>
             <p class="mt-1 text-sm text-muted">
               {{ t('nutrition_desc_fuel_calibration') }}
             </p>
@@ -449,6 +463,11 @@
           </div>
           <USlider
             v-model="localSettings.fuelingSensitivity"
+            :aria-label="
+              t('nutrition_label_fueling_sensitivity', {
+                pct: Math.round(localSettings.fuelingSensitivity * 100)
+              })
+            "
             :min="0.8"
             :max="1.2"
             :step="0.05"
@@ -469,9 +488,9 @@
                 1
               </div>
               <div>
-                <h4 class="text-sm font-semibold text-highlighted">
+                <h3 class="text-sm font-semibold text-highlighted">
                   {{ t('nutrition_state1_title') }}
-                </h4>
+                </h3>
                 <p class="text-xs text-muted">{{ t('nutrition_state1_desc') }}</p>
               </div>
             </div>
@@ -512,9 +531,9 @@
                 2
               </div>
               <div>
-                <h4 class="text-sm font-semibold text-highlighted">
+                <h3 class="text-sm font-semibold text-highlighted">
                   {{ t('nutrition_state2_title') }}
-                </h4>
+                </h3>
                 <p class="text-xs text-muted">{{ t('nutrition_state2_desc') }}</p>
               </div>
             </div>
@@ -555,9 +574,9 @@
                 3
               </div>
               <div>
-                <h4 class="text-sm font-semibold text-highlighted">
+                <h3 class="text-sm font-semibold text-highlighted">
                   {{ t('nutrition_state3_title') }}
-                </h4>
+                </h3>
                 <p class="text-xs text-muted">{{ t('nutrition_state3_desc') }}</p>
               </div>
             </div>
@@ -599,12 +618,12 @@
       <template #header>
         <div class="flex items-center justify-between">
           <div>
-            <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
+            <h2 class="text-base font-semibold text-highlighted flex items-center gap-2">
               {{ t('nutrition_header_adaptive_engine') }}
               <UBadge size="xs" color="primary" variant="subtle">{{
                 t('nutrition_badge_pro')
               }}</UBadge>
-            </h3>
+            </h2>
             <p class="mt-1 text-sm text-muted">
               {{ t('nutrition_desc_adaptive_engine') }}
             </p>
@@ -803,9 +822,9 @@
 
     <UCard :ui="profileSettingsCardUi">
       <template #header>
-        <h3 class="text-base font-semibold text-highlighted">
+        <h2 class="text-base font-semibold text-highlighted">
           {{ t('nutrition_header_hydration') }}
-        </h3>
+        </h2>
         <p class="mt-1 text-sm text-muted">
           {{ t('nutrition_desc_hydration') }}
         </p>

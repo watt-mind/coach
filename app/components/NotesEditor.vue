@@ -106,6 +106,7 @@
         >
           <!-- Bold -->
           <UButton
+            :aria-pressed="editor?.isActive('bold')"
             :aria-label="$t({ key: 'a11y_bold', ns: 'common' })"
             icon="i-ph-text-b-bold"
             size="xs"
@@ -123,6 +124,7 @@
           />
           <!-- Italic -->
           <UButton
+            :aria-pressed="editor?.isActive('italic')"
             :aria-label="$t({ key: 'a11y_italic', ns: 'common' })"
             icon="i-ph-text-italic-bold"
             size="xs"
@@ -143,6 +145,7 @@
 
           <!-- Heading -->
           <UButton
+            :aria-pressed="editor?.isActive('heading', { level: 2 })"
             :aria-label="$t({ key: 'a11y_heading', ns: 'common' })"
             icon="i-ph-text-h-two-bold"
             size="xs"
@@ -163,6 +166,7 @@
 
           <!-- Bullet List -->
           <UButton
+            :aria-pressed="editor?.isActive('bulletList')"
             :aria-label="$t({ key: 'a11y_bullet_list', ns: 'common' })"
             icon="i-ph-list-bullets-bold"
             size="xs"
@@ -180,6 +184,7 @@
           />
           <!-- Ordered List -->
           <UButton
+            :aria-pressed="editor?.isActive('orderedList')"
             :aria-label="$t({ key: 'a11y_numbered_list', ns: 'common' })"
             icon="i-ph-list-numbers-bold"
             size="xs"

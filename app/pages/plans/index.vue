@@ -29,6 +29,7 @@
               v-for="plan in templates"
               :key="plan.id"
               :ui="mobileListCardUi"
+              data-mouse-shortcut
               class="relative group transition-colors cursor-pointer hover:ring-accented"
               @click="
                 () => {
@@ -39,9 +40,9 @@
               <template #header>
                 <div class="flex justify-between items-start gap-2">
                   <div class="flex-1 min-w-0">
-                    <div class="font-semibold truncate">
+                    <button type="button" class="block w-full truncate text-left font-semibold">
                       {{ plan.name || t('index_untitled_template') }}
-                    </div>
+                    </button>
                     <div v-if="plan.goal?.title" class="text-xs text-muted mt-1 truncate">
                       {{ plan.goal.title }}
                     </div>
@@ -123,6 +124,7 @@
             <UCard
               v-for="plan in paginatedHistory"
               :key="plan.id"
+              v-press
               :ui="{ ...mobileListCardUi, body: 'p-0' }"
               class="cursor-pointer transition-colors hover:ring-accented"
               @click="

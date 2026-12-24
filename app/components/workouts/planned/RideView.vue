@@ -8,7 +8,7 @@
     ]"
   >
     <div class="flex justify-between items-center mb-4 gap-2">
-      <h3 class="text-base font-semibold text-highlighted">{{ t('view_power_profile') }}</h3>
+      <h2 class="text-base font-semibold text-highlighted">{{ t('view_power_profile') }}</h2>
       <WorkoutStructureActions
         :editing="activeTab === 'edit'"
         :generating="generating"

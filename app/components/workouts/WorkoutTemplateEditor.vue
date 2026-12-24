@@ -78,23 +78,41 @@
           <div class="flex-1 grid grid-cols-1 sm:grid-cols-4 gap-2">
             <UInput
               v-model="step.name"
+              :aria-label="`${Number(index) + 1}. ${t('template_step_name')}`"
               :placeholder="t('template_step_name')"
               size="xs"
               class="sm:col-span-1"
             />
 
             <div class="flex items-center gap-1 sm:col-span-1">
-              <UInput v-model.number="step.duration" type="number" size="xs" class="w-16" />
+              <UInput
+                v-model.number="step.duration"
+                :aria-label="`${step.name || Number(index) + 1}: ${$t({ key: 'detail_duration_minutes', ns: 'planned-workout' })}`"
+                type="number"
+                size="xs"
+                class="w-16"
+              />
               <span class="text-xs text-muted font-medium">min</span>
             </div>
 
             <div class="flex items-center gap-1 sm:col-span-1">
-              <UInput v-model.number="step.intensity" type="number" size="xs" class="w-16" />
+              <UInput
+                v-model.number="step.intensity"
+                :aria-label="`${step.name || Number(index) + 1}: ${$t({ key: 'detail_intensity', ns: 'planned-workout' })} (% FTP)`"
+                type="number"
+                size="xs"
+                class="w-16"
+              />
               <span class="text-xs text-muted font-medium">% FTP</span>
             </div>
 
             <div class="flex items-center gap-1 sm:col-span-1">
-              <USelect v-model="step.type" :items="stepTypeOptions" size="xs" />
+              <USelect
+                v-model="step.type"
+                :aria-label="`${step.name || Number(index) + 1}: ${$t({ key: 'step_type', ns: 'a11y' })}`"
+                :items="stepTypeOptions"
+                size="xs"
+              />
             </div>
           </div>
 

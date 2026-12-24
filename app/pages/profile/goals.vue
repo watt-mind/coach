@@ -473,9 +473,9 @@
               <div class="flex items-center justify-between">
                 <div class="flex items-center gap-2">
                   <UIcon name="i-ph-sparkle-bold" class="w-5 h-5 text-primary" />
-                  <h3 class="text-base font-semibold text-highlighted">
+                  <h2 class="text-base font-semibold text-highlighted">
                     {{ t('page_suggestions_title') }}
-                  </h3>
+                  </h2>
                 </div>
                 <UButton
                   :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
@@ -506,7 +506,7 @@
                 <div class="flex items-start gap-3">
                   <UIcon name="i-ph-sparkle-bold" class="size-5 shrink-0 text-muted mt-0.5" />
                   <div class="space-y-1">
-                    <p class="text-xs font-semibold text-primary/80">
+                    <p class="text-xs font-semibold text-primary">
                       {{ t('page_ai_readout') }}
                     </p>
                     <p class="text-sm leading-6 text-default">
@@ -518,9 +518,9 @@
 
               <div v-if="visibleSuggestions.length > 0" class="space-y-4">
                 <div class="flex items-center justify-between gap-3">
-                  <h4 class="text-sm font-semibold text-highlighted">
+                  <h3 class="text-sm font-semibold text-highlighted">
                     {{ t('page_suggested_goals') }}
-                  </h4>
+                  </h3>
                   <UBadge color="neutral" variant="soft">
                     {{ t('page_to_review', { count: visibleSuggestions.length }) }}
                   </UBadge>
@@ -548,9 +548,9 @@
                           </div>
 
                           <div class="space-y-1">
-                            <h5 class="text-lg font-semibold text-highlighted">
+                            <h4 class="text-lg font-semibold text-highlighted">
                               {{ suggestion.title }}
-                            </h5>
+                            </h4>
                             <p class="text-sm leading-6 text-toned">
                               {{ suggestion.description }}
                             </p>
@@ -574,7 +574,7 @@
                       </div>
 
                       <div class="rounded-xl bg-muted p-4">
-                        <p class="text-xs font-semibold text-primary/80">
+                        <p class="text-xs font-semibold text-primary">
                           {{ t('page_why_goal') }}
                         </p>
                         <p class="mt-2 text-sm leading-6 text-default">
@@ -669,9 +669,9 @@
               <div class="flex items-center justify-between">
                 <div class="flex items-center gap-2">
                   <UIcon name="i-ph-seal-check-bold" class="w-5 h-5 text-primary" />
-                  <h3 class="text-base font-semibold text-highlighted">
+                  <h2 class="text-base font-semibold text-highlighted">
                     {{ t('page_review_title') }}
-                  </h3>
+                  </h2>
                 </div>
                 <UButton
                   :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
@@ -756,9 +756,9 @@
 
               <div v-if="review.goal_reviews?.length > 0" class="space-y-4">
                 <div class="flex items-center justify-between gap-3">
-                  <h4 class="text-sm font-semibold text-highlighted">
+                  <h3 class="text-sm font-semibold text-highlighted">
                     {{ t('page_individual_reviews') }}
-                  </h4>
+                  </h3>
                   <UBadge color="neutral" variant="soft">
                     {{ t('page_reviewed', { count: review.goal_reviews.length }) }}
                   </UBadge>
@@ -789,9 +789,9 @@
                         </div>
 
                         <div class="space-y-1">
-                          <h5 class="text-lg font-semibold text-highlighted">
+                          <h4 class="text-lg font-semibold text-highlighted">
                             {{ goalReview.title }}
-                          </h5>
+                          </h4>
                           <p class="text-sm leading-6 text-toned">
                             {{ goalReview.rationale }}
                           </p>
@@ -843,7 +843,7 @@
                           v-if="goalReview.suggested_adjustments?.reasoning"
                           class="rounded-xl bg-muted p-3 sm:col-span-2"
                         >
-                          <p class="text-xs font-semibold text-primary/80">
+                          <p class="text-xs font-semibold text-primary">
                             {{ t('page_adjustment_reasoning') }}
                           </p>
                           <p class="mt-2 text-sm leading-6 text-default">

@@ -185,6 +185,7 @@
                         class="inline-flex w-full items-center rounded-xl border border-default bg-muted p-1 sm:w-auto"
                       >
                         <UButton
+                          :aria-pressed="chartMetric === 'tss'"
                           :color="chartMetric === 'tss' ? 'primary' : 'neutral'"
                           :variant="chartMetric === 'tss' ? 'soft' : 'ghost'"
                           size="sm"
@@ -197,6 +198,7 @@
                           >TSS</UButton
                         >
                         <UButton
+                          :aria-pressed="chartMetric === 'minutes'"
                           :color="chartMetric === 'minutes' ? 'primary' : 'neutral'"
                           :variant="chartMetric === 'minutes' ? 'soft' : 'ghost'"
                           size="sm"
@@ -217,6 +219,7 @@
                         class="inline-flex w-full items-center rounded-xl border border-default bg-muted p-1 sm:w-auto"
                       >
                         <UButton
+                          :aria-pressed="viewMode === 'board'"
                           :color="viewMode === 'board' ? 'primary' : 'neutral'"
                           :variant="viewMode === 'board' ? 'soft' : 'ghost'"
                           size="sm"
@@ -232,6 +235,7 @@
                           <span class="hidden sm:inline">{{ t('architect_weekly_board') }}</span>
                         </UButton>
                         <UButton
+                          :aria-pressed="viewMode === 'table'"
                           :color="viewMode === 'table' ? 'primary' : 'neutral'"
                           :variant="viewMode === 'table' ? 'soft' : 'ghost'"
                           size="sm"
@@ -360,6 +364,7 @@
                               </div>
                             </div>
                             <UProgress
+                              :aria-label="bucketLabel(bucket.label)"
                               size="xs"
                               :model-value="
                                 selectedWeekAnalytics.workoutCount

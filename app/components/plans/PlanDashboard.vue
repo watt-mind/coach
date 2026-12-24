@@ -297,6 +297,7 @@
 
         <div
           v-if="selectedWeek.workouts.length === 0"
+          aria-live="polite"
           class="border-t border-default px-4 py-8 text-center text-muted"
         >
           <div v-if="isGenerating" class="flex flex-col items-center gap-2">

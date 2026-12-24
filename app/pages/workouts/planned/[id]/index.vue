@@ -332,9 +332,9 @@
                 >
                   <UIcon name="i-ph-chart-bar-bold" class="w-8 h-8 text-dimmed" />
                 </div>
-                <h3 class="text-base font-semibold text-highlighted mb-2">
+                <h2 class="text-base font-semibold text-highlighted mb-2">
                   {{ t('detail_structure_pending') }}
-                </h3>
+                </h2>
                 <p class="text-sm text-muted mb-8 max-w-xs mx-auto">
                   {{ t('detail_structure_pending_desc') }}
                 </p>
@@ -481,7 +481,7 @@
         <!-- Error State -->
         <div v-else class="text-center py-20">
           <UIcon name="i-ph-warning-circle-bold" class="w-16 h-16 text-error mx-auto mb-4" />
-          <h3 class="text-base font-semibold text-highlighted mb-2">
+          <h2 class="text-base font-semibold text-highlighted mb-2">
             {{
               loadError?.statusCode === 403
                 ? t('detail_access_denied')
@@ -491,7 +491,7 @@
                     ? t('detail_load_failed')
                     : t('detail_not_found')
             }}
-          </h3>
+          </h2>
           <p class="text-muted mb-4">
             {{
               loadError?.statusCode === 403
@@ -609,6 +609,7 @@
           }}</label>
           <UInput
             v-model.number="adjustForm.durationMinutes"
+            :aria-label="t('detail_duration_minutes')"
             type="number"
             step="5"
             class="w-full"
@@ -621,6 +622,7 @@
           }}</label>
           <USelect
             v-model="adjustForm.intensity"
+            :aria-label="t('detail_intensity')"
             :items="['recovery', 'easy', 'moderate', 'hard', 'very_hard']"
             class="w-full"
           />
@@ -632,6 +634,7 @@
           }}</label>
           <UTextarea
             v-model="adjustForm.feedback"
+            :aria-label="t('detail_feedback')"
             :placeholder="t('detail_feedback_placeholder')"
             :rows="3"
             class="w-full"
@@ -676,7 +679,12 @@
           <label class="block text-sm font-medium mb-1.5 text-default">{{
             t('detail_coach_tone')
           }}</label>
-          <USelect v-model="messageForm.tone" :items="toneOptions" class="w-full" />
+          <USelect
+            v-model="messageForm.tone"
+            :aria-label="t('detail_coach_tone')"
+            :items="toneOptions"
+            class="w-full"
+          />
         </div>
 
         <div class="w-full">
@@ -685,6 +693,7 @@
           }}</label>
           <UTextarea
             v-model="messageForm.context"
+            :aria-label="t('detail_additional_context')"
             :placeholder="t('detail_context_placeholder')"
             :rows="3"
             class="w-full"
@@ -1010,14 +1019,24 @@
           <label class="block text-sm font-medium mb-1.5 text-default">{{
             t('detail_scheduled_date')
           }}</label>
-          <UInput v-model="timeForm.date" type="date" class="w-full" />
+          <UInput
+            v-model="timeForm.date"
+            :aria-label="t('detail_scheduled_date')"
+            type="date"
+            class="w-full"
+          />
         </div>
 
         <div class="w-full">
           <label class="block text-sm font-medium mb-1.5 text-default">{{
             t('detail_start_time')
           }}</label>
-          <UInput v-model="timeForm.startTime" type="time" class="w-full" />
+          <UInput
+            v-model="timeForm.startTime"
+            :aria-label="t('detail_start_time')"
+            type="time"
+            class="w-full"
+          />
         </div>
 
         <div class="flex justify-end pt-2 gap-2">
@@ -1058,7 +1077,14 @@
           <label class="block text-sm font-medium mb-1.5 text-default">{{
             t('detail_planned_tss')
           }}</label>
-          <UInput v-model.number="tssForm.tss" type="number" min="0" step="1" class="w-full" />
+          <UInput
+            v-model.number="tssForm.tss"
+            :aria-label="t('detail_planned_tss')"
+            type="number"
+            min="0"
+            step="1"
+            class="w-full"
+          />
           <p class="mt-2 text-xs text-muted">
             {{ t('detail_tss_help') }}
           </p>
@@ -1111,6 +1137,7 @@
 
         <UTextarea
           v-model="structureText"
+          :aria-label="t('detail_structure_title')"
           placeholder="- Warmup 10m 50%\n- 4x\n  - 1m 100%\n  - 1m 50%\n- Cooldown 5m 40%"
           :rows="12"
           autofocus

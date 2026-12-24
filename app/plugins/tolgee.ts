@@ -42,6 +42,7 @@ import enQuotas from '../i18n/en/quotas.json'
 import enDeveloper from '../i18n/en/developer.json'
 import enServerErrors from '../i18n/en/server-errors.json'
 
+import enA11y from '../i18n/en/a11y.json'
 import enPublicCoach from '../i18n/en/public-coach.json'
 import enPlans from '../i18n/en/plans.json'
 import enShare from '../i18n/en/share.json'
@@ -82,6 +83,7 @@ const LANGUAGE_MAP: Record<string, string> = {
 
 const ENGLISH_MESSAGES = {
   'en:common': enCommon,
+  'en:a11y': enA11y,
   'en:public-coach': enPublicCoach,
   'en:plans': enPlans,
   'en:share': enShare,

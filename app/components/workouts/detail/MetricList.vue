@@ -23,6 +23,12 @@
     <div
       v-for="metric in metrics"
       :key="metric.key"
+      v-press
+      :aria-description="
+        metricTooltipKeys[metric.metricKey ?? metric.label]
+          ? tt(metricTooltipKeys[metric.metricKey ?? metric.label]!)
+          : undefined
+      "
       class="flex justify-between py-2.5 border-b border-default group cursor-pointer hover:bg-muted px-2 -mx-2 transition-colors"
       @click="
         () => {

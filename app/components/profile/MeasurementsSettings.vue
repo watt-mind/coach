@@ -3,9 +3,9 @@
     <UCard :ui="profileSettingsCardUi">
       <template #header>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">
+          <h2 class="text-base font-semibold text-highlighted">
             {{ t('measurements_title') }}
-          </h3>
+          </h2>
           <p class="mt-1 text-sm text-muted">
             {{ t('measurements_description') }}
           </p>
@@ -116,9 +116,9 @@
 
     <UCard :ui="profileSettingsCardUi">
       <template #header>
-        <h3 class="text-base font-semibold text-highlighted">
+        <h2 class="text-base font-semibold text-highlighted">
           {{ t('measurements_latest_title') }}
-        </h3>
+        </h2>
       </template>
 
       <div v-if="latestEntries.length > 0" class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -169,9 +169,9 @@
 
     <UCard :ui="profileSettingsCardUi">
       <template #header>
-        <h3 class="text-base font-semibold text-highlighted">
+        <h2 class="text-base font-semibold text-highlighted">
           {{ t('measurements_history_title') }}
-        </h3>
+        </h2>
       </template>
 
       <div v-if="entries.length > 0" class="mb-4 grid grid-cols-1 gap-4 md:grid-cols-2">

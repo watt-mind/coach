@@ -19,7 +19,13 @@
             {{ t('correlation_title') }}
           </h3>
           <UTooltip :text="t('correlation_tooltip')">
-            <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed" />
+            <UIcon
+              name="i-ph-info-bold"
+              class="w-4 h-4 text-dimmed"
+              tabindex="0"
+              role="img"
+              :aria-label="t('correlation_tooltip')"
+            />
           </UTooltip>
         </div>
         <div style="height: 300px">

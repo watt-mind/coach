@@ -117,6 +117,7 @@
     "@types/turndown": "^5.0.6",
     "@vitest/coverage-v8": "^5.1.2",
     "@vue/test-utils": "^2.6.0",
+    "axe-core": "4.14.1",
     "esbuild-plugin-copy": "^2.1.1",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",

@@ -34,6 +34,7 @@
 <template>
   <USelect
     v-model="selectedLanguage"
+    :aria-label="$t({ key: 'language', ns: 'a11y' })"
     :items="languageOptions"
     value-key="value"
     label-key="label"

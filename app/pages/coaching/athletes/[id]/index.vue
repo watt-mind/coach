@@ -232,9 +232,9 @@
                   <template #header>
                     <div class="flex items-center justify-between gap-3">
                       <div>
-                        <h3 class="text-base font-semibold text-highlighted">
+                        <h2 class="text-base font-semibold text-highlighted">
                           {{ t('athlete_detail_fitness_trend') }}
-                        </h3>
+                        </h2>
                         <p class="text-xs text-muted">
                           {{ t('athlete_detail_fitness_trend_desc') }}
                         </p>
@@ -263,9 +263,9 @@
 
                 <UCard :ui="mobileListCardUi">
                   <template #header>
-                    <h3 class="text-base font-semibold text-highlighted">
+                    <h2 class="text-base font-semibold text-highlighted">
                       {{ t('athlete_detail_recovery_snapshot') }}
-                    </h3>
+                    </h2>
                   </template>
 
                   <div class="space-y-4">
@@ -319,9 +319,9 @@
                   <template #header>
                     <div class="flex items-center justify-between">
                       <div>
-                        <h3 class="text-base font-semibold text-highlighted">
+                        <h2 class="text-base font-semibold text-highlighted">
                           {{ t('athlete_detail_upcoming_training') }}
-                        </h3>
+                        </h2>
                         <p class="text-xs text-muted">
                           {{ t('athlete_detail_upcoming_training_desc') }}
                         </p>
@@ -345,6 +345,7 @@
                     <div
                       v-for="workout in athlete.plannedWorkouts"
                       :key="workout.id"
+                      v-press
                       class="flex items-center gap-3 -mx-3 px-3 py-2.5 rounded-lg cursor-pointer hover:bg-muted transition-colors"
                       @click="
                         () => {
@@ -383,6 +384,7 @@
                     <div
                       v-for="workout in athlete.workouts"
                       :key="workout.id"
+                      v-press
                       class="flex items-center gap-3 -mx-3 px-3 py-2.5 rounded-lg cursor-pointer hover:bg-muted transition-colors"
                       @click="
                         () => {
@@ -445,9 +447,9 @@
               <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
                 <UCard :ui="mobileListCardUi">
                   <template #header>
-                    <h3 class="text-base font-semibold text-highlighted">
+                    <h2 class="text-base font-semibold text-highlighted">
                       {{ t('athlete_detail_schedule_pulse') }}
-                    </h3>
+                    </h2>
                   </template>
                   <div class="space-y-3">
                     <div class="flex items-center justify-between text-sm">
@@ -467,9 +469,9 @@
 
                 <UCard class="lg:col-span-2" :ui="mobileListCardUi">
                   <template #header>
-                    <h3 class="text-base font-semibold text-highlighted">
+                    <h2 class="text-base font-semibold text-highlighted">
                       {{ t('athlete_detail_upcoming_events') }}
-                    </h3>
+                    </h2>
                   </template>
                   <div v-if="athlete.events?.length" class="grid grid-cols-1 md:grid-cols-3 gap-3">
                     <div
@@ -504,14 +506,15 @@
               <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <UCard :ui="mobileListCardUi">
                   <template #header>
-                    <h3 class="text-base font-semibold text-highlighted">
+                    <h2 class="text-base font-semibold text-highlighted">
                       {{ t('athlete_detail_upcoming_sessions') }}
-                    </h3>
+                    </h2>
                   </template>
                   <div v-if="athlete.plannedWorkouts?.length" class="space-y-3">
                     <div
                       v-for="workout in athlete.plannedWorkouts"
                       :key="workout.id"
+                      v-press
                       class="-mx-3 rounded-lg px-3 py-2.5 cursor-pointer hover:bg-muted transition-colors"
                       @click="
                         () => {
@@ -540,14 +543,15 @@
 
                 <UCard :ui="mobileListCardUi">
                   <template #header>
-                    <h3 class="text-base font-semibold text-highlighted">
+                    <h2 class="text-base font-semibold text-highlighted">
                       {{ t('athlete_detail_recent_sessions') }}
-                    </h3>
+                    </h2>
                   </template>
                   <div v-if="athlete.workouts?.length" class="space-y-3">
                     <div
                       v-for="workout in athlete.workouts"
                       :key="workout.id"
+                      v-press
                       class="-mx-3 rounded-lg px-3 py-2.5 cursor-pointer hover:bg-muted transition-colors"
                       @click="
                         () => {
@@ -587,21 +591,21 @@
               <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <UCard :ui="mobileListCardUi">
                   <template #header>
-                    <h3 class="text-base font-semibold text-highlighted">FTP</h3>
+                    <h2 class="text-base font-semibold text-highlighted">FTP</h2>
                   </template>
                   <p class="text-3xl font-semibold">{{ athlete.zoneSummary?.ftp ?? '--' }}</p>
                 </UCard>
                 <UCard :ui="mobileListCardUi">
                   <template #header>
-                    <h3 class="text-base font-semibold text-highlighted">LTHR</h3>
+                    <h2 class="text-base font-semibold text-highlighted">LTHR</h2>
                   </template>
                   <p class="text-3xl font-semibold">{{ athlete.zoneSummary?.lthr ?? '--' }}</p>
                 </UCard>
                 <UCard :ui="mobileListCardUi">
                   <template #header>
-                    <h3 class="text-base font-semibold text-highlighted">
+                    <h2 class="text-base font-semibold text-highlighted">
                       {{ t('athlete_detail_max_hr') }}
-                    </h3>
+                    </h2>
                   </template>
                   <p class="text-3xl font-semibold">{{ athlete.zoneSummary?.maxHr ?? '--' }}</p>
                 </UCard>
@@ -610,9 +614,9 @@
               <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
                 <UCard :ui="mobileListCardUi">
                   <template #header>
-                    <h3 class="text-base font-semibold text-highlighted">
+                    <h2 class="text-base font-semibold text-highlighted">
                       {{ t('athlete_detail_power_zones') }}
-                    </h3>
+                    </h2>
                   </template>
                   <div v-if="athlete.zones?.power?.length" class="divide-y divide-default">
                     <div
@@ -631,9 +635,9 @@
 
                 <UCard :ui="mobileListCardUi">
                   <template #header>
-                    <h3 class="text-base font-semibold text-highlighted">
+                    <h2 class="text-base font-semibold text-highlighted">
                       {{ t('athlete_detail_hr_zones') }}
-                    </h3>
+                    </h2>
                   </template>
                   <div v-if="athlete.zones?.hr?.length" class="divide-y divide-default">
                     <div

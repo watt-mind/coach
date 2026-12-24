@@ -94,6 +94,7 @@
             />
 
             <div
+              data-mouse-shortcut
               class="border-b border-default px-4 py-4"
               @click="
                 () => {
@@ -106,9 +107,13 @@
                   <div class="text-xs font-medium text-muted">
                     {{ t('dashboard_week_number', { number: week.weekNumber }) }}
                   </div>
-                  <div class="mt-2 text-lg font-semibold leading-tight text-highlighted">
+                  <button
+                    type="button"
+                    class="block w-full text-left mt-2 text-lg font-semibold leading-tight text-highlighted"
+                    :aria-pressed="activeWeekId === week.id"
+                  >
                     {{ week.focus || t('architect_untitled_week') }}
-                  </div>
+                  </button>
                 </div>
 
                 <div class="flex shrink-0 gap-1">
@@ -240,6 +245,7 @@
               <!-- Week Rail -->
               <div
                 :id="`architect-week-${week.id}`"
+                data-mouse-shortcut
                 class="group/rail relative flex min-h-[188px] flex-col justify-between border-r border-default p-3 cursor-pointer"
                 :class="getWeekRowSurface(week)"
                 @click="
@@ -256,9 +262,13 @@
                   <div class="text-xs font-medium text-muted">
                     {{ t('dashboard_week_number', { number: week.weekNumber }) }}
                   </div>
-                  <div class="break-words text-sm font-semibold leading-snug text-highlighted">
+                  <button
+                    type="button"
+                    class="block w-full text-left break-words text-sm font-semibold leading-snug text-highlighted"
+                    :aria-pressed="activeWeekId === week.id"
+                  >
                     {{ week.focus || t('architect_untitled_week') }}
-                  </div>
+                  </button>
                   <!-- Zone Distributions -->
                   <div class="mt-4 space-y-4">
                     <div v-for="type in ['power', 'hr'] as const" :key="type">
@@ -270,7 +280,18 @@
                               : t('architect_hr_distribution')
                           }}
                         </div>
-                        <div class="mt-1.5 flex h-8 items-end gap-1">
+                        <div
+                          class="mt-1.5 flex h-8 items-end gap-1"
+                          role="img"
+                          :aria-label="
+                            getZoneBars(week, type)
+                              .map(
+                                (bar) =>
+                                  `Z${bar.zoneIndex}: ${formatMinutes(Math.round(bar.duration / 60))}`
+                              )
+                              .join(', ')
+                          "
+                        >
                           <UTooltip
                             v-for="bar in getZoneBars(week, type)"
                             :key="`${type}-${week.id}-${bar.zoneIndex}`"
@@ -396,6 +417,7 @@
                       </div>
                     </div>
                     <UProgress
+                      :aria-label="`${t('dashboard_week_number', { number: week.weekNumber })}: ${metric === 'minutes' ? t('architect_minutes') : 'TSS'}`"
                       class="mt-1.5"
                       size="xs"
                       :color="metric === 'minutes' ? 'primary' : 'neutral'"

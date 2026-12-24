@@ -1015,6 +1015,7 @@
                 size="sm"
                 color="neutral"
                 :variant="leftRailTab === 'workout' ? 'outline' : 'ghost'"
+                :aria-pressed="leftRailTab === 'workout'"
                 class="flex-1"
                 @click="
                   () => {
@@ -1028,6 +1029,7 @@
                 size="sm"
                 color="neutral"
                 :variant="leftRailTab === 'library' ? 'outline' : 'ghost'"
+                :aria-pressed="leftRailTab === 'library'"
                 class="flex-1"
                 @click="
                   () => {
@@ -1050,18 +1052,44 @@
                   class="w-full"
                   icon="i-ph-magnifying-glass-bold"
                   :placeholder="t('explorer_search_workouts')"
+                  :aria-label="t('explorer_search_workouts')"
                   size="sm"
                 />
 
                 <div class="grid grid-cols-2 gap-2">
-                  <USelect v-model="athleteFilter" :items="athleteOptions" size="sm" />
-                  <USelect v-model="workoutTypeFilter" :items="workoutTypeOptions" size="sm" />
+                  <USelect
+                    v-model="athleteFilter"
+                    :aria-label="t('athlete')"
+                    :items="athleteOptions"
+                    size="sm"
+                  />
+                  <USelect
+                    v-model="workoutTypeFilter"
+                    :aria-label="$t({ key: 'workout_type', ns: 'a11y' })"
+                    :items="workoutTypeOptions"
+                    size="sm"
+                  />
                 </div>
 
                 <div v-if="showAdvanced" class="grid grid-cols-2 gap-2">
-                  <USelect v-model="workoutSourceFilter" :items="workoutSourceOptions" size="sm" />
-                  <UInput v-model="startDateFilter" type="date" size="sm" />
-                  <UInput v-model="endDateFilter" type="date" size="sm" />
+                  <USelect
+                    v-model="workoutSourceFilter"
+                    :aria-label="$t({ key: 'data_source', ns: 'a11y' })"
+                    :items="workoutSourceOptions"
+                    size="sm"
+                  />
+                  <UInput
+                    v-model="startDateFilter"
+                    :aria-label="$t({ key: 'start_date', ns: 'a11y' })"
+                    type="date"
+                    size="sm"
+                  />
+                  <UInput
+                    v-model="endDateFilter"
+                    :aria-label="$t({ key: 'end_date', ns: 'a11y' })"
+                    type="date"
+                    size="sm"
+                  />
                 </div>
 
                 <div class="flex items-center justify-between">
@@ -1096,6 +1124,7 @@
                 <div v-for="workout in browserWorkouts" :key="workout.id" class="relative group">
                   <button
                     class="w-full rounded-lg p-3 text-left transition-colors"
+                    :aria-pressed="selectedWorkoutId === workout.id"
                     :class="selectedWorkoutId === workout.id ? 'bg-primary/10' : 'hover:bg-muted'"
                     @click="
                       () => {
@@ -1160,6 +1189,7 @@
                   class="w-full"
                   icon="i-ph-magnifying-glass-bold"
                   :placeholder="t('explorer_search_charts')"
+                  :aria-label="t('explorer_search_charts')"
                   size="sm"
                 />
 
@@ -1168,6 +1198,7 @@
                     size="xs"
                     :color="activeCategory === 'all' ? 'primary' : 'neutral'"
                     :variant="activeCategory === 'all' ? 'soft' : 'outline'"
+                    :aria-pressed="activeCategory === 'all'"
                     class="rounded-full"
                     @click="
                       () => {
@@ -1183,6 +1214,7 @@
                     size="xs"
                     :color="activeCategory === category.value ? 'primary' : 'neutral'"
                     :variant="activeCategory === category.value ? 'soft' : 'outline'"
+                    :aria-pressed="activeCategory === category.value"
                     class="rounded-full"
                     @click="
                       () => {
@@ -1205,6 +1237,7 @@
                     v-for="preset in category.presets"
                     :key="preset.id"
                     class="w-full rounded-lg p-3 text-left transition-colors"
+                    :aria-pressed="selectedPreset.id === preset.id"
                     :class="selectedPreset.id === preset.id ? 'bg-primary/10' : 'hover:bg-muted'"
                     @click="
                       () => {
@@ -1240,7 +1273,7 @@
           </div>
         </aside>
 
-        <main class="min-w-0 flex-1 overflow-y-auto bg-canvas">
+        <div class="min-w-0 flex-1 overflow-y-auto bg-canvas">
           <div class="mx-auto flex w-full max-w-7xl flex-col gap-6 p-6">
             <div class="rounded-xl border border-default bg-default p-6">
               <div class="flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between">
@@ -1408,6 +1441,7 @@
                 size="xs"
                 :color="summaryChartType === 'bar' ? 'primary' : 'neutral'"
                 :variant="summaryChartType === 'bar' ? 'soft' : 'outline'"
+                :aria-pressed="summaryChartType === 'bar'"
                 @click="
                   () => {
                     summaryChartType = 'bar'
@@ -1420,6 +1454,7 @@
                 size="xs"
                 :color="summaryChartType === 'line' ? 'primary' : 'neutral'"
                 :variant="summaryChartType === 'line' ? 'soft' : 'outline'"
+                :aria-pressed="summaryChartType === 'line'"
                 @click="
                   () => {
                     summaryChartType = 'line'
@@ -1437,6 +1472,7 @@
               <USelect
                 v-if="supportsStreamFieldSelection"
                 v-model="streamField"
+                :aria-label="$t({ key: 'stream_field', ns: 'a11y' })"
                 :items="streamFieldOptions"
                 size="sm"
                 class="w-44"
@@ -1454,6 +1490,7 @@
               </div>
               <USelect
                 v-model="streamAlignment"
+                :aria-label="$t({ key: 'alignment', ns: 'a11y' })"
                 :items="[
                   { label: t('elapsed_time'), value: 'elapsed_time' },
                   { label: t('distance'), value: 'distance' },
@@ -1490,6 +1527,7 @@
             >
               <USelect
                 v-model="intervalField"
+                :aria-label="$t({ key: 'interval_metric', ns: 'a11y' })"
                 :items="[
                   { label: t('average_power'), value: 'avgPower' },
                   { label: t('average_heart_rate'), value: 'avgHr' },
@@ -1659,7 +1697,7 @@
               </div>
             </UCard>
           </div>
-        </main>
+        </div>
       </div>
     </template>
   </UDashboardPanel>

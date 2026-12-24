@@ -167,6 +167,7 @@
           <tr
             v-for="day in planDays"
             :key="day.date"
+            data-mouse-shortcut
             data-testid="plan-day-row"
             :data-date="day.date"
             :data-state="day.state"
@@ -185,7 +186,15 @@
               </p>
               <div class="mt-1 flex items-center gap-1.5">
                 <p class="text-sm font-semibold">
-                  {{ formatLocalizedDate(parseISO(day.date), { month: 'short', day: 'numeric' }) }}
+                  <button
+                    type="button"
+                    class="text-left hover:underline"
+                    @click.stop="openDayDrawer(day)"
+                  >
+                    {{
+                      formatLocalizedDate(parseISO(day.date), { month: 'short', day: 'numeric' })
+                    }}
+                  </button>
                 </p>
                 <UBadge
                   :color="getStateColor(day.state)"
@@ -297,6 +306,7 @@
                 {{ t('grams_planned', { grams: Math.round(day.plannedCarbs) }) }}
               </p>
               <UProgress
+                :aria-label="t('col_target')"
                 :model-value="targetProgress(day)"
                 size="xs"
                 :color="day.criticalMissingCount > 0 ? 'warning' : 'primary'"

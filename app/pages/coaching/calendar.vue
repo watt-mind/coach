@@ -94,6 +94,7 @@
                 size="sm"
                 :color="leftRailTab === 'roster' ? 'primary' : 'neutral'"
                 :variant="leftRailTab === 'roster' ? 'soft' : 'ghost'"
+                :aria-pressed="leftRailTab === 'roster'"
                 class="flex-1 rounded-xl"
                 @click="
                   () => {
@@ -107,6 +108,7 @@
                 size="sm"
                 :color="leftRailTab === 'library' ? 'primary' : 'neutral'"
                 :variant="leftRailTab === 'library' ? 'soft' : 'ghost'"
+                :aria-pressed="leftRailTab === 'library'"
                 class="flex-1 rounded-xl"
                 @click="
                   () => {
@@ -120,6 +122,7 @@
                 size="sm"
                 :color="leftRailTab === 'plans' ? 'primary' : 'neutral'"
                 :variant="leftRailTab === 'plans' ? 'soft' : 'ghost'"
+                :aria-pressed="leftRailTab === 'plans'"
                 class="flex-1 rounded-xl"
                 @click="
                   () => {
@@ -139,6 +142,7 @@
                 v-model="athleteSearch"
                 icon="i-ph-magnifying-glass-bold"
                 :placeholder="t('calendar_search_athletes')"
+                :aria-label="t('calendar_search_athletes')"
                 size="sm"
               />
             </div>
@@ -147,10 +151,11 @@
               v-if="leftRailTab === 'roster'"
               class="space-y-2 overflow-y-auto flex-1 pr-1 no-scrollbar"
             >
-              <button
+              <div
                 v-for="rel in filteredAthletes"
                 :key="rel.athleteId"
-                class="w-full rounded-lg p-3 text-left transition-colors"
+                class="w-full rounded-lg cursor-pointer p-3 text-left transition-colors"
+                data-mouse-shortcut
                 :class="
                   (primaryAthleteId && primaryAthleteId === rel.athleteId) ||
                   (secondaryAthleteId && secondaryAthleteId === rel.athleteId)
@@ -178,6 +183,7 @@
                     size="xs"
                     :color="primaryAthleteId === rel.athleteId ? 'primary' : 'neutral'"
                     :variant="primaryAthleteId === rel.athleteId ? 'solid' : 'soft'"
+                    :aria-pressed="primaryAthleteId === rel.athleteId"
                     @click.stop="setPrimaryAthlete(rel.athleteId)"
                   >
                     {{ t('calendar_primary') }}
@@ -186,13 +192,14 @@
                     size="xs"
                     :color="secondaryAthleteId === rel.athleteId ? 'primary' : 'neutral'"
                     :variant="secondaryAthleteId === rel.athleteId ? 'solid' : 'soft'"
+                    :aria-pressed="secondaryAthleteId === rel.athleteId"
                     :disabled="!isSplitView && secondaryAthleteId !== rel.athleteId"
                     @click.stop="setSecondaryAthlete(rel.athleteId)"
                   >
                     {{ t('calendar_compare') }}
                   </UButton>
                 </div>
-              </button>
+              </div>
             </div>
 
             <div v-else-if="leftRailTab === 'library'" class="flex-1 overflow-hidden">
@@ -275,6 +282,7 @@
               <div class="flex shrink-0 items-center gap-2">
                 <USelect
                   v-model="viewMode"
+                  :aria-label="$t({ key: 'calendar_view', ns: 'a11y' })"
                   :items="calendarViewOptions"
                   size="sm"
                   class="w-36 lg:hidden"
@@ -289,6 +297,7 @@
                     size="sm"
                     :color="viewMode === 'week-board' ? 'primary' : 'neutral'"
                     :variant="viewMode === 'week-board' ? 'soft' : 'ghost'"
+                    :aria-pressed="viewMode === 'week-board'"
                     icon="i-ph-calendar-dots-bold"
                     @click="
                       () => {
@@ -302,6 +311,7 @@
                     size="sm"
                     :color="viewMode === 'month-grid' ? 'primary' : 'neutral'"
                     :variant="viewMode === 'month-grid' ? 'soft' : 'ghost'"
+                    :aria-pressed="viewMode === 'month-grid'"
                     icon="i-ph-squares-four-bold"
                     @click="
                       () => {
@@ -457,6 +467,7 @@
               value-key="value"
               :items="athletePickerOptions"
               :placeholder="t('calendar_choose_athlete')"
+              :aria-label="t('calendar_choose_athlete')"
             />
             <div class="flex justify-center">
               <UCalendar v-model="calendarPickerDate" />
@@ -567,6 +578,7 @@
                 size="sm"
                 :color="leftRailTab === 'roster' ? 'primary' : 'neutral'"
                 :variant="leftRailTab === 'roster' ? 'soft' : 'ghost'"
+                :aria-pressed="leftRailTab === 'roster'"
                 class="flex-1 rounded-xl"
                 @click="
                   () => {
@@ -580,6 +592,7 @@
                 size="sm"
                 :color="leftRailTab === 'library' ? 'primary' : 'neutral'"
                 :variant="leftRailTab === 'library' ? 'soft' : 'ghost'"
+                :aria-pressed="leftRailTab === 'library'"
                 class="flex-1 rounded-xl"
                 @click="
                   () => {
@@ -593,6 +606,7 @@
                 size="sm"
                 :color="leftRailTab === 'plans' ? 'primary' : 'neutral'"
                 :variant="leftRailTab === 'plans' ? 'soft' : 'ghost'"
+                :aria-pressed="leftRailTab === 'plans'"
                 class="flex-1 rounded-xl"
                 @click="
                   () => {
@@ -612,6 +626,7 @@
                 v-model="athleteSearch"
                 icon="i-ph-magnifying-glass-bold"
                 :placeholder="t('calendar_search_athletes')"
+                :aria-label="t('calendar_search_athletes')"
                 size="sm"
               />
               <div class="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
@@ -619,6 +634,7 @@
                   v-for="rel in filteredAthletes"
                   :key="rel.athleteId"
                   class="w-full rounded-lg p-3 text-left transition-colors"
+                  :aria-pressed="[primaryAthleteId, secondaryAthleteId].includes(rel.athleteId)"
                   :class="
                     (primaryAthleteId && primaryAthleteId === rel.athleteId) ||
                     (secondaryAthleteId && secondaryAthleteId === rel.athleteId)

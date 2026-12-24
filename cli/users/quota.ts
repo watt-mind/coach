@@ -5,7 +5,11 @@ import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
 import type { SubscriptionTier } from '@prisma/client'
-import { QUOTA_REGISTRY, type QuotaOperation } from '../../server/utils/quotas/registry'
+import {
+  QUOTA_REGISTRY,
+  quotaUsageOperations,
+  type QuotaOperation
+} from '../../server/utils/quotas/registry'
 import { getStartOfDayUTC, getEndOfDayUTC } from '../../server/utils/date'
 
 const quotaCommand = new Command('quota')
@@ -191,7 +195,7 @@ async function getQuotaStatusForUser(
       SELECT COUNT(*)::int as count, MIN("createdAt") as "firstUsedAt"
       FROM "LlmUsage"
       WHERE "userId" = ${user.id}
-        AND "operation" = ${operation}
+        AND "operation" = ANY(${quotaUsageOperations(operation)})
         AND "success" = true
         AND "counted" = true
         AND "createdAt" >= ${startOfToday}
@@ -201,7 +205,7 @@ async function getQuotaStatusForUser(
       SELECT COUNT(*)::int as count, MIN("createdAt") as "firstUsedAt"
       FROM "LlmUsage"
       WHERE "userId" = ${user.id}
-        AND "operation" = ${operation}
+        AND "operation" = ANY(${quotaUsageOperations(operation)})
         AND "success" = true
         AND "counted" = true
         AND "createdAt" >= NOW() - CAST(${quotaDef.window} AS interval)

@@ -545,7 +545,7 @@
           </template>
         </USlideover>
 
-        <main
+        <div
           class="min-w-0 flex-1 overflow-y-auto bg-canvas px-0 pb-8 pt-0 sm:px-6 sm:pt-3 lg:px-8"
         >
           <div v-if="selectedWidget" class="mx-auto flex h-full max-w-5xl flex-col">
@@ -621,6 +621,7 @@
                               <UButton
                                 size="xs"
                                 :variant="selectedRangeKey === '14d' ? 'soft' : 'outline'"
+                                :aria-pressed="selectedRangeKey === '14d'"
                                 color="neutral"
                                 @click="
                                   () => {
@@ -632,6 +633,7 @@
                               <UButton
                                 size="xs"
                                 :variant="selectedRangeKey === '30d' ? 'soft' : 'outline'"
+                                :aria-pressed="selectedRangeKey === '30d'"
                                 color="neutral"
                                 @click="
                                   () => {
@@ -643,6 +645,7 @@
                               <UButton
                                 size="xs"
                                 :variant="selectedRangeKey === '90d' ? 'soft' : 'outline'"
+                                :aria-pressed="selectedRangeKey === '90d'"
                                 color="neutral"
                                 @click="
                                   () => {
@@ -654,6 +657,7 @@
                               <UButton
                                 size="xs"
                                 :variant="selectedRangeKey === '180d' ? 'soft' : 'outline'"
+                                :aria-pressed="selectedRangeKey === '180d'"
                                 color="neutral"
                                 @click="
                                   () => {
@@ -665,6 +669,7 @@
                               <UButton
                                 size="xs"
                                 :variant="selectedRangeKey === 'ytd' ? 'soft' : 'outline'"
+                                :aria-pressed="selectedRangeKey === 'ytd'"
                                 color="neutral"
                                 @click="
                                   () => {
@@ -676,6 +681,7 @@
                               <UButton
                                 size="xs"
                                 :variant="selectedRangeKey === 'custom' ? 'soft' : 'outline'"
+                                :aria-pressed="selectedRangeKey === 'custom'"
                                 color="neutral"
                                 @click="
                                   () => {
@@ -758,6 +764,7 @@
                                 v-for="overlay in overlayOptions"
                                 :key="overlay.id"
                                 class="flex w-full items-start gap-3 rounded-lg p-3 text-left transition-colors"
+                                :aria-pressed="selectedOverlayIds.includes(overlay.id)"
                                 :class="
                                   selectedOverlayIds.includes(overlay.id)
                                     ? 'bg-primary/10'
@@ -901,7 +908,7 @@
               />
             </div>
           </div>
-        </main>
+        </div>
       </div>
     </template>
   </UDashboardPanel>

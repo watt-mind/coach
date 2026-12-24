@@ -35,6 +35,7 @@
                 v-for="option in librarySourceOptions"
                 :key="option.value"
                 size="xs"
+                :aria-pressed="librarySource === option.value"
                 :color="librarySource === option.value ? 'primary' : 'neutral'"
                 :variant="librarySource === option.value ? 'solid' : 'ghost'"
                 class="shrink-0 rounded-xl px-3"
@@ -51,6 +52,7 @@
             <div class="flex items-center gap-2">
               <UInput
                 v-model="searchQuery"
+                :aria-label="t('exercises_search')"
                 icon="i-ph-magnifying-glass-bold"
                 :placeholder="t('exercises_search')"
                 class="min-w-0 flex-1 md:w-72 md:flex-none"
@@ -90,6 +92,7 @@
           <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             <UButton
               size="xs"
+              :aria-pressed="selectedPattern === 'all'"
               :color="selectedPattern === 'all' ? 'primary' : 'neutral'"
               :variant="selectedPattern === 'all' ? 'solid' : 'ghost'"
               icon="i-ph-squares-four-bold"
@@ -105,6 +108,7 @@
               v-for="option in movementPatternFilterOptions"
               :key="option.value"
               size="xs"
+              :aria-pressed="selectedPattern === option.value"
               :color="selectedPattern === option.value ? 'primary' : 'neutral'"
               :variant="selectedPattern === option.value ? 'solid' : 'ghost'"
               @click="
@@ -124,6 +128,7 @@
               v-for="option in intentFilterOptions"
               :key="option.value"
               size="xs"
+              :aria-pressed="selectedIntent === option.value"
               :color="selectedIntent === option.value ? 'primary' : 'neutral'"
               :variant="selectedIntent === option.value ? 'solid' : 'ghost'"
               @click="
@@ -141,6 +146,7 @@
           <div class="min-w-0 md:min-w-[230px]">
             <USelectMenu
               v-model="selectedMuscleGroups"
+              :aria-label="t('exercises_filter_muscles')"
               multiple
               :items="muscleGroupOptions"
               value-key="value"
@@ -155,7 +161,13 @@
             <span class="text-xs font-medium text-muted">
               {{ t('exercises_sort') }}
             </span>
-            <USelect v-model="sortBy" :items="sortOptions" size="xs" class="min-w-[170px]" />
+            <USelect
+              v-model="sortBy"
+              :aria-label="t('exercises_sort')"
+              :items="sortOptions"
+              size="xs"
+              class="min-w-[170px]"
+            />
           </div>
         </div>
 
@@ -192,6 +204,7 @@
           <UCard
             v-for="exercise in filteredExercises"
             :key="exercise.id"
+            data-mouse-shortcut
             class="group flex h-full cursor-pointer flex-col transition-colors hover:ring-accented"
             :ui="{
               ...mobileListCardUi,
@@ -208,9 +221,12 @@
             <template #header>
               <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0">
-                  <div class="truncate text-sm font-semibold leading-snug text-highlighted">
+                  <button
+                    type="button"
+                    class="block w-full truncate text-left text-sm font-semibold leading-snug text-highlighted"
+                  >
                     {{ exercise.title }}
-                  </div>
+                  </button>
                   <div class="mt-2 flex min-h-6 flex-wrap items-center gap-1.5">
                     <UBadge
                       v-if="isCoachingMode && exercise.ownerScope"
@@ -281,14 +297,14 @@
             <div class="flex h-full flex-col space-y-3">
               <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
                 <span>{{ t('exercises_set_count', { count: getSetCount(exercise) }) }}</span>
-                <span class="text-default/50">•</span>
+                <span class="text-dimmed" aria-hidden="true">•</span>
                 <span>{{ prescriptionColumnLabel(exercise.prescriptionMode) }}</span>
                 <template v-if="exercise.loadMode && exercise.loadMode !== 'none'">
-                  <span class="text-default/50">•</span>
+                  <span class="text-dimmed" aria-hidden="true">•</span>
                   <span>{{ loadModeLabel(exercise.loadMode) }}</span>
                 </template>
                 <template v-if="exercise.defaultRest || exercise.rest">
-                  <span class="text-default/50">•</span>
+                  <span class="text-dimmed" aria-hidden="true">•</span>
                   <span>{{
                     t('exercises_rest_value', { value: exercise.defaultRest || exercise.rest })
                   }}</span>
@@ -403,7 +419,12 @@
     </template>
   </UDashboardPanel>
 
-  <USlideover v-model:open="isMobileFilterOpen" side="bottom" class="md:hidden">
+  <USlideover
+    v-model:open="isMobileFilterOpen"
+    :title="t('exercises_filter_title')"
+    side="bottom"
+    class="md:hidden"
+  >
     <template #content>
       <div class="flex max-h-[85dvh] flex-col gap-6 overflow-y-auto p-4 pb-6">
         <div class="flex items-center justify-between gap-3">
@@ -428,6 +449,7 @@
           <div class="flex flex-wrap gap-1.5">
             <UButton
               size="xs"
+              :aria-pressed="selectedPattern === 'all'"
               :color="selectedPattern === 'all' ? 'primary' : 'neutral'"
               :variant="selectedPattern === 'all' ? 'solid' : 'ghost'"
               icon="i-ph-squares-four-bold"
@@ -443,6 +465,7 @@
               v-for="option in movementPatternFilterOptions"
               :key="option.value"
               size="xs"
+              :aria-pressed="selectedPattern === option.value"
               :color="selectedPattern === option.value ? 'primary' : 'neutral'"
               :variant="selectedPattern === option.value ? 'solid' : 'ghost'"
               @click="
@@ -465,6 +488,7 @@
               v-for="option in intentFilterOptions"
               :key="option.value"
               size="xs"
+              :aria-pressed="selectedIntent === option.value"
               :color="selectedIntent === option.value ? 'primary' : 'neutral'"
               :variant="selectedIntent === option.value ? 'solid' : 'ghost'"
               @click="
@@ -525,7 +549,11 @@
     </template>
   </USlideover>
 
-  <USlideover v-model:open="isPreviewOpen" side="right">
+  <USlideover
+    v-model:open="isPreviewOpen"
+    :title="previewItem?.title || t('exercises_details')"
+    side="right"
+  >
     <template #content>
       <div class="flex h-full flex-col">
         <div class="border-b border-default px-5 py-4">
@@ -713,6 +741,7 @@
 
   <UModal
     v-model:open="isEditorOpen"
+    :title="editorMode === 'create' ? t('exercises_create') : t('exercises_edit')"
     :ui="{ content: 'w-[calc(100vw-1rem)] max-w-5xl max-h-[100dvh] overflow-hidden' }"
   >
     <template #content>
@@ -737,6 +766,7 @@
                   <div class="flex items-center gap-2">
                     <UInput
                       v-model="form.title"
+                      :aria-label="t('exercises_field_title')"
                       :placeholder="t('exercises_title_placeholder')"
                       class="w-full"
                     />
@@ -763,6 +793,7 @@
                   </label>
                   <UInput
                     v-model="form.aliasesText"
+                    :aria-label="t('exercises_aliases')"
                     :placeholder="t('exercises_aliases_placeholder')"
                     class="w-full"
                   />
@@ -777,6 +808,7 @@
                   </label>
                   <USelect
                     v-model="movementPatternSelectValue"
+                    :aria-label="t('exercises_sort_pattern')"
                     :items="movementPatternOptions"
                     class="w-full"
                   />
@@ -786,7 +818,12 @@
                   <label class="mb-2 block text-xs font-medium text-muted">
                     {{ t('exercises_intent') }}
                   </label>
-                  <USelect v-model="intentSelectValue" :items="intentOptions" class="w-full" />
+                  <USelect
+                    v-model="intentSelectValue"
+                    :aria-label="t('exercises_intent')"
+                    :items="intentOptions"
+                    class="w-full"
+                  />
                 </div>
 
                 <div class="md:col-span-2">
@@ -795,6 +832,7 @@
                   </label>
                   <USelectMenu
                     v-model="form.targetMuscleGroups"
+                    :aria-label="t('exercises_target_muscles')"
                     multiple
                     :items="muscleGroupOptions"
                     value-key="value"
@@ -877,6 +915,7 @@
                     <div v-if="form.loadMode !== 'none'" class="border-b border-default px-3 py-2">
                       <UInput
                         v-model="row.loadValue"
+                        :aria-label="`${t('exercises_set')} ${row.index}, ${loadModeLabel(form.loadMode)}`"
                         :placeholder="loadModePlaceholder(form.loadMode)"
                         class="w-full"
                       />
@@ -884,6 +923,7 @@
                     <div class="border-b border-default px-3 py-2">
                       <UInput
                         v-model="row.value"
+                        :aria-label="`${t('exercises_set')} ${row.index}, ${prescriptionColumnLabel(form.prescriptionMode)}`"
                         :placeholder="prescriptionPlaceholder(form.prescriptionMode)"
                         class="w-full"
                       />
@@ -891,6 +931,7 @@
                     <div v-if="form.showRestColumn" class="border-b border-default px-3 py-2">
                       <UInput
                         v-model="row.restOverride"
+                        :aria-label="`${t('exercises_set')} ${row.index}, ${t('exercises_rest')}`"
                         :placeholder="t('exercises_rest_example')"
                         class="w-full"
                       />
@@ -915,7 +956,12 @@
                   <label class="block text-xs font-medium text-muted">
                     {{ t('exercises_library_owner') }}
                   </label>
-                  <USelect v-model="form.ownerScope" :items="createScopeOptions" class="w-full" />
+                  <USelect
+                    v-model="form.ownerScope"
+                    :aria-label="t('exercises_library_owner')"
+                    :items="createScopeOptions"
+                    class="w-full"
+                  />
                 </div>
 
                 <div class="space-y-2">
@@ -923,6 +969,7 @@
                     {{ t('exercises_primary_metric') }}
                   </label>
                   <USelect
+                    :aria-label="t('exercises_primary_metric')"
                     :model-value="getParameterTokens(form)[0]"
                     :items="primaryParameterOptions"
                     class="w-full"
@@ -953,6 +1000,7 @@
                     />
                   </div>
                   <USelect
+                    :aria-label="t('exercises_additional_metric')"
                     :model-value="token"
                     :items="secondaryParameterOptions(form, index + 1)"
                     class="w-full"
@@ -981,6 +1029,7 @@
                   </label>
                   <UInput
                     v-model="form.defaultRest"
+                    :aria-label="t('exercises_default_rest')"
                     :placeholder="t('exercises_default_rest_example')"
                     class="w-full"
                   />
@@ -994,6 +1043,7 @@
                   </label>
                   <UInput
                     v-model="form.videoUrl"
+                    :aria-label="t('exercises_video_url')"
                     placeholder="https://www.youtube.com/watch?v=..."
                     class="w-full"
                   />
@@ -1005,6 +1055,7 @@
                   </label>
                   <UTextarea
                     v-model="form.notes"
+                    :aria-label="t('exercises_notes')"
                     :rows="6"
                     :placeholder="t('exercises_notes_placeholder')"
                     class="w-full"

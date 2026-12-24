@@ -44,9 +44,9 @@
           <div v-show="activeTab === 'availability'" class="space-y-4">
             <UCard :ui="{ ...profileSettingsCardUi, body: 'p-0 sm:p-0' }">
               <template #header>
-                <h3 class="text-base font-semibold text-highlighted">
+                <h2 class="text-base font-semibold text-highlighted">
                   {{ t('availability_header_title') }}
-                </h3>
+                </h2>
                 <p class="mt-1 text-sm text-muted">
                   {{ t('availability_header_desc') }}
                 </p>

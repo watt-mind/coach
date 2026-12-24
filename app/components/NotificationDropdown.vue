@@ -36,7 +36,15 @@
       color="neutral"
       variant="ghost"
       size="sm"
-      :aria-label="t('navbar_notifications')"
+      :aria-label="
+        unreadCount > 0
+          ? t({
+              key: 'unread_notifications',
+              ns: 'a11y',
+              params: { count: unreadCount > 9 ? '9+' : String(unreadCount) }
+            })
+          : t('navbar_notifications')
+      "
     >
       <template v-if="unreadCount > 0" #trailing>
         <UBadge color="error" size="xs" :ui="{ base: 'rounded-full' }" class="-ml-1">
@@ -50,9 +58,9 @@
         <div
           class="p-4 border-b border-default flex items-center justify-between bg-default sticky top-0 z-10 rounded-t-lg"
         >
-          <h3 class="text-base font-semibold text-highlighted">
+          <h2 class="text-base font-semibold text-highlighted">
             {{ t('navbar_notifications') }}
-          </h3>
+          </h2>
           <UButton
             v-if="unreadCount > 0"
             variant="link"
@@ -113,6 +121,7 @@
             <div
               v-for="notification in notifications"
               :key="notification.id"
+              v-press
               class="relative p-4 transition-colors cursor-pointer hover:bg-muted flex gap-3 items-start"
               :class="{ 'bg-primary/10': !notification.read }"
               @click="
@@ -144,6 +153,7 @@
 
               <div v-if="!notification.read" class="absolute top-4 right-2">
                 <div class="w-2 h-2 bg-primary rounded-full" />
+                <span class="sr-only">{{ $t({ key: 'unread', ns: 'a11y' }) }}</span>
               </div>
             </div>
           </div>

@@ -114,7 +114,7 @@ export const useReportStore = defineStore('report', () => {
       if (error.statusCode === 429 || error.status === 429) {
         const { showQuotaPaywall } = useQuotaPaywall()
         await showQuotaPaywall({
-          operation: 'custom_report_generation',
+          operation: error.data?.data?.operation ?? 'unified_report_generation',
           reason: 'quota_exceeded'
         })
         throw error

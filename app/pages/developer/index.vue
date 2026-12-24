@@ -56,6 +56,7 @@
           <UCard
             v-for="app in apps"
             :key="app.id"
+            v-press
             class="flex flex-col hover:ring-2 hover:ring-primary transition-shadow cursor-pointer"
             @click="
               () => {
@@ -71,7 +72,7 @@
                 icon="i-ph-package-bold"
               />
               <div class="min-w-0">
-                <h3 class="text-base font-semibold text-highlighted truncate">{{ app.name }}</h3>
+                <h2 class="text-base font-semibold text-highlighted truncate">{{ app.name }}</h2>
                 <p class="text-xs text-muted truncate font-mono">{{ app.clientId }}</p>
               </div>
             </div>

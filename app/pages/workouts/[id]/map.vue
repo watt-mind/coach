@@ -75,6 +75,7 @@
                 <UButton
                   size="xs"
                   color="neutral"
+                  :aria-pressed="layoutMode === 'default'"
                   :variant="layoutMode === 'default' ? 'soft' : 'ghost'"
                   icon="i-ph-squares-four-bold"
                   class="whitespace-nowrap"
@@ -89,6 +90,7 @@
                 <UButton
                   size="xs"
                   color="neutral"
+                  :aria-pressed="layoutMode === 'chart-focus'"
                   :variant="layoutMode === 'chart-focus' ? 'soft' : 'ghost'"
                   icon="i-ph-chart-bar-bold"
                   class="whitespace-nowrap"
@@ -129,9 +131,9 @@
           <div :class="splitsCardClass">
             <div class="border-b border-default bg-muted">
               <div class="px-3 pt-3 flex items-center justify-between">
-                <h3 class="text-base font-semibold text-highlighted">
+                <h2 class="text-base font-semibold text-highlighted">
                   {{ t('map_segment_analysis') }}
-                </h3>
+                </h2>
               </div>
               <div class="overflow-x-auto px-2 pb-1">
                 <UTabs
@@ -269,6 +271,7 @@
                   <tr
                     v-for="peak in peakPowerWindows"
                     :key="peak.duration"
+                    data-mouse-shortcut
                     :class="[
                       'hover:bg-muted transition-colors cursor-pointer',
                       selectedSegmentSource?.type === 'peak' &&
@@ -283,7 +286,16 @@
                     "
                   >
                     <td class="px-4 py-2.5 text-xs font-semibold text-highlighted">
-                      {{ peak.durationLabel }}
+                      <button
+                        type="button"
+                        class="text-left font-semibold hover:underline"
+                        :aria-pressed="
+                          selectedSegmentSource?.type === 'peak' &&
+                          selectedSegmentSource.duration === peak.duration
+                        "
+                      >
+                        {{ peak.durationLabel }}
+                      </button>
                     </td>
                     <td class="px-4 py-2.5 text-xs font-medium text-toned tabular-nums">
                       {{ peak.power }}W
@@ -396,9 +408,9 @@
               class="flex flex-col gap-3 border-b border-default bg-muted p-3 lg:flex-row lg:items-center lg:justify-between"
             >
               <div class="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
-                <h3 class="text-base font-semibold text-highlighted">
+                <h2 class="text-base font-semibold text-highlighted">
                   {{ t('map_stream_analysis') }}
-                </h3>
+                </h2>
                 <div class="flex min-w-0 flex-wrap items-center gap-2">
                   <UButton
                     v-if="zoomRange"
@@ -431,6 +443,7 @@
                   <client-only>
                     <USelectMenu
                       v-model="selectedStreamValues"
+                      :aria-label="t('map_add_streams')"
                       multiple
                       :placeholder="t('map_add_streams')"
                       :items="availableStreamOptions"

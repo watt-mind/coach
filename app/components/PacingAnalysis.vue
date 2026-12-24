@@ -19,6 +19,7 @@
       <!-- Summary Metrics -->
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         <div
+          v-press
           class="p-3 rounded-lg group cursor-pointer hover:bg-muted transition-colors"
           @click="
             () => {
@@ -44,6 +45,7 @@
         </div>
 
         <div
+          v-press
           class="p-3 rounded-lg group cursor-pointer hover:bg-muted transition-colors"
           @click="
             () => {
@@ -76,6 +78,7 @@
 
         <div
           v-if="streams.pacingStrategy && splitVerdictApplicable"
+          v-press
           class="p-3 rounded-lg md:col-span-2 lg:col-span-1 group cursor-pointer hover:bg-muted transition-colors"
           @click="
             () => {
@@ -127,6 +130,7 @@
       <!-- Lap Splits Table -->
       <div v-if="streams.lapSplits && streams.lapSplits.length > 0">
         <div
+          data-mouse-shortcut
           class="flex items-center justify-between mb-4 group cursor-pointer"
           @click="
             () => {
@@ -136,7 +140,9 @@
         >
           <div class="flex items-center gap-2">
             <h3 class="text-base font-semibold text-highlighted">
-              {{ t('pacing_distance_splits') }}
+              <button type="button" class="text-left" :aria-expanded="showSplits">
+                {{ t('pacing_distance_splits') }}
+              </button>
             </h3>
             <UIcon
               :name="showSplits ? 'i-ph-caret-up-bold' : 'i-ph-caret-down-bold'"
@@ -220,7 +226,7 @@
             class="p-4 rounded-xl tabular-nums"
             :class="getDifferenceBgClass(streams.pacingStrategy.paceDifference)"
           >
-            <span class="text-xs font-semibold mb-2 block opacity-70">{{ differenceLabel }}</span>
+            <span class="text-xs font-semibold mb-2 block">{{ differenceLabel }}</span>
             <span class="text-xl font-semibold">{{
               formatDifference(streams.pacingStrategy.paceDifference)
             }}</span>
@@ -280,7 +286,11 @@
         </div>
 
         <!-- Visual Timeline -->
-        <div class="relative h-12 bg-elevated rounded-xl mb-6 overflow-hidden">
+        <div
+          class="relative h-12 bg-elevated rounded-xl mb-6 overflow-hidden"
+          role="img"
+          :aria-label="t('pacing_surges_detected', { count: streams.surges.length })"
+        >
           <!-- Surge markers -->
           <div
             v-for="(surge, index) in validSurges"

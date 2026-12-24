@@ -1,5 +1,6 @@
 <template>
   <div
+    v-press="!!canClick"
     class="bg-default p-4 rounded-xl border border-x border-default overflow-hidden relative group transition-all duration-300"
     :class="[canClick ? 'cursor-pointer hover:border-accented' : '']"
     @click="

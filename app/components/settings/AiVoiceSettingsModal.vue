@@ -5,6 +5,7 @@
 
   const { t } = useTranslate('settings')
   const toast = useToast()
+  const { showQuotaPaywall } = useQuotaPaywall()
   const open = defineModel<boolean>('open', { default: false })
   const geminiVoiceName = defineModel<string>('geminiVoiceName', { default: 'Kore' })
   const voiceStyle = defineModel<'coach' | 'calm' | 'direct' | 'energetic'>('voiceStyle', {
@@ -207,6 +208,10 @@
       if (abortController.signal.aborted) return
 
       stopPreview()
+      if ((error?.statusCode ?? error?.status) === 429) {
+        await showQuotaPaywall({ operation: 'chat_tts', reason: 'quota_exceeded' })
+        return
+      }
       toast.add({
         title: t.value('voice_toast_preview_failed'),
         description: errorText(error) || t.value('voice_toast_generate_failed'),
@@ -248,6 +253,7 @@
           <div class="space-y-2">
             <USelectMenu
               v-model="geminiVoiceName as any"
+              :aria-label="t('voice_gemini_title')"
               :items="geminiVoiceItems"
               value-key="name"
               class="w-full"
@@ -277,6 +283,7 @@
           <div class="space-y-2">
             <USelectMenu
               v-model="voiceStyle"
+              :aria-label="t('voice_style_title')"
               :items="styleItems"
               value-key="key"
               class="w-full"
@@ -307,6 +314,7 @@
             <button
               v-for="option in speedOptions"
               :key="option.key"
+              :aria-pressed="voiceSpeed === option.key"
               type="button"
               class="rounded-xl border px-4 py-3 text-left transition"
               :class="
@@ -337,7 +345,7 @@
               {{ t('voice_auto_read_desc') }}
             </div>
           </div>
-          <USwitch v-model="autoReadMessages" />
+          <USwitch v-model="autoReadMessages" :aria-label="t('voice_auto_read')" />
         </div>
 
         <div

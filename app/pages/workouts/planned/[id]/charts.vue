@@ -53,13 +53,13 @@
 
           <div v-else-if="loadError || !workout" class="text-center py-20 space-y-4">
             <UIcon name="i-ph-warning-circle-bold" class="w-12 h-12 text-error mx-auto" />
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{
                 loadError?.statusCode === 404 || (!loadError && !workout)
                   ? t('charts_not_found')
                   : t('charts_load_failed')
               }}
-            </h3>
+            </h2>
             <p class="text-sm text-muted max-w-md mx-auto">
               {{
                 loadError?.statusCode === 404 || (!loadError && !workout)
@@ -211,9 +211,9 @@
                           <UiSportIcon :type="workout?.type" size="sm" />
                           <div class="min-w-0 flex-1">
                             <div class="flex items-center gap-2">
-                              <h4 class="text-sm font-semibold text-highlighted break-words">
+                              <h2 class="text-sm font-semibold text-highlighted break-words">
                                 {{ workout.title }}
-                              </h4>
+                              </h2>
                             </div>
                             <div
                               class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted mt-1"
