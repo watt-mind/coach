@@ -5049,7 +5049,6 @@
         key: 'workAboveFtp',
         label: t.value('metrics_work') + ' > FTP',
         metricKey: 'Work > FTP',
-        metricKey: 'Work',
         value: `${(workout.value.workAboveFtp / 1000).toFixed(1)} kJ`
       })
     if (workout.value.wBalDepletion)
