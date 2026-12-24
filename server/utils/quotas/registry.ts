@@ -30,6 +30,10 @@ export interface QuotaDefinition {
   resetType?: ResetType
 }
 
+/**
+ * Voice notes, read aloud, recommendation updates and AI food logging are only measured: their
+ * limits were set without figures on real use. Compare them with it before making them STRICT.
+ */
 export const QUOTA_REGISTRY: Record<
   SubscriptionTier,
   Partial<Record<QuotaOperation, QuotaDefinition>>
@@ -54,10 +58,10 @@ export const QUOTA_REGISTRY: Record<
     wellness_analysis: { limit: 3, window: '7 days', enforcement: 'STRICT' },
     custom_report_generation: { limit: 1, window: '30 days', enforcement: 'STRICT' },
     weekly_plan_generation: { limit: 1, window: '7 days', enforcement: 'STRICT' },
-    chat_transcription: { limit: 10, window: '4 hours', enforcement: 'STRICT' },
-    chat_tts: { limit: 10, window: '4 hours', enforcement: 'STRICT' },
-    generate_recommendations: { limit: 2, window: '7 days', enforcement: 'STRICT' },
-    nutrition_log: { limit: 20, window: '24 hours', enforcement: 'STRICT' }
+    chat_transcription: { limit: 10, window: '4 hours', enforcement: 'MEASURE' },
+    chat_tts: { limit: 10, window: '4 hours', enforcement: 'MEASURE' },
+    generate_recommendations: { limit: 2, window: '7 days', enforcement: 'MEASURE' },
+    nutrition_log: { limit: 20, window: '24 hours', enforcement: 'MEASURE' }
   },
   SUPPORTER: {
     chat: { limit: 50, window: '4 hours', enforcement: 'STRICT' },
@@ -79,10 +83,10 @@ export const QUOTA_REGISTRY: Record<
     wellness_analysis: { limit: 20, window: '7 days', enforcement: 'STRICT' },
     custom_report_generation: { limit: 5, window: '30 days', enforcement: 'STRICT' },
     weekly_plan_generation: { limit: 2, window: '7 days', enforcement: 'STRICT' },
-    chat_transcription: { limit: 100, window: '4 hours', enforcement: 'STRICT' },
-    chat_tts: { limit: 100, window: '4 hours', enforcement: 'STRICT' },
-    generate_recommendations: { limit: 10, window: '7 days', enforcement: 'STRICT' },
-    nutrition_log: { limit: 60, window: '24 hours', enforcement: 'STRICT' }
+    chat_transcription: { limit: 100, window: '4 hours', enforcement: 'MEASURE' },
+    chat_tts: { limit: 100, window: '4 hours', enforcement: 'MEASURE' },
+    generate_recommendations: { limit: 10, window: '7 days', enforcement: 'MEASURE' },
+    nutrition_log: { limit: 60, window: '24 hours', enforcement: 'MEASURE' }
   },
   PRO: {
     chat: { limit: 500, window: '4 hours', enforcement: 'STRICT' },
@@ -104,10 +108,10 @@ export const QUOTA_REGISTRY: Record<
     wellness_analysis: { limit: 100, window: '7 days', enforcement: 'STRICT' },
     custom_report_generation: { limit: 20, window: '30 days', enforcement: 'STRICT' },
     weekly_plan_generation: { limit: 5, window: '7 days', enforcement: 'STRICT' },
-    chat_transcription: { limit: 1000, window: '4 hours', enforcement: 'STRICT' },
-    chat_tts: { limit: 1000, window: '4 hours', enforcement: 'STRICT' },
-    generate_recommendations: { limit: 40, window: '7 days', enforcement: 'STRICT' },
-    nutrition_log: { limit: 200, window: '24 hours', enforcement: 'STRICT' }
+    chat_transcription: { limit: 1000, window: '4 hours', enforcement: 'MEASURE' },
+    chat_tts: { limit: 1000, window: '4 hours', enforcement: 'MEASURE' },
+    generate_recommendations: { limit: 40, window: '7 days', enforcement: 'MEASURE' },
+    nutrition_log: { limit: 200, window: '24 hours', enforcement: 'MEASURE' }
   }
 }
 
@@ -160,8 +164,6 @@ export function mapOperationToQuota(operation: string): QuotaOperation | null {
  */
 const QUOTA_USAGE_OPERATIONS: Partial<Record<QuotaOperation, string[]>> = {
   generate_structured_workout: ['generate_structured_workout', 'adjust_structured_workout'],
-  workout_analysis: ['workout_analysis', 'analyze_plan_adherence', 'last_3_workouts_analysis'],
-  unified_report_generation: ['unified_report_generation', 'weekly_report_generation'],
   chat_tts: ['chat_tts', 'chat_tts_preview'],
   nutrition_log: ['LOG_NUTRITION_AI']
 }
