@@ -22,7 +22,7 @@ import { getPriceProductId } from './subscription-tier'
 const ENDED: ProviderSubscriptionStatus[] = ['EXPIRED', 'REVOKED']
 
 /** `rawStatus` of a plan that Stripe confirmed not to know. */
-const EARLIER_ACCOUNT_STATUS = 'EARLIER_STRIPE_ACCOUNT'
+const EARLIER_ACCOUNT_STATUS = 'OLD_STRIPE_ACCOUNT_KEPT'
 
 function mapStripeStatus(subscription: Stripe.Subscription): ProviderSubscriptionStatus {
   if (subscription.cancel_at_period_end) return 'CANCELED'
@@ -83,8 +83,7 @@ export async function hasOtherPaidStripeSubscription(userId: string, externalId:
     where: {
       userId,
       provider: 'STRIPE',
-      externalId: { not: externalId },
-      OR: [{ externalId: { startsWith: 'sub_' } }, { rawStatus: EARLIER_ACCOUNT_STATUS }]
+      externalId: { not: externalId, startsWith: 'sub_' }
     }
   })
   return projectProviderSubscriptions(others).valid.length > 0
@@ -187,7 +186,7 @@ async function findStoredStripePlan(userId: string, subscriptions: Stripe.Subscr
   // A paid user we know nothing else about.
   if (!id && (rows.length > 0 || subscriptions.length > 0)) return null
   return {
-    externalId: id ?? `${userId}:STRIPE:earlier-account`,
+    externalId: id ?? `sub_old_account_${userId}`,
     tier,
     isActive: user.subscriptionStatus === 'ACTIVE'
   } satisfies EarlierPlan

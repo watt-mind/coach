@@ -345,7 +345,7 @@ describe('POST /api/stripe/sync', () => {
 
     it('is kept next to a cheaper store plan', async () => {
       db.seed(earlier, [
-        { ...oldRow, rawStatus: 'EARLIER_STRIPE_ACCOUNT', entitlementEnd: null },
+        { ...oldRow, rawStatus: 'OLD_STRIPE_ACCOUNT_KEPT', entitlementEnd: null },
         { ...storeRow, tier: 'SUPPORTER' }
       ])
       stripeReports()
