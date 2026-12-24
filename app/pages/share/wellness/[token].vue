@@ -308,6 +308,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { normalizeStressScore } from '~/utils/wellness'
+
   const { t } = useTranslate('share')
   const { formatLocalizedDate } = useLocalizedDate()
 

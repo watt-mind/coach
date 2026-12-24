@@ -426,8 +426,10 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+
   const { t } = useTranslate('share')
   const { formatLocalizedDate } = useLocalizedDate()
+
   const route = useRoute()
   const token = route.params.token as string
 

@@ -217,6 +217,7 @@
   import { useTranslate } from '@tolgee/vue'
   import WorkoutChart from '~/components/workouts/WorkoutChart.vue'
   import WorkoutMessagesTimeline from '~/components/workouts/WorkoutMessagesTimeline.vue'
+
   const { t } = useTranslate('share')
   const { formatLocalizedDate } = useLocalizedDate()
 

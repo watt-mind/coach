@@ -188,6 +188,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
+
   const { t } = useTranslate('share')
   const { formatLocalizedDate } = useLocalizedDate()
 

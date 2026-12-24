@@ -565,8 +565,8 @@
   import { useTranslate } from '@tolgee/vue'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
   import { getAnalysisStatusClass } from '~/utils/analysis-status'
-
   import PlanAdherence from '~/components/workouts/PlanAdherence.vue'
+
   const { t } = useTranslate('share')
   const { formatLocalizedDate } = useLocalizedDate()
 

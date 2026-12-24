@@ -1,7 +1,9 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+
   const { t } = useTranslate('share')
   const { formatLocalizedDate } = useLocalizedDate()
+
   const { timezone } = useFormat()
 
   // Public share page - accessible to everyone (authenticated or not)
