@@ -71,7 +71,7 @@ For production, set the `NUXT_PUBLIC_SITE_URL` environment variable to your prod
 #### 1. Connect WHOOP Page
 
 - **Route**: `/connect-whoop`
-- **File**: [`app/pages/connect-whoop.vue`](../app/pages/connect-whoop.vue)
+- **File**: [`app/pages/connect-whoop.vue`](../../../app/pages/connect-whoop.vue)
 - **Features**:
   - Explains what data will be synced
   - Lists OAuth permissions being requested
@@ -81,7 +81,7 @@ For production, set the `NUXT_PUBLIC_SITE_URL` environment variable to your prod
 #### 2. Settings Page Integration
 
 - **Route**: `/settings`
-- **File**: [`app/pages/settings.vue`](../app/pages/settings.vue)
+- **File**: [`app/pages/settings.vue`](../../../app/pages/settings.vue)
 - **Features**:
   - Shows WHOOP connection status
   - Connect button when not connected
@@ -183,7 +183,7 @@ SELECT * FROM "Integration" WHERE provider = 'whoop';
 
 Once connected, the WHOOP integration can be used by the background jobs to sync data:
 
-- **Recovery Data**: [`trigger/ingest-whoop.ts`](../trigger/ingest-whoop.ts)
+- **Recovery Data**: [`trigger/ingest-whoop.ts`](../../../trigger/ingest-whoop.ts)
 - **Wellness Data**: Stored in `Wellness` table
 - **Utilization**: Used by coaching and report generation features
 

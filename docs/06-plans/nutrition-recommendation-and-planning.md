@@ -12,7 +12,7 @@ Define the target architecture for:
 - nutrition planning (what to eat and when, ahead of time)
 - grocery list generation from planned meals
 - shared use across `/nutrition` UI and `/chat`
-- consistent LLM orchestration via Trigger.dev + Gemini
+- consistent LLM orchestration via background tasks + Gemini
 
 This document is intended to be continuously updated during implementation.
 
@@ -40,7 +40,7 @@ This document is intended to be continuously updated during implementation.
 3. Respect nutrition constraints as non-negotiable safety rules.
 4. Generate grocery lists from accepted/planned meals.
 5. Use the same backend logic for `/nutrition` and `/chat`.
-6. Keep orchestration consistent with existing Trigger.dev patterns.
+6. Keep orchestration consistent with existing background task patterns.
 
 ## 4. Core Design Decision
 
@@ -217,22 +217,22 @@ Output:
 
 Primary pages:
 
-- `/Users/hdkiller/Develop/coach-wattz/app/pages/nutrition/index.vue`
+- `app/pages/nutrition/index.vue`
   - strategic overview (metabolic horizon, active feed, upcoming windows, grocery modal, AI helper trigger)
-- `/Users/hdkiller/Develop/coach-wattz/app/pages/nutrition/[id].vue`
+- `app/pages/nutrition/[id].vue`
   - day detail (fueling timeline, energy chart, log/edit items, notes)
 
 Current nutrition components:
 
-- `/Users/hdkiller/Develop/coach-wattz/app/components/nutrition/ActiveFuelingFeed.vue`
+- `app/components/nutrition/ActiveFuelingFeed.vue`
   - "next target" + AI suggestion card + quick action CTA
-- `/Users/hdkiller/Develop/coach-wattz/app/components/nutrition/UpcomingFuelingFeed.vue`
+- `app/components/nutrition/UpcomingFuelingFeed.vue`
   - tabular future windows with per-row suggest action + export action
-- `/Users/hdkiller/Develop/coach-wattz/app/components/nutrition/FoodAiModal.vue`
+- `app/components/nutrition/FoodAiModal.vue`
   - AI logging modal (parse consumed food)
-- `/Users/hdkiller/Develop/coach-wattz/app/components/nutrition/FoodItemModal.vue`
+- `app/components/nutrition/FoodItemModal.vue`
   - manual add/edit/delete meal item
-- `/Users/hdkiller/Develop/coach-wattz/app/components/nutrition/FuelingTimeline.vue`
+- `app/components/nutrition/FuelingTimeline.vue`
   - timeline rendering on day detail
 
 ### 10.2 Proposed UI component map
@@ -406,11 +406,11 @@ When updating this document:
 
 Current UI still contains generic fallback advice text in key surfaces:
 
-- `/Users/hdkiller/Develop/coach-wattz/app/components/nutrition/WindowBlock.vue`
+- `app/components/nutrition/WindowBlock.vue`
   - `recommendationText` is heuristic/hardcoded by carb thresholds.
-- `/Users/hdkiller/Develop/coach-wattz/app/components/dashboard/NutritionFuelingCard.vue`
+- `app/components/dashboard/NutritionFuelingCard.vue`
   - "AI Nutrition Advice" can fall back to non-personalized messaging paths.
-- `/Users/hdkiller/Develop/coach-wattz/app/components/nutrition/ActiveFuelingFeed.vue`
+- `app/components/nutrition/ActiveFuelingFeed.vue`
   - may render `suggestedIntake` text when no specific itemized recommendation exists.
 
 Goal: replace these with pre-generated, user-tailored options per active/upcoming window.

@@ -15,7 +15,7 @@ Linear is not a passive board — it is the **persistent execution substrate and
 - **Context efficiency.** Agents fetch one ticket's context — acceptance criteria and file pointers — rather than loading an entire backlog into the context window.
 - **No git churn.** Task state lives in Linear, not in git-tracked markdown, so parallel agents never merge-conflict over status lines.
 
-Files under `docs/issues/` are the **archive** of resolved issues plus specs. They are not a live queue.
+Do not write issue files, trackers, audit reports or plans for finished work into the repository. Linear holds them.
 
 ---
 
@@ -25,7 +25,7 @@ Files under `docs/issues/` are the **archive** of resolved issues plus specs. Th
 
 | Project                                | Scope                                                         | Repo              |
 | -------------------------------------- | ------------------------------------------------------------- | ----------------- |
-| Coach Watts – Web & AI Core Platform   | Nuxt 3 web app, AI Coach chatroom, Prisma, Trigger.dev        | `coach-wattz`     |
+| Coach Watts – Web & AI Core Platform   | Nuxt 3 web app, AI Coach chatroom, Prisma, background jobs    | `coach-wattz`     |
 | Coach Watts – Mobile App               | Expo / React Native, iOS & Android                            | `watts-mobile`    |
 | Coach Watts – App Store Distribution   | App Store Connect, Google Play, TestFlight, RevenueCat        | `watts-mobile`    |
 | Coach Watts – Feeder & Ingestion       | Intervals.icu, Strava, Oura, Yazio connectors; event scrapers | `watts-feeder`    |
@@ -124,17 +124,17 @@ pnpm test:unit app/services/__tests__/api.test.ts
 **Branch:** `<type>/CW-<id>-<slug>`
 
 ```bash
-git checkout -b feat/CW-105-spo2-chart
-git checkout -b fix/CW-42-token-refresh-race
+feat/CW-105-spo2-chart
+fix/CW-42-token-refresh-race
 ```
 
 **Worktree — one per ticket, mandatory:**
 
 ```bash
-git worktree add ~/Develop/.worktrees/coach-wattz/CW-105 -b feat/CW-105-spo2-chart
+bin/worktree-up.sh CW-105 feat spo2-chart
 ```
 
-Agents sharing a checkout corrupt each other's branch state. This rule is the mitigation.
+Agents sharing a checkout corrupt each other's branch state. Never call `git worktree add` yourself: the script also sets up the database, port and `.env` (see `AGENTS.md`).
 
 **Commits:**
 

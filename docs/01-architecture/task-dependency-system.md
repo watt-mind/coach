@@ -152,7 +152,7 @@ Tasks are defined in `types/task-dependencies.ts` with:
   estimatedDuration: number   // Estimated seconds to complete
   required: boolean           // Whether failure blocks dependent tasks
   endpoint?: string           // API endpoint to trigger
-  triggerId?: string          // Trigger.dev task ID
+  triggerId?: string          // Task ID
 }
 ```
 

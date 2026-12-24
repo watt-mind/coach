@@ -7,7 +7,7 @@ The Performance page provides comprehensive visualization and tracking of all sc
 ## Location
 
 **URL**: `/performance`  
-**File**: [`app/pages/performance.vue`](../app/pages/performance.vue)  
+**File**: [`app/pages/performance.vue`](../../../app/pages/performance.vue)  
 **Access**: Requires authentication
 
 ## Features
@@ -91,7 +91,7 @@ Dynamically updates all charts and statistics.
 
 ### ScoreCard Component
 
-**File**: [`app/components/ScoreCard.vue`](../app/components/ScoreCard.vue)
+**File**: [`app/components/ScoreCard.vue`](../../../app/components/ScoreCard.vue)
 
 **Props**:
 
@@ -111,7 +111,7 @@ Dynamically updates all charts and statistics.
 
 ### TrendChart Component
 
-**File**: [`app/components/TrendChart.vue`](../app/components/TrendChart.vue)
+**File**: [`app/components/TrendChart.vue`](../../../app/components/TrendChart.vue)
 
 **Props**:
 
@@ -135,7 +135,7 @@ Dynamically updates all charts and statistics.
 
 ### RadarChart Component
 
-**File**: [`app/components/RadarChart.vue`](../app/components/RadarChart.vue)
+**File**: [`app/components/RadarChart.vue`](../../../app/components/RadarChart.vue)
 
 **Props**:
 
@@ -270,18 +270,7 @@ npx prisma generate
 
 ### 3. Generate Score Data
 
-To populate scores, trigger AI analysis on existing data:
-
-```bash
-# Analyze workouts
-npm run trigger:analyze-workout
-
-# Analyze nutrition
-npm run trigger:analyze-nutrition
-
-# Generate athlete profile
-npm run trigger:generate-profile
-```
+Scores come from the AI analysis of workouts, nutrition and the athlete profile. They fill in as those jobs run.
 
 ### 4. Access the Page
 

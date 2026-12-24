@@ -68,7 +68,7 @@ Contains all Strava API interaction logic:
 
 ### 4. Background Job (`trigger/ingest-strava.ts`)
 
-Trigger.dev task for importing Strava data:
+Task for importing Strava data:
 
 - Fetches activities for specified date range
 - Handles pagination automatically
@@ -204,12 +204,12 @@ The integration requests these Strava scopes:
 
 To test the integration:
 
-1. Ensure Trigger.dev is running: `pnpm dev:trigger`
+1. Start the worker: `pnpm dev:worker`
 2. Start the application: `pnpm dev`
 3. Go to Settings and connect Strava
 4. Check database for Integration record
 5. Click "Sync Strava" and verify activities are imported
-6. Check Trigger.dev dashboard for job status
+6. Check the job in the worker's output
 
 ## Troubleshooting
 
@@ -226,7 +226,7 @@ To test the integration:
 
 ### No activities imported
 
-- Check Trigger.dev job logs
+- Check the worker's logs
 - Verify user has activities in date range
 - Check for API rate limit errors
 

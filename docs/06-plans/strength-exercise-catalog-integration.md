@@ -227,7 +227,7 @@ Build an explicit **muscle / body-part taxonomy map** (`pectorals` → our token
 2. Observability: log match rates (`catalog` vs `library` vs `unmatched`) in generate/adjust stages.
 3. Document re-sync process when upstream dataset updates.
 4. Product copy / attribution if any media is later enabled (`© Gym visual`).
-5. Revisit related issues: `docs/issues/259-strength-normalization-retains-steps.md`, `docs/issues/261-strength-library-matching-can-fail-trigger.md` (matching must stay best-effort and budgeted).
+5. Matching must stay best-effort and budgeted (CW-87).
 
 ---
 

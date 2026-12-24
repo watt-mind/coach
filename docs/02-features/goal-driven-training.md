@@ -55,7 +55,7 @@ A utility to manually resolve discrepancies between planned and completed activi
 
 ## 3. AI Generation Logic
 
-The system utilizes Google Gemini (via Trigger.dev background tasks) for two-stage generation:
+The system utilizes Google Gemini (in background tasks) for two-stage generation:
 
 ### 3.1 Block Generation (`generate-training-block`)
 

@@ -9,14 +9,14 @@ WHOOP recovery, sleep, and wellness data is now fully integrated into all AI-pow
 ### 1. Data Collection
 
 - **WHOOP OAuth**: User connects WHOOP account via [`/settings`](http://localhost:3099/settings)
-- **Data Sync**: [`trigger/ingest-whoop.ts`](../trigger/ingest-whoop.ts) fetches:
+- **Data Sync**: [`trigger/ingest-whoop.ts`](../../../trigger/ingest-whoop.ts) fetches:
   - Recovery data: recovery score, HRV, resting HR, SpO2
   - Sleep data: sleep hours, sleep score, sleep stages
 - **Storage**: Data stored in `Wellness` table (unified wellness data from all sources)
 
 ### 2. AI System Integration
 
-#### Today's Training Recommendations ([`trigger/recommend-today-activity.ts`](../trigger/recommend-today-activity.ts))
+#### Today's Training Recommendations ([`trigger/recommend-today-activity.ts`](../../../trigger/recommend-today-activity.ts))
 
 **WHOOP Metrics Used:**
 
@@ -36,7 +36,7 @@ WHOOP recovery, sleep, and wellness data is now fully integrated into all AI-pow
 
 Additional factors: Low HRV, poor sleep, high recent TSS
 
-#### Weekly Reports ([`trigger/generate-weekly-report.ts`](../trigger/generate-weekly-report.ts))
+#### Weekly Reports ([`trigger/generate-weekly-report.ts`](../../../trigger/generate-weekly-report.ts))
 
 **WHOOP Metrics Used:**
 
@@ -53,7 +53,7 @@ Additional factors: Low HRV, poor sleep, high recent TSS
 3. **Power Progression**: Performance improvements with recovery context
 4. **Fatigue & Form**: Training stress balance (CTL/ATL) with WHOOP readiness
 
-#### Workout Analysis ([`trigger/analyze-workout.ts`](../trigger/analyze-workout.ts))
+#### Workout Analysis ([`trigger/analyze-workout.ts`](../../../trigger/analyze-workout.ts))
 
 Future enhancement: Can incorporate pre-workout recovery metrics to contextualize performance
 
@@ -89,7 +89,7 @@ Future enhancement: Can incorporate pre-workout recovery metrics to contextualiz
 
 ### 4. Enhanced Metrics Summary
 
-The [`buildMetricsSummary()`](../server/utils/gemini.ts) function now provides comprehensive wellness context to AI:
+The [`buildMetricsSummary()`](../../../server/utils/gemini.ts) function now provides comprehensive wellness context to AI:
 
 ```
 **Date**: Recovery 75%, HRV 62ms, Resting HR 48bpm, Sleep 7.8h, Sleep Score 85%, SpO2 98%
@@ -105,8 +105,8 @@ This gives the AI complete visibility into:
 
 ## API Endpoints Updated
 
-1. **[`/api/metrics/today`](../server/api/metrics/today.get.ts)**: Returns today's wellness data including WHOOP metrics
-2. **Data Page ([`/data`](../app/pages/data.vue))**: Displays all WHOOP recovery and sleep metrics in table format
+1. **[`/api/metrics/today`](../../../server/api/metrics/today.get.ts)**: Returns today's wellness data including WHOOP metrics
+2. **Data Page ([`/data`](../../../app/pages/data.vue))**: Displays all WHOOP recovery and sleep metrics in table format
 
 ## Key Benefits
 

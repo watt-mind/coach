@@ -113,11 +113,7 @@ GET /api/workouts?includeDuplicates=true
 ### Trigger Task
 
 ```typescript
-import { tasks } from '@trigger.dev/sdk/v3'
-
-await tasks.trigger('deduplicate-workouts', {
-  userId: user.id
-})
+await dispatchTask('deduplicate-workouts', { userId: user.id }, { concurrencyKey: user.id })
 ```
 
 ## Query Filtering

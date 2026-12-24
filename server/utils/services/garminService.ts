@@ -651,7 +651,7 @@ export const GarminService = {
     const thirtyDaysAgo = now - 30 * 24 * 60 * 60
 
     // Request backfill for core + thin wellness extras (bodyComps / userMetrics).
-    // Other Health types stay out of scope — see docs/issues/309.
+    // Other Health types stay out of scope.
     const types: GarminBackfillType[] = [
       'activities',
       'dailies',

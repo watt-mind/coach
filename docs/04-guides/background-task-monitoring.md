@@ -1,6 +1,6 @@
 # Background Task Monitoring Guide
 
-Coach Watts uses a hybrid realtime + polling system for monitoring long-running Trigger.dev jobs.
+Coach Watts uses a hybrid realtime + polling system for monitoring long-running background jobs.
 
 The canonical transport is documented in [Realtime Message Bus](../01-architecture/realtime-message-bus.md). This guide focuses on how task monitoring works in the UI.
 
@@ -9,7 +9,7 @@ The canonical transport is documented in [Realtime Message Bus](../01-architectu
 The monitoring system consists of three layers:
 
 1. **Server-side publish path**
-   - User-facing API routes call `tasks.trigger(...)`
+   - User-facing API routes call `dispatchTask(...)`
    - After a successful trigger, the route publishes an immediate `run_update`
    - This gives the client instant visibility of a newly started run
 2. **Global client state (`app/composables/useUserRuns.ts`)**
@@ -116,7 +116,7 @@ Cross-instance task monitor updates depend on `REDIS_URL`.
 
 ### Run Tags
 
-Every user-scoped Trigger.dev run should include a `user:{userId}` tag so `/api/runs/active`, ownership checks, and the trigger monitor can filter correctly.
+Every user-scoped run should include a `user:{userId}` tag so `/api/runs/active`, ownership checks, and the trigger monitor can filter correctly.
 
 Use the shared helpers in `server/utils/trigger-run-tags.ts`:
 
@@ -125,11 +125,11 @@ Use the shared helpers in `server/utils/trigger-run-tags.ts`:
 
 Structure jobs should always include either `planned-workout:{id}` or `workout-template:{id}` so the Planned Workout Details page and Trigger Monitor can correlate runs to a specific entity.
 
-Pass the same tags to both `tasks.trigger(...)` and `publishTaskRunStartedEvent(...)` when the route publishes a run-start event.
+Pass the same tags to both `dispatchTask(...)` and `publishTaskRunStartedEvent(...)` when the route publishes a run-start event.
 
 ### Troubleshooting
 
-- **Task not appearing immediately?** Confirm the route publishes a task-start event after `tasks.trigger(...)`. If not, add `publishTaskRunStartedEvent(...)`.
+- **Task not appearing immediately?** Confirm the route publishes a task-start event after `dispatchTask(...)`. If not, add `publishTaskRunStartedEvent(...)`.
 - **Cross-instance updates missing?** Confirm `REDIS_URL` is configured for the environment.
 - **Need delivery traces?** Enable realtime debug logging with `REALTIME_DEBUG=true`.
 - **Status stuck?** The socket may be disconnected or the route may not publish later-state updates yet. Polling/manual refresh should still recover.
