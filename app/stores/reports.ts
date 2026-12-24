@@ -5,6 +5,7 @@ export const useReportStore = defineStore('report', () => {
   const status = ref<'idle' | 'pending' | 'success' | 'error'>('idle')
   const generating = ref(false)
   const toast = useToast()
+  const { t } = useAppTranslate('report')
 
   // Cache for single reports
   const currentReport = ref<any>(null)
@@ -54,8 +55,8 @@ export const useReportStore = defineStore('report', () => {
       await fetchReports()
       generating.value = false
       toast.add({
-        title: 'Report Ready',
-        description: 'Your report has been generated successfully.',
+        title: t('store_ready'),
+        description: t('store_ready_desc'),
         color: 'success',
         icon: 'i-ph-check-circle-bold'
       })
@@ -64,8 +65,8 @@ export const useReportStore = defineStore('report', () => {
     onTaskFailed(taskId, async (run) => {
       generating.value = false
       toast.add({
-        title: 'Report Generation Failed',
-        description: run.error?.message || 'Report generation failed',
+        title: t('store_failed'),
+        description: run.error?.message || t('store_failed_desc'),
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })
@@ -96,8 +97,8 @@ export const useReportStore = defineStore('report', () => {
       refreshRuns()
 
       toast.add({
-        title: 'Report Generation Started',
-        description: 'Your report is being generated. This may take a minute.',
+        title: t('store_started'),
+        description: t('store_started_desc'),
         color: 'success',
         icon: 'i-ph-check-circle-bold'
       })
@@ -119,8 +120,8 @@ export const useReportStore = defineStore('report', () => {
       }
 
       toast.add({
-        title: 'Generation Failed',
-        description: error.data?.message || error.message || 'Failed to start report generation',
+        title: t('store_failed'),
+        description: error.data?.message || error.message || t('store_start_failed_desc'),
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })

@@ -22,10 +22,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // Surface deactivated-account messaging on the sign-in page (owned-path UX).
   if (import.meta.client && showsDeactivated) {
     const toast = useToast()
+    const { t } = useAppTranslate('auth')
     toast.add({
-      title: 'Account deactivated',
-      description:
-        'Your account has been deactivated. Contact support if you believe this is a mistake.',
+      title: t('login.deactivated_title'),
+      description: t('login.deactivated_desc'),
       color: 'error'
     })
     if (isDeactivated) return

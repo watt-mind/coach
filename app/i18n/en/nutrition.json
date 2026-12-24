@@ -694,5 +694,11 @@
   "week_unit": "g per day",
   "tab_today": "Today",
   "day_summary": "Day summary",
-  "next_carbs": "{grams} g carbs"
+  "next_carbs": "{grams} g carbs",
+  "fueling_suggestion_high": "Focus on fast carbs, such as 1 large bagel with jam and a banana.",
+  "fueling_suggestion_high_generic": "Focus on fast carbs that fit your diet.",
+  "fueling_suggestion_moderate": "Some fueling needed. Try 1 bowl of oatmeal with honey.",
+  "fueling_suggestion_moderate_generic": "Some fueling needed. Aim for a meal rich in carbs.",
+  "fueling_suggestion_light": "A little is enough: a piece of fruit or 1 energy gel.",
+  "fueling_suggestion_light_generic": "A little is enough: a small carb snack."
 }

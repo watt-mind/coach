@@ -11,7 +11,7 @@ export const LOCALIZED_SUBJECTS: Record<string, Record<string, string>> = {
     hu: 'Jó edzés: rögzítettük a legutóbbi edzésedet',
     de: 'Gute Leistung: Dein Training wurde erfasst',
     es: 'Gran trabajo: tu entrenamiento ha sido registrado',
-    fr: 'Bravo : votre séance van bien été enregistrée'
+    fr: 'Bravo : votre séance a bien été enregistrée'
   },
   WorkoutAnalysisReady: {
     en: 'Excellent work: your workout analysis is ready',
@@ -51,14 +51,14 @@ export const LOCALIZED_SUBJECTS: Record<string, Record<string, string>> = {
   TrialEndingSoon: {
     en: 'Your Coach Watts performance trial ends soon',
     hu: 'Hamarosan véget ér a Coach Watts próbaidőszakod',
-    de: 'Dein Coach Watts Testzeitraum endet bald',
+    de: 'Dein Coach-Watts-Testzeitraum endet bald',
     es: 'Tu prueba de rendimiento en Coach Watts termina pronto',
     fr: "Votre période d'essai Coach Watts se termine bientôt"
   },
   PaymentFailed: {
     en: 'Action Required: Payment failed for your Coach Watts subscription',
     hu: 'Intézkedés szükséges: Sikertelen fizetés a Coach Watts előfizetésednél',
-    de: 'Handlungsbedarf: Zahlung für Dein Coach Watts Abonnement fehlgeschlagen',
+    de: 'Handlungsbedarf: Zahlung für dein Coach-Watts-Abonnement fehlgeschlagen',
     es: 'Acción requerida: Pago fallido para tu suscripción de Coach Watts',
     fr: 'Action requise : Échec du paiement de votre abonnement Coach Watts'
   },
@@ -72,7 +72,7 @@ export const LOCALIZED_SUBJECTS: Record<string, Record<string, string>> = {
   SubscriptionCanceled: {
     en: 'Your Coach Watts subscription has been canceled',
     hu: 'Coach Watts előfizetésed törölve lett',
-    de: 'Dein Coach Watts Abonnement wurde gekündigt',
+    de: 'Dein Coach-Watts-Abonnement wurde gekündigt',
     es: 'Tu suscripción a Coach Watts ha sido cancelada',
     fr: 'Votre abonnement Coach Watts a été annulé'
   },

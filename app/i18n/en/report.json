@@ -164,5 +164,12 @@
   "config_focus_nutrition_desc": "Deep dive into dietary patterns",
   "config_generate": "Generate report",
   "config_workout_types": "Workout types (optional)",
-  "config_workout_types_help": "Leave empty to include all workout types"
+  "config_workout_types_help": "Leave empty to include all workout types",
+  "store_ready": "Report ready",
+  "store_ready_desc": "Your report has been created.",
+  "store_failed": "Report not created",
+  "store_failed_desc": "The report could not be created.",
+  "store_started": "Creating report",
+  "store_started_desc": "Your report is being created. This may take a minute.",
+  "store_start_failed_desc": "The report could not be started. Please try again."
 }

@@ -2495,7 +2495,8 @@
   const zonesSummary = computed(() => {
     const { dominantPowerZone, dominantHrZone } =
       workout.value?.analysisFactsV2?.performanceSignals?.zones ?? {}
-    if (dominantHrZone) return t.value('summary_hr_zone', { zone: dominantHrZone })
+    if (dominantHrZone)
+      return t.value('summary_hr_zone', { zone: dominantHrZone.replace('HRZ', 'Z') })
     return dominantPowerZone
       ? t.value('summary_power_zone', { zone: dominantPowerZone })
       : undefined

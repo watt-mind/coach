@@ -29,7 +29,7 @@
   "nutrition_pattern": "Ernährungsmuster",
   "caloric_balance": "Kalorienbilanz",
   "macro_distribution": "Makroverteilung",
-  "recent_performance": "Jüngste Leistung",
+  "recent_performance": "Letzte Leistungen",
   "patterns": "Muster",
   "notable_workouts": "Bemerkenswerte Workouts",
   "planning_context": "Planungskontext",
@@ -149,7 +149,7 @@
   "config_analyze_days": "Daten der letzten {count} Tage analysieren",
   "config_analyze_nutrition_days": "Die letzten {count} Ernährungstage analysieren",
   "config_analyze_workouts": "Die letzten {count} Workouts analysieren",
-  "config_all_workout_types": "Alle Workout-Arten",
+  "config_all_workout_types": "Alle Workout-Typen",
   "config_from": "Von",
   "config_focus": "Schwerpunkt",
   "config_focus_general": "Allgemeine Analyse",
@@ -164,5 +164,12 @@
   "config_focus_nutrition_desc": "Ernährungsmuster im Detail",
   "config_generate": "Bericht erstellen",
   "config_workout_types": "Workout-Arten (optional)",
-  "config_workout_types_help": "Leer lassen, um alle Workout-Arten einzubeziehen"
+  "config_workout_types_help": "Leer lassen, um alle Workout-Arten einzubeziehen",
+  "store_ready": "Bericht fertig",
+  "store_ready_desc": "Dein Bericht wurde erstellt.",
+  "store_failed": "Bericht nicht erstellt",
+  "store_failed_desc": "Der Bericht konnte nicht erstellt werden.",
+  "store_started": "Bericht wird erstellt",
+  "store_started_desc": "Dein Bericht wird erstellt. Das kann eine Minute dauern.",
+  "store_start_failed_desc": "Die Erstellung des Berichts konnte nicht gestartet werden. Bitte versuche es erneut."
 }

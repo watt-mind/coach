@@ -1,3 +1,4 @@
+import { useTranslate } from '@tolgee/vue'
 import { computed, ref, watch, type Ref } from 'vue'
 
 export function useResourceShare(
@@ -8,6 +9,7 @@ export function useResourceShare(
   const pendingIds = ref(new Set<string>())
   const generatingShareLink = computed(() => pendingIds.value.has(resourceId.value || ''))
   const toast = useToast()
+  const { t } = useTranslate('common')
 
   watch(
     resourceId,
@@ -52,8 +54,8 @@ export function useResourceShare(
       console.error('Failed to generate share link:', error)
       if (resourceId.value !== id) return
       toast.add({
-        title: 'Error',
-        description: error?.data?.message || 'Failed to generate share link. Please try again.',
+        title: t.value('quick_capture_error_title'),
+        description: error?.data?.message || t.value('share_link_failed'),
         color: 'error'
       })
       throw error

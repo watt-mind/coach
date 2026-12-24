@@ -221,7 +221,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { computed, ref, useAttrs } from 'vue'
-  import { fuelingSuggestionText } from '~/utils/nutrition-suggestions'
+  import { fuelingSuggestionKey } from '~/utils/nutrition-suggestions'
   import { groupWindowItemsByMeal } from '~/utils/nutrition-meal-groups'
   import { loggedCarbs, loggedItems, plannedCarbs } from '~/utils/nutrition-timeline'
 
@@ -416,7 +416,7 @@
   // this is the one nutrition surface that names food without going through the recommendation
   // service, which filters on allergies and dietary profile.
   const recommendationText = computed(() =>
-    fuelingSuggestionText(props.targetCarbs, props.dietaryConstraints ?? null)
+    t.value(fuelingSuggestionKey(props.targetCarbs, props.dietaryConstraints ?? null))
   )
 
   function getGelCountLabel(carbs: number) {

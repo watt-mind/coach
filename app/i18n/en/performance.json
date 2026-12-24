@@ -236,5 +236,9 @@
   "ftp_statement_down": "{ftp} W, down {change}% over this period",
   "ftp_statement_same": "{ftp} W, unchanged over this period",
   "ftp_show_history": "Show history",
-  "power_curve_difference": "Difference"
+  "power_curve_difference": "Difference",
+  "scope_sports": "Sports",
+  "scope_tags": "Tags",
+  "generation_failed": "Generation failed",
+  "zones_empty": "No training data found for this period."
 }

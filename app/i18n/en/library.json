@@ -513,5 +513,21 @@
   "scope_modal_source": "Library source",
   "scope_modal_folder": "Folder scope",
   "scope_modal_close": "Close",
-  "overview_block_weeks": "{count, plural, one {# week} other {# weeks}}"
+  "overview_block_weeks": "{count, plural, one {# week} other {# weeks}}",
+  "architect_draft_block_added": "Block added",
+  "architect_draft_block_removed": "Block removed",
+  "architect_draft_block_updated": "Block updated",
+  "architect_draft_week_updated": "Week updated",
+  "architect_draft_week_added": "Week added to block",
+  "architect_draft_week_duplicated": "Week duplicated",
+  "architect_draft_workout_added": "Workout added",
+  "architect_draft_workout_updated": "Workout updated",
+  "architect_draft_workout_removed": "Workout removed",
+  "architect_draft_workout_from_library": "Workout added from library",
+  "architect_draft_note_added": "Note added",
+  "architect_draft_note_updated": "Note updated",
+  "architect_draft_note_from_library": "Note added from library",
+  "architect_draft_saved": "Plan saved",
+  "architect_draft_save_failed": "Plan not saved",
+  "architect_draft_save_failed_desc": "Please check the plan and try again."
 }

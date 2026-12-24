@@ -513,5 +513,21 @@
   "scope_modal_source": "Origen de la biblioteca",
   "scope_modal_folder": "Ámbito de carpetas",
   "scope_modal_close": "Cerrar",
-  "overview_block_weeks": "{count, plural, one {# semana} other {# semanas}}"
+  "overview_block_weeks": "{count, plural, one {# semana} other {# semanas}}",
+  "architect_draft_block_added": "Bloque añadido",
+  "architect_draft_block_removed": "Bloque eliminado",
+  "architect_draft_block_updated": "Bloque actualizado",
+  "architect_draft_week_updated": "Semana actualizada",
+  "architect_draft_week_added": "Semana añadida al bloque",
+  "architect_draft_week_duplicated": "Semana duplicada",
+  "architect_draft_workout_added": "Entrenamiento añadido",
+  "architect_draft_workout_updated": "Entrenamiento actualizado",
+  "architect_draft_workout_removed": "Entrenamiento eliminado",
+  "architect_draft_workout_from_library": "Entrenamiento añadido desde la biblioteca",
+  "architect_draft_note_added": "Nota añadida",
+  "architect_draft_note_updated": "Nota actualizada",
+  "architect_draft_note_from_library": "Nota añadida desde la biblioteca",
+  "architect_draft_saved": "Plan guardado",
+  "architect_draft_save_failed": "Plan no guardado",
+  "architect_draft_save_failed_desc": "Revisa el plan e inténtalo de nuevo."
 }

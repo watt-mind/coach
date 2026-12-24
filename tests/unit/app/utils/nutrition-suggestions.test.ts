@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { fuelingSuggestionText } from '../../../../app/utils/nutrition-suggestions'
+import messages from '../../../../app/i18n/en/nutrition.json'
+import { fuelingSuggestionKey } from '../../../../app/utils/nutrition-suggestions'
+
+const fuelingSuggestionText = (...args: Parameters<typeof fuelingSuggestionKey>) =>
+  (messages as Record<string, string>)[fuelingSuggestionKey(...args)]
 
 const NO_RESTRICTIONS = {
   dietaryProfile: [],
@@ -29,7 +33,7 @@ describe('fuelingSuggestionText', () => {
     })
 
     expect(text).not.toContain('bagel')
-    expect(text).toContain('high-glycemic carbs')
+    expect(text).toContain('fast carbs')
   })
 
   it('does not name a bagel to someone allergic to wheat', () => {
@@ -42,7 +46,7 @@ describe('fuelingSuggestionText', () => {
     const text = fuelingSuggestionText(50, { ...NO_RESTRICTIONS, dietaryProfile: ['VEGAN'] })
 
     expect(text).not.toContain('honey')
-    expect(text).toContain('Moderate fueling')
+    expect(text).toContain('Some fueling needed')
   })
 
   it('honours an intolerance', () => {

@@ -364,8 +364,8 @@
     } catch (e: any) {
       console.error('[QuickCapture] Error:', e)
       toast.add({
-        title: 'Error',
-        description: 'Could not connect to coach. Please try again.',
+        title: t.value('quick_capture_error_title'),
+        description: t.value('quick_capture_error_desc'),
         color: 'error'
       })
       isExpanded.value = false

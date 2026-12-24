@@ -80,8 +80,8 @@
       // An athlete chosen while impersonating a coach must not stay chosen for the admin.
       useCoachingStore().clearActingAs()
       toast.add({
-        title: 'Impersonation stopped',
-        description: 'Returning to admin account',
+        title: t.value('impersonation_toast_stopped_title'),
+        description: t.value('impersonation_toast_stopped_description'),
         color: 'success'
       })
       // The impersonated user's in-memory data must not survive: clear it and load a new
@@ -91,8 +91,8 @@
     } catch (error) {
       console.error('Failed to stop impersonation:', error)
       toast.add({
-        title: 'Error',
-        description: 'Failed to stop impersonation',
+        title: t.value('impersonation_toast_error_title'),
+        description: t.value('impersonation_toast_error_description'),
         color: 'error'
       })
     } finally {
