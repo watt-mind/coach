@@ -15,7 +15,9 @@ vi.mock('@tolgee/vue', async (importOriginal) => {
   }
 })
 
-mockNuxtImport('useAuth', () => () => ({ signIn: vi.fn() }))
+const { signIn, navigateToMock } = vi.hoisted(() => ({ signIn: vi.fn(), navigateToMock: vi.fn() }))
+mockNuxtImport('useAuth', () => () => ({ signIn }))
+mockNuxtImport('navigateTo', () => navigateToMock)
 mockNuxtImport('useAnalytics', () => () => ({ trackIntegrationConnectStart: vi.fn() }))
 
 const BASE_PROPS = {
@@ -164,7 +166,16 @@ describe('ConnectedApps Intervals.icu connection (CW-1195)', () => {
   }
 
   it('offers sign-in and the API key, or only the API key without an OAuth app', async () => {
-    expect(await intervalsButtons(true)).toHaveLength(2)
-    expect(await intervalsButtons(false)).toHaveLength(1)
+    const both = await intervalsButtons(true)
+    expect(both).toHaveLength(2)
+    both[0]!.click()
+    expect(signIn).toHaveBeenCalledWith('intervals')
+
+    signIn.mockClear()
+    const [manual, ...others] = await intervalsButtons(false)
+    expect(others).toHaveLength(0)
+    manual!.click()
+    expect(signIn).not.toHaveBeenCalled()
+    expect(navigateToMock).toHaveBeenCalledWith('/connect-intervals')
   })
 })

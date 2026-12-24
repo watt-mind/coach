@@ -251,6 +251,7 @@ export async function runGenerateRecommendations(payload: GenerateRecommendation
 
   // 5. Fetch Active Recommendations & Categories
   const activeRecommendations = await recommendationRepository.getActive(userId)
+  const closedRecommendations = await recommendationRepository.getClosed(userId)
 
   const existingCategories = [
     ...new Set(activeRecommendations.map((r) => r.category).filter(Boolean))
@@ -323,6 +324,9 @@ ${goalsContext}
 EXISTING ACTIVE RECOMMENDATIONS (Reference these by ID to update):
 ${existingRecsContext}
 
+CLOSED RECOMMENDATIONS (the athlete completed or dismissed these):
+${closedRecommendations.map((r) => `- [${r.status}] ${r.title} (Generated: ${r.generatedAt.toISOString().split('T')[0]})`).join('\n') || 'None'}
+
 EXISTING CATEGORIES (Reuse if fitting, otherwise create new):
 ${existingCategories.length > 0 ? existingCategories.join(', ') : 'None yet (e.g. Cycling, Running, Recovery, Nutrition, Sleep, Strength)'}
 
@@ -362,7 +366,8 @@ INSTRUCTIONS:
      - Use 'dismissed_recommendation_ids' for items no longer relevant or incorrect.
 2. Identify NEW critical areas for improvement based on Trends and Daily Insights.
    - If a new issue is detected, use the 'new_recommendations' array.
-   - Every item under "ADVICE THE ATHLETE ALREADY SEES IN THEIR PROFILE" that still applies must be covered by a recommendation. Create one for each item that no EXISTING recommendation covers, and keep its meaning. Never create a second one for the same advice.
+   - Every item under "ADVICE THE ATHLETE ALREADY SEES IN THEIR PROFILE" that still applies must be covered by a recommendation. Create one for each item that no EXISTING or CLOSED recommendation covers, and keep its meaning. Never create a second one for the same advice.
+   - Do not bring back advice from the CLOSED recommendations, unless newer data clearly shows that the problem has returned.
    - Never ask the athlete to describe or detail something that "PLANS BEHIND THESE WORKOUTS" already states. Build on the plan's structure and focus instead.
 3. Formulate specific, actionable advice.
 4. Assign priority (high/medium/low).

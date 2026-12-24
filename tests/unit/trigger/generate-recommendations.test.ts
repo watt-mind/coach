@@ -39,15 +39,16 @@ vi.mock('../../../server/utils/services/checkin-service', () => ({
   getCheckinHistoryContext: vi.fn().mockResolvedValue(null)
 }))
 
-const { getActive, createMany, update, updateMany } = vi.hoisted(() => ({
+const { getActive, getClosed, createMany, update, updateMany } = vi.hoisted(() => ({
   getActive: vi.fn(),
+  getClosed: vi.fn().mockResolvedValue([]),
   createMany: vi.fn(),
   update: vi.fn(),
   updateMany: vi.fn()
 }))
 
 vi.mock('../../../server/utils/repositories/recommendationRepository', () => ({
-  recommendationRepository: { getActive, createMany, update, updateMany }
+  recommendationRepository: { getActive, getClosed, createMany, update, updateMany }
 }))
 
 vi.mock('../../../server/utils/repositories/nutritionRepository', () => ({
@@ -473,6 +474,19 @@ describe('runGenerateRecommendations: context the athlete already has (CW-1199, 
     expect(prompt).toContain('- 2026-08-05 "Morning gym" followed "Leg strength"')
     expect(prompt).toContain('Description: Squats 3x8')
     expect(prompt).not.toContain('"Free ride" followed')
+  })
+
+  it('names the recommendations the athlete already closed', async () => {
+    getClosed.mockResolvedValueOnce([
+      {
+        title: 'Add a long ride',
+        status: 'DISMISSED',
+        generatedAt: new Date('2026-08-01T00:00:00Z')
+      }
+    ])
+    expect(await promptFor({}, [])).toContain(
+      '- [DISMISSED] Add a long ride (Generated: 2026-08-01)'
+    )
   })
 
   it('works without any of it', async () => {

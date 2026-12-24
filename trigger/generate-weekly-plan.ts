@@ -49,6 +49,7 @@ import {
   type GeneratedBlockWeek,
   type WeekVolumeTarget
 } from '../server/utils/plans/block-volume'
+import { TSS_PER_HOUR } from '../server/utils/plans/week-targets'
 
 import { registerTaskHandler } from '../server/utils/task-registry'
 
@@ -485,9 +486,13 @@ export async function runGenerateWeeklyPlan(payload: {
   const userAge = calculateAge(user?.dob)
 
   // Split into Anchors and Context
-  // A completed workout is never replaced, so its day is taken just like that of a chosen anchor.
-  const isAnchored = (w: { id: string; completed: boolean | null }) =>
-    !!w.completed || !!anchorWorkoutIds?.includes(w.id)
+  // A completed workout is never replaced, so its day gets nothing new. Other workouts of that day
+  // stay as well, because nothing would take their place.
+  const completedDays = new Set(
+    existingPlannedWorkouts.filter((w) => w.completed).map((w) => formatDateUTC(w.date))
+  )
+  const isAnchored = (w: { id: string; date: Date }) =>
+    completedDays.has(formatDateUTC(w.date)) || !!anchorWorkoutIds?.includes(w.id)
   const anchoredWorkouts = existingPlannedWorkouts.filter(isAnchored)
   const contextWorkouts = existingPlannedWorkouts.filter((w) => !isAnchored(w))
 
@@ -569,7 +574,12 @@ export async function runGenerateWeeklyPlan(payload: {
 
     if (fullContext) {
       weekVolumeTargetMinutes = fullContext.volumeTargetMinutes || null
-      weekTssTarget = fullContext.tssTarget || null
+      // Changing a week's volume leaves its stored TSS target behind, so the volume sets the minimum.
+      weekTssTarget =
+        Math.max(
+          fullContext.tssTarget || 0,
+          Math.round(((weekVolumeTargetMinutes || 0) / 60) * TSS_PER_HOUR)
+        ) || null
       planContext = `
 CONTEXT FROM MASTER PLAN:
 - Plan Name: ${fullContext.block.plan.name || fullContext.block.plan.goal?.title || 'Custom Plan'}
@@ -578,7 +588,7 @@ CONTEXT FROM MASTER PLAN:
 - Current Week: Week ${fullContext.weekNumber} of ${fullContext.block.durationWeeks} in this block.
 - Week Focus: ${fullContext.focus || 'Standard Progression'}
 - Target Weekly Volume: ${Math.round(fullContext.volumeTargetMinutes / 60)} hours
-- Target Weekly TSS: ${fullContext.tssTarget}
+- Target Weekly TSS: ${weekTssTarget ?? 'not set'}
 `
       // Override phase instruction with strict block context
       phaseInstruction = `\nCURRENT PHASE: ${fullContext.block.type}. Focus strictly on ${fullContext.block.primaryFocus}. This is Week ${fullContext.weekNumber} of the block.`
@@ -752,7 +762,7 @@ ${
     ? anchoredWorkouts
         .map(
           (w) =>
-            `- ${formatDateUTC(w.date)}: ${w.title} (${w.type}, ${Math.round((w.durationSec || 0) / 60)}min) - KEEP THIS.`
+            `- ${formatDateUTC(w.date)}: ${w.title} (${w.type}, ${Math.round((w.durationSec || 0) / 60)}min, ${w.tss ? `${Math.round(w.tss)} TSS` : 'TSS unknown'}) - KEEP THIS.`
         )
         .join('\n')
     : 'None'
@@ -795,7 +805,7 @@ ${calendar}
 
 INSTRUCTIONS:
 1. **PRIORITIZE USER INSTRUCTIONS**: If the user asks for specific changes (e.g., "no rides this week"), STRICTLY follow them, even if it contradicts standard training principles.
-2. **RESPECT LOCKED WORKOUTS**: You MUST include the "LOCKED/ANCHOR WORKOUTS" in your plan on their specific days. Do not schedule conflicting workouts on those days unless it's a multi-session day (e.g. gym + ride). Account for their TSS in the weekly total.
+2. **RESPECT LOCKED WORKOUTS**: You MUST include the "LOCKED/ANCHOR WORKOUTS" in your plan on their specific days. Do not add other workouts on those days. Account for their TSS in the weekly total.
 3. **RESPECT AVAILABILITY**: Do not schedule workouts on days marked as "rest day" or conflicting with time slots unless the User Instructions explicitly override this.
 4. **WORKOUT TYPES**:
    - USE ONLY: Ride, Run, Gym, Swim, Rest.
@@ -922,7 +932,13 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         ? `YOUR PREVIOUS RESPONSE DID NOT FOLLOW THE USER INSTRUCTIONS:\n${instructionCheck.violations.map((v) => `- ${v}`).join('\n')}\n\nRegenerate the FULL week and follow every user instruction exactly.`
         : ''
     ].filter(Boolean)
-    const retryPlan = await generatePlan([prompt, ...feedback].join('\n\n'), false)
+    // The first plan is usable, so a failed retry must not cost the athlete the whole run.
+    const retryPlan = await generatePlan([prompt, ...feedback].join('\n\n'), false).catch(
+      (error) => {
+        logger.warn('Corrective retry failed, keeping the first plan', { error })
+        return null
+      }
+    )
     if (Array.isArray((retryPlan as any)?.days) && (retryPlan as any).days.length > 0) {
       plan = retryPlan
       planDays = (plan as any).days
@@ -1180,7 +1196,9 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     startDate: workoutRangeStart,
     endDate: workoutRangeEnd,
     trainingWeekId,
-    anchorWorkoutIds
+    anchorWorkoutIds: [
+      ...new Set([...(anchorWorkoutIds || []), ...anchoredWorkouts.map((w) => w.id)])
+    ]
   })
 
   // Replace the old schedule, the new one and its plan record together, or not at all.

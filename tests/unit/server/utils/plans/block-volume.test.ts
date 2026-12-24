@@ -193,4 +193,11 @@ describe('formatViolationsFeedback', () => {
     expect(feedback).toContain('Week 1')
     expect(feedback).toContain('windows')
   })
+
+  it('mentions the volume budget only when the volume is the problem', () => {
+    const weeks: GeneratedBlockWeek[] = [{ weekNumber: 1, workouts: [ride(1, 2)] }]
+    const feedback = formatViolationsFeedback(validateGeneratedBlockWeeks(weeks, [target(1, null)]))
+    expect(feedback).toContain('implausible duration')
+    expect(feedback).not.toContain('hard budgets')
+  })
 })

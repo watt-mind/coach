@@ -128,11 +128,14 @@ export function validateGeneratedBlockWeeks(
 }
 
 export function formatViolationsFeedback(violations: BlockVolumeViolation[]): string {
+  const budgetRule = violations.some((v) => v.kind === 'over_volume')
+    ? " The weekly volume targets are hard budgets: the sum of workout durations in each week MUST stay within ±10% of that week's target. Availability slots are windows when the athlete CAN train — schedule only as many sessions as the volume budget allows, never one per slot per day."
+    : ''
   return [
-    'YOUR PREVIOUS RESPONSE WAS REJECTED FOR THE FOLLOWING VOLUME VIOLATIONS:',
+    'YOUR PREVIOUS RESPONSE WAS REJECTED FOR THE FOLLOWING VIOLATIONS:',
     ...violations.map((v) => `- ${v.message}`),
     '',
-    "Regenerate the FULL block fixing every violation. The weekly volume targets are hard budgets: the sum of workout durations in each week MUST stay within ±10% of that week's target. Availability slots are windows when the athlete CAN train — schedule only as many sessions as the volume budget allows, never one per slot per day."
+    `Regenerate the FULL response fixing every violation.${budgetRule}`
   ].join('\n')
 }
 

@@ -646,6 +646,8 @@
 
   const localProfile = ref(toFormProfile(props.modelValue))
 
+  const intervalsOauthEnabled = useRuntimeConfig().public.intervalsOauthEnabled !== false
+
   const loginMethods = computed(() => {
     const accounts = props.modelValue?.accounts || []
     const integrations = props.modelValue?.integrations || []
@@ -684,7 +686,7 @@
         ...signInState('intervals'),
         isIntegrated: integrations.some((i: any) => i.provider === 'intervals')
       }
-    ]
+    ].filter((method) => method.id !== 'intervals' || intervalsOauthEnabled || method.isConnected)
   })
 
   function copyUserId() {
