@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { parse } from 'yaml'
 import type { ReleaseConfig } from '../../../scripts/deploy/config'
 import { finishStack, prepareStack, traefikLabels } from '../../../scripts/deploy/convert'
 import { readSettings, writeSettings } from '../../../scripts/deploy/dokploy'
-import { Release, imagesToTag } from '../../../scripts/deploy/release'
+import { Release, UnconfirmedSwitch, imagesToTag } from '../../../scripts/deploy/release'
+import type { Ask } from '../../../scripts/deploy/release'
+import type { Answer } from '../../../scripts/deploy/smoke'
 
 const A = 'a'.repeat(40)
 const B = 'b'.repeat(40)
@@ -18,8 +20,29 @@ const timing = {
 }
 
 /** A stack that answers like the real one: a copy serves when it runs, visitors get the highest priority. */
-function fakeStack(env: Record<string, string>, broken: { copy?: string; switched?: string } = {}) {
+function fakeStack(
+  env: Record<string, string>,
+  broken: { copy?: string; switched?: string } = {},
+  clock = timing
+) {
   const state = { env: { ...env }, titles: [] as string[], status: 'done' }
+  /** Answers instead of the stack, for the questions it returns something for. */
+  const faults: { answer?: (path: string, color?: string) => Answer | 'timeout' | undefined } = {}
+  const ask: Ask = async (path, color) => {
+    const fault = faults.answer?.(path, color)
+    if (fault === 'timeout') throw new Error('timeout')
+    if (fault) return fault
+    const active = state.env.ACTIVE_COLOR
+    const copy = color ?? active!
+    const tag = copy === 'legacy' ? undefined : state.env[`${copy.toUpperCase()}_TAG`]
+    const commit = tag?.replace('sha-', '')
+    const running = copy === 'legacy' || state.env[`${copy.toUpperCase()}_REPLICAS`] === '1'
+    const isBroken = color ? broken.copy === commit : broken.switched === commit
+    if (!running || (commit && isBroken)) return { status: 503, body: '' }
+    if (path === '/login') return { status: 200, body: '<div id="__nuxt">' }
+    const release = copy === 'legacy' ? null : copy
+    return { status: 200, body: JSON.stringify({ status: 'ok', commit, release }) }
+  }
   const release = new Release(
     {
       read: async () => ({ env: writeSettings('', state.env), composeStatus: state.status }) as any,
@@ -28,23 +51,14 @@ function fakeStack(env: Record<string, string>, broken: { copy?: string; switche
         state.titles.push(title)
       }
     },
-    async (path, color) => {
-      const active = state.env.ACTIVE_COLOR
-      const copy = color ?? active!
-      const tag = copy === 'legacy' ? undefined : state.env[`${copy.toUpperCase()}_TAG`]
-      const commit = tag?.replace('sha-', '')
-      const running = copy === 'legacy' || state.env[`${copy.toUpperCase()}_REPLICAS`] === '1'
-      const isBroken = color ? broken.copy === commit : broken.switched === commit
-      if (!running || (commit && isBroken)) return { status: 503, body: '' }
-      if (path === '/login') return { status: 200, body: '<div id="__nuxt">' }
-      const release = copy === 'legacy' ? null : copy
-      return { status: 200, body: JSON.stringify({ status: 'ok', commit, release }) }
-    },
-    timing,
+    ask,
+    clock,
     () => {}
   )
-  return { state, release }
+  return { state, release, faults }
 }
+
+const blocked: Answer = { status: 403, body: '', blocked: true }
 
 const converted = {
   ACTIVE_COLOR: 'legacy',
@@ -154,6 +168,110 @@ describe('a rollback', () => {
     state.env.LEGACY_TAG = ''
     await expect(release.rollback()).rejects.toThrow('no previous version')
     expect(state.env.ACTIVE_COLOR).toBe('blue')
+  })
+})
+
+describe('a switch check that Cloudflare gets in the way of', () => {
+  afterEach(() => vi.useRealTimers())
+
+  /** Releases B over A, with these answers to the twenty questions after the switch. */
+  async function releaseWith(answer: (poll: number) => Answer | 'timeout' | undefined) {
+    const stack = fakeStack(converted, {}, { ...timing, pollMs: 10, switchMs: 200 })
+    vi.useFakeTimers()
+    const run = async (commit: string) => {
+      const result = stack.release.release(commit).then(
+        () => undefined,
+        (error: Error) => error
+      )
+      await vi.runAllTimersAsync()
+      return result
+    }
+    await run(A)
+    let poll = 0
+    stack.faults.answer = (path, color) =>
+      !color && stack.state.titles.at(-1)?.startsWith('Switch to green')
+        ? answer(poll++)
+        : undefined
+    return { ...stack, error: await run(B) }
+  }
+
+  it('stays unconfirmed when a long block ends in a timeout', async () => {
+    const { state, error } = await releaseWith((poll) => (poll < 19 ? blocked : 'timeout'))
+
+    expect(error).toBeInstanceOf(UnconfirmedSwitch)
+    expect(state.env).toMatchObject({
+      ACTIVE_COLOR: 'green',
+      BLUE_REPLICAS: '1',
+      GREEN_REPLICAS: '1'
+    })
+  })
+
+  it('goes back when the old version answers until a block at the very end', async () => {
+    const old = { status: 200, body: JSON.stringify({ status: 'ok', commit: A, release: 'blue' }) }
+    const { state, error } = await releaseWith((poll) => (poll < 19 ? old : blocked))
+
+    expect(error?.message).toContain('Visitors get blue again')
+    expect(state.env).toMatchObject({ ACTIVE_COLOR: 'blue', GREEN_REPLICAS: '0' })
+  })
+})
+
+describe('a rollback after an unconfirmed switch', () => {
+  /** A and then B were released, and both still run. */
+  async function bothRunning() {
+    const stack = fakeStack(converted)
+    await stack.release.release(A)
+    await stack.release.release(B)
+    stack.state.env.BLUE_REPLICAS = '1'
+    return stack
+  }
+  const unchanged = { ACTIVE_COLOR: 'green', BLUE_REPLICAS: '1', GREEN_REPLICAS: '1' }
+
+  it('retries a login page that Cloudflare blocks', async () => {
+    const { state, release, faults } = await bothRunning()
+    let blocks = 2
+    faults.answer = (path) => (path === '/login' && blocks-- > 0 ? blocked : undefined)
+
+    await release.rollback()
+
+    expect(state.env).toMatchObject({ ACTIVE_COLOR: 'blue', GREEN_REPLICAS: '0' })
+  })
+
+  it('names Cloudflare and leaves the previous copy running when the block stays', async () => {
+    const { state, release, faults } = await bothRunning()
+    faults.answer = (path) => (path === '/login' ? blocked : undefined)
+
+    await expect(release.rollback()).rejects.toThrow('Cloudflare stopped the check of the login')
+
+    expect(state.env).toMatchObject(unchanged)
+  })
+
+  it('leaves the previous copy running when its health check fails', async () => {
+    const { state, release, faults } = await bothRunning()
+    faults.answer = (_path, color) => (color === 'blue' ? 'timeout' : undefined)
+
+    await expect(release.rollback()).rejects.toThrow('did not become healthy')
+
+    expect(state.env).toMatchObject(unchanged)
+  })
+
+  it('leaves the previous copy running when visitors cannot be moved to it', async () => {
+    const { state, release, faults } = await bothRunning()
+    faults.answer = (path, color) =>
+      !color && state.env.ACTIVE_COLOR === 'blue' ? { status: 503, body: '' } : undefined
+
+    await expect(release.rollback()).rejects.toThrow('Visitors get green again')
+
+    expect(state.env).toMatchObject(unchanged)
+  })
+
+  it('still stops a copy that it had to start itself', async () => {
+    const { state, release, faults } = await bothRunning()
+    state.env.BLUE_REPLICAS = '0'
+    faults.answer = (path) => (path === '/login' ? blocked : undefined)
+
+    await expect(release.rollback()).rejects.toThrow('Cloudflare')
+
+    expect(state.env).toMatchObject({ ACTIVE_COLOR: 'green', BLUE_REPLICAS: '0' })
   })
 })
 
