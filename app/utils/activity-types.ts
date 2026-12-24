@@ -118,3 +118,50 @@ export function getWorkoutColorClass(type: string): string {
 export function getWorkoutBorderColorClass(type: string): string {
   return WORKOUT_BORDER_COLORS[type] || 'border-gray-200'
 }
+
+/** Spellings of a type that providers and older imports use, without case and separators. */
+const ACTIVITY_TYPE_ALIASES: Record<string, string> = {
+  cycling: 'Ride',
+  biking: 'Ride',
+  roadbiking: 'Ride',
+  roadcycling: 'Ride',
+  bike: 'Ride',
+  indoorcycling: 'VirtualRide',
+  indoorride: 'VirtualRide',
+  mountainbike: 'MountainBikeRide',
+  mountainbiking: 'MountainBikeRide',
+  mtb: 'MountainBikeRide',
+  gravelcycling: 'GravelRide',
+  gravelbiking: 'GravelRide',
+  ebike: 'EBikeRide',
+  ebiking: 'EBikeRide',
+  ebikeride: 'EBikeRide',
+  electricbike: 'EBikeRide',
+  electricbikeride: 'EBikeRide',
+  emountainbike: 'EMountainBikeRide',
+  emountainbikeride: 'EMountainBikeRide',
+  running: 'Run',
+  treadmillrunning: 'Run',
+  trailrunning: 'TrailRun',
+  walking: 'Walk',
+  hiking: 'Hike',
+  swimming: 'Swim',
+  lapswimming: 'Swim',
+  openwaterswimming: 'Swim',
+  gym: 'WeightTraining',
+  strength: 'WeightTraining',
+  strengthtraining: 'WeightTraining',
+  weights: 'WeightTraining'
+}
+
+const activityTypeKey = (type: string) => type.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+
+const KNOWN_ACTIVITY_TYPES: Record<string, string> = Object.fromEntries(
+  Object.keys(WORKOUT_ICONS).map((type) => [activityTypeKey(type), type])
+)
+
+/** One name for each activity type, whatever spelling it was imported with. */
+export function getCanonicalActivityType(type: string): string {
+  const key = activityTypeKey(type)
+  return ACTIVITY_TYPE_ALIASES[key] || KNOWN_ACTIVITY_TYPES[key] || type
+}
