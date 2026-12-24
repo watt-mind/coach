@@ -370,6 +370,7 @@
   const formatShortDate = (d: string) => formatShort(d)
 
   // Implementation Guide Logic
+  const { showQuotaPaywall } = useQuotaPaywall()
   const generatingGuide = ref(false)
 
   const guidePoll = useComponentInterval()
@@ -425,8 +426,15 @@
           if (!guidePoll.isDisposed() && attempts >= maxAttempts) giveUp()
         }
       }, 2000)
-    } catch (e) {
+    } catch (error: any) {
       generatingGuide.value = false
+      if ((error?.statusCode ?? error?.status) === 429) {
+        await showQuotaPaywall({
+          operation: 'generate_implementation_guide',
+          reason: 'quota_exceeded'
+        })
+        return
+      }
       toast.add({ title: t.value('detail_toast_error'), color: 'error' })
     }
   }

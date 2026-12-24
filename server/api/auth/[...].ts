@@ -5,7 +5,7 @@ import StravaProvider from 'next-auth/providers/strava'
 import { PrismaAdapter } from '@next-auth/prisma-adapter'
 import { prisma } from '../../utils/db'
 import { dispatchTask } from '../../utils/task-dispatcher'
-import { deleteCookie, eventHandler, getCookie, isMethod, setCookie } from 'h3'
+import { deleteCookie, eventHandler, getCookie, isMethod, readBody, setCookie } from 'h3'
 import { logAction } from '../../utils/audit'
 import { COOKIE_CONSENT_NAME } from '../../../shared/cookie-consent'
 import { DEFAULT_TRIAL_DAYS } from '../../../shared/trial-config'
@@ -17,17 +17,31 @@ import { recordAccountCreated } from '../../utils/product-analytics'
 import { isAppleSignInConfigured, resolveAppleClientSecret } from '../../utils/apple-client-secret'
 import { attributeReferralFromEvent } from '../../utils/referrals'
 import {
+  addAppleLogin,
+  forgetAppleLink,
+  runAppleCallback,
+  startAppleLink
+} from '../../utils/apple-account-link'
+import {
   accountNotLinkedPath,
+  addLogin,
+  ACT_AS_COOKIE_NAME,
   CALLBACK_COOKIE_NAME,
+  changeLoginsFrom,
+  createSessionFor,
   dropPolledCookies,
   evaluateProviderSignIn,
   forgetLinkIntent,
+  isActingAsOther,
   linkConfirmingAccount,
+  linkingSession,
+  linkUnconfirmedAccount,
   provesAccountOwnership,
   rememberLinkIntent
 } from '../../utils/auth-account-linking'
 import { isExternalAccountConflict } from '../../utils/integration-conflict'
 import { INTERVALS_CONNECT_ERROR_COOKIE } from '../../../shared/integration-errors'
+import { loginLinkResultPath } from '../../../shared/login-link'
 
 async function currentEvent() {
   try {
@@ -48,6 +62,12 @@ async function tryAttributeReferralDuringAuth(userId: string) {
   }
 }
 
+function linkNeedsSessionError() {
+  const error = new Error('Provider account can only be linked to the signed-in user')
+  error.name = 'AccountNotLinkedError'
+  return error
+}
+
 const adapter = PrismaAdapter(prisma)
 const originalLinkAccount = adapter.linkAccount
 adapter.linkAccount = async (account: any) => {
@@ -56,14 +76,21 @@ adapter.linkAccount = async (account: any) => {
     delete sanitizedAccount.athlete
   }
 
-  const context = (await currentEvent())?.context
-  if (context?.providerEmail?.isConfirmed) {
-    return linkConfirmingAccount(sanitizedAccount, {
-      verifiedEmail: context.providerEmail.address,
-      hasSession: Boolean(context.providerLinkNeedsSession)
-    }) as any
+  const event = await currentEvent()
+  const providerEmail = event?.context.providerEmail
+  const verifiedEmail: string | null = providerEmail?.isConfirmed ? providerEmail.address : null
+  if (event?.context.providerLinkNeedsSession) {
+    const session = linkingSession(event, sanitizedAccount.userId)
+    const linked =
+      session &&
+      (await changeLoginsFrom(session, (tx) => addLogin(tx, sanitizedAccount, verifiedEmail)))
+    if (!linked) throw linkNeedsSessionError()
+    return linked as any
   }
-  return originalLinkAccount!(sanitizedAccount)
+  if (verifiedEmail) return linkConfirmingAccount(sanitizedAccount, verifiedEmail) as any
+  return linkUnconfirmedAccount(sanitizedAccount, async () =>
+    originalLinkAccount!(sanitizedAccount)
+  )
 }
 const originalCreateUser = adapter.createUser
 adapter.createUser = async (user: any) => {
@@ -80,11 +107,7 @@ adapter.getUserByEmail = async (email: string) => {
   // next-auth only looks a user up by email when it found no session itself. A sign-in
   // allowed because of a session must therefore never continue here.
   const event = await currentEvent()
-  if (event?.context.providerLinkNeedsSession) {
-    const error = new Error('Provider account can only be linked to the signed-in user')
-    error.name = 'AccountNotLinkedError'
-    throw error
-  }
+  if (event?.context.providerLinkNeedsSession) throw linkNeedsSessionError()
   return originalGetUserByEmail!(email)
 }
 const originalGetSessionAndUser = adapter.getSessionAndUser
@@ -94,6 +117,18 @@ adapter.getSessionAndUser = async (sessionToken: string) => {
     return null
   }
   return originalGetSessionAndUser!(sessionToken)
+}
+const originalCreateSession = adapter.createSession
+adapter.createSession = async (session: any) => {
+  const context = (await currentEvent())?.context
+  // The session this sign-in was started from has ended just now, by a reset for example.
+  if (context?.providerLinkNeedsSession) throw linkNeedsSessionError()
+  const create = async () => originalCreateSession!(session)
+  if (!context?.providerLogin) return create()
+
+  const created = await createSessionFor(context.providerLogin, session.sessionToken, create)
+  if (!created) throw linkNeedsSessionError()
+  return created
 }
 const originalDeleteSession = adapter.deleteSession
 adapter.deleteSession = (async (sessionToken: string) => {
@@ -366,6 +401,25 @@ const authHandler = NuxtAuthHandler({
   callbacks: {
     async signIn({ user, account, profile }: any) {
       const event = await currentEvent()
+      // Only the event tells a link from the settings and a normal sign-in apart.
+      if (!event && account?.provider === 'apple') {
+        console.error('[Auth] Refused an Apple callback without its request context')
+        return false
+      }
+      if (event?.context.appleLink) {
+        try {
+          event.context.appleLinkResult = await addAppleLogin(event.context.appleLink, {
+            user,
+            account,
+            profile
+          })
+        } catch (error) {
+          console.error('[Auth] Failed to link an Apple login:', error)
+        }
+        // The browser keeps the session it has.
+        return false
+      }
+
       const decision = await evaluateProviderSignIn({ user, account, profile }, event)
 
       // Redirect (string) so the login page can show a message.
@@ -457,7 +511,7 @@ const authHandler = NuxtAuthHandler({
       const event = await currentEvent()
       // The athlete a coach had open belongs to the session that ended.
       if (event?.context.providerStartsNewSession) {
-        deleteCookie(event, 'coach_wattz_act_as_user', { path: '/' })
+        deleteCookie(event, ACT_AS_COOKIE_NAME, { path: '/' })
       }
 
       // next-auth also sends this event right after `linkAccount`.
@@ -507,10 +561,26 @@ const authHandler = NuxtAuthHandler({
 })
 
 export default eventHandler(async (event) => {
-  const action = event.context.params?._?.split('/')[0]
-  if (action === 'signin' && isMethod(event, 'POST')) await rememberLinkIntent(event)
+  const [action, provider] = event.context.params?._?.split('/') ?? []
+  if (action === 'signin' && isMethod(event, 'POST')) {
+    const body = await readBody(event).catch(() => null)
+    const asksToLink = String(body?.link) === 'true'
+    if (provider === 'apple') forgetAppleLink(event)
+    if (asksToLink && (await isActingAsOther(event))) {
+      forgetLinkIntent(event)
+      return { url: loginLinkResultPath('acting-as') }
+    }
+    if (asksToLink && provider === 'apple') {
+      forgetLinkIntent(event)
+      return startAppleLink(event, () => authHandler(event))
+    }
+    await rememberLinkIntent(event)
+  }
   // Before the handler, which sends the redirect itself.
   if (action === 'callback') forgetLinkIntent(event)
+  if (action === 'callback' && provider === 'apple') {
+    return runAppleCallback(event, () => authHandler(event))
+  }
 
   const response = await authHandler(event)
 

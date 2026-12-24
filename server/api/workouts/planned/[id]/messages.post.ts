@@ -1,3 +1,5 @@
+import { assertQuotaAllowed } from '../../../../utils/quotas/http'
+import { AI_FEATURE_QUOTA_MESSAGE } from '../../../../utils/quotas/messages'
 import { prisma } from '../../../../utils/db'
 import { dispatchTask } from '../../../../utils/task-dispatcher'
 import { z } from 'zod/v3'
@@ -32,6 +34,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const userId = (session.user as any).id
+  await assertQuotaAllowed(userId, 'generate_workout_messages', AI_FEATURE_QUOTA_MESSAGE, event)
   const tags = structureGenerationRunTags({
     userId,
     plannedWorkoutId: workout.id,
@@ -42,9 +45,12 @@ export default defineEventHandler(async (event) => {
     {
       plannedWorkoutId: workout.id,
       tone,
-      context
+      context,
+      requestedAt: new Date().toISOString()
     },
     {
+      // One at a time, so that the task sees the usage of the run before it.
+      concurrencyKey: userId,
       tags
     }
   )

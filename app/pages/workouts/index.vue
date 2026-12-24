@@ -575,6 +575,7 @@
 
   const { activityTypeLabel } = useEnumLabel()
   const { errorText } = useServerMessage()
+  const { showQuotaPaywall } = useQuotaPaywall()
 
   // Register Chart.js components
   ChartJS.register(
@@ -1167,6 +1168,10 @@
       })
     } catch (error: any) {
       generatingExplanations.value = false
+      if ((error?.statusCode ?? error?.status) === 429) {
+        await showQuotaPaywall({ operation: 'score_explanations', reason: 'quota_exceeded' })
+        return
+      }
       toast.add({
         title: t.value('index_generation_failed'),
         description: errorText(error) || t.value('index_generate_failed_desc'),

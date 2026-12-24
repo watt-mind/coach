@@ -149,6 +149,8 @@ export default defineEventHandler(async (event) => {
         entityId: { in: wellnessIds },
         entityType: 'Wellness'
       },
+      // The map below keeps the last row of an entry, so the newest one.
+      orderBy: { createdAt: 'asc' },
       select: {
         id: true,
         entityId: true,

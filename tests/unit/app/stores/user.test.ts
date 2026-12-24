@@ -47,6 +47,47 @@ describe('useUserStore Pinia Store', () => {
     expect(store.userLoading).toBe(false)
   })
 
+  it.each([
+    { tier: 'FREE', status: 'NONE', active: true, days: 3 },
+    { tier: 'PRO', status: 'ACTIVE', active: false, days: 0 },
+    { tier: 'PRO', status: 'CONTRIBUTOR', active: false, days: 0 }
+  ])(
+    'shows the trial of a $tier/$status user only without a plan (CW-750)',
+    async ({ tier, status, active, days }) => {
+      const user = {
+        subscriptionTier: tier,
+        subscriptionStatus: status,
+        subscriptionPeriodEnd: null,
+        trialEndsAt: new Date(Date.now() + 2.5 * 86_400_000).toISOString()
+      }
+      vi.stubGlobal('$fetch', vi.fn().mockResolvedValue(user))
+
+      const store = useUserStore()
+      await store.fetchUser()
+
+      expect(store.isTrialActive).toBe(active)
+      expect(store.trialDaysRemaining).toBe(days)
+    }
+  )
+
+  it.each([
+    { grant: null, loses: true },
+    { grant: { tier: 'SUPPORTER', days: 30 }, loses: false },
+    { grant: { tier: 'PRO', days: 1 }, loses: true }
+  ])('says that access ends with the trial, given the grant $grant: $loses', ({ grant, loses }) => {
+    const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString()
+    const store = useUserStore()
+    store.user = {
+      subscriptionTier: 'FREE',
+      subscriptionStatus: 'NONE',
+      subscriptionPeriodEnd: null,
+      trialEndsAt: inDays(2),
+      activePromotionalGrant: grant && { tier: grant.tier, endsAt: inDays(grant.days) }
+    } as any
+    expect(store.isTrialActive).toBe(true)
+    expect(store.losesAccessAfterTrial).toBe(loses)
+  })
+
   it('stops showing a profile as generating when the run fails (CW-606)', async () => {
     const store = useUserStore()
     store.generating = true

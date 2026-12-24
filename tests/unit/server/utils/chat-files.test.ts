@@ -4,7 +4,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 const findMany = vi.hoisted(() => vi.fn(async (): Promise<any[]> => []))
 vi.mock('../../../../server/utils/db', () => ({ prisma: { chatMessage: { findMany } } }))
 
-const bucketCalls = vi.hoisted(() => ({ save: vi.fn(), delete: vi.fn(), deleteFiles: vi.fn() }))
+const bucketCalls = vi.hoisted(() => ({
+  save: vi.fn(),
+  copy: vi.fn(),
+  delete: vi.fn(),
+  deleteFiles: vi.fn()
+}))
 
 const PLAIN = 'https://storage.googleapis.com/private-files/chat'
 const own = `${PLAIN}/user-1/aaaa-1111.jpg`
@@ -49,6 +54,9 @@ describe('chat files', () => {
     const { Bucket, File } = await import('@google-cloud/storage')
     vi.spyOn(File.prototype, 'save').mockImplementation(async function (this: any) {
       bucketCalls.save(this.bucket.name, this.name)
+    } as any)
+    vi.spyOn(File.prototype, 'copy').mockImplementation(async function (this: any, to: any) {
+      bucketCalls.copy(this.name, to.name)
     } as any)
     vi.spyOn(File.prototype, 'delete').mockImplementation(async function (this: any) {
       bucketCalls.delete(this.bucket.name, this.name)
@@ -154,6 +162,46 @@ describe('chat files', () => {
       ['private-files', { prefix: 'chat/user-1/' }]
     ])
     await expect(chat.deleteAllChatFiles('')).rejects.toThrow('Not a private folder')
+  })
+
+  it('gives an imported copy of an account its own files (CW-1250)', async () => {
+    const { UserUniverseImporter } =
+      await import('../../../../server/utils/data-management/importer')
+    const update = vi.fn()
+    const prisma: any = {
+      user: {
+        findUnique: async ({ where }: any) => (where.id ? { id: 'user-1' } : null),
+        create: async ({ data }: any) => data
+      },
+      chatRoom: { create: vi.fn() },
+      chatParticipant: { create: vi.fn() },
+      chatMessage: { create: vi.fn(), update }
+    }
+    prisma.$transaction = (run: any) => run(prisma)
+    vi.spyOn(console, 'log').mockImplementationOnce(() => {})
+
+    const files = [file(own), file(foreign), file(publicFile)]
+    const rooms = [
+      {
+        id: 'room',
+        messages: [
+          { id: 'm1', files },
+          { id: 'm2', files: null }
+        ]
+      }
+    ]
+    const user = await new UserUniverseImporter(prisma).import(
+      { profile: { id: 'user-1', email: 'a@example.com' }, ai: { rooms } },
+      { emailOverride: 'copy@example.com' }
+    )
+
+    const copy = `chat/${user.id}/aaaa-1111.jpg`
+    expect(user.id).not.toBe('user-1')
+    expect(bucketCalls.copy.mock.calls).toEqual([['chat/user-1/aaaa-1111.jpg', copy]])
+    expect(update).toHaveBeenCalledExactlyOnceWith({
+      where: { id: 'm1' },
+      data: { files: [file(own.replace('user-1', user.id)), file(foreign), file(publicFile)] }
+    })
   })
 
   it.each([

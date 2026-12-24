@@ -265,6 +265,7 @@
   import PerformanceBestsSummary from '~/components/performance/PerformanceBestsSummary.vue'
 
   const { serverError } = useServerMessage()
+  const { showQuotaPaywall } = useQuotaPaywall()
 
   const { t } = useTranslate('performance')
   const { t: tCommon } = useTranslate('common')
@@ -730,6 +731,10 @@
       nutritionExplanations.value = {}
     } catch (error: any) {
       generatingExplanations.value = false
+      if ((error?.statusCode ?? error?.status) === 429) {
+        await showQuotaPaywall({ operation: 'score_explanations', reason: 'quota_exceeded' })
+        return
+      }
       toast.add({
         title: t.value('generation_failed'),
         description: serverError(error) || tCommon.value('please_try_again'),

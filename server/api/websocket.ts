@@ -79,9 +79,9 @@ export default defineWebSocketHandler({
         const { roomId, content, replyMessage } = data
         if (!roomId || !content) return
 
-        let active: boolean
+        let refusal: Refusal | null
         try {
-          active = await areAccountsActive(ctx.userId, ctx.actorId)
+          refusal = await findRefusal(ctx.userId, ctx)
         } catch (error) {
           console.error('WebSocket account check failed:', formatErrorForLog(error))
           peer.send(
@@ -94,8 +94,8 @@ export default defineWebSocketHandler({
           )
           return
         }
-        if (!active) {
-          rejectDeactivatedPeer(peer)
+        if (refusal) {
+          rejectPeer(peer, refusal)
           return
         }
 
@@ -115,9 +115,30 @@ export default defineWebSocketHandler({
   }
 })
 
-async function areAccountsActive(userId: string, actorId?: string): Promise<boolean> {
-  if (actorId && !(await isAccountActive(actorId))) return false
-  return isAccountActive(userId)
+const REFUSALS = {
+  ACCOUNT_DEACTIVATED: 'This account is no longer active',
+  ACCESS_REVOKED: 'This app no longer has access to the account'
+}
+type Refusal = keyof typeof REFUSALS
+
+/** Why the socket may no longer act for this user, or null if it may. */
+async function findRefusal(
+  userId: string,
+  { actorId, appId }: Pick<PeerContext, 'actorId' | 'appId'>
+): Promise<Refusal | null> {
+  if (actorId && !(await isAccountActive(actorId))) return 'ACCOUNT_DEACTIVATED'
+  if (!(await isAccountActive(userId))) return 'ACCOUNT_DEACTIVATED'
+  if (appId && !(await hasAppToken(userId, appId))) return 'ACCESS_REVOKED'
+  return null
+}
+
+/** Revoking an app deletes its tokens. */
+async function hasAppToken(userId: string, appId: string): Promise<boolean> {
+  const token = await prisma.oAuthToken.findFirst({
+    where: { userId, appId },
+    select: { id: true }
+  })
+  return !!token
 }
 
 async function isAccountActive(userId: string): Promise<boolean> {
@@ -128,21 +149,19 @@ async function isAccountActive(userId: string): Promise<boolean> {
   return !!user && !user.deactivatedAt
 }
 
-function rejectDeactivatedPeer(peer: any) {
-  peer.send(
-    JSON.stringify({
-      type: 'error',
-      code: 'ACCOUNT_DEACTIVATED',
-      message: 'This account is no longer active'
-    })
-  )
-  disconnectPeer(peer)
+function rejectPeer(peer: any, code: Refusal) {
+  peer.send(JSON.stringify({ type: 'error', code, message: REFUSALS[code] }))
+  disconnectPeer(peer, code === 'ACCESS_REVOKED' ? 'Access revoked' : undefined)
 }
 
 async function authenticatePeer(peer: any, ctx: PeerContext, auth: WsAuthResult) {
-  let active: boolean
+  // Known before the lookup, so that a revocation or deactivation meanwhile still closes the
+  // socket. Without scopes it receives nothing else yet.
+  const { userId, actorId, appId, scopes } = auth
+  Object.assign(ctx, { userId, actorId, appId, scopes: undefined })
+  let refusal: Refusal | null
   try {
-    active = await areAccountsActive(auth.userId, auth.actorId)
+    refusal = await findRefusal(userId, auth)
   } catch (error) {
     // Closing makes clients reconnect with a new token.
     console.error('WebSocket account check failed:', formatErrorForLog(error))
@@ -152,14 +171,12 @@ async function authenticatePeer(peer: any, ctx: PeerContext, auth: WsAuthResult)
   // The socket may have closed during the lookup.
   if (peerContext.get(peer) !== ctx) return
 
-  if (!active) {
-    rejectDeactivatedPeer(peer)
+  if (refusal) {
+    rejectPeer(peer, refusal)
     return
   }
-  ctx.userId = auth.userId
-  ctx.actorId = auth.actorId
-  ctx.scopes = auth.scopes
-  peer.send(JSON.stringify({ type: 'authenticated', userId: auth.userId }))
+  Object.assign(ctx, { userId, actorId, appId, scopes })
+  peer.send(JSON.stringify({ type: 'authenticated', userId }))
 }
 
 async function handleChatMessage(

@@ -28,6 +28,9 @@ describe('labelTargetUnits', () => {
     ['heartRate', { mode: 'percentThreshold', value: 95 }, { units: 'LTHR', value: 95 }],
     ['heartRate', { units: '%', mode: 'percentMaxHr', value: 80 }, { units: 'HR', value: 0.8 }],
     ['heartRate', { units: '%', mode: 'range', value: 80 }, { units: 'LTHR', value: 80 }],
+    ['heartRate', { units: '%', mode: 'hr', value: 85 }, { units: 'LTHR', value: 85 }],
+    ['heartRate', { units: '%', mode: 'percentThr', value: 95 }, { units: 'LTHR', value: 95 }],
+    ['heartRate', { units: 'bpm (85% LTHR)', value: 145 }, { units: 'bpm', value: 145 }],
     ['heartRate', { units: 'hr_bpm', value: 110 }, { units: 'bpm', value: 110 }],
     ['heartRate', { units: '%HR', value: 80 }, { units: 'HR', value: 0.8 }],
     ['heartRate', { units: 'HR', value: 0.8 }, { units: 'HR', value: 0.8 }],
@@ -50,6 +53,8 @@ describe('labelTargetUnits', () => {
     ['power', { value: 95 }],
     ['power', 95],
     ['power', { units: 'power', value: 95 }],
+    ['power', { units: 'w', value: '95%' }],
+    ['heartRate', { units: 'bpm', value: '85%' }],
     ['heartRate', { value: 85 }],
     ['heartRate', { units: '%HRR', value: 70 }]
   ])('asks for the units of %s %j', (metric, target) => {
@@ -117,5 +122,38 @@ describe('labelTargetUnits', () => {
     const child: any = { power: { value: 95 }, name: 'Rest at 95 W' }
     expect(labelTargetUnits({ steps: [{ name: '95% FTP', steps: [child] }] })).toBeNull()
     expect(child.power.units).toBe('w')
+  })
+})
+
+describe('rarer spellings of a target (CW-1260)', () => {
+  it.each([
+    ['heartRate', { units: '% of max bpm', value: 80 }, { units: 'HR', value: 0.8 }],
+    ['heartRate', { units: '%', mode: 'percentHr', value: 80 }, { units: 'HR', value: 0.8 }],
+    ['power', { units: '%', min: 88, max: 94 }, { units: '%', range: range(88, 94) }],
+    ['power', { units: '%', range: { min: 88, max: 94 } }, { units: '%', range: range(88, 94) }],
+    ['power', '95%', { units: '%', value: 95 }],
+    ['power', { value: '95 %' }, { units: '%', value: 95 }],
+    ['power', { min: '88%', max: '94%' }, { units: '%', range: range(88, 94) }],
+    ['heartRate', '95%', { units: 'LTHR', value: 95 }]
+  ])('reads %s %j', (metric, target, expected) => {
+    expect(label(metric, target)).toEqual(expected)
+  })
+
+  it('does not read a percentage of heart rate reserve as one of threshold', () => {
+    expect(label('heartRate', { units: '%', mode: 'percentHrr', value: 70 })).toHaveProperty(
+      'error'
+    )
+  })
+
+  it('lets the text of the step say what a "%" string is a percentage of', () => {
+    const step: any = { name: '80% max HR', heartRate: '80%' }
+    expect(labelTargetUnits({ steps: [step] })).toBeNull()
+    expect(step.heartRate).toEqual({ units: 'HR', value: 0.8 })
+  })
+
+  it('names the step it refuses', () => {
+    expect(labelTargetUnits({ steps: [{ name: 'Over-unders', power: 95 }] })).toContain(
+      'step "Over-unders"'
+    )
   })
 })

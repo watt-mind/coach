@@ -1,8 +1,8 @@
 // @vitest-environment nuxt
 
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
-import { nextTick } from 'vue'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { nextTick, ref } from 'vue'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import BasicSettings from '../../../../../app/components/profile/BasicSettings.vue'
 
 vi.mock('@tolgee/vue', async (importOriginal) => ({
@@ -11,9 +11,15 @@ vi.mock('@tolgee/vue', async (importOriginal) => ({
 }))
 
 const signIn = vi.hoisted(() => vi.fn())
-mockNuxtImport('useAuth', () => () => ({ signIn, status: 'authenticated' }))
+mockNuxtImport('useAuth', () => () => ({
+  signIn,
+  getSession: async () => null,
+  data: ref(null),
+  status: ref('unauthenticated')
+}))
 mockNuxtImport('useFormat', () => () => ({ formatDateUTC: vi.fn(() => '') }))
-mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
+const addToast = vi.hoisted(() => vi.fn())
+mockNuxtImport('useToast', () => () => ({ add: addToast }))
 
 const base = {
   accounts: [],
@@ -76,8 +82,9 @@ describe('BasicSettings UI language', () => {
   }
 
   it('shows the active locale while the preference is the default', async () => {
-    // The Tolgee plugin does not install under the test environment
-    useNuxtApp().provide('tolgee', { getLanguage: () => 'de' })
+    const tolgee = useNuxtApp().$tolgee as any
+    await tolgee.changeLanguage('de')
+    onTestFinished(() => tolgee.changeLanguage('en'))
 
     expect(await shown('en')).toBe('de')
     expect(await shown('fr')).toBe('fr')
@@ -136,5 +143,40 @@ describe('BasicSettings without an Intervals.icu OAuth app (CW-1195)', () => {
     useRuntimeConfig().public.intervalsOauthEnabled = false
     expect(await methodIds([])).not.toContain('intervals')
     expect(await methodIds([{ provider: 'intervals' }])).toContain('intervals')
+  })
+})
+
+describe('BasicSettings Apple login (CW-1177)', () => {
+  afterEach(() => {
+    useRuntimeConfig().public.appleSignInEnabled = false
+  })
+
+  it('lists Apple when it is set up or already linked', async () => {
+    const methodIds = async (accounts: unknown[]) =>
+      ((await mountForm({ ...base, accounts })).vm as any).loginMethods.map((m: any) => m.id)
+    useRuntimeConfig().public.appleSignInEnabled = false
+    expect(await methodIds([])).not.toContain('apple')
+    expect(await methodIds([{ provider: 'apple' }])).toContain('apple')
+
+    useRuntimeConfig().public.appleSignInEnabled = true
+    expect(await methodIds([])).toContain('apple')
+  })
+
+  it.each([
+    ['linked', expect.stringContaining('is linked'), 'success'],
+    ['in-use', expect.stringContaining('another Coach Watts account'), 'error'],
+    ['acting-as', expect.stringContaining("someone else's account"), 'error'],
+    ['failed', expect.stringContaining('was not linked'), 'error']
+  ])('shows the result %s once', async (result, description, color) => {
+    addToast.mockClear()
+    await mountSuspended(BasicSettings, {
+      shallow: true,
+      route: `/?login_link=${result}&tab=basic`,
+      props: { modelValue: base, email: 'athlete@example.com' }
+    })
+    expect(addToast).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ description, color })
+    )
+    await vi.waitFor(() => expect(useRouter().currentRoute.value.query).toEqual({ tab: 'basic' }))
   })
 })

@@ -1241,7 +1241,7 @@
     error: any,
     featureTitle: string,
     featureDescription: string,
-    operation: 'weekly_plan_generation' = 'weekly_plan_generation'
+    operation: 'weekly_plan_generation' | 'plan_structure' = 'weekly_plan_generation'
   ) {
     if (error.statusCode === 429 || error.message?.toLowerCase().includes('quota exceeded')) {
       void (async () => {
@@ -1624,7 +1624,8 @@
         handleQuotaError(
           error,
           t.value('wizard_plan_initialization'),
-          t.value('wizard_initialization_upgrade')
+          t.value('wizard_initialization_upgrade'),
+          'plan_structure'
         )
       ) {
         return

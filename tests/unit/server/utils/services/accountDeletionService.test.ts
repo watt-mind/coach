@@ -25,7 +25,8 @@ const mocks = vi.hoisted(() => ({
   accounts: vi.fn(),
   client: vi.fn(),
   garmin: vi.fn(),
-  email: vi.fn()
+  email: vi.fn(),
+  chatFiles: vi.fn()
 }))
 
 vi.mock('stripe', () => ({
@@ -55,6 +56,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     $transaction: mocks.transaction
   }
 }))
+vi.mock('../../../../../server/utils/chat-files', () => ({ deleteAllChatFiles: mocks.chatFiles }))
 vi.mock('../../../../../server/utils/garmin', () => ({ deRegisterGarminUser: mocks.garmin }))
 vi.mock('../../../../../server/utils/audit', () => ({ logAction: vi.fn() }))
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
@@ -242,6 +244,16 @@ describe('runDeleteUserAccount and Stripe', () => {
     expect(mocks.deleteGroups.mock.invocationCallOrder[0]!).toBeLessThan(
       mocks.deleteUser.mock.invocationCallOrder[0]!
     )
+  })
+
+  it('keeps the account until its chat files are gone (CW-1250)', async () => {
+    mocks.chatFiles.mockRejectedValueOnce(new Error('storage is down'))
+    await expect(runDeleteUserAccount({ userId: 'user-1' })).rejects.toThrow('storage is down')
+    expect(mocks.deleteUser).not.toHaveBeenCalled()
+
+    await runDeleteUserAccount({ userId: 'user-1' })
+    expect(mocks.chatFiles).toHaveBeenLastCalledWith('user-1')
+    expect(mocks.deleteUser).toHaveBeenCalledTimes(1)
   })
 
   it('deletes when the subscriptions are already over or gone', async () => {

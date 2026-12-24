@@ -13,21 +13,35 @@ function canonicalUnits(metric: Metric, label: string, highest: number): string 
     return !text && highest > 200 ? 'w' : null
   }
   if (/hrr|reserve/.test(text)) return null
-  if (text.includes('bpm') || (highest > 120 && (!text || text === 'hr'))) return 'bpm'
+  // "% of max bpm" is a percentage that names the unit of what it is a percentage of, but "bpm
+  // (85% LTHR)" next to 145 is beats
+  if (
+    (text.includes('bpm') && (!isPercent || highest > 120)) ||
+    (highest > 120 && (!text || text === 'hr'))
+  ) {
+    return 'bpm'
+  }
   if (/lthr|threshold|\bthr\b/.test(text)) return 'LTHR'
   if (text.includes('max') || text.includes('hr')) return 'HR'
   return isPercent ? 'LTHR' : null
 }
 
-const toNumber = (value: unknown) =>
-  typeof value === 'string' && value.trim() && Number.isFinite(Number(value))
-    ? Number(value)
-    : value
+const PERCENT_STRING = /^\s*(\d+(?:\.\d+)?)\s*%\s*$/
+
+const toNumber = (value: unknown) => {
+  if (typeof value !== 'string' || !value.trim()) return value
+  const number = Number(PERCENT_STRING.exec(value)?.[1] ?? value)
+  return Number.isFinite(number) ? number : value
+}
+
+const isPercentString = (value: unknown) => typeof value === 'string' && PERCENT_STRING.test(value)
 
 /** The unit as the model wrote it: `mode` says which percentage a bare "%" of heart rate means. */
 function unitLabel(metric: Metric, { units, mode }: Record<string, any>) {
   const isBarePercent = /^(%|percent|pct)$/i.test(String(units).trim())
-  if (metric === 'heartRate' && isBarePercent && /max/i.test(String(mode))) return String(mode)
+  if (metric === 'heartRate' && isBarePercent && /max|percent_?hrr?$|reserve/i.test(String(mode))) {
+    return String(mode)
+  }
   return String(units || mode || '')
 }
 
@@ -90,22 +104,30 @@ function unitFromText(metric: Metric, text: string, numbers: number[]): string |
 }
 
 /** Other ways to write `{ value }` and `{ range: { start, end } }`. */
-function readTarget(raw: unknown): Record<string, any> | null {
+function readTarget(raw: unknown): { target: Record<string, any>; hasPercentSign: boolean } | null {
   const input = toNumber(raw)
-  if (typeof input === 'number') return { value: input }
+  if (typeof input === 'number') {
+    return { target: { value: input }, hasPercentSign: isPercentString(raw) }
+  }
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null
 
-  const { start, end, ...target } = input as Record<string, any>
-  const range = Array.isArray(target.range)
+  const { start, end, min, max, ...target } = input as Record<string, any>
+  const written = Array.isArray(target.range)
     ? { start: target.range[0], end: target.range[1] }
-    : target.range || (start !== undefined && end !== undefined ? { start, end } : null)
-  if (range) target.range = { ...range, start: toNumber(range.start), end: toNumber(range.end) }
+    : target.range || { start: start ?? min, end: end ?? max }
+  const { min: rangeMin, max: rangeMax, ...range } = written
+  range.start ??= rangeMin
+  range.end ??= rangeMax
+  const hasRange = !!target.range || (range.start !== undefined && range.end !== undefined)
+  const hasPercentSign = [target.value, range.start, range.end].some(isPercentString)
+
+  if (hasRange) target.range = { ...range, start: toNumber(range.start), end: toNumber(range.end) }
   if (target.value !== undefined) target.value = toNumber(target.value)
-  if (target.value == null && !range && typeof target.zone === 'number') {
+  if (target.value == null && !hasRange && typeof target.zone === 'number') {
     target.value = target.zone
     target.units = 'zone'
   }
-  return target
+  return { target, hasPercentSign }
 }
 
 const mapNumbers = (target: Record<string, any>, map: (value: number) => number) => {
@@ -135,8 +157,9 @@ const UNITS_HELP = {
 export function labelStepTargetUnits(step: any, texts: string[] = []): string | null {
   if (!step || typeof step !== 'object') return null
   for (const metric of ['power', 'heartRate'] as const) {
-    const target = readTarget(step[metric])
-    if (!target) continue
+    const read = readTarget(step[metric])
+    if (!read) continue
+    const { target, hasPercentSign } = read
 
     const numbers = [target.value, target.range?.start, target.range?.end].filter(
       (value): value is number => typeof value === 'number'
@@ -145,14 +168,19 @@ export function labelStepTargetUnits(step: any, texts: string[] = []): string | 
     const highest = Math.max(...numbers)
     let label = unitLabel(metric, target) || null
     for (const text of texts) label ??= unitFromText(metric, text, numbers)
-    const units = label === '' ? null : canonicalUnits(metric, label ?? '', highest)
+    // "95%" says it is a percentage; the text of the step can still say of what
+    if (!label && hasPercentSign) label = '%'
+    let units = label === '' ? null : canonicalUnits(metric, label ?? '', highest)
+    // "85%" labelled as beats or watts contradicts itself
+    if (hasPercentSign && (units === 'bpm' || units === 'w')) units = null
     if (units) {
       target.units = units
       delete target.mode
       // The other percentages are converted together with the athlete's thresholds
       if (units === 'HR') mapNumbers(target, (value) => (value > 3 ? value / 100 : value))
     } else if (highest > 3) {
-      return `Nothing was saved: a ${metric} target has no known units. Call the tool again and set units to ${UNITS_HELP[metric]}.`
+      const where = step.name ? `the ${metric} target of step "${step.name}"` : `a ${metric} target`
+      return `Nothing was saved: ${where} has no known units. Call the tool again and set units to ${UNITS_HELP[metric]}.`
     }
     step[metric] = target
   }

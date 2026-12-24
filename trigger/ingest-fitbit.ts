@@ -9,7 +9,7 @@ import {
 import { shouldIngestNutrition } from '../server/utils/integration-settings'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
-import { getEndOfDayUTC, getUserTimezone } from '../server/utils/date'
+import { getUserTimezone, getUserLocalDate, toStoredDay } from '../server/utils/date'
 import {
   fetchFitbitBodyFatLog,
   fetchFitbitBreathingRateSummary,
@@ -94,11 +94,11 @@ export const ingestFitbitTask = task({
       const nutritionSettings = await getUserNutritionSettings(userId)
       logger.log(`User timezone: ${timezone}`)
 
-      const start = new Date(startDate)
-      const end = new Date(endDate)
-      const now = new Date()
-      const historicalEndLocal = getEndOfDayUTC(timezone, now)
-      const historicalEnd = end > historicalEndLocal ? historicalEndLocal : end
+      // Fitbit data is per calendar day, so the range is too: the athlete's local days.
+      const start = toStoredDay(new Date(startDate), timezone)
+      const end = toStoredDay(new Date(endDate), timezone)
+      const localToday = getUserLocalDate(timezone)
+      const historicalEnd = end > localToday ? localToday : end
 
       const dates: string[] = []
       const currentDate = new Date(start)
