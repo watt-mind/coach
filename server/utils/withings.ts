@@ -162,18 +162,25 @@ export const WITHINGS_RATE_LIMIT_MIN_PROVIDER_BACKOFF_MS = 30 * 1000
 export const WITHINGS_MAX_RATE_LIMIT_DEFERRALS = 5
 
 /**
- * Minimum gap between two Withings HTTP calls issued by this process.
+ * Request pacing: a token bucket. Withings allows 120 requests per minute for the whole
+ * application ("The standard Withings API enforces a 120 requests-per-minute limit across your
+ * application", developer.withings.com, Notifications overview).
  *
- * Withings' quota is per *application*, not per user, so every concurrent ingest run
- * competes for the same budget. The worst offender is a single run: fetchWithingsIntraday
- * is called once per workout in a loop, so one ingest can fire dozens of requests back to
- * back. Pacing them in-process removes that burst. Set WITHINGS_MIN_REQUEST_INTERVAL_MS=0
- * to disable (tests do this).
+ * Up to WITHINGS_REQUEST_BURST requests start at once, so a single-measurement webhook sync does
+ * not wait at all. After that one starts every WITHINGS_MIN_REQUEST_INTERVAL_MS. With the
+ * defaults at most 15 + 100 = 115 requests start in any minute, which leaves room for the few
+ * connect-time calls that do not come through here. Requests in flight do not hold each other
+ * up.
  *
- * Note this is a per-process pacer — it cannot cap concurrency *across* runs. See the
- * CW-334 PR for the follow-up on a Withings-specific queue.
+ * Concurrent ingest runs (the withings-ingestion queue allows 2) share the bucket in the order
+ * they ask, so sustained throughput is 100 requests per minute between them, about 1500 within
+ * one run's 15-minute maxDuration. Each process has its own bucket: more than one worker process
+ * needs a proportionally longer interval. 0 disables pacing.
  */
-const DEFAULT_WITHINGS_MIN_REQUEST_INTERVAL_MS = 250
+const DEFAULT_WITHINGS_MIN_REQUEST_INTERVAL_MS = 600
+const WITHINGS_REQUEST_BURST = 15
+/** Applies from the moment a request is sent, not while it waits for the bucket. */
+export const WITHINGS_REQUEST_TIMEOUT_MS = 30_000
 
 function getWithingsMinRequestIntervalMs(): number {
   const raw = process.env.WITHINGS_MIN_REQUEST_INTERVAL_MS
@@ -182,32 +189,24 @@ function getWithingsMinRequestIntervalMs(): number {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_WITHINGS_MIN_REQUEST_INTERVAL_MS
 }
 
-let withingsRequestGate: Promise<unknown> = Promise.resolve()
-let lastWithingsRequestAt = 0
+/** When the bucket is full again. Every request pushes it one interval further out. */
+let withingsBucketFullAt = 0
 
-/**
- * fetch() for the Withings API, serialised behind the pacer above so callers queue up
- * instead of all firing at once.
- */
+/** fetch() for the Withings API, paced by the bucket above and bounded by a timeout. */
 async function withingsFetch(url: string, init?: RequestInit): Promise<Response> {
   const intervalMs = getWithingsMinRequestIntervalMs()
-  if (intervalMs <= 0) {
-    return await fetch(url, init)
-  }
-
-  const send = withingsRequestGate.then(async () => {
-    const waitMs = lastWithingsRequestAt + intervalMs - Date.now()
+  if (intervalMs > 0) {
+    const now = Date.now()
+    const fullAt = Math.max(withingsBucketFullAt, now)
+    // Reserved before the first await, so concurrent callers never get the same token.
+    withingsBucketFullAt = fullAt + intervalMs
+    const waitMs = fullAt - (WITHINGS_REQUEST_BURST - 1) * intervalMs - now
     if (waitMs > 0) {
       await new Promise((resolve) => setTimeout(resolve, waitMs))
     }
-    lastWithingsRequestAt = Date.now()
-    return await fetch(url, init)
-  })
+  }
 
-  // Keep the chain alive even if this request rejects, otherwise one failure would
-  // permanently poison the gate for every later caller in the process.
-  withingsRequestGate = send.catch(() => undefined)
-  return await send
+  return await fetch(url, { ...init, signal: AbortSignal.timeout(WITHINGS_REQUEST_TIMEOUT_MS) })
 }
 
 /**

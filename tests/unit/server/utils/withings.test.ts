@@ -13,6 +13,7 @@ import {
   WITHINGS_RATE_LIMIT_BASE_BACKOFF_MS,
   WITHINGS_RATE_LIMIT_MAX_BACKOFF_MS,
   WITHINGS_RATE_LIMIT_MIN_PROVIDER_BACKOFF_MS,
+  WITHINGS_REQUEST_TIMEOUT_MS,
   WithingsRateLimitError
 } from '../../../../server/utils/withings'
 import {
@@ -21,8 +22,8 @@ import {
 } from '../../../../server/utils/integration-errors'
 
 // Both are read at call time, not import time, so setting them here is safe.
-// The in-process pacer is real code that really sleeps; switch it off so the suite is not
-// paying 250ms per mocked request. Its behaviour is covered separately below.
+// The in-process pacer is real code that really sleeps; switch it off so the suite never
+// waits for it. Its behaviour is covered separately below.
 process.env.WITHINGS_MIN_REQUEST_INTERVAL_MS = '0'
 process.env.WITHINGS_CLIENT_ID = 'test-client-id'
 process.env.WITHINGS_CLIENT_SECRET = 'test-client-secret'
@@ -377,24 +378,52 @@ describe('buildWithingsRateLimitDeferral', () => {
 })
 
 describe('withings request pacer', () => {
-  it('spaces consecutive requests by the configured interval', async () => {
-    // The per-workout intraday loop is the burst this exists to flatten.
-    process.env.WITHINGS_MIN_REQUEST_INTERVAL_MS = '40'
-    try {
-      fetchMock.mockResolvedValue(jsonResponse({ status: 0, body: { measuregrps: [] } }))
+  const measures = () => fetchWithingsMeasures(integration, START, END)
+  const many = (count: number) => Array.from({ length: count }, measures)
+  let clockOffsetMs = 0
 
-      const startedAt = Date.now()
-      await Promise.all([
-        fetchWithingsMeasures(integration, START, END),
-        fetchWithingsMeasures(integration, START, END),
-        fetchWithingsMeasures(integration, START, END)
-      ])
+  beforeEach(() => {
+    vi.useFakeTimers()
+    // Each test starts later than the one before, with a full bucket again.
+    clockOffsetMs += 5 * 60 * 1000
+    vi.setSystemTime(Date.now() + clockOffsetMs)
+    process.env.WITHINGS_MIN_REQUEST_INTERVAL_MS = ''
+    fetchMock.mockResolvedValue(jsonResponse({ status: 0, body: { measuregrps: [] } }))
+  })
 
-      expect(fetchMock).toHaveBeenCalledTimes(3)
-      // Three paced calls cannot all land inside a single interval.
-      expect(Date.now() - startedAt).toBeGreaterThanOrEqual(40)
-    } finally {
-      process.env.WITHINGS_MIN_REQUEST_INTERVAL_MS = '0'
-    }
+  afterEach(() => {
+    process.env.WITHINGS_MIN_REQUEST_INTERVAL_MS = '0'
+    vi.useRealTimers()
+  })
+
+  it('starts a burst at once, without waiting for earlier requests to answer', async () => {
+    fetchMock.mockReturnValue(new Promise(() => {}))
+
+    void many(15)
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(fetchMock).toHaveBeenCalledTimes(15)
+  })
+
+  it('keeps concurrent runs within 120 requests a minute', async () => {
+    const all = Promise.all([...many(100), ...many(100)])
+
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(100)
+    expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(120)
+
+    await vi.advanceTimersByTimeAsync(120_000)
+    await all
+    expect(fetchMock).toHaveBeenCalledTimes(200)
+  })
+
+  it('gives every request a timeout', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
+
+    await measures()
+
+    expect(timeout).toHaveBeenCalledWith(WITHINGS_REQUEST_TIMEOUT_MS)
+    expect(fetchMock.mock.calls[0]![1].signal).toBe(timeout.mock.results[0]!.value)
+    timeout.mockRestore()
   })
 })
