@@ -773,6 +773,7 @@
   "public_join_fallback_note": "Notitie zonder actieve uitnodiging",
   "public_join_fallback_note_placeholder": "Wordt getoond als je de pagina bekijkt zonder actieve openbare uitnodiging.",
   "public_join_steps": "Stappen om deel te nemen",
+  "public_join_steps_default_hint": "Standaardteksten die je niet wijzigt, worden in de taal van elke bezoeker getoond.",
   "public_join_step_number": "Stap {number}",
   "public_join_step_title": "Titel van de stap",
   "public_join_step_desc": "Beschrijving van de stap",

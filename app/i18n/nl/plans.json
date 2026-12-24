@@ -278,6 +278,8 @@
   "dashboard_block_generated": "Blok gegenereerd",
   "dashboard_block_failed": "Blok genereren mislukt",
   "dashboard_block_failed_description": "Trainingsblok genereren mislukt",
+  "dashboard_nothing_generated": "Geen trainingen gegenereerd",
+  "dashboard_nothing_generated_description": "Het plan is beëindigd of dit deel ervan bestaat niet meer.",
   "dashboard_bullet_weekly_plans": "2 AI-weekplannen per week met Supporter",
   "dashboard_bullet_blocks": "Geavanceerde trainingsblokken genereren",
   "dashboard_bullet_race": "Strategische wedstrijdplanning",

@@ -77,7 +77,7 @@ Triage ──► Backlog ──► Todo ──► In Progress ──► In Revie
 | **In Progress**              | Started   | Claimed; branch and worktree exist.                                       |
 | **Blocked**                  | Started   | Needs a human: missing credentials, ambiguity, external dependency.       |
 | **In Review**                | Started   | PR open; awaiting CI and review.                                          |
-| **Done**                     | Completed | Merged **and** verified.                                                  |
+| **Done**                     | Completed | PR merged to `develop`, with review and green CI.                         |
 | **Canceled** / **Duplicate** | Canceled  | Dropped.                                                                  |
 
 `Blocked` is a real state, not a label. A blocked ticket left in `In Progress` looks like a live agent claim forever — no agent picks it up and no human notices.
@@ -142,7 +142,7 @@ Agents sharing a checkout corrupt each other's branch state. This rule is the mi
 git commit -m "fix(mobile): resolve token refresh race condition (CW-105)"
 ```
 
-**Magic keywords move a ticket to `In Review` only — never `Done`.** `Done` is set by the agent after posting verification output. Auto-closing on merge would bypass the test gate.
+**A ticket becomes `Done` when its pull request is merged to `develop`**, with review and green CI. Opening the PR moves it to `In Review`. Anything a production release still needs (a migration, a setting, a check after deploy) goes in the PR text; it does not keep the ticket open.
 
 ---
 
@@ -155,7 +155,7 @@ Each agent runs as its **own Linear member with its own API key**, so `assignee`
 3. **Claim** — set assignee to self, state `In Progress`, add `ai:in-progress` + `agent:<name>`.
 4. **Re-read the ticket.** If the assignee is not you, another agent won — release and take the next. Linear has no compare-and-swap; this read-back _is_ the concurrency control.
 5. **Heartbeat** — comment at least every 10 minutes while working.
-6. **Finish** — push branch (`git push origin <branch>`), open PR (`gh pr create --title "..." --body "Fixes <ISSUE-ID>"`), set state `In Review` + `ai:needs-review` (remove `ai:in-progress`), and post verification comment with PR link. Set to `Done` after PR merge and CI pass.
+6. **Finish** — push branch (`git push origin <branch>`), open PR (`gh pr create --title "..." --body "Fixes <ISSUE-ID>"`), set state `In Review` + `ai:needs-review` (remove `ai:in-progress`), and post verification comment with PR link. The ticket becomes `Done` when the PR is merged to `develop`.
 
 **Stale claims:** anything `In Progress` with no comment for 45 minutes is reclaimed — assignee cleared, back to `Todo`.
 
@@ -175,7 +175,7 @@ For meaningful, trackable work with no existing Linear issue, agents must search
 2. **Act** — implement in the ticket's worktree, touching only `Owned Paths`, without breaking existing API contracts.
 3. **Verify** — run the Verification Command (`pnpm test`, `pnpm typecheck`, build). **Never mark complete without clean output.**
 4. **Push & Open PR** — push the feature/bugfix branch to remote (`git push origin <branch>`) and open a GitHub Pull Request targeting `develop` (`gh pr create --base develop --title "..." --body "Fixes <ISSUE-ID>"`).
-5. **Log & Transition** — post verification results, PR URL, and diff summary to the Linear ticket, transitioning state to `In Review` (`ai:needs-review`). Set to `Done` once PR is merged and verified.
+5. **Log & Transition** — post verification results, PR URL, and diff summary to the Linear ticket, transitioning state to `In Review` (`ai:needs-review`). The ticket becomes `Done` when the PR is merged to `develop`.
 
 ### Capture newly discovered work
 

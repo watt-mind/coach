@@ -773,6 +773,7 @@
   "public_join_fallback_note": "Nota in assenza di invito attivo",
   "public_join_fallback_note_placeholder": "Mostrata quando visualizzi l'anteprima senza un invito pubblico attivo.",
   "public_join_steps": "Passaggi per aderire",
+  "public_join_steps_default_hint": "I testi predefiniti che non modifichi vengono mostrati nella lingua di ogni visitatore.",
   "public_join_step_number": "Passaggio {number}",
   "public_join_step_title": "Titolo del passaggio",
   "public_join_step_desc": "Descrizione del passaggio",

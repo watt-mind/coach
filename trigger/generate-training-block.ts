@@ -28,6 +28,7 @@ import {
 import { isIntervalsEventId } from '../server/utils/intervals'
 import { registerTaskHandler } from '../server/utils/task-registry'
 import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
+import { hasPlanEnded } from '../server/utils/plans/ended-plan'
 import { normalizeGeneratedWorkoutType } from '../server/utils/plans/workout-type'
 import {
   validateGeneratedBlockWeeks,
@@ -95,8 +96,6 @@ const trainingBlockSchema = {
   required: ['weeks']
 }
 
-const ENDED_PLAN_STATUSES = ['ABANDONED', 'ARCHIVED']
-
 export async function runGenerateTrainingBlock(
   payload: {
     userId: string
@@ -158,8 +157,11 @@ export async function runGenerateTrainingBlock(
     }
   })
 
-  if (!block) throw new Error('Block not found')
-  if (ENDED_PLAN_STATUSES.includes(block.plan.status)) {
+  if (!block) {
+    logger.warn('[GenerateBlock] The block no longer exists, skipping generation', { blockId })
+    return { success: true, blockId, skipped: true }
+  }
+  if (hasPlanEnded(block.plan.status)) {
     logger.log('[GenerateBlock] The plan has ended, skipping generation', { blockId })
     return { success: true, blockId, skipped: true }
   }
@@ -563,7 +565,7 @@ Return valid JSON matching the schema provided.`
   const intervalsDeleteItems: SyncQueue[] = []
 
   try {
-    await prisma.$transaction(
+    const isSaved = await prisma.$transaction(
       async (tx) => {
         // Verify block still exists (it might have been deleted while Gemini was thinking)
         const currentBlock = await tx.trainingBlock.findUnique({
@@ -575,7 +577,7 @@ Return valid JSON matching the schema provided.`
           logger.warn('[GenerateBlock] Block was deleted during generation, skipping persistence', {
             blockId
           })
-          return
+          return false
         }
 
         // Ending a plan clears its future workouts, so nothing may be added to it afterwards.
@@ -583,11 +585,11 @@ Return valid JSON matching the schema provided.`
         const [plan] = await tx.$queryRaw<Array<{ status: string }>>`
           SELECT "status" FROM "TrainingPlan"
           WHERE "id" = ${currentBlock.trainingPlanId} FOR SHARE`
-        if (!plan || ENDED_PLAN_STATUSES.includes(plan.status)) {
+        if (!plan || hasPlanEnded(plan.status)) {
           logger.warn('[GenerateBlock] The plan ended during generation, skipping persistence', {
             blockId
           })
-          return
+          return false
         }
 
         // Clear existing
@@ -828,9 +830,11 @@ Return valid JSON matching the schema provided.`
             }
           }
         }
+        return true
       },
       { timeout: 40000 }
     )
+    if (!isSaved) return { success: true, blockId, skipped: true }
 
     // Leave these idempotent DELETE items PENDING until processing completes. A
     // caller crash must leave them available to the shared retry worker; concurrent

@@ -278,6 +278,8 @@
   "dashboard_block_generated": "ブロックを生成しました",
   "dashboard_block_failed": "ブロックの生成に失敗しました",
   "dashboard_block_failed_description": "トレーニングブロックを生成できませんでした",
+  "dashboard_nothing_generated": "ワークアウトは生成されませんでした",
+  "dashboard_nothing_generated_description": "プランが終了したか、この部分はすでに存在しません。",
   "dashboard_bullet_weekly_plans": "SupporterならAI週間プランが週2回",
   "dashboard_bullet_blocks": "高度なトレーニングブロック生成",
   "dashboard_bullet_race": "戦略的なレース計画",

@@ -773,6 +773,7 @@
   "public_join_fallback_note": "Megjegyzés aktív meghívó hiányában",
   "public_join_fallback_note_placeholder": "Akkor jelenik meg, ha aktív nyilvános meghívó nélkül nézed meg az oldalt.",
   "public_join_steps": "Csatlakozás lépései",
+  "public_join_steps_default_hint": "A nem módosított alapértelmezett szövegek minden látogatónak a saját nyelvén jelennek meg.",
   "public_join_step_number": "{number}. lépés",
   "public_join_step_title": "Lépés címe",
   "public_join_step_desc": "Lépés leírása",

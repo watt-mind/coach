@@ -30,6 +30,10 @@ const h = vi.hoisted(() => ({
     mobilePushDevice: { deleteMany: vi.fn() },
     coachingInvite: { updateMany: vi.fn() },
     coachingRequest: { updateMany: vi.fn() },
+    coachingRelationship: { deleteMany: vi.fn() },
+    teamMember: { deleteMany: vi.fn() },
+    athleteGroupMember: { deleteMany: vi.fn() },
+    $queryRaw: vi.fn(),
     verificationToken: { deleteMany: vi.fn() },
     $transaction: vi.fn(),
     integration: { findUnique: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() }
@@ -203,7 +207,10 @@ describe('provider callback', () => {
       h.prisma.apiKey.deleteMany,
       h.prisma.integration.deleteMany,
       h.prisma.coachingInvite.updateMany,
-      h.prisma.coachingRequest.updateMany
+      h.prisma.coachingRequest.updateMany,
+      h.prisma.shareToken.deleteMany,
+      h.prisma.coachingRelationship.deleteMany,
+      h.prisma.teamMember.deleteMany
     ]) {
       ended.mockResolvedValue({ count: 0 })
     }
@@ -362,6 +369,14 @@ describe('provider callback', () => {
       h.prisma.oAuthToken.deleteMany,
       h.prisma.apiKey.deleteMany
     ]
+    const accessOfOthers = () => [
+      h.prisma.shareToken.deleteMany,
+      h.prisma.coachingInvite.updateMany,
+      h.prisma.coachingRequest.updateMany,
+      h.prisma.coachingRelationship.deleteMany,
+      h.prisma.teamMember.deleteMany,
+      h.prisma.athleteGroupMember.deleteMany
+    ]
     /** The user row, as far as the conditional updates of the confirmation see it. */
     const userIs = (emailOwnershipConfirmed: boolean | null) => {
       const row = { id: 'user-1', email: 'athlete@example.com', emailOwnershipConfirmed }
@@ -467,7 +482,10 @@ describe('provider callback', () => {
         where: { userId: 'user-1', provider: 'telegram' }
       })
       expect(h.prisma.shareToken.deleteMany).toHaveBeenCalledWith({
-        where: { userId: 'user-1', resourceType: 'TELEGRAM_LINK' }
+        where: {
+          userId: 'user-1',
+          OR: [{ resourceType: 'TELEGRAM_LINK' }, { expiresAt: { lte: expect.any(Date) } }]
+        }
       })
       expect(h.prisma.mobilePushDevice.deleteMany).toHaveBeenCalledWith({
         where: { userId: 'user-1' }
@@ -482,6 +500,54 @@ describe('provider callback', () => {
       const { message } = h.notify.mock.calls[0]![1]
       expect(message).toContain('connect Telegram again')
       expect(message).toContain('coaching invite')
+      expect(message).not.toContain('invite your coach again')
+    })
+
+    it('ends the access of coaches, teams and share links, and names them (CW-1170)', async () => {
+      userIs(false)
+      emailInUse()
+      const { shareToken, coachingRelationship, teamMember, athleteGroupMember } = h.prisma
+      shareToken.deleteMany.mockResolvedValue({ count: 2 })
+      coachingRelationship.deleteMany.mockResolvedValue({ count: 1 })
+      teamMember.deleteMany.mockResolvedValue({ count: 1 })
+
+      await signIn('google', google)
+
+      expect(shareToken.deleteMany).toHaveBeenLastCalledWith({ where: { userId: 'user-1' } })
+      // Only as an athlete: their own athletes and staff roles stay.
+      expect(coachingRelationship.deleteMany).toHaveBeenCalledExactlyOnceWith({
+        where: { athleteId: 'user-1' }
+      })
+      expect(teamMember.deleteMany).toHaveBeenCalledExactlyOnceWith({
+        where: { userId: 'user-1', role: 'ATHLETE' }
+      })
+      expect(athleteGroupMember.deleteMany).toHaveBeenCalledExactlyOnceWith({
+        where: { athleteId: 'user-1' }
+      })
+      const { message } = h.notify.mock.calls[0]![1]
+      expect(message).toContain('invite your coach again')
+      expect(message).toContain('join your team again')
+      expect(message).toContain('create new share links')
+    })
+
+    it('removes coaches and teams after invitations being accepted have finished', async () => {
+      userIs(false)
+      emailInUse()
+      await signIn('google', google)
+
+      const order = (mock: any) => mock.mock.invocationCallOrder[0]!
+      const locked = order(h.prisma.$queryRaw)
+      expect(h.prisma.$queryRaw.mock.calls[0]![0].join('?')).toMatch(/"User".*FOR UPDATE/)
+      for (const pending of [h.prisma.coachingInvite, h.prisma.coachingRequest]) {
+        expect(order(pending.updateMany)).toBeLessThan(locked)
+      }
+      for (const access of [
+        h.prisma.coachingRelationship,
+        h.prisma.teamMember,
+        h.prisma.athleteGroupMember
+      ]) {
+        expect(order(access.deleteMany)).toBeGreaterThan(locked)
+      }
     })
 
     it.each([null, true])('ends nothing for an account with the state %s', async (state) => {
@@ -491,7 +557,11 @@ describe('provider callback', () => {
       expect((await signIn('google', google)).redirect).toBe('/dashboard')
 
       expect(h.prisma.account.create).toHaveBeenCalledTimes(1)
-      for (const reset of [...resets(), h.prisma.verificationToken.deleteMany]) {
+      for (const reset of [
+        ...resets(),
+        ...accessOfOthers(),
+        h.prisma.verificationToken.deleteMany
+      ]) {
         expect(reset).not.toHaveBeenCalled()
       }
       expect(row.emailOwnershipConfirmed).toBe(true)
@@ -516,7 +586,11 @@ describe('provider callback', () => {
         '/dashboard'
       )
 
-      for (const reset of [...resets(), h.prisma.verificationToken.deleteMany]) {
+      for (const reset of [
+        ...resets(),
+        ...accessOfOthers(),
+        h.prisma.verificationToken.deleteMany
+      ]) {
         expect(reset).not.toHaveBeenCalled()
       }
       expect(row.emailOwnershipConfirmed).toBe(expected)
@@ -674,6 +748,15 @@ describe('provider callback', () => {
         expect(await visit(provider, session)).toBe('/dashboard')
         expect(await visit(provider)).toBe('/dashboard')
         expect(rows.users).toHaveLength(1)
+      })
+
+      it('tries once more when the reset is chosen as a deadlock victim', async () => {
+        expect(await visit('intervals')).toBe('/dashboard')
+        h.prisma.$transaction.mockRejectedValueOnce(
+          Object.assign(new Error('deadlock'), { code: 'P2034' })
+        )
+        expect(await visit('google')).toBe('/dashboard')
+        expect(rows.accounts.map((row) => row.provider)).toEqual(['intervals', 'google'])
       })
 
       it('stays refused after a disconnect until it is connected from a session', async () => {

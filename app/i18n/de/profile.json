@@ -773,6 +773,7 @@
   "public_join_fallback_note": "Hinweis ohne aktive Einladung",
   "public_join_fallback_note_placeholder": "Wird angezeigt, wenn du die Seite ohne aktive öffentliche Einladung ansiehst.",
   "public_join_steps": "Beitrittsschritte",
+  "public_join_steps_default_hint": "Standardtexte, die du nicht änderst, werden in der Sprache der jeweiligen Besucher angezeigt.",
   "public_join_step_number": "Schritt {number}",
   "public_join_step_title": "Titel des Schritts",
   "public_join_step_desc": "Beschreibung des Schritts",

@@ -278,6 +278,8 @@
   "dashboard_block_generated": "Bloque generado",
   "dashboard_block_failed": "Error al generar el bloque",
   "dashboard_block_failed_description": "No se pudo generar el bloque de entrenamiento",
+  "dashboard_nothing_generated": "No se generaron entrenamientos",
+  "dashboard_nothing_generated_description": "El plan ha terminado o esta parte ya no existe.",
   "dashboard_bullet_weekly_plans": "2 planes semanales con IA por semana en Supporter",
   "dashboard_bullet_blocks": "Generación avanzada de bloques de entrenamiento",
   "dashboard_bullet_race": "Planificación estratégica de carreras",

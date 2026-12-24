@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { requireAuth } from '../../utils/auth-guard'
 import { trainingBlockRepository } from '../../utils/repositories/trainingBlockRepository'
+import { hasPlanEnded } from '../../utils/plans/ended-plan'
 import { checkQuota } from '../../utils/quotas/engine'
 import { publishTaskRunStartedEvent } from '../../utils/task-run-events'
 import { dispatchTask } from '../../utils/task-dispatcher'
@@ -11,7 +12,26 @@ export default defineEventHandler(async (event) => {
   const { blockId } = await readBody(event)
   const userId = authUser.id
 
-  // 0. Check Quota
+  if (!blockId) {
+    throw createError({ statusCode: 400, message: 'Block ID is required' })
+  }
+
+  // Verify ownership
+  const block = await trainingBlockRepository.getById(blockId, {
+    include: { plan: { select: { userId: true, status: true } } }
+  })
+
+  if (!block || (block.plan as any).userId !== userId) {
+    throw createError({ statusCode: 404, message: 'Block not found' })
+  }
+  if (hasPlanEnded((block.plan as any).status)) {
+    throw createError({
+      statusCode: 409,
+      message: 'This plan has ended, so no workouts can be generated for it.'
+    })
+  }
+
+  // Check Quota
   try {
     await checkQuota(userId, 'weekly_plan_generation')
   } catch (error: any) {
@@ -22,19 +42,6 @@ export default defineEventHandler(async (event) => {
       })
     }
     throw error
-  }
-
-  if (!blockId) {
-    throw createError({ statusCode: 400, message: 'Block ID is required' })
-  }
-
-  // Verify ownership
-  const block = await trainingBlockRepository.getById(blockId, {
-    include: { plan: { select: { userId: true } } }
-  })
-
-  if (!block || (block.plan as any).userId !== userId) {
-    throw createError({ statusCode: 404, message: 'Block not found' })
   }
 
   const handle = await dispatchTask(

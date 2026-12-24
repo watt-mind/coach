@@ -96,6 +96,9 @@ async function notifyAccessEnded(
     apiKeys: number
     telegram: number
     coachingInvites: number
+    coaches: number
+    teams: number
+    shareLinks: number
   }
 ) {
   const { methods, ...access } = ended
@@ -107,6 +110,9 @@ async function notifyAccessEnded(
     ended.apiKeys && 'create new API keys',
     ended.telegram && 'connect Telegram again in your app settings',
     ended.coachingInvites && 'send your coaching invite or request again',
+    ended.coaches && 'invite your coach again',
+    ended.teams && 'join your team again',
+    ended.shareLinks && 'create new share links',
     methods && 'link your earlier login methods again in your profile settings'
   ].filter(Boolean)
   try {
@@ -121,12 +127,21 @@ async function notifyAccessEnded(
   }
 }
 
+/** P2034 from Prisma's own queries, P2010 with the Postgres code from raw ones. */
+function isDeadlock(error: any): boolean {
+  return (
+    error?.code === 'P2034' ||
+    (error?.code === 'P2010' && JSON.stringify(error.meta ?? {}).includes('40P01'))
+  )
+}
+
 /**
  * Links a provider account that confirms `verifiedEmail` for its user, and records that.
  *
  * If the address was known to be unconfirmed until now, whoever created the account may not be
- * its owner. Everything that gives access from before then ends, and the earlier sign-in methods
- * work again after they are connected once more from a session. Nothing ends for accounts from
+ * its owner. Everything that gives access from before then ends, also for coaches, teams and holders
+ * of share links, and the earlier sign-in methods work again after they are connected once more
+ * from a session. The user's own athletes, teams and developer apps stay. Nothing ends for accounts from
  * before this was recorded, or when a session shows that the same person did both.
  */
 export async function linkConfirmingAccount(
@@ -134,7 +149,7 @@ export async function linkConfirmingAccount(
   { verifiedEmail, hasSession }: { verifiedEmail: string; hasSession: boolean }
 ) {
   const { userId } = account
-  const { linked, ended } = await prisma.$transaction(async (tx) => {
+  const confirmAndLink = async (tx: Prisma.TransactionClient) => {
     const confirm = (emailOwnershipConfirmed: false | null) =>
       tx.user.updateMany({
         where: { id: userId, email: verifiedEmail, emailOwnershipConfirmed },
@@ -158,14 +173,21 @@ export async function linkConfirmingAccount(
       const appTokens = await tx.oAuthToken.deleteMany({ where: { userId } })
       const apiKeys = await tx.apiKey.deleteMany({ where: { userId } })
       // The link token goes first: a redemption in progress then finishes before the
-      // connection is removed, or fails.
-      await tx.shareToken.deleteMany({ where: { userId, resourceType: 'TELEGRAM_LINK' } })
+      // connection is removed, or fails. Expired links need no renewal, so they go uncounted.
+      await tx.shareToken.deleteMany({
+        where: {
+          userId,
+          OR: [{ resourceType: 'TELEGRAM_LINK' }, { expiresAt: { lte: resetAt } }]
+        }
+      })
+      const shareLinks = await tx.shareToken.deleteMany({ where: { userId } })
       const telegram = await tx.integration.deleteMany({
         where: { userId, provider: 'telegram' }
       })
       // The mobile app registers its device again when it signs in.
       await tx.mobilePushDevice.deleteMany({ where: { userId } })
-      // Invitations and requests that would still let a coach in. Existing coaches stay.
+      // Invitations and requests that would still let a coach in. They go before the coaches:
+      // one being accepted right now then finishes first, and its relationship is removed too.
       const invites = await tx.coachingInvite.updateMany({
         where: { athleteId: userId, status: 'PENDING', expiresAt: { gt: resetAt } },
         data: { status: 'EXPIRED' }
@@ -174,16 +196,32 @@ export async function linkConfirmingAccount(
         where: { athleteId: userId, status: 'PENDING' },
         data: { status: 'CANCELLED', reviewedAt: resetAt }
       })
+      // Waits for a coach's or team's invitation this user is accepting right now, whose new
+      // rows reference the user, so that the deletes below see them.
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`
+      const coaches = await tx.coachingRelationship.deleteMany({ where: { athleteId: userId } })
+      const teams = await tx.teamMember.deleteMany({ where: { userId, role: 'ATHLETE' } })
+      await tx.athleteGroupMember.deleteMany({ where: { athleteId: userId } })
       ended = {
         methods: methods.count,
         sessions: sessions.count,
         appTokens: appTokens.count,
         apiKeys: apiKeys.count,
         telegram: telegram.count,
-        coachingInvites: invites.count + requests.count
+        coachingInvites: invites.count + requests.count,
+        coaches: coaches.count,
+        teams: teams.count,
+        shareLinks: shareLinks.count
       }
     }
     return { linked: await tx.account.create({ data: account }), ended }
+  }
+
+  // The user row can be held for a while, by a plan being saved for example.
+  const run = () => prisma.$transaction(confirmAndLink, { timeout: 45_000 })
+  const { linked, ended } = await run().catch((error) => {
+    if (!isDeadlock(error)) throw error
+    return run()
   })
 
   if (ended) {

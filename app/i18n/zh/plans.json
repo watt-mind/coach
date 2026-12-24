@@ -278,6 +278,8 @@
   "dashboard_block_generated": "周期已生成",
   "dashboard_block_failed": "周期生成失败",
   "dashboard_block_failed_description": "无法生成训练周期",
+  "dashboard_nothing_generated": "未生成训练",
+  "dashboard_nothing_generated_description": "计划已结束，或这部分内容已不存在。",
   "dashboard_bullet_weekly_plans": "Supporter 每周可生成 2 个 AI 周计划",
   "dashboard_bullet_blocks": "高级训练周期生成",
   "dashboard_bullet_race": "比赛策略规划",

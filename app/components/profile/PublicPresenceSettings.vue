@@ -311,6 +311,7 @@
 
           <div class="space-y-3">
             <div class="text-sm font-semibold text-highlighted">{{ t('public_join_steps') }}</div>
+            <div class="text-xs text-muted">{{ t('public_join_steps_default_hint') }}</div>
             <div
               v-for="(step, index) in coachJoinPage.steps"
               :key="step.id"

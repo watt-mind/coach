@@ -294,6 +294,7 @@
 <script setup lang="ts">
   import { computed } from 'vue'
   import { useTranslate } from '@tolgee/vue'
+  import { coachDefaultText } from '~/utils/coachDefaultText'
   import { renderSafeMarkdown } from '~/utils/publicRichText'
   import { buildDefaultCoachPublicProfile } from '~~/shared/public-presence'
 
@@ -367,7 +368,7 @@
   // left out: a step the coach rewrote is their own copy.
   const defaultAccountStep = buildDefaultCoachPublicProfile().joinPage.steps[0]!
   const visibleSteps = computed(() =>
-    props.session
+    (props.session
       ? props.joinPage.steps.filter(
           (step) =>
             step.id !== defaultAccountStep.id ||
@@ -375,5 +376,10 @@
             step.description !== defaultAccountStep.description
         )
       : props.joinPage.steps
+    ).map((step) => ({
+      id: step.id,
+      title: coachDefaultText(t.value, step.id, 'title', step.title),
+      description: coachDefaultText(t.value, step.id, 'description', step.description)
+    }))
   )
 </script>

@@ -200,6 +200,7 @@
 <script setup lang="ts">
   import { h, resolveComponent } from 'vue'
   import { useTranslate } from '@tolgee/vue'
+  import { coachDefaultBullet, coachDefaultText } from '~/utils/coachDefaultText'
   import { renderSafeMarkdown } from '~/utils/publicRichText'
   import {
     formatPublicPresenceApiError,
@@ -342,11 +343,20 @@
       const hasValue =
         typeof answer === 'boolean' ? true : typeof answer === 'string' && Boolean(answer.trim())
       if (!hasValue) {
-        errors[field.id] = t.value('field_required', { label: field.label })
+        errors[field.id] = t.value('field_required', { label: fieldText(field, 'label') })
       }
     }
     return errors
   })
+
+  // Display only: what is saved and submitted stays as the coach has it.
+  function defaultText(id: string, field: string, text?: string | null) {
+    return coachDefaultText(t.value, id, field, text)
+  }
+
+  function fieldText(field: any, key: 'label' | 'placeholder') {
+    return defaultText(field.id, key, field[key])
+  }
 
   async function saveStartPage() {
     if (!editableStartPage.value) return
@@ -556,8 +566,16 @@
                 { class: 'text-[10px] font-black uppercase tracking-[0.18em] text-slate-400' },
                 t.value('step_number', { number: index + 1 })
               ),
-              h('div', { class: 'mt-3 text-lg font-semibold text-white' }, step.title),
-              h('p', { class: 'mt-3 text-sm leading-6 text-slate-300' }, step.description)
+              h(
+                'div',
+                { class: 'mt-3 text-lg font-semibold text-white' },
+                defaultText(step.id, 'title', step.title) || ''
+              ),
+              h(
+                'p',
+                { class: 'mt-3 text-sm leading-6 text-slate-300' },
+                defaultText(step.id, 'description', step.description) || ''
+              )
             ])
           )
         )
@@ -787,7 +805,11 @@
 
     if (section.type === 'noCommitment') {
       const content = section.content || {}
-      const body = content.body || startExperience.value?.startPage?.noCommitmentBody
+      const body = defaultText(
+        'no-commitment',
+        'body',
+        content.body || startExperience.value?.startPage?.noCommitmentBody
+      )
       const bullets =
         (content.bullets?.length
           ? content.bullets
@@ -810,7 +832,7 @@
                     class:
                       'rounded-2xl border border-white/10 bg-black/20 px-4 py-3 text-sm text-slate-200'
                   },
-                  bullet
+                  coachDefaultBullet(t.value, bullet)
                 )
               )
             )
@@ -921,7 +943,7 @@
           formAnswers.value[field.id] = value
         },
         rows: 4,
-        placeholder: field.placeholder || '',
+        placeholder: fieldText(field, 'placeholder') || '',
         class: commonClass
       })
     }
@@ -934,7 +956,7 @@
               { label: t.value('no'), value: 'no' }
             ]
           : (field.options || []).map((option: any) => ({
-              label: option.label,
+              label: defaultText(`${field.id}-${option.id}`, 'label', option.label),
               value: option.value
             }))
       return h(resolveComponent('USelect'), {
@@ -943,7 +965,7 @@
           formAnswers.value[field.id] = value
         },
         items,
-        placeholder: field.placeholder || t.value('choose_option'),
+        placeholder: fieldText(field, 'placeholder') || t.value('choose_option'),
         class: commonClass
       })
     }
@@ -953,7 +975,7 @@
       'onUpdate:modelValue': (value: string) => {
         formAnswers.value[field.id] = value
       },
-      placeholder: field.placeholder || '',
+      placeholder: fieldText(field, 'placeholder') || '',
       class: commonClass
     })
   }
@@ -964,10 +986,10 @@
       ...renderSectionHeading(
         section.headline ||
           section.title ||
-          startExperience.value?.startPage?.form?.title ||
+          defaultText('coach-start-form', 'title', startExperience.value?.startPage?.form?.title) ||
           t.value('request_coaching'),
         section.intro ||
-          startExperience.value?.startPage?.form?.intro ||
+          defaultText('coach-start-form', 'intro', startExperience.value?.startPage?.form?.intro) ||
           t.value('start_default_form_intro')
       ),
       h('div', { class: 'mt-5 space-y-4' }, [
@@ -975,7 +997,7 @@
           h(
             resolveComponent('UFormField'),
             {
-              label: field.label,
+              label: fieldText(field, 'label'),
               error: formValidationErrors.value[field.id],
               help: field.helpText || undefined
             },

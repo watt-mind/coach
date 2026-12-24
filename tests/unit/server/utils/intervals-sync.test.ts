@@ -55,6 +55,7 @@ describe('intervals-sync helpers', () => {
       id: 'integration-1',
       provider: 'intervals'
     } as any)
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({ structureRevision: 0 } as any)
   })
 
   it('removes only published replaced workouts and queues a failed removal', async () => {
@@ -101,6 +102,74 @@ describe('intervals-sync helpers', () => {
     expect(vi.mocked(deleteIntervalsPlannedWorkout).mock.calls.map((c) => c[1])).toEqual(['555'])
   })
 
+  it.each(['ai-gen-1', '12345'])(
+    'takes back the event of a workout (%s) deleted while it was published',
+    async (externalId) => {
+      const { syncPlannedWorkoutToIntervals } =
+        await import('../../../../server/utils/intervals-sync')
+      const { plannedWorkoutPublishRepository } =
+        await import('../../../../server/utils/repositories/plannedWorkoutPublishRepository')
+      vi.mocked(updateIntervalsPlannedWorkout).mockRejectedValueOnce(
+        new Error('Intervals API error: 404 {"status":404,"error":"Event not found"}')
+      )
+      vi.mocked(createIntervalsPlannedWorkout).mockResolvedValueOnce({ id: 556 } as any)
+      vi.mocked(plannedWorkoutPublishRepository.upsert).mockRejectedValueOnce(
+        Object.assign(new Error('foreign key'), { code: 'P2003' })
+      )
+
+      await expect(
+        syncPlannedWorkoutToIntervals(
+          externalId === '12345' ? 'UPDATE' : 'CREATE',
+          { id: 'pw-1', externalId },
+          'user-1'
+        )
+      ).resolves.toMatchObject({ synced: false })
+      expect(vi.mocked(deleteIntervalsPlannedWorkout).mock.calls.map((c) => c[1])).toEqual(['556'])
+      expect(prisma.syncQueue.create).not.toHaveBeenCalled()
+      vi.mocked(updateIntervalsPlannedWorkout).mockReset()
+    }
+  )
+
+  it('does not publish a queued workout that was deleted', async () => {
+    const { processSyncQueueItem } = await import('../../../../server/utils/intervals-sync')
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue(null)
+
+    await processSyncQueueItem({
+      id: 'queue-gone',
+      userId: 'user-1',
+      entityType: 'planned_workout',
+      entityId: 'gone',
+      operation: 'UPDATE',
+      payload: { id: 'gone', externalId: '12345' },
+      attempts: 0
+    })
+
+    expect(updateIntervalsPlannedWorkout).not.toHaveBeenCalled()
+    expect(prisma.syncQueue.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: 'SUPERSEDED' }) })
+    )
+  })
+
+  it('takes back a queued event whose workout is deleted while it is published', async () => {
+    const { processSyncQueueItem } = await import('../../../../server/utils/intervals-sync')
+    vi.mocked(createIntervalsPlannedWorkout).mockResolvedValueOnce({ id: 557 } as any)
+    vi.mocked(prisma.plannedWorkout.update).mockRejectedValueOnce(
+      Object.assign(new Error('Record to update not found'), { code: 'P2025' })
+    )
+
+    await processSyncQueueItem({
+      id: 'queue-race',
+      userId: 'user-1',
+      entityType: 'planned_workout',
+      entityId: 'pw-1',
+      operation: 'CREATE',
+      payload: { id: 'pw-1', externalId: 'local-1', date: '2026-03-12T00:00:00.000Z' },
+      attempts: 0
+    })
+
+    expect(vi.mocked(deleteIntervalsPlannedWorkout).mock.calls.map((c) => c[1])).toEqual(['557'])
+  })
+
   it('recreates the workout when an Intervals update returns 404', async () => {
     const { syncPlannedWorkoutToIntervals } =
       await import('../../../../server/utils/intervals-sync')
@@ -123,7 +192,7 @@ describe('intervals-sync helpers', () => {
     )
 
     expect(createIntervalsPlannedWorkout).toHaveBeenCalled()
-    expect(prisma.plannedWorkout.update).toHaveBeenCalledWith({
+    expect(prisma.plannedWorkout.updateMany).toHaveBeenCalledWith({
       where: { id: 'planned-1' },
       data: {
         externalId: '98765',

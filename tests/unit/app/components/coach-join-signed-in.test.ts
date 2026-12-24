@@ -40,15 +40,15 @@ describe('coach invite page by visitor (CW-561)', () => {
   it('drops the account step and offers a way out when signed in', async () => {
     const text = (await mount({ user: {} })).text()
 
-    expect(text).not.toContain(steps[0]!.title)
-    expect(text).toContain(steps[1]!.title)
+    expect(text).not.toContain('[default_coach_join_step_account_title]')
+    expect(text).toContain('[default_coach_join_step_connect_title]')
     expect(text).toContain('[not_now]')
   })
 
   it('keeps the account step and no skip link when signed out', async () => {
     const text = (await mount(null)).text()
 
-    expect(text).toContain(steps[0]!.title)
+    expect(text).toContain('[default_coach_join_step_account_title]')
     expect(text).not.toContain('[not_now]')
   })
 
