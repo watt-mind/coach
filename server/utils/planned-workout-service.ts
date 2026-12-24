@@ -334,12 +334,14 @@ export async function queueMovedPlannedWorkouts(userId: string, workoutIds: stri
  * Deletes the generated workouts of weeks that are about to be deleted, and queues the removal of
  * their Intervals.icu events. Completed ones and those of the athlete stay: deleting the weeks
  * only detaches them. Returns the number of queued removals, to pass to
- * `processQueuedRemovals` after the commit.
+ * `processQueuedRemovals` after the commit. With `from`, only workouts on or after that day are
+ * deleted.
  */
 export async function removeGeneratedPlannedWorkouts(
   tx: Prisma.TransactionClient,
   userId: string,
-  weekIds: string[]
+  weekIds: string[],
+  from?: Date
 ): Promise<number> {
   if (weekIds.length === 0) return 0
 
@@ -347,6 +349,7 @@ export async function removeGeneratedPlannedWorkouts(
     userId,
     trainingWeekId: { in: weekIds },
     managedBy: { not: 'USER' },
+    ...(from ? { date: { gte: from } } : {}),
     ...NOT_COMPLETED
   } satisfies Prisma.PlannedWorkoutWhereInput
   const candidates = await tx.plannedWorkout.findMany({
