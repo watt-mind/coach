@@ -297,6 +297,7 @@
           ? await normalizeImageForUpload(file)
           : file
         const formData = new FormData()
+        formData.append('purpose', 'chat')
         formData.append('file', normalizedFile)
 
         const response = await ($fetch as any)('/api/storage/upload', {

@@ -2,6 +2,7 @@ import { createHash } from 'crypto'
 import { dispatchTask } from '../../../utils/task-dispatcher'
 import { finishOAuthConnection } from '../../../utils/oauth/state'
 import { getServerSession } from '../../../utils/session'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { prisma } from '../../../utils/db'
 import { refreshGarminIntegrationPermissions } from '../../../utils/garmin'
 import { isGarminExternalUserIdConflict } from '../../../utils/services/garminService'
@@ -28,6 +29,7 @@ function clearAuthCookies(event: any) {
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
   if (!session?.user?.id) throw createError({ statusCode: 401, message: 'Unauthorized' })
+  rejectWhileActingAsAthlete(session)
 
   const { code, state, error: garminError } = getQuery(event)
   const verifier = getCookie(event, 'garmin_code_verifier')

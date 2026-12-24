@@ -167,7 +167,7 @@ export const profileUpdateSchema = z.object({
 
         // Metadata
         source: z.string().optional(),
-        externalId: z.string().optional()
+        externalId: z.string().nullish()
       })
     )
     .optional()

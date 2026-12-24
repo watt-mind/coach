@@ -75,6 +75,11 @@ vi.mock('../../../../server/api/chat/sanitize-tool-approval', async (importOrigi
   }
 })
 
+vi.mock('../../../../server/utils/storage', () => ({
+  signPrivateAsset: async (path: string) =>
+    `https://storage.googleapis.com/private-files/${path}?signed`
+}))
+
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
     integration: { findFirst: integrationFindFirst },
@@ -246,6 +251,26 @@ describe('POST /api/integrations/telegram/webhook tool-approval sanitization (CW
     expect(messagesSentToModel().at(-1)).toEqual({ role: 'user', content: 'and my sleep?' })
   })
 
+  it('gives the model an address that opens for attached files in the history', async () => {
+    vi.stubEnv('GCS_PRIVATE_BUCKET_NAME', 'private-files')
+    const url = 'https://storage.googleapis.com/private-files/chat/user-1/aaaa-1111.jpg'
+    chatMessageFindMany.mockResolvedValue([
+      {
+        id: 'm1',
+        senderId: 'user-1',
+        content: 'what is on this photo?',
+        files: [{ url, mediaType: 'image/jpeg' }],
+        metadata: {},
+        createdAt: NOW
+      }
+    ])
+
+    await runWebhook()
+    vi.unstubAllEnvs()
+
+    expect(JSON.stringify(messagesSentToModel())).toContain(`${url}?signed`)
+  })
+
   it('leaves valid tool-call history untouched on the Telegram path', async () => {
     chatMessageFindMany.mockResolvedValue(
       [
@@ -331,6 +356,7 @@ describe('POST /api/integrations/telegram/webhook tool-approval sanitization (CW
       }
     ])
     expect(sendTelegramMessage).toHaveBeenCalledWith('12345', 'Logged your oats.')
+    expect(chatRoomFindFirst.mock.calls[0]![0].where).toMatchObject({ deletedAt: null })
 
     // The guard ran and was a strict no-op on this history — a sanitizer that eats valid
     // tool-call history would be worse than the gap it closes.

@@ -348,11 +348,11 @@ export const teamRepository = {
 
     return await Promise.all(
       memberships.map(async (m: any) => {
-        const shouldMask = options.maskSensitiveData && m.user.teamVisibility === 'COACHES_ONLY'
+        // The raw user relation contains private metrics; return only membership metadata.
+        const { user, ...membership } = m
+        const shouldMask = options.maskSensitiveData && user.teamVisibility === 'COACHES_ONLY'
 
         if (shouldMask) {
-          // The raw user relation contains private metrics; retain only membership metadata.
-          const { user, ...membership } = m
           return {
             ...membership,
             canViewDetails: false,
@@ -367,17 +367,17 @@ export const teamRepository = {
         }
 
         const hasDirectCoaching = viewingCoachId
-          ? await coachingRepository.checkRelationship(viewingCoachId, m.user.id)
+          ? await coachingRepository.checkRelationship(viewingCoachId, user.id)
           : false
 
         if (hasDirectCoaching && viewingCoachId) {
           const athlete = await coachingRepository.getEnrichedAthleteForCoach(
             viewingCoachId,
-            m.user.id
+            user.id
           )
 
           return {
-            ...m,
+            ...membership,
             canViewDetails: true,
             athlete: athlete
               ? {
@@ -385,10 +385,10 @@ export const teamRepository = {
                   canViewDetails: true
                 }
               : {
-                  id: m.user.id,
-                  name: m.user.name,
-                  email: m.user.email,
-                  image: m.user.image,
+                  id: user.id,
+                  name: user.name,
+                  email: user.email,
+                  image: user.image,
                   canViewDetails: true,
                   stats: {
                     adherence7d: null,
@@ -400,13 +400,13 @@ export const teamRepository = {
         }
 
         return {
-          ...m,
+          ...membership,
           canViewDetails: false,
           athlete: {
-            id: m.user.id,
-            name: m.user.name,
-            email: m.user.email,
-            image: m.user.image,
+            id: user.id,
+            name: user.name,
+            ...(options.maskSensitiveData ? {} : { email: user.email }),
+            image: user.image,
             canViewDetails: false,
             stats: {
               adherence7d: null,

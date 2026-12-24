@@ -113,6 +113,42 @@ describe('guest middleware for an app sign-in that failed (CW-1214)', () => {
     })
   })
 
+  it.each([
+    ['canceled', 'OAuthCallback', 'https://coachwatts.com/oauth/authorize?client_id=app'],
+    ['failed', 'Callback', 'https://coachwatts.com/api/oauth/authorize?client_id=app']
+  ])('goes back to the sign-in page of the app when it was %s', async (_, error, callback) => {
+    auth.status.value = 'unauthenticated'
+    auth.data.value = null
+    const query = `error=${error}&callbackUrl=${encodeURIComponent(callback)}`
+    await run(guestMiddleware, `/login?${query}`)
+    expect(navigateTo).toHaveBeenCalledWith({
+      path: '/oauth/login',
+      query: { error, callbackUrl: callback.replace('https://coachwatts.com', '') }
+    })
+  })
+
+  it.each([
+    ['a website sign-in', '?error=OAuthCallback&callbackUrl=%2Fdashboard'],
+    ['no error', '?callbackUrl=%2Foauth%2Fauthorize%3Fclient_id%3Dapp'],
+    ['another path', '?error=OAuthCallback&callbackUrl=https%3A%2F%2Fevil.example%2Foauth%2Fx']
+  ])('stays on the website sign-in page for %s', async (_, query) => {
+    auth.status.value = 'unauthenticated'
+    auth.data.value = null
+    expect(await run(guestMiddleware, `/login${query}`)).toBeUndefined()
+    expect(navigateTo).not.toHaveBeenCalled()
+  })
+
+  it('never leaves this site', async () => {
+    auth.status.value = 'unauthenticated'
+    auth.data.value = null
+    const callbackUrl = encodeURIComponent('https://evil.example/oauth/authorize?client_id=app')
+    await run(guestMiddleware, `/login?error=OAuthCallback&callbackUrl=${callbackUrl}`)
+    expect(navigateTo).toHaveBeenCalledWith({
+      path: '/oauth/login',
+      query: { error: 'OAuthCallback', callbackUrl: '/oauth/authorize?client_id=app' }
+    })
+  })
+
   it('goes to the dashboard otherwise', async () => {
     signIn({})
     await run(guestMiddleware, '/login?callbackUrl=%2Fworkouts')

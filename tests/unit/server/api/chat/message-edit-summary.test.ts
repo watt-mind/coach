@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
@@ -11,18 +11,26 @@ const { db, tx, checkQuota } = vi.hoisted(() => {
     chatMessage: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
+      findMany: vi.fn(async (): Promise<any[]> => []),
       deleteMany: vi.fn(),
       update: vi.fn()
     },
     chatRoom: { findUnique: vi.fn(), update: vi.fn() }
   }
   const db = {
-    chatMessage: { findUnique: vi.fn(), update: vi.fn() },
+    chatMessage: {
+      findUnique: vi.fn(),
+      findMany: vi.fn(async (_args?: any): Promise<any[]> => []),
+      update: vi.fn()
+    },
     chatParticipant: { findUnique: vi.fn() },
     $transaction: vi.fn(async (run: any) => run(tx))
   }
   return { db, tx, checkQuota: vi.fn() }
 })
+const deletePrivateAsset = vi.hoisted(() => vi.fn())
+
+vi.mock('../../../../../server/utils/storage', () => ({ deletePrivateAsset }))
 
 vi.mock('../../../../../server/utils/db', () => ({ prisma: db }))
 vi.mock('../../../../../server/utils/quotas/engine', () => ({ checkQuota }))
@@ -134,5 +142,71 @@ describe('PATCH /api/chat/messages/:id history summary', () => {
     expect(checkQuota).toHaveBeenCalledWith('user-1', 'chat')
     expect(db.$transaction).not.toHaveBeenCalled()
     expect(db.chatMessage.update).not.toHaveBeenCalled()
+  })
+})
+
+describe('PATCH /api/chat/messages/:id attached files', () => {
+  const file = (name: string) => ({
+    url: `https://storage.googleapis.com/private-files/chat/user-1/${name}.jpg`,
+    mediaType: 'image/jpeg'
+  })
+  const edit = () =>
+    handler({
+      context: { params: { id: 'msg-2' } },
+      body: { content: 'Edited', roomId: 'room-1', regenerateFromEdit: true }
+    })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.stubEnv('GCS_PRIVATE_BUCKET_NAME', 'private-files')
+    db.chatMessage.findUnique.mockResolvedValue({
+      id: 'msg-2',
+      roomId: 'room-1',
+      senderId: 'user-1',
+      content: 'Original',
+      metadata: {},
+      createdAt: createdAt['msg-2']
+    })
+    db.chatParticipant.findUnique.mockResolvedValue({
+      room: { id: 'room-1', deletedAt: null, createdAt: new Date('2026-05-01T00:00:00Z') }
+    })
+    tx.chatRoom.findUnique.mockResolvedValue({ metadata: {} })
+    tx.chatMessage.findMany.mockResolvedValueOnce([
+      { files: [file('gone'), file('shared')] },
+      { files: null }
+    ])
+    db.chatMessage.findMany.mockResolvedValueOnce([{ files: [file('shared')] }])
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('deletes the files that only the removed messages used, after the commit', async () => {
+    db.$transaction.mockImplementationOnce(async (run: any) => {
+      const result = await run(tx)
+      expect(db.chatMessage.findMany).not.toHaveBeenCalled()
+      expect(deletePrivateAsset).not.toHaveBeenCalled()
+      return result
+    })
+
+    await edit()
+
+    expect(deletePrivateAsset.mock.calls.map(([path]) => path)).toEqual(['chat/user-1/gone.jpg'])
+    expect(db.chatMessage.findMany.mock.calls[0]).toMatchObject([
+      { where: { senderId: 'user-1', room: { deletedAt: null } } }
+    ])
+    expect(tx.chatMessage.findMany.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.chatMessage.deleteMany.mock.invocationCallOrder[0]!
+    )
+  })
+
+  it('still regenerates when a file cannot be deleted', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    deletePrivateAsset.mockRejectedValueOnce(new Error('unavailable'))
+
+    await expect(edit()).resolves.toMatchObject({ success: true, turnId: 'turn-2' })
+    expect(log).toHaveBeenCalledTimes(1)
+    log.mockRestore()
   })
 })

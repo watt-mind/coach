@@ -1,5 +1,6 @@
 import { finishOAuthConnection } from '../../../utils/oauth/state'
 import { getServerSession } from '../../../utils/session'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { fetchOuraPersonalInfo } from '../../../utils/oura'
 import { excerptUpstreamBody } from '../../../utils/upstream-error'
 
@@ -29,6 +30,7 @@ export default defineEventHandler(async (event) => {
       message: 'Unauthorized'
     })
   }
+  rejectWhileActingAsAthlete(session)
 
   const query = getQuery(event)
   const code = query.code as string

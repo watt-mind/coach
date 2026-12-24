@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   redactUsage: vi.fn(),
   updateDeliveries: vi.fn(),
   transaction: vi.fn(),
+  revoke: vi.fn(),
   lockUser: vi.fn(),
   list: vi.fn(),
   retrieve: vi.fn(),
@@ -42,7 +43,10 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: mocks.findUser, delete: mocks.deleteUser },
     account: { findMany: mocks.accounts },
-    session: { deleteMany: vi.fn() },
+    session: { deleteMany: (query: unknown) => mocks.revoke('session', query) },
+    oAuthToken: { deleteMany: (query: unknown) => mocks.revoke('oAuthToken', query) },
+    oAuthAuthCode: { deleteMany: (query: unknown) => mocks.revoke('oAuthAuthCode', query) },
+    apiKey: { deleteMany: (query: unknown) => mocks.revoke('apiKey', query) },
     integration: { findFirst: vi.fn(async () => ({ id: 'garmin-1' })) },
     llmUsage: { updateMany: mocks.redactUsage },
     emailDelivery: { updateMany: mocks.updateDeliveries },
@@ -435,11 +439,27 @@ describe('scheduleAccountDeletion and Stripe', () => {
     )
   })
 
+  it('ends all access as soon as the job is scheduled', async () => {
+    await schedule()
+
+    const where = { where: { userId: 'user-1' } }
+    expect(mocks.revoke.mock.calls).toEqual([
+      ['session', where],
+      ['oAuthToken', where],
+      ['oAuthAuthCode', where],
+      ['apiKey', where]
+    ])
+    expect(mocks.revoke.mock.invocationCallOrder[0]!).toBeGreaterThan(
+      vi.mocked(dispatchTask).mock.invocationCallOrder[0]!
+    )
+  })
+
   it('starts no deletion when Stripe fails', async () => {
     mocks.cancel.mockRejectedValue(new Error('Stripe is down'))
 
     await expect(schedule()).rejects.toMatchObject({ statusCode: 503 })
 
+    expect(mocks.revoke).not.toHaveBeenCalled()
     expect(dispatchTask).not.toHaveBeenCalled()
   })
 
