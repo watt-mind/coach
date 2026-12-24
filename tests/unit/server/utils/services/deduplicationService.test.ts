@@ -243,6 +243,76 @@ describe('deduplicationService.areDuplicates', () => {
   })
 })
 
+describe('deduplicationService with separate recordings of one source (CW-1181)', () => {
+  const piece = (id: string, source: string, time: string, durationSec: number, extra = {}) => ({
+    id,
+    source,
+    externalId: `${source}-${id}`,
+    title: 'Rowing',
+    type: 'Rowing',
+    date: new Date(`2026-12-20T${time}Z`),
+    durationSec,
+    isDuplicate: false,
+    duplicateOf: null,
+    ...extra
+  })
+  const first = piece('a', 'garmin', '14:20:00', 570)
+  const second = piece('b', 'garmin', '14:33:00', 447)
+  const permutations = (items: any[]): any[][] =>
+    items.length < 2
+      ? [items]
+      : items.flatMap((item, i) =>
+          permutations(items.filter((_, j) => j !== i)).map((rest) => [item, ...rest])
+        )
+  const groupsOf = (workouts: any[]) =>
+    deduplicationService
+      .findDuplicateGroups(workouts)
+      .map((group) => group.workouts.map((w) => w.id).sort())
+      .sort()
+  const expectGroups = (workouts: any[], expected: string[][]) => {
+    for (const order of permutations(workouts)) expect(groupsOf(order)).toEqual(expected)
+  }
+
+  it('keeps two pieces apart that do not overlap', () => {
+    expect(deduplicationService.areDuplicates(first, second)).toBe(false)
+    expectGroups([first, second], [])
+  })
+
+  it('groups a copy from another provider with its own piece only', () => {
+    expectGroups([first, second, piece('copy', 'strava', '14:20:04', 575)], [['a', 'copy']])
+    expectGroups([first, second, piece('copy', 'strava', '14:32:55', 447)], [['b', 'copy']])
+    // An hour off, and the piece an hour later is another one.
+    const later = piece('b', 'garmin', '15:20:00', 570)
+    expectGroups([first, later, piece('copy', 'strava', '15:20:00', 570)], [['b', 'copy']])
+  })
+
+  it('does not join copies of different pieces from different providers', () => {
+    const copies = [
+      piece('copy-a', 'strava', '14:20:04', 575),
+      piece('copy-b', 'intervals', '14:33:02', 447)
+    ]
+    expectGroups(
+      [first, second, ...copies],
+      [
+        ['a', 'copy-a'],
+        ['b', 'copy-b']
+      ]
+    )
+  })
+
+  it('still matches overlapping recordings and unknown durations', () => {
+    const upload = piece('a2', 'garmin', '14:25:00', 570)
+    expect(deduplicationService.areDuplicates(first, upload)).toBe(true)
+    const [unknown, short] = [
+      { ...first, durationSec: 0 },
+      { ...second, durationSec: 240 }
+    ]
+    expect(deduplicationService.areDuplicates(unknown, short)).toBe(true)
+    const sameId = { ...second, externalId: first.externalId }
+    expect(deduplicationService.areDuplicates(first, sameId)).toBe(true)
+  })
+})
+
 describe('deduplicationService.areTypesSimilar', () => {
   it('identifies cycling type variations as similar', () => {
     expect(deduplicationService.areTypesSimilar('VirtualRide', 'INDOOR_CYCLING')).toBe(true)
