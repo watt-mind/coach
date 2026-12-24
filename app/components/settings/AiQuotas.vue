@@ -31,7 +31,7 @@
         <div v-for="quota in sortedQuotas" :key="quota.operation" class="space-y-2">
           <div class="flex items-center justify-between text-sm">
             <span class="font-medium text-gray-900 dark:text-white capitalize">
-              {{ (quota.operation || t('quotas_unknown')).replace(/_/g, ' ') }}
+              {{ quota.operation ? operationName(quota.operation) : t('quotas_unknown') }}
             </span>
             <span class="text-xs text-muted">
               {{ quota.used }} / {{ quota.limit }} ({{
@@ -130,6 +130,7 @@
   import type { QuotaStatus } from '~/types/quotas'
 
   const { t } = useTranslate('settings')
+  const { operationName } = useOperationName()
 
   const { formatRelativeTime, formatUserDate, timezone } = useFormat()
 

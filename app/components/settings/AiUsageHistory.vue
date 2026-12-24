@@ -102,6 +102,7 @@
   import { useTranslate } from '@tolgee/vue'
 
   const { t } = useTranslate('settings')
+  const { operationName } = useOperationName()
   const { formatDateTime } = useFormat()
 
   const UBadge = resolveComponent('UBadge')
@@ -185,7 +186,7 @@
           'div',
           { class: 'space-y-1' },
           [
-            h('div', { class: 'font-medium' }, formatOperation(item.operation)),
+            h('div', { class: 'font-medium' }, operationName(item.operation)),
             item.entityType ? h('div', { class: 'text-xs text-muted' }, item.entityType) : null
           ].filter(Boolean)
         )
@@ -326,12 +327,5 @@
       return (num / 1000).toFixed(1) + 'K'
     }
     return num.toString()
-  }
-
-  function formatOperation(op: string): string {
-    return op
-      .split('_')
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(' ')
   }
 </script>

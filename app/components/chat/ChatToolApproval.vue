@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import ChatTicketPreview from '~/components/chat/ChatTicketPreview.vue'
 
   interface Props {
@@ -10,6 +11,7 @@
     result?: unknown
   }
 
+  const { t } = useTranslate('chat')
   const props = defineProps<Props>()
   const emit = defineEmits(['approve', 'deny'])
 
@@ -54,6 +56,11 @@
       .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
       .join(' ')
   }
+
+  // Split around the tool name so it can stay bold in any word order
+  const questionParts = computed(() =>
+    t.value('approval_question', { tool: '\u0000' }).split('\u0000')
+  )
 
   // Format JSON for display
   const formatJson = (obj: any) => {
@@ -150,11 +157,11 @@
       />
       <div class="flex-1 min-w-0">
         <h4 class="font-medium text-sm text-amber-900 dark:text-amber-100 mb-1">
-          Permission Request
+          {{ t('approval_title') }}
         </h4>
         <p class="text-xs text-amber-700 dark:text-amber-300 mb-3">
-          The AI wants to run <strong>{{ formatToolName(toolCall.toolName) }}</strong
-          >. Do you want to proceed?
+          {{ questionParts[0] }}<strong>{{ formatToolName(toolCall.toolName) }}</strong
+          >{{ questionParts[1] }}
         </p>
 
         <!-- Arguments Preview -->
@@ -183,7 +190,7 @@
             class="w-5 h-5"
           />
           <span class="text-xs font-medium text-gray-700 dark:text-gray-300">
-            {{ isApprovedResult ? 'Approved' : resultText }}
+            {{ isApprovedResult ? t('approval_approved') : resultText }}
           </span>
         </div>
 
@@ -195,8 +202,8 @@
             :rows="3"
             :placeholder="
               isSupportTicketTool
-                ? 'Tell the AI what to change in this ticket draft...'
-                : 'Optional reason for cancelling this action...'
+                ? t('approval_ticket_placeholder')
+                : t('approval_reason_placeholder')
             "
             class="w-full"
           />
@@ -213,7 +220,7 @@
                 }
               "
             >
-              Cancel Action
+              {{ t('approval_cancel_action') }}
             </UButton>
             <UButton
               size="xs"
@@ -226,7 +233,7 @@
                 }
               "
             >
-              Back
+              {{ t('approval_back') }}
             </UButton>
           </div>
         </div>
@@ -245,7 +252,7 @@
               }
             "
           >
-            Approve
+            {{ t('approval_approve') }}
           </UButton>
           <UButton
             size="xs"
@@ -259,7 +266,7 @@
               }
             "
           >
-            Cancel
+            {{ t('action_cancel') }}
           </UButton>
         </div>
       </div>

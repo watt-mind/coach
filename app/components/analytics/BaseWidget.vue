@@ -61,6 +61,7 @@
   }
 
   const { t } = useTranslate('analytics')
+  const { presetText } = usePresetText()
   const { t: tc } = useTranslate('common')
   const props = defineProps<{
     config: any
@@ -311,7 +312,7 @@
         borderWidth: 1.5,
         label: {
           display: true,
-          content: overlay.label,
+          content: presetText(overlay.label),
           color: '#cbd5e1',
           backgroundColor: 'rgba(15, 23, 42, 0.85)',
           position: 'end'
@@ -446,7 +447,7 @@
         extraDatasets.push(
           normalizeDataset(
             {
-              label: `${dataset.label} · ${overlay.label}`,
+              label: `${dataset.label} · ${presetText(overlay.label)}`,
               data: averaged,
               color: chartColors[(overlayIndex + datasetIndex + 4) % chartColors.length],
               type: 'line',

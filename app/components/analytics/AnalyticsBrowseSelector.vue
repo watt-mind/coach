@@ -7,6 +7,7 @@
   } from '~/utils/analytics-presets'
 
   const { t } = useTranslate('analytics')
+  const { presetText, categoryText } = usePresetText()
   const props = defineProps<{
     leftRailTab: 'roster' | 'library'
     athleteSearch: string
@@ -36,7 +37,7 @@
   function widgetDescription(widget: any) {
     return widget.description === 'Custom visualization'
       ? t.value('custom_visualization')
-      : widget.description
+      : presetText(widget.description)
   }
 
   function widgetIcon(widget: { visualType?: string; type?: string }) {
@@ -253,7 +254,7 @@
             }
           "
         >
-          {{ category.label }}
+          {{ categoryText(category) }}
         </UButton>
       </div>
     </div>
@@ -265,7 +266,7 @@
       <div v-for="group in groupedSystemWidgets" :key="group.value" class="space-y-2">
         <div class="flex items-center justify-between px-1">
           <div class="text-[10px] font-black uppercase tracking-[0.22em] text-muted">
-            {{ group.label }}
+            {{ categoryText(group) }}
           </div>
           <div class="text-[10px] font-black uppercase tracking-[0.18em] text-muted">
             {{ group.widgets.length }}
@@ -294,15 +295,15 @@
               <UIcon :name="widgetIcon(widget)" class="h-4 w-4 text-primary-500" />
             </div>
             <div class="min-w-0 flex-1 space-y-1">
-              <div class="truncate font-bold text-highlighted">{{ widget.name }}</div>
+              <div class="truncate font-bold text-highlighted">{{ presetText(widget.name) }}</div>
               <p class="line-clamp-2 text-xs text-muted">
-                {{ widget.description }}
+                {{ presetText(widget.description) }}
               </p>
               <div class="flex flex-wrap gap-1 pt-1">
                 <UBadge v-if="widget.flagship" color="warning" variant="soft" size="xs">
                   {{ t('flagship') }}
                 </UBadge>
-                <UBadge color="primary" variant="soft" size="xs">{{ group.label }}</UBadge>
+                <UBadge color="primary" variant="soft" size="xs">{{ categoryText(group) }}</UBadge>
                 <UBadge color="neutral" variant="outline" size="xs">{{ widget.visualType }}</UBadge>
                 <UBadge color="neutral" variant="outline" size="xs">{{
                   audienceLabel(widget)
@@ -345,7 +346,7 @@
               <UIcon :name="widgetIcon(widget)" class="h-4 w-4 text-primary-500" />
             </div>
             <div class="min-w-0 flex-1 space-y-1">
-              <div class="truncate font-bold text-highlighted">{{ widget.name }}</div>
+              <div class="truncate font-bold text-highlighted">{{ presetText(widget.name) }}</div>
               <p class="line-clamp-2 text-xs text-muted">
                 {{ widgetDescription(widget) }}
               </p>

@@ -64,7 +64,7 @@
   }
 
   async function createPublicChat(room: any) {
-    sharedRoomName.value = room.roomName || 'Chat'
+    sharedRoomName.value = room.roomName || t.value('controls_chat')
     isShareModalOpen.value = true
     generatingShareLink.value = true
     shareLink.value = ''
@@ -91,7 +91,11 @@
     }
   }
 
-  function copyToClipboard(text: string, title = 'Copied', description = 'Copied to clipboard.') {
+  function copyToClipboard(
+    text: string,
+    title = t.value('toast_copied'),
+    description = t.value('toast_copied_clipboard')
+  ) {
     navigator.clipboard.writeText(text)
     toast.add({
       title,
@@ -122,8 +126,8 @@
     } catch (error) {
       console.error('Failed to summarize room:', error)
       toast.add({
-        title: 'Error',
-        description: 'Failed to trigger summarization.',
+        title: t.value('common_error_title'),
+        description: t.value('toast_summarize_failed'),
         color: 'error'
       })
     }
@@ -152,8 +156,8 @@
     } catch (error) {
       console.error('Failed to trigger AI renaming:', error)
       toast.add({
-        title: 'Error',
-        description: 'Failed to trigger AI renaming.',
+        title: t.value('common_error_title'),
+        description: t.value('toast_ai_rename_failed'),
         color: 'error'
       })
     }
@@ -310,7 +314,11 @@
           }
         "
       >
-        {{ showAllRooms ? 'Show fewer' : `Show more (${rooms.length - ROOM_PREVIEW_LIMIT})` }}
+        {{
+          showAllRooms
+            ? t('list_show_fewer')
+            : t('list_show_more', { count: rooms.length - ROOM_PREVIEW_LIMIT })
+        }}
       </UButton>
     </div>
 

@@ -1,13 +1,13 @@
 <template>
   <UDashboardPanel id="developer">
     <template #header>
-      <UDashboardNavbar title="Developer Portal">
+      <UDashboardNavbar :title="t('portal_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
         <template #right>
           <UButton
-            label="Create New App"
+            :label="t('create_new_app')"
             icon="i-heroicons-plus"
             color="primary"
             @click="
@@ -23,9 +23,9 @@
     <template #body>
       <div class="p-4 sm:p-6 space-y-6">
         <div>
-          <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Your OAuth Applications</h1>
+          <h1 class="text-2xl font-bold text-gray-900 dark:text-white">{{ t('apps_heading') }}</h1>
           <p class="text-sm text-gray-500 dark:text-gray-400 mt-1 font-medium">
-            Build integrations that access Coach Watts user data securely.
+            {{ t('apps_intro') }}
           </p>
         </div>
 
@@ -41,12 +41,14 @@
             name="i-heroicons-cube"
             class="w-12 h-12 text-gray-300 dark:text-gray-700 mx-auto mb-4"
           />
-          <h3 class="text-lg font-medium text-gray-900 dark:text-white">No applications yet</h3>
+          <h3 class="text-lg font-medium text-gray-900 dark:text-white">
+            {{ t('apps_empty_title') }}
+          </h3>
           <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            Start by creating your first OAuth application.
+            {{ t('apps_empty_desc') }}
           </p>
           <UButton
-            label="Create New App"
+            :label="t('create_new_app')"
             icon="i-heroicons-plus"
             color="primary"
             variant="ghost"
@@ -83,16 +85,16 @@
               </div>
             </div>
             <p class="text-sm text-gray-600 dark:text-gray-400 mt-4 line-clamp-2 min-h-[3rem]">
-              {{ app.description || 'No description provided.' }}
+              {{ app.description || t('no_description') }}
             </p>
             <template #footer>
               <div class="flex items-center justify-between">
                 <UBadge :color="app.isPublic ? 'success' : 'neutral'" variant="subtle">
-                  {{ app.isPublic ? 'Public' : 'Private' }}
+                  {{ app.isPublic ? t('public') : t('private') }}
                 </UBadge>
-                <span class="text-xs text-gray-400 font-medium"
-                  >{{ app._count?.consents || 0 }} users</span
-                >
+                <span class="text-xs text-gray-400 font-medium">{{
+                  t('user_count', { count: app._count?.consents || 0 })
+                }}</span>
               </div>
             </template>
           </UCard>
@@ -104,8 +106,8 @@
   <!-- Create App Modal -->
   <UModal
     v-model:open="isCreateModalOpen"
-    title="Create New Application"
-    description="Provide the details for your new OAuth application to integrate with Coach Watts."
+    :title="t('create_title')"
+    :description="t('create_desc')"
   >
     <template #body>
       <UForm
@@ -114,33 +116,26 @@
         class="space-y-4"
         @submit="onCreateSubmit"
       >
-        <UFormField label="Name" name="name" required>
-          <UInput v-model="createForm.name" placeholder="My Awesome App" />
+        <UFormField :label="t('name')" name="name" required>
+          <UInput v-model="createForm.name" :placeholder="t('name_placeholder')" />
         </UFormField>
 
-        <UFormField
-          label="Source Attribution Name"
-          name="sourceName"
-          help="Short label shown in workout source attribution, e.g. RunGap."
-        >
+        <UFormField :label="t('source_name')" name="sourceName" :help="t('source_name_help')">
           <UInput v-model="createForm.sourceName" placeholder="RunGap" />
         </UFormField>
 
-        <UFormField label="Description" name="description">
-          <UTextarea
-            v-model="createForm.description"
-            placeholder="A short description of what your app does."
-          />
+        <UFormField :label="t('description')" name="description">
+          <UTextarea v-model="createForm.description" :placeholder="t('description_placeholder')" />
         </UFormField>
 
-        <UFormField label="Homepage URL" name="homepageUrl">
+        <UFormField :label="t('homepage')" name="homepageUrl">
           <UInput v-model="createForm.homepageUrl" placeholder="https://example.com" />
         </UFormField>
 
         <UFormField
-          label="Redirect URIs"
+          :label="t('redirect_uris')"
           name="redirectUris"
-          help="One URL per line. Must be valid URLs."
+          :help="t('redirect_help')"
           required
         >
           <UTextarea v-model="redirectUrisString" placeholder="https://example.com/callback" />
@@ -148,7 +143,7 @@
 
         <div class="flex justify-end gap-3 mt-6">
           <UButton
-            label="Cancel"
+            :label="t('cancel')"
             color="neutral"
             variant="ghost"
             @click="
@@ -157,7 +152,7 @@
               }
             "
           />
-          <UButton type="submit" label="Create Application" color="primary" :loading="creating" />
+          <UButton type="submit" :label="t('create_submit')" color="primary" :loading="creating" />
         </div>
       </UForm>
     </template>
@@ -166,16 +161,16 @@
   <!-- Success Modal for Client Secret -->
   <UModal
     v-model:open="isSuccessModalOpen"
-    title="Application Created Successfully"
-    description="Your new application has been created. Please save your client credentials securely."
+    :title="t('created_title')"
+    :description="t('created_desc')"
   >
     <template #body>
       <UAlert
         color="warning"
         variant="subtle"
         icon="i-heroicons-exclamation-triangle"
-        title="Save your Client Secret!"
-        description="For security reasons, we only show this secret once. If you lose it, you will have to regenerate it."
+        :title="t('save_secret_title')"
+        :description="t('save_secret_desc')"
         class="mb-6"
       />
 
@@ -232,14 +227,14 @@
               }
             "
           >
-            Copy Secret
+            {{ t('copy_secret') }}
           </UButton>
         </div>
       </div>
     </template>
     <template #footer>
       <UButton
-        label="I have saved the secret"
+        :label="t('secret_saved')"
         color="primary"
         block
         @click="
@@ -254,17 +249,20 @@
 
 <script setup lang="ts">
   import { z } from 'zod'
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('developer')
 
   definePageMeta({
     middleware: 'auth'
   })
 
   useHead({
-    title: 'Developer Portal',
+    title: computed(() => t.value('portal_title')),
     meta: [
       {
         name: 'description',
-        content: 'Manage your OAuth applications and build integrations with Coach Watts.'
+        content: computed(() => t.value('meta_description'))
       }
     ]
   })
@@ -334,8 +332,8 @@
       redirectUrisString.value = ''
     } catch (error: any) {
       toast.add({
-        title: 'Error',
-        description: error.data?.message || 'Failed to create application',
+        title: t.value('error'),
+        description: error.data?.message || t.value('create_failed'),
         color: 'error'
       })
     } finally {
@@ -347,8 +345,8 @@
     if (!text) return
     navigator.clipboard.writeText(text)
     toast.add({
-      title: 'Copied',
-      description: `${label} copied to clipboard`,
+      title: t.value('copied'),
+      description: t.value('copied_desc', { label }),
       color: 'success'
     })
   }

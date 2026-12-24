@@ -13,6 +13,7 @@
   import { workoutExplorerMetricUnits } from '#shared/workout-explorer-metrics'
 
   const { t } = useTranslate('analytics')
+  const { presetText, categoryText } = usePresetText()
   const { distanceText } = useDistanceUnits()
 
   type ExplorerSummaryChartType = 'bar' | 'line' | 'combo' | 'radar' | 'scatter'
@@ -390,7 +391,14 @@
       if (!matchesCategory) return false
       if (!search) return true
 
-      return [preset.name, preset.description, preset.category, preset.mode].some((value) =>
+      return [
+        preset.name,
+        preset.description,
+        presetText(preset.name),
+        presetText(preset.description),
+        preset.category,
+        preset.mode
+      ].some((value) =>
         String(value || '')
           .toLowerCase()
           .includes(search)
@@ -405,11 +413,12 @@
     })).filter((category) => category.presets.length > 0)
   )
 
-  const selectedCategoryLabel = computed(
-    () =>
-      WORKOUT_EXPLORER_CATEGORIES.find((entry) => entry.value === selectedPreset.value.category)
-        ?.label || t.value('explorer_analysis')
-  )
+  const selectedCategoryLabel = computed(() => {
+    const category = WORKOUT_EXPLORER_CATEGORIES.find(
+      (entry) => entry.value === selectedPreset.value.category
+    )
+    return category ? categoryText(category) : t.value('explorer_analysis')
+  })
 
   const selectedModeLabel = computed(() => {
     if (selectedPreset.value.mode === 'stream') return t.value('mode_streams')
@@ -418,7 +427,7 @@
     return t.value('mode_summary')
   })
 
-  const selectedWorkoutSourceLabel = computed(() => selectedPreset.value.sourceLabel)
+  const selectedWorkoutSourceLabel = computed(() => presetText(selectedPreset.value.sourceLabel))
   const selectedStreamFields = computed<ExplorerStreamField[]>(() => {
     if (selectedPreset.value.mode !== 'stream') return []
     const presetFields = selectedPreset.value.stream?.fields
@@ -1182,7 +1191,7 @@
                       }
                     "
                   >
-                    {{ category.label }}
+                    {{ categoryText(category) }}
                   </UButton>
                 </div>
               </div>
@@ -1190,7 +1199,7 @@
               <div class="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
                 <div v-for="category in groupedPresets" :key="category.value" class="space-y-2">
                   <div class="text-[10px] font-black uppercase tracking-[0.24em] text-muted">
-                    {{ category.label }}
+                    {{ categoryText(category) }}
                   </div>
 
                   <button
@@ -1214,12 +1223,14 @@
                       </div>
                       <div class="min-w-0 flex-1">
                         <div class="flex items-center gap-2">
-                          <div class="truncate font-bold text-highlighted">{{ preset.name }}</div>
+                          <div class="truncate font-bold text-highlighted">
+                            {{ presetText(preset.name) }}
+                          </div>
                           <UBadge v-if="preset.flagship" size="xs" color="primary" variant="soft">
                             {{ t('explorer_featured') }}
                           </UBadge>
                         </div>
-                        <p class="mt-1 text-xs text-muted">{{ preset.description }}</p>
+                        <p class="mt-1 text-xs text-muted">{{ presetText(preset.description) }}</p>
                       </div>
                     </div>
                   </button>
@@ -1392,9 +1403,11 @@
                     {{ t('explorer_current_preset') }}
                   </div>
                   <div class="mt-2 text-base font-bold text-highlighted">
-                    {{ selectedPreset.name }}
+                    {{ presetText(selectedPreset.name) }}
                   </div>
-                  <p class="mt-1 text-sm text-muted">{{ selectedPreset.description }}</p>
+                  <p class="mt-1 text-sm text-muted">
+                    {{ presetText(selectedPreset.description) }}
+                  </p>
                   <p class="mt-3 text-xs text-muted">{{ selectedPreset.insightCopy }}</p>
                 </div>
               </div>
@@ -1506,10 +1519,10 @@
                 <div class="flex items-center justify-between">
                   <div>
                     <div class="text-xs font-black uppercase tracking-widest text-neutral-500">
-                      {{ selectedPreset.name }}
+                      {{ presetText(selectedPreset.name) }}
                     </div>
                     <div class="mt-1 text-sm text-muted">
-                      {{ selectedPreset.sourceLabel }}
+                      {{ presetText(selectedPreset.sourceLabel) }}
                     </div>
                   </div>
                   <UButton
@@ -1592,10 +1605,11 @@
                     <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                       <div>
                         <div class="text-sm font-bold text-highlighted">
-                          {{ entry.preset.name }}
+                          {{ presetText(entry.preset.name) }}
                         </div>
                         <div class="mt-1 text-xs text-muted">
-                          {{ entry.preset.sourceLabel }} · {{ entry.preset.description }}
+                          {{ presetText(entry.preset.sourceLabel) }} ·
+                          {{ presetText(entry.preset.description) }}
                         </div>
                       </div>
                       <div class="flex items-center gap-2">

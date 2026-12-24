@@ -9,6 +9,7 @@
   } from '~/utils/workout-comparison-presets'
 
   const { t } = useTranslate('analytics')
+  const { presetText, categoryText } = usePresetText()
   const { t: tc } = useTranslate('common')
   const { distanceText } = useDistanceUnits()
 
@@ -358,7 +359,14 @@
       if (!matchesCategory) return false
       if (!search) return true
 
-      return [preset.name, preset.description, preset.category, preset.mode].some((value) =>
+      return [
+        preset.name,
+        preset.description,
+        presetText(preset.name),
+        presetText(preset.description),
+        preset.category,
+        preset.mode
+      ].some((value) =>
         String(value || '')
           .toLowerCase()
           .includes(search)
@@ -373,11 +381,12 @@
     })).filter((category) => category.presets.length > 0)
   )
 
-  const selectedCategoryLabel = computed(
-    () =>
-      WORKOUT_COMPARISON_CATEGORIES.find((entry) => entry.value === selectedPreset.value.category)
-        ?.label || t.value('comparison')
-  )
+  const selectedCategoryLabel = computed(() => {
+    const category = WORKOUT_COMPARISON_CATEGORIES.find(
+      (entry) => entry.value === selectedPreset.value.category
+    )
+    return category ? categoryText(category) : t.value('comparison')
+  })
 
   const selectedModeLabel = computed(() => {
     if (selectedPreset.value.mode === 'stream') return t.value('mode_streams')
@@ -389,7 +398,7 @@
     return t.value('comparison_workout_count', { count: workoutIds.value.length })
   })
 
-  const selectedWorkoutSourceLabel = computed(() => selectedPreset.value.sourceLabel)
+  const selectedWorkoutSourceLabel = computed(() => presetText(selectedPreset.value.sourceLabel))
 
   function isWorkoutSelected(workoutId: string) {
     return comparisonStore.isSelected(workoutId)
@@ -1093,7 +1102,7 @@
                     }
                   "
                 >
-                  {{ category.label }}
+                  {{ categoryText(category) }}
                 </UButton>
               </div>
 
@@ -1108,7 +1117,7 @@
                 <div v-else class="space-y-5">
                   <div v-for="group in groupedPresets" :key="group.value" class="space-y-2">
                     <div class="text-[11px] font-black uppercase tracking-[0.24em] text-muted">
-                      {{ group.label }}
+                      {{ categoryText(group) }}
                     </div>
 
                     <button
@@ -1134,7 +1143,9 @@
                         </div>
                         <div class="min-w-0 flex-1">
                           <div class="flex flex-wrap items-center gap-2">
-                            <div class="font-bold text-highlighted">{{ preset.name }}</div>
+                            <div class="font-bold text-highlighted">
+                              {{ presetText(preset.name) }}
+                            </div>
                             <UBadge v-if="preset.flagship" color="primary" variant="soft" size="xs">
                               {{ t('flagship') }}
                             </UBadge>
@@ -1142,7 +1153,9 @@
                               {{ preset.visualType }}
                             </UBadge>
                           </div>
-                          <p class="mt-1 text-sm text-muted">{{ preset.description }}</p>
+                          <p class="mt-1 text-sm text-muted">
+                            {{ presetText(preset.description) }}
+                          </p>
                         </div>
                       </div>
                     </button>
@@ -1160,7 +1173,7 @@
                 <div class="space-y-3">
                   <div class="flex flex-wrap items-center gap-2">
                     <h1 class="text-3xl font-black tracking-tight text-highlighted">
-                      {{ selectedPreset.name }}
+                      {{ presetText(selectedPreset.name) }}
                     </h1>
                     <UBadge v-if="selectedPreset.flagship" color="primary" variant="soft">
                       {{ t('flagship') }}
@@ -1173,7 +1186,7 @@
                     </UBadge>
                   </div>
                   <p class="max-w-3xl text-sm leading-6 text-muted">
-                    {{ selectedPreset.description }}
+                    {{ presetText(selectedPreset.description) }}
                   </p>
                 </div>
 

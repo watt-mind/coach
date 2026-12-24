@@ -88,7 +88,9 @@
   })
   const queueLabel = computed(() => {
     if (!props.queuedCount) return ''
-    return props.queuedCount === 1 ? '1 message queued' : `${props.queuedCount} messages queued`
+    return t.value(props.hasActiveTurn ? 'input_queued_active' : 'input_queued', {
+      count: props.queuedCount
+    })
   })
   const attachmentMenuItems = computed(() => [
     [
@@ -310,8 +312,9 @@
         })
       } catch (error: any) {
         toast.add({
-          title: 'Upload failed',
-          description: error?.data?.message || `Could not upload ${file.name}.`,
+          title: t.value('input_upload_failed'),
+          description:
+            error?.data?.message || t.value('input_upload_failed_desc', { name: file.name }),
           color: 'error'
         })
       } finally {
@@ -441,7 +444,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('input_error_capture_failed'),
-        description: error?.message || 'Could not capture webcam photo.',
+        description: error?.message || t.value('input_capture_photo_failed'),
         color: 'error'
       })
     } finally {
@@ -511,8 +514,8 @@
           isWebcamModalOpen.value = false
         } catch (error: any) {
           toast.add({
-            title: 'Upload failed',
-            description: error?.message || 'Could not upload webcam video.',
+            title: t.value('input_upload_failed'),
+            description: error?.message || t.value('input_video_upload_failed'),
             color: 'error'
           })
         }
@@ -532,8 +535,8 @@
       webcamRecorder = null
       isRecordingWebcamVideo.value = false
       toast.add({
-        title: 'Recording failed',
-        description: 'Could not start webcam video recording.',
+        title: t.value('input_recording_failed'),
+        description: t.value('input_recording_failed_desc'),
         color: 'error'
       })
     }
@@ -616,8 +619,8 @@
           }
         } catch (error: any) {
           toast.add({
-            title: 'Transcription failed',
-            description: error?.data?.message || 'Could not transcribe your voice note.',
+            title: t.value('input_transcription_failed'),
+            description: error?.data?.message || t.value('input_transcription_failed_desc'),
             color: 'error'
           })
         } finally {
@@ -747,7 +750,7 @@
         type="file"
         accept="image/*,video/*"
         multiple
-        aria-label="Upload files"
+        :aria-label="t('input_upload_files')"
         class="hidden"
         @change="uploadFiles(($event.target as HTMLInputElement)?.files || null, imageInputRef)"
       />
@@ -756,7 +759,7 @@
         type="file"
         accept="image/*"
         capture="environment"
-        aria-label="Take photo"
+        :aria-label="t('input_action_take_photo')"
         class="hidden"
         @change="uploadFiles(($event.target as HTMLInputElement)?.files || null, cameraInputRef)"
       />
@@ -765,7 +768,7 @@
         type="file"
         accept="video/*"
         capture="environment"
-        aria-label="Record video"
+        :aria-label="t('input_action_record_video')"
         class="hidden"
         @change="uploadFiles(($event.target as HTMLInputElement)?.files || null, videoInputRef)"
       />
@@ -779,7 +782,7 @@
           <img
             v-if="isImageAttachment(attachment)"
             :src="attachment.url"
-            :alt="attachment.filename || 'Attachment preview'"
+            :alt="attachment.filename || t('input_attachment_preview')"
             class="h-24 w-full object-cover"
           />
           <video
@@ -797,7 +800,7 @@
           </div>
           <button
             type="button"
-            aria-label="Remove attachment"
+            :aria-label="t('input_remove_attachment')"
             class="absolute right-1 top-1 rounded-full bg-black/70 p-1 text-white"
             @click="
               () => {
@@ -808,7 +811,7 @@
             <UIcon name="i-heroicons-x-mark" class="h-3.5 w-3.5" />
           </button>
           <div class="border-t border-gray-200 px-2 py-1 text-[11px] dark:border-gray-800">
-            <div class="truncate">{{ attachment.filename || 'Image' }}</div>
+            <div class="truncate">{{ attachment.filename || t('input_image_fallback') }}</div>
             <div class="text-gray-500">{{ formatFileSize(attachment.size) }}</div>
           </div>
         </div>
@@ -819,7 +822,7 @@
         <span v-else-if="isRecording">{{ t('input_recording_voice') }}</span>
         <span v-else-if="isTranscribing">{{ t('input_transcribing') }}</span>
         <span v-else-if="props.queuedCount">
-          {{ queueLabel }}{{ props.hasActiveTurn ? ' while the current reply finishes' : '' }}
+          {{ queueLabel }}
         </span>
         <span v-else-if="isRecordingWebcamVideo">
           {{ t('input_recording_webcam', { time: webcamRecordingLabel }) }}
@@ -851,7 +854,7 @@
               icon="i-heroicons-plus"
               class="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
               :disabled="composerDisabled"
-              aria-label="Add attachment"
+              :aria-label="t('input_add_attachment')"
             />
           </UDropdownMenu>
         </template>
@@ -864,7 +867,7 @@
           :icon="isRecording ? 'i-heroicons-stop-circle' : 'i-heroicons-microphone'"
           class="shrink-0"
           :disabled="props.disabled || isTranscribing"
-          :aria-label="isRecording ? 'Stop dictation' : 'Start dictation'"
+          :aria-label="isRecording ? t('input_stop_dictation') : t('input_start_dictation')"
           @click="
             () => {
               void toggleRecording()

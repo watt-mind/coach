@@ -6,6 +6,7 @@
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
   const { t } = useTranslate('analytics')
+  const { presetText, categoryText } = usePresetText()
 
   definePageMeta({
     middleware: 'auth'
@@ -63,10 +64,11 @@
       if (!matchesCategory) return false
 
       if (!search) return true
-      return [widget.name, widget.description, widget.source].some((value) =>
-        String(value || '')
-          .toLowerCase()
-          .includes(search)
+      return [widget.name, presetText(widget.name), widget.description, widget.source].some(
+        (value) =>
+          String(value || '')
+            .toLowerCase()
+            .includes(search)
       )
     })
   })
@@ -84,6 +86,8 @@
       return [
         widget.name,
         widget.description,
+        presetText(widget.name),
+        presetText(widget.description),
         widget.source,
         widget.category,
         widget.audience
@@ -1050,7 +1054,7 @@
                         <h3
                           class="text-xs font-black uppercase tracking-widest text-neutral-500 truncate max-w-[200px]"
                         >
-                          {{ element.name }}
+                          {{ presetText(element.name) }}
                         </h3>
                         <UBadge
                           v-if="element.scopeMode === 'override'"
@@ -1416,7 +1420,7 @@
                 }
               "
             >
-              {{ category.label }}
+              {{ categoryText(category) }}
             </UButton>
             <UButton
               size="xs"
@@ -1462,7 +1466,7 @@
                   <p
                     class="text-sm font-bold text-gray-900 dark:text-white group-hover:text-primary-600 transition-colors truncate"
                   >
-                    {{ widget.name }}
+                    {{ presetText(widget.name) }}
                   </p>
                   <p class="text-[10px] text-neutral-500 font-medium uppercase tracking-tighter">
                     {{ widget.config.source }} • {{ widget.config.grouping }}
@@ -1502,10 +1506,10 @@
                   <p
                     class="text-sm font-bold text-gray-900 dark:text-white group-hover:text-primary-600 transition-colors truncate"
                   >
-                    {{ preset.name }}
+                    {{ presetText(preset.name) }}
                   </p>
                   <p class="text-[10px] text-neutral-500 font-normal line-clamp-1">
-                    {{ preset.description }}
+                    {{ presetText(preset.description) }}
                   </p>
                 </div>
                 <UIcon name="i-lucide-plus" class="w-4 h-4 text-neutral-400 self-center" />
@@ -1550,11 +1554,11 @@
 
   <UModal
     v-model:open="isExpandedWidgetOpen"
-    :title="expandedWidget?.name || t('hub_expanded_chart')"
+    :title="presetText(expandedWidget?.name) || t('hub_expanded_chart')"
     :description="
       expandedWidget?.description === 'Custom visualization'
         ? t('custom_visualization')
-        : expandedWidget?.description || t('hub_expanded_description')
+        : presetText(expandedWidget?.description) || t('hub_expanded_description')
     "
     :ui="{ content: 'sm:max-w-5xl' }"
   >
