@@ -1,0 +1,63 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import handler from '../../../../../server/api/workouts/streams.post'
+
+const mocks = vi.hoisted(() => {
+  vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+  vi.stubGlobal('defineRouteMeta', () => undefined)
+  vi.stubGlobal('readBody', async (event: any) => event.body)
+  vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
+  return { findMany: vi.fn(), streams: vi.fn() }
+})
+
+vi.mock('../../../../../server/utils/session', () => ({
+  getServerSession: vi.fn(async () => ({ user: { id: 'me' } }))
+}))
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: { workout: { findMany: mocks.findMany } }
+}))
+vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
+  workoutStreamRepository: { findManyByWorkoutIds: mocks.streams }
+}))
+
+const call = (body: Record<string, unknown>) => (handler as any)({ body })
+const ids = (count: number) => Array.from({ length: count }, (_, i) => `w-${i}`)
+
+describe('POST /api/workouts/streams limits', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.findMany.mockResolvedValue([{ id: 'w-0', user: {} }])
+    const time = Array.from({ length: 25000 }, (_, i) => i)
+    mocks.streams.mockResolvedValue(new Map([['w-0', { id: 's', workoutId: 'w-0', time }]]))
+  })
+
+  it('accepts 500 workouts and refuses 501 without reading any', async () => {
+    await expect(call({ workoutIds: ids(500) })).resolves.toHaveLength(1)
+    mocks.findMany.mockClear()
+
+    await expect(call({ workoutIds: ids(501) })).rejects.toMatchObject({ statusCode: 400 })
+    expect(mocks.findMany).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [undefined, 2000],
+    [150, 150],
+    [1_000_000, 10000],
+    [0.5, 1]
+  ])('returns for points %s at most %s samples', async (points, expected) => {
+    const [stream] = await call({ workoutIds: ['w-0'], points })
+
+    expect(stream.time).toHaveLength(expected)
+  })
+
+  it('reads only the baseline when no optional series is asked for', async () => {
+    await call({ workoutIds: ['w-0'], keys: ['hrZoneTimes', 'heartrate', 'watts', 'time'] })
+
+    expect(mocks.streams).toHaveBeenCalledWith(['w-0'], { baselineOnly: true })
+  })
+
+  it('reads the optional series that are asked for', async () => {
+    await call({ workoutIds: ['w-0'], keys: ['time', 'cadence', 'lapSplits', 'latlng'] })
+
+    expect(mocks.streams).toHaveBeenCalledWith(['w-0'], { fields: ['cadence', 'lapSplits'] })
+  })
+})
