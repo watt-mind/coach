@@ -70,5 +70,6 @@
   "setup_progress_view_insight": "Voir l'analyse",
   "setup_progress_retry_sync": "Relancer la synchronisation",
   "setup_progress_connect_apps": "Connecter des applications",
-  "setup_progress_data_summary": "{workouts} entraînements et {wellness} données de bien-être trouvés jusqu'à présent."
+  "setup_progress_data_summary": "{workouts} entraînements et {wellness} données de bien-être trouvés jusqu'à présent.",
+  "setup_progress_dismiss": "Masquer la progression de la configuration"
 }

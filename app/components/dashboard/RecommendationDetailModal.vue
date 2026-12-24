@@ -1,8 +1,8 @@
 <template>
   <UModal
     v-model:open="isOpen"
-    title="Today's Training Recommendation"
-    description="In-depth breakdown of your daily training recommendation. Suggested changes are only applied if you explicitly accept them."
+    :title="t('recommendation_modal_title')"
+    :description="t('recommendation_modal_description')"
   >
     <template #body>
       <div v-if="recommendation" class="space-y-4">
@@ -16,18 +16,22 @@
             {{ getRecommendationLabel(recommendation.recommendation) }}
           </UBadge>
           <p class="text-sm text-muted mt-2">
-            Confidence: {{ (recommendation.confidence * 100).toFixed(0) }}%
+            {{
+              t('recommendation_modal_confidence', {
+                percent: (recommendation.confidence * 100).toFixed(0)
+              })
+            }}
           </p>
         </div>
 
         <!-- Reasoning -->
         <div>
-          <h4 class="font-medium mb-2">Why?</h4>
+          <h4 class="font-medium mb-2">{{ t('recommendation_modal_why') }}</h4>
           <p class="text-sm text-muted">{{ recommendation.reasoning }}</p>
         </div>
 
         <div v-if="activeRecoveryItems.length">
-          <h4 class="font-medium mb-2">Recovery Context</h4>
+          <h4 class="font-medium mb-2">{{ t('recovery_context_label') }}</h4>
           <div class="space-y-2">
             <div
               v-for="item in activeRecoveryItems"
@@ -52,20 +56,20 @@
                 </UBadge>
               </div>
               <p class="mt-1 text-sm text-muted">
-                {{ item.description || 'Visible in today’s recovery context.' }}
+                {{ item.description || t('recommendation_modal_recovery_visible') }}
               </p>
             </div>
           </div>
         </div>
 
         <div v-if="todayCheckinSummary.length">
-          <h4 class="font-medium mb-2">Today’s check-in</h4>
+          <h4 class="font-medium mb-2">{{ t('recommendation_modal_checkin') }}</h4>
           <p class="text-sm text-muted">{{ todayCheckinSummary.join(' • ') }}</p>
         </div>
 
         <!-- Key Factors -->
         <div v-if="recommendation.analysisJson?.key_factors">
-          <h4 class="font-medium mb-2">Key Factors:</h4>
+          <h4 class="font-medium mb-2">{{ t('recommendation_modal_key_factors') }}</h4>
           <ul class="space-y-1">
             <li
               v-for="(factor, idx) in recommendation.analysisJson.key_factors"
@@ -80,28 +84,36 @@
 
         <!-- Planned Workout -->
         <div v-if="recommendation.analysisJson?.planned_workout">
-          <h4 class="font-medium mb-2">Original Plan:</h4>
+          <h4 class="font-medium mb-2">{{ t('recommendation_modal_original_plan') }}</h4>
           <div class="bg-gray-50 dark:bg-gray-800 p-3 rounded">
             <p class="font-medium">
               {{ recommendation.analysisJson.planned_workout.original_title }}
             </p>
             <p class="text-sm text-muted">
-              {{ recommendation.analysisJson.planned_workout.original_duration_min }} min •
-              {{ recommendation.analysisJson.planned_workout.original_tss }} TSS
+              {{
+                t('recommendation_modal_duration_tss', {
+                  minutes: recommendation.analysisJson.planned_workout.original_duration_min,
+                  tss: recommendation.analysisJson.planned_workout.original_tss
+                })
+              }}
             </p>
           </div>
         </div>
 
         <!-- Suggested Modifications -->
         <div v-if="recommendation.analysisJson?.suggested_modifications">
-          <h4 class="font-medium mb-2">Suggested Changes:</h4>
+          <h4 class="font-medium mb-2">{{ t('recommendation_modal_suggested_changes') }}</h4>
           <div class="bg-blue-50 dark:bg-blue-900/20 p-3 rounded">
             <p class="font-medium">
               {{ recommendation.analysisJson.suggested_modifications.new_title }}
             </p>
             <p class="text-sm text-muted mb-2">
-              {{ recommendation.analysisJson.suggested_modifications.new_duration_min }} min •
-              {{ recommendation.analysisJson.suggested_modifications.new_tss }} TSS
+              {{
+                t('recommendation_modal_duration_tss', {
+                  minutes: recommendation.analysisJson.suggested_modifications.new_duration_min,
+                  tss: recommendation.analysisJson.suggested_modifications.new_tss
+                })
+              }}
             </p>
             <p class="text-sm">
               {{ recommendation.analysisJson.suggested_modifications.description }}
@@ -128,7 +140,7 @@
             }
           "
         >
-          Close
+          {{ t('common_close') }}
         </UButton>
         <UButton
           v-if="canAccept"
@@ -141,7 +153,7 @@
             }
           "
         >
-          Accept Changes
+          {{ t('recommendation_modal_accept') }}
         </UButton>
       </div>
     </template>
@@ -149,7 +161,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import type { RecoveryContextItem } from '~/types/recovery-context'
+
+  const { t } = useTranslate('dashboard')
 
   const props = defineProps<{
     open: boolean
@@ -207,10 +222,10 @@
 
   function getRecommendationLabel(rec: string) {
     const labels: Record<string, string> = {
-      proceed: '✓ Proceed as Planned',
-      modify: '⟳ Modify Workout',
-      reduce_intensity: '↓ Reduce Intensity',
-      rest: '⏸ Rest Day'
+      proceed: t.value('training_recommendation_label_proceed'),
+      modify: t.value('training_recommendation_label_modify'),
+      reduce_intensity: t.value('training_recommendation_label_reduce'),
+      rest: t.value('training_recommendation_label_rest')
     }
     return labels[rec] || rec
   }

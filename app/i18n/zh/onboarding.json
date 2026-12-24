@@ -70,5 +70,6 @@
   "setup_progress_view_insight": "查看洞察",
   "setup_progress_retry_sync": "重试同步",
   "setup_progress_connect_apps": "连接应用",
-  "setup_progress_data_summary": "目前已找到 {workouts} 次训练和 {wellness} 条健康记录。"
+  "setup_progress_data_summary": "目前已找到 {workouts} 次训练和 {wellness} 条健康记录。",
+  "setup_progress_dismiss": "关闭设置进度"
 }

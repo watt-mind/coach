@@ -1,15 +1,15 @@
 <template>
   <UModal
     v-model:open="isOpen"
-    title="Performance Metric Customization"
-    description="Customize which performance metrics are displayed on your dashboard and toggle trend indicators."
+    :title="t('performance_scores_settings_title')"
+    :description="t('performance_scores_settings_description')"
   >
     <template #content>
       <UCard>
         <template #header>
           <div class="flex items-center justify-between">
             <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
-              Customize Performance Scores
+              {{ t('performance_scores_settings_heading') }}
             </h3>
             <UButton
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
@@ -27,11 +27,17 @@
 
         <div class="space-y-6">
           <div class="space-y-4">
-            <h4 class="font-medium text-gray-900 dark:text-white text-sm">General</h4>
+            <h4 class="font-medium text-gray-900 dark:text-white text-sm">
+              {{ t('performance_scores_settings_general') }}
+            </h4>
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">Show Trends</div>
-                <div class="text-xs text-muted">Display trend indicators (arrows/sparklines).</div>
+                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                  {{ t('performance_scores_settings_show_trends') }}
+                </div>
+                <div class="text-xs text-muted">
+                  {{ t('performance_scores_settings_show_trends_help') }}
+                </div>
               </div>
               <USwitch v-model="settings.showTrends" />
             </div>
@@ -40,7 +46,9 @@
           <div class="border-t border-gray-200 dark:border-gray-800" />
 
           <div class="space-y-4">
-            <h4 class="font-medium text-gray-900 dark:text-white text-sm">Visible Scores</h4>
+            <h4 class="font-medium text-gray-900 dark:text-white text-sm">
+              {{ t('performance_scores_settings_visible') }}
+            </h4>
 
             <div
               v-for="option in scoreOptions"
@@ -66,7 +74,7 @@
                 }
               "
             >
-              Reset Defaults
+              {{ t('athlete_profile_reset_defaults') }}
             </UButton>
             <UButton
               color="primary"
@@ -76,7 +84,7 @@
                 }
               "
             >
-              Done
+              {{ t('athlete_profile_done') }}
             </UButton>
           </div>
         </template>
@@ -86,7 +94,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { useDebounceFn } from '@vueuse/core'
+
+  const { t } = useTranslate('dashboard')
 
   const isOpen = defineModel<boolean>('open', { default: false })
   const userStore = useUserStore()
@@ -148,19 +159,22 @@
     { deep: true }
   )
 
-  const baseScoreOptions = [
-    { key: 'currentFitness', label: 'Current Fitness' },
-    { key: 'recoveryCapacity', label: 'Recovery Capacity' },
-    { key: 'nutritionCompliance', label: 'Nutrition Quality' },
-    { key: 'trainingConsistency', label: 'Training Consistency' },
-    { key: 'ctl', label: 'TL (Fitness)' },
-    { key: 'atl', label: 'ATL (Fatigue)' },
-    { key: 'tsb', label: 'TSB (Form)' },
-    { key: 'avgTss', label: 'Avg TSS' }
-  ] as const
+  const baseScoreOptions = computed(
+    () =>
+      [
+        { key: 'currentFitness', label: t.value('score_label_fitness') },
+        { key: 'recoveryCapacity', label: t.value('score_label_recovery') },
+        { key: 'nutritionCompliance', label: t.value('score_label_nutrition') },
+        { key: 'trainingConsistency', label: t.value('performance_scores_settings_consistency') },
+        { key: 'ctl', label: t.value('score_label_ctl') },
+        { key: 'atl', label: t.value('score_label_atl') },
+        { key: 'tsb', label: t.value('score_label_tsb') },
+        { key: 'avgTss', label: t.value('score_label_avg_tss') }
+      ] as const
+  )
 
   const scoreOptions = computed(() => {
-    return baseScoreOptions.filter((option) =>
+    return baseScoreOptions.value.filter((option) =>
       option.key === 'nutritionCompliance' ? nutritionEnabled.value : true
     )
   })

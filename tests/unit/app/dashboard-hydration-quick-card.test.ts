@@ -2,6 +2,17 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import DashboardHydrationQuickCard from '../../../app/components/dashboard/HydrationQuickCard.vue'
+import en from '../../../app/i18n/en/dashboard.json'
+
+vi.mock('@tolgee/vue', () => {
+  const translate = (key: string, params: Record<string, unknown> = {}) =>
+    String((en as Record<string, unknown>)[key]).replace(/\{(\w+)\}/g, (_, name) =>
+      String(params[name])
+    )
+  return {
+    useTranslate: () => ({ t: Object.assign(translate, { value: translate }) })
+  }
+})
 
 const fetchMock = vi.fn()
 

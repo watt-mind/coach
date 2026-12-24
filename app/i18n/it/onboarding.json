@@ -70,5 +70,6 @@
   "setup_progress_view_insight": "Visualizza insight",
   "setup_progress_retry_sync": "Riprova la sincronizzazione",
   "setup_progress_connect_apps": "Connetti app",
-  "setup_progress_data_summary": "Finora sono stati trovati {workouts} allenamenti e {wellness} registrazioni sul benessere."
+  "setup_progress_data_summary": "Finora sono stati trovati {workouts} allenamenti e {wellness} registrazioni sul benessere.",
+  "setup_progress_dismiss": "Nascondi avanzamento configurazione"
 }

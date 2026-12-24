@@ -70,5 +70,6 @@
   "setup_progress_view_insight": "Inzicht bekijken",
   "setup_progress_retry_sync": "Opnieuw synchroniseren",
   "setup_progress_connect_apps": "Apps koppelen",
-  "setup_progress_data_summary": "Tot nu toe zijn {workouts} trainingen en {wellness} welzijnsgegevens gevonden."
+  "setup_progress_data_summary": "Tot nu toe zijn {workouts} trainingen en {wellness} welzijnsgegevens gevonden.",
+  "setup_progress_dismiss": "Installatievoortgang verbergen"
 }

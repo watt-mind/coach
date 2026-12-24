@@ -24,7 +24,7 @@
             variant="ghost"
             size="xs"
             class="rounded-full"
-            aria-label="Edit Profile Settings"
+            :aria-label="t('athlete_profile_edit_settings')"
           />
           <UButton
             icon="i-heroicons-cog-6-tooth"
@@ -32,7 +32,7 @@
             variant="ghost"
             size="xs"
             class="rounded-full"
-            aria-label="Open Settings Modal"
+            :aria-label="t('athlete_profile_open_settings')"
             @click="
               () => {
                 showSettingsModal = true
@@ -113,14 +113,15 @@
                 {{ countries.find((c) => c.code === userStore.profile.country)?.flag }}
               </span>
               <p class="font-bold text-lg text-gray-900 dark:text-white">
-                {{ userStore.profile.name || 'Athlete' }}
+                {{ userStore.profile.name || t('athlete_profile_default_name') }}
               </p>
             </div>
             <p
               v-if="userStore.profile.age"
               class="text-gray-500 dark:text-gray-400 text-xs font-bold uppercase tracking-widest"
             >
-              {{ userStore.profile.age }} <span class="text-[9px] opacity-70">yrs</span>
+              {{ userStore.profile.age }}
+              <span class="text-[9px] opacity-70">{{ t('athlete_profile_years_short') }}</span>
             </p>
           </div>
         </div>
@@ -196,7 +197,8 @@
                 />
               </template>
               <template v-else-if="metric.key === 'age'">
-                {{ userStore.profile.age || 'N/A' }} <span class="text-[9px] opacity-70">yrs</span>
+                {{ userStore.profile.age || 'N/A' }}
+                <span class="text-[9px] opacity-70">{{ t('athlete_profile_years_short') }}</span>
               </template>
               <template v-else-if="metric.key === 'height'">
                 <span class="font-bold">{{
@@ -221,7 +223,7 @@
           <p
             class="text-[10px] font-bold text-purple-600 dark:text-purple-400 uppercase tracking-widest"
           >
-            Training Load & Form
+            {{ t('athlete_profile_training_load_form') }}
           </p>
           <UIcon
             name="i-heroicons-chevron-right"
@@ -306,7 +308,7 @@
           </div>
         </div>
         <div v-else class="text-xs text-gray-500 italic text-center py-1">
-          No training load data yet. Upload workouts with TSS to see CTL/ATL/TSB.
+          {{ t('athlete_profile_no_training_load') }}
         </div>
       </button>
 
@@ -316,7 +318,7 @@
           <p
             class="text-[10px] font-bold text-amber-600 dark:text-amber-400 uppercase tracking-widest"
           >
-            Core Performance
+            {{ t('athlete_profile_core_performance') }}
           </p>
           <UIcon
             name="i-heroicons-chevron-right"
@@ -511,7 +513,7 @@
                     <span
                       v-if="
                         userStore.profile.recentSleepDate &&
-                        formatWellnessDate(userStore.profile.recentSleepDate) !== 'today'
+                        !isToday(userStore.profile.recentSleepDate)
                       "
                       class="text-[9px] font-medium text-gray-500 dark:text-gray-400 normal-case"
                     >
@@ -618,15 +620,21 @@
           class="mt-4 pt-4 border-t border-gray-100 dark:border-gray-800"
         >
           <div class="flex items-center justify-between mb-2">
-            <p class="text-[9px] font-bold text-gray-400 uppercase tracking-widest">Sleep Stages</p>
+            <p class="text-[9px] font-bold text-gray-400 uppercase tracking-widest">
+              {{ t('athlete_profile_sleep_stages') }}
+            </p>
             <p class="text-[10px] font-medium text-gray-500">
-              {{ formatSleepTime(sleepStageTotalSecs) }} total
+              {{ t('athlete_profile_sleep_total', { time: formatSleepTime(sleepStageTotalSecs) }) }}
             </p>
           </div>
           <div class="h-2 w-full rounded-full overflow-hidden flex bg-gray-100 dark:bg-gray-800">
             <UTooltip
               v-if="userStore.profile.recentSleepDeep"
-              :text="`Deep: ${formatSleepTime(userStore.profile.recentSleepDeep)}`"
+              :text="
+                t('athlete_profile_sleep_deep_time', {
+                  time: formatSleepTime(userStore.profile.recentSleepDeep)
+                })
+              "
               class="h-full shrink-0"
               :style="{
                 width: (userStore.profile.recentSleepDeep / sleepStageTotalSecs) * 100 + '%'
@@ -646,7 +654,11 @@
             </UTooltip>
             <UTooltip
               v-if="userStore.profile.recentSleepLight"
-              :text="`Light: ${formatSleepTime(userStore.profile.recentSleepLight)}`"
+              :text="
+                t('athlete_profile_sleep_light_time', {
+                  time: formatSleepTime(userStore.profile.recentSleepLight)
+                })
+              "
               class="h-full shrink-0"
               :style="{
                 width: (userStore.profile.recentSleepLight / sleepStageTotalSecs) * 100 + '%'
@@ -656,7 +668,11 @@
             </UTooltip>
             <UTooltip
               v-if="userStore.profile.recentSleepAwake"
-              :text="`Awake: ${formatSleepTime(userStore.profile.recentSleepAwake)}`"
+              :text="
+                t('athlete_profile_sleep_awake_time', {
+                  time: formatSleepTime(userStore.profile.recentSleepAwake)
+                })
+              "
               class="h-full shrink-0"
               :style="{
                 width: (userStore.profile.recentSleepAwake / sleepStageTotalSecs) * 100 + '%'
@@ -668,7 +684,7 @@
           <div class="flex items-center gap-4 mt-2">
             <div class="flex items-center gap-1.5">
               <div class="w-1.5 h-1.5 rounded-full bg-indigo-600" />
-              <span class="text-[10px] text-gray-500">Deep</span>
+              <span class="text-[10px] text-gray-500">{{ t('athlete_profile_sleep_deep') }}</span>
             </div>
             <div class="flex items-center gap-1.5">
               <div class="w-1.5 h-1.5 rounded-full bg-purple-500" />
@@ -676,11 +692,11 @@
             </div>
             <div class="flex items-center gap-1.5">
               <div class="w-1.5 h-1.5 rounded-full bg-blue-400" />
-              <span class="text-[10px] text-gray-500">Light</span>
+              <span class="text-[10px] text-gray-500">{{ t('athlete_profile_sleep_light') }}</span>
             </div>
             <div v-if="userStore.profile.recentSleepAwake" class="flex items-center gap-1.5">
               <div class="w-1.5 h-1.5 rounded-full bg-rose-400" />
-              <span class="text-[10px] text-gray-500">Awake</span>
+              <span class="text-[10px] text-gray-500">{{ t('athlete_profile_sleep_awake') }}</span>
             </div>
           </div>
         </div>
@@ -705,7 +721,7 @@
             <p
               class="text-[10px] font-bold text-cyan-600 dark:text-cyan-400 uppercase tracking-widest"
             >
-              Upcoming Events
+              {{ t('athlete_profile_upcoming_events') }}
             </p>
             <UBadge color="neutral" variant="soft" size="xs">
               {{ upcomingEvents.length }}
@@ -732,7 +748,7 @@
               class="flex flex-col items-center justify-center w-10 h-10 rounded-lg bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-700 text-gray-600 dark:text-gray-400 shrink-0"
             >
               <span class="text-[10px] font-bold uppercase leading-none">{{
-                formatDate(event.date, 'MMM')
+                formatLocalizedDate(event.date, { month: 'short', timeZone: timezone })
               }}</span>
               <span class="text-sm font-bold">{{ formatDate(event.date, 'd') }}</span>
             </div>
@@ -777,7 +793,8 @@
   const profileModuleStaticClass =
     'w-full px-4 py-4 sm:p-4 border-b border-gray-200 dark:border-gray-800 sm:border-b-0 last:border-b-0 sm:rounded-xl sm:bg-gray-50 sm:dark:bg-gray-800/50 sm:ring-1 sm:ring-inset sm:ring-gray-200 sm:dark:ring-gray-700'
   const integrationStore = useIntegrationStore()
-  const { formatDate, formatDateUTC, getUserLocalDate } = useFormat()
+  const { formatDate, formatDateUTC, getUserLocalDate, timezone } = useFormat()
+  const { formatLocalizedDate } = useLocalizedDate()
   const { checkProfileStale, checkWellnessStale } = useDataStatus()
 
   const isGarminConnected = computed(() => {
@@ -912,17 +929,17 @@
     return (settings.value.hydration?.enabled ?? true) && nutritionEnabled.value
   })
 
-  const metricConfigs: Record<string, any> = {
+  const metricConfigs = computed<Record<string, any>>(() => ({
     // Profile Info
     maxHr: {
       icon: 'i-heroicons-heart-solid',
       iconColor: 'text-rose-500',
-      label: 'Max HR'
+      label: t.value('athlete_profile_max_hr')
     },
     restingHr: {
       icon: 'i-heroicons-heart',
       iconColor: 'text-rose-500',
-      label: 'Resting HR'
+      label: t.value('athlete_profile_resting_hr')
     },
     lthr: {
       icon: 'i-heroicons-fire',
@@ -932,67 +949,67 @@
     age: {
       icon: 'i-heroicons-calendar',
       iconColor: 'text-rose-500',
-      label: 'Age'
+      label: t.value('athlete_profile_age')
     },
     height: {
       icon: 'i-heroicons-arrows-up-down',
       iconColor: 'text-rose-500',
-      label: 'Height'
+      label: t.value('athlete_profile_height')
     },
     // Training Load
     ctl: {
       icon: 'i-heroicons-presentation-chart-line',
       iconColor: 'text-purple-500',
       label: 'CTL',
-      sublabel: 'fitness'
+      sublabel: t.value('athlete_profile_sub_fitness')
     },
     atl: {
       icon: 'i-heroicons-bolt',
       iconColor: 'text-purple-500',
       label: 'ATL',
-      sublabel: 'fatigue'
+      sublabel: t.value('athlete_profile_sub_fatigue')
     },
     tsb: {
       icon: 'i-heroicons-chart-bar',
       iconColor: '', // Handled by dynamic logic
       label: 'TSB',
-      sublabel: 'form'
+      sublabel: t.value('athlete_profile_sub_form')
     },
     // Core Performance
     ftp: {
       icon: 'i-heroicons-bolt-solid',
       iconColor: 'text-amber-500',
-      label: 'Default FTP'
+      label: t.value('athlete_profile_default_ftp')
     },
     rideFtp: {
       icon: 'i-lucide-bike',
       iconColor: 'text-amber-500',
-      label: 'Ride FTP'
+      label: t.value('athlete_profile_ride_ftp')
     },
     runFtp: {
       icon: 'i-lucide-person-standing',
       iconColor: 'text-amber-500',
-      label: 'Run FTP'
+      label: t.value('athlete_profile_run_ftp')
     },
     swimFtp: {
       icon: 'i-lucide-waves',
       iconColor: 'text-amber-500',
-      label: 'Swim FTP'
+      label: t.value('athlete_profile_swim_ftp')
     },
     skiFtp: {
       icon: 'i-lucide-trees',
       iconColor: 'text-amber-500',
-      label: 'Ski FTP'
+      label: t.value('athlete_profile_ski_ftp')
     },
     weight: {
       icon: 'i-heroicons-scale',
       iconColor: 'text-amber-500',
-      label: 'Weight'
+      label: t.value('athlete_profile_weight')
     },
     wKg: {
       icon: 'i-heroicons-chart-bar-square',
       iconColor: 'text-amber-500',
-      label: 'Default W/kg'
+      label: t.value('athlete_profile_default_wkg')
     },
     wPrime: {
       icon: 'i-heroicons-battery-100',
@@ -1002,13 +1019,13 @@
     thresholdPace: {
       icon: 'i-lucide-activity',
       iconColor: 'text-amber-500',
-      label: 'Pace'
+      label: t.value('athlete_profile_pace')
     },
     // Wellness
     sleep: {
       icon: 'i-heroicons-moon',
       iconColor: 'text-indigo-500',
-      label: 'Sleep'
+      label: t.value('athlete_profile_short_sleep')
     },
     hrv: {
       icon: 'i-heroicons-heart',
@@ -1023,32 +1040,32 @@
     bodyFat: {
       icon: 'i-heroicons-scale',
       iconColor: 'text-indigo-500',
-      label: 'BF%'
+      label: t.value('athlete_profile_short_body_fat')
     },
     recovery: {
       icon: 'i-heroicons-bolt',
       iconColor: 'text-indigo-500',
-      label: 'REC'
+      label: t.value('athlete_profile_short_recovery')
     },
     readiness: {
       icon: 'i-lucide-activity',
       iconColor: 'text-indigo-500',
-      label: 'READI'
+      label: t.value('athlete_profile_short_readiness')
     },
     fatigue: {
       icon: 'i-lucide-frown',
       iconColor: 'text-indigo-500',
-      label: 'FATIG'
+      label: t.value('athlete_profile_short_fatigue')
     },
     stress: {
       icon: 'i-heroicons-cloud',
       iconColor: 'text-indigo-500',
-      label: 'STRES'
+      label: t.value('athlete_profile_short_stress')
     },
     mood: {
       icon: 'i-lucide-smile',
       iconColor: 'text-indigo-500',
-      label: 'MOOD'
+      label: t.value('athlete_profile_short_mood')
     },
     spO2: {
       icon: 'i-lucide-activity',
@@ -1058,24 +1075,24 @@
     bloodPressure: {
       icon: 'i-heroicons-heart-solid',
       iconColor: 'text-indigo-500',
-      label: 'BP'
+      label: t.value('athlete_profile_short_blood_pressure')
     },
     respiration: {
       icon: 'i-lucide-wind',
       iconColor: 'text-indigo-500',
-      label: 'RESP'
+      label: t.value('athlete_profile_short_respiration')
     },
     skinTemp: {
       icon: 'i-lucide-thermometer',
       iconColor: 'text-indigo-500',
-      label: 'TEMP'
+      label: t.value('athlete_profile_short_temp')
     },
     vo2max: {
       icon: 'i-heroicons-chart-pie',
       iconColor: 'text-indigo-500',
-      label: 'VO2MX'
+      label: t.value('athlete_profile_short_vo2max')
     }
-  }
+  }))
 
   const pmcData = ref<any>(null)
   const pmcLoading = ref(false)
@@ -1290,12 +1307,21 @@
     const tStr = formatDateUTC(today, 'yyyy-MM-dd')
     const yStr = formatDateUTC(yesterday, 'yyyy-MM-dd')
 
-    if (dStr === tStr) return 'today'
-    if (dStr === yStr) return 'yesterday'
+    if (dStr === tStr) return t.value('athlete_profile_date_today')
+    if (dStr === yStr) return t.value('athlete_profile_date_yesterday')
 
     const diffDays = Math.floor((today.getTime() - date.getTime()) / (1000 * 60 * 60 * 24))
-    if (diffDays > 1 && diffDays < 7) return `${diffDays} days ago`
-    return formatDateUTC(date, 'MMM d')
+    if (diffDays > 1 && diffDays < 7) {
+      return t.value('athlete_profile_days_ago', { count: diffDays })
+    }
+    return formatLocalizedDate(date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  }
+
+  function isToday(dateStr: string): boolean {
+    return (
+      formatDateUTC(new Date(dateStr), 'yyyy-MM-dd') ===
+      formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
+    )
   }
 
   function formatDaysUntilEvent(dateStr: string): string {
@@ -1307,13 +1333,12 @@
     eventDate.setHours(0, 0, 0, 0)
 
     const dayDiff = Math.ceil((eventDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24))
-    if (dayDiff <= 0) return 'Today'
-    if (dayDiff === 1) return '1 day'
-    return `${dayDiff} days`
+    if (dayDiff <= 0) return t.value('athlete_profile_date_today_title')
+    return t.value('athlete_profile_days_until', { count: dayDiff })
   }
 
   function formatEventMeta(event: any): string {
-    const type = event?.subType || event?.type || 'Event'
+    const type = event?.subType || event?.type || t.value('athlete_profile_event')
     const location = [event?.city, event?.country].filter(Boolean).join(', ')
     if (location) return `${type} · ${location}`
     return type

@@ -70,5 +70,6 @@
   "setup_progress_view_insight": "Einblick ansehen",
   "setup_progress_retry_sync": "Synchronisierung wiederholen",
   "setup_progress_connect_apps": "Apps verbinden",
-  "setup_progress_data_summary": "Bisher wurden {workouts} Trainings und {wellness} Gesundheitsdatensätze gefunden."
+  "setup_progress_data_summary": "Bisher wurden {workouts} Trainings und {wellness} Gesundheitsdatensätze gefunden.",
+  "setup_progress_dismiss": "Einrichtungsfortschritt ausblenden"
 }

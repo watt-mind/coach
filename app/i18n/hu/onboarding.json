@@ -70,5 +70,6 @@
   "setup_progress_view_insight": "Elemzés megtekintése",
   "setup_progress_retry_sync": "Szinkronizálás újrapróbálása",
   "setup_progress_connect_apps": "Alkalmazások csatlakoztatása",
-  "setup_progress_data_summary": "Eddig {workouts} edzést és {wellness} állapotadatot találtunk."
+  "setup_progress_data_summary": "Eddig {workouts} edzést és {wellness} állapotadatot találtunk.",
+  "setup_progress_dismiss": "Beállítási folyamat elrejtése"
 }
