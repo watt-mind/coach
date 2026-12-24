@@ -52,8 +52,9 @@ const receive = (await import('../../../../../server/api/webhooks/oauth/[clientI
 const list = (await import('../../../../../server/api/developer/apps/[id]/webhook-logs.get'))
   .default as any
 
-const send = (clientId: string) => receive({ params: { clientId }, headers: {}, query: {} })
-const logsOf = (id: string) => list({ params: { id } })
+const send = (clientId: string, headers = {}, query = {}) =>
+  receive({ params: { clientId }, headers, query })
+const logsOf = (id: string) => list({ params: { id }, context: {} })
 
 describe('GET /api/developer/apps/:id/webhook-logs', () => {
   beforeEach(() => {

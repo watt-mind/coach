@@ -95,3 +95,53 @@ export const uploadPublicAsset = async (
     })
   }
 }
+
+const privateBucket = () => {
+  const name = process.env.GCS_PRIVATE_BUCKET_NAME
+  if (!name) throw new Error('GCS_PRIVATE_BUCKET_NAME is not set')
+  return storage.bucket(name)
+}
+
+/** Stores a file that can only be read through a signed address. */
+export const uploadPrivateAsset = async (
+  fileBuffer: Buffer | Uint8Array,
+  filename: string,
+  contentType?: string
+) => {
+  await privateBucket()
+    .file(filename)
+    .save(Buffer.from(fileBuffer), {
+      contentType,
+      resumable: false,
+      metadata: { cacheControl: 'private, max-age=3600' }
+    })
+}
+
+const SIGNING_WINDOW_MS = 30 * 60 * 1000
+
+/**
+ * An address that opens a private file for at least `validForMs`. It is the same for every call
+ * within a window, so that browsers can cache the file.
+ */
+export const signPrivateAsset = async (filename: string, validForMs: number) => {
+  const accessibleAt = Math.floor(Date.now() / SIGNING_WINDOW_MS) * SIGNING_WINDOW_MS
+  const [url] = await privateBucket()
+    .file(filename)
+    .getSignedUrl({
+      version: 'v4',
+      action: 'read',
+      accessibleAt,
+      expires: accessibleAt + SIGNING_WINDOW_MS + validForMs
+    })
+  return url
+}
+
+export const deletePrivateAsset = async (filename: string) => {
+  await privateBucket().file(filename).delete({ ignoreNotFound: true })
+}
+
+/** Deletes every private file below a folder; `prefix` must end with a slash. */
+export const deletePrivateFolder = async (prefix: string) => {
+  if (!/^[^/]+\/[^/]+\/$/.test(prefix)) throw new Error('Not a private folder')
+  await privateBucket().deleteFiles({ prefix })
+}

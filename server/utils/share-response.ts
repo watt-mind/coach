@@ -24,10 +24,76 @@ export function sanitizeSharedNutrition(nutrition: Record<string, unknown>) {
     endingGlycogenPercentage: _endingGlycogenPercentage,
     endingFluidDeficit: _endingFluidDeficit,
     isManualLock: _isManualLock,
+    notes: _notes,
+    notesUpdatedAt: _notesUpdatedAt,
+    feedback: _feedback,
+    feedbackText: _feedbackText,
     ...safe
   } = nutrition
 
   return safe
+}
+
+/** What the shared workout page and its charts read. */
+const SHARED_WORKOUT_FIELDS = [
+  'id',
+  'date',
+  'title',
+  'description',
+  'type',
+  'source',
+  'deviceName',
+  'durationSec',
+  'averageWatts',
+  'maxWatts',
+  'normalizedPower',
+  'weightedAvgWatts',
+  'averageHr',
+  'maxHr',
+  'averageCadence',
+  'maxCadence',
+  'tss',
+  'trainingLoad',
+  'ctl',
+  'atl',
+  'ftp',
+  'variabilityIndex',
+  'efficiencyFactor',
+  'decoupling',
+  'powerHrRatio',
+  'polarizationIndex',
+  'lrBalance',
+  'rpe',
+  'sessionRpe',
+  'feel',
+  'trimp',
+  'avgTemp',
+  'trainer',
+  'overallScore',
+  'technicalScore',
+  'effortScore',
+  'pacingScore',
+  'executionScore',
+  'aiAnalysisJson'
+] as const
+
+const SHARED_WORKOUT_RELATION_FIELDS = {
+  user: ['name', 'image'],
+  oauthApp: ['name', 'sourceName'],
+  plannedWorkout: ['id', 'title', 'type', 'durationSec'],
+  planAdherence: ['overallScore', 'summary', 'deviations', 'recommendations', 'analyzedAt'],
+  streams: ['time', 'heartrate', 'watts', 'hrZoneTimes', 'powerZoneTimes']
+} as const
+
+/** Allowlisted WORKOUT payload for public share links. */
+export function sanitizeSharedWorkout(workout: Record<string, unknown>) {
+  const shared = pickFields(workout, SHARED_WORKOUT_FIELDS)
+  for (const [relation, fields] of Object.entries(SHARED_WORKOUT_RELATION_FIELDS)) {
+    if (!(relation in workout)) continue
+    const value = workout[relation] as Record<string, unknown> | null
+    shared[relation] = value ? pickFields(value, fields) : null
+  }
+  return shared
 }
 
 const SHARED_WELLNESS_FIELDS = [
@@ -127,7 +193,7 @@ const SHARED_PLAN_WORKOUT_FIELDS = [
   'shareToken'
 ] as const
 
-function sanitizeSharedPlanWorkout(workout: Record<string, unknown>) {
+export function sanitizeSharedPlanWorkout(workout: Record<string, unknown>) {
   return pickFields(workout, SHARED_PLAN_WORKOUT_FIELDS)
 }
 

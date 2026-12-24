@@ -1,4 +1,5 @@
 import { requireAuth } from '../../utils/auth-guard'
+import { rejectWhileActingAsAthlete } from '../../utils/acting-as-athlete'
 import { prisma } from '../../utils/db'
 
 defineRouteMeta({
@@ -34,6 +35,7 @@ defineRouteMeta({
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['health:write'])
+  rejectWhileActingAsAthlete(event.context.session)
   const userId = user.id
 
   // 1. Delete Wellness records

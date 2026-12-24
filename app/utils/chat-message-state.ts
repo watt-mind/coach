@@ -53,3 +53,40 @@ export function shouldShowAssistantStatusRow(message: any) {
   const metadata = (message?.metadata || {}) as Record<string, any>
   return TERMINAL_FAILURE_STATUSES.has(String(metadata.turnStatus || ''))
 }
+
+const fileUrls = (message: any) =>
+  (Array.isArray(message?.parts) ? message.parts : [])
+    .filter((part: any) => part?.type === 'file')
+    .map((part: any) => part.url)
+    .join('\n')
+
+export function areMessageListsEquivalent(left: any[], right: any[]) {
+  if (left.length !== right.length) return false
+
+  for (let index = 0; index < left.length; index += 1) {
+    const leftMessage = left[index]
+    const rightMessage = right[index]
+
+    if (
+      leftMessage?.id !== rightMessage?.id ||
+      leftMessage?.role !== rightMessage?.role ||
+      leftMessage?.content !== rightMessage?.content ||
+      String(leftMessage?.createdAt || '') !== String(rightMessage?.createdAt || '')
+    ) {
+      return false
+    }
+
+    if (
+      JSON.stringify(leftMessage?.metadata || {}) !== JSON.stringify(rightMessage?.metadata || {})
+    ) {
+      return false
+    }
+
+    // A file's address expires, so a new one has to reach the page.
+    if (fileUrls(leftMessage) !== fileUrls(rightMessage)) {
+      return false
+    }
+  }
+
+  return true
+}

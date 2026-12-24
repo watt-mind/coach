@@ -83,7 +83,7 @@ describe('coachingRepository.declineCoachingRequest', () => {
 
     const { default: handler } =
       await import('../../../../../server/api/coaching/athletes/requests/[requestId]/decline.post')
-    await expect((handler as any)({})).rejects.toMatchObject({ statusCode })
+    await expect((handler as any)({ context: {} })).rejects.toMatchObject({ statusCode })
     expect(createUserNotification).not.toHaveBeenCalled()
   })
 })

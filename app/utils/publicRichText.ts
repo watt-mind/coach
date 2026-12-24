@@ -1,6 +1,6 @@
-import { marked } from 'marked'
+import { Marked } from 'marked'
 
-function escapeHtml(value: string) {
+export function escapeHtml(value: string) {
   return value
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
@@ -9,13 +9,13 @@ function escapeHtml(value: string) {
     .replaceAll("'", '&#39;')
 }
 
-function sanitizePublicUrl(value: string) {
+function sanitizePublicUrl(value: string, protocols = ['http:', 'https:']) {
   if (!value) return null
   if (value.startsWith('/')) return value
 
   try {
     const url = new URL(value)
-    if (url.protocol === 'http:' || url.protocol === 'https:') {
+    if (protocols.includes(url.protocol)) {
       return url.toString()
     }
   } catch {
@@ -25,46 +25,41 @@ function sanitizePublicUrl(value: string) {
   return null
 }
 
-function extractAttribute(tag: string, attribute: string) {
-  const match = tag.match(new RegExp(`${attribute}="([^"]*)"`, 'i'))
-  return match?.[1] || ''
-}
+const titleAttribute = (title?: string | null) => (title ? ` title="${escapeHtml(title)}"` : '')
 
-function sanitizeRenderedMedia(html: string) {
-  return html.replace(/<img\b[^>]*>/gi, (tag) => {
-    const src = sanitizePublicUrl(extractAttribute(tag, 'src'))
-    if (!src) return ''
+// Markdown only: HTML in the text is no syntax here and shows as it was typed.
+const markdown = new Marked({
+  tokenizer: { html: () => undefined, tag: () => undefined },
+  renderer: {
+    link({ href, title, tokens }) {
+      const text = this.parser.parseInline(tokens)
+      const url = sanitizePublicUrl(href, ['http:', 'https:', 'mailto:'])
+      if (!url) return text
+      return `<a href="${escapeHtml(url)}"${titleAttribute(title)} rel="noopener noreferrer">${text}</a>`
+    },
+    image({ href, title, text }) {
+      const url = sanitizePublicUrl(href)
+      if (!url) return ''
+      return `<img src="${escapeHtml(url)}" alt="${escapeHtml(text)}"${titleAttribute(title)} loading="lazy" decoding="async" />`
+    }
+  }
+})
 
-    const alt = escapeHtml(extractAttribute(tag, 'alt'))
-    const title = extractAttribute(tag, 'title')
-    const titleAttribute = title ? ` title="${escapeHtml(title)}"` : ''
-
-    return `<img src="${src}" alt="${alt}"${titleAttribute} loading="lazy" decoding="async" />`
-  })
-}
-
-function sanitizeRenderedLinks(html: string) {
-  return html.replace(/<a\b[^>]*>([\s\S]*?)<\/a>/gi, (tag, content: string) => {
-    const href = sanitizePublicUrl(extractAttribute(tag, 'href'))
-    if (!href) return content
-
-    const title = extractAttribute(tag, 'title')
-    const titleAttribute = title ? ` title="${escapeHtml(title)}"` : ''
-
-    return `<a href="${escapeHtml(href)}"${titleAttribute} rel="noopener noreferrer">${content}</a>`
-  })
-}
-
-function sanitizeRenderedMarkdown(html: string) {
-  return sanitizeRenderedLinks(sanitizeRenderedMedia(html))
-}
-
-export function renderSafeMarkdown(value?: string | null) {
+function render(value: string | null | undefined, parse: (value: string) => unknown) {
   if (!value) return ''
-  return sanitizeRenderedMarkdown(marked.parse(escapeHtml(value)) as string)
+  try {
+    return parse(value) as string
+  } catch {
+    // Thousands of nested quotes are too deep for the parser.
+    return escapeHtml(value)
+  }
+}
+
+/** Markdown that anybody may have written, as HTML for `v-html`. */
+export function renderSafeMarkdown(value?: string | null) {
+  return render(value, (text) => markdown.parse(text))
 }
 
 export function renderSafeInlineMarkdown(value?: string | null) {
-  if (!value) return ''
-  return sanitizeRenderedMarkdown(marked.parseInline(escapeHtml(value)) as string)
+  return render(value, (text) => markdown.parseInline(text))
 }

@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from 'uuid'
 import { requireAuth } from '../../utils/auth-guard'
 import { uploadPublicAsset } from '../../utils/storage'
+import { hasPrivateChatFiles, uploadChatFile } from '../../utils/chat-files'
 
 function normalizeMediaType(mediaType?: string) {
   if (!mediaType) return ''
@@ -17,8 +18,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'No file uploaded' })
   }
 
-  // Assume single file upload
-  const file = files[0]
+  const purpose = files.find((part) => part.name === 'purpose')?.data.toString()
+  const file = files.find((part) => part.filename)
   if (!file || !file.filename) {
     throw createError({ statusCode: 400, message: 'Invalid file' })
   }
@@ -65,7 +66,13 @@ export default defineEventHandler(async (event) => {
   const uniqueFilename = `uploads/${userId}/${uuidv4()}.${ext}`
 
   // 5. Upload
+  // Only the pages for public profiles need a public file, and they run in a web session.
+  const isPrivate = purpose === 'chat' || event.context.authType !== 'session'
   try {
+    if (isPrivate && hasPrivateChatFiles()) {
+      return { success: true, ...(await uploadChatFile(user.id, file.data, ext, mediaType)) }
+    }
+
     const url = await uploadPublicAsset(file.data, uniqueFilename, mediaType)
 
     return {
@@ -74,9 +81,10 @@ export default defineEventHandler(async (event) => {
       filename: uniqueFilename
     }
   } catch (error: any) {
+    console.error('Upload failed:', error)
     throw createError({
       statusCode: 500,
-      message: error.message || 'Upload failed'
+      message: 'Upload failed'
     })
   }
 })
