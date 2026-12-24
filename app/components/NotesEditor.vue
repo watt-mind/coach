@@ -144,7 +144,7 @@
             class="hover:bg-primary-50 dark:hover:bg-primary-950"
             :class="{
               'bg-primary-100 dark:bg-primary-900 text-primary-600 dark:text-primary-400':
-                editor?.isActive('')
+                editor?.isActive('italic')
             }"
             @click="
               () => {
