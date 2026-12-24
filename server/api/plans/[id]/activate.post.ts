@@ -231,7 +231,8 @@ export default defineEventHandler(async (event) => {
                         type: workout.type,
                         category: workout.category,
                         ...loadFields,
-                        completionStatus: 'PENDING'
+                        completionStatus: 'PENDING',
+                        managedBy: 'COACH_WATTS'
                       }
                     })
                   }

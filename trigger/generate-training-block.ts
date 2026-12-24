@@ -95,6 +95,8 @@ const trainingBlockSchema = {
   required: ['weeks']
 }
 
+const ENDED_PLAN_STATUSES = ['ABANDONED', 'ARCHIVED']
+
 export async function runGenerateTrainingBlock(
   payload: {
     userId: string
@@ -157,6 +159,10 @@ export async function runGenerateTrainingBlock(
   })
 
   if (!block) throw new Error('Block not found')
+  if (ENDED_PLAN_STATUSES.includes(block.plan.status)) {
+    logger.log('[GenerateBlock] The plan has ended, skipping generation', { blockId })
+    return { success: true, blockId, skipped: true }
+  }
   const goal = block.plan.goal
   if (!goal) throw new Error('Training plan goal not found')
 
@@ -562,11 +568,23 @@ Return valid JSON matching the schema provided.`
         // Verify block still exists (it might have been deleted while Gemini was thinking)
         const currentBlock = await tx.trainingBlock.findUnique({
           where: { id: blockId },
-          select: { id: true }
+          select: { trainingPlanId: true }
         })
 
         if (!currentBlock) {
           logger.warn('[GenerateBlock] Block was deleted during generation, skipping persistence', {
+            blockId
+          })
+          return
+        }
+
+        // Ending a plan clears its future workouts, so nothing may be added to it afterwards.
+        // The lock makes a plan that is being ended right now wait for this save, or the reverse.
+        const [plan] = await tx.$queryRaw<Array<{ status: string }>>`
+          SELECT "status" FROM "TrainingPlan"
+          WHERE "id" = ${currentBlock.trainingPlanId} FOR SHARE`
+        if (!plan || ENDED_PLAN_STATUSES.includes(plan.status)) {
+          logger.warn('[GenerateBlock] The plan ended during generation, skipping persistence', {
             blockId
           })
           return

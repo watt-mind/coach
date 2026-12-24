@@ -137,6 +137,15 @@ describe('activating a template', () => {
     expect(plain).toMatchObject({ ...load, workIntensity: 0.7 })
   })
 
+  it("marks the workouts as the plan's own, so they leave the calendar with the plan", async () => {
+    template([{ dayIndex: 0, title: 'Ride', type: 'Ride', managedBy: 'USER' }])
+
+    await activate(event)
+
+    const [workout] = db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
+    expect(workout.managedBy).toBe('COACH_WATTS')
+  })
+
   it("starts workouts at the template's time, else at the athlete's default", async () => {
     template([
       { dayIndex: 0, title: 'No time', type: 'Ride' },
