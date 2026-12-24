@@ -731,5 +731,14 @@
   "editor_type_testing_desc": "現在のパフォーマンス（FTP、VO2max、タイムトライアル）を測定するブロックです。",
   "editor_type_transition": "移行期/オフシーズン",
   "editor_type_transition_desc": "自由な運動やクロストレーニングで心身を回復させます。",
-  "editor_update_failed": "プランを更新できませんでした"
+  "editor_update_failed": "プランを更新できませんでした",
+  "settings_title": "プラン設定を変更",
+  "settings_hint": "新しい目標は今週から適用されます。再生成すると、現在のブロックの未完了ワークアウトが置き換わります。以降のブロックは、生成時に新しい設定を使用します。",
+  "settings_availability": "週間の空き時間を変更",
+  "settings_save": "保存のみ",
+  "settings_save_regenerate": "保存して再生成",
+  "settings_saved": "プラン設定を保存しました",
+  "settings_save_failed": "設定を保存できませんでした",
+  "settings_availability_saved": "週間の空き時間を保存しました",
+  "settings_availability_load_failed": "空き時間を読み込めませんでした"
 }

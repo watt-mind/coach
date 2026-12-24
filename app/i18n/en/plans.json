@@ -731,5 +731,14 @@
   "editor_type_testing_desc": "A block dedicated to measuring current performance (FTP, VO2 Max, or Time Trials).",
   "editor_type_transition": "Transition/Off-season",
   "editor_type_transition_desc": "Mental and physical recovery with unstructured or cross-training activities.",
-  "editor_update_failed": "Failed to update plan"
+  "editor_update_failed": "Failed to update plan",
+  "settings_title": "Change plan settings",
+  "settings_hint": "New targets apply from this week on. Regenerating replaces the open workouts of the current block. Later blocks use the new settings when you generate them.",
+  "settings_availability": "Change weekly availability",
+  "settings_save": "Save only",
+  "settings_save_regenerate": "Save and regenerate",
+  "settings_saved": "Plan settings saved",
+  "settings_save_failed": "Settings could not be saved",
+  "settings_availability_saved": "Weekly availability saved",
+  "settings_availability_load_failed": "Availability could not be loaded"
 }

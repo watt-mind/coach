@@ -731,5 +731,14 @@
   "editor_type_testing_desc": "Un blocco dedicato a misurare la prestazione attuale (FTP, VO2 max o cronometro).",
   "editor_type_transition": "Transizione/Off-season",
   "editor_type_transition_desc": "Recupero mentale e fisico con attività libere o cross-training.",
-  "editor_update_failed": "Impossibile aggiornare il piano"
+  "editor_update_failed": "Impossibile aggiornare il piano",
+  "settings_title": "Modifica impostazioni del piano",
+  "settings_hint": "I nuovi obiettivi valgono da questa settimana. La rigenerazione sostituisce gli allenamenti ancora da svolgere del blocco attuale. I blocchi successivi useranno le nuove impostazioni quando li generi.",
+  "settings_availability": "Modifica disponibilità settimanale",
+  "settings_save": "Solo salva",
+  "settings_save_regenerate": "Salva e rigenera",
+  "settings_saved": "Impostazioni del piano salvate",
+  "settings_save_failed": "Impossibile salvare le impostazioni",
+  "settings_availability_saved": "Disponibilità settimanale salvata",
+  "settings_availability_load_failed": "Impossibile caricare la disponibilità"
 }

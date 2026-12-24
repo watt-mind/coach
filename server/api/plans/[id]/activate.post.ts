@@ -165,6 +165,7 @@ export default defineEventHandler(async (event) => {
       name: plan.name ? `${plan.name} (Active)` : 'New Plan from Template',
       description: plan.description,
       strategy: plan.strategy,
+      recoveryRhythm: plan.recoveryRhythm,
       status: 'ACTIVE',
       startDate: startDate,
       targetDate: plan.targetDate,

@@ -254,8 +254,20 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
   // 2. Prepare Context Data
   // Map existing weeks to get volume targets before we delete them
   const volumeTargets = block.weeks
-    .map((w) => `Week ${w.weekNumber}: ${w.volumeTargetMinutes} mins (TSS ~${w.tssTarget})`)
+    .map(
+      (w) =>
+        `Week ${w.weekNumber}: ${w.volumeTargetMinutes} mins (TSS ~${w.tssTarget})${w.isRecovery ? ' - recovery week' : ''}`
+    )
     .join('\n')
+
+  // The stored weeks decide: after a change of rhythm they can differ from the block's cadence.
+  const recoveryWeekNumbers = block.weeks.filter((w) => w.isRecovery).map((w) => w.weekNumber)
+  const recoveryWeeks =
+    block.weeks.length === 0
+      ? `Week ${block.recoveryWeekIndex || block.plan.recoveryRhythm}`
+      : recoveryWeekNumbers.length > 0
+        ? recoveryWeekNumbers.map((n) => `Week ${n}`).join(', ')
+        : 'None'
 
   // Calculate Global Week Context
   let globalWeekStart = 1
@@ -413,7 +425,7 @@ CURRENT BLOCK CONTEXT:
 - Global Timeline: Weeks ${globalWeekStart}-${globalWeekEnd} of ${totalPlanWeeks}
 - Start Date: ${formatDateUTC(block.startDate)}
 - Progression Logic: ${block.progressionLogic || 'Standard linear progression'}
-- Recovery Week: Week ${block.recoveryWeekIndex || block.plan.recoveryRhythm} is a recovery week.
+- Recovery Weeks: ${recoveryWeeks}
 
 VOLUME TARGETS (Baseline from Plan Wizard):
 ${volumeTargets}
@@ -597,7 +609,12 @@ Return valid JSON matching the schema provided.`
         // Clear existing
         const existingWeeks = await tx.trainingWeek.findMany({
           where: { blockId },
-          select: { id: true }
+          select: {
+            id: true,
+            weekNumber: true,
+            volumeTargetMinutes: true,
+            isRecovery: true
+          }
         })
 
         const weekIds = existingWeeks.map((w) => w.id)
@@ -710,7 +727,8 @@ Return valid JSON matching the schema provided.`
 
           // Wizard-defined targets are the source of truth; the AI's self-reported
           // volume target can silently diverge from what it actually scheduled. (CW-316)
-          const originalWeek = block.weeks.find((w) => w.weekNumber === schedule.weekNumber)
+          // Read again above, because the athlete can change them during the generation.
+          const originalWeek = existingWeeks.find((w) => w.weekNumber === schedule.weekNumber)
 
           const createdWeek = await tx.trainingWeek.create({
             data: {
