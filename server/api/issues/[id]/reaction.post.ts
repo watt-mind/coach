@@ -23,11 +23,17 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Invalid emoji' })
   }
 
+  const isAdmin = Boolean(session.user.isAdmin)
+  const issue = await issuesRepository.getById(id, isAdmin ? undefined : session.user.id, isAdmin)
+  if (!issue) {
+    throw createError({ statusCode: 404, statusMessage: 'Issue not found' })
+  }
+
   const updatedReport = await issuesRepository.toggleIssueReaction(
     id,
     session.user.id,
     result.data.emoji
   )
 
-  return updatedReport
+  return { id, reactions: updatedReport?.reactions ?? {} }
 })
