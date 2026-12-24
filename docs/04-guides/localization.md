@@ -156,7 +156,15 @@ Some older code calls `tr('key', 'English text')`, from `useResolvedTranslate` o
 
 ### Verifying
 
-Typecheck and lint cannot catch a missing translation — the only gate is looking at a page. Load it under `?lang=hu` (or any locale whose JSON is behind `en`) and confirm English words render where the translation is missing, and that no `snake_case` identifiers appear as visible text:
+The English fallback hides a missing translation on the page, and typecheck and lint do not see it. List what each language lacks:
+
+```bash
+pnpm cw:cli translations untranslated
+```
+
+It counts per namespace and also reports empty texts: `""` renders as blank, not as English. `admin-stats` is left out because admin pages stay in English. The command only reports; it does not fail CI.
+
+To check that no raw key shows on a page, load it under `?lang=hu`:
 
 ```bash
 bin/worktree-dev.sh
