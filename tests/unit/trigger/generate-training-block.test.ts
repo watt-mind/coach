@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
     $transaction: vi.fn()
   },
   tx: {
+    $queryRaw: vi.fn(),
     trainingBlock: { findUnique: vi.fn() },
     trainingWeek: { findMany: vi.fn(), create: vi.fn(), deleteMany: vi.fn() },
     plannedWorkout: {
@@ -222,7 +223,8 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
         }
       ]
     })
-    mocks.tx.trainingBlock.findUnique.mockResolvedValue({ id: 'block-1' })
+    mocks.tx.trainingBlock.findUnique.mockResolvedValue({ trainingPlanId: 'plan-1' })
+    mocks.tx.$queryRaw.mockResolvedValue([{ status: 'ACTIVE' }])
     mocks.tx.trainingWeek.findMany.mockResolvedValue([{ id: 'old-week-1' }])
     mocks.tx.trainingWeek.create.mockImplementation(async ({ data }) => ({
       ...data,
@@ -557,6 +559,30 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     expect(mocks.tx.plannedWorkout.createMany).not.toHaveBeenCalled()
     expect(mocks.upload).not.toHaveBeenCalled()
     expect(mocks.prisma.plannedWorkout.findMany).not.toHaveBeenCalled()
+  })
+
+  it.each(['ABANDONED', 'ARCHIVED'])(
+    'saves nothing if the plan became %s during generation',
+    async (status) => {
+      mocks.tx.$queryRaw.mockResolvedValue([{ status }])
+      await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+      expect(mocks.tx.plannedWorkout.deleteMany).not.toHaveBeenCalled()
+      expect(mocks.tx.plannedWorkout.createMany).not.toHaveBeenCalled()
+      expect(mocks.upload).not.toHaveBeenCalled()
+    }
+  )
+
+  it('asks the AI nothing for a plan that has already ended', async () => {
+    const block = await mocks.prisma.trainingBlock.findUnique()
+    mocks.prisma.trainingBlock.findUnique.mockResolvedValue({
+      ...block,
+      plan: { ...block.plan, status: 'ABANDONED' }
+    })
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    expect(mocks.generate).not.toHaveBeenCalled()
+    expect(mocks.tx.plannedWorkout.createMany).not.toHaveBeenCalled()
   })
 
   const regenerate = () =>
