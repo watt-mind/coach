@@ -331,6 +331,7 @@
   "recommendation_modal_why": "Why?",
   "recommendation_modal_accept": "Accept Changes",
   "release_modal_ack": "Got it",
+  "release_modal_all": "See all changes",
   "release_modal_desc": "Summary of the latest features, improvements, and fixes in this release.",
   "release_modal_title": "What's New in Coach Watts",
   "score_desc_atl": "Acute Training Load (ATL) represents your short-term fatigue based on the last 7 days of training.",

@@ -408,6 +408,7 @@
   "recommendation_modal_why": "Почему?",
   "recommendation_modal_accept": "Принять изменения",
   "release_modal_ack": "Понятно",
+  "release_modal_all": "Посмотреть все изменения",
   "release_modal_desc": "Краткий обзор последних функций, улучшений и исправлений в этом выпуске.",
   "release_modal_title": "Что нового в Coach Watts",
   "score_desc_atl": "Острая тренировочная нагрузка (ATL) отражает кратковременную усталость по тренировкам за последние 7 дней.",

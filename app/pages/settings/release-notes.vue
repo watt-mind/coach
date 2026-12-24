@@ -76,6 +76,7 @@
         </template>
 
         <div class="max-w-none text-default">
+          <p v-if="release.title" class="font-semibold text-highlighted">{{ release.title }}</p>
           <MDC :value="release.content || ''" :components="components" />
         </div>
       </UCard>
@@ -127,11 +128,13 @@
       h('ol', { ...props, class: 'list-decimal list-inside my-2' }, slots.default?.())
   }
 
-  function formatDate(date: string) {
+  function formatDate(date: string | null) {
+    if (!date) return ''
     return new Date(date).toLocaleDateString(undefined, {
       year: 'numeric',
       month: 'long',
-      day: 'numeric'
+      day: 'numeric',
+      timeZone: 'UTC'
     })
   }
 </script>

@@ -408,6 +408,7 @@
   "recommendation_modal_why": "Pourquoi ?",
   "recommendation_modal_accept": "Accepter",
   "release_modal_ack": "Compris",
+  "release_modal_all": "Voir tous les changements",
   "release_modal_desc": "Résumé des dernières fonctionnalités, améliorations et corrections de cette version.",
   "release_modal_title": "Nouveautés de Coach Watts",
   "score_desc_atl": "La charge d'entraînement aiguë (ATL) représente votre fatigue à court terme basée sur les 7 derniers jours d'entraînement.",

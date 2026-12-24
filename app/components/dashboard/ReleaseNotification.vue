@@ -83,7 +83,15 @@
       </template>
 
       <template #footer>
-        <div class="flex justify-end gap-2">
+        <div class="flex w-full flex-wrap items-center justify-end gap-2">
+          <UButton
+            to="/changelog"
+            target="_blank"
+            :label="t('release_modal_all')"
+            color="neutral"
+            variant="link"
+            class="mr-auto px-0"
+          />
           <UButton
             :label="t('common_close')"
             color="neutral"

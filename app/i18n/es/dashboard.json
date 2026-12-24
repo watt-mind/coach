@@ -408,6 +408,7 @@
   "recommendation_modal_why": "¿Por qué?",
   "recommendation_modal_accept": "Aceptar cambios",
   "release_modal_ack": "Entendido",
+  "release_modal_all": "Ver todos los cambios",
   "release_modal_desc": "Resumen de las últimas funciones, mejoras y correcciones de esta versión.",
   "release_modal_title": "Novedades de Coach Watts",
   "score_desc_atl": "La carga aguda de entrenamiento (ATL) representa tu fatiga a corto plazo según los últimos 7 días de entrenamiento.",

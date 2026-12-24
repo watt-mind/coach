@@ -408,6 +408,7 @@
   "recommendation_modal_why": "Waarom?",
   "recommendation_modal_accept": "Wijzigingen accepteren",
   "release_modal_ack": "Begrepen",
+  "release_modal_all": "Alle wijzigingen bekijken",
   "release_modal_desc": "Overzicht van de nieuwste functies, verbeteringen en oplossingen in deze release.",
   "release_modal_title": "Wat is er nieuw in Coach Watts",
   "score_desc_atl": "Acute trainingsbelasting (ATL) is je vermoeidheid op korte termijn, op basis van de laatste 7 trainingsdagen.",

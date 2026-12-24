@@ -408,6 +408,7 @@
   "recommendation_modal_why": "Warum?",
   "recommendation_modal_accept": "Änderungen annehmen",
   "release_modal_ack": "Verstanden",
+  "release_modal_all": "Alle Änderungen ansehen",
   "release_modal_desc": "Zusammenfassung der neuesten Funktionen, Verbesserungen und Fehlerbehebungen in dieser Version.",
   "release_modal_title": "Was ist neu in Coach Watts",
   "score_desc_atl": "Die akute Trainingsbelastung (ATL) steht für deine kurzfristige Ermüdung aus den letzten 7 Trainingstagen.",

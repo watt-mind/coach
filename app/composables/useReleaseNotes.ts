@@ -1,10 +1,10 @@
 export const useReleaseNotes = () => {
   const STORAGE_KEY = 'coach-wattz-last-seen-release'
-  const config = useRuntimeConfig()
 
   // State
   const hasNewRelease = ref(false)
   const currentReleaseContent = ref<string | null>(null)
+  const currentVersion = ref<string | null>(null)
   const isReleaseModalOpen = ref(false)
   const loading = ref(false)
 
@@ -15,22 +15,22 @@ export const useReleaseNotes = () => {
 
     loading.value = true
     try {
-      const { version, content } = (await ($fetch as any)('/api/releases/current')) as {
-        version: string
-        content: string | null
-      }
-
-      if (!content) {
+      const release = await $fetch('/api/releases/current')
+      if (!release) {
         hasNewRelease.value = false
         return
       }
+      const { title, content } = release
+      // Stored without the v, as in earlier versions of the app.
+      const version = release.version.replace(/^v/, '')
+      currentVersion.value = version
 
       const lastSeenVersion = localStorage.getItem(STORAGE_KEY)
 
       // If we haven't seen this version yet, mark as new
       if (lastSeenVersion !== version) {
         hasNewRelease.value = true
-        currentReleaseContent.value = content
+        currentReleaseContent.value = title ? `## ${title}\n\n${content}` : content
       } else {
         hasNewRelease.value = false
       }
@@ -43,8 +43,7 @@ export const useReleaseNotes = () => {
   }
 
   function markAsSeen() {
-    const version = config.public.version as string
-    localStorage.setItem(STORAGE_KEY, version)
+    if (currentVersion.value) localStorage.setItem(STORAGE_KEY, currentVersion.value)
     hasNewRelease.value = false
     isReleaseModalOpen.value = false
   }
