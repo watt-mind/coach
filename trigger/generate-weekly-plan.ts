@@ -574,12 +574,7 @@ export async function runGenerateWeeklyPlan(payload: {
 
     if (fullContext) {
       weekVolumeTargetMinutes = fullContext.volumeTargetMinutes || null
-      // Changing a week's volume leaves its stored TSS target behind, so the volume sets the minimum.
-      weekTssTarget =
-        Math.max(
-          fullContext.tssTarget || 0,
-          Math.round(((weekVolumeTargetMinutes || 0) / 60) * TSS_PER_HOUR)
-        ) || null
+      weekTssTarget = fullContext.tssTarget || null
       planContext = `
 CONTEXT FROM MASTER PLAN:
 - Plan Name: ${fullContext.block.plan.name || fullContext.block.plan.goal?.title || 'Custom Plan'}
@@ -901,8 +896,15 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       tssEstimate: d.targetTSS
     }))
   })
+  // Older volume changes left the stored TSS target behind. The limit is never below what the week's
+  // volume usually brings, so that such a target can't shrink a correct week.
+  const usualTss = Math.round(((weekVolumeTargetMinutes || 0) / 60) * TSS_PER_HOUR)
   const weekTargets: WeekVolumeTarget[] = [
-    { weekNumber: 1, volumeTargetMinutes: weekVolumeTargetMinutes, tssTarget: weekTssTarget }
+    {
+      weekNumber: 1,
+      volumeTargetMinutes: weekVolumeTargetMinutes,
+      tssTarget: weekTssTarget && Math.max(weekTssTarget, usualTss)
+    }
   ]
 
   let planDays: any[] = Array.isArray((plan as any)?.days) ? (plan as any).days : []

@@ -613,6 +613,22 @@ describe('generateWeeklyPlan task', () => {
       expect(generateStructuredAnalysis).toHaveBeenCalledTimes(1)
     })
 
+    it('asks for the lower TSS an athlete chose for a week (CW-1196)', async () => {
+      const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+      vi.mocked(prisma.trainingWeek.findUnique).mockResolvedValue({
+        ...trainingWeek,
+        volumeTargetMinutes: 600,
+        tssTarget: 300
+      } as any)
+      vi.mocked(generateStructuredAnalysis).mockResolvedValue({ days: compliantDays } as any)
+
+      await runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1' })
+
+      const prompt = vi.mocked(generateStructuredAnalysis).mock.calls[0]![0] as string
+      expect(prompt).toContain('Weekly TSS target: about 300')
+      expect(prompt).toContain('Target Weekly TSS: 300')
+    })
+
     it('writes for athletes who use miles (CW-1198)', async () => {
       const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
       vi.mocked(prisma.user.findUnique).mockResolvedValue({

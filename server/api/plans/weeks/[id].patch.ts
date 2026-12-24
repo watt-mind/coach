@@ -1,5 +1,6 @@
 import { requireAuth } from '../../../utils/auth-guard'
 import { trainingWeekRepository } from '../../../utils/repositories/trainingWeekRepository'
+import { scaleTssTargetToVolume } from '../../../utils/plans/week-targets'
 import { z } from 'zod/v3'
 
 const updateWeekSchema = z.object({
@@ -36,8 +37,13 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Week not found' })
   }
 
+  const data = { ...validation.data }
+  if (data.volumeTargetMinutes !== undefined && data.tssTarget === undefined) {
+    data.tssTarget = scaleTssTargetToVolume(week, data.volumeTargetMinutes)
+  }
+
   // Update the week
-  const updatedWeek = await trainingWeekRepository.update(weekId!, validation.data)
+  const updatedWeek = await trainingWeekRepository.update(weekId!, data)
 
   return {
     success: true,

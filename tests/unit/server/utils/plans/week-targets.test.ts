@@ -6,6 +6,7 @@ import {
   isRecoveryWeek,
   computeRampBaseMinutes,
   applyRampCap,
+  scaleTssTargetToVolume,
   DEFAULT_WEEKLY_VOLUME_MINUTES,
   RECOVERY_WEEK_FACTOR,
   RAMP_FLOOR_MINUTES
@@ -165,5 +166,16 @@ describe('ramp-rate cap (CW-320)', () => {
       loadingWeekOrdinal: 1
     })
     expect(result.volumeTargetMinutes).toBe(480)
+  })
+})
+
+describe('scaleTssTargetToVolume (CW-1196)', () => {
+  it('keeps the TSS per hour of the week', () => {
+    expect(scaleTssTargetToVolume({ volumeTargetMinutes: 300, tssTarget: 250 }, 600)).toBe(500)
+    expect(scaleTssTargetToVolume({ volumeTargetMinutes: 600, tssTarget: 300 }, 180)).toBe(90)
+  })
+
+  it('uses the usual TSS per hour for a week without targets', () => {
+    expect(scaleTssTargetToVolume({ volumeTargetMinutes: 0, tssTarget: 0 }, 120)).toBe(100)
   })
 })

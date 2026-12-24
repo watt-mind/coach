@@ -48,7 +48,7 @@ export const recommendationRepository = {
   },
 
   /** The newest recommendations the athlete is done with. */
-  async getClosed(userId: string, limit = 30) {
+  async getClosed(userId: string, limit = 100) {
     return prisma.recommendation.findMany({
       where: { userId, status: { in: ['COMPLETED', 'DISMISSED'] } },
       orderBy: { generatedAt: 'desc' },
