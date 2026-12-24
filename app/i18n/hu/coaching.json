@@ -1,7 +1,7 @@
 {
   "index_meta_title": "Edzői irányítópult – Coaching",
-  "index_meta_description": "Stratégiai áttekintés a sportolóid teljesítményéről és tervkövetéséről.",
-  "index_title": "Stratégiai áttekintés",
+  "index_meta_description": "Nézd meg, hogyan teljesítenek a sportolóid, és mennyire követik a terveiket.",
+  "index_title": "Áttekintés",
   "index_add_athlete": "Sportoló hozzáadása",
   "index_workouts": "Edzések",
   "index_exercises": "Gyakorlatok",
@@ -281,7 +281,7 @@
   "athlete_detail_recent_work_desc": "A sportoló legutóbb teljesített edzései.",
   "athlete_detail_no_completed_workouts": "Még nincs teljesített edzés.",
   "athlete_detail_open_calendar": "Edzői naptár megnyitása",
-  "athlete_detail_schedule_pulse": "Az edzésterv állása",
+  "athlete_detail_schedule_pulse": "Az időbeosztás egy pillantásra",
   "athlete_detail_planned_7d": "Tervezett (utolsó 7 nap)",
   "athlete_detail_completed_7d": "Teljesített (utolsó 7 nap)",
   "athlete_detail_overdue_planned": "Elmaradt edzések",

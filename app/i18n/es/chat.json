@@ -485,7 +485,7 @@
   "tool_name_get_fueling_recommendations": "Consultar recomendaciones de nutrición",
   "tool_name_get_integrations_status": "Consultar estado de integraciones",
   "tool_name_get_meal_recommendations": "Consultar sugerencias de comidas",
-  "tool_name_get_metabolic_strategy": "Consultar estrategia metabólica",
+  "tool_name_get_metabolic_strategy": "Obtener plan de nutrición",
   "tool_name_get_nutrition_log": "Consultar registro de nutrición",
   "tool_name_get_planned_workout_details": "Consultar detalles del entrenamiento planificado",
   "tool_name_get_planned_workout_structure": "Consultar estructura del entrenamiento planificado",

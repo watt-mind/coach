@@ -47,14 +47,14 @@ export function getAppNavigation(options: AppNavOptions, path = ''): AppNavSecti
         },
         {
           labelKey: 'navigation_morning_checkin',
-          label: 'Morning Check-in',
+          label: 'Morning check-in',
           icon: 'i-ph-sun-horizon-bold',
           to: '/dashboard',
           focus: 'checkin'
         },
         {
           labelKey: 'navigation_todays_wellness',
-          label: "Today's Wellness",
+          label: "Today's wellness",
           icon: 'i-ph-heartbeat-bold',
           to: '/dashboard',
           focus: 'wellness'
@@ -75,7 +75,7 @@ export function getAppNavigation(options: AppNavOptions, path = ''): AppNavSecti
       pages: [
         {
           labelKey: 'navigation_training_plan',
-          label: 'Training Plan',
+          label: 'Training plan',
           icon: 'i-ph-calendar-check-bold',
           to: '/plan',
           match: ['/plans']
@@ -89,13 +89,13 @@ export function getAppNavigation(options: AppNavOptions, path = ''): AppNavSecti
         { labelKey: 'navigation_events', label: 'Events', icon: 'i-ph-flag-bold', to: '/events' },
         {
           labelKey: 'navigation_library_workouts',
-          label: 'Workout Library',
+          label: 'Workout library',
           icon: 'i-ph-books-bold',
           to: '/library/workouts'
         },
         {
           labelKey: 'navigation_library_plans',
-          label: 'Plan Library',
+          label: 'Plan library',
           icon: 'i-ph-scroll-bold',
           to: '/library/plans'
         },
@@ -184,12 +184,12 @@ export function getAppNavigation(options: AppNavOptions, path = ''): AppNavSecti
   sections.push({
     id: 'chat',
     labelKey: 'navigation_chat',
-    label: 'AI Chat',
+    label: 'AI chat',
     icon: 'i-ph-chat-circle-dots-bold',
     pages: [
       {
         labelKey: 'navigation_chat',
-        label: 'AI Chat',
+        label: 'AI chat',
         icon: 'i-ph-chat-circle-dots-bold',
         to: '/chat'
       }
@@ -233,7 +233,7 @@ export function getAppNavigation(options: AppNavOptions, path = ''): AppNavSecti
         },
         {
           labelKey: 'navigation_my_coaches',
-          label: 'My Coaches',
+          label: 'My coaches',
           icon: 'i-ph-buildings-bold',
           to: '/coaching/team',
           match: ['/coaching/teams']

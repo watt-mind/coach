@@ -485,7 +485,7 @@
   "tool_name_get_fueling_recommendations": "補給の提案を取得",
   "tool_name_get_integrations_status": "連携状況を取得",
   "tool_name_get_meal_recommendations": "食事の提案を取得",
-  "tool_name_get_metabolic_strategy": "代謝戦略を取得",
+  "tool_name_get_metabolic_strategy": "栄養プランを取得",
   "tool_name_get_nutrition_log": "食事記録を取得",
   "tool_name_get_planned_workout_details": "予定ワークアウトの詳細を取得",
   "tool_name_get_planned_workout_structure": "予定ワークアウトの構成を取得",

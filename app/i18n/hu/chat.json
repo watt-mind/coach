@@ -485,7 +485,7 @@
   "tool_name_get_fueling_recommendations": "Energiapótlási javaslatok lekérése",
   "tool_name_get_integrations_status": "Integrációk állapotának lekérése",
   "tool_name_get_meal_recommendations": "Étkezési javaslatok lekérése",
-  "tool_name_get_metabolic_strategy": "Anyagcsere-stratégia lekérése",
+  "tool_name_get_metabolic_strategy": "Táplálkozási terv lekérése",
   "tool_name_get_nutrition_log": "Táplálkozási napló lekérése",
   "tool_name_get_planned_workout_details": "Tervezett edzés részleteinek lekérése",
   "tool_name_get_planned_workout_structure": "Tervezett edzés felépítésének lekérése",

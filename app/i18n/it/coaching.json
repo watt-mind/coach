@@ -1,7 +1,7 @@
 {
   "index_meta_title": "Dashboard coach – Coaching",
-  "index_meta_description": "Panoramica strategica di prestazioni e aderenza dei tuoi atleti.",
-  "index_title": "Panoramica strategica",
+  "index_meta_description": "Scopri come vanno i tuoi atleti e se seguono i piani.",
+  "index_title": "Panoramica",
   "index_add_athlete": "Aggiungi atleta",
   "index_workouts": "Allenamenti",
   "index_exercises": "Esercizi",
@@ -281,7 +281,7 @@
   "athlete_detail_recent_work_desc": "Le sessioni completate più di recente dall'atleta.",
   "athlete_detail_no_completed_workouts": "Ancora nessun allenamento completato.",
   "athlete_detail_open_calendar": "Apri calendario coach",
-  "athlete_detail_schedule_pulse": "Polso del programma",
+  "athlete_detail_schedule_pulse": "Il programma a colpo d'occhio",
   "athlete_detail_planned_7d": "Pianificati negli ultimi 7 giorni",
   "athlete_detail_completed_7d": "Completati negli ultimi 7 giorni",
   "athlete_detail_overdue_planned": "Pianificati in ritardo",

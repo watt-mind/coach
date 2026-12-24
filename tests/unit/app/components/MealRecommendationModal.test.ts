@@ -224,7 +224,7 @@ describe('MealRecommendationModal selection confirmation errors (CW-80)', () => 
 
     const applyButton = wrapper
       .findAll('button')
-      .find((btn) => btn.text().includes('Apply to Plan'))
+      .find((btn) => btn.text().includes('Apply to plan'))
     expect(applyButton).toBeTruthy()
 
     await applyButton!.trigger('click')

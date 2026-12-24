@@ -1,7 +1,7 @@
 {
   "index_meta_title": "教练仪表盘 – 执教",
-  "index_meta_description": "运动员表现与计划完成情况的全局概览。",
-  "index_title": "战略概览",
+  "index_meta_description": "查看运动员的表现和计划执行情况。",
+  "index_title": "概览",
   "index_add_athlete": "添加运动员",
   "index_workouts": "训练",
   "index_exercises": "动作",
@@ -281,7 +281,7 @@
   "athlete_detail_recent_work_desc": "该运动员最近完成的训练。",
   "athlete_detail_no_completed_workouts": "暂无已完成的训练。",
   "athlete_detail_open_calendar": "打开教练日历",
-  "athlete_detail_schedule_pulse": "日程脉搏",
+  "athlete_detail_schedule_pulse": "日程一览",
   "athlete_detail_planned_7d": "近 7 天计划",
   "athlete_detail_completed_7d": "近 7 天完成",
   "athlete_detail_overdue_planned": "逾期计划",
