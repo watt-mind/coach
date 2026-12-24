@@ -206,8 +206,31 @@ describe('a switch check that Cloudflare gets in the way of', () => {
     })
   })
 
+  const old = { status: 200, body: JSON.stringify({ status: 'ok', commit: A, release: 'blue' }) }
+
+  it.each([
+    ['one answer of the old version', (poll: number) => (poll < 19 ? blocked : old)],
+    ['one error', (poll: number) => (poll < 19 ? blocked : { status: 503, body: '' })],
+    ['two bad answers', (poll: number) => (poll < 18 ? blocked : old)],
+    [
+      'one bad answer after many before it',
+      (poll: number) => (poll > 5 && poll < 19 ? blocked : old)
+    ]
+  ])('stays unconfirmed when a long block ends in %s', async (_name, answer) => {
+    const { state, error } = await releaseWith(answer)
+
+    expect(error).toBeInstanceOf(UnconfirmedSwitch)
+    expect(state.env).toMatchObject({ ACTIVE_COLOR: 'green', GREEN_REPLICAS: '1' })
+  })
+
+  it('goes back when a long block ends in three answers of the old version', async () => {
+    const { state, error } = await releaseWith((poll) => (poll < 17 ? blocked : old))
+
+    expect(error?.message).toContain('Visitors get blue again')
+    expect(state.env).toMatchObject({ ACTIVE_COLOR: 'blue', GREEN_REPLICAS: '0' })
+  })
+
   it('goes back when the old version answers until a block at the very end', async () => {
-    const old = { status: 200, body: JSON.stringify({ status: 'ok', commit: A, release: 'blue' }) }
     const { state, error } = await releaseWith((poll) => (poll < 19 ? old : blocked))
 
     expect(error?.message).toContain('Visitors get blue again')

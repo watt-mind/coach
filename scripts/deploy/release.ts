@@ -372,7 +372,7 @@ export class Release {
    * Right once three answers in a row are. With `failFast`, wrong once three in a row
    * fail: right after the switch the old version still answers, but an error is final.
    * Blocked when Cloudflare kept it from finding out: it stopped questions, and the last fifth
-   * of the time brought no answer to judge by, or only right ones.
+   * of the time did not bring three bad answers in a row. One can be a hiccup.
    */
   private async until(
     right: (health: ReturnType<typeof parseHealth>) => boolean,
@@ -381,10 +381,11 @@ export class Release {
     failFast = false
   ): Promise<Outcome> {
     const deadline = Date.now() + timeoutMs
+    const lateFrom = deadline - timeoutMs / 5
     let inARow = 0
     let failed = 0
+    let lateBad = 0
     let blocked = false
-    let lastSeen = 0
     while (Date.now() < deadline) {
       const answer = await this.ask('/api/health', color).catch(() => null)
       if (answer?.blocked) {
@@ -392,17 +393,17 @@ export class Release {
         await sleep(this.timing.pollMs)
         continue
       }
-      // A timeout is no answer: one after a long block says nothing about the site.
-      if (answer) lastSeen = Date.now()
       const health = answer && parseHealth(answer)
-      inARow = health && right(health) ? inARow + 1 : 0
+      const isRight = Boolean(health && right(health))
+      inARow = isRight ? inARow + 1 : 0
+      // A timeout is no answer: after a long block it says nothing about the site.
+      if (answer) lateBad = !isRight && Date.now() >= lateFrom ? lateBad + 1 : 0
       failed = health?.ok ? 0 : failed + 1
       if (inARow === 3) return 'right'
       if (failFast && failed === 3) return 'wrong'
       await sleep(this.timing.pollMs)
     }
-    const seenLate = lastSeen > deadline - timeoutMs / 5
-    return blocked && (!seenLate || inARow > 0) ? 'blocked' : 'wrong'
+    return blocked && lateBad < 3 ? 'blocked' : 'wrong'
   }
 
   /** One slow answer is no reason to go back, three in a row are. */
