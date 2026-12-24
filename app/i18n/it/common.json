@@ -2,12 +2,6 @@
   "attribution_garmin": "Powered by Garmin",
   "banner_exit": "Esci",
   "coaching_banner_active": "Visualizzazione come {name}",
-  "cta": {
-    "description": "Unisciti agli atleti endurance che usano Coach Watts per allenarsi in modo più intelligente e alimentarsi con sicurezza ogni giorno.",
-    "headline": "Pronto a raggiungere la vetta?",
-    "primary": "Inizia gratis",
-    "secondary": "Leggi le storie di successo"
-  },
   "cta_description": "Unisciti agli atleti endurance che usano Coach Watts per allenarsi in modo più intelligente e alimentarsi con sicurezza ogni giorno.",
   "cta_headline": "Pronto a raggiungere la vetta?",
   "cta_primary": "Inizia gratis",
@@ -27,7 +21,8 @@
     "product": "Prodotto",
     "support": "Supporto",
     "tagline": "Coaching per la resistenza basato sull'IA che si adatta alla tua vita, al tuo recupero e ai tuoi obiettivi.",
-    "terms": "Termini"
+    "terms": "Termini",
+    "whats_new": "Novità"
   },
   "footer_architecture": "Architettura",
   "footer_cookies": "Cookie",
@@ -129,13 +124,16 @@
   "impersonation_toast_stopped_title": "Impersonificazione interrotta",
   "nav": {
     "dashboard": "Dashboard",
-    "get_started": "Inizia",
+    "get_started": "Inizia gratis",
     "how_it_works": "Come funziona",
-    "integrations": "Integrazioni",
+    "integrations": "Connessioni",
     "pricing": "Prezzi",
-    "pricing_badge": "Gratis",
     "sign_in": "Accedi",
-    "stories": "Storie"
+    "stories": "Storie",
+    "menu": "Menu",
+    "training_plans": "Piani di allenamento",
+    "skip_to_content": "Vai al contenuto",
+    "language": "Lingua"
   },
   "seo": {
     "home_title": "Coaching di resistenza con IA",

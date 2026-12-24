@@ -2,12 +2,6 @@
   "attribution_garmin": "Powered by Garmin",
   "banner_exit": "Exit",
   "coaching_banner_active": "Viewing as {name}",
-  "cta": {
-    "description": "Join endurance athletes using Coach Watts to train smarter and fuel with confidence every day.",
-    "headline": "Ready to reach your peak?",
-    "primary": "Get Started for Free",
-    "secondary": "Read Success Stories"
-  },
   "cta_description": "Join endurance athletes using Coach Watts to train smarter and fuel with confidence every day.",
   "cta_headline": "Ready to reach your peak?",
   "cta_primary": "Get Started for Free",
@@ -27,7 +21,8 @@
     "product": "Product",
     "support": "Support",
     "tagline": "AI-powered endurance coaching that adapts to your life, recovery, and goals.",
-    "terms": "Terms"
+    "terms": "Terms",
+    "whats_new": "What’s new"
   },
   "footer_architecture": "Architecture",
   "footer_cookies": "Cookies",
@@ -129,13 +124,16 @@
   "impersonation_toast_stopped_title": "Impersonation stopped",
   "nav": {
     "dashboard": "Dashboard",
-    "get_started": "Get Started",
-    "how_it_works": "How it Works",
+    "get_started": "Start free",
+    "how_it_works": "How it works",
     "integrations": "Integrations",
     "pricing": "Pricing",
-    "pricing_badge": "Free",
-    "sign_in": "Sign In",
-    "stories": "Stories"
+    "sign_in": "Sign in",
+    "stories": "Stories",
+    "menu": "Menu",
+    "training_plans": "Training plans",
+    "skip_to_content": "Skip to content",
+    "language": "Language"
   },
   "seo": {
     "home_title": "AI Endurance Coaching",

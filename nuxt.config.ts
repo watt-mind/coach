@@ -2,6 +2,7 @@ import pkg from './package.json'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { WORKOUT_ICONS } from './app/utils/activity-types'
+import { isLocalizedPublicPath, PREFIXED_LOCALES } from './shared/public-locale'
 
 const TERMS = [
   'negative-split',
@@ -113,6 +114,19 @@ const authBypassUser =
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   hooks: {
+    // The same page under each language prefix: /de/pricing next to /pricing.
+    'pages:extend': (pages) => {
+      const prefix = `/:locale(${PREFIXED_LOCALES.join('|')})`
+      pages.push(
+        ...pages
+          .filter((page) => isLocalizedPublicPath(page.path))
+          .map((page) => ({
+            ...page,
+            name: `localized-${String(page.name)}`,
+            path: page.path === '/' ? prefix : prefix + page.path
+          }))
+      )
+    },
     // Only the visitor's language is needed, so browsers must not fetch the others ahead.
     'build:manifest': (manifest) => {
       for (const [key, file] of Object.entries(manifest)) {

@@ -5,9 +5,8 @@
 
   // We disable the automatic layout to use NuxtLayout component for multi-slot support
   definePageMeta({
-    layout: false,
+    layout: false
     // The docs background is always dark. This forces the mode without changing the saved choice.
-    colorMode: 'dark'
   })
 
   const route = useRoute()

@@ -2,8 +2,7 @@
   import { useTranslate, useTolgee } from '@tolgee/vue'
 
   definePageMeta({
-    layout: 'home',
-    colorMode: 'dark',
+    layout: 'public',
     auth: false
   })
 

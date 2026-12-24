@@ -2,12 +2,6 @@
   "attribution_garmin": "Bereitgestellt von Garmin",
   "banner_exit": "Beenden",
   "coaching_banner_active": "Ansicht als {name}",
-  "cta": {
-    "description": "Schließe dich Ausdauerathleten an, die mit Coach Watts jeden Tag smarter trainieren und sich mit gutem Gefühl verpflegen.",
-    "headline": "Bereit, deine Höchstform zu erreichen?",
-    "primary": "Kostenlos starten",
-    "secondary": "Erfolgsgeschichten lesen"
-  },
   "cta_description": "Schließe dich Ausdauerathleten an, die mit Coach Watts jeden Tag smarter trainieren und sich mit gutem Gefühl verpflegen.",
   "cta_headline": "Bereit, deine Höchstform zu erreichen?",
   "cta_primary": "Kostenlos starten",
@@ -27,7 +21,8 @@
     "product": "Produkt",
     "support": "Support",
     "tagline": "KI-gestütztes Ausdauercoaching, das sich an dein Leben, deine Erholung und deine Ziele anpasst.",
-    "terms": "Nutzungsbedingungen"
+    "terms": "Nutzungsbedingungen",
+    "whats_new": "Neuigkeiten"
   },
   "footer_architecture": "Architektur",
   "footer_cookies": "Cookies",
@@ -129,13 +124,16 @@
   "impersonation_toast_stopped_title": "Nutzeransicht beendet",
   "nav": {
     "dashboard": "Dashboard",
-    "get_started": "Jetzt starten",
+    "get_started": "Kostenlos starten",
     "how_it_works": "So funktioniert es",
-    "integrations": "Integrationen",
+    "integrations": "Verbindungen",
     "pricing": "Preise",
-    "pricing_badge": "Kostenlos",
     "sign_in": "Anmelden",
-    "stories": "Stories"
+    "stories": "Stories",
+    "menu": "Menü",
+    "training_plans": "Trainingspläne",
+    "skip_to_content": "Zum Inhalt springen",
+    "language": "Sprache"
   },
   "seo": {
     "home_title": "KI-Ausdauercoaching",

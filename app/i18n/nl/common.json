@@ -2,12 +2,6 @@
   "attribution_garmin": "Mogelijk gemaakt door Garmin",
   "banner_exit": "Afsluiten",
   "coaching_banner_active": "Bekijken als {name}",
-  "cta": {
-    "description": "Sluit je aan bij duursporters die Coach Watts gebruiken om slimmer te trainen en elke dag met vertrouwen bij te tanken.",
-    "headline": "Klaar om je top te bereiken?",
-    "primary": "Gratis aan de slag",
-    "secondary": "Lees succesverhalen"
-  },
   "cta_description": "Sluit je aan bij duursporters die Coach Watts gebruiken om slimmer te trainen en elke dag met vertrouwen bij te tanken.",
   "cta_headline": "Klaar om je top te bereiken?",
   "cta_primary": "Gratis aan de slag",
@@ -27,7 +21,8 @@
     "product": "Product",
     "support": "Support",
     "tagline": "AI-duursportcoaching die zich aanpast aan je leven, herstel en doelen.",
-    "terms": "Voorwaarden"
+    "terms": "Voorwaarden",
+    "whats_new": "Nieuw"
   },
   "footer_architecture": "Architectuur",
   "footer_cookies": "Cookies",
@@ -129,13 +124,16 @@
   "impersonation_toast_stopped_title": "Overnemen gestopt",
   "nav": {
     "dashboard": "Dashboard",
-    "get_started": "Aan de slag",
-    "how_it_works": "Hoe het werkt",
-    "integrations": "Integraties",
+    "get_started": "Gratis beginnen",
+    "how_it_works": "Zo werkt het",
+    "integrations": "Koppelingen",
     "pricing": "Prijzen",
-    "pricing_badge": "Gratis",
     "sign_in": "Inloggen",
-    "stories": "Verhalen"
+    "stories": "Verhalen",
+    "menu": "Menu",
+    "training_plans": "Trainingsplannen",
+    "skip_to_content": "Naar de inhoud",
+    "language": "Taal"
   },
   "seo": {
     "home_title": "AI-duursportcoaching",

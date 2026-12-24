@@ -10,8 +10,7 @@
   const { t } = useTranslate('pricing')
 
   definePageMeta({
-    layout: 'home',
-    colorMode: 'dark',
+    layout: 'public',
     auth: false
   })
 

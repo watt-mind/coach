@@ -3,8 +3,7 @@
   import { sanitizeCallbackUrl } from '#shared/safe-callback-url'
 
   definePageMeta({
-    layout: 'home',
-    colorMode: 'dark',
+    layout: 'public',
     auth: false
   })
 

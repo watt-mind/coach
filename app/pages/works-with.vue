@@ -4,8 +4,7 @@
   import { useTranslate } from '@tolgee/vue'
 
   definePageMeta({
-    layout: 'home',
-    colorMode: 'dark',
+    layout: 'public',
     auth: false
   })
 

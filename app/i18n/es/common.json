@@ -2,12 +2,6 @@
   "attribution_garmin": "Desarrollado por Garmin",
   "banner_exit": "Salir",
   "coaching_banner_active": "Viendo la app como {name}",
-  "cta": {
-    "description": "Únete a los atletas de resistencia que usan Coach Watts para entrenar de forma más inteligente y alimentarse con confianza cada día.",
-    "headline": "¿Listo para alcanzar tu mejor nivel?",
-    "primary": "Empezar gratis",
-    "secondary": "Leer casos de éxito"
-  },
   "cta_description": "Únete a los atletas de resistencia que usan Coach Watts para entrenar de forma más inteligente y alimentarse con confianza cada día.",
   "cta_headline": "¿Estás listo para alcanzar tu máximo potencial?",
   "cta_primary": "Empezar gratis",
@@ -27,7 +21,8 @@
     "product": "Producto",
     "support": "Soporte",
     "tagline": "Entrenamiento de resistencia impulsado por IA que se adapta a tu vida, recuperación y objetivos.",
-    "terms": "Términos"
+    "terms": "Términos",
+    "whats_new": "Novedades"
   },
   "footer_architecture": "Arquitectura",
   "footer_cookies": "Cookies",
@@ -129,13 +124,16 @@
   "impersonation_toast_stopped_title": "Se detuvo la suplantación de identidad",
   "nav": {
     "dashboard": "Panel",
-    "get_started": "Empezar",
+    "get_started": "Empezar gratis",
     "how_it_works": "Cómo funciona",
-    "integrations": "Integraciones",
+    "integrations": "Conexiones",
     "pricing": "Precios",
-    "pricing_badge": "Gratis",
     "sign_in": "Iniciar sesión",
-    "stories": "Historias"
+    "stories": "Historias",
+    "menu": "Menú",
+    "training_plans": "Planes de entrenamiento",
+    "skip_to_content": "Ir al contenido",
+    "language": "Idioma"
   },
   "seo": {
     "home_title": "Entrenamiento de resistencia con IA",

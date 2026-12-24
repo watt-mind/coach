@@ -2,12 +2,6 @@
   "attribution_garmin": "Propulsé par Garmin",
   "banner_exit": "Quitter",
   "coaching_banner_active": "Affichage en tant que {name}",
-  "cta": {
-    "description": "Rejoignez les athlètes d'endurance qui utilisent Coach Watts pour s'entraîner plus intelligemment et s'alimenter en toute confiance chaque jour.",
-    "headline": "Prêt à atteindre votre sommet ?",
-    "primary": "Commencer gratuitement",
-    "secondary": "Lire les témoignages de réussite"
-  },
   "cta_description": "Rejoignez les athlètes d'endurance qui utilisent Coach Watts pour s'entraîner plus intelligemment et s'alimenter en toute confiance chaque jour.",
   "cta_headline": "Prêt à atteindre votre sommet ?",
   "cta_primary": "Commencer gratuitement",
@@ -27,7 +21,8 @@
     "product": "Produit",
     "support": "Support",
     "tagline": "Coaching d'endurance propulsé par l'IA qui s'adapte à votre vie, votre récupération et vos objectifs.",
-    "terms": "Conditions"
+    "terms": "Conditions",
+    "whats_new": "Nouveautés"
   },
   "footer_architecture": "Architecture",
   "footer_cookies": "Cookies",
@@ -129,13 +124,16 @@
   "impersonation_toast_stopped_title": "Emprunt d'identité terminé",
   "nav": {
     "dashboard": "Tableau de bord",
-    "get_started": "Commencer",
-    "how_it_works": "Comment ça marche",
-    "integrations": "Intégrations",
+    "get_started": "Commencer gratuitement",
+    "how_it_works": "Fonctionnement",
+    "integrations": "Connexions",
     "pricing": "Tarifs",
-    "pricing_badge": "Gratuit",
     "sign_in": "Se connecter",
-    "stories": "Témoignages"
+    "stories": "Témoignages",
+    "menu": "Menu",
+    "training_plans": "Plans d’entraînement",
+    "skip_to_content": "Aller au contenu",
+    "language": "Langue"
   },
   "seo": {
     "home_title": "Coaching d'endurance par IA",

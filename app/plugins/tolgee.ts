@@ -11,7 +11,7 @@ import enLibrary from '../i18n/en/library.json'
 import enPlannedWorkout from '../i18n/en/planned-workout.json'
 import enWorkout from '../i18n/en/workout.json'
 import enProfile from '../i18n/en/profile.json'
-import enHero from '../i18n/en/hero.json'
+import enLanding from '../i18n/en/landing.json'
 import enNutrition from '../i18n/en/nutrition.json'
 import enHowItWorks from '../i18n/en/how-it-works.json'
 import enArchitecture from '../i18n/en/architecture.json'
@@ -56,6 +56,7 @@ import {
   parseAcceptLanguageHeader,
   type UiLocale
 } from '#shared/ui-locale'
+import { splitLocalePath } from '#shared/public-locale'
 
 const LANGUAGE_MAP: Record<string, string> = {
   ...AI_LANGUAGE_TO_UI_LOCALE,
@@ -92,7 +93,7 @@ const ENGLISH_MESSAGES = {
   'en:planned-workout': enPlannedWorkout,
   'en:workout': enWorkout,
   'en:profile': enProfile,
-  'en:hero': enHero,
+  'en:landing': enLanding,
   'en:nutrition': enNutrition,
   'en:how-it-works': enHowItWorks,
   'en:architecture': enArchitecture,
@@ -145,11 +146,11 @@ export default defineNuxtPlugin(async (nuxtApp) => {
   }
 
   // Determine initial language:
-  // ?lang= > cookie > explicit user preference > browser > default session/en
+  // ?lang= > language prefix of a public page (/de/pricing) > cookie > explicit user preference > browser > default session/en
   const localeCookie = useCookie(LOCALE_COOKIE_NAME, { maxAge: 60 * 60 * 24 * 365 })
   const { data: session } = useAuth()
   const route = useRoute()
-  const langFromQuery = normalizeUiLocale(route.query.lang)
+  const langFromAddress = normalizeUiLocale(route.query.lang) ?? splitLocalePath(route.path).locale
   const sessionUser = session.value?.user as
     { uiLanguage?: string | null; language?: string | null } | undefined
   const sessionUiLang = normalizeUiLocale(sessionUser?.uiLanguage)
@@ -170,9 +171,9 @@ export default defineNuxtPlugin(async (nuxtApp) => {
 
   let initialLanguage = 'en'
 
-  if (langFromQuery) {
-    initialLanguage = langFromQuery
-    localeCookie.value = langFromQuery
+  if (langFromAddress) {
+    initialLanguage = langFromAddress
+    localeCookie.value = langFromAddress
   } else if (normalizeUiLocale(localeCookie.value)) {
     initialLanguage = localeCookie.value as string
   } else if (sessionHasExplicitLanguage && sessionUiLang) {
@@ -220,8 +221,8 @@ export default defineNuxtPlugin(async (nuxtApp) => {
     onNuxtReady(() => {
       void tolgee.run().then(() => {
         // Re-apply after run() in case LanguageStorage restored a previous locale
-        if (langFromQuery && tolgee.getLanguage() !== langFromQuery) {
-          void tolgee.changeLanguage(langFromQuery)
+        if (langFromAddress && tolgee.getLanguage() !== langFromAddress) {
+          void tolgee.changeLanguage(langFromAddress)
         }
 
         // Keep the cookie aligned with Tolgee when the user has not chosen explicitly yet.
@@ -235,7 +236,7 @@ export default defineNuxtPlugin(async (nuxtApp) => {
         }
 
         // Strip ?lang= so the URL stays clean after the preference is stored
-        if (langFromQuery && route.query.lang != null) {
+        if (langFromAddress && route.query.lang != null) {
           const query = { ...route.query }
           delete query.lang
           void navigateTo({ path: route.path, query, hash: route.hash }, { replace: true })
@@ -245,7 +246,7 @@ export default defineNuxtPlugin(async (nuxtApp) => {
       // Watch for user language preference changes
       const userStore = useUserStore()
       // Skip the first sync when ?lang= already chose the locale for this visit
-      let skipUserLangSync = Boolean(langFromQuery)
+      let skipUserLangSync = Boolean(langFromAddress)
 
       watch(
         [

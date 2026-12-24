@@ -187,8 +187,7 @@
   const intervalsOauthEnabled = computed(() => runtimeConfig.public.intervalsOauthEnabled !== false)
 
   definePageMeta({
-    layout: 'home',
-    colorMode: 'dark',
+    layout: 'public',
     middleware: ['guest'],
     auth: false
   })

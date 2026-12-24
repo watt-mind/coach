@@ -4,9 +4,8 @@
   const { t } = useTranslate('common')
 
   definePageMeta({
-    layout: 'docs',
+    layout: 'docs'
     // The docs background is always dark. This forces the mode without changing the saved choice.
-    colorMode: 'dark'
   })
 
   useSeoMeta({

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+  import { useTolgee } from '@tolgee/vue'
+
+  const tolgee = useTolgee(['language'])
   const colorMode = useColorMode()
 
   const color = computed(() => (colorMode.value === 'dark' ? '#1b1718' : 'white'))
@@ -24,7 +27,7 @@
       { rel: 'manifest', href: '/manifest.json' }
     ],
     htmlAttrs: {
-      lang: 'en'
+      lang: () => tolgee.value.getLanguage() || 'en'
     }
   })
 </script>

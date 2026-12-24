@@ -2,12 +2,6 @@
   "attribution_garmin": "A Garmin technológiájával",
   "banner_exit": "Kilépés",
   "coaching_banner_active": "Megtekintés {name} nevében",
-  "cta": {
-    "description": "Csatlakozz az állóképességi sportolókhoz, akik a Coach Watts segítségével edzenek okosabban, és minden nap tudatosabban tervezik meg az energia-utánpótlásukat.",
-    "headline": "Készen állsz okosabban edzeni?",
-    "primary": "Kezdj el ingyen",
-    "secondary": "Sikertörténetek olvasása"
-  },
   "cta_description": "Csatlakozz az állóképességi sportolókhoz, akik a Coach Watts segítségével edzenek okosabban, és minden nap magabiztosan frissítenek.",
   "cta_headline": "Készen állsz a csúcsra?",
   "cta_primary": "Kezdj el ingyen",
@@ -27,7 +21,8 @@
     "product": "Termék",
     "support": "Támogatás",
     "tagline": "AI-alapú állóképességi edzés, amely alkalmazkodik az életedhez, regenerációdhoz és céljaidhoz.",
-    "terms": "Feltételek"
+    "terms": "Feltételek",
+    "whats_new": "Újdonságok"
   },
   "footer_architecture": "Architektúra",
   "footer_cookies": "Sütik",
@@ -129,13 +124,16 @@
   "impersonation_toast_stopped_title": "Megszemélyesítés leállítva",
   "nav": {
     "dashboard": "Irányítópult",
-    "get_started": "Kezdés ingyen",
+    "get_started": "Kezdd ingyen",
     "how_it_works": "Hogyan működik",
-    "integrations": "Integrációk",
-    "pricing": "Árazás",
-    "pricing_badge": "Ingyenes",
-    "sign_in": "Bejelentkezés",
-    "stories": "Történetek"
+    "integrations": "Kapcsolatok",
+    "pricing": "Árak",
+    "sign_in": "Belépés",
+    "stories": "Történetek",
+    "menu": "Menü",
+    "training_plans": "Edzéstervek",
+    "skip_to_content": "Ugrás a tartalomhoz",
+    "language": "Nyelv"
   },
   "seo": {
     "home_title": "AI-alapú állóképességi edzés",

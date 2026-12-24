@@ -181,8 +181,7 @@
   const acquisitionContext = computed(() => buildAcquisitionContext(route.query, 'join'))
 
   definePageMeta({
-    layout: 'home',
-    colorMode: 'dark',
+    layout: 'public',
     middleware: ['guest'],
     auth: false
   })
