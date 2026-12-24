@@ -1,12 +1,8 @@
 <template>
-  <div
-    class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-default"
-  >
+  <div class="bg-default rounded-xl p-6 border border-default">
     <!-- Loading State -->
     <div v-if="loading" class="flex flex-col items-center justify-center py-12">
-      <div
-        class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500 mb-4"
-      />
+      <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary mb-4" />
       <p class="text-xs font-medium text-muted">
         {{ t('zone_loading') }}
       </p>
@@ -14,8 +10,8 @@
 
     <!-- Error State -->
     <div v-else-if="error" class="text-center py-12">
-      <UIcon name="i-heroicons-exclamation-triangle" class="w-12 h-12 text-red-500 mx-auto mb-4" />
-      <p class="text-sm font-semibold text-red-600 dark:text-red-400">
+      <UIcon name="i-ph-warning-bold" class="w-12 h-12 text-error mx-auto mb-4" />
+      <p class="text-sm font-semibold text-error">
         {{ error }}
       </p>
     </div>
@@ -25,10 +21,7 @@
       v-else-if="!hasZoneData"
       class="text-center py-12 bg-muted rounded-xl border border-default"
     >
-      <UIcon
-        name="i-heroicons-chart-bar"
-        class="w-12 h-12 text-gray-300 dark:text-gray-700 mx-auto mb-4"
-      />
+      <UIcon name="i-ph-chart-bar-bold" class="w-12 h-12 text-dimmed mx-auto mb-4" />
       <p class="text-sm font-semibold text-muted">
         {{ t('zone_pending') }}
       </p>
@@ -77,7 +70,7 @@
           <div
             v-for="(zone, index) in currentZones"
             :key="index"
-            class="p-3 bg-muted rounded-xl border border-default flex items-center gap-3 group transition-all hover:border-primary-500/30"
+            class="flex items-center gap-3 group transition-all"
           >
             <div
               class="w-1.5 h-6 rounded-full shrink-0"
@@ -110,11 +103,11 @@
               <UIcon :name="getProfileIcon(trainingProfile.type)" class="size-24" />
             </div>
             <div class="flex items-start gap-4 relative z-10">
-              <div class="p-3 bg-default/20 rounded-xl backdrop-blur-sm">
+              <div class="backdrop-blur-sm">
                 <UIcon :name="getProfileIcon(trainingProfile.type)" class="w-8 h-8" />
               </div>
               <div class="flex-1">
-                <h5 class="text-xl font-bold tracking-tight mb-1">
+                <h5 class="text-xl font-semibold tracking-tight mb-1">
                   {{
                     t('zone_profile_name', {
                       type: t(`zone_type_${trainingProfile.type.toLowerCase()}`)
@@ -125,7 +118,7 @@
                   {{ trainingProfile.description }}
                 </p>
                 <div class="mt-4 flex items-center gap-2 text-xs font-semibold opacity-80">
-                  <UIcon name="i-heroicons-chart-pie" class="size-3.5" />
+                  <UIcon name="i-ph-chart-pie-slice-bold" class="size-3.5" />
                   {{ t('zone_distribution', { distribution: trainingProfile.distribution }) }}
                 </div>
               </div>
@@ -153,7 +146,7 @@
                   >
                 </span>
               </div>
-              <div class="h-1.5 w-full bg-elevated rounded-full overflow-hidden shadow-inner">
+              <div class="h-1.5 w-full bg-elevated rounded-full overflow-hidden">
                 <div
                   class="h-full transition-all duration-1000 ease-out"
                   :style="{
@@ -494,11 +487,10 @@
         x: {
           stacked: true,
           ticks: {
-            color: isDark ? '#9CA3AF' : '#6B7280',
             maxRotation: 0,
             autoSkipPadding: 50,
             font: {
-              size: 10
+              size: 12
             }
           },
           grid: {
@@ -677,34 +669,34 @@
     const base = 'shadow-sm'
     switch (type) {
       case 'HIIT':
-        return `${base} bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-300`
+        return `${base} bg-error/10 text-error`
       case 'Threshold':
-        return `${base} bg-orange-50 text-orange-700 dark:bg-orange-900/20 dark:text-orange-300`
+        return `${base} bg-warning/10 text-warning`
       case 'Polarized':
-        return `${base} bg-primary-50 text-primary-700 dark:bg-primary-900/20 dark:text-primary-300`
+        return `${base} bg-primary/10 text-primary`
       case 'Base':
-        return `${base} bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300`
+        return `${base} bg-success/10 text-success`
       case 'Pyramidal':
-        return `${base} bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-300`
+        return `${base} bg-info/10 text-info`
       default:
-        return `${base} bg-gray-50 text-gray-700 dark:bg-gray-800 dark:text-gray-300`
+        return `${base} bg-muted text-muted`
     }
   }
 
   function getProfileIcon(type: string) {
     switch (type) {
       case 'HIIT':
-        return 'i-lucide-zap'
+        return 'i-ph-timer-bold'
       case 'Threshold':
-        return 'i-lucide-flame'
+        return 'i-ph-fire-bold'
       case 'Polarized':
-        return 'i-lucide-arrow-up-right'
+        return 'i-ph-arrow-up-right-bold'
       case 'Base':
-        return 'i-lucide-mountain'
+        return 'i-ph-mountains-bold'
       case 'Pyramidal':
-        return 'i-lucide-bar-chart'
+        return 'i-ph-chart-bar-bold'
       default:
-        return 'i-lucide-activity'
+        return 'i-ph-pulse-bold'
     }
   }
 

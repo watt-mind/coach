@@ -1,38 +1,35 @@
 <template>
   <UDashboardPanel id="my-plans">
     <template #header>
-      <UDashboardNavbar :title="t('page_my_plans')" />
+      <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="t('page_my_plans')" />
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 space-y-4 sm:space-y-6">
+      <div class="space-y-4 sm:space-y-6">
         <!-- Page Header -->
-        <div class="px-4 sm:px-0">
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+        <div class="px-1 sm:px-0">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('index_plans') }}
           </h1>
-          <p class="mt-1 text-sm text-muted">
-            {{ t('index_subtitle') }}
-          </p>
         </div>
 
         <!-- Templates Section -->
         <div>
-          <h3
-            class="text-base font-semibold text-highlighted mb-4 flex items-center gap-2 px-4 sm:px-0"
+          <h2
+            class="text-lg font-semibold text-highlighted mb-4 flex items-center gap-2 px-1 sm:px-0"
           >
-            <UIcon name="i-heroicons-bookmark" class="w-5 h-5 text-primary" />
+            <UIcon name="i-ph-bookmark-simple-bold" class="w-5 h-5 text-muted" />
             {{ t('index_templates') }}
-          </h3>
-          <div v-if="templates.length === 0" class="text-muted text-sm px-4 sm:px-0">
+          </h2>
+          <div v-if="templates.length === 0" class="text-muted text-sm px-1 sm:px-0">
             {{ t('index_no_templates') }}
           </div>
-          <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-0 md:gap-4">
+          <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
             <UCard
               v-for="plan in templates"
               :key="plan.id"
               :ui="mobileListCardUi"
-              class="relative group hover:border-primary/50 transition-colors cursor-pointer"
+              class="relative group transition-colors cursor-pointer hover:ring-accented"
               @click="
                 () => {
                   void viewPlan(plan.id)
@@ -63,15 +60,15 @@
                 <!-- Plan Stats -->
                 <div class="flex flex-wrap gap-3 text-xs text-toned pt-2 border-t border-default">
                   <div v-if="plan._count?.blocks" class="flex items-center gap-1">
-                    <UIcon name="i-heroicons-cube-transparent" class="w-3.5 h-3.5" />
+                    <UIcon name="i-ph-package-bold" class="w-3.5 h-3.5" />
                     <span>{{ t('overview_blocks', { count: plan._count.blocks }) }}</span>
                   </div>
                   <div v-if="getTotalWeeks(plan)" class="flex items-center gap-1">
-                    <UIcon name="i-heroicons-calendar-days" class="w-3.5 h-3.5" />
+                    <UIcon name="i-ph-calendar-dots-bold" class="w-3.5 h-3.5" />
                     <span>{{ t('wizard_block_weeks', { count: getTotalWeeks(plan) }) }}</span>
                   </div>
                   <div class="flex items-center gap-1">
-                    <UIcon name="i-heroicons-clock" class="w-3.5 h-3.5" />
+                    <UIcon name="i-ph-clock-bold" class="w-3.5 h-3.5" />
                     <span>{{ formatDate(plan.createdAt) }}</span>
                   </div>
                 </div>
@@ -84,7 +81,7 @@
                     size="xs"
                     color="error"
                     variant="ghost"
-                    icon="i-heroicons-trash"
+                    icon="i-ph-trash-bold"
                     :loading="deletingId === plan.id"
                     @click.stop="deleteTemplate(plan.id)"
                   />
@@ -92,7 +89,7 @@
                     size="xs"
                     color="primary"
                     variant="ghost"
-                    icon="i-heroicons-play"
+                    icon="i-ph-play-bold"
                     :loading="loadingId === plan.id"
                     @click.stop="useTemplate(plan)"
                   >
@@ -108,26 +105,26 @@
 
         <!-- Past Plans Section -->
         <div>
-          <div class="flex items-center justify-between mb-4 px-4 sm:px-0">
-            <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-              <UIcon name="i-heroicons-clock" class="w-5 h-5 text-muted" />
+          <div class="flex items-center justify-between mb-4 px-1 sm:px-0">
+            <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
+              <UIcon name="i-ph-clock-bold" class="w-5 h-5 text-muted" />
               {{ t('index_history') }}
-            </h3>
+            </h2>
             <div v-if="history.length > 3 && !showAllHistory" class="text-sm text-muted">
               {{
                 t('index_showing', { shown: Math.min(3, history.length), total: history.length })
               }}
             </div>
           </div>
-          <div v-if="history.length === 0" class="text-muted text-sm px-4 sm:px-0">
+          <div v-if="history.length === 0" class="text-muted text-sm px-1 sm:px-0">
             {{ t('index_no_history') }}
           </div>
-          <div v-else class="space-y-0 sm:space-y-3">
+          <div v-else class="space-y-3 sm:space-y-3">
             <UCard
               v-for="plan in paginatedHistory"
               :key="plan.id"
               :ui="{ ...mobileListCardUi, body: 'p-0' }"
-              class="cursor-pointer hover:border-primary/50 transition-colors"
+              class="cursor-pointer transition-colors hover:ring-accented"
               @click="
                 () => {
                   void viewPlan(plan.id)
@@ -143,12 +140,12 @@
                     <span :class="getStatusColor(plan.status)">{{ statusLabel(plan.status) }}</span>
                   </div>
                 </div>
-                <UIcon name="i-heroicons-chevron-right" class="w-5 h-5 text-dimmed" />
+                <UIcon name="i-ph-caret-right-bold" class="w-5 h-5 text-dimmed" />
               </div>
             </UCard>
 
             <!-- Show More / Pagination -->
-            <div v-if="history.length > 3" class="flex justify-center pt-2 px-4 sm:px-0">
+            <div v-if="history.length > 3" class="flex justify-center pt-2 px-1 sm:px-0">
               <UButton
                 v-if="!showAllHistory"
                 color="neutral"
@@ -169,7 +166,7 @@
                   color="neutral"
                   variant="ghost"
                   size="sm"
-                  icon="i-heroicons-chevron-left"
+                  icon="i-ph-caret-left-bold"
                   @click="
                     () => {
                       void previousPage()
@@ -185,7 +182,7 @@
                   color="neutral"
                   variant="ghost"
                   size="sm"
-                  icon="i-heroicons-chevron-right"
+                  icon="i-ph-caret-right-bold"
                   @click="
                     () => {
                       void nextPage()
@@ -216,7 +213,7 @@
       <UButton
         :label="t('dashboard_cancel')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isModalOpen = false
@@ -248,7 +245,7 @@
           v-if="selectedPlanDetail?.isTemplate"
           :label="t('index_use_template')"
           color="primary"
-          icon="i-heroicons-play"
+          icon="i-ph-play-bold"
           @click="
             () => {
               void useTemplateFromDetail()
@@ -258,7 +255,7 @@
         <UButton
           :label="t('page_close')"
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isPlanDetailOpen = false
@@ -279,7 +276,7 @@
       <div class="flex justify-end gap-2 w-full">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isDeleteModalOpen = false
@@ -500,9 +497,9 @@
   function getStatusColor(status: string) {
     switch (status) {
       case 'COMPLETED':
-        return 'text-green-500'
+        return 'text-success'
       case 'ABANDONED':
-        return 'text-red-500'
+        return 'text-error'
       case 'ARCHIVED':
         return 'text-muted'
       default:

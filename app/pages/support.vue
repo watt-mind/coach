@@ -65,7 +65,7 @@
         <UCard>
           <template #header>
             <div class="flex items-center gap-3">
-              <UIcon name="i-heroicons-envelope" class="w-8 h-8 text-primary-500" />
+              <UIcon name="i-ph-envelope-simple-bold" class="w-8 h-8 text-primary-500" />
               <h2 class="text-xl font-semibold">{{ t('email.title') }}</h2>
             </div>
           </template>
@@ -78,7 +78,7 @@
               color="neutral"
               variant="solid"
               block
-              icon="i-heroicons-envelope"
+              icon="i-ph-envelope-simple-bold"
             >
               {{ t('email.btn') }}
             </UButton>
@@ -91,7 +91,7 @@
         <UCard>
           <template #header>
             <div class="flex items-center gap-3">
-              <UIcon name="i-heroicons-chat-bubble-left-right" class="w-8 h-8 text-primary-500" />
+              <UIcon name="i-ph-chat-circle-dots-bold" class="w-8 h-8 text-primary-500" />
               <h2 class="text-xl font-semibold">{{ t('form.title') }}</h2>
             </div>
           </template>

@@ -1,7 +1,7 @@
 <template>
   <ClientOnly>
     <UButton
-      :icon="isDark ? 'i-lucide-moon' : 'i-lucide-sun'"
+      :icon="isDark ? 'i-ph-moon-bold' : 'i-ph-sun-bold'"
       color="neutral"
       variant="ghost"
       :aria-label="isDark ? t('theme_to_light') : t('theme_to_dark')"

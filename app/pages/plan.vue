@@ -1,78 +1,24 @@
 <template>
   <UDashboardPanel id="training-plan-page">
     <template #header>
-      <UDashboardNavbar :title="t('page_title')">
+      <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="t('page_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
         <template #right>
-          <div class="flex items-center gap-2">
-            <ClientOnly>
-              <DashboardTriggerMonitorButton />
-            </ClientOnly>
-            <UButton
-              v-if="activePlan"
-              :aria-label="t('page_share')"
-              color="neutral"
-              variant="outline"
-              size="sm"
-              class="font-semibold"
-              icon="i-heroicons-share"
-              @click="
-                () => {
-                  isShareModalOpen = true
-                }
-              "
-            >
-              <span class="hidden sm:inline">{{ t('page_share') }}</span>
-            </UButton>
-            <UButton
-              v-if="activePlan"
-              :aria-label="t('page_my_plans')"
-              color="neutral"
-              variant="outline"
-              size="sm"
-              class="font-semibold"
-              icon="i-heroicons-bookmark"
-              @click="
-                () => {
-                  void navigateTo('/plans')
-                }
-              "
-            >
-              <span class="hidden sm:inline">{{ t('page_my_plans') }}</span>
-            </UButton>
-            <UButton
-              v-if="activePlan"
-              color="neutral"
-              variant="outline"
-              size="sm"
-              class="font-semibold"
-              icon="i-heroicons-plus"
-              @click="
-                () => {
-                  void startNewPlan()
-                }
-              "
-            >
-              <span class="hidden sm:inline">{{ t('page_new_plan') }}</span>
-              <span class="sm:hidden">{{ t('page_new') }}</span>
-            </UButton>
-          </div>
+          <ClientOnly>
+            <DashboardTriggerMonitorButton />
+          </ClientOnly>
         </template>
       </UDashboardNavbar>
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 space-y-4 sm:space-y-6 quick-capture-inset">
-        <!-- Dashboard Branding -->
-        <div class="px-4 sm:px-0">
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+      <div class="space-y-4 sm:space-y-6">
+        <div v-if="!activePlan">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('page_title') }}
           </h1>
-          <p class="mt-1 text-sm text-muted">
-            {{ t('page_subtitle') }}
-          </p>
         </div>
 
         <!-- Loading State -->
@@ -106,28 +52,21 @@
             :user-ftp="userFtp"
             :is-generating="isPolling"
             :should-auto-generate="autoTriggerStructure"
+            :page-actions="pageActions"
             @refresh="fetchActivePlan"
             @generation-started="autoTriggerStructure = false"
           />
         </div>
 
         <!-- No Plan State / Onboarding -->
-        <div v-else class="max-w-4xl mx-auto text-center py-8 sm:py-12">
-          <div class="bg-default rounded-xl shadow-sm border border-default p-6 sm:p-10">
-            <div
-              class="w-16 h-16 sm:w-20 sm:h-20 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-6"
-            >
-              <UIcon name="i-heroicons-trophy" class="w-8 h-8 sm:w-10 sm:h-10 text-primary" />
-            </div>
-            <h2 class="text-lg font-semibold text-highlighted mb-3">{{ t('page_empty_title') }}</h2>
-            <p class="text-base sm:text-lg text-muted mb-8 max-w-lg mx-auto">
-              {{ t('page_empty_description') }}
-            </p>
-            <UButton size="xl" color="primary" @click.stop="openWizard">
-              {{ t('page_create_training_plan') }}
-            </UButton>
-          </div>
-        </div>
+        <UiEmptyState
+          v-else
+          icon="i-ph-trophy-bold"
+          :title="t('page_empty_title')"
+          :description="t('page_empty_description')"
+        >
+          <UButton @click.stop="openWizard">{{ t('page_create_training_plan') }}</UButton>
+        </UiEmptyState>
 
         <!-- Plan Wizard Modal -->
         <!-- Only render if explicitly open to prevent ghost clicks -->
@@ -139,7 +78,7 @@
           :description="t('page_wizard_description')"
         >
           <template #body>
-            <div class="p-6">
+            <div>
               <PlanWizard @close="showWizard = false" @plan-created="onPlanCreated" />
             </div>
           </template>
@@ -171,7 +110,7 @@
             <UButton
               :label="t('page_close')"
               color="neutral"
-              variant="ghost"
+              variant="outline"
               @click="
                 () => {
                   isShareModalOpen = false
@@ -191,7 +130,7 @@
             <div class="flex justify-end gap-2 w-full">
               <UButton
                 color="neutral"
-                variant="ghost"
+                variant="outline"
                 @click="
                   () => {
                     isArchiveModalOpen = false
@@ -278,6 +217,20 @@
       shareLink.value = ''
     }
   )
+
+  const pageActions = computed(() => [
+    {
+      label: t.value('page_share'),
+      icon: 'i-ph-share-network-bold',
+      onSelect: () => (isShareModalOpen.value = true)
+    },
+    {
+      label: t.value('page_my_plans'),
+      icon: 'i-ph-bookmark-simple-bold',
+      onSelect: () => void navigateTo('/plans')
+    },
+    { label: t.value('page_new_plan'), icon: 'i-ph-plus-bold', onSelect: startNewPlan }
+  ])
 
   function fetchActivePlan() {
     refresh()
@@ -366,6 +319,4 @@
       }
     }, 3000)
   }
-
-  // Safety: Close wizard if plan exists
 </script>

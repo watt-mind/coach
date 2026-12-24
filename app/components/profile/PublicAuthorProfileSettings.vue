@@ -14,10 +14,10 @@
 
           <UButton
             :to="publicProfileUrl"
-            color="primary"
+            color="neutral"
             variant="outline"
             class="w-full sm:w-auto justify-center"
-            icon="i-heroicons-arrow-top-right-on-square"
+            icon="i-ph-arrow-square-out-bold"
             :disabled="!publicProfileUrl"
             target="_blank"
           >
@@ -88,7 +88,7 @@
         <UAlert
           color="neutral"
           variant="soft"
-          icon="i-heroicons-shield-check"
+          icon="i-ph-shield-check-bold"
           :title="t('public_author_visibility_alert_title')"
           :description="t('public_author_visibility_alert_desc')"
         />
@@ -143,7 +143,7 @@
           </div>
           <UButton
             color="neutral"
-            variant="soft"
+            variant="outline"
             size="sm"
             class="w-full sm:w-auto justify-center"
             @click="
@@ -176,7 +176,7 @@
               :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
               color="error"
               variant="ghost"
-              icon="i-heroicons-trash"
+              icon="i-ph-trash-bold"
               class="w-full md:w-auto justify-center"
               @click="
                 () => {
@@ -187,10 +187,7 @@
           </div>
         </div>
 
-        <div
-          v-if="!socialLinks.length"
-          class="rounded-lg border border-dashed border-default p-4 text-sm text-muted"
-        >
+        <div v-if="!socialLinks.length" class="text-sm text-muted">
           {{ t('public_author_no_links') }}
         </div>
       </div>

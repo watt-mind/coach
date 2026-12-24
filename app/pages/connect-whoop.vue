@@ -4,7 +4,7 @@
       <UDashboardNavbar :title="p('title', 'Connect WHOOP')">
         <template #leading>
           <UButton
-            icon="i-heroicons-arrow-left"
+            icon="i-ph-arrow-left-bold"
             variant="ghost"
             color="neutral"
             @click="
@@ -20,7 +20,7 @@
     </template>
 
     <template #body>
-      <div class="p-6 max-w-2xl mx-auto">
+      <div class="max-w-2xl mx-auto">
         <UCard>
           <template #header>
             <div class="flex items-center gap-4">
@@ -49,14 +49,14 @@
               v-if="isWhoopDisabled"
               color="warning"
               variant="soft"
-              icon="i-heroicons-exclamation-triangle"
+              icon="i-ph-warning-bold"
               :title="p('disabled_title', 'WHOOP integration is temporarily unavailable')"
               :description="
                 p('disabled_desc', 'WHOOP connections are currently disabled on coachwatts.com.')
               "
             />
 
-            <div class="bg-muted/50 p-4 rounded-lg">
+            <div>
               <h3 class="text-base font-semibold text-highlighted mb-2">
                 {{ tr('connect_what_youll_get', `What you'll get:`) }}
               </h3>
@@ -69,17 +69,14 @@
               </ul>
             </div>
 
-            <div class="bg-blue-50 dark:bg-blue-950 p-4 rounded-lg">
+            <div>
               <div class="flex gap-3">
-                <UIcon
-                  name="i-heroicons-information-circle"
-                  class="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5"
-                />
+                <UIcon name="i-ph-info-bold" class="w-5 h-5 text-muted flex-shrink-0 mt-0.5" />
                 <div class="text-sm">
-                  <p class="font-medium text-blue-900 dark:text-blue-100 mb-1">
+                  <p class="font-medium text-default mb-1">
                     {{ secureOAuthTitle() }}
                   </p>
-                  <p class="text-blue-700 dark:text-blue-300">
+                  <p class="text-default">
                     {{
                       tr(
                         'connect_redirect_secure',
@@ -98,23 +95,23 @@
               </h3>
               <div class="space-y-2 text-sm text-muted">
                 <div class="flex items-center gap-2">
-                  <UIcon name="i-heroicons-check-circle" class="w-4 h-4 text-green-600" />
+                  <UIcon name="i-ph-check-circle-bold" class="w-4 h-4 text-success" />
                   <span>{{ p('perm_recovery', 'Read recovery data') }}</span>
                 </div>
                 <div class="flex items-center gap-2">
-                  <UIcon name="i-heroicons-check-circle" class="w-4 h-4 text-green-600" />
+                  <UIcon name="i-ph-check-circle-bold" class="w-4 h-4 text-success" />
                   <span>{{ p('perm_sleep', 'Read sleep data') }}</span>
                 </div>
                 <div class="flex items-center gap-2">
-                  <UIcon name="i-heroicons-check-circle" class="w-4 h-4 text-green-600" />
+                  <UIcon name="i-ph-check-circle-bold" class="w-4 h-4 text-success" />
                   <span>{{ p('perm_workout', 'Read workout data') }}</span>
                 </div>
                 <div class="flex items-center gap-2">
-                  <UIcon name="i-heroicons-check-circle" class="w-4 h-4 text-green-600" />
+                  <UIcon name="i-ph-check-circle-bold" class="w-4 h-4 text-success" />
                   <span>{{ p('perm_profile', 'Read profile information') }}</span>
                 </div>
                 <div class="flex items-center gap-2">
-                  <UIcon name="i-heroicons-check-circle" class="w-4 h-4 text-green-600" />
+                  <UIcon name="i-ph-check-circle-bold" class="w-4 h-4 text-success" />
                   <span>{{ p('perm_body', 'Read body measurements') }}</span>
                 </div>
               </div>

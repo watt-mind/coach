@@ -43,7 +43,7 @@
               class="rounded-xl border border-default px-3 py-3"
             >
               <div class="flex items-center gap-2">
-                <UIcon :name="item.icon" class="w-4 h-4 text-primary-500" />
+                <UIcon :name="item.icon" class="w-4 h-4 text-primary" />
                 <p class="text-sm font-medium">{{ item.label }}</p>
                 <UBadge
                   :color="
@@ -84,7 +84,7 @@
               :key="idx"
               class="text-sm flex gap-2"
             >
-              <UIcon name="i-heroicons-chevron-right" class="w-4 h-4 mt-0.5" />
+              <UIcon name="i-ph-caret-right-bold" class="w-4 h-4 mt-0.5" />
               <span>{{ factor }}</span>
             </li>
           </ul>
@@ -115,7 +115,7 @@
           <h4 class="text-sm font-semibold text-highlighted mb-2">
             {{ t('recommendation_modal_suggested_changes') }}
           </h4>
-          <div class="bg-blue-50 dark:bg-blue-900/20 p-3 rounded">
+          <div class="bg-elevated p-3 rounded">
             <p class="font-medium">
               {{ recommendation.analysisJson.suggested_modifications.new_title }}
             </p>
@@ -138,7 +138,7 @@
     <template #footer>
       <div class="flex gap-2 justify-end items-center w-full">
         <!-- Debug Info (Temporary) -->
-        <!-- <div class="text-xs text-gray-400 mr-auto">
+        <!-- <div class="text-xs text-muted mr-auto">
           HasMods: {{ !!recommendation?.analysisJson?.suggested_modifications }}
           Accepted: {{ recommendation?.userAccepted }}
         </div> -->

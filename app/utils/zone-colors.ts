@@ -1,12 +1,13 @@
+import { chartColors } from '~/utils/chart-colors'
 // Standard zone colors for consistency across the application
 export const ZONE_COLORS = [
-  'rgb(16, 185, 129)', // Z1 - Emerald Green (Recovery)
-  'rgb(59, 130, 246)', // Z2 - Royal Blue (Endurance)
-  'rgb(245, 158, 11)', // Z3 - Amber/Gold (Tempo)
-  'rgb(249, 115, 22)', // Z4 - Deep Orange (Threshold)
-  'rgb(239, 68, 68)', // Z5 - Bright Red (VO2 Max)
-  'rgb(168, 85, 247)', // Z6 - Electric Purple (Anaerobic)
-  'rgb(236, 72, 153)', // Z7 - Pink (Neuromuscular)
+  chartColors.green, // Z1 - Emerald Green (Recovery)
+  chartColors.blue, // Z2 - Royal Blue (Endurance)
+  chartColors.amber, // Z3 - Amber/Gold (Tempo)
+  chartColors.orange, // Z4 - Deep Orange (Threshold)
+  chartColors.red, // Z5 - Bright Red (VO2 Max)
+  chartColors.purple, // Z6 - Electric Purple (Anaerobic)
+  chartColors.pink, // Z7 - Pink (Neuromuscular)
   'rgb(88, 28, 135)' // Z8 - Dark Purple (Anaerobic Capacity / Extra)
 ] as const
 

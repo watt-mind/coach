@@ -1,157 +1,67 @@
 <template>
-  <div class="pmc-chart h-full w-full min-h-[300px]">
-    <div v-if="loading" class="flex justify-center items-center h-full min-h-[300px]">
-      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
+  <div class="pmc-chart w-full">
+    <USkeleton v-if="loading" class="h-80 w-full" />
+
+    <p v-else-if="error" class="py-8 text-center text-sm font-medium text-error">{{ error }}</p>
+
+    <div v-else-if="pmcData && !hasLoad" class="py-4">
+      <p class="max-w-prose text-base text-toned">{{ t('pmc_empty') }}</p>
+      <UButton to="/settings/apps" color="neutral" variant="outline" size="sm" class="mt-3">
+        {{ t('pmc_empty_action') }}
+      </UButton>
     </div>
 
-    <div v-else-if="error" class="flex items-center justify-center h-full min-h-[300px]">
-      <p class="text-red-600 dark:text-red-400 font-semibold text-xs">
-        {{ error }}
-      </p>
-    </div>
+    <div v-else-if="pmcData">
+      <button type="button" class="text-left" @click="openExplanation('fitness')">
+        <span class="text-2xl font-semibold tabular-nums text-highlighted sm:text-3xl">
+          {{ statement }}
+        </span>
+      </button>
 
-    <div v-else-if="pmcData" class="h-full flex flex-col">
-      <!-- Summary Cards -->
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 mb-6">
-        <div
-          class="bg-muted/50 rounded-xl p-3 sm:p-4 border border-default cursor-pointer hover:border-blue-400/50 transition-colors"
-          @click="
-            () => {
-              void openExplanation('fitness')
-            }
-          "
+      <div class="mt-3 grid grid-cols-3 gap-3 sm:max-w-xl">
+        <button
+          v-for="metric in metrics"
+          :key="metric.type"
+          type="button"
+          class="min-w-0 self-start text-left"
+          @click="openExplanation(metric.type)"
         >
-          <div class="flex items-center justify-between mb-1">
-            <span class="text-xs font-medium text-muted">{{ t('pmc_card_fitness') }}</span>
-            <UIcon name="i-heroicons-bolt" class="w-3.5 h-3.5 text-blue-500" />
-          </div>
-          <div class="text-xl sm:text-2xl font-bold text-highlighted tracking-tight">
-            {{ (pmcData.summary?.currentCTL ?? 0).toFixed(1) }}
-          </div>
-          <div v-if="ctlChange !== 0" class="mt-1 flex items-center gap-1">
-            <UIcon
-              :name="
-                ctlChange > 0 ? 'i-heroicons-arrow-trending-up' : 'i-heroicons-arrow-trending-down'
-              "
-              class="size-3"
-              :class="ctlChange > 0 ? 'text-green-500' : 'text-red-500'"
-            />
-            <span
-              class="text-xs font-semibold"
-              :class="ctlChange > 0 ? 'text-green-600' : 'text-red-600'"
-            >
-              {{ t('pmc_change', { change: (ctlChange > 0 ? '+' : '') + ctlChange.toFixed(1) }) }}
-            </span>
-          </div>
-        </div>
-
-        <div
-          class="bg-muted/50 rounded-xl p-3 sm:p-4 border border-default cursor-pointer hover:border-orange-400/50 transition-colors"
-          @click="
-            () => {
-              void openExplanation('fatigue')
-            }
-          "
-        >
-          <div class="flex items-center justify-between mb-1">
-            <span class="text-xs font-medium text-muted">{{ t('pmc_card_fatigue') }}</span>
-            <UIcon name="i-heroicons-fire" class="w-3.5 h-3.5 text-orange-500" />
-          </div>
-          <div class="text-xl sm:text-2xl font-bold text-highlighted tracking-tight">
-            {{ (pmcData.summary?.currentATL ?? 0).toFixed(1) }}
-          </div>
-          <div v-if="atlChange !== 0" class="mt-1 flex items-center gap-1">
-            <UIcon
-              :name="
-                atlChange > 0 ? 'i-heroicons-arrow-trending-up' : 'i-heroicons-arrow-trending-down'
-              "
-              class="size-3"
-              :class="atlChange > 0 ? 'text-red-500' : 'text-green-500'"
-            />
-            <span
-              class="text-xs font-semibold"
-              :class="atlChange > 0 ? 'text-red-600' : 'text-green-600'"
-            >
-              {{ t('pmc_change', { change: (atlChange > 0 ? '+' : '') + atlChange.toFixed(1) }) }}
-            </span>
-          </div>
-        </div>
-
-        <div
-          class="bg-muted/50 rounded-xl p-3 sm:p-4 border border-default cursor-pointer hover:border-amber-400/50 transition-colors"
-          @click="
-            () => {
-              void openExplanation('form')
-            }
-          "
-        >
-          <div class="flex items-center justify-between mb-1">
-            <span class="text-xs font-medium text-muted">{{ t('pmc_card_form') }}</span>
-            <div
-              class="w-1.5 h-1.5 rounded-full"
-              :class="getFormStatusBg(pmcData.summary?.currentTSB ?? 0)"
-            />
-          </div>
-          <div
-            class="text-xl sm:text-2xl font-bold tracking-tight"
-            :class="getFormColorClass(pmcData.summary?.currentTSB ?? 0)"
-          >
-            {{ (pmcData.summary?.currentTSB ?? 0) > 0 ? '+' : ''
-            }}{{ (pmcData.summary?.currentTSB ?? 0).toFixed(1) }}
-          </div>
-          <div class="mt-1 text-xs font-medium capitalize text-muted">
-            {{ pmcData.summary?.formStatus }}
-          </div>
-        </div>
-
-        <div
-          class="bg-muted/50 rounded-xl p-3 sm:p-4 border border-default cursor-pointer hover:border-gray-400 transition-colors"
-          @click="
-            () => {
-              void openExplanation('tss')
-            }
-          "
-        >
-          <div class="flex items-center justify-between mb-1">
-            <span class="text-xs font-medium text-muted">{{ t('pmc_card_avg_tss') }}</span>
-            <UIcon name="i-heroicons-calculator" class="w-3.5 h-3.5 text-dimmed" />
-          </div>
-          <div class="text-xl sm:text-2xl font-bold text-highlighted tracking-tight">
-            {{ (pmcData.summary?.avgTSS ?? 0).toFixed(1) }}
-          </div>
-          <div class="mt-1 text-xs font-medium text-muted">
-            {{ t('pmc_per_session') }}
-          </div>
-        </div>
+          <span class="block text-sm text-muted">{{ metric.label }}</span>
+          <span class="block text-2xl font-semibold tabular-nums" :class="metric.valueClass">
+            {{ metric.value }}
+          </span>
+          <span v-if="metric.note" class="block text-xs font-medium text-muted">
+            {{ metric.note }}
+          </span>
+        </button>
       </div>
 
-      <!-- Chart Area -->
-      <div class="flex-1 min-h-[300px] relative">
+      <div class="mt-4 flex items-center gap-4 text-xs font-medium text-muted">
+        <span class="flex items-center gap-1.5">
+          <span class="size-2 rounded-full bg-data-blue" />{{ t('pmc_fitness') }}
+        </span>
+        <span class="flex items-center gap-1.5">
+          <span class="size-2 rounded-full bg-data-orange" />{{ t('pmc_fatigue') }}
+        </span>
+      </div>
+      <div class="relative h-44 sm:h-60">
         <Line
-          :key="`pmc-chart-${chartSettings.smooth}-${chartSettings.yScale}`"
-          :data="chartData"
-          :options="chartOptions"
-          :plugins="[ChartDataLabels]"
-          :height="300"
+          :key="`pmc-load-${chartSettings.smooth}-${chartSettings.yScale}`"
+          :data="loadData"
+          :options="loadOptions"
+          :plugins="[ChartDataLabels, endLabelsPlugin]"
         />
       </div>
-
-      <!-- Legend -->
-      <div
-        class="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 mt-4 pt-4 border-t border-default"
-      >
-        <div class="flex items-center gap-2">
-          <div class="w-1.5 h-1.5 rounded-full bg-blue-500" />
-          <span class="text-xs font-medium text-muted">{{ t('pmc_fitness') }}</span>
-        </div>
-        <div class="flex items-center gap-2">
-          <div class="w-1.5 h-1.5 rounded-full bg-[#f97316]" />
-          <span class="text-xs font-medium text-muted">{{ t('pmc_fatigue') }}</span>
-        </div>
-        <div class="flex items-center gap-2">
-          <div class="w-1.5 h-1.5 rounded-full bg-[#fbbf24]" />
-          <span class="text-xs font-medium text-muted">{{ t('pmc_form') }}</span>
-        </div>
+      <p class="mt-3 flex items-center gap-1.5 text-xs font-medium text-muted">
+        <span class="size-2 rounded-full bg-data-amber" />{{ t('pmc_form') }}
+      </p>
+      <div class="relative h-24">
+        <Line
+          :key="`pmc-form-${chartSettings.smooth}`"
+          :data="formData"
+          :options="formOptions"
+          :plugins="[endLabelsPlugin]"
+        />
       </div>
     </div>
 
@@ -183,7 +93,7 @@
           </div>
 
           <div class="space-y-4">
-            <div class="p-4 bg-muted/50 rounded-xl border border-default">
+            <div class="p-4 bg-muted rounded-xl border border-default">
               <p class="text-sm leading-relaxed text-default font-medium">
                 {{ activeExplanation.description }}
               </p>
@@ -191,12 +101,8 @@
 
             <div v-if="activeExplanation.formula" class="space-y-1.5">
               <span class="text-xs font-medium text-muted">{{ t('pmc_modal_formula') }}</span>
-              <div
-                class="p-3 bg-blue-50/50 dark:bg-blue-900/10 rounded-lg border border-blue-100/50 dark:border-blue-800/30"
-              >
-                <code class="text-xs font-semibold text-blue-600 dark:text-blue-400">{{
-                  activeExplanation.formula
-                }}</code>
+              <div class="p-3 bg-elevated rounded-lg border border-default">
+                <code class="text-xs font-semibold text-info">{{ activeExplanation.formula }}</code>
               </div>
             </div>
 
@@ -211,7 +117,7 @@
           <div class="flex justify-end pt-2">
             <UButton
               color="neutral"
-              variant="ghost"
+              variant="outline"
               class="font-semibold text-xs"
               @click="
                 () => {
@@ -229,9 +135,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { Line } from 'vue-chartjs'
   import { useTranslate } from '@tolgee/vue'
   import { ChartDataLabels } from '~/utils/chart-data-labels'
+  import { endLabelsPlugin } from '~/utils/chart-end-labels'
   import {
     getWellnessEventsForDate,
     wellnessOverlayPlugin,
@@ -248,6 +156,8 @@
     Legend,
     Filler
   } from 'chart.js'
+
+  const { enumLabel } = useEnumLabel()
 
   ChartJS.register(
     CategoryScale,
@@ -314,6 +224,57 @@
     return current - start
   })
 
+  const signed = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(1)}`
+
+  const statement = computed(() => {
+    const days = props.days || 90
+    let window = t.value('pmc_window_days', { days })
+    if (days === 'YTD') window = t.value('pmc_window_ytd')
+    else if (Number(days) >= 3650) window = t.value('pmc_window_all')
+
+    const change = Math.round(ctlChange.value)
+    const key = change > 0 ? 'pmc_statement_up' : change < 0 ? 'pmc_statement_down' : null
+    return t.value(key ?? 'pmc_statement_flat', {
+      value: Math.round(pmcData.value?.summary?.currentCTL ?? 0),
+      change: Math.abs(change),
+      window
+    })
+  })
+
+  // Only a form that asks for rest is coloured.
+  function formClass(tsb: number) {
+    if (tsb <= -40) return 'text-error'
+    return tsb <= -25 ? 'text-warning' : 'text-highlighted'
+  }
+
+  const metrics = computed(() => {
+    const summary = pmcData.value?.summary ?? {}
+    const tsb = summary.currentTSB ?? 0
+    return [
+      {
+        type: 'fatigue' as const,
+        label: t.value('pmc_fatigue'),
+        value: (summary.currentATL ?? 0).toFixed(1),
+        valueClass: 'text-highlighted',
+        note: atlChange.value ? t.value('pmc_change', { change: signed(atlChange.value) }) : ''
+      },
+      {
+        type: 'form' as const,
+        label: t.value('pmc_form'),
+        value: signed(tsb),
+        valueClass: formClass(tsb),
+        note: enumLabel(summary.formStatus)
+      },
+      {
+        type: 'tss' as const,
+        label: t.value('pmc_card_avg_tss'),
+        value: (summary.avgTSS ?? 0).toFixed(1),
+        valueClass: 'text-highlighted',
+        note: t.value('pmc_per_session')
+      }
+    ]
+  })
+
   // Explanation Modal Logic
   const showExplanation = ref(false)
   const explanationType = ref<'fitness' | 'fatigue' | 'form' | 'tss'>('fitness')
@@ -321,31 +282,31 @@
   const explanations = computed(() => ({
     fitness: {
       title: t.value('pmc_card_fitness'),
-      icon: 'i-heroicons-bolt',
-      color: 'text-blue-500',
+      icon: 'i-ph-chart-line-up-bold',
+      color: 'text-info',
       description: t.value('pmc_fitness_description'),
       formula: t.value('pmc_fitness_formula'),
       tip: t.value('pmc_fitness_tip')
     },
     fatigue: {
       title: t.value('pmc_card_fatigue'),
-      icon: 'i-heroicons-fire',
-      color: 'text-orange-500',
+      icon: 'i-ph-fire-bold',
+      color: 'text-warning',
       description: t.value('pmc_fatigue_description'),
       formula: t.value('pmc_fatigue_formula'),
       tip: t.value('pmc_fatigue_tip')
     },
     form: {
       title: t.value('pmc_card_form'),
-      icon: 'i-heroicons-scale',
-      color: 'text-amber-500',
+      icon: 'i-ph-scales-bold',
+      color: 'text-warning',
       description: t.value('pmc_form_description'),
       formula: t.value('pmc_form_formula'),
       tip: t.value('pmc_form_tip')
     },
     tss: {
       title: t.value('pmc_tss_title'),
-      icon: 'i-heroicons-calculator',
+      icon: 'i-ph-calculator-bold',
       color: 'text-muted',
       description: t.value('pmc_tss_description'),
       formula: 'TSS = (sec * NP * IF) / (FTP * 3600) * 100',
@@ -385,173 +346,151 @@
     }
   }
 
-  function getFormColorClass(tsb: number) {
-    if (tsb >= 5) return 'text-emerald-500'
-    if (tsb >= -10) return 'text-amber-500'
-    return 'text-red-500'
-  }
+  const hasLoad = computed(() => (pmcData.value?.data || []).some((day: any) => day.ctl || day.atl))
 
-  function getFormStatusBg(tsb: number) {
-    if (tsb >= 5) return 'bg-emerald-500'
-    if (tsb >= -10) return 'bg-amber-500'
-    return 'bg-red-500'
-  }
-
-  // Chart data computed property
-  const chartData = computed(() => {
-    if (!pmcData.value?.data) return { labels: [], datasets: [] }
-
-    const data = pmcData.value.data
-    const labels = data.map((d: any) =>
-      formatLocalizedDate(new Date(d.date), {
-        month: 'short',
-        day: 'numeric',
-        timeZone: 'UTC'
-      })
+  const dates = computed<string[]>(() => (pmcData.value?.data || []).map((day: any) => day.date))
+  const labels = computed(() =>
+    dates.value.map((date) =>
+      formatLocalizedDate(new Date(date), { month: 'short', day: 'numeric', timeZone: 'UTC' })
     )
+  )
 
+  function line(key: 'ctl' | 'atl' | 'tsb', label: string, color: string, width: number) {
     return {
-      labels,
-      dates: data.map((d: any) => d.date),
-      datasets: [
-        {
-          label: t.value('pmc_dataset_ctl'),
-          data: data.map((d: any) => d.ctl),
-          borderColor: theme.colors.value.get('blue', 500),
-          backgroundColor: 'transparent',
-          borderWidth: 3,
-          pointRadius: 0,
-          pointHoverRadius: 4,
-          tension: chartSettings.value.smooth ? 0.4 : 0,
-          fill: false,
-          zIndex: 10
-        },
-        {
-          label: t.value('pmc_dataset_atl'),
-          data: data.map((d: any) => d.atl),
-          borderColor: theme.colors.value.get('orange', 500),
-          backgroundColor: 'transparent',
-          borderWidth: 2,
-          pointRadius: 0,
-          pointHoverRadius: 4,
-          tension: chartSettings.value.smooth ? 0.4 : 0,
-          fill: false,
-          zIndex: 8
-        },
-        {
-          label: t.value('pmc_dataset_tsb'),
-          data: data.map((d: any) => d.tsb),
-          borderColor: theme.colors.value.get('amber', 400),
-          backgroundColor: 'transparent',
-          borderWidth: 1.5,
-          pointRadius: 0,
-          pointHoverRadius: 4,
-          tension: chartSettings.value.smooth ? 0.4 : 0,
-          fill: false,
-          zIndex: 5
-        }
-      ]
+      label,
+      data: (pmcData.value?.data || []).map((day: any) => day[key]),
+      borderColor: color,
+      backgroundColor: 'transparent',
+      borderWidth: width,
+      pointRadius: 0,
+      pointHoverRadius: 4,
+      tension: chartSettings.value.smooth ? 0.4 : 0,
+      fill: false,
+      endLabel: (value: number) => `${Math.round(value)}`
     }
-  })
+  }
 
-  // Chart options
-  const chartOptions = computed(() => ({
+  const loadData = computed(() => ({
+    labels: labels.value,
+    datasets: [
+      line('ctl', t.value('pmc_dataset_ctl'), theme.colors.value.get('blue', 500), 3),
+      line('atl', t.value('pmc_dataset_atl'), theme.colors.value.get('orange', 500), 1.5)
+    ]
+  }))
+
+  const formData = computed(() => ({
+    labels: labels.value,
+    datasets: [
+      {
+        ...line('tsb', t.value('pmc_dataset_tsb'), theme.colors.value.get('amber', 400), 2),
+        endLabel: (value: number) => `${value > 0 ? '+' : ''}${Math.round(value)}`,
+        endLabelColor: theme.colors.value.chartText
+      }
+    ]
+  }))
+
+  const tooltip = computed(() => ({
+    ...theme.colors.value.chartTooltip,
+    titleFont: { size: 12, weight: 500 },
+    bodyFont: { size: 12 },
+    displayColors: true,
+    callbacks: {
+      label: (context: any) => `${context.dataset.label}: ${context.parsed.y.toFixed(1)}`,
+      afterBody: (items: any[]) => {
+        const events = getWellnessEventsForDate(
+          filteredWellnessEvents.value,
+          dates.value[items[0]?.dataIndex]
+        )
+        if (!events.length) return ''
+        return t.value('pmc_recovery_context', {
+          events: events.map((event) => event.label).join(', ')
+        })
+      }
+    }
+  }))
+
+  // Both plots use the same axis width, so a day sits at the same place in each.
+  const axisWidth = (scale: { width: number }) => {
+    scale.width = 36
+  }
+
+  const baseOptions = computed(() => ({
     responsive: true,
     maintainAspectRatio: false,
-    layout: {
-      padding: { top: 10 }
-    },
+    layout: { padding: { top: 8, right: 36 } },
+    interaction: { mode: 'index' as const, intersect: false }
+  }))
+
+  const loadOptions = computed(() => ({
+    ...baseOptions.value,
     plugins: {
-      legend: {
-        display: false
-      },
+      legend: { display: false },
       datalabels: {
         display: (context: any) => {
-          if (!chartSettings.value.showLabels) return false
-          if (context.datasetIndex !== 0) return false
-
-          // If too many points for the current width, hide labels to avoid overlap
-          const numPoints = context.chart.data.labels.length
-          const chartWidth = context.chart.width
-          if (chartWidth > 0 && chartWidth < numPoints * 40) return false
-
-          return true
+          if (!chartSettings.value.showLabels || context.datasetIndex !== 0) return false
+          // Too many points for the width would overlap.
+          return context.chart.width >= context.chart.data.labels.length * 40
         },
-        color: '#94a3b8',
         align: 'top' as const,
         anchor: 'end' as const,
         offset: 4,
-        font: { size: 9, weight: 'bold' as const },
+        font: { size: 12, weight: 500 },
         formatter: (value: any) => Math.round(value)
       },
-      tooltip: {
-        backgroundColor: theme.isDark.value ? '#111827' : '#ffffff',
-        titleColor: theme.isDark.value ? '#f3f4f6' : '#111827',
-        bodyColor: theme.isDark.value ? '#d1d5db' : '#374151',
-        borderColor: theme.isDark.value ? '#374151' : '#e5e7eb',
-        borderWidth: 1,
-        padding: 12,
-        titleFont: { size: 12, weight: 'bold' as const },
-        bodyFont: { size: 11 },
-        displayColors: true,
-        mode: 'index' as const,
-        intersect: false,
-        callbacks: {
-          label: function (context: any) {
-            return `${context.dataset.label}: ${context.parsed.y.toFixed(1)}`
-          },
-          afterBody: (items: any[]) => {
-            const pointDate = chartData.value?.dates?.[items[0]?.dataIndex]
-            const events = getWellnessEventsForDate(filteredWellnessEvents.value, pointDate)
-            if (!events.length) return ''
-            return t.value('pmc_recovery_context', {
-              events: events.map((event) => event.label).join(', ')
-            })
-          }
-        }
-      },
+      tooltip: tooltip.value,
       wellnessOverlays:
         chartSettings.value.showWellnessEvents !== false
           ? {
               events: filteredWellnessEvents.value,
-              dateKeys: (chartData.value?.dates || []).map((value: string) =>
-                new Date(value).toISOString().slice(0, 10)
-              )
+              dateKeys: dates.value.map((value) => new Date(value).toISOString().slice(0, 10))
             }
           : undefined
     },
     scales: {
-      x: {
-        grid: { display: false },
-        ticks: {
-          color: '#94a3b8',
-          font: { size: 10, weight: 'bold' as const },
-          maxTicksLimit: 8,
-          autoSkip: true
-        },
-        border: { display: false }
-      },
+      x: { grid: { display: false }, ticks: { display: false }, border: { display: false } },
       y: {
         min: chartSettings.value.yScale === 'fixed' ? chartSettings.value.yMin || 0 : undefined,
-        position: 'right' as const,
-        grid: {
-          color: theme.isDark.value ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)',
-          drawTicks: false
-        },
-        ticks: {
-          color: '#94a3b8',
-          font: { size: 10, weight: 'bold' as const },
-          maxTicksLimit: 6
-        },
+        afterFit: axisWidth,
+        grid: { drawTicks: false },
+        ticks: { font: { size: 12 }, maxTicksLimit: 5 },
         border: { display: false }
       }
-    },
-    interaction: {
-      mode: 'nearest' as const,
-      axis: 'x' as const,
-      intersect: false
     }
   }))
+
+  const formOptions = computed(() => {
+    const values = (pmcData.value?.data || []).map((day: any) => Math.abs(day.tsb || 0))
+    const limit = Math.max(10, Math.ceil(Math.max(0, ...values) / 10) * 10)
+    return {
+      ...baseOptions.value,
+      plugins: {
+        legend: { display: false },
+        datalabels: { display: false },
+        tooltip: tooltip.value
+      },
+      scales: {
+        x: {
+          grid: { display: false },
+          ticks: { font: { size: 12 }, maxTicksLimit: 5, maxRotation: 0, autoSkipPadding: 16 },
+          border: { display: false }
+        },
+        y: {
+          min: -limit,
+          max: limit,
+          afterFit: axisWidth,
+          grid: {
+            drawTicks: false,
+            color: (context: any) =>
+              context.tick.value === 0
+                ? theme.colors.value.chartMuted
+                : theme.colors.value.chartGrid
+          },
+          ticks: { font: { size: 12 }, stepSize: limit },
+          border: { display: false }
+        }
+      }
+    }
+  })
 
   // Watch for days prop changes
   watch([() => props.days, trainingLoadDisplayMode], () => {
@@ -563,9 +502,3 @@
     fetchPMCData()
   })
 </script>
-
-<style scoped>
-  .pmc-chart {
-    width: 100%;
-  }
-</style>

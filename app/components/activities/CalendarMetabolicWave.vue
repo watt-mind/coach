@@ -4,16 +4,16 @@
   >
     <!-- Summary Column Placeholder -->
     <div
-      class="bg-muted/50 p-2 flex flex-col items-center justify-center text-xs text-muted font-medium space-y-1"
+      class="bg-muted p-2 flex flex-col items-center justify-center text-xs text-muted font-medium space-y-1"
     >
       <div>{{ t('metabolic_title') }}</div>
       <div class="flex flex-col gap-1 items-start scale-75 origin-left">
         <div class="flex items-center gap-1">
-          <span class="w-2 h-0.5 bg-blue-600 rounded-full"></span>
+          <span class="w-2 h-0.5 bg-data-blue rounded-full"></span>
           <span class="text-2xs text-muted">{{ t('metabolic_actual') }}</span>
         </div>
         <div class="flex items-center gap-1">
-          <span class="w-2 h-0.5 border-t border-slate-400 border-dashed"></span>
+          <span class="w-2 h-0.5 border-t border-accented border-dashed"></span>
           <span class="text-2xs text-muted">{{ t('metabolic_plan') }}</span>
         </div>
       </div>
@@ -33,8 +33,8 @@
       >
         <defs>
           <linearGradient :id="`wave-gradient-${weekIndex}-${index}`" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.2" />
-            <stop offset="100%" stop-color="#3b82f6" stop-opacity="0" />
+            <stop offset="0%" stop-color="var(--color-data-blue)" stop-opacity="0.2" />
+            <stop offset="100%" stop-color="var(--color-data-blue)" stop-opacity="0" />
           </linearGradient>
         </defs>
 
@@ -47,7 +47,7 @@
           v-if="showPastLine(day.date)"
           :d="generatePath(getDayPoints(day.date), false, false, true)"
           fill="none"
-          stroke="#2563eb"
+          stroke="var(--color-data-blue)"
           stroke-width="2"
           stroke-linecap="round"
           stroke-linejoin="round"
@@ -58,7 +58,7 @@
           v-if="showFutureLine(day.date)"
           :d="generatePath(getDayPoints(day.date), false, true, false)"
           fill="none"
-          stroke="#94a3b8"
+          stroke="var(--color-data-gray)"
           stroke-width="1.5"
           stroke-dasharray="3,3"
           stroke-linecap="round"
@@ -76,9 +76,9 @@
       <!-- Loading State -->
       <div
         v-if="props.loading"
-        class="absolute inset-0 flex items-center justify-center bg-default/80 z-10"
+        class="absolute inset-0 flex items-center justify-center bg-default z-10"
       >
-        <UIcon name="i-heroicons-arrow-path" class="w-3 h-3 animate-spin text-dimmed" />
+        <UIcon name="i-ph-circle-notch-bold" class="w-3 h-3 animate-spin text-dimmed" />
       </div>
     </div>
   </div>

@@ -10,7 +10,7 @@
       <div class="space-y-4">
         <!-- Idle / Initial State -->
         <div v-if="state === 'idle'" class="text-center py-4">
-          <UIcon name="i-heroicons-document-duplicate" class="w-12 h-12 mx-auto text-dimmed mb-2" />
+          <UIcon name="i-ph-copy-bold" class="w-12 h-12 mx-auto text-dimmed mb-2" />
           <p class="text-toned">
             {{ t('dedup_intro') }}
           </p>
@@ -19,8 +19,8 @@
         <!-- Scanning / Processing State -->
         <div v-else-if="state === 'scanning' || state === 'processing'" class="text-center py-8">
           <UIcon
-            name="i-heroicons-arrow-path"
-            class="w-10 h-10 mx-auto animate-spin text-primary-500 mb-3"
+            name="i-ph-circle-notch-bold"
+            class="w-10 h-10 mx-auto animate-spin text-muted mb-3"
           />
           <h3 class="text-base font-semibold text-highlighted mb-1">
             {{ state === 'scanning' ? t('dedup_scanning') : t('dedup_merging') }}
@@ -33,7 +33,7 @@
         <!-- Review State -->
         <div v-else-if="state === 'review'" class="space-y-4">
           <div v-if="duplicateGroups.length === 0" class="text-center py-6">
-            <UIcon name="i-heroicons-check-circle" class="w-12 h-12 mx-auto text-green-500 mb-2" />
+            <UIcon name="i-ph-check-circle-bold" class="w-12 h-12 mx-auto text-success mb-2" />
             <p class="font-semibold text-highlighted">{{ t('dedup_none_title') }}</p>
             <p class="text-sm text-muted">{{ t('dedup_none_desc') }}</p>
           </div>
@@ -59,11 +59,9 @@
             <div
               v-for="(group, idx) in duplicateGroups"
               :key="idx"
-              class="border dark:border-gray-800 rounded-lg p-3 bg-muted/50 transition-colors"
+              class="border rounded-lg p-3 bg-muted transition-colors"
               :class="{
-                'ring-2 ring-primary-500/20 bg-primary-50/10': selectedGroups.has(
-                  group.bestWorkout.id
-                )
+                'ring-2 ring-primary/25 bg-primary/10': selectedGroups.has(group.bestWorkout.id)
               }"
             >
               <div class="flex items-center justify-between mb-2">
@@ -90,21 +88,13 @@
                 class="mb-3"
                 :class="{ 'opacity-50 grayscale': !selectedGroups.has(group.bestWorkout.id) }"
               >
-                <div
-                  class="text-xs text-green-600 dark:text-green-400 font-semibold mb-1 flex items-center gap-1"
-                >
-                  <UIcon name="i-heroicons-star" class="w-3 h-3" />
+                <div class="text-xs text-success font-semibold mb-1 flex items-center gap-1">
+                  <UIcon name="i-ph-star-bold" class="w-3 h-3" />
                   {{ t('dedup_keeping') }}
                 </div>
-                <div
-                  class="bg-default p-2 rounded border border-green-200 dark:border-green-900/30 shadow-sm flex items-center justify-between gap-4"
-                >
+                <div class="flex items-center justify-between gap-4">
                   <div class="flex items-center gap-2 flex-1 min-w-0">
-                    <UIcon
-                      :name="getWorkoutIcon(group.bestWorkout.type)"
-                      class="w-4 h-4 shrink-0"
-                      :class="getWorkoutColorClass(group.bestWorkout.type)"
-                    />
+                    <UiSportIcon :type="group.bestWorkout.type" size="sm" />
                     <div class="flex-1 min-w-0">
                       <div class="flex items-center justify-between gap-2 mb-0.5">
                         <div class="text-sm font-semibold truncate">
@@ -128,14 +118,14 @@
                               </div>
                             </div>
                           </template>
-                          <div class="flex text-amber-400">
+                          <div class="flex text-warning">
                             <UIcon
                               v-for="i in 5"
                               :key="i"
                               :name="
                                 i <= getQualityStars(group.bestWorkout.completenessScore)
-                                  ? 'i-heroicons-star-solid'
-                                  : 'i-heroicons-star'
+                                  ? 'i-ph-star-fill'
+                                  : 'i-ph-star-bold'
                               "
                               class="w-3 h-3"
                             />
@@ -150,9 +140,9 @@
                           >
                           <span
                             v-if="group.originalGroup.proposedLink"
-                            class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-2xs text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-800 truncate max-w-[150px]"
+                            class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-elevated text-2xs text-info border border-default truncate max-w-[150px]"
                           >
-                            <UIcon name="i-heroicons-link" class="w-3 h-3 shrink-0" />
+                            <UIcon name="i-ph-link-bold" class="w-3 h-3 shrink-0" />
                             <span class="truncate">{{
                               group.originalGroup.proposedLink.title
                             }}</span>
@@ -185,24 +175,18 @@
 
               <!-- Duplicates to Merge -->
               <div :class="{ 'opacity-50 grayscale': !selectedGroups.has(group.bestWorkout.id) }">
-                <div
-                  class="text-xs text-amber-600 dark:text-amber-400 font-semibold mb-1 flex items-center gap-1"
-                >
-                  <UIcon name="i-heroicons-link" class="w-3 h-3" />
+                <div class="text-xs text-warning font-semibold mb-1 flex items-center gap-1">
+                  <UIcon name="i-ph-link-bold" class="w-3 h-3" />
                   {{ t('dedup_merging_linking') }}
                 </div>
-                <div class="space-y-2">
+                <div class="divide-y divide-default">
                   <div
                     v-for="dup in group.others"
                     :key="dup.id"
-                    class="bg-default p-2 rounded border border-amber-200 dark:border-amber-900/30 opacity-75 flex items-center justify-between gap-4"
+                    class="opacity-75 flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0"
                   >
                     <div class="flex items-center gap-2 flex-1 min-w-0">
-                      <UIcon
-                        :name="getWorkoutIcon(dup.type)"
-                        class="w-4 h-4 shrink-0"
-                        :class="getWorkoutColorClass(dup.type)"
-                      />
+                      <UiSportIcon :type="dup.type" size="sm" />
                       <div class="flex-1 min-w-0">
                         <div class="flex items-center justify-between gap-2 mb-0.5">
                           <div class="text-sm text-default truncate">
@@ -232,8 +216,8 @@
                                 :key="i"
                                 :name="
                                   i <= getQualityStars(dup.completenessScore)
-                                    ? 'i-heroicons-star-solid'
-                                    : 'i-heroicons-star'
+                                    ? 'i-ph-star-fill'
+                                    : 'i-ph-star-bold'
                                 "
                                 class="w-3 h-3"
                               />
@@ -277,13 +261,9 @@
         <!-- Success State -->
         <div v-else-if="state === 'success'" class="text-center py-6">
           <UIcon
-            :name="
-              resultStats.skipped > 0
-                ? 'i-heroicons-exclamation-triangle'
-                : 'i-heroicons-check-circle'
-            "
+            :name="resultStats.skipped > 0 ? 'i-ph-warning-bold' : 'i-ph-check-circle-bold'"
             class="w-12 h-12 mx-auto mb-2"
-            :class="resultStats.skipped > 0 ? 'text-amber-500' : 'text-green-500'"
+            :class="resultStats.skipped > 0 ? 'text-warning' : 'text-success'"
           />
           <h3 class="text-base font-semibold text-highlighted">
             {{ resultStats.skipped > 0 ? t('dedup_done_skipped') : t('dedup_done') }}
@@ -299,11 +279,7 @@
               <template v-else>{{ part }}</template>
             </template>
           </p>
-          <p
-            v-if="resultStats.skipped > 0"
-            role="status"
-            class="text-amber-600 dark:text-amber-400 mt-2"
-          >
+          <p v-if="resultStats.skipped > 0" role="status" class="text-warning mt-2">
             {{ t('dedup_skipped', { count: resultStats.skipped }) }}
           </p>
         </div>
@@ -316,7 +292,7 @@
         <template v-if="state === 'idle'">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isOpen = false
@@ -344,7 +320,7 @@
         <template v-else-if="state === 'review'">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isOpen = false
@@ -402,7 +378,6 @@
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
 
   import { useUserRuns } from '~/composables/useUserRuns'
-  import { getWorkoutIcon, getWorkoutColorClass } from '~/utils/activity-types'
 
   const { t } = useTranslate('activities')
   const { formatLocalizedDate } = useLocalizedDate()
@@ -581,27 +556,27 @@
   function getDataBadges(workout: any) {
     const badges = []
     if (workout.averageHr > 0)
-      badges.push({ icon: 'i-heroicons-heart', label: t.value('dedup_badge_hr') })
+      badges.push({ icon: 'i-ph-heart-bold', label: t.value('dedup_badge_hr') })
     if (workout.averageWatts > 0)
-      badges.push({ icon: 'i-heroicons-bolt', label: t.value('dedup_badge_power') })
-    if (workout.distanceMeters > 0) badges.push({ icon: 'i-heroicons-map-pin', label: 'GPS' })
+      badges.push({ icon: 'i-ph-lightning-bold', label: t.value('dedup_badge_power') })
+    if (workout.distanceMeters > 0) badges.push({ icon: 'i-ph-map-pin-bold', label: 'GPS' })
     if (workout.averageCadence > 0)
-      badges.push({ icon: 'i-ph-sneaker-move', label: t.value('dedup_badge_cadence') })
+      badges.push({ icon: 'i-ph-sneaker-move-bold', label: t.value('dedup_badge_cadence') })
     if (workout.streams)
       badges.push({
-        icon: 'i-heroicons-chart-bar',
+        icon: 'i-ph-chart-bar-bold',
         label: t.value('dedup_badge_streams'),
-        color: 'text-green-500'
+        color: 'text-success'
       })
     if (workout.exercises && workout.exercises.length > 0)
       badges.push({
-        icon: 'i-heroicons-clipboard-document-list',
+        icon: 'i-ph-clipboard-text-bold',
         label: t.value('dedup_badge_exercises'),
-        color: 'text-indigo-500'
+        color: 'text-info'
       })
     if (workout.elevationGain > 0)
       badges.push({
-        icon: 'i-heroicons-arrow-trending-up',
+        icon: 'i-ph-trend-up-bold',
         label: t.value('dedup_badge_elevation'),
         color: 'text-muted'
       })

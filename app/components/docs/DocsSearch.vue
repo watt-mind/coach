@@ -31,7 +31,7 @@
           label: item.title,
           suffix: item.description,
           to: item.path,
-          icon: 'i-lucide-file-text'
+          icon: 'i-ph-file-text-bold'
         }))
       }
     ]
@@ -52,7 +52,7 @@
 <template>
   <div>
     <UButton
-      icon="i-lucide-search"
+      icon="i-ph-magnifying-glass-bold"
       color="neutral"
       variant="ghost"
       class="text-gray-500 hover:text-gray-900 dark:hover:text-white"

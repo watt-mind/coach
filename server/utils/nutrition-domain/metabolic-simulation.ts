@@ -805,7 +805,7 @@ export function calculateEnergyTimeline(
         intervalEvents.push({
           name: w.title,
           type: 'workout',
-          icon: 'i-tabler-bike',
+          icon: 'i-ph-person-simple-bike-bold',
           carbs: -w.drainGramsPerInterval,
           fluid: w.drainFluidPerInterval
         })
@@ -818,7 +818,7 @@ export function calculateEnergyTimeline(
         intervalEvents.push({
           name: m.name,
           type: 'meal',
-          icon: 'i-tabler-tools-kitchen-2',
+          icon: 'i-ph-fork-knife-bold',
           carbs: m.totalCarbs,
           fluid: m.totalFluid || 0,
           provenance: (m.provenance || (m.isSynthetic ? 'assumed' : 'logged')) as MealProvenance
@@ -855,7 +855,7 @@ export function calculateEnergyTimeline(
         : undefined,
       eventIcon: hasEvents
         ? intervalEvents.length > 1
-          ? 'i-tabler-layers-intersect'
+          ? 'i-ph-intersect-bold'
           : intervalEvents[0].icon
         : undefined
     })

@@ -47,7 +47,7 @@
       <path
         :d="cadencePaths.merged"
         fill="none"
-        stroke="#93c5fd"
+        stroke="var(--color-data-blue)"
         stroke-width="1.5"
         stroke-dasharray="3,2"
         class="opacity-90"
@@ -64,6 +64,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { computed } from 'vue'
   import { flattenWorkoutSteps } from '~/utils/workout-analytics'
@@ -302,7 +303,7 @@
     const width = getStepWidth(step)
     return {
       width: `${width}%`,
-      flex: `0 0 ${width}%`
+      flex: `0 1 ${width}%`
     }
   }
 
@@ -361,15 +362,15 @@
   function getStrengthBlockColor(type: StrengthBlockType): string {
     switch (type) {
       case 'warmup':
-        return '#f59e0b'
+        return chartColors.amber
       case 'cooldown':
-        return '#60a5fa'
+        return chartColors.blue
       case 'superset':
-        return '#ef4444'
+        return chartColors.red
       case 'circuit':
-        return '#8b5cf6'
+        return chartColors.purple
       default:
-        return '#10b981'
+        return chartColors.green
     }
   }
 
@@ -422,7 +423,7 @@
       block.widthPct > 0 ? block.widthPct : 100 / Math.max(strengthSegments.value.length, 1)
     return {
       width: `${width}%`,
-      flex: `0 0 ${width}%`
+      flex: `0 1 ${width}%`
     }
   }
 

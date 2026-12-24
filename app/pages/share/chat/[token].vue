@@ -78,10 +78,7 @@
 
     <div v-else-if="error" class="text-center py-12">
       <div class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-8 max-w-md mx-auto">
-        <UIcon
-          name="i-heroicons-exclamation-triangle"
-          class="w-12 h-12 text-red-500 mx-auto mb-4"
-        />
+        <UIcon name="i-ph-warning-bold" class="w-12 h-12 text-red-500 mx-auto mb-4" />
         <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-2">
           {{ t('common_unavailable') }}
         </h3>

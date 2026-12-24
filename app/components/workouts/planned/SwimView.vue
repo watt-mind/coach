@@ -3,68 +3,20 @@
     :class="[
       'p-4 sm:p-6 transition-colors',
       isBlueprint
-        ? 'bg-default/95 border border-default/80 rounded-xl shadow-sm'
+        ? 'bg-default border border-default rounded-xl shadow-sm'
         : 'bg-default rounded-xl shadow-sm border border-default'
     ]"
   >
     <div class="flex justify-between items-center mb-4">
       <h3 class="text-base font-semibold text-highlighted">{{ t('view_swim_session') }}</h3>
-      <div class="flex gap-2">
-        <UButton
-          size="sm"
-          color="neutral"
-          variant="ghost"
-          icon="i-heroicons-eye"
-          @click="
-            () => {
-              void $emit('view')
-            }
-          "
-        >
-          {{ t('view_view') }}
-        </UButton>
-        <UButton
-          size="sm"
-          color="neutral"
-          variant="ghost"
-          icon="i-heroicons-adjustments-horizontal"
-          @click="
-            () => {
-              void $emit('adjust')
-            }
-          "
-        >
-          {{ t('view_adjust') }}
-        </UButton>
-        <UButton
-          size="sm"
-          color="neutral"
-          variant="ghost"
-          icon="i-heroicons-pencil-square"
-          :class="{ 'bg-primary-50 dark:bg-primary-900/20 text-primary': activeTab === 'edit' }"
-          @click="
-            () => {
-              activeTab = activeTab === 'edit' ? 'view' : 'edit'
-            }
-          "
-        >
-          {{ t('view_edit') }}
-        </UButton>
-        <UButton
-          size="sm"
-          color="neutral"
-          variant="ghost"
-          icon="i-heroicons-arrow-path"
-          :loading="generating"
-          @click="
-            () => {
-              void $emit('regenerate')
-            }
-          "
-        >
-          {{ t('detail_regenerate') }}
-        </UButton>
-      </div>
+      <WorkoutStructureActions
+        :editing="activeTab === 'edit'"
+        :generating="generating"
+        @view="$emit('view')"
+        @adjust="$emit('adjust')"
+        @edit="activeTab = activeTab === 'edit' ? 'view' : 'edit'"
+        @regenerate="$emit('regenerate')"
+      />
     </div>
 
     <div class="space-y-4">
@@ -72,8 +24,8 @@
         <UTabs
           v-model="activeTab"
           :items="[
-            { label: t('view_tab_steps'), value: 'view', icon: 'i-heroicons-list-bullet' },
-            { label: t('view_edit'), value: 'edit', icon: 'i-heroicons-pencil-square' }
+            { label: t('view_tab_steps'), value: 'view', icon: 'i-ph-list-bullets-bold' },
+            { label: t('view_edit'), value: 'edit', icon: 'i-ph-note-pencil-bold' }
           ]"
           size="xs"
           :ui="{ list: 'w-auto' }"
@@ -87,7 +39,7 @@
           class="flex items-center p-3 bg-muted rounded-lg"
         >
           <div
-            class="w-8 h-8 rounded-full bg-cyan-100 dark:bg-cyan-900 text-cyan-600 dark:text-cyan-300 flex items-center justify-center font-semibold text-sm mr-4"
+            class="w-8 h-8 rounded-full bg-elevated text-info flex items-center justify-center font-semibold text-sm mr-4"
           >
             {{ Number(index) + 1 }}
           </div>
@@ -118,6 +70,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import WorkoutStructureActions from '~/components/workouts/planned/StructureActions.vue'
 
   import WorkoutStepsEditor from './WorkoutStepsEditor.vue'
 

@@ -10,7 +10,7 @@
           <UDashboardSidebarCollapse />
           <UButton
             :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            icon="i-heroicons-arrow-left"
+            icon="i-ph-arrow-left-bold"
             color="neutral"
             variant="ghost"
             to="/dashboard"
@@ -31,7 +31,7 @@
               :aria-label="t('athlete_share')"
               color="neutral"
               variant="outline"
-              icon="i-heroicons-share"
+              icon="i-ph-share-network-bold"
               size="sm"
               class="font-semibold"
               @click="
@@ -47,8 +47,8 @@
               <UButton
                 :aria-label="selectedDateLabel"
                 color="neutral"
-                variant="subtle"
-                icon="i-heroicons-calendar"
+                variant="outline"
+                icon="i-ph-calendar-blank-bold"
                 size="sm"
                 class="font-semibold"
               >
@@ -85,14 +85,14 @@
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 max-w-4xl mx-auto space-y-4 sm:space-y-6 pb-24">
+      <div class="max-w-4xl mx-auto space-y-4 sm:space-y-6">
         <div v-if="pending" class="flex justify-center py-20">
-          <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
+          <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
         </div>
 
         <div v-else-if="profile" class="space-y-4 sm:space-y-6">
           <!-- Header -->
-          <div class="mb-6 px-4 sm:px-0">
+          <div class="mb-6 px-1 sm:px-0">
             <div class="flex items-center justify-between mb-4">
               <div>
                 <h2 class="text-lg font-semibold text-highlighted">
@@ -104,7 +104,7 @@
               </div>
               <div class="flex items-center gap-2">
                 <UBadge v-if="isViewingHistorical" color="info" size="lg">
-                  <UIcon name="i-heroicons-clock" class="w-4 h-4 mr-1" />
+                  <UIcon name="i-ph-clock-bold" class="w-4 h-4 mr-1" />
                   {{ t('athlete_historical_badge') }}
                 </UBadge>
                 <UBadge :color="statusColor as any" size="lg">
@@ -118,7 +118,7 @@
           <UAlert
             v-if="isViewingHistorical"
             color="info"
-            icon="i-heroicons-information-circle"
+            icon="i-ph-info-bold"
             :title="t('athlete_historical_title')"
             :description="
               t('athlete_historical_description', { date: formatDate(profile.createdAt) })
@@ -130,7 +130,7 @@
           <UAlert
             v-if="profile.status === 'PROCESSING'"
             color="info"
-            icon="i-heroicons-arrow-path"
+            icon="i-ph-arrows-clockwise-bold"
             :title="t('athlete_generating_title')"
             :description="t('athlete_generating_description')"
             class="mb-6"
@@ -139,7 +139,7 @@
           <UAlert
             v-else-if="profile.status === 'FAILED'"
             color="error"
-            icon="i-heroicons-exclamation-triangle"
+            icon="i-ph-warning-bold"
             :title="t('athlete_failed_title')"
             :description="t('athlete_failed_description')"
             class="mb-6"
@@ -148,13 +148,13 @@
           <!-- Content - Structured Profile Display -->
           <div
             v-if="profile.status === 'COMPLETED' && profile.analysisJson"
-            class="space-y-0 sm:space-y-6"
+            class="space-y-4 sm:space-y-6"
           >
             <!-- Executive Summary -->
             <UCard :ui="athleteProfileCardUi">
               <template #header>
                 <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-                  <UIcon name="i-heroicons-user-circle" class="w-6 h-6" />
+                  <UIcon name="i-ph-user-circle-bold" class="w-6 h-6" />
                   {{ t('athlete_overview') }}
                 </h3>
               </template>
@@ -168,7 +168,7 @@
               <template #header>
                 <div class="flex items-center justify-between">
                   <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-                    <UIcon name="i-heroicons-bolt" class="w-6 h-6" />
+                    <UIcon name="i-ph-chart-line-up-bold" class="w-6 h-6" />
                     {{ t('athlete_current_fitness') }}
                   </h3>
                   <UBadge
@@ -187,7 +187,7 @@
                   class="flex gap-3"
                 >
                   <UIcon
-                    name="i-heroicons-chevron-right"
+                    name="i-ph-caret-right-bold"
                     class="w-5 h-5 text-primary mt-0.5 flex-shrink-0"
                   />
                   <p class="text-default">{{ point }}</p>
@@ -199,7 +199,7 @@
             <UCard v-if="profile.analysisJson.training_characteristics" :ui="athleteProfileCardUi">
               <template #header>
                 <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-                  <UIcon name="i-heroicons-academic-cap" class="w-6 h-6" />
+                  <UIcon name="i-ph-graduation-cap-bold" class="w-6 h-6" />
                   {{ t('athlete_training_characteristics') }}
                 </h3>
               </template>
@@ -212,29 +212,25 @@
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4">
-                  <div class="bg-green-50 dark:bg-green-900/20 p-4 rounded-lg">
-                    <h4
-                      class="text-sm font-semibold text-green-900 dark:text-green-200 mb-2 flex items-center gap-2"
-                    >
-                      <UIcon name="i-heroicons-check-circle" class="w-5 h-5" />
+                  <div class="bg-muted p-4 rounded-lg">
+                    <h4 class="text-sm font-semibold text-success mb-2 flex items-center gap-2">
+                      <UIcon name="i-ph-check-circle-bold" class="w-5 h-5" />
                       {{ t('athlete_strengths') }}
                     </h4>
                     <ul class="space-y-1">
                       <li
                         v-for="strength in profile.analysisJson.training_characteristics.strengths"
                         :key="strength"
-                        class="text-sm text-green-800 dark:text-green-300"
+                        class="text-sm text-success"
                       >
                         • {{ strength }}
                       </li>
                     </ul>
                   </div>
 
-                  <div class="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-lg">
-                    <h4
-                      class="text-sm font-semibold text-blue-900 dark:text-blue-200 mb-2 flex items-center gap-2"
-                    >
-                      <UIcon name="i-heroicons-arrow-trending-up" class="w-5 h-5" />
+                  <div>
+                    <h4 class="text-sm font-semibold text-default mb-2 flex items-center gap-2">
+                      <UIcon name="i-ph-trend-up-bold" class="w-5 h-5" />
                       {{ t('athlete_development_areas') }}
                     </h4>
                     <ul class="space-y-1">
@@ -242,7 +238,7 @@
                         v-for="area in profile.analysisJson.training_characteristics
                           .areas_for_development"
                         :key="area"
-                        class="text-sm text-blue-800 dark:text-blue-300"
+                        class="text-sm text-default"
                       >
                         • {{ area }}
                       </li>
@@ -256,7 +252,7 @@
             <UCard v-if="profile.analysisJson.recovery_profile" :ui="athleteProfileCardUi">
               <template #header>
                 <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-                  <UIcon name="i-heroicons-heart" class="w-6 h-6" />
+                  <UIcon name="i-ph-heart-bold" class="w-6 h-6" />
                   {{ t('athlete_recovery_profile') }}
                 </h3>
               </template>
@@ -305,7 +301,7 @@
                       class="flex gap-3"
                     >
                       <UIcon
-                        name="i-heroicons-chevron-right"
+                        name="i-ph-caret-right-bold"
                         class="w-5 h-5 text-primary mt-0.5 flex-shrink-0"
                       />
                       <p class="text-default">{{ obs }}</p>
@@ -319,7 +315,7 @@
             <UCard v-if="profile.analysisJson.nutrition_profile" :ui="athleteProfileCardUi">
               <template #header>
                 <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-                  <UIcon name="i-heroicons-cake" class="w-6 h-6" />
+                  <UIcon name="i-ph-fork-knife-bold" class="w-6 h-6" />
                   {{ t('athlete_nutrition_profile') }}
                 </h3>
               </template>
@@ -371,7 +367,7 @@
                       class="flex gap-3"
                     >
                       <UIcon
-                        name="i-heroicons-chevron-right"
+                        name="i-ph-caret-right-bold"
                         class="w-5 h-5 text-primary mt-0.5 flex-shrink-0"
                       />
                       <p class="text-default">{{ obs }}</p>
@@ -386,7 +382,7 @@
               <template #header>
                 <div class="flex items-center justify-between">
                   <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-                    <UIcon name="i-heroicons-chart-bar" class="w-6 h-6" />
+                    <UIcon name="i-ph-chart-bar-bold" class="w-6 h-6" />
                     {{ t('athlete_recent_performance') }}
                   </h3>
                   <UBadge
@@ -403,7 +399,7 @@
               <div class="space-y-4">
                 <div
                   v-if="profile.analysisJson.recent_performance.notable_workouts?.length"
-                  class="space-y-3"
+                  class="divide-y divide-default"
                 >
                   <h4 class="text-sm font-semibold text-highlighted">
                     {{ t('athlete_notable_workouts') }}
@@ -411,7 +407,7 @@
                   <div
                     v-for="workout in profile.analysisJson.recent_performance.notable_workouts"
                     :key="workout.date"
-                    class="bg-muted p-3 rounded-lg"
+                    class="py-3 first:pt-0 last:pb-0"
                   >
                     <div class="flex justify-between items-start mb-1">
                       <span class="font-medium">{{ workout.title }}</span>
@@ -437,7 +433,7 @@
                       class="flex gap-3"
                     >
                       <UIcon
-                        name="i-heroicons-chevron-right"
+                        name="i-ph-caret-right-bold"
                         class="w-5 h-5 text-primary mt-0.5 flex-shrink-0"
                       />
                       <p class="text-default">{{ pattern }}</p>
@@ -451,7 +447,7 @@
             <UCard v-if="profile.analysisJson.recommendations_summary" :ui="athleteProfileCardUi">
               <template #header>
                 <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-                  <UIcon name="i-heroicons-light-bulb" class="w-6 h-6" />
+                  <UIcon name="i-ph-lightbulb-bold" class="w-6 h-6" />
                   {{ t('athlete_coaching_insights') }}
                 </h3>
               </template>
@@ -469,7 +465,7 @@
                       class="flex gap-3"
                     >
                       <UIcon
-                        name="i-heroicons-chevron-right"
+                        name="i-ph-caret-right-bold"
                         class="w-5 h-5 text-primary mt-0.5 flex-shrink-0"
                       />
                       <p class="text-default">{{ theme }}</p>
@@ -506,17 +502,17 @@
             <UCard v-if="profile.analysisJson.planning_context" :ui="athleteProfileCardUi">
               <template #header>
                 <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-                  <UIcon name="i-heroicons-calendar" class="w-6 h-6" />
+                  <UIcon name="i-ph-calendar-blank-bold" class="w-6 h-6" />
                   {{ t('athlete_planning_context') }}
                 </h3>
               </template>
 
               <div class="space-y-4">
-                <div class="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-lg">
-                  <h4 class="text-sm font-semibold text-blue-900 dark:text-blue-200 mb-2">
+                <div>
+                  <h4 class="text-sm font-semibold text-default mb-2">
                     {{ t('athlete_current_focus') }}
                   </h4>
-                  <p class="text-blue-800 dark:text-blue-300">
+                  <p class="text-default">
                     {{ profile.analysisJson.planning_context.current_focus }}
                   </p>
                 </div>
@@ -529,7 +525,7 @@
                   class="grid grid-cols-1 md:grid-cols-2 gap-4"
                 >
                   <div v-if="profile.analysisJson.planning_context.limitations?.length">
-                    <h4 class="text-sm font-semibold mb-2 text-orange-900 dark:text-orange-200">
+                    <h4 class="text-sm font-semibold mb-2 text-warning">
                       ⚠️ {{ t('athlete_limitations') }}
                     </h4>
                     <ul class="space-y-1">
@@ -544,7 +540,7 @@
                   </div>
 
                   <div v-if="profile.analysisJson.planning_context.opportunities?.length">
-                    <h4 class="text-sm font-semibold mb-2 text-green-900 dark:text-green-200">
+                    <h4 class="text-sm font-semibold mb-2 text-success">
                       ✨ {{ t('athlete_opportunities') }}
                     </h4>
                     <ul class="space-y-1">
@@ -574,7 +570,7 @@
                   }
                 "
               >
-                <UIcon name="i-heroicons-printer" class="w-4 h-4 mr-2" />
+                <UIcon name="i-ph-printer-bold" class="w-4 h-4 mr-2" />
                 {{ t('athlete_print') }}
               </UButton>
 
@@ -587,7 +583,7 @@
                   }
                 "
               >
-                <UIcon name="i-heroicons-arrow-path" class="w-4 h-4 mr-2" />
+                <UIcon name="i-ph-arrows-clockwise-bold" class="w-4 h-4 mr-2" />
                 {{ t('athlete_view_latest_profile') }}
               </UButton>
 
@@ -602,7 +598,7 @@
                   }
                 "
               >
-                <UIcon name="i-heroicons-arrow-path" class="w-4 h-4 mr-2" />
+                <UIcon name="i-ph-arrows-clockwise-bold" class="w-4 h-4 mr-2" />
                 {{ userStore.generating ? t('athlete_generating') : t('athlete_regenerate') }}
               </UButton>
             </div>
@@ -616,35 +612,31 @@
           </div>
         </div>
 
-        <div v-else class="text-center py-20">
-          <p class="text-toned">
-            {{ isViewingHistorical ? t('athlete_not_found_date') : t('athlete_not_found') }}
-          </p>
-          <div v-if="isViewingHistorical" class="mt-4">
-            <UButton
-              color="primary"
-              @click="
-                () => {
-                  void resetToLatest()
-                }
-              "
-            >
-              {{ t('athlete_view_latest_profile') }}
-            </UButton>
-          </div>
-          <div v-else class="mt-4">
-            <UButton
-              :loading="userStore.generating"
-              @click="
-                () => {
-                  void generateNewProfile()
-                }
-              "
-            >
-              {{ t('athlete_generate') }}
-            </UButton>
-          </div>
-        </div>
+        <UiEmptyState
+          v-else
+          icon="i-ph-user-bold"
+          :title="isViewingHistorical ? t('athlete_not_found_date') : t('athlete_not_found')"
+        >
+          <UButton
+            v-if="isViewingHistorical"
+            @click="
+              () => {
+                void resetToLatest()
+              }
+            "
+            >{{ t('athlete_view_latest_profile') }}</UButton
+          >
+          <UButton
+            v-else
+            :loading="userStore.generating"
+            @click="
+              () => {
+                void generateNewProfile()
+              }
+            "
+            >{{ t('athlete_generate') }}</UButton
+          >
+        </UiEmptyState>
       </div>
     </template>
 
@@ -659,14 +651,14 @@
     <template #body>
       <div class="space-y-4">
         <div v-if="generatingShareLink" class="flex items-center justify-center py-8">
-          <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
+          <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
         </div>
         <div v-else-if="shareLink" class="space-y-4">
           <UFormField :label="t('athlete_share_link')">
             <div class="flex gap-2">
               <UInput v-model="shareLink" readonly class="flex-1" />
               <UButton
-                icon="i-heroicons-clipboard"
+                icon="i-ph-clipboard-bold"
                 color="neutral"
                 variant="outline"
                 @click="
@@ -684,7 +676,7 @@
           </p>
         </div>
         <div v-else class="flex flex-col items-center justify-center py-8 text-center">
-          <UIcon name="i-heroicons-link" class="w-8 h-8 text-dimmed mb-2" />
+          <UIcon name="i-ph-link-bold" class="w-8 h-8 text-dimmed mb-2" />
           <p class="text-toned mb-4">{{ t('athlete_share_hint') }}</p>
           <UButton
             color="primary"
@@ -700,7 +692,7 @@
       <UButton
         :label="t('athlete_close')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isShareModalOpen = false
@@ -889,9 +881,9 @@
 
   const getPriorityBackgroundClass = (priority: string) => {
     const classes: Record<string, string> = {
-      high: 'bg-red-50 dark:bg-red-900/20',
-      medium: 'bg-yellow-50 dark:bg-yellow-900/20',
-      low: 'bg-green-50 dark:bg-green-900/20'
+      high: 'bg-error/10',
+      medium: 'bg-warning/10',
+      low: 'bg-success/10'
     }
     return classes[priority] || 'bg-muted'
   }

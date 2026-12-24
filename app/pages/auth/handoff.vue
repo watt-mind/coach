@@ -1,12 +1,12 @@
 <template>
   <div class="space-y-6">
     <div v-if="status === 'loading'" class="flex justify-center py-12">
-      <UIcon name="i-heroicons-arrow-path" class="size-8 animate-spin text-primary" />
+      <UIcon name="i-ph-circle-notch-bold" class="size-8 animate-spin text-primary" />
     </div>
 
     <template v-else-if="pending">
       <div class="text-center">
-        <img src="/media/logo.webp" alt="Coach Watts" class="mx-auto size-10 object-contain" />
+        <img src="/media/logo.svg" alt="Coach Watts" class="mx-auto size-10 object-contain" />
         <h1 class="mt-4 text-xl font-bold text-gray-900 dark:text-white">
           {{ t('handoff.title') }}
         </h1>
@@ -26,7 +26,7 @@
         v-if="pending.replaces"
         color="warning"
         variant="subtle"
-        icon="i-heroicons-exclamation-triangle"
+        icon="i-ph-warning-bold"
         :description="t('handoff.replaces', { email: pending.replaces.email || '' })"
       />
 

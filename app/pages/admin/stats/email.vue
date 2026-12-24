@@ -252,7 +252,7 @@
           <UButton
             aria-label="Back"
             to="/admin/stats"
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             color="neutral"
             variant="ghost"
           />
@@ -261,7 +261,7 @@
           <UButton
             to="/admin/emails"
             label="Manage Emails"
-            icon="i-lucide-mail"
+            icon="i-ph-envelope-simple-bold"
             variant="ghost"
             color="neutral"
           />
@@ -272,7 +272,7 @@
     <template #body>
       <div class="p-6 space-y-6">
         <div v-if="pending" class="flex items-center justify-center p-12">
-          <UIcon name="i-lucide-loader-2" class="animate-spin h-8 w-8 text-gray-400" />
+          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-gray-400" />
         </div>
 
         <template v-else>
@@ -326,7 +326,7 @@
             >
               <div class="flex items-center gap-4">
                 <div class="p-3 bg-amber-100 dark:bg-amber-900/30 rounded-full">
-                  <UIcon name="i-lucide-clock" class="w-6 h-6 text-amber-600" />
+                  <UIcon name="i-ph-clock-bold" class="w-6 h-6 text-amber-600" />
                 </div>
                 <div>
                   <div class="text-sm font-medium text-gray-500">Currently Queued</div>
@@ -345,7 +345,7 @@
             >
               <div class="flex items-center gap-4">
                 <div class="p-3 bg-red-100 dark:bg-red-900/30 rounded-full">
-                  <UIcon name="i-lucide-alert-triangle" class="w-6 h-6 text-red-600" />
+                  <UIcon name="i-ph-warning-bold" class="w-6 h-6 text-red-600" />
                 </div>
                 <div>
                   <div class="text-sm font-medium text-gray-500">Stale (>24h)</div>
@@ -364,7 +364,7 @@
             >
               <div class="flex items-center gap-4">
                 <div class="p-3 bg-rose-100 dark:bg-rose-900/30 rounded-full">
-                  <UIcon name="i-lucide-x-circle" class="w-6 h-6 text-rose-600" />
+                  <UIcon name="i-ph-x-circle-bold" class="w-6 h-6 text-rose-600" />
                 </div>
                 <div>
                   <div class="text-sm font-medium text-gray-500">Recent Failures (24h)</div>

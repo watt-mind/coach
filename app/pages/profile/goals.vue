@@ -389,7 +389,7 @@
 <template>
   <UDashboardPanel id="goals">
     <template #header>
-      <UDashboardNavbar :title="t('page_title')">
+      <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="t('page_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -399,7 +399,7 @@
             v-if="!showWizard"
             color="primary"
             variant="solid"
-            icon="i-heroicons-plus"
+            icon="i-ph-plus-bold"
             size="sm"
             class="font-semibold"
             @click="
@@ -416,24 +416,20 @@
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 space-y-4 sm:space-y-6">
+      <div class="space-y-4 sm:space-y-6">
         <!-- Page Header -->
-        <div v-if="!showWizard" class="px-4 sm:px-0">
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+        <div
+          v-if="!showWizard"
+          class="flex flex-wrap items-center justify-between gap-3 px-1 sm:px-0"
+        >
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('page_title') }}
           </h1>
-          <p class="mt-1 text-sm text-muted">
-            {{ t('page_subtitle') }}
-          </p>
-        </div>
-
-        <div class="space-y-6">
-          <!-- AI Features Section -->
-          <div v-if="!showWizard" class="flex gap-3 px-4 sm:px-0">
+          <div class="flex gap-2">
             <UButton
-              color="primary"
+              color="neutral"
               variant="outline"
-              icon="i-heroicons-sparkles"
+              icon="i-ph-sparkle-bold"
               size="sm"
               class="font-semibold"
               :loading="suggestionsLoading"
@@ -447,9 +443,9 @@
             </UButton>
             <UButton
               v-if="activeGoals.length > 0"
-              color="primary"
+              color="neutral"
               variant="outline"
-              icon="i-heroicons-check-badge"
+              icon="i-ph-seal-check-bold"
               size="sm"
               class="font-semibold"
               :loading="reviewLoading"
@@ -462,24 +458,26 @@
               {{ t('page_review') }}
             </UButton>
           </div>
+        </div>
 
+        <div class="space-y-6">
           <!-- AI Suggestions Section -->
           <UCard
             v-if="showSuggestions && !showWizard"
             :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6', header: 'px-4 py-4 sm:px-6' }"
-            class="overflow-hidden border-primary/15 bg-gradient-to-br from-white via-primary-50/30 to-cyan-50/40 dark:from-gray-900 dark:via-primary-950/10 dark:to-cyan-950/10"
+            class="overflow-hidden bg-default"
           >
             <template #header>
               <div class="flex items-center justify-between">
                 <div class="flex items-center gap-2">
-                  <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary" />
+                  <UIcon name="i-ph-sparkle-bold" class="w-5 h-5 text-primary" />
                   <h3 class="text-base font-semibold text-highlighted">
                     {{ t('page_suggestions_title') }}
                   </h3>
                 </div>
                 <UButton
                   :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-                  icon="i-heroicons-x-mark"
+                  icon="i-ph-x-bold"
                   variant="ghost"
                   size="sm"
                   @click="
@@ -493,7 +491,7 @@
 
             <div v-if="suggestionsLoading" class="space-y-4">
               <div class="flex items-center gap-3">
-                <UIcon name="i-heroicons-arrow-path" class="w-5 h-5 animate-spin text-primary" />
+                <UIcon name="i-ph-circle-notch-bold" class="w-5 h-5 animate-spin text-primary" />
                 <p class="text-sm text-muted">
                   {{ t('page_suggestions_loading') }}
                 </p>
@@ -502,16 +500,9 @@
             </div>
 
             <div v-else-if="suggestions" class="space-y-6">
-              <div
-                v-if="suggestions.executive_summary"
-                class="rounded-xl border border-primary/20 bg-default/80 p-4 shadow-sm backdrop-blur"
-              >
+              <div v-if="suggestions.executive_summary" class="backdrop-blur">
                 <div class="flex items-start gap-3">
-                  <div
-                    class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/12 text-primary"
-                  >
-                    <UIcon name="i-heroicons-bolt" class="h-4 w-4" />
-                  </div>
+                  <UIcon name="i-ph-sparkle-bold" class="size-5 shrink-0 text-muted mt-0.5" />
                   <div class="space-y-1">
                     <p class="text-xs font-semibold text-primary/80">
                       {{ t('page_ai_readout') }}
@@ -537,12 +528,8 @@
                   <div
                     v-for="(suggestion, index) in visibleSuggestions"
                     :key="getSuggestionKey(suggestion, index)"
-                    class="group relative overflow-hidden rounded-xl border border-primary/15 bg-default/90 p-5 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/35"
+                    class="group relative overflow-hidden transition-all duration-300 hover:-translate-y-0.5 hover:"
                   >
-                    <div
-                      class="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-primary via-cyan-400 to-emerald-400 opacity-80"
-                    />
-
                     <div class="space-y-4">
                       <div class="flex items-start justify-between gap-4">
                         <div class="space-y-3">
@@ -572,7 +559,7 @@
                           color="primary"
                           size="sm"
                           variant="solid"
-                          icon="i-heroicons-plus"
+                          icon="i-ph-plus-bold"
                           :loading="isAcceptingSuggestion(suggestion, index)"
                           @click="
                             () => {
@@ -584,9 +571,7 @@
                         </UButton>
                       </div>
 
-                      <div
-                        class="rounded-xl border border-primary/10 bg-primary/5 p-4 dark:border-primary/20 dark:bg-primary/10"
-                      >
+                      <div class="rounded-xl bg-muted p-4">
                         <p class="text-xs font-semibold text-primary/80">
                           {{ t('page_why_goal') }}
                         </p>
@@ -596,10 +581,7 @@
                       </div>
 
                       <div class="grid gap-3 sm:grid-cols-2">
-                        <div
-                          v-if="formatSuggestionTarget(suggestion)"
-                          class="rounded-xl border border-default bg-muted/80 p-3"
-                        >
+                        <div v-if="formatSuggestionTarget(suggestion)">
                           <p class="text-xs font-medium text-muted">
                             {{ t('page_target') }}
                           </p>
@@ -608,10 +590,7 @@
                           </p>
                         </div>
 
-                        <div
-                          v-if="suggestion.timeframe_weeks"
-                          class="rounded-xl border border-default bg-muted/80 p-3"
-                        >
+                        <div v-if="suggestion.timeframe_weeks">
                           <p class="text-xs font-medium text-muted">
                             {{ t('page_timeframe') }}
                           </p>
@@ -627,10 +606,7 @@
                         "
                         class="grid gap-3 lg:grid-cols-2"
                       >
-                        <div
-                          v-if="suggestion.prerequisites?.length"
-                          class="rounded-xl border border-dashed border-accented p-3"
-                        >
+                        <div v-if="suggestion.prerequisites?.length">
                           <p class="text-xs font-medium text-muted">
                             {{ t('page_prerequisites') }}
                           </p>
@@ -648,9 +624,9 @@
 
                         <div
                           v-if="suggestion.success_indicators?.length"
-                          class="rounded-xl border border-dashed border-emerald-300/80 bg-emerald-50/60 p-3 dark:border-emerald-900 dark:bg-emerald-950/10"
+                          class="rounded-xl bg-muted p-3"
                         >
-                          <p class="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                          <p class="text-xs font-semibold text-success">
                             {{ t('page_on_track_signals') }}
                           </p>
                           <div class="mt-2 space-y-1.5">
@@ -685,19 +661,19 @@
           <UCard
             v-if="showReview && !showWizard"
             :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6', header: 'px-4 py-4 sm:px-6' }"
-            class="overflow-hidden border-primary/15 bg-gradient-to-br from-white via-emerald-50/25 to-primary-50/35 dark:from-gray-900 dark:via-emerald-950/10 dark:to-primary-950/10"
+            class="overflow-hidden bg-default"
           >
             <template #header>
               <div class="flex items-center justify-between">
                 <div class="flex items-center gap-2">
-                  <UIcon name="i-heroicons-check-badge" class="w-5 h-5 text-primary" />
+                  <UIcon name="i-ph-seal-check-bold" class="w-5 h-5 text-primary" />
                   <h3 class="text-base font-semibold text-highlighted">
                     {{ t('page_review_title') }}
                   </h3>
                 </div>
                 <UButton
                   :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-                  icon="i-heroicons-x-mark"
+                  icon="i-ph-x-bold"
                   variant="ghost"
                   size="sm"
                   @click="
@@ -711,7 +687,7 @@
 
             <div v-if="reviewLoading" class="space-y-4">
               <div class="flex items-center gap-3">
-                <UIcon name="i-heroicons-arrow-path" class="w-5 h-5 animate-spin text-primary" />
+                <UIcon name="i-ph-circle-notch-bold" class="w-5 h-5 animate-spin text-primary" />
                 <p class="text-sm text-muted">
                   {{ t('page_review_loading') }}
                 </p>
@@ -739,17 +715,14 @@
                   </UBadge>
                 </div>
 
-                <div
-                  class="rounded-xl border border-primary/20 bg-default/85 p-4 shadow-sm backdrop-blur"
-                >
+                <div class="backdrop-blur">
                   <div class="flex items-start gap-3">
-                    <div
-                      class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
-                    >
-                      <UIcon name="i-heroicons-shield-check" class="h-4 w-4" />
-                    </div>
+                    <UIcon
+                      name="i-ph-shield-check-bold"
+                      class="size-5 shrink-0 text-muted mt-0.5"
+                    />
                     <div class="space-y-1">
-                      <p class="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                      <p class="text-xs font-semibold text-success">
                         {{ t('page_overall_assessment') }}
                       </p>
                       <p class="text-sm leading-6 text-default">
@@ -761,9 +734,9 @@
 
                 <div
                   v-if="review.overall_assessment.key_concerns?.length"
-                  class="rounded-xl border border-amber-200 bg-amber-50/90 p-4 dark:border-amber-800 dark:bg-amber-950/20"
+                  class="rounded-xl bg-warning/5 p-4"
                 >
-                  <p class="text-xs font-semibold text-amber-700 dark:text-amber-300">
+                  <p class="text-xs font-semibold text-warning">
                     {{ t('page_key_concerns') }}
                   </p>
                   <div class="mt-3 flex flex-wrap gap-2">
@@ -793,12 +766,8 @@
                   <div
                     v-for="(goalReview, index) in review.goal_reviews"
                     :key="index"
-                    class="relative overflow-hidden rounded-xl border border-primary/10 bg-default/90 p-5 shadow-sm"
+                    class="relative overflow-hidden"
                   >
-                    <div
-                      class="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-emerald-400 via-primary to-amber-400 opacity-80"
-                    />
-
                     <div class="space-y-4">
                       <div class="space-y-3">
                         <div class="flex flex-wrap items-center gap-2">
@@ -827,11 +796,8 @@
                         </div>
                       </div>
 
-                      <div
-                        v-if="goalReview.progress_analysis"
-                        class="rounded-xl border border-sky-200 bg-sky-50/80 p-4 dark:border-sky-900 dark:bg-sky-950/20"
-                      >
-                        <p class="text-xs font-semibold text-sky-700 dark:text-sky-300">
+                      <div v-if="goalReview.progress_analysis">
+                        <p class="text-xs font-semibold text-default">
                           {{ t('page_progress_read') }}
                         </p>
                         <p class="mt-2 text-sm leading-6 text-default">
@@ -847,10 +813,7 @@
                         "
                         class="grid gap-3 sm:grid-cols-2"
                       >
-                        <div
-                          v-if="goalReview.suggested_adjustments?.targetValue"
-                          class="rounded-xl border border-default bg-muted/80 p-3"
-                        >
+                        <div v-if="goalReview.suggested_adjustments?.targetValue">
                           <p class="text-xs font-medium text-muted">
                             {{ t('page_suggested_target') }}
                           </p>
@@ -858,10 +821,7 @@
                             {{ goalReview.suggested_adjustments.targetValue }}
                           </p>
                         </div>
-                        <div
-                          v-if="goalReview.suggested_adjustments?.targetDate"
-                          class="rounded-xl border border-default bg-muted/80 p-3"
-                        >
+                        <div v-if="goalReview.suggested_adjustments?.targetDate">
                           <p class="text-xs font-medium text-muted">
                             {{ t('page_suggested_date') }}
                           </p>
@@ -869,10 +829,7 @@
                             {{ goalReview.suggested_adjustments.targetDate }}
                           </p>
                         </div>
-                        <div
-                          v-if="goalReview.suggested_adjustments?.priority"
-                          class="rounded-xl border border-default bg-muted/80 p-3"
-                        >
+                        <div v-if="goalReview.suggested_adjustments?.priority">
                           <p class="text-xs font-medium text-muted">
                             {{ t('page_priority_shift') }}
                           </p>
@@ -882,7 +839,7 @@
                         </div>
                         <div
                           v-if="goalReview.suggested_adjustments?.reasoning"
-                          class="rounded-xl border border-dashed border-primary/30 bg-primary/5 p-3 sm:col-span-2 dark:border-primary/20 dark:bg-primary/10"
+                          class="rounded-xl bg-muted p-3 sm:col-span-2"
                         >
                           <p class="text-xs font-semibold text-primary/80">
                             {{ t('page_adjustment_reasoning') }}
@@ -903,9 +860,9 @@
                       >
                         <div
                           v-if="goalReview.recommendations?.length"
-                          class="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-900 dark:bg-emerald-950/10"
+                          class="rounded-xl bg-muted p-4"
                         >
-                          <p class="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                          <p class="text-xs font-semibold text-success">
                             {{ t('page_recommendations') }}
                           </p>
                           <div class="mt-2 space-y-1.5">
@@ -919,11 +876,8 @@
                           </div>
                         </div>
 
-                        <div
-                          v-if="goalReview.risks?.length"
-                          class="rounded-xl border border-amber-200 bg-amber-50/80 p-4 dark:border-amber-900 dark:bg-amber-950/10"
-                        >
-                          <p class="text-xs font-semibold text-amber-700 dark:text-amber-300">
+                        <div v-if="goalReview.risks?.length" class="rounded-xl bg-warning/5 p-4">
+                          <p class="text-xs font-semibold text-warning">
                             {{ t('page_risks') }}
                           </p>
                           <div class="mt-2 flex flex-wrap gap-2">
@@ -938,10 +892,7 @@
                           </div>
                         </div>
 
-                        <div
-                          v-if="goalReview.support_needed?.length"
-                          class="rounded-xl border border-dashed border-accented p-4"
-                        >
+                        <div v-if="goalReview.support_needed?.length">
                           <p class="text-xs font-medium text-muted">
                             {{ t('page_support_needed') }}
                           </p>
@@ -962,18 +913,11 @@
                 </div>
               </div>
 
-              <div
-                v-if="review.action_plan"
-                class="rounded-xl border border-emerald-200 bg-emerald-50/80 p-5 dark:border-emerald-900 dark:bg-emerald-950/15"
-              >
+              <div v-if="review.action_plan" class="rounded-xl bg-muted p-5">
                 <div class="flex items-center gap-3">
-                  <div
-                    class="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
-                  >
-                    <UIcon name="i-heroicons-map" class="h-4 w-4" />
-                  </div>
+                  <UIcon name="i-ph-map-trifold-bold" class="size-5 shrink-0 text-muted" />
                   <div>
-                    <p class="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                    <p class="text-xs font-semibold text-success">
                       {{ t('page_action_plan') }}
                     </p>
                     <p class="text-sm text-default">
@@ -983,10 +927,7 @@
                 </div>
 
                 <div class="mt-4 grid gap-3 lg:grid-cols-2">
-                  <div
-                    v-if="review.action_plan.immediate_actions?.length"
-                    class="rounded-xl border border-white/60 bg-default/70 p-4 dark:border-gray-800"
-                  >
+                  <div v-if="review.action_plan.immediate_actions?.length">
                     <p class="text-xs font-medium text-muted">
                       {{ t('page_immediate_actions') }}
                     </p>
@@ -1001,10 +942,7 @@
                     </div>
                   </div>
 
-                  <div
-                    v-if="review.action_plan.goals_to_adjust?.length"
-                    class="rounded-xl border border-white/60 bg-default/70 p-4 dark:border-gray-800"
-                  >
+                  <div v-if="review.action_plan.goals_to_adjust?.length">
                     <p class="text-xs font-medium text-muted">
                       {{ t('page_goals_to_adjust') }}
                     </p>
@@ -1020,10 +958,7 @@
                     </div>
                   </div>
 
-                  <div
-                    v-if="review.action_plan.goals_to_pause?.length"
-                    class="rounded-xl border border-white/60 bg-default/70 p-4 dark:border-gray-800"
-                  >
+                  <div v-if="review.action_plan.goals_to_pause?.length">
                     <p class="text-xs font-medium text-muted">
                       {{ t('page_goals_to_pause') }}
                     </p>
@@ -1039,10 +974,7 @@
                     </div>
                   </div>
 
-                  <div
-                    v-if="review.action_plan.new_goals_to_consider?.length"
-                    class="rounded-xl border border-white/60 bg-default/70 p-4 dark:border-gray-800"
-                  >
+                  <div v-if="review.action_plan.new_goals_to_consider?.length">
                     <p class="text-xs font-medium text-muted">
                       {{ t('page_new_goals') }}
                     </p>
@@ -1070,29 +1002,18 @@
             />
           </div>
 
-          <div v-if="loading" class="space-y-0 sm:space-y-4">
-            <USkeleton v-for="i in 2" :key="i" class="h-32 w-full rounded-none sm:rounded-lg" />
+          <div v-if="loading" class="space-y-3 sm:space-y-4">
+            <USkeleton v-for="i in 2" :key="i" class="h-32 w-full rounded-xl" />
           </div>
 
-          <div
+          <UiEmptyState
             v-else-if="goals.length === 0 && !showWizard"
-            class="text-center py-12 border-y sm:border-2 border-dashed border-default rounded-none sm:rounded-lg px-4"
+            icon="i-ph-trophy-bold"
+            :title="t('page_empty_title')"
+            :description="t('page_empty_desc')"
           >
-            <div
-              class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary/10 mb-4"
-            >
-              <UIcon name="i-heroicons-trophy" class="w-8 h-8 text-primary" />
-            </div>
-            <h3 class="text-base font-semibold text-highlighted">
-              {{ t('page_empty_title') }}
-            </h3>
-            <p class="text-muted mt-2 mb-6 max-w-md mx-auto">
-              {{ t('page_empty_desc') }}
-            </p>
             <UButton
-              color="primary"
-              size="lg"
-              icon="i-heroicons-plus"
+              icon="i-ph-plus-bold"
               @click="
                 () => {
                   void openNewGoal()
@@ -1101,11 +1022,11 @@
             >
               {{ t('page_create_first') }}
             </UButton>
-          </div>
+          </UiEmptyState>
 
           <div
             v-else-if="!showWizard"
-            class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-0 md:gap-4"
+            class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4"
           >
             <GoalCard
               v-for="goal in goals"

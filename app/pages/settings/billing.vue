@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { format } from 'date-fns'
   import type { SubscriptionStatus, SubscriptionTier } from '@prisma/client'
@@ -284,17 +285,17 @@
     () =>
       [
         {
-          icon: 'i-heroicons-shield-check',
+          icon: 'i-ph-shield-check-bold',
           title: t.value('billing_trust_secure_title'),
           description: t.value('billing_trust_secure_desc')
         },
         {
-          icon: 'i-heroicons-arrows-right-left',
+          icon: 'i-ph-arrows-left-right-bold',
           title: t.value('billing_trust_prorated_title'),
           description: t.value('billing_trust_prorated_desc')
         },
         {
-          icon: 'i-heroicons-x-circle',
+          icon: 'i-ph-x-circle-bold',
           title: t.value('billing_trust_cancel_title'),
           description: t.value('billing_trust_cancel_desc')
         }
@@ -369,17 +370,17 @@
   function getStatusColor(status: SubscriptionStatus | undefined): string {
     switch (status) {
       case 'ACTIVE':
-        return 'green'
+        return 'success'
       case 'CANCELED':
-        return 'yellow'
+        return 'warning'
       case 'PAST_DUE':
-        return 'orange'
+        return 'warning'
       case 'UNPAID':
-        return 'red'
+        return 'error'
       case 'CONTRIBUTOR':
         return 'primary'
       default:
-        return 'gray'
+        return 'neutral'
     }
   }
   function formatTier(tier: SubscriptionTier | undefined): string {
@@ -392,11 +393,11 @@
   function getTierIcon(tier: SubscriptionTier | undefined): string {
     switch (tier) {
       case 'PRO':
-        return 'i-heroicons-star'
+        return 'i-ph-star-bold'
       case 'SUPPORTER':
-        return 'i-heroicons-heart'
+        return 'i-ph-heart-bold'
       default:
-        return 'i-heroicons-user'
+        return 'i-ph-user-bold'
     }
   }
 
@@ -479,7 +480,14 @@
     if (prefersReducedMotion.value) return
     celebrationPlayed.value = true
 
-    const colors = ['#60a5fa', '#34d399', '#f59e0b', '#f87171', '#a78bfa', '#22d3ee']
+    const colors = [
+      chartColors.blue,
+      chartColors.green,
+      chartColors.amber,
+      chartColors.red,
+      chartColors.purple,
+      chartColors.cyan
+    ]
     confettiPieces.value = Array.from({ length: 42 }, (_, index) => ({
       id: index,
       left: index % 2 === 0 ? Math.random() * 26 : 74 + Math.random() * 26,
@@ -503,43 +511,40 @@
 
 <template>
   <div class="space-y-6">
-    <UCard
-      v-if="isPremium || showSuccessMessage"
-      :ui="{ ...profileSettingsCardUi, body: 'hidden' }"
-    >
-      <template #header>
-        <div class="flex items-center justify-between">
-          <div>
-            <h2 class="text-lg font-semibold text-highlighted">{{ t('billing_header') }}</h2>
-            <p class="text-sm text-muted">
-              {{ t('billing_description') }}
-            </p>
-          </div>
-          <div v-if="userStore.user?.subscriptionStatus" class="hidden sm:block">
-            <UBadge
-              :color="getStatusColor(userStore.user?.subscriptionStatus) as any"
-              class="font-semibold"
-            >
-              {{ formatTier(userStore.user?.subscriptionTier) }} •
-              {{ formatStatus(userStore.user?.subscriptionStatus) }}
-            </UBadge>
-          </div>
+    <header v-if="isPremium || showSuccessMessage" class="px-1 sm:px-0">
+      <div class="flex items-center justify-between">
+        <div>
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+            {{ t('billing_header') }}
+          </h1>
+          <p class="text-sm text-muted">
+            {{ t('billing_description') }}
+          </p>
         </div>
-      </template>
-    </UCard>
+        <div v-if="userStore.user?.subscriptionStatus" class="hidden sm:block">
+          <UBadge
+            :color="getStatusColor(userStore.user?.subscriptionStatus) as any"
+            variant="subtle"
+          >
+            {{ formatTier(userStore.user?.subscriptionTier) }} •
+            {{ formatStatus(userStore.user?.subscriptionStatus) }}
+          </UBadge>
+        </div>
+      </div>
+    </header>
 
     <!-- Success/Canceled Alerts -->
     <div class="space-y-4">
       <UAlert
         v-if="userStore.user?.subscriptionStatus === 'PAST_DUE'"
         :title="t('billing_past_due_title')"
-        icon="i-heroicons-exclamation-triangle"
+        icon="i-ph-warning-bold"
         color="error"
         variant="subtle"
-        class="border-error-500/50 shadow-sm animate-pulse-subtle"
+        class="animate-pulse-subtle"
         :ui="{
-          title: 'text-error-900 dark:text-error-100 font-semibold',
-          description: 'text-error-800 dark:text-error-200'
+          title: 'text-error font-semibold',
+          description: 'text-error'
         }"
       >
         <template #description>
@@ -563,11 +568,7 @@
         </template>
       </UAlert>
 
-      <UCard
-        v-if="showSuccessMessage"
-        :ui="profileSettingsCardUi"
-        class="relative overflow-hidden border-success/30"
-      >
+      <UCard v-if="showSuccessMessage" :ui="profileSettingsCardUi" class="relative overflow-hidden">
         <div class="absolute inset-0 pointer-events-none">
           <div
             v-for="piece in confettiPieces"
@@ -601,7 +602,7 @@
             <UButton
               color="neutral"
               variant="ghost"
-              icon="i-heroicons-x-mark"
+              icon="i-ph-x-bold"
               :aria-label="t('billing_dismiss')"
               @click="
                 () => {
@@ -612,7 +613,7 @@
           </div>
 
           <div class="grid gap-2 sm:grid-cols-3">
-            <div class="rounded-lg border border-success/20 bg-success/5 p-3">
+            <div class="rounded-lg bg-muted p-3">
               <div class="text-xs text-success">
                 {{ t('billing_success_card_automations') }}
               </div>
@@ -620,7 +621,7 @@
                 {{ t('billing_success_card_automations_desc') }}
               </div>
             </div>
-            <div class="rounded-lg border border-success/20 bg-success/5 p-3">
+            <div class="rounded-lg bg-muted p-3">
               <div class="text-xs text-success">
                 {{ t('billing_success_card_models') }}
               </div>
@@ -628,7 +629,7 @@
                 {{ t('billing_success_card_models_desc') }}
               </div>
             </div>
-            <div class="rounded-lg border border-success/20 bg-success/5 p-3">
+            <div class="rounded-lg bg-muted p-3">
               <div class="text-xs text-success">
                 {{ t('billing_success_card_proactive') }}
               </div>
@@ -642,8 +643,8 @@
             <UButton
               to="/settings/ai?success=true"
               color="primary"
-              icon="i-heroicons-sparkles"
-              trailing-icon="i-heroicons-arrow-right"
+              icon="i-ph-sparkle-bold"
+              trailing-icon="i-ph-arrow-right-bold"
             >
               {{ t('billing_success_open_ai_settings') }}
             </UButton>
@@ -666,15 +667,15 @@
             </div>
             <div class="space-y-1 text-sm">
               <div class="flex items-center gap-2">
-                <UIcon name="i-heroicons-check-circle" class="h-4 w-4 text-success" />
+                <UIcon name="i-ph-check-circle-bold" class="h-4 w-4 text-success" />
                 <span>{{ t('billing_quick_start_item_1') }}</span>
               </div>
               <div class="flex items-center gap-2 text-toned">
-                <UIcon name="i-heroicons-circle-stack" class="h-4 w-4" />
+                <UIcon name="i-ph-database-bold" class="h-4 w-4" />
                 <span>{{ t('billing_quick_start_item_2') }}</span>
               </div>
               <div class="flex items-center gap-2 text-toned">
-                <UIcon name="i-heroicons-cpu-chip" class="h-4 w-4" />
+                <UIcon name="i-ph-sparkle-bold" class="h-4 w-4" />
                 <span>{{ t('billing_quick_start_item_3') }}</span>
               </div>
             </div>
@@ -692,14 +693,14 @@
         @update:open="dismissSuccessMessage"
       >
         <template #icon>
-          <UIcon name="i-heroicons-arrow-path" class="w-5 h-5 animate-spin" />
+          <UIcon name="i-ph-circle-notch-bold" class="w-5 h-5 animate-spin" />
         </template>
       </UAlert>
 
       <UAlert
         v-if="showPendingActivationMessage && !isPremium && !polling"
         :title="tr('billing_activation_pending_title', 'Subscription Activation Pending')"
-        icon="i-heroicons-clock"
+        icon="i-ph-clock-bold"
         color="warning"
         variant="soft"
         :close="{ color: 'warning', variant: 'link' }"
@@ -727,7 +728,7 @@
       <UAlert
         v-if="showCanceledMessage"
         :title="t('billing_checkout_canceled_title')"
-        icon="i-heroicons-information-circle"
+        icon="i-ph-info-bold"
         color="info"
         variant="soft"
         :close="{ color: 'info', variant: 'link' }"
@@ -763,21 +764,19 @@
             <UAlert
               v-if="isOldStripePlan"
               data-testid="old-stripe-plan-note"
-              icon="i-heroicons-information-circle"
+              icon="i-ph-info-bold"
               color="info"
               variant="soft"
               :title="t('billing_old_account_title')"
               :description="t('billing_old_account_desc')"
             />
             <div class="flex items-start gap-4">
-              <div class="p-3 bg-primary/10 rounded-lg">
-                <UIcon
-                  :name="getTierIcon(userStore.user?.subscriptionTier)"
-                  class="w-8 h-8 text-primary"
-                />
-              </div>
+              <UIcon
+                :name="getTierIcon(userStore.user?.subscriptionTier)"
+                class="size-5 shrink-0 text-muted"
+              />
               <div>
-                <div class="text-xl font-bold">
+                <div class="text-xl font-semibold">
                   {{
                     t('billing_plan_name', { tier: formatTier(userStore.user?.subscriptionTier) })
                   }}
@@ -790,7 +789,7 @@
                   v-if="userStore.user?.pendingSubscriptionTier"
                   class="mt-2 inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-primary/5 border border-primary/20 text-xs font-semibold text-primary"
                 >
-                  <UIcon name="i-heroicons-arrow-path" class="w-3 h-3 animate-spin-slow" />
+                  <UIcon name="i-ph-circle-notch-bold" class="w-3 h-3 animate-spin-slow" />
                   {{
                     t('billing_scheduled_switch_to', {
                       tier: formatTier(userStore.user?.pendingSubscriptionTier)
@@ -816,7 +815,7 @@
                     v-if="userStore.user?.pendingSubscriptionTier"
                     :text="t('billing_pending_change_tooltip')"
                   >
-                    <UIcon name="i-heroicons-information-circle" class="w-4 h-4 text-dimmed" />
+                    <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed" />
                   </UTooltip>
                 </dd>
               </div>
@@ -870,22 +869,22 @@
                     }
                   "
                 >
-                  <UIcon name="i-heroicons-cog-6-tooth" class="w-4 h-4" />
+                  <UIcon name="i-ph-gear-six-bold" class="w-4 h-4" />
                   {{ t('billing_button_portal_manage') }}
                 </UButton>
 
                 <!-- New Change Plan Button for Premium Users -->
                 <UButton
                   v-if="isPremium"
-                  color="primary"
-                  variant="soft"
+                  color="neutral"
+                  variant="outline"
                   @click="
                     () => {
                       showPlansModal = true
                     }
                   "
                 >
-                  <UIcon name="i-heroicons-arrow-path-rounded-square" class="w-4 h-4" />
+                  <UIcon name="i-ph-repeat-bold" class="w-4 h-4" />
                   {{ t('billing_button_change_plan') }}
                 </UButton>
 
@@ -900,7 +899,7 @@
                     }
                   "
                 >
-                  <UIcon name="i-heroicons-document-text" class="w-4 h-4" />
+                  <UIcon name="i-ph-file-text-bold" class="w-4 h-4" />
                   {{ t('billing_button_invoices') }}
                 </UButton>
 
@@ -914,7 +913,7 @@
                     }
                   "
                 >
-                  <UIcon name="i-heroicons-arrow-path" class="w-4 h-4" />
+                  <UIcon name="i-ph-arrows-clockwise-bold" class="w-4 h-4" />
                   {{ t('billing_button_sync') }}
                 </UButton>
 
@@ -960,7 +959,11 @@
           <div class="space-y-4">
             <div class="flex items-center justify-between pb-2 border-b border-default">
               <span class="text-sm">{{ t('billing_entitlements_sync_mode') }}</span>
-              <UBadge :color="entitlements?.autoSync ? 'success' : 'neutral'" size="xs">
+              <UBadge
+                :color="entitlements?.autoSync ? 'success' : 'neutral'"
+                variant="subtle"
+                size="sm"
+              >
                 {{
                   entitlements?.autoSync
                     ? t('billing_entitlements_automatic')
@@ -970,7 +973,11 @@
             </div>
             <div class="flex items-center justify-between pb-2 border-b border-default">
               <span class="text-sm">{{ t('billing_entitlements_analysis') }}</span>
-              <UBadge :color="entitlements?.autoAnalysis ? 'success' : 'neutral'" size="xs">
+              <UBadge
+                :color="entitlements?.autoAnalysis ? 'success' : 'neutral'"
+                variant="subtle"
+                size="sm"
+              >
                 {{
                   entitlements?.autoAnalysis
                     ? t('billing_entitlements_always_on')
@@ -980,7 +987,11 @@
             </div>
             <div class="flex items-center justify-between pb-2 border-b border-default">
               <span class="text-sm">{{ t('billing_entitlements_ai_engine') }}</span>
-              <UBadge :color="entitlements?.aiModel === 'pro' ? 'primary' : 'info'" size="xs">
+              <UBadge
+                :color="entitlements?.aiModel === 'pro' ? 'primary' : 'neutral'"
+                variant="subtle"
+                size="sm"
+              >
                 {{
                   entitlements?.aiModel === 'pro'
                     ? t('billing_feature_deep')
@@ -990,7 +1001,11 @@
             </div>
             <div class="flex items-center justify-between pb-2 border-b border-default">
               <span class="text-sm">{{ t('billing_entitlements_priority') }}</span>
-              <UBadge :color="entitlements?.priorityProcessing ? 'success' : 'neutral'" size="xs">
+              <UBadge
+                :color="entitlements?.priorityProcessing ? 'success' : 'neutral'"
+                variant="subtle"
+                size="sm"
+              >
                 {{
                   entitlements?.priorityProcessing
                     ? t('billing_feature_yes')
@@ -1000,7 +1015,11 @@
             </div>
             <div class="flex items-center justify-between">
               <span class="text-sm">{{ t('billing_entitlements_proactive_ai') }}</span>
-              <UBadge :color="entitlements?.proactivity ? 'success' : 'neutral'" size="xs">
+              <UBadge
+                :color="entitlements?.proactivity ? 'success' : 'neutral'"
+                variant="subtle"
+                size="sm"
+              >
                 {{ entitlements?.proactivity ? t('billing_feature_yes') : t('billing_feature_no') }}
               </UBadge>
             </div>
@@ -1027,7 +1046,7 @@
         </div>
 
         <div class="pb-6 sm:pb-8">
-          <LandingPricingPlans conversion-goal="pro" @close="showPlansModal = false" />
+          <SettingsBillingPlans conversion-goal="pro" @close="showPlansModal = false" />
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -1051,7 +1070,7 @@
             class="billing-summary cursor-pointer list-none px-4 py-3 text-sm font-semibold flex items-center justify-between"
           >
             {{ t('billing_compare_header') }}
-            <UIcon name="i-heroicons-chevron-down" class="billing-chevron w-4 h-4 text-muted" />
+            <UIcon name="i-ph-caret-down-bold" class="billing-chevron w-4 h-4 text-muted" />
           </summary>
           <div class="billing-details-content">
             <div class="billing-details-inner px-4 pb-4 overflow-x-auto">
@@ -1092,7 +1111,7 @@
               >
                 <span>{{ item.question }}</span>
                 <UIcon
-                  name="i-heroicons-chevron-down"
+                  name="i-ph-caret-down-bold"
                   class="billing-chevron w-4 h-4 text-muted shrink-0"
                 />
               </summary>
@@ -1106,7 +1125,7 @@
         <!-- Maintenance Message when Subscriptions are Disabled -->
         <div v-if="!subscriptionsEnabled" class="mt-4">
           <UAlert
-            icon="i-heroicons-information-circle"
+            icon="i-ph-info-bold"
             color="info"
             variant="soft"
             :title="t('billing_unavailable_title')"
@@ -1135,7 +1154,7 @@
                   :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
                   color="neutral"
                   variant="ghost"
-                  icon="i-heroicons-x-mark"
+                  icon="i-ph-x-bold"
                   @click="
                     () => {
                       showPlansModal = false
@@ -1149,7 +1168,7 @@
 
             <div v-if="!subscriptionsEnabled" class="mt-8">
               <UAlert
-                icon="i-heroicons-information-circle"
+                icon="i-ph-info-bold"
                 color="info"
                 variant="soft"
                 :title="t('billing_unavailable_title')"
@@ -1170,7 +1189,7 @@
     --duration: 1400ms;
     --rotation: 0deg;
     --scale: 1;
-    --color: #60a5fa;
+    --color: var(--color-data-blue);
     position: absolute;
     bottom: -1rem;
     width: 0.52rem;
@@ -1213,7 +1232,7 @@
   }
 
   .billing-summary:hover {
-    color: rgb(59 130 246);
+    color: var(--ui-info);
   }
 
   .billing-details-content,

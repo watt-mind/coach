@@ -1,51 +1,46 @@
 <template>
-  <div class="space-y-3">
-    <div class="grid grid-cols-7 gap-2">
+  <div>
+    <div class="grid grid-cols-7 gap-1 sm:gap-2">
       <NuxtLink
         v-for="day in days"
         :key="day.date"
         :to="`/nutrition/${day.date}`"
-        class="flex flex-col items-center p-2 rounded-lg border border-default bg-default transition-all hover:bg-muted/50 cursor-pointer"
-        :class="[isToday(day.date) ? 'ring-2 ring-primary-500' : '']"
+        class="group flex flex-col items-center rounded-lg py-1 text-center transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
+        :aria-label="dayLabel(day)"
+        :aria-current="isToday(day.date) ? 'date' : undefined"
         @mouseenter="$emit('hover-day', day.date)"
         @mouseleave="$emit('hover-day', null)"
       >
-        <span class="text-xs font-medium text-muted">{{ formatDay(day.date) }}</span>
-        <span class="text-sm font-semibold my-1 text-highlighted">{{ formatDate(day.date) }}</span>
-
-        <div class="relative group">
-          <UTooltip :text="day.label">
-            <UIcon
-              :name="getStateIcon(day.state)"
-              class="size-8 my-1"
-              :class="getStateColor(day.state)"
-            />
-          </UTooltip>
-          <div v-if="day.isRest" class="absolute -bottom-1 -right-1">
-            <UIcon name="i-lucide-coffee" class="size-4 text-orange-500" />
-          </div>
-        </div>
-
-        <span class="text-xs font-medium mt-1 text-toned">{{ day.carbsTarget }}g</span>
+        <span class="text-sm font-semibold tabular-nums text-highlighted">
+          {{ day.carbsTarget }}
+        </span>
+        <span class="mt-1 flex h-16 w-full items-end justify-center">
+          <span
+            class="w-6 rounded-t-md sm:w-8"
+            :class="isToday(day.date) ? 'bg-primary' : 'bg-accented'"
+            :style="{ height: barHeight(day.carbsTarget) }"
+          />
+        </span>
+        <span
+          class="mt-1.5 text-xs"
+          :class="isToday(day.date) ? 'font-semibold text-primary' : 'text-muted'"
+        >
+          {{ formatDay(day.date) }}
+        </span>
+        <UIcon :name="legendFor(day).icon" class="mt-1 size-4 text-muted" />
       </NuxtLink>
     </div>
 
-    <div
-      class="flex flex-wrap items-center gap-x-2 gap-y-2 rounded-lg border border-default bg-muted/70 px-3 py-2"
-    >
+    <div class="mt-3 flex flex-wrap gap-x-4 gap-y-1">
       <button
         v-for="item in legendItems"
         :key="item.key"
         type="button"
-        class="inline-flex items-center gap-1.5 rounded-full border border-default px-2 py-1 text-xs text-toned hover:border-primary-300 hover:text-primary-600 dark:hover:text-primary-300 transition-colors"
-        @click="
-          () => {
-            void openLegendModal(item.key)
-          }
-        "
+        class="inline-flex min-h-8 items-center gap-1.5 text-xs text-muted transition-colors hover:text-primary"
+        @click="openLegendModal(item.key)"
       >
-        <UIcon :name="item.icon" class="size-3.5" :class="item.iconColor" />
-        <span>{{ item.label }}</span>
+        <UIcon :name="item.icon" class="size-4" />
+        {{ item.label }}
       </button>
     </div>
   </div>
@@ -70,7 +65,7 @@
           </div>
         </div>
 
-        <div class="bg-muted/50 p-4 rounded-xl border border-default">
+        <div class="bg-muted p-4 rounded-xl border border-default">
           <p class="text-xs font-medium text-muted mb-1">
             {{ t('what_it_means') }}
           </p>
@@ -79,7 +74,7 @@
           </p>
         </div>
 
-        <div class="bg-muted/50 p-4 rounded-xl border border-default">
+        <div class="bg-muted p-4 rounded-xl border border-default">
           <p class="text-xs font-medium text-muted mb-1">
             {{ t('how_to_fuel') }}
           </p>
@@ -88,20 +83,18 @@
           </p>
         </div>
 
-        <div
-          class="bg-primary-50 dark:bg-primary-950/20 p-4 rounded-xl border border-primary-100 dark:border-primary-900"
-        >
-          <p class="text-xs font-semibold text-primary-700 dark:text-primary-300">
+        <div class="bg-muted p-4 rounded-xl">
+          <p class="text-xs font-semibold text-primary">
             {{ t('coach_note') }}
           </p>
-          <p class="text-sm text-primary-700 dark:text-primary-300 mt-1 leading-relaxed">
+          <p class="text-sm text-primary mt-1 leading-relaxed">
             {{ selectedLegend.note }}
           </p>
         </div>
 
         <UButton
           color="neutral"
-          variant="soft"
+          variant="outline"
           block
           class="font-semibold text-xs"
           @click="
@@ -153,8 +146,8 @@
     {
       key: 'eco',
       label: t.value('state_eco'),
-      icon: 'i-lucide-leaf',
-      iconColor: 'text-success-500',
+      icon: 'i-ph-leaf-bold',
+      iconColor: 'text-success',
       meaning: t.value('eco_meaning'),
       guidance: t.value('eco_guidance'),
       note: t.value('eco_note')
@@ -162,8 +155,8 @@
     {
       key: 'steady',
       label: t.value('state_steady'),
-      icon: 'i-lucide-trending-up',
-      iconColor: 'text-info-500',
+      icon: 'i-ph-trend-up-bold',
+      iconColor: 'text-info',
       meaning: t.value('steady_meaning'),
       guidance: t.value('steady_guidance'),
       note: t.value('steady_note')
@@ -171,8 +164,8 @@
     {
       key: 'performance',
       label: t.value('state_performance'),
-      icon: 'i-lucide-zap',
-      iconColor: 'text-primary-500',
+      icon: 'i-ph-fire-bold',
+      iconColor: 'text-primary',
       meaning: t.value('performance_meaning'),
       guidance: t.value('performance_guidance'),
       note: t.value('performance_note')
@@ -180,8 +173,8 @@
     {
       key: 'rest',
       label: t.value('rest_day'),
-      icon: 'i-lucide-coffee',
-      iconColor: 'text-orange-500',
+      icon: 'i-ph-coffee-bold',
+      iconColor: 'text-warning',
       meaning: t.value('rest_meaning'),
       guidance: t.value('rest_guidance'),
       note: t.value('rest_note')
@@ -204,23 +197,28 @@
     return formatLocalizedDate(parseISO(dateStr), { weekday: 'short' })
   }
 
-  function formatDate(dateStr: string) {
-    return formatLocalizedDate(parseISO(dateStr), { month: 'short', day: 'numeric' })
-  }
-
   function isToday(dateStr: string) {
     return isTodayFns(parseISO(dateStr))
   }
 
-  function getStateIcon(state: number) {
-    if (state === 3) return 'i-lucide-zap'
-    if (state === 2) return 'i-lucide-trending-up'
-    return 'i-lucide-leaf'
+  const maxCarbs = computed(() => Math.max(1, ...props.days.map((day) => day.carbsTarget)))
+  const barHeight = (carbs: number) => `${Math.max(4, (carbs / maxCarbs.value) * 100)}%`
+
+  function legendFor(day: { state: number; isRest: boolean }) {
+    const key: LegendKey = day.isRest
+      ? 'rest'
+      : day.state === 3
+        ? 'performance'
+        : day.state === 2
+          ? 'steady'
+          : 'eco'
+    return legendItems.value.find((item) => item.key === key)!
   }
 
-  function getStateColor(state: number) {
-    if (state === 3) return 'text-primary-500'
-    if (state === 2) return 'text-info-500'
-    return 'text-success-500'
-  }
+  const dayLabel = (day: (typeof props.days)[number]) =>
+    [
+      formatLocalizedDate(parseISO(day.date), { weekday: 'long', month: 'long', day: 'numeric' }),
+      t.value('grams_carbs', { grams: day.carbsTarget }),
+      legendFor(day).label
+    ].join(', ')
 </script>

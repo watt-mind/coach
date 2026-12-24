@@ -1,7 +1,7 @@
 <template>
   <div
     :id="'workout-' + workout.id"
-    class="group cursor-pointer bg-default border-b border-default transition-all duration-500 overflow-hidden w-full max-w-full relative flex flex-col"
+    class="group cursor-pointer bg-default border rounded-xl border-default transition-colors hover:border-accented overflow-hidden w-full max-w-full relative flex flex-col"
     @click="
       () => {
         void $emit('click')
@@ -17,34 +17,19 @@
     />
 
     <!-- HEADER SCRIM FOR TITLE POP -->
-    <div
-      class="absolute top-0 left-0 right-0 h-32 bg-gradient-to-b from-white via-white/20 to-transparent dark:from-gray-900 dark:via-gray-900/10 dark:to-transparent z-[1] pointer-events-none"
-    />
-
-    <!-- HOVER GLOW BORDER -->
-    <div
-      class="absolute inset-0 pointer-events-none opacity-0 group-hover:opacity-100 transition-all duration-500 ring-1 ring-inset ring-primary-500/20 shadow-[inset_0_0_20px_rgba(34,197,94,0.05)] z-[5]"
-    />
+    <div class="absolute top-0 left-0 right-0 h-32 z-[1] pointer-events-none bg-default" />
 
     <!-- CONTENT LAYER -->
-    <div class="px-4 sm:px-10 py-5 sm:py-6 w-full flex-1 flex flex-col relative z-10">
+    <div class="px-4 sm:px-6 py-4 sm:py-5 w-full flex-1 flex flex-col relative z-10">
       <!-- HEADER: METRIC-FIRST BAR -->
-      <div class="flex flex-wrap items-center gap-x-8 gap-y-4 pb-5 border-b border-default/50">
+      <div class="flex flex-wrap items-center gap-x-8 gap-y-4 pb-4 border-b border-default">
         <!-- Activity Title & Sport Icon -->
         <div class="flex-1 min-w-0 basis-full lg:basis-0">
-          <div class="flex items-center gap-5 min-w-0">
-            <div
-              class="w-14 h-14 rounded-xl flex items-center justify-center bg-elevated border border-default shrink-0 shadow-sm group-hover:border-primary-500/30 transition-colors duration-500"
-            >
-              <UIcon
-                :name="getWorkoutIcon(workout.type)"
-                class="w-7 h-7"
-                :class="getWorkoutColorClass(workout.type)"
-              />
-            </div>
+          <div class="flex items-center gap-3 min-w-0">
+            <UiSportIcon :type="workout.type" size="lg" />
             <div class="flex flex-col min-w-0">
               <h3
-                class="text-base font-semibold text-highlighted truncate group-hover:text-primary-500 transition-colors"
+                class="text-base font-semibold text-highlighted truncate group-hover:text-primary transition-colors"
               >
                 {{ workout.title }}
               </h3>
@@ -67,7 +52,7 @@
             <span class="text-xs font-medium text-muted">{{ t('feed_card_distance') }}</span>
             <div class="flex items-baseline gap-1">
               <span
-                class="text-2xl sm:text-3xl font-bold tabular-nums transition-all duration-300 text-highlighted"
+                class="text-xl sm:text-2xl font-semibold tabular-nums transition-all duration-300 text-highlighted"
               >
                 {{ distanceValue(workout.distanceMeters) }}
               </span>
@@ -78,7 +63,7 @@
           <!-- Time (Duration) -->
           <div class="flex flex-col items-start sm:items-center gap-1 shrink-0">
             <span class="text-xs font-medium text-muted">{{ t('feed_card_time') }}</span>
-            <span class="text-2xl sm:text-3xl font-bold tabular-nums text-highlighted">
+            <span class="text-xl sm:text-2xl font-semibold tabular-nums text-highlighted">
               {{ formatDuration(workout.durationSec) }}
             </span>
           </div>
@@ -90,10 +75,7 @@
           >
             <span class="text-xs font-medium text-muted">TSS</span>
             <div class="flex items-baseline gap-1">
-              <span
-                class="text-2xl sm:text-3xl font-bold tabular-nums transition-all duration-300"
-                :class="getIntensityColorClass(workout.intensity, 'text')"
-              >
+              <span class="text-xl sm:text-2xl font-semibold tabular-nums text-highlighted">
                 {{ Math.round(workout.tss) }}
               </span>
             </div>
@@ -102,20 +84,17 @@
       </div>
 
       <!-- CENTERED SECONDARY DATA GRID (Engineering HUD) -->
-      <div class="flex items-center justify-center pt-5 sm:py-8">
-        <div
-          class="grid grid-cols-3 sm:grid-cols-5 gap-x-4 gap-y-6 sm:gap-x-20 sm:gap-y-8 max-w-5xl w-full"
-        >
+      <div class="flex items-center justify-center py-4 sm:py-5">
+        <div class="grid grid-cols-3 sm:grid-cols-5 gap-x-4 gap-y-4 sm:gap-x-12 max-w-5xl w-full">
           <!-- Avg Power -->
           <div v-if="workout.averageWatts" class="flex flex-col items-center min-w-0">
             <span class="text-xs font-medium text-muted mb-2 truncate">{{
               t('feed_card_avg_power')
             }}</span>
             <div class="flex items-baseline gap-1 truncate">
-              <span
-                class="text-xl sm:text-2xl font-bold text-purple-600 dark:text-purple-400 tabular-nums"
-                >{{ workout.averageWatts }}</span
-              >
+              <span class="text-base sm:text-lg font-semibold text-highlighted tabular-nums">{{
+                workout.averageWatts
+              }}</span>
               <span class="text-xs font-medium text-muted opacity-65">W</span>
             </div>
           </div>
@@ -126,7 +105,7 @@
               t('feed_card_max_power')
             }}</span>
             <div class="flex items-baseline gap-1 truncate">
-              <span class="text-xl sm:text-2xl font-bold text-highlighted tabular-nums">{{
+              <span class="text-base sm:text-lg font-semibold text-highlighted tabular-nums">{{
                 workout.maxWatts
               }}</span>
               <span class="text-xs font-medium text-muted opacity-65">W</span>
@@ -139,10 +118,9 @@
               t('feed_card_heart_rate')
             }}</span>
             <div class="flex items-baseline gap-1 truncate">
-              <span
-                class="text-xl sm:text-2xl font-bold text-pink-600 dark:text-pink-400 tabular-nums"
-                >{{ workout.averageHr }}</span
-              >
+              <span class="text-base sm:text-lg font-semibold text-highlighted tabular-nums">{{
+                workout.averageHr
+              }}</span>
               <span class="text-xs font-medium text-muted opacity-65">bpm</span>
             </div>
           </div>
@@ -153,7 +131,7 @@
               t('feed_card_elev_gain')
             }}</span>
             <div class="flex items-baseline gap-1 truncate">
-              <span class="text-xl sm:text-2xl font-bold text-highlighted tabular-nums">{{
+              <span class="text-base sm:text-lg font-semibold text-highlighted tabular-nums">{{
                 elevationGainValue(workout.elevationGain)
               }}</span>
               <span class="text-xs font-medium text-muted opacity-65">{{
@@ -168,7 +146,7 @@
               t('feed_card_cadence')
             }}</span>
             <div class="flex items-baseline gap-1 truncate">
-              <span class="text-xl sm:text-2xl font-bold text-highlighted tabular-nums">{{
+              <span class="text-base sm:text-lg font-semibold text-highlighted tabular-nums">{{
                 workout.averageCadence
               }}</span>
               <span class="text-xs font-medium text-muted opacity-65">rpm</span>
@@ -179,30 +157,31 @@
 
       <!-- FOOTER: METADATA & HARDWARE TAGS -->
       <div
-        class="flex flex-wrap justify-between items-end gap-6 w-full min-w-0 mt-auto pt-8 border-t border-default/50"
+        class="flex flex-wrap justify-between items-center gap-3 w-full min-w-0 mt-auto pt-3 border-t border-default"
       >
-        <div class="flex flex-col gap-3 min-w-0">
-          <div v-if="workout.deviceName" class="text-xs text-muted flex items-center gap-2">
-            <UIcon name="i-heroicons-cpu-chip" class="w-3.5 h-3.5 opacity-40" />
+        <div class="flex flex-col gap-2 min-w-0">
+          <div
+            v-if="workout.deviceName && workout.source !== 'garmin'"
+            class="text-xs text-muted flex items-center gap-2"
+          >
+            <UIcon name="i-ph-watch-bold" class="w-3.5 h-3.5 opacity-40" />
             <span class="truncate">{{ workout.deviceName }}</span>
           </div>
 
           <!-- Hardware-style Tags -->
-          <div class="flex flex-wrap gap-2 items-center">
+          <div v-if="workout.tags?.length" class="flex flex-wrap gap-2 items-center">
             <span
               v-for="tag in workout.tags?.slice(0, 3)"
               :key="tag"
-              class="text-xs font-medium px-2.5 py-1 rounded bg-zinc-100 dark:bg-[#121214] text-muted border border-default capitalize shadow-sm"
+              class="text-xs font-medium px-2.5 py-1 rounded bg-elevated text-muted border border-default capitalize"
             >
               {{ tag }}
             </span>
           </div>
         </div>
 
-        <!-- Subtle Watermark Attribution -->
-        <div
-          class="opacity-30 grayscale hover:grayscale-0 hover:opacity-100 transition-all duration-500 pb-1"
-        >
+        <!-- Source: shown unaltered, as the brand rules of Strava and Garmin ask -->
+        <div class="ml-auto">
           <UiDataAttribution
             v-if="
               [
@@ -218,6 +197,7 @@
               ].includes(workout.source)
             "
             :provider="workout.source"
+            :device-name="workout.deviceName"
             mode="minimal"
           />
           <span v-else class="text-xs font-medium text-muted">{{
@@ -264,28 +244,4 @@
   const elevationUnitLabel = computed(() =>
     getElevationUnitLabel(userStore.profile?.distanceUnits || 'Kilometers')
   )
-
-  function getIntensityColorClass(intensity: number | null, type: 'text' | 'bg' = 'text') {
-    const val = intensity || 0
-    if (val < 0.75) return type === 'text' ? 'text-[#00DC82]' : 'bg-[#00DC82]'
-    if (val < 0.85) return type === 'text' ? 'text-yellow-500' : 'bg-yellow-500'
-    if (val < 0.95) return type === 'text' ? 'text-orange-500' : 'bg-orange-500'
-    return type === 'text' ? 'text-red-500' : 'bg-red-500'
-  }
 </script>
-
-<style scoped>
-  /* Condensed Athletic Font Simulation */
-  h3,
-  .font-black {
-    letter-spacing: -0.03em;
-  }
-
-  .drop-shadow-md {
-    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.1)) drop-shadow(0 4px 8px rgba(0, 0, 0, 0.05));
-  }
-
-  .dark .drop-shadow-md {
-    filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.6));
-  }
-</style>

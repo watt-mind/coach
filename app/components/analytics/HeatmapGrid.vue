@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { chartAlpha } from '~/utils/chart-colors'
   interface HeatmapPoint {
     x: string
     y: string
@@ -18,8 +19,6 @@
     mode?: string
   }>()
 
-  const theme = useTheme()
-
   const heatmapMatrix = computed(() => {
     return new Map(
       (props.data.matrix as HeatmapPoint[]).map((point) => [`${point.y}::${point.x}`, point.value])
@@ -28,27 +27,27 @@
 
   function heatmapColor(value: number | null) {
     if (value === null || Number.isNaN(value)) {
-      return theme.isDark.value ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.05)'
+      return chartAlpha('gray', 0.08)
     }
 
     const intensity = Math.max(0.12, Math.min(1, Math.abs(value) / 100))
 
     if (props.mode === 'fatigue') {
-      if (value >= 10) return `rgba(16, 185, 129, ${intensity})`
-      if (value >= -10) return `rgba(245, 158, 11, ${intensity})`
-      return `rgba(239, 68, 68, ${intensity})`
+      if (value >= 10) return chartAlpha('green', intensity)
+      if (value >= -10) return chartAlpha('amber', intensity)
+      return chartAlpha('red', intensity)
     }
 
-    if (value >= 80) return `rgba(16, 185, 129, ${intensity})`
-    if (value >= 60) return `rgba(59, 130, 246, ${intensity})`
-    if (value >= 40) return `rgba(245, 158, 11, ${intensity})`
-    return `rgba(239, 68, 68, ${intensity})`
+    if (value >= 80) return chartAlpha('green', intensity)
+    if (value >= 60) return chartAlpha('blue', intensity)
+    if (value >= 40) return chartAlpha('amber', intensity)
+    return chartAlpha('red', intensity)
   }
 </script>
 
 <template>
   <div
-    class="h-full overflow-auto rounded-none border-0 bg-transparent p-2 sm:rounded-xl sm:border sm:border-default/60 sm:bg-default/70 sm:p-4"
+    class="h-full overflow-auto rounded-none border-0 bg-transparent p-2 sm:rounded-xl sm:border sm:border-default sm:bg-default sm:p-4"
   >
     <div class="min-w-max space-y-2">
       <div
@@ -81,7 +80,7 @@
         <div
           v-for="label in data.xLabels"
           :key="`${athlete}-${label}`"
-          class="flex h-12 items-center justify-center rounded-xl border border-default/50 text-xs font-semibold text-highlighted"
+          class="flex h-12 items-center justify-center rounded-xl border border-default text-xs font-semibold text-highlighted"
           :style="{
             backgroundColor: heatmapColor(heatmapMatrix.get(`${athlete}::${label}`) ?? null)
           }"

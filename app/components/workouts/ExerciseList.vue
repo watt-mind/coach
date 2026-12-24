@@ -1,7 +1,5 @@
 <template>
-  <div
-    class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow border-x-0 sm:border-x border-y border-default overflow-hidden"
-  >
+  <div class="bg-default rounded-xl border border-default overflow-hidden">
     <div
       v-for="(workoutExercise, eIndex) in exercises"
       :key="workoutExercise.id"
@@ -33,7 +31,7 @@
             <div class="flex items-center gap-2 mt-0.5">
               <span
                 v-if="workoutExercise.exercise.primaryMuscle"
-                class="text-xs font-semibold capitalize text-primary-500"
+                class="text-xs font-semibold capitalize text-primary"
               >
                 {{ workoutExercise.exercise.primaryMuscle }}
               </span>
@@ -48,7 +46,7 @@
       <!-- Sets Table -->
       <div class="overflow-x-auto">
         <table class="w-full text-sm text-left">
-          <thead class="text-xs font-medium text-muted bg-muted/50">
+          <thead class="text-xs font-medium text-muted bg-muted">
             <tr>
               <th scope="col" class="px-6 py-3 w-16">{{ t('exercise_set') }}</th>
               <th scope="col" class="px-6 py-3">{{ t('exercise_protocol') }}</th>
@@ -67,7 +65,7 @@
             <tr
               v-for="(set, index) in workoutExercise.sets"
               :key="set.id"
-              class="hover:bg-muted/30 transition-colors"
+              class="hover:bg-muted transition-colors"
             >
               <td class="px-6 py-3.5 font-semibold text-highlighted tabular-nums text-xs">
                 {{ Number(index) + 1 }}
@@ -93,7 +91,7 @@
                     set.weightUnit || 'kg'
                   }}</span></span
                 >
-                <span v-else class="text-gray-300 dark:text-gray-700">—</span>
+                <span v-else class="text-dimmed">—</span>
               </td>
               <td
                 class="px-6 py-3.5 text-right font-semibold text-highlighted tabular-nums text-xs"
@@ -104,7 +102,7 @@
                     t('exercise_reps')
                   }}</span></span
                 >
-                <span v-else class="text-gray-300 dark:text-gray-700">—</span>
+                <span v-else class="text-dimmed">—</span>
               </td>
               <td
                 v-if="hasDistance(workoutExercise)"
@@ -129,7 +127,7 @@
                 >
                   RPE {{ set.rpe }}
                 </span>
-                <span v-else class="text-gray-300 dark:text-gray-700">—</span>
+                <span v-else class="text-dimmed">—</span>
               </td>
             </tr>
           </tbody>
@@ -158,21 +156,21 @@
   function getSetTypeClass(type: string) {
     switch (type) {
       case 'WARMUP':
-        return 'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300'
+        return 'bg-warning/10 text-warning'
       case 'DROPSET':
-        return 'bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300'
+        return 'bg-elevated text-default'
       case 'FAILURE':
-        return 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300'
+        return 'bg-error/10 text-error'
       default:
         return 'bg-elevated text-highlighted'
     }
   }
 
   function getRpeClass(rpe: number) {
-    if (rpe >= 9) return 'bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-400'
-    if (rpe >= 7) return 'bg-orange-50 text-orange-700 dark:bg-orange-900/20 dark:text-orange-400'
-    if (rpe >= 5) return 'bg-yellow-50 text-yellow-700 dark:bg-yellow-900/20 dark:text-yellow-400'
-    return 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400'
+    if (rpe >= 9) return 'bg-error/10 text-error'
+    if (rpe >= 7) return 'bg-warning/10 text-warning'
+    if (rpe >= 5) return 'bg-warning/10 text-warning'
+    return 'bg-success/10 text-success'
   }
 
   function formatDuration(seconds: number) {

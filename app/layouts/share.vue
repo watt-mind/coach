@@ -34,7 +34,7 @@
             <ColorModeButton />
             <UPopover class="sm:hidden">
               <UButton
-                icon="i-lucide-menu"
+                icon="i-ph-list-bold"
                 color="neutral"
                 variant="ghost"
                 aria-label="Open menu"

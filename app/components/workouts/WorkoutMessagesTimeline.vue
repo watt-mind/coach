@@ -2,7 +2,7 @@
   <UCard v-if="hasMessages">
     <template #header>
       <div class="flex items-center gap-2">
-        <UIcon name="i-heroicons-chat-bubble-left-right" class="w-5 h-5 text-primary" />
+        <UIcon name="i-ph-chat-circle-dots-bold" class="w-5 h-5 text-primary" />
         <h3 class="text-base font-semibold text-highlighted">{{ t('messages_title') }}</h3>
       </div>
     </template>
@@ -27,7 +27,7 @@
                     color="neutral"
                     class="text-2xs px-1 py-0 capitalize"
                   >
-                    {{ item.step.type }}
+                    {{ enumLabel(item.step.type) }}
                   </UBadge>
                   <UBadge
                     size="xs"
@@ -58,7 +58,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
+
+  const { enumLabel } = useEnumLabel()
 
   const { t } = useTranslate('workout')
   const props = defineProps<{
@@ -94,7 +98,7 @@
                     : 0)
               )
             : undefined,
-          icon: 'i-heroicons-chat-bubble-bottom-center-text'
+          icon: 'i-ph-chat-text-bold'
         }
       })
   })
@@ -119,12 +123,12 @@
 
   function getStepColor(type: string): string {
     const colors: Record<string, string> = {
-      Warmup: '#10b981', // green
-      Active: '#f59e0b', // amber
-      Rest: '#6366f1', // indigo
-      Cooldown: '#06b6d4' // cyan
+      Warmup: chartColors.green, // green
+      Active: chartColors.amber, // amber
+      Rest: chartColors.indigo, // indigo
+      Cooldown: chartColors.cyan // cyan
     }
-    return colors[type] || '#9ca3af'
+    return colors[type] || chartColors.gray
   }
 
   function getZone(power: number): string {

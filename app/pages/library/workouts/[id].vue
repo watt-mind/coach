@@ -1,15 +1,12 @@
 <template>
   <UDashboardPanel id="workout-template-details">
     <template #header>
-      <UDashboardNavbar>
-        <template #title>
-          <span class="hidden sm:inline">{{ template?.title || t('workout_title_fallback') }}</span>
-        </template>
+      <UDashboardNavbar :ui="{ title: 'hidden!' }">
         <template #leading>
           <UButton
             color="neutral"
             variant="ghost"
-            icon="i-heroicons-arrow-left"
+            icon="i-ph-arrow-left-bold"
             class="hidden sm:flex"
             @click="
               () => {
@@ -29,7 +26,7 @@
             variant="outline"
             size="sm"
             class="font-semibold"
-            icon="i-heroicons-pencil-square"
+            icon="i-ph-note-pencil-bold"
             @click="
               () => {
                 isEditorOpen = true
@@ -42,7 +39,7 @@
           <UButton
             v-if="template"
             :aria-label="t('workout_chat')"
-            icon="i-heroicons-chat-bubble-left-right"
+            icon="i-ph-chat-circle-dots-bold"
             color="primary"
             variant="solid"
             size="sm"
@@ -60,7 +57,7 @@
     </template>
 
     <template #body>
-      <div class="max-w-5xl mx-auto w-full p-0 sm:p-6 space-y-4 sm:space-y-8 pb-24">
+      <div class="max-w-5xl mx-auto w-full space-y-4 sm:space-y-8">
         <!-- Loading State -->
         <div v-if="loading" class="space-y-6">
           <UCard :ui="{ root: 'rounded-xl shadow-none' }">
@@ -113,10 +110,7 @@
 
         <!-- Error State -->
         <div v-else class="text-center py-20">
-          <UIcon
-            name="i-heroicons-exclamation-circle"
-            class="w-16 h-16 text-red-500 mx-auto mb-4"
-          />
+          <UIcon name="i-ph-warning-circle-bold" class="w-16 h-16 text-error mx-auto mb-4" />
           <h3 class="text-base font-semibold text-highlighted mb-2">
             {{
               loadError?.statusCode === 403
@@ -168,7 +162,7 @@
   <!-- Editor Modal -->
   <UModal v-model:open="isEditorOpen" :title="t('workout_edit_modal_title')">
     <template #body>
-      <div class="p-6">
+      <div>
         <WorkoutTemplateEditor
           :template="template"
           :owner-scope="template?.ownerScope"
@@ -198,7 +192,7 @@
     :description="t('workout_adjust_desc')"
   >
     <template #body>
-      <div class="p-6 flex flex-col gap-5">
+      <div class="flex flex-col gap-5">
         <div>
           <label class="block text-sm font-medium mb-1.5 text-default">
             {{ t('workout_duration_minutes') }}
@@ -235,7 +229,7 @@
       <div class="flex justify-end gap-2">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               showAdjustModal = false

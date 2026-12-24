@@ -88,31 +88,31 @@
   // Get icon for tool
   const getToolIcon = (name: string) => {
     const iconMap: Record<string, string> = {
-      get_recent_workouts: 'i-heroicons-chart-bar',
-      get_workout_details: 'i-heroicons-document-magnifying-glass',
-      get_nutrition_log: 'i-heroicons-cake',
-      get_wellness_metrics: 'i-heroicons-heart',
-      search_workouts: 'i-heroicons-magnifying-glass',
-      get_performance_metrics: 'i-heroicons-chart-pie',
-      get_planned_workouts: 'i-heroicons-calendar-days',
-      create_planned_workout: 'i-heroicons-plus-circle',
-      update_planned_workout: 'i-heroicons-pencil-square',
-      reschedule_planned_workout: 'i-heroicons-calendar-days',
-      delete_planned_workout: 'i-heroicons-trash',
-      get_training_availability: 'i-heroicons-clock',
-      update_training_availability: 'i-heroicons-calendar',
-      generate_training_plan: 'i-heroicons-sparkles',
-      get_current_plan: 'i-heroicons-document-text',
-      get_workout_stream: 'i-heroicons-chart-bar-square',
-      create_chart: 'i-heroicons-presentation-chart-line',
-      forecast_training_load: 'i-heroicons-chart-bar',
-      ticket_create: 'i-heroicons-ticket',
-      report_bug: 'i-heroicons-bug-ant',
-      ticket_update: 'i-heroicons-pencil-square',
-      ticket_comment: 'i-heroicons-chat-bubble-left-right',
-      ticket_get: 'i-heroicons-clipboard-document-list'
+      get_recent_workouts: 'i-ph-chart-bar-bold',
+      get_workout_details: 'i-ph-file-magnifying-glass-bold',
+      get_nutrition_log: 'i-ph-fork-knife-bold',
+      get_wellness_metrics: 'i-ph-heart-bold',
+      search_workouts: 'i-ph-magnifying-glass-bold',
+      get_performance_metrics: 'i-ph-chart-pie-slice-bold',
+      get_planned_workouts: 'i-ph-calendar-dots-bold',
+      create_planned_workout: 'i-ph-plus-circle-bold',
+      update_planned_workout: 'i-ph-note-pencil-bold',
+      reschedule_planned_workout: 'i-ph-calendar-dots-bold',
+      delete_planned_workout: 'i-ph-trash-bold',
+      get_training_availability: 'i-ph-clock-bold',
+      update_training_availability: 'i-ph-calendar-blank-bold',
+      generate_training_plan: 'i-ph-sparkle-bold',
+      get_current_plan: 'i-ph-file-text-bold',
+      get_workout_stream: 'i-ph-chart-bar-bold',
+      create_chart: 'i-ph-chart-line-up-bold',
+      forecast_training_load: 'i-ph-chart-bar-bold',
+      ticket_create: 'i-ph-ticket-bold',
+      report_bug: 'i-ph-bug-bold',
+      ticket_update: 'i-ph-note-pencil-bold',
+      ticket_comment: 'i-ph-chat-circle-dots-bold',
+      ticket_get: 'i-ph-clipboard-text-bold'
     }
-    return iconMap[name] || 'i-heroicons-wrench-screwdriver'
+    return iconMap[name] || 'i-ph-wrench-bold'
   }
 
   // Format JSON for display
@@ -182,7 +182,7 @@
 </script>
 
 <template>
-  <div class="my-3 rounded-lg border border-default bg-muted/50 overflow-hidden">
+  <div class="my-3 rounded-lg border border-default bg-muted overflow-hidden">
     <!-- Tool Call Header -->
     <button
       class="w-full px-4 py-3 flex items-start gap-3 hover:bg-elevated transition-colors"
@@ -195,16 +195,16 @@
     >
       <!-- Icon -->
       <UIcon
-        :name="isLoading ? 'i-heroicons-arrow-path' : getToolIcon(toolCall.name)"
+        :name="isLoading ? 'i-ph-circle-notch-bold' : getToolIcon(toolCall.name)"
         class="w-5 h-5 flex-shrink-0 mt-0.5"
         :class="[
           hasError
-            ? 'text-red-500'
+            ? 'text-error'
             : isCancelled
-              ? 'text-amber-500'
+              ? 'text-warning'
               : isLoading
                 ? 'text-dimmed animate-spin'
-                : 'text-blue-500'
+                : 'text-info'
         ]"
       />
 
@@ -213,13 +213,7 @@
         <div class="flex items-center justify-between w-full gap-2">
           <span
             class="font-medium text-sm truncate"
-            :class="
-              hasError
-                ? 'text-red-600 dark:text-red-400'
-                : isCancelled
-                  ? 'text-amber-600 dark:text-amber-400'
-                  : 'text-highlighted'
-            "
+            :class="hasError ? 'text-error' : isCancelled ? 'text-warning' : 'text-highlighted'"
           >
             {{ formatToolName(toolCall.name) }}
           </span>
@@ -236,7 +230,7 @@
       <!-- Chevron -->
       <UIcon
         v-if="!isLoading"
-        :name="isExpanded ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'"
+        :name="isExpanded ? 'i-ph-caret-up-bold' : 'i-ph-caret-down-bold'"
         class="w-4 h-4 text-dimmed flex-shrink-0 mt-1"
       />
     </button>
@@ -246,9 +240,9 @@
       <!-- Arguments -->
       <div v-if="toolCall.args && Object.keys(toolCall.args).length > 0">
         <h4 class="text-sm font-semibold text-highlighted mb-2 flex items-center gap-2">
-          <UIcon name="i-heroicons-arrow-right-circle" class="w-4 h-4" />{{ t('tool_call_input') }}
+          <UIcon name="i-ph-arrow-circle-right-bold" class="w-4 h-4" />{{ t('tool_call_input') }}
         </h4>
-        <div class="bg-default rounded border border-default p-3">
+        <div>
           <ChatTicketPreview
             v-if="isSupportTicketCall"
             :tool-name="toolCall.name"
@@ -269,13 +263,13 @@
           <UIcon
             :name="
               hasError
-                ? 'i-heroicons-exclamation-circle'
+                ? 'i-ph-warning-circle-bold'
                 : isCancelled
-                  ? 'i-heroicons-minus-circle'
-                  : 'i-heroicons-arrow-left-circle'
+                  ? 'i-ph-minus-circle-bold'
+                  : 'i-ph-arrow-circle-left-bold'
             "
             class="w-4 h-4"
-            :class="hasError ? 'text-red-500' : isCancelled ? 'text-amber-500' : ''"
+            :class="hasError ? 'text-error' : isCancelled ? 'text-warning' : ''"
           />
           {{
             hasError
@@ -289,9 +283,9 @@
           class="rounded border p-3 max-h-96 overflow-y-auto"
           :class="
             hasError
-              ? 'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-900'
+              ? 'bg-error/10 border-error/25'
               : isCancelled
-                ? 'bg-amber-50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900'
+                ? 'bg-warning/10 border-warning/25'
                 : 'bg-default border-default'
           "
         >
@@ -305,9 +299,7 @@
           <p
             v-if="isSupportTicketCall && (hasError || isCancelled)"
             class="text-xs whitespace-pre-wrap break-words"
-            :class="
-              hasError ? 'text-red-700 dark:text-red-400' : 'text-amber-700 dark:text-amber-400'
-            "
+            :class="hasError ? 'text-error' : 'text-warning'"
           >
             {{
               toolCall.error ||
@@ -318,13 +310,7 @@
           <pre
             v-if="!isSupportTicketCall"
             class="text-xs overflow-x-auto whitespace-pre-wrap break-words"
-            :class="
-              hasError
-                ? 'text-red-700 dark:text-red-400'
-                : isCancelled
-                  ? 'text-amber-700 dark:text-amber-400'
-                  : 'text-toned'
-            "
+            :class="hasError ? 'text-error' : isCancelled ? 'text-warning' : 'text-toned'"
           ><code>{{ formatJson(toolCall.response) }}</code></pre>
         </div>
       </div>

@@ -59,7 +59,7 @@ describe('weekly zone chart without data (CW-595)', () => {
     const wrapper = await mount()
     await wrapper
       .findAll('button')
-      .find((button) => button.text() === 'Heart Rate')!
+      .find((button) => button.text() === '[chart_heart_rate]')!
       .trigger('click')
 
     expect(wrapper.text()).toContain('[zone_chart_hr_zones_missing]')
@@ -77,7 +77,7 @@ describe('weekly zone chart without data (CW-595)', () => {
 
     await wrapper
       .findAll('button')
-      .find((button) => button.text() === 'Power')!
+      .find((button) => button.text() === '[chart_power]')!
       .trigger('click')
 
     expect(wrapper.text()).toContain('[zone_chart_no_power]')

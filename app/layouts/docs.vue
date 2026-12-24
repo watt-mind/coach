@@ -20,7 +20,7 @@
         <div class="flex items-center gap-4">
           <UButton
             :aria-label="$t({ key: 'a11y_menu', ns: 'common' })"
-            icon="i-lucide-menu"
+            icon="i-ph-list-bold"
             color="neutral"
             variant="ghost"
             class="lg:hidden"
@@ -32,7 +32,7 @@
           />
 
           <NuxtLink to="/" class="flex items-center gap-2 shrink-0">
-            <img src="/media/logo.webp" alt="Coach Watts" class="h-8 w-8" />
+            <img src="/media/logo.svg" alt="Coach Watts" class="h-8 w-8" />
             <span class="font-bold text-xl hidden sm:inline-block">Coach Watts</span>
             <span class="text-gray-400 dark:text-gray-600 hidden sm:inline-block">/</span>
             <span class="font-medium text-gray-600 dark:text-gray-400">Documentation</span>

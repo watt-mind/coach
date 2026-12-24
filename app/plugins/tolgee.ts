@@ -3,6 +3,7 @@ import { FormatIcu } from '@tolgee/format-icu'
 import { VueTolgee } from '@tolgee/vue'
 
 import { LAZY_LOCALES, loadLocaleMessages } from '../locale-messages'
+import { setDateLanguageSource } from '~/utils/date-locale'
 import enCommon from '../i18n/en/common.json'
 import enDashboard from '../i18n/en/dashboard.json'
 import enActivities from '../i18n/en/activities.json'
@@ -207,6 +208,8 @@ export default defineNuxtPlugin(async (nuxtApp) => {
   })
 
   if (import.meta.client) {
+    setDateLanguageSource(() => tolgee.getLanguage())
+
     // A switch waits only for the messages in use; add the rest too, so pages opened later
     // don't show English first.
     tolgee.on('pendingLanguage', ({ value: locale }) => {
