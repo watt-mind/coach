@@ -20,7 +20,8 @@ vi.mock('../../../../../server/utils/repositories/issuesRepository', () => ({
   issuesRepository: {
     getById: vi.fn(),
     acknowledgeComment: vi.fn(),
-    toggleReaction: vi.fn()
+    toggleReaction: vi.fn(),
+    toggleIssueReaction: vi.fn()
   }
 }))
 
@@ -57,6 +58,29 @@ describe('Issue comment ownership guards', () => {
 
     expect(issuesRepository.getById).toHaveBeenCalledWith('issue-1', 'user-2', false)
     expect(issuesRepository.toggleReaction).not.toHaveBeenCalled()
+  })
+
+  it('checks the owner of an issue before a reaction and answers with the reactions only', async () => {
+    const handler = (await import('../../../../../server/api/issues/[id]/reaction.post')).default
+    const event = { context: { params: { id: 'issue-1' } }, body: { emoji: '👍' } } as any
+
+    vi.mocked(issuesRepository.getById).mockResolvedValue(null)
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 404 })
+    expect(issuesRepository.getById).toHaveBeenCalledWith('issue-1', 'user-2', false)
+    expect(issuesRepository.toggleIssueReaction).not.toHaveBeenCalled()
+
+    const reactions = { '👍': ['user-2'] }
+    vi.mocked(issuesRepository.getById).mockResolvedValue({ id: 'issue-1' } as any)
+    vi.mocked(issuesRepository.toggleIssueReaction).mockResolvedValue({
+      id: 'issue-1',
+      title: 'Title',
+      reactions
+    } as any)
+    expect(await handler(event)).toEqual({ id: 'issue-1', reactions })
+
+    vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'admin', isAdmin: true } } as any)
+    await handler(event)
+    expect(issuesRepository.getById).toHaveBeenLastCalledWith('issue-1', undefined, true)
   })
 
   it("does not let a second user acknowledge another user's comment", async () => {
