@@ -118,6 +118,8 @@
   "billing_plan_name": "Тариф {tier}",
   "billing_plans_title": "Тарифы",
   "billing_portal_hint": "Нужны счета, смена способа оплаты или изменения в подписке?",
+  "billing_renew_first_desc": "Ваш тариф отменён. Мы перенаправим вас на портал оплаты: возобновите тариф там, а затем смените его.",
+  "billing_renew_first_title": "Сначала возобновите тариф",
   "billing_quick_start_item_1": "Подписка активирована",
   "billing_quick_start_item_2": "Проверьте настройки ИИ",
   "billing_quick_start_item_3": "Включите одну автоматизацию для начала",

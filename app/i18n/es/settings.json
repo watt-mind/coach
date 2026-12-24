@@ -118,6 +118,8 @@
   "billing_plan_name": "Plan {tier}",
   "billing_plans_title": "Planes de suscripción",
   "billing_portal_hint": "¿Necesitas facturas, métodos de pago o cambiar la suscripción?",
+  "billing_renew_first_desc": "Tu plan está cancelado. Te llevamos al portal de facturación: renuévalo allí y después cambia de plan.",
+  "billing_renew_first_title": "Primero renueva tu plan",
   "billing_quick_start_item_1": "Suscripción activada",
   "billing_quick_start_item_2": "Revisar los ajustes predefinidos de IA",
   "billing_quick_start_item_3": "Activar una automatización para empezar",

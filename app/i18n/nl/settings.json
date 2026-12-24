@@ -118,6 +118,8 @@
   "billing_plan_name": "{tier}-abonnement",
   "billing_plans_title": "Abonnementen",
   "billing_portal_hint": "Facturen, betaalmethoden of abonnementswijzigingen nodig?",
+  "billing_renew_first_desc": "Je abonnement is opgezegd. We brengen je naar het facturatieportaal: verleng het daar en wissel daarna van abonnement.",
+  "billing_renew_first_title": "Verleng eerst je abonnement",
   "billing_quick_start_item_1": "Abonnement geactiveerd",
   "billing_quick_start_item_2": "Voorinstellingen voor AI bekijken",
   "billing_quick_start_item_3": "Schakel één automatisering in om te starten",

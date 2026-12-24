@@ -126,6 +126,17 @@ export function useStripe() {
         return false // Return false because it's not "finished" yet
       }
 
+      if (data.value?.status === 'renewal_required') {
+        toast.add({
+          title: t.value('billing_renew_first_title'),
+          description: t.value('billing_renew_first_desc'),
+          color: 'info'
+        })
+        await new Promise((resolve) => setTimeout(resolve, 2000))
+        await openCustomerPortal(window.location.href)
+        return false
+      }
+
       if (data.value?.status === 'payment_failed') {
         toast.add({
           title: 'Payment Declined',

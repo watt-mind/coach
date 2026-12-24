@@ -118,6 +118,8 @@
   "billing_plan_name": "{tier} 套餐",
   "billing_plans_title": "订阅套餐",
   "billing_portal_hint": "需要发票、付款方式或更改订阅信息？",
+  "billing_renew_first_desc": "你的套餐已取消。我们将带你前往账单门户：请先在那里续订，然后再更换套餐。",
+  "billing_renew_first_title": "请先续订套餐",
   "billing_quick_start_item_1": "订阅已激活",
   "billing_quick_start_item_2": "查看 AI 设置预设",
   "billing_quick_start_item_3": "启用一个自动化流程即可开始",

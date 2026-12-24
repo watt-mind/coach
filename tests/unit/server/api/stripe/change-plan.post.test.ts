@@ -112,6 +112,16 @@ describe('POST /api/stripe/change-plan', () => {
     expect(update).not.toHaveBeenCalled()
   })
 
+  it.each([{ cancel_at_period_end: true }, { cancel_at: 1793601449 }])(
+    'asks to renew first when the plan is canceled (%o)',
+    async (fields) => {
+      retrieve.mockResolvedValue({ items: { data: [{ id: 'si_1' }] }, ...fields })
+
+      await expect(changePlan()).resolves.toEqual({ status: 'renewal_required' })
+      expect(update).not.toHaveBeenCalled()
+    }
+  )
+
   it('lets a subscriber on an old price change to a published one', async () => {
     retrieve.mockResolvedValue({ items: { data: [{ id: 'si_1', price: { id: 'price_old' } }] } })
 

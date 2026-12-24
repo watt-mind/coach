@@ -118,6 +118,8 @@
   "billing_plan_name": "{tier} csomag",
   "billing_plans_title": "Előfizetési csomagok",
   "billing_portal_hint": "Számlákra, fizetési módokra vagy az előfizetés módosítására van szükséged?",
+  "billing_renew_first_desc": "A csomagodat lemondtad. Átviszünk a számlázási portálra: ott újítsd meg, utána válthatsz csomagot.",
+  "billing_renew_first_title": "Előbb újítsd meg a csomagodat",
   "billing_quick_start_item_1": "Előfizetés aktiválva",
   "billing_quick_start_item_2": "AI-beállítások áttekintése",
   "billing_quick_start_item_3": "Egy automatizálás bekapcsolása kezdésnek",

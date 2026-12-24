@@ -118,6 +118,8 @@
   "billing_plan_name": "Piano {tier}",
   "billing_plans_title": "Piani di abbonamento",
   "billing_portal_hint": "Hai bisogno di fatture, metodi di pagamento o modifiche all'abbonamento?",
+  "billing_renew_first_desc": "Il tuo piano è stato annullato. Ti portiamo al portale di fatturazione: rinnovalo lì, poi cambia piano.",
+  "billing_renew_first_title": "Prima rinnova il tuo piano",
   "billing_quick_start_item_1": "Abbonamento attivato",
   "billing_quick_start_item_2": "Rivedi i preset delle impostazioni IA",
   "billing_quick_start_item_3": "Attiva un'automazione per iniziare",

@@ -118,6 +118,8 @@
   "billing_plan_name": "{tier} Plan",
   "billing_plans_title": "Subscription Plans",
   "billing_portal_hint": "Need invoices, payment methods, or subscription changes?",
+  "billing_renew_first_desc": "Your plan is canceled. We're taking you to the billing portal: renew it there, then switch plans.",
+  "billing_renew_first_title": "Renew your plan first",
   "billing_quick_start_item_1": "Subscription activated",
   "billing_quick_start_item_2": "Review AI settings presets",
   "billing_quick_start_item_3": "Enable one automation to start",
