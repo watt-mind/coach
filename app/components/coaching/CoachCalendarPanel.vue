@@ -1,10 +1,10 @@
 <template>
-  <section class="flex min-h-0 flex-col rounded-3xl border border-default bg-default shadow-sm">
+  <section class="flex min-h-0 flex-col rounded-xl border border-default bg-default shadow-sm">
     <div class="border-b border-default/70 px-4 py-4">
       <div class="flex flex-wrap items-center justify-between gap-4">
         <div class="flex min-w-0 flex-1 items-center gap-3">
           <div
-            class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-default/70 bg-muted/20 shadow-sm"
+            class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-default/70 bg-muted/20 shadow-sm"
           >
             <UAvatar
               :src="athlete?.image"
@@ -14,7 +14,7 @@
           </div>
 
           <div class="min-w-0 flex-1">
-            <div class="mb-1 text-[10px] font-black uppercase tracking-[0.22em] text-muted">
+            <div class="mb-1 text-xs font-medium text-muted">
               {{ t('team_role_athlete') }}
             </div>
             <USelectMenu
@@ -33,7 +33,7 @@
         <UBadge
           color="neutral"
           variant="soft"
-          class="hidden shrink-0 rounded-xl px-3 py-1.5 text-xs font-black sm:inline-flex"
+          class="hidden shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold sm:inline-flex"
         >
           {{ currentLabel }}
         </UBadge>
@@ -149,7 +149,7 @@
   const { t } = useTranslate('coaching')
   const dragTargetDateKey = ref<string | null>(null)
   const selectMenuUi = {
-    base: 'min-h-11 rounded-xl border-default/0 bg-transparent px-0 text-xl font-black tracking-tight text-highlighted shadow-none ring-0',
+    base: 'min-h-11 rounded-xl border-default/0 bg-transparent px-0 text-xl font-bold tracking-tight text-highlighted shadow-none ring-0',
     content: 'min-w-[20rem]'
   }
 

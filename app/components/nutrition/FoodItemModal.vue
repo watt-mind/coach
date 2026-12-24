@@ -10,7 +10,7 @@
   >
     <template #header>
       <div class="flex items-center justify-between w-full">
-        <h3 class="text-lg font-black uppercase tracking-tight">
+        <h3 class="text-base font-semibold text-highlighted">
           {{ isEditing ? t('food_edit_title') : t('food_add_title') }}
         </h3>
         <UButton

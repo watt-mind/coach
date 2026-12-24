@@ -3,7 +3,7 @@
     <template #header>
       <div class="flex items-center gap-2">
         <UIcon name="i-heroicons-chart-pie" class="w-5 h-5 text-primary" />
-        <h2 class="text-xl font-semibold">{{ t('usage_analytics_title') }}</h2>
+        <h2 class="text-lg font-semibold text-highlighted">{{ t('usage_analytics_title') }}</h2>
       </div>
     </template>
 
@@ -16,7 +16,9 @@
       <template v-if="!loading && data">
         <!-- Token Usage Chart -->
         <div>
-          <h3 class="text-sm font-medium text-muted mb-3">{{ t('usage_token_trend') }}</h3>
+          <h3 class="text-base font-semibold text-highlighted mb-3">
+            {{ t('usage_token_trend') }}
+          </h3>
           <div class="relative h-32">
             <svg viewBox="0 0 300 100" class="w-full h-full" preserveAspectRatio="none">
               <!-- Grid lines -->
@@ -74,7 +76,7 @@
 
         <!-- Operations Pie Chart -->
         <div>
-          <h3 class="text-sm font-medium text-muted mb-3">
+          <h3 class="text-base font-semibold text-highlighted mb-3">
             {{ t('usage_operations_distribution') }}
           </h3>
           <div class="space-y-2">

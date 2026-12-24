@@ -1,11 +1,9 @@
 <template>
   <div
-    class="bg-white dark:bg-gray-900 rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-gray-100 dark:border-gray-800"
+    class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-default"
   >
     <div class="flex items-center justify-between mb-8">
-      <h2
-        class="text-base font-black uppercase tracking-widest text-gray-900 dark:text-white flex items-center gap-2"
-      >
+      <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
         <UIcon name="i-heroicons-document-text" class="w-5 h-5 text-primary-500" />
         {{ t('notes_title') }}
       </h2>
@@ -15,7 +13,7 @@
         color="neutral"
         variant="ghost"
         size="sm"
-        class="font-black uppercase tracking-widest text-[10px]"
+        class="font-semibold text-xs"
         @click="
           () => {
             void startEditing()
@@ -29,7 +27,7 @@
           icon="i-heroicons-check"
           color="primary"
           size="sm"
-          class="font-black uppercase tracking-widest text-[10px]"
+          class="font-semibold text-xs"
           :loading="saving"
           :disabled="saving"
           @click="
@@ -45,7 +43,7 @@
           color="neutral"
           variant="ghost"
           size="sm"
-          class="font-black uppercase tracking-widest text-[10px]"
+          class="font-semibold text-xs"
           :disabled="saving"
           @click="
             () => {
@@ -61,25 +59,25 @@
     <!-- Empty State (not editing, no notes) -->
     <div
       v-if="!isEditing && !hasNotes"
-      class="text-center py-12 bg-gray-50 dark:bg-gray-950 rounded-xl border border-gray-100 dark:border-gray-800"
+      class="text-center py-12 bg-muted rounded-xl border border-default"
     >
-      <div class="text-gray-500 dark:text-gray-400">
+      <div class="text-muted">
         <div
-          class="w-16 h-16 bg-white dark:bg-gray-900 rounded-full flex items-center justify-center mx-auto mb-4 shadow-sm border border-gray-100 dark:border-gray-800"
+          class="w-16 h-16 bg-default rounded-full flex items-center justify-center mx-auto mb-4 shadow-sm border border-default"
         >
           <UIcon name="i-heroicons-document-text" class="w-8 h-8 opacity-30" />
         </div>
-        <p class="text-sm font-black uppercase tracking-widest text-gray-500">
+        <p class="text-sm font-semibold text-muted">
           {{ t('notes_empty_title') }}
         </p>
-        <p class="text-xs mt-2 text-gray-400 max-w-xs mx-auto uppercase font-bold tracking-widest">
+        <p class="text-xs mt-2 text-muted max-w-xs mx-auto font-medium">
           {{ t('notes_empty_hint') }}
         </p>
         <UButton
           size="xs"
           color="primary"
           variant="soft"
-          class="mt-6 font-black uppercase tracking-widest text-[9px]"
+          class="mt-6 font-semibold text-xs"
           @click="
             () => {
               void startEditing()
@@ -93,19 +91,17 @@
 
     <!-- Display Notes (not editing, has notes) - Rendered HTML -->
     <div v-if="!isEditing && hasNotes" class="space-y-4">
-      <div
-        class="rounded-xl border border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-950 p-6"
-      >
+      <div class="rounded-xl border border-default bg-muted p-6">
         <!-- eslint-disable vue/no-v-html -- markdown-rendered notes -->
         <div
-          class="prose prose-sm dark:prose-invert max-w-none font-medium leading-relaxed text-gray-700 dark:text-gray-300"
+          class="prose prose-sm dark:prose-invert max-w-none font-medium leading-relaxed text-default"
           v-html="renderedNotes"
         />
         <!-- eslint-enable vue/no-v-html -->
       </div>
       <div
         v-if="notesUpdatedAt"
-        class="flex items-center justify-center gap-2 text-[9px] font-black text-gray-400 uppercase tracking-widest pt-2"
+        class="flex items-center justify-center gap-2 text-xs font-medium text-muted pt-2"
       >
         <UIcon name="i-heroicons-clock" class="w-3 h-3" />
         <span>{{ t('notes_synchronized', { date: formatDate(notesUpdatedAt) }) }}</span>
@@ -114,13 +110,11 @@
 
     <!-- Editor (is editing) -->
     <div v-if="isEditing" class="space-y-4">
-      <div
-        class="rounded-xl border border-gray-200 dark:border-gray-800 overflow-hidden bg-white dark:bg-gray-950 shadow-inner"
-      >
+      <div class="rounded-xl border border-default overflow-hidden bg-default shadow-inner">
         <!-- Custom Toolbar -->
         <div
           v-if="editor"
-          class="bg-gray-50 dark:bg-gray-900 border-b border-gray-100 dark:border-gray-800 px-3 py-2.5 flex flex-wrap gap-1.5"
+          class="bg-muted border-b border-default px-3 py-2.5 flex flex-wrap gap-1.5"
         >
           <!-- Bold -->
           <UButton
@@ -150,7 +144,7 @@
             class="hover:bg-primary-50 dark:hover:bg-primary-950"
             :class="{
               'bg-primary-100 dark:bg-primary-900 text-primary-600 dark:text-primary-400':
-                editor?.isActive('italic')
+                editor?.isActive('')
             }"
             @click="
               () => {
@@ -159,7 +153,7 @@
             "
           />
 
-          <div class="w-px h-5 bg-gray-200 dark:bg-gray-800 mx-1 align-middle" />
+          <div class="w-px h-5 bg-accented mx-1 align-middle" />
 
           <!-- Heading -->
           <UButton
@@ -180,7 +174,7 @@
             "
           />
 
-          <div class="w-px h-5 bg-gray-200 dark:bg-gray-800 mx-1" />
+          <div class="w-px h-5 bg-accented mx-1" />
 
           <!-- Bullet List -->
           <UButton
@@ -219,7 +213,7 @@
             "
           />
 
-          <div class="w-px h-5 bg-gray-200 dark:bg-gray-800 mx-1" />
+          <div class="w-px h-5 bg-accented mx-1" />
 
           <!-- Undo -->
           <UButton
@@ -249,16 +243,14 @@
           class="w-4 h-4 mt-0.5 text-blue-500 flex-shrink-0"
         />
         <div class="space-y-1">
-          <p
-            class="text-[10px] font-black uppercase tracking-widest text-blue-900 dark:text-blue-300"
-          >
+          <p class="text-xs font-semibold text-blue-900 dark:text-blue-300">
             {{ t('notes_format_title') }}
           </p>
-          <p class="text-[10px] font-medium text-blue-800 dark:text-blue-200 leading-relaxed">
+          <p class="text-2xs font-medium text-blue-800 dark:text-blue-200 leading-relaxed">
             {{ t('notes_format_intro') }}
-            <span class="font-black">CMD+B</span> {{ t('notes_shortcut_bold') }},
-            <span class="font-black">CMD+I</span> {{ t('notes_shortcut_italic') }},
-            <span class="font-black">CMD/CTRL+ENTER</span> {{ t('notes_shortcut_save') }}.
+            <span class="font-semibold">CMD+B</span> {{ t('notes_shortcut_bold') }},
+            <span class="font-semibold">CMD+I</span> {{ t('notes_shortcut_italic') }},
+            <span class="font-semibold">CMD/CTRL+ENTER</span> {{ t('notes_shortcut_save') }}.
           </p>
         </div>
       </div>

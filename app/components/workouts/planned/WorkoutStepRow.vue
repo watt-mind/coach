@@ -1,15 +1,13 @@
 <template>
   <div class="space-y-1">
-    <div
-      class="bg-white dark:bg-gray-900 p-2 rounded hover:bg-gray-50 dark:hover:bg-gray-950 transition-colors group relative"
-    >
+    <div class="bg-default p-2 rounded hover:bg-muted transition-colors group relative">
       <!-- Desktop Layout -->
       <div
         class="hidden sm:grid items-start gap-4 grid-cols-[32px_1fr_48px_70px_80px_150px_70px_32px]"
       >
         <!-- Col 0: Drag Handle -->
         <div
-          class="flex items-center justify-center cursor-grab active:cursor-grabbing text-gray-300 hover:text-gray-500 drag-handle pt-1"
+          class="flex items-center justify-center cursor-grab active:cursor-grabbing text-dimmed hover:text-muted drag-handle pt-1"
         >
           <UIcon name="i-heroicons-bars-2" class="w-4 h-4" />
         </div>
@@ -28,7 +26,7 @@
               :placeholder="t('steps_name_placeholder')"
               size="xs"
               variant="none"
-              class="p-0 font-bold placeholder:italic hover:bg-gray-100 dark:hover:bg-gray-800 rounded transition-colors focus:bg-white dark:focus:bg-gray-950 flex-1"
+              class="p-0 font-semibold hover:bg-elevated rounded transition-colors focus:bg-default flex-1"
               :ui="{ base: 'px-1 py-0.5' }"
               @update:model-value="emitUpdate"
             />
@@ -40,18 +38,18 @@
               :items="typeOptions"
               size="xs"
               variant="none"
-              class="p-0 text-muted uppercase text-[9px] font-black tracking-widest w-20"
+              class="p-0 text-muted text-xs font-medium w-20"
               :ui="{ base: 'px-0 py-0' }"
               @update:model-value="emitUpdate"
             />
             <div v-if="hasNestedSteps" class="flex items-center gap-1">
-              <span class="text-[9px] text-gray-400 font-bold uppercase">x</span>
+              <span class="text-xs text-muted font-medium">x</span>
               <UInput
                 v-model.number="localReps"
                 type="number"
                 size="xs"
                 variant="none"
-                class="w-14 p-0 font-black text-primary text-[10px]"
+                class="w-14 p-0 font-semibold text-primary text-2xs"
                 :ui="{ base: 'px-0 py-0' }"
                 @update:model-value="emitUpdate"
               />
@@ -60,9 +58,7 @@
         </div>
 
         <!-- Col 2: Zone -->
-        <div
-          class="text-center text-sm font-black text-gray-500 dark:text-gray-400 tabular-nums pt-0.5"
-        >
+        <div class="text-center text-sm font-semibold text-muted tabular-nums pt-0.5">
           <template v-if="!hasNestedSteps">{{ zoneName }}</template>
         </div>
 
@@ -75,13 +71,11 @@
               size="xs"
               variant="none"
               placeholder="--"
-              class="w-12 p-0 text-blue-500 font-black text-center text-sm"
+              class="w-12 p-0 text-blue-500 font-semibold text-center text-sm"
               :ui="{ base: 'px-0 py-0' }"
               @update:model-value="emitUpdate"
             />
-            <span class="text-[9px] text-blue-400 uppercase font-bold tracking-tight">{{
-              cadenceUnit
-            }}</span>
+            <span class="text-xs text-blue-400 font-semibold">{{ cadenceUnit }}</span>
           </div>
         </div>
 
@@ -93,11 +87,11 @@
               type="number"
               size="xs"
               variant="none"
-              class="w-14 p-0 text-right text-muted font-bold text-[10px]"
+              class="w-14 p-0 text-right text-muted font-semibold text-2xs"
               :ui="{ base: 'px-0 py-0' }"
               @update:model-value="emitUpdate"
             />
-            <span class="text-[8px] text-gray-400 uppercase font-bold">MIN</span>
+            <span class="text-2xs text-muted font-medium">MIN</span>
           </div>
         </div>
 
@@ -111,31 +105,29 @@
                   type="number"
                   size="xs"
                   variant="none"
-                  class="w-14 p-0 text-right font-black text-sm"
+                  class="w-14 p-0 text-right font-semibold text-sm"
                   :ui="{ base: 'px-0 py-0' }"
                   @update:model-value="handleIntensityStartChange"
                 />
                 <template v-if="localIsRamp">
-                  <span class="text-[9px] text-gray-400 font-bold">-</span>
+                  <span class="text-2xs text-muted font-semibold">-</span>
                   <UInput
                     v-model.number="localIntensityEnd"
                     type="number"
                     size="xs"
                     variant="none"
-                    class="w-14 p-0 text-right font-black text-sm"
+                    class="w-14 p-0 text-right font-semibold text-sm"
                     :ui="{ base: 'px-0 py-0' }"
                     @update:model-value="emitUpdate"
                   />
                 </template>
-                <span class="text-[9px] text-gray-400 uppercase font-black">{{
-                  intensityUnit
-                }}</span>
+                <span class="text-xs text-muted font-medium">{{ intensityUnit }}</span>
               </div>
               <UButton
                 v-if="localType !== 'Rest'"
                 variant="ghost"
                 size="xs"
-                class="p-0 h-auto text-[8px] font-black uppercase tracking-tighter"
+                class="p-0 h-auto text-2xs font-semibold"
                 :color="localIsRamp ? 'primary' : 'neutral'"
                 @click="
                   () => {
@@ -151,8 +143,8 @@
 
         <!-- Col 6: Metric Value (Watts/BPM/Pace) -->
         <div class="text-right pt-0.5">
-          <div v-if="!hasNestedSteps" class="text-sm font-black text-primary tabular-nums">
-            {{ formattedValue }}<span class="text-[9px] ml-0.5 opacity-60">{{ valueUnit }}</span>
+          <div v-if="!hasNestedSteps" class="text-sm font-semibold text-primary tabular-nums">
+            {{ formattedValue }}<span class="text-2xs ml-0.5 opacity-60">{{ valueUnit }}</span>
           </div>
         </div>
 
@@ -197,7 +189,7 @@
       <div class="flex flex-col gap-2 sm:hidden px-1">
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2 min-w-0 flex-1">
-            <div class="cursor-grab active:cursor-grabbing text-gray-300 drag-handle">
+            <div class="cursor-grab active:cursor-grabbing text-dimmed drag-handle">
               <UIcon name="i-heroicons-bars-2" class="w-4 h-4" />
             </div>
             <div
@@ -209,7 +201,7 @@
               :placeholder="t('steps_name_placeholder')"
               size="sm"
               variant="none"
-              class="p-0 font-bold flex-1 hover:bg-gray-100 dark:hover:bg-gray-800 rounded px-1 transition-colors"
+              class="p-0 font-semibold flex-1 hover:bg-elevated rounded px-1 transition-colors"
               :ui="{ base: 'px-0 py-0' }"
               @update:model-value="emitUpdate"
             />
@@ -221,11 +213,11 @@
               type="number"
               size="xs"
               variant="none"
-              class="w-14 p-0 text-right font-black"
+              class="w-14 p-0 text-right font-semibold"
               :ui="{ base: 'px-0 py-0' }"
               @update:model-value="emitUpdate"
             />
-            <span v-if="!hasNestedSteps" class="text-[9px] text-gray-400 font-bold">MIN</span>
+            <span v-if="!hasNestedSteps" class="text-2xs text-muted font-semibold">MIN</span>
             <UButton
               :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
               color="neutral"
@@ -254,26 +246,26 @@
                 v-model.number="localIntensityStart"
                 type="number"
                 size="xs"
-                class="w-12 text-center font-black"
+                class="w-12 text-center font-semibold"
                 @update:model-value="handleIntensityStartChange"
               />
               <template v-if="localIsRamp">
-                <span class="text-[9px] text-gray-400">-</span>
+                <span class="text-2xs text-muted">-</span>
                 <UInput
                   v-model.number="localIntensityEnd"
                   type="number"
                   size="xs"
-                  class="w-12 text-center font-black"
+                  class="w-12 text-center font-semibold"
                   @update:model-value="emitUpdate"
                 />
               </template>
-              <span class="text-[9px] text-gray-400 font-bold">{{ intensityUnitShort }}</span>
+              <span class="text-2xs text-muted font-semibold">{{ intensityUnitShort }}</span>
             </div>
             <UButton
               v-if="localType !== 'Rest'"
               variant="ghost"
               size="xs"
-              class="p-0 h-auto text-[8px] font-black uppercase"
+              class="p-0 h-auto text-2xs font-semibold"
               :color="localIsRamp ? 'primary' : 'neutral'"
               @click="
                 () => {
@@ -289,10 +281,10 @@
               v-model.number="localCadence"
               type="number"
               size="xs"
-              class="w-16 text-center font-black text-blue-500"
+              class="w-16 text-center font-semibold text-blue-500"
               @update:model-value="emitUpdate"
             />
-            <span class="text-[9px] text-blue-400 font-bold uppercase">{{ cadenceUnit }}</span>
+            <span class="text-xs text-blue-400 font-semibold">{{ cadenceUnit }}</span>
           </div>
         </div>
         <!-- For repeats on mobile, just show the type/reps if it has children -->
@@ -305,13 +297,13 @@
             @update:model-value="emitUpdate"
           />
           <div class="flex items-center gap-1">
-            <span class="text-[9px] text-gray-400 font-bold uppercase">x</span>
+            <span class="text-xs text-muted font-medium">x</span>
             <UInput
               v-model.number="localReps"
               type="number"
               size="xs"
               variant="none"
-              class="w-10 p-0 font-black text-primary text-[10px]"
+              class="w-10 p-0 font-semibold text-primary text-2xs"
               :ui="{ base: 'px-0 py-0' }"
               @update:model-value="emitUpdate"
             />
@@ -430,12 +422,12 @@
   })
 
   const cadenceUnit = computed(() => {
-    return props.metric === 'pace' ? 'SPM' : 'RPM'
+    return props.metric === 'pace' ? 'spm' : 'rpm'
   })
 
   const valueUnit = computed(() => {
     if (props.metric === 'power') return 'W'
-    if (props.metric === 'hr') return 'BPM'
+    if (props.metric === 'hr') return 'bpm'
     return '/KM'
   })
 

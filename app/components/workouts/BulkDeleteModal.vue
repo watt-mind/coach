@@ -7,7 +7,7 @@
     <template #body>
       <div class="space-y-4">
         <div v-if="step === 'filter'" class="space-y-4">
-          <p class="text-sm text-gray-500 dark:text-gray-400">
+          <p class="text-sm text-muted">
             {{ t('bulk_delete_intro') }}
           </p>
 
@@ -48,24 +48,22 @@
             :description="t('bulk_delete_confirm_description')"
           />
 
-          <div class="bg-gray-50 dark:bg-gray-800 rounded-lg p-4 space-y-2">
+          <div class="bg-muted rounded-lg p-4 space-y-2">
             <div class="flex justify-between items-center">
               <span class="text-sm font-medium">{{ t('bulk_delete_planned') }}</span>
-              <span class="text-sm font-bold">{{ previewCounts?.plannedWorkouts || 0 }}</span>
+              <span class="text-sm font-semibold">{{ previewCounts?.plannedWorkouts || 0 }}</span>
             </div>
             <div class="flex justify-between items-center">
               <span class="text-sm font-medium">{{ t('bulk_delete_events') }}</span>
-              <span class="text-sm font-bold">{{ previewCounts?.events || 0 }}</span>
+              <span class="text-sm font-semibold">{{ previewCounts?.events || 0 }}</span>
             </div>
             <div class="flex justify-between items-center">
               <span class="text-sm font-medium">{{ t('bulk_delete_notes') }}</span>
-              <span class="text-sm font-bold">{{ previewCounts?.notes || 0 }}</span>
+              <span class="text-sm font-semibold">{{ previewCounts?.notes || 0 }}</span>
             </div>
-            <div
-              class="pt-2 border-t border-gray-200 dark:border-gray-700 flex justify-between items-center"
-            >
-              <span class="font-bold">{{ t('bulk_delete_total') }}</span>
-              <span class="font-bold text-red-500">{{ previewCounts?.total || 0 }}</span>
+            <div class="pt-2 border-t border-default flex justify-between items-center">
+              <span class="font-semibold">{{ t('bulk_delete_total') }}</span>
+              <span class="font-semibold text-red-500">{{ previewCounts?.total || 0 }}</span>
             </div>
           </div>
         </div>

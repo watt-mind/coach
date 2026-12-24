@@ -10,7 +10,7 @@
   >
     <template #header>
       <div class="flex items-center justify-between w-full">
-        <h3 class="text-lg font-black uppercase tracking-tight flex items-center gap-2">
+        <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
           <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary-500" />
           {{ t('ai_logger_title') }}
         </h3>
@@ -30,7 +30,7 @@
 
     <template #body>
       <div class="space-y-4">
-        <p class="text-xs text-gray-500 font-bold uppercase tracking-widest">
+        <p class="text-xs text-muted font-medium">
           {{ t('ai_logger_intro') }}
         </p>
 
@@ -43,7 +43,7 @@
         />
 
         <div class="flex items-center gap-2">
-          <span class="text-[10px] font-black uppercase text-gray-400">{{ t('target_meal') }}</span>
+          <span class="text-xs font-medium text-muted">{{ t('target_meal') }}</span>
           <USelect v-model="mealType" :items="mealTypes" size="xs" color="neutral" variant="soft" />
         </div>
 
@@ -51,7 +51,7 @@
           v-if="error"
           class="p-3 bg-error-50 dark:bg-error-950/20 rounded-lg border border-error-100 dark:border-error-900/50"
         >
-          <p class="text-xs text-error-600 dark:text-error-400 font-bold">{{ error }}</p>
+          <p class="text-xs text-error-600 dark:text-error-400 font-semibold">{{ error }}</p>
         </div>
       </div>
     </template>

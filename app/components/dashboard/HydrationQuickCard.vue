@@ -16,12 +16,10 @@
             <UIcon name="i-tabler-droplet" class="h-5 w-5" />
           </div>
           <div>
-            <h3
-              class="text-xs font-black uppercase tracking-widest text-gray-500 dark:text-gray-400"
-            >
+            <h3 class="text-base font-semibold text-highlighted">
               {{ title }}
             </h3>
-            <p class="text-sm font-bold text-gray-900 dark:text-white">
+            <p class="text-sm font-semibold text-highlighted">
               {{ statusLabel }}
             </p>
           </div>
@@ -50,16 +48,14 @@
 
     <div v-else class="flex h-full flex-col gap-4">
       <div
-        class="rounded-2xl border border-blue-100 bg-linear-to-br from-blue-50 to-cyan-50 p-4 dark:border-blue-900/70 dark:from-slate-900 dark:to-blue-950/40"
+        class="rounded-xl border border-blue-100 bg-linear-to-br from-blue-50 to-cyan-50 p-4 dark:border-blue-900/70 dark:from-slate-900 dark:to-blue-950/40"
       >
         <div class="flex items-end justify-between gap-4">
           <div>
-            <div class="text-3xl font-black tracking-tight text-gray-900 dark:text-white">
+            <div class="text-3xl font-bold tracking-tight text-highlighted">
               {{ actualLiters }}
             </div>
-            <div
-              class="text-[11px] font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400"
-            >
+            <div class="text-xs font-medium text-muted">
               {{ t('hydration_card_of_target', { target: targetLiters }) }}
             </div>
           </div>
@@ -67,28 +63,26 @@
             :color="progressBadgeColor"
             variant="soft"
             size="sm"
-            class="shrink-0 font-black uppercase"
+            class="shrink-0 font-semibold"
           >
             {{ progressPercent }}%
           </UBadge>
         </div>
 
-        <div class="mt-3 h-2 overflow-hidden rounded-full bg-white/80 dark:bg-white/10">
+        <div class="mt-3 h-2 overflow-hidden rounded-full bg-default/80">
           <div
             class="h-full rounded-full bg-linear-to-r from-blue-500 to-cyan-400 transition-all duration-300"
             :style="{ width: `${Math.min(progressPercent, 100)}%` }"
           />
         </div>
 
-        <p class="mt-3 text-xs font-medium leading-relaxed text-gray-600 dark:text-gray-300">
+        <p class="mt-3 text-xs font-medium leading-relaxed text-toned">
           {{ statusMessage }}
         </p>
       </div>
 
       <div class="space-y-2">
-        <div
-          class="text-[11px] font-black uppercase tracking-widest text-gray-400 dark:text-gray-500"
-        >
+        <div class="text-xs font-medium text-muted">
           {{ t('hydration_card_quick_add') }}
         </div>
         <div class="grid grid-cols-3 gap-2">
@@ -99,7 +93,7 @@
             :loading="submitting && pendingVolume === chip"
             color="primary"
             variant="soft"
-            class="justify-center font-black"
+            class="justify-center font-semibold"
             @click="
               () => {
                 void quickAdd(chip)
@@ -122,12 +116,10 @@
           <UIcon name="i-tabler-droplet" class="h-4.5 w-4.5" />
         </div>
         <div>
-          <h3
-            class="text-[10px] font-black uppercase tracking-widest text-gray-500 dark:text-gray-400"
-          >
+          <h3 class="text-base font-semibold text-highlighted">
             {{ title }}
           </h3>
-          <p class="text-sm font-bold text-gray-900 dark:text-white">
+          <p class="text-sm font-semibold text-highlighted">
             {{ statusLabel }}
           </p>
         </div>
@@ -158,33 +150,26 @@
       :class="
         embeddedPlain
           ? 'space-y-4'
-          : 'rounded-2xl border border-blue-100 bg-linear-to-br from-blue-50 to-cyan-50 p-4 dark:border-blue-900/70 dark:from-slate-900 dark:to-blue-950/40'
+          : 'rounded-xl border border-blue-100 bg-linear-to-br from-blue-50 to-cyan-50 p-4 dark:border-blue-900/70 dark:from-slate-900 dark:to-blue-950/40'
       "
     >
       <div class="flex items-end justify-between gap-4">
         <div>
-          <div class="text-2xl font-black tracking-tight text-gray-900 dark:text-white">
+          <div class="text-2xl font-bold tracking-tight text-highlighted">
             {{ actualLiters }}
           </div>
-          <div
-            class="text-[11px] font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400"
-          >
+          <div class="text-xs font-medium text-muted">
             {{ t('hydration_card_of_target', { target: targetLiters }) }}
           </div>
         </div>
-        <UBadge
-          :color="progressBadgeColor"
-          variant="soft"
-          size="sm"
-          class="shrink-0 font-black uppercase"
-        >
+        <UBadge :color="progressBadgeColor" variant="soft" size="sm" class="shrink-0 font-semibold">
           {{ progressPercent }}%
         </UBadge>
       </div>
 
       <div
         class="mt-3 h-2 overflow-hidden rounded-full"
-        :class="embeddedPlain ? 'bg-gray-100 dark:bg-white/10' : 'bg-white/80 dark:bg-white/10'"
+        :class="embeddedPlain ? 'bg-elevated/10' : 'bg-default/80'"
       >
         <div
           class="h-full rounded-full bg-linear-to-r from-blue-500 to-cyan-400 transition-all duration-300"
@@ -192,14 +177,12 @@
         />
       </div>
 
-      <p class="mt-3 text-xs font-medium leading-relaxed text-gray-600 dark:text-gray-300">
+      <p class="mt-3 text-xs font-medium leading-relaxed text-toned">
         {{ statusMessage }}
       </p>
 
       <div class="mt-4 space-y-2">
-        <div
-          class="text-[11px] font-black uppercase tracking-widest text-gray-400 dark:text-gray-500"
-        >
+        <div class="text-xs font-medium text-muted">
           {{ t('hydration_card_quick_add') }}
         </div>
         <div class="grid grid-cols-3 gap-2">
@@ -210,7 +193,7 @@
             :loading="submitting && pendingVolume === chip"
             color="primary"
             variant="soft"
-            class="justify-center font-black"
+            class="justify-center font-semibold"
             @click="
               () => {
                 void quickAdd(chip)

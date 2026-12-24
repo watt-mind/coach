@@ -363,7 +363,7 @@
   "steps_metric_power_ftp": "Leistung (% FTP)",
   "steps_metric_pace_threshold": "Pace (% Schwelle)",
   "steps_metric_hr_lthr": "Herzfrequenz (% LTHR)",
-  "steps_metric_upper_power": "LEISTUNG",
+  "steps_metric_upper_power": "Leistung",
   "steps_metric_upper_pace": "PACE",
   "steps_metric_upper_hr": "HF",
   "steps_original": "Original ({percent}%)",

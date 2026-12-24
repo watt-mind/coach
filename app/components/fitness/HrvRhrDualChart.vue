@@ -3,10 +3,10 @@
     <template #header>
       <div class="flex items-center justify-between w-full">
         <div class="space-y-1">
-          <h3 class="text-base font-black uppercase tracking-widest text-gray-900 dark:text-white">
+          <h3 class="text-base font-semibold text-highlighted">
             {{ t('hrv_chart_title') }}
           </h3>
-          <p class="text-[10px] text-muted font-bold uppercase tracking-tighter italic">
+          <p class="text-xs text-muted font-medium">
             {{ t('hrv_chart_subtitle') }}
           </p>
         </div>
@@ -14,35 +14,33 @@
           <!-- Mini Summary -->
           <div
             v-if="latestStats"
-            class="hidden md:flex items-center gap-4 border-r border-gray-200 dark:border-gray-800 pr-4 mr-2"
+            class="hidden md:flex items-center gap-4 border-r border-default pr-4 mr-2"
           >
             <div class="text-center">
-              <div class="text-[10px] font-black text-gray-400 uppercase">HRV</div>
-              <div class="text-sm font-black text-purple-500">{{ latestStats.hrv }}ms</div>
+              <div class="text-xs font-medium text-muted">HRV</div>
+              <div class="text-sm font-semibold text-purple-500">{{ latestStats.hrv }}ms</div>
             </div>
             <div class="text-center">
-              <div class="text-[10px] font-black text-gray-400 uppercase">
+              <div class="text-xs font-medium text-muted">
                 {{ t('hrv_chart_base_days', { days: settings.baselineDays }) }}
               </div>
-              <div class="text-sm font-black text-gray-600 dark:text-gray-300">
-                {{ latestStats.baseline }}ms
-              </div>
+              <div class="text-sm font-semibold text-toned">{{ latestStats.baseline }}ms</div>
             </div>
             <div v-if="latestStats.rhr" class="text-center">
-              <div class="text-[10px] font-black text-gray-400 uppercase">RHR</div>
-              <div class="text-sm font-black text-red-500">{{ latestStats.rhr }}bpm</div>
+              <div class="text-xs font-medium text-muted">RHR</div>
+              <div class="text-sm font-semibold text-red-500">{{ latestStats.rhr }}bpm</div>
             </div>
             <div v-if="latestStats.sleep" class="text-center">
-              <div class="text-[10px] font-black text-gray-400 uppercase">
+              <div class="text-xs font-medium text-muted">
                 {{ t('chart_label_sleep') }}
               </div>
-              <div class="text-sm font-black text-blue-500">{{ latestStats.sleep }}h</div>
+              <div class="text-sm font-semibold text-blue-500">{{ latestStats.sleep }}h</div>
             </div>
             <UBadge
               :color="latestStats.statusColor"
               variant="subtle"
               size="sm"
-              class="font-black uppercase text-[10px] cursor-pointer hover:ring-2 hover:ring-primary-500 transition-all"
+              class="font-semibold text-xs cursor-pointer hover:ring-2 hover:ring-primary-500 transition-all"
               @click="
                 () => {
                   showStatusModal = true

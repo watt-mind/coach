@@ -18,18 +18,18 @@
                 'bg-red-500': state === 3
               }"
             />
-            <h3 class="text-lg font-black uppercase tracking-tight text-gray-900 dark:text-white">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('glycogen_modal_title') }}
             </h3>
           </div>
-          <div class="text-2xl font-black" :class="tankColorClass">{{ percentage }}%</div>
+          <div class="text-2xl font-bold" :class="tankColorClass">{{ percentage }}%</div>
         </div>
 
         <div
           class="bg-primary-50 dark:bg-primary-950/20 p-4 rounded-xl border border-primary-100 dark:border-primary-900"
         >
           <p
-            class="text-sm font-bold text-primary-700 dark:text-primary-300 flex items-center gap-2"
+            class="text-sm font-semibold text-primary-700 dark:text-primary-300 flex items-center gap-2"
           >
             <UIcon name="i-heroicons-light-bulb" class="w-4 h-4" />
             {{ t('glycogen_modal_coach_tip') }}
@@ -42,19 +42,17 @@
         <!-- Breakdown Sections -->
         <div class="space-y-4">
           <!-- Baseline -->
-          <div
-            class="flex items-center justify-between py-2 border-b border-gray-100 dark:border-gray-800"
-          >
+          <div class="flex items-center justify-between py-2 border-b border-default">
             <div class="flex items-center gap-2 text-sm font-medium">
               <UIcon name="i-heroicons-moon" class="w-4 h-4 text-indigo-500" />
               <div class="flex flex-col">
                 <span>{{ t('glycogen_modal_midnight') }}</span>
-                <span class="text-[9px] text-gray-400 font-bold uppercase tracking-tighter">{{
+                <span class="text-xs text-muted font-medium">{{
                   t('glycogen_modal_source_circadian')
                 }}</span>
               </div>
             </div>
-            <div class="text-sm font-bold text-gray-900 dark:text-white">
+            <div class="text-sm font-semibold text-highlighted">
               +{{ breakdown.midnightBaseline }}%
             </div>
           </div>
@@ -62,39 +60,39 @@
           <!-- BMR Drain -->
           <div
             v-if="breakdown.restingMetabolism"
-            class="flex items-center justify-between py-2 border-b border-gray-100 dark:border-gray-800"
+            class="flex items-center justify-between py-2 border-b border-default"
           >
             <div class="flex items-center gap-2 text-sm font-medium">
-              <UIcon name="i-heroicons-clock" class="w-4 h-4 text-gray-400" />
+              <UIcon name="i-heroicons-clock" class="w-4 h-4 text-dimmed" />
               <div class="flex flex-col">
                 <span>{{ t('glycogen_modal_resting') }}</span>
-                <span class="text-[9px] text-gray-400 font-bold uppercase tracking-tighter">{{
+                <span class="text-xs text-muted font-medium">{{
                   t('glycogen_modal_source_bmr')
                 }}</span>
               </div>
             </div>
-            <div class="text-sm font-bold text-red-400">-{{ breakdown.restingMetabolism }}%</div>
+            <div class="text-sm font-semibold text-red-400">
+              -{{ breakdown.restingMetabolism }}%
+            </div>
           </div>
 
           <!-- Replenishment -->
-          <div class="space-y-2 py-2 border-b border-gray-100 dark:border-gray-800">
+          <div class="space-y-2 py-2 border-b border-default">
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2 text-sm font-medium">
                 <UIcon name="i-tabler-bread" class="w-4 h-4 text-yellow-500" />
                 <div class="flex flex-col">
                   <span>{{ t('glycogen_modal_replenishment') }}</span>
-                  <span class="text-[9px] text-gray-400 font-bold uppercase tracking-tighter">{{
+                  <span class="text-xs text-muted font-medium">{{
                     t('glycogen_modal_source_journal')
                   }}</span>
                 </div>
               </div>
-              <div class="text-sm font-bold text-green-500">
+              <div class="text-sm font-semibold text-green-500">
                 +{{ breakdown.replenishment.value }}%
               </div>
             </div>
-            <div
-              class="flex items-center justify-between text-[10px] text-gray-500 font-bold uppercase tracking-wider pl-6"
-            >
+            <div class="flex items-center justify-between text-xs text-muted font-medium pl-6">
               <span>{{
                 t('glycogen_modal_carbs', {
                   actual: Math.round(breakdown.replenishment.actualCarbs),
@@ -112,57 +110,50 @@
                 <UIcon name="i-tabler-bolt" class="w-4 h-4 text-orange-500" />
                 <div class="flex flex-col">
                   <span>{{ t('glycogen_modal_depletion') }}</span>
-                  <span class="text-[9px] text-gray-400 font-bold uppercase tracking-tighter">{{
+                  <span class="text-xs text-muted font-medium">{{
                     t('glycogen_modal_source_history')
                   }}</span>
                 </div>
               </div>
-              <div class="text-sm font-bold text-red-500">-{{ totalDepletion }}%</div>
+              <div class="text-sm font-semibold text-red-500">-{{ totalDepletion }}%</div>
             </div>
 
-            <div
-              v-if="breakdown.depletion.length === 0"
-              class="pl-6 text-[10px] text-gray-400 italic"
-            >
+            <div v-if="breakdown.depletion.length === 0" class="pl-6 text-2xs text-muted">
               {{ t('glycogen_modal_no_sessions') }}
             </div>
             <div v-else class="space-y-2 pl-6">
               <div
                 v-for="(event, i) in breakdown.depletion"
                 :key="i"
-                class="flex items-center justify-between text-[10px] font-medium"
+                class="flex items-center justify-between text-2xs font-medium"
               >
                 <div class="flex flex-col">
-                  <span class="text-gray-700 dark:text-gray-300 font-bold truncate max-w-[180px]">{{
+                  <span class="text-default font-semibold truncate max-w-[180px]">{{
                     event.title
                   }}</span>
-                  <span class="text-gray-400 uppercase tracking-tighter">{{
+                  <span class="text-muted">{{
                     t('glycogen_modal_session', {
                       minutes: event.durationMin,
                       percent: Math.round(event.intensity * 100)
                     })
                   }}</span>
                 </div>
-                <div class="text-red-400 font-black">-{{ event.value }}%</div>
+                <div class="text-red-400 font-semibold">-{{ event.value }}%</div>
               </div>
             </div>
           </div>
         </div>
 
         <!-- Logic Footer -->
-        <div
-          class="bg-gray-50 dark:bg-gray-900/50 p-3 rounded-xl border border-gray-100 dark:border-gray-800"
-        >
-          <h4
-            class="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1 flex items-center gap-1"
-          >
+        <div class="bg-muted/50 p-3 rounded-xl border border-default">
+          <h4 class="text-sm font-semibold text-highlighted mb-1 flex items-center gap-1">
             <UIcon name="i-heroicons-information-circle" class="w-3 h-3" />
             {{ t('glycogen_modal_logic') }}
           </h4>
-          <p class="text-[10px] leading-relaxed text-gray-500 italic">
+          <p class="text-2xs leading-relaxed text-muted">
             {{ t('glycogen_modal_logic_text', { baseline: breakdown.midnightBaseline }) }}
           </p>
-          <p v-if="projectionNote" class="text-[10px] leading-relaxed text-gray-500 mt-2">
+          <p v-if="projectionNote" class="text-2xs leading-relaxed text-muted mt-2">
             {{ projectionNote }}
           </p>
         </div>
@@ -171,7 +162,7 @@
           color="neutral"
           variant="soft"
           block
-          class="font-bold uppercase tracking-tight text-xs"
+          class="font-semibold text-xs"
           @click="
             () => {
               isOpen = false

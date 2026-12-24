@@ -30,7 +30,7 @@
               variant="solid"
               icon="i-heroicons-sparkles"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               @click="
                 () => {
                   void generateExplanations()
@@ -53,9 +53,7 @@
           class="px-4 pt-1 sm:px-0 sm:pt-0 sm:absolute sm:right-6 sm:top-6 sm:z-10"
         >
           <div class="flex items-center gap-1.5">
-            <span
-              class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest"
-            >
+            <span class="text-xs font-medium text-muted">
               {{ tc('attribution_garmin') }}
             </span>
             <img
@@ -73,12 +71,10 @@
 
         <!-- Dashboard Branding -->
         <div class="px-4 sm:px-0">
-          <h1 class="text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tight">
+          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ t('branding_title') }}
           </h1>
-          <p
-            class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-[0.2em] mt-1 italic"
-          >
+          <p class="mt-1 text-sm text-muted">
             {{ t('branding_subtitle') }}
           </p>
         </div>
@@ -88,7 +84,7 @@
           <div
             class="flex flex-col gap-3 px-4 sm:flex-row sm:items-center sm:justify-between sm:px-0"
           >
-            <h2 class="text-base font-black uppercase tracking-widest text-gray-400">
+            <h2 class="text-lg font-semibold text-highlighted">
               {{ t('highlights_header') }}
             </h2>
             <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
@@ -122,7 +118,7 @@
         <!-- 2. Athlete Profile Scores -->
         <div v-if="sectionSettings.athleteProfile?.visible !== false" class="space-y-4">
           <div class="flex items-center justify-between px-4 sm:px-0">
-            <h2 class="text-base font-black uppercase tracking-widest text-gray-400">
+            <h2 class="text-lg font-semibold text-highlighted">
               {{ t('profile_header') }}
             </h2>
             <UBadge
@@ -130,7 +126,7 @@
               color="neutral"
               variant="soft"
               size="sm"
-              class="font-black uppercase tracking-widest text-[9px]"
+              class="font-semibold text-xs"
             >
               {{ t('profile_sync', { date: formatDateLocal(profileData.scores.lastUpdated) }) }}
             </UBadge>
@@ -219,7 +215,7 @@
           v-if="sectionSettings.records?.visible !== false && hasPersonalBests"
           class="space-y-4"
         >
-          <h2 class="text-base font-black uppercase tracking-widest text-gray-400 px-4 sm:px-0">
+          <h2 class="text-lg font-semibold text-highlighted px-4 sm:px-0">
             {{ t('bests_header') }}
           </h2>
           <PerformanceBestsSummary :personal-bests="profileData?.personalBests || []" />
@@ -342,7 +338,7 @@
           <div
             class="flex flex-col gap-3 px-4 sm:flex-row sm:items-center sm:justify-between sm:px-0"
           >
-            <h2 class="text-xl font-bold text-gray-900 dark:text-white uppercase tracking-tight">
+            <h2 class="text-lg font-semibold text-highlighted">
               {{ t('workout_header') }}
             </h2>
             <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
@@ -489,7 +485,7 @@
                   }"
                 >
                   <template #header>
-                    <h3 class="text-base font-black uppercase tracking-widest text-gray-400">
+                    <h3 class="text-base font-semibold text-highlighted">
                       {{ t('execution_balance_header') }}
                     </h3>
                   </template>
@@ -519,7 +515,7 @@
           class="space-y-4"
         >
           <div class="px-1">
-            <h2 class="text-xl font-bold text-gray-900 dark:text-white uppercase tracking-tight">
+            <h2 class="text-lg font-semibold text-highlighted">
               {{ t('nutrition_header') }}
             </h2>
           </div>
@@ -646,7 +642,7 @@
                   }"
                 >
                   <template #header>
-                    <h3 class="text-base font-black uppercase tracking-widest text-gray-400">
+                    <h3 class="text-base font-semibold text-highlighted">
                       {{ t('metabolic_balance_header') }}
                     </h3>
                   </template>

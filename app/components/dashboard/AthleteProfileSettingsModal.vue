@@ -8,7 +8,7 @@
       <UCard :ui="{ body: 'p-0 sm:p-6' }">
         <template #header>
           <div class="flex items-center justify-between">
-            <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('athlete_profile_customize_title') }}
             </h3>
             <UButton
@@ -31,22 +31,20 @@
           </p>
 
           <div class="space-y-3">
-            <h4 class="font-bold text-xs uppercase tracking-wider text-gray-500">
+            <h4 class="text-sm font-semibold text-highlighted">
               {{ t('athlete_profile_sections') }}
             </h4>
-            <div
-              class="border rounded-lg border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-hidden"
-            >
+            <div class="border rounded-lg border-default bg-default overflow-hidden">
               <div
-                class="flex items-center justify-between p-3 hover:bg-gray-50 dark:hover:bg-gray-800/30 transition-colors"
+                class="flex items-center justify-between p-3 hover:bg-muted/30 transition-colors"
               >
                 <div class="flex items-center gap-3">
                   <UIcon name="i-tabler-droplet" class="w-4 h-4 text-blue-500" />
                   <div class="flex flex-col">
-                    <span class="text-sm font-medium text-gray-900 dark:text-white">
+                    <span class="text-sm font-medium text-highlighted">
                       {{ t('athlete_profile_hydration') }}
                     </span>
-                    <span class="text-[10px] text-muted font-mono">
+                    <span class="text-2xs text-muted font-mono">
                       {{ t('athlete_profile_hydration_help') }}
                     </span>
                   </div>
@@ -54,15 +52,15 @@
                 <USwitch v-model="settings.hydration.enabled" />
               </div>
               <div
-                class="flex items-center justify-between p-3 hover:bg-gray-50 dark:hover:bg-gray-800/30 transition-colors"
+                class="flex items-center justify-between p-3 hover:bg-muted/30 transition-colors"
               >
                 <div class="flex items-center gap-3">
                   <UIcon name="i-heroicons-calendar-days" class="w-4 h-4 text-cyan-500" />
                   <div class="flex flex-col">
-                    <span class="text-sm font-medium text-gray-900 dark:text-white">
+                    <span class="text-sm font-medium text-highlighted">
                       {{ t('athlete_profile_upcoming_events') }}
                     </span>
-                    <span class="text-[10px] text-muted font-mono">
+                    <span class="text-2xs text-muted font-mono">
                       {{ t('athlete_profile_events_help') }}
                     </span>
                   </div>
@@ -74,14 +72,12 @@
 
           <div v-for="section in sections" :key="section.key" class="space-y-3">
             <div class="flex items-center justify-between">
-              <h4 class="font-bold text-xs uppercase tracking-wider text-gray-500">
+              <h4 class="text-sm font-semibold text-highlighted">
                 {{ section.label }}
               </h4>
             </div>
 
-            <div
-              class="border rounded-lg divide-y border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-hidden"
-            >
+            <div class="border rounded-lg divide-y border-default bg-default overflow-hidden">
               <draggable
                 v-model="settings[section.key].metrics"
                 item-key="key"
@@ -91,12 +87,12 @@
               >
                 <template #item="{ element: metric }">
                   <div
-                    class="flex items-center justify-between p-3 hover:bg-gray-50 dark:hover:bg-gray-800/30 transition-colors"
+                    class="flex items-center justify-between p-3 hover:bg-muted/30 transition-colors"
                   >
                     <div class="flex items-center gap-3">
                       <UIcon
                         name="i-lucide-grip-vertical"
-                        class="drag-handle w-4 h-4 text-gray-300 cursor-move"
+                        class="drag-handle w-4 h-4 text-dimmed cursor-move"
                       />
                       <UIcon
                         v-if="metricConfigs[metric.key]"
@@ -105,10 +101,10 @@
                         :class="metricConfigs[metric.key].iconColor"
                       />
                       <div class="flex flex-col">
-                        <span class="text-sm font-medium text-gray-900 dark:text-white">
+                        <span class="text-sm font-medium text-highlighted">
                           {{ metricLabels[metric.key] || metric.label }}
                         </span>
-                        <span class="text-[10px] text-muted font-mono">
+                        <span class="text-2xs text-muted font-mono">
                           {{
                             t('athlete_profile_current_value', {
                               value: getFormattedValue(metric.key)

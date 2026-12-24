@@ -471,7 +471,7 @@
   "sidebar_scope_desc": "Scegli la fonte della libreria e la cartella.",
   "sidebar_untitled_plan": "Piano senza titolo",
   "sidebar_block_count": "{count, plural, one {# blocco} other {# blocchi}}",
-  "sidebar_badge_coach": "COACH",
+  "sidebar_badge_coach": "Coach",
   "sidebar_badge_my": "MIO",
   "sidebar_block_title": "Blocco {number}: {name}",
   "sidebar_week": "Settimana {number}",

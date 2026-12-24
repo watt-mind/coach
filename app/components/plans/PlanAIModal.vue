@@ -13,7 +13,7 @@
         >
           <UIcon name="i-heroicons-calendar" class="w-5 h-5 flex-shrink-0" />
           <div>
-            <div class="text-xs font-semibold uppercase opacity-70">{{ t('ai_planning_for') }}</div>
+            <div class="text-xs font-semibold opacity-70">{{ t('ai_planning_for') }}</div>
             <div class="font-medium">{{ weekLabel }}</div>
           </div>
         </div>
@@ -36,13 +36,11 @@
           <p class="text-xs text-muted mb-2">
             {{ t('ai_keep_hint') }}
           </p>
-          <div
-            class="max-h-40 overflow-y-auto border border-gray-200 dark:border-gray-700 rounded-lg p-2 space-y-1"
-          >
+          <div class="max-h-40 overflow-y-auto border border-default rounded-lg p-2 space-y-1">
             <div
               v-for="workout in workouts"
               :key="workout.id"
-              class="flex items-center gap-2 p-2 hover:bg-gray-50 dark:hover:bg-gray-800 rounded cursor-pointer"
+              class="flex items-center gap-2 p-2 hover:bg-muted rounded cursor-pointer"
               @click="
                 () => {
                   void toggleAnchor(workout.id)

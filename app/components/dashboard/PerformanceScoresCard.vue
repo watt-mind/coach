@@ -8,7 +8,7 @@
       <div class="flex items-center justify-between w-full">
         <div class="flex items-center gap-2">
           <UIcon name="i-heroicons-chart-bar" class="w-5 h-5 text-primary-500" />
-          <h3 class="font-bold text-sm tracking-tight uppercase">
+          <h3 class="text-base font-semibold text-highlighted">
             <span class="hidden sm:inline">{{ t('performance_scores_header') }}</span>
             <span class="sm:hidden">{{ t('navigation_performance') }}</span>
           </h3>
@@ -49,10 +49,10 @@
       <div
         v-for="i in 4"
         :key="i"
-        class="flex justify-between items-center p-3 rounded-lg bg-gray-50 dark:bg-gray-800/40"
+        class="flex justify-between items-center p-3 rounded-lg bg-muted/40"
       >
-        <div class="h-3 bg-gray-200 dark:bg-gray-700 rounded w-24" />
-        <div class="h-6 bg-gray-200 dark:bg-gray-700 rounded w-12" />
+        <div class="h-3 bg-accented rounded w-24" />
+        <div class="h-6 bg-accented rounded w-12" />
       </div>
     </div>
 
@@ -75,10 +75,9 @@
           "
         >
           <div class="mb-auto">
-            <span
-              class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-tight leading-tight block"
-              >{{ score.label }}</span
-            >
+            <span class="text-xs font-medium text-muted leading-tight block">{{
+              score.label
+            }}</span>
           </div>
 
           <div class="flex items-center gap-1.5 mt-2">
@@ -90,7 +89,7 @@
               compact
               icon-only
             />
-            <div class="text-xl font-bold text-gray-900 dark:text-white">
+            <div class="text-xl font-bold text-highlighted">
               <template v-if="key === 'tsb' && (getCurrentValue(key as string) ?? 0) > 0"
                 >+</template
               >
@@ -110,21 +109,15 @@
           </div>
 
           <div v-if="score.sublabel" class="mt-1">
-            <span
-              class="text-[9px] text-gray-500 dark:text-gray-400 font-medium leading-tight block"
-              >{{ score.sublabel }}</span
-            >
+            <span class="text-2xs text-muted font-medium leading-tight block">{{
+              score.sublabel
+            }}</span>
           </div>
         </button>
       </UTooltip>
 
-      <div
-        v-if="profileScores?.lastUpdated"
-        class="mt-4 pt-3 border-t border-gray-200 dark:border-gray-700 col-span-2"
-      >
-        <p
-          class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-tight text-center italic"
-        >
+      <div v-if="profileScores?.lastUpdated" class="mt-4 pt-3 border-t border-default col-span-2">
+        <p class="text-xs font-medium text-muted text-center">
           {{
             t(
               profileScores.lastUpdateFailed
@@ -148,7 +141,7 @@
         variant="outline"
         size="sm"
         block
-        class="font-bold"
+        class="font-semibold"
         @click="
           () => {
             void $emit('open-training-load')

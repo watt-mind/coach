@@ -33,7 +33,7 @@
               variant="outline"
               icon="i-heroicons-share"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               @click="
                 () => {
                   isShareModalOpen = true
@@ -50,7 +50,7 @@
                 variant="subtle"
                 icon="i-heroicons-calendar"
                 size="sm"
-                class="font-bold"
+                class="font-semibold"
               >
                 <span class="hidden sm:inline">{{ selectedDateLabel }}</span>
               </UButton>
@@ -95,10 +95,10 @@
           <div class="mb-6 px-4 sm:px-0">
             <div class="flex items-center justify-between mb-4">
               <div>
-                <h2 class="text-3xl font-bold">
+                <h2 class="text-lg font-semibold text-highlighted">
                   {{ profile.analysisJson?.title || t('athlete_title') }}
                 </h2>
-                <p class="text-gray-600 dark:text-gray-400 mt-2">
+                <p class="text-toned mt-2">
                   {{ t('athlete_generated', { date: formatDate(profile.createdAt) }) }}
                 </p>
               </div>
@@ -153,12 +153,12 @@
             <!-- Executive Summary -->
             <UCard :ui="athleteProfileCardUi">
               <template #header>
-                <h3 class="text-xl font-semibold flex items-center gap-2">
+                <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
                   <UIcon name="i-heroicons-user-circle" class="w-6 h-6" />
                   {{ t('athlete_overview') }}
                 </h3>
               </template>
-              <p class="text-gray-700 dark:text-gray-300 leading-relaxed text-lg">
+              <p class="text-default leading-relaxed text-lg">
                 {{ profile.analysisJson.executive_summary }}
               </p>
             </UCard>
@@ -167,7 +167,7 @@
             <UCard v-if="profile.analysisJson.current_fitness" :ui="athleteProfileCardUi">
               <template #header>
                 <div class="flex items-center justify-between">
-                  <h3 class="text-xl font-semibold flex items-center gap-2">
+                  <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
                     <UIcon name="i-heroicons-bolt" class="w-6 h-6" />
                     {{ t('athlete_current_fitness') }}
                   </h3>
@@ -190,7 +190,7 @@
                     name="i-heroicons-chevron-right"
                     class="w-5 h-5 text-primary mt-0.5 flex-shrink-0"
                   />
-                  <p class="text-gray-700 dark:text-gray-300">{{ point }}</p>
+                  <p class="text-default">{{ point }}</p>
                 </div>
               </div>
             </UCard>
@@ -198,7 +198,7 @@
             <!-- Training Characteristics -->
             <UCard v-if="profile.analysisJson.training_characteristics" :ui="athleteProfileCardUi">
               <template #header>
-                <h3 class="text-xl font-semibold flex items-center gap-2">
+                <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
                   <UIcon name="i-heroicons-academic-cap" class="w-6 h-6" />
                   {{ t('athlete_training_characteristics') }}
                 </h3>
@@ -206,7 +206,7 @@
 
               <div class="space-y-4">
                 <div>
-                  <p class="text-gray-700 dark:text-gray-300 leading-relaxed">
+                  <p class="text-default leading-relaxed">
                     {{ profile.analysisJson.training_characteristics.training_style }}
                   </p>
                 </div>
@@ -214,7 +214,7 @@
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4">
                   <div class="bg-green-50 dark:bg-green-900/20 p-4 rounded-lg">
                     <h4
-                      class="font-semibold text-green-900 dark:text-green-200 mb-2 flex items-center gap-2"
+                      class="text-sm font-semibold text-green-900 dark:text-green-200 mb-2 flex items-center gap-2"
                     >
                       <UIcon name="i-heroicons-check-circle" class="w-5 h-5" />
                       {{ t('athlete_strengths') }}
@@ -232,7 +232,7 @@
 
                   <div class="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-lg">
                     <h4
-                      class="font-semibold text-blue-900 dark:text-blue-200 mb-2 flex items-center gap-2"
+                      class="text-sm font-semibold text-blue-900 dark:text-blue-200 mb-2 flex items-center gap-2"
                     >
                       <UIcon name="i-heroicons-arrow-trending-up" class="w-5 h-5" />
                       {{ t('athlete_development_areas') }}
@@ -255,7 +255,7 @@
             <!-- Recovery Profile -->
             <UCard v-if="profile.analysisJson.recovery_profile" :ui="athleteProfileCardUi">
               <template #header>
-                <h3 class="text-xl font-semibold flex items-center gap-2">
+                <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
                   <UIcon name="i-heroicons-heart" class="w-6 h-6" />
                   {{ t('athlete_recovery_profile') }}
                 </h3>
@@ -264,19 +264,19 @@
               <div class="space-y-4">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div v-if="profile.analysisJson.recovery_profile.recovery_pattern">
-                    <h4 class="text-sm font-medium text-gray-600 dark:text-gray-400 mb-1">
+                    <h4 class="text-sm font-semibold text-highlighted mb-1">
                       {{ t('athlete_recovery_pattern') }}
                     </h4>
-                    <p class="text-gray-800 dark:text-gray-200">
+                    <p class="text-highlighted">
                       {{ profile.analysisJson.recovery_profile.recovery_pattern }}
                     </p>
                   </div>
 
                   <div v-if="profile.analysisJson.recovery_profile.hrv_trend">
-                    <h4 class="text-sm font-medium text-gray-600 dark:text-gray-400 mb-1">
+                    <h4 class="text-sm font-semibold text-highlighted mb-1">
                       {{ t('athlete_hrv_trend') }}
                     </h4>
-                    <p class="text-gray-800 dark:text-gray-200">
+                    <p class="text-highlighted">
                       {{ profile.analysisJson.recovery_profile.hrv_trend }}
                     </p>
                   </div>
@@ -285,17 +285,19 @@
                     v-if="profile.analysisJson.recovery_profile.sleep_quality"
                     class="md:col-span-2"
                   >
-                    <h4 class="text-sm font-medium text-gray-600 dark:text-gray-400 mb-1">
+                    <h4 class="text-sm font-semibold text-highlighted mb-1">
                       {{ t('athlete_sleep_quality') }}
                     </h4>
-                    <p class="text-gray-800 dark:text-gray-200">
+                    <p class="text-highlighted">
                       {{ profile.analysisJson.recovery_profile.sleep_quality }}
                     </p>
                   </div>
                 </div>
 
                 <div class="pt-3 border-t">
-                  <h4 class="font-medium mb-2">{{ t('athlete_key_observations') }}</h4>
+                  <h4 class="text-sm font-semibold text-highlighted mb-2">
+                    {{ t('athlete_key_observations') }}
+                  </h4>
                   <div class="space-y-2">
                     <div
                       v-for="(obs, idx) in profile.analysisJson.recovery_profile.key_observations"
@@ -306,7 +308,7 @@
                         name="i-heroicons-chevron-right"
                         class="w-5 h-5 text-primary mt-0.5 flex-shrink-0"
                       />
-                      <p class="text-gray-700 dark:text-gray-300">{{ obs }}</p>
+                      <p class="text-default">{{ obs }}</p>
                     </div>
                   </div>
                 </div>
@@ -316,7 +318,7 @@
             <!-- Nutrition Profile -->
             <UCard v-if="profile.analysisJson.nutrition_profile" :ui="athleteProfileCardUi">
               <template #header>
-                <h3 class="text-xl font-semibold flex items-center gap-2">
+                <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
                   <UIcon name="i-heroicons-cake" class="w-6 h-6" />
                   {{ t('athlete_nutrition_profile') }}
                 </h3>
@@ -325,19 +327,19 @@
               <div class="space-y-4">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div v-if="profile.analysisJson.nutrition_profile.nutrition_pattern">
-                    <h4 class="text-sm font-medium text-gray-600 dark:text-gray-400 mb-1">
+                    <h4 class="text-sm font-semibold text-highlighted mb-1">
                       {{ t('athlete_nutrition_pattern') }}
                     </h4>
-                    <p class="text-gray-800 dark:text-gray-200">
+                    <p class="text-highlighted">
                       {{ profile.analysisJson.nutrition_profile.nutrition_pattern }}
                     </p>
                   </div>
 
                   <div v-if="profile.analysisJson.nutrition_profile.caloric_balance">
-                    <h4 class="text-sm font-medium text-gray-600 dark:text-gray-400 mb-1">
+                    <h4 class="text-sm font-semibold text-highlighted mb-1">
                       {{ t('athlete_caloric_balance') }}
                     </h4>
-                    <p class="text-gray-800 dark:text-gray-200">
+                    <p class="text-highlighted">
                       {{ profile.analysisJson.nutrition_profile.caloric_balance }}
                     </p>
                   </div>
@@ -346,10 +348,10 @@
                     v-if="profile.analysisJson.nutrition_profile.macro_distribution"
                     class="md:col-span-2"
                   >
-                    <h4 class="text-sm font-medium text-gray-600 dark:text-gray-400 mb-1">
+                    <h4 class="text-sm font-semibold text-highlighted mb-1">
                       {{ t('athlete_macro_distribution') }}
                     </h4>
-                    <p class="text-gray-800 dark:text-gray-200">
+                    <p class="text-highlighted">
                       {{ profile.analysisJson.nutrition_profile.macro_distribution }}
                     </p>
                   </div>
@@ -359,7 +361,9 @@
                   v-if="profile.analysisJson.nutrition_profile.key_observations?.length"
                   class="pt-3 border-t"
                 >
-                  <h4 class="font-medium mb-2">{{ t('athlete_key_observations') }}</h4>
+                  <h4 class="text-sm font-semibold text-highlighted mb-2">
+                    {{ t('athlete_key_observations') }}
+                  </h4>
                   <div class="space-y-2">
                     <div
                       v-for="(obs, idx) in profile.analysisJson.nutrition_profile.key_observations"
@@ -370,7 +374,7 @@
                         name="i-heroicons-chevron-right"
                         class="w-5 h-5 text-primary mt-0.5 flex-shrink-0"
                       />
-                      <p class="text-gray-700 dark:text-gray-300">{{ obs }}</p>
+                      <p class="text-default">{{ obs }}</p>
                     </div>
                   </div>
                 </div>
@@ -381,7 +385,7 @@
             <UCard v-if="profile.analysisJson.recent_performance" :ui="athleteProfileCardUi">
               <template #header>
                 <div class="flex items-center justify-between">
-                  <h3 class="text-xl font-semibold flex items-center gap-2">
+                  <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
                     <UIcon name="i-heroicons-chart-bar" class="w-6 h-6" />
                     {{ t('athlete_recent_performance') }}
                   </h3>
@@ -401,19 +405,19 @@
                   v-if="profile.analysisJson.recent_performance.notable_workouts?.length"
                   class="space-y-3"
                 >
-                  <h4 class="font-medium">{{ t('athlete_notable_workouts') }}</h4>
+                  <h4 class="text-sm font-semibold text-highlighted">
+                    {{ t('athlete_notable_workouts') }}
+                  </h4>
                   <div
                     v-for="workout in profile.analysisJson.recent_performance.notable_workouts"
                     :key="workout.date"
-                    class="bg-gray-50 dark:bg-gray-800 p-3 rounded-lg"
+                    class="bg-muted p-3 rounded-lg"
                   >
                     <div class="flex justify-between items-start mb-1">
                       <span class="font-medium">{{ workout.title }}</span>
-                      <span class="text-sm text-gray-600 dark:text-gray-400">{{
-                        formatShortDate(workout.date)
-                      }}</span>
+                      <span class="text-sm text-toned">{{ formatShortDate(workout.date) }}</span>
                     </div>
-                    <p class="text-sm text-gray-700 dark:text-gray-300">
+                    <p class="text-sm text-default">
                       {{ workout.key_insight }}
                     </p>
                   </div>
@@ -423,7 +427,9 @@
                   v-if="profile.analysisJson.recent_performance.patterns?.length"
                   class="pt-3 border-t"
                 >
-                  <h4 class="font-medium mb-2">{{ t('athlete_performance_patterns') }}</h4>
+                  <h4 class="text-sm font-semibold text-highlighted mb-2">
+                    {{ t('athlete_performance_patterns') }}
+                  </h4>
                   <div class="space-y-2">
                     <div
                       v-for="(pattern, idx) in profile.analysisJson.recent_performance.patterns"
@@ -434,7 +440,7 @@
                         name="i-heroicons-chevron-right"
                         class="w-5 h-5 text-primary mt-0.5 flex-shrink-0"
                       />
-                      <p class="text-gray-700 dark:text-gray-300">{{ pattern }}</p>
+                      <p class="text-default">{{ pattern }}</p>
                     </div>
                   </div>
                 </div>
@@ -444,7 +450,7 @@
             <!-- Recommendations Summary -->
             <UCard v-if="profile.analysisJson.recommendations_summary" :ui="athleteProfileCardUi">
               <template #header>
-                <h3 class="text-xl font-semibold flex items-center gap-2">
+                <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
                   <UIcon name="i-heroicons-light-bulb" class="w-6 h-6" />
                   {{ t('athlete_coaching_insights') }}
                 </h3>
@@ -452,7 +458,9 @@
 
               <div class="space-y-4">
                 <div v-if="profile.analysisJson.recommendations_summary.recurring_themes?.length">
-                  <h4 class="font-medium mb-2">{{ t('athlete_recurring_themes') }}</h4>
+                  <h4 class="text-sm font-semibold text-highlighted mb-2">
+                    {{ t('athlete_recurring_themes') }}
+                  </h4>
                   <div class="space-y-2">
                     <div
                       v-for="(theme, idx) in profile.analysisJson.recommendations_summary
@@ -464,7 +472,7 @@
                         name="i-heroicons-chevron-right"
                         class="w-5 h-5 text-primary mt-0.5 flex-shrink-0"
                       />
-                      <p class="text-gray-700 dark:text-gray-300">{{ theme }}</p>
+                      <p class="text-default">{{ theme }}</p>
                     </div>
                   </div>
                 </div>
@@ -473,7 +481,9 @@
                   v-if="profile.analysisJson.recommendations_summary.action_items?.length"
                   class="pt-3 border-t"
                 >
-                  <h4 class="font-medium mb-3">{{ t('athlete_action_items') }}</h4>
+                  <h4 class="text-sm font-semibold text-highlighted mb-3">
+                    {{ t('athlete_action_items') }}
+                  </h4>
                   <div class="space-y-3">
                     <div
                       v-for="(item, idx) in profile.analysisJson.recommendations_summary
@@ -485,7 +495,7 @@
                       <UBadge :color="getPriorityBadgeColor(item.priority) as any" size="sm">
                         {{ formatPriority(item.priority) }}
                       </UBadge>
-                      <p class="flex-1 text-gray-700 dark:text-gray-300">{{ item.action }}</p>
+                      <p class="flex-1 text-default">{{ item.action }}</p>
                     </div>
                   </div>
                 </div>
@@ -495,7 +505,7 @@
             <!-- Planning Context -->
             <UCard v-if="profile.analysisJson.planning_context" :ui="athleteProfileCardUi">
               <template #header>
-                <h3 class="text-xl font-semibold flex items-center gap-2">
+                <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
                   <UIcon name="i-heroicons-calendar" class="w-6 h-6" />
                   {{ t('athlete_planning_context') }}
                 </h3>
@@ -503,7 +513,7 @@
 
               <div class="space-y-4">
                 <div class="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-lg">
-                  <h4 class="font-semibold text-blue-900 dark:text-blue-200 mb-2">
+                  <h4 class="text-sm font-semibold text-blue-900 dark:text-blue-200 mb-2">
                     {{ t('athlete_current_focus') }}
                   </h4>
                   <p class="text-blue-800 dark:text-blue-300">
@@ -519,14 +529,14 @@
                   class="grid grid-cols-1 md:grid-cols-2 gap-4"
                 >
                   <div v-if="profile.analysisJson.planning_context.limitations?.length">
-                    <h4 class="font-medium mb-2 text-orange-900 dark:text-orange-200">
+                    <h4 class="text-sm font-semibold mb-2 text-orange-900 dark:text-orange-200">
                       ⚠️ {{ t('athlete_limitations') }}
                     </h4>
                     <ul class="space-y-1">
                       <li
                         v-for="limit in profile.analysisJson.planning_context.limitations"
                         :key="limit"
-                        class="text-sm text-gray-700 dark:text-gray-300"
+                        class="text-sm text-default"
                       >
                         • {{ limit }}
                       </li>
@@ -534,14 +544,14 @@
                   </div>
 
                   <div v-if="profile.analysisJson.planning_context.opportunities?.length">
-                    <h4 class="font-medium mb-2 text-green-900 dark:text-green-200">
+                    <h4 class="text-sm font-semibold mb-2 text-green-900 dark:text-green-200">
                       ✨ {{ t('athlete_opportunities') }}
                     </h4>
                     <ul class="space-y-1">
                       <li
                         v-for="opp in profile.analysisJson.planning_context.opportunities"
                         :key="opp"
-                        class="text-sm text-gray-700 dark:text-gray-300"
+                        class="text-sm text-default"
                       >
                         • {{ opp }}
                       </li>
@@ -607,7 +617,7 @@
         </div>
 
         <div v-else class="text-center py-20">
-          <p class="text-gray-600 dark:text-gray-400">
+          <p class="text-toned">
             {{ isViewingHistorical ? t('athlete_not_found_date') : t('athlete_not_found') }}
           </p>
           <div v-if="isViewingHistorical" class="mt-4">
@@ -669,13 +679,13 @@
               </UButton>
             </div>
           </UFormField>
-          <p class="text-xs text-gray-500">
+          <p class="text-xs text-muted">
             {{ t('athlete_share_readonly') }}
           </p>
         </div>
         <div v-else class="flex flex-col items-center justify-center py-8 text-center">
-          <UIcon name="i-heroicons-link" class="w-8 h-8 text-gray-400 mb-2" />
-          <p class="text-gray-600 mb-4">{{ t('athlete_share_hint') }}</p>
+          <UIcon name="i-heroicons-link" class="w-8 h-8 text-dimmed mb-2" />
+          <p class="text-toned mb-4">{{ t('athlete_share_hint') }}</p>
           <UButton
             color="primary"
             :loading="generatingShareLink"
@@ -883,7 +893,7 @@
       medium: 'bg-yellow-50 dark:bg-yellow-900/20',
       low: 'bg-green-50 dark:bg-green-900/20'
     }
-    return classes[priority] || 'bg-gray-50 dark:bg-gray-800'
+    return classes[priority] || 'bg-muted'
   }
 
   const formatTrend = (trend: string) => {

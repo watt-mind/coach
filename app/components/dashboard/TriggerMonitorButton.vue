@@ -4,7 +4,7 @@
       color="neutral"
       variant="outline"
       size="sm"
-      class="font-bold"
+      class="font-semibold"
       icon="i-heroicons-cpu-chip"
       :aria-label="t('navbar_tasks')"
       @click="

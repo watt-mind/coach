@@ -75,7 +75,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="hidden 2xl:inline-flex font-bold"
+              class="hidden 2xl:inline-flex font-semibold"
               @click="
                 () => {
                   void toggleWorkoutComparison()
@@ -94,7 +94,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="hidden 2xl:inline-flex font-bold"
+              class="hidden 2xl:inline-flex font-semibold"
               :loading="savingToLibrary"
               @click="
                 () => {
@@ -170,7 +170,7 @@
               color="primary"
               variant="solid"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               :aria-label="t('controls_chat_about')"
               @click="
                 () => {
@@ -218,7 +218,7 @@
         <div v-if="workout && !loading" class="hidden sm:flex flex-col gap-6">
           <!-- TOP SECTION: TITLE, MAP & ACTIONS -->
           <div
-            class="relative overflow-hidden rounded-3xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 p-8 flex flex-col gap-6 group/header shadow-sm dark:shadow-2xl"
+            class="relative overflow-hidden rounded-xl bg-default border border-default p-8 flex flex-col gap-6 group/header shadow-sm"
           >
             <!-- GHOST BACKGROUND ROUTE -->
             <UiWorkoutRoutePreview
@@ -238,21 +238,17 @@
                 <!-- Date & Nav -->
                 <div class="flex items-center gap-4">
                   <div class="flex flex-col">
-                    <span
-                      class="font-mono text-[10px] text-primary-500 uppercase tracking-[0.4em] font-black"
-                    >
+                    <span class="text-xs text-primary-500 font-semibold">
                       {{ formatDateWeekday(workout.date) }}
                     </span>
-                    <span
-                      class="font-mono text-xs text-zinc-500 uppercase tracking-widest font-black"
-                    >
+                    <span class="text-xs text-muted font-medium">
                       {{ formatDatePrimary(workout.date) }}
                     </span>
-                    <span class="font-mono text-[11px] text-zinc-400 dark:text-zinc-500 font-bold">
+                    <span class="tabular-nums text-2xs text-muted font-semibold">
                       {{ formatTimeOnly(workout.date) }}
                     </span>
                   </div>
-                  <div class="h-8 w-px bg-gray-200 dark:bg-white/10" />
+                  <div class="h-8 w-px bg-accented/10" />
                   <div class="flex items-center gap-2">
                     <UButton
                       :aria-label="$t({ key: 'a11y_previous', ns: 'common' })"
@@ -260,7 +256,7 @@
                       color="neutral"
                       variant="subtle"
                       size="xs"
-                      class="rounded-lg bg-gray-100 dark:bg-white/5 border-gray-200 dark:border-white/10 hover:bg-gray-200 dark:hover:bg-white/10"
+                      class="rounded-lg bg-elevated/5 border-default hover:bg-accented/10"
                       @click="
                         () => {
                           void navigateDate(-1)
@@ -273,7 +269,7 @@
                       color="neutral"
                       variant="subtle"
                       size="xs"
-                      class="rounded-lg bg-gray-100 dark:bg-white/5 border-gray-200 dark:border-white/10 hover:bg-gray-200 dark:hover:bg-white/10"
+                      class="rounded-lg bg-elevated/5 border-default hover:bg-accented/10"
                       @click="
                         () => {
                           void navigateDate(1)
@@ -314,10 +310,8 @@
                 <div class="flex flex-col gap-3">
                   <div class="flex flex-col gap-3">
                     <h1
-                      class="font-black uppercase tracking-tighter text-gray-900 dark:text-white leading-none drop-shadow-2xl transition-all duration-500"
-                      :class="[
-                        workout.title.length > 25 ? 'text-2xl lg:text-3xl' : 'text-3xl lg:text-5xl'
-                      ]"
+                      class="text-2xl font-bold tracking-tight text-highlighted transition-all duration-500"
+                      :class="[workout.title.length > 25 ? 'text-2xl lg:text-3xl' : 'text-3xl']"
                     >
                       {{ workout.title }}
                     </h1>
@@ -329,7 +323,7 @@
                           :text="`${pb.label}: ${pb.displayValue}${pb.unit === 's' ? '' : pb.unit}`"
                         >
                           <div
-                            class="flex items-center gap-1.5 whitespace-nowrap bg-yellow-500/10 text-yellow-600 dark:text-yellow-500 px-2.5 py-1 rounded-full border border-yellow-500/20 font-black text-[10px] tracking-widest uppercase animate-pulse-slow"
+                            class="flex items-center gap-1.5 whitespace-nowrap bg-yellow-500/10 text-yellow-600 dark:text-yellow-500 px-2.5 py-1 rounded-full border border-yellow-500/20 font-semibold text-xs animate-pulse-slow"
                           >
                             <UIcon name="i-heroicons-trophy" class="w-3 h-3" />
                             {{ pb.label }}
@@ -340,9 +334,7 @@
                   </div>
 
                   <!-- Meta Info & Tags Trigger -->
-                  <div
-                    class="flex items-center gap-4 font-mono text-[10px] text-zinc-500 uppercase tracking-[0.2em]"
-                  >
+                  <div class="flex items-center gap-4 text-xs text-muted">
                     <div class="flex items-center gap-2">
                       <UIcon
                         :name="getWorkoutIcon(workout.type)"
@@ -374,7 +366,7 @@
                       variant="ghost"
                       size="xs"
                       icon="i-heroicons-hashtag"
-                      class="hover:text-primary-500 p-0 h-auto font-black"
+                      class="hover:text-primary-500 p-0 h-auto font-semibold"
                       @click="
                         () => {
                           showTagEditor = !showTagEditor
@@ -384,7 +376,7 @@
                       <span v-if="workout.tags?.length" class="ml-1">{{
                         t('detail_tags_count', { count: workout.tags.length })
                       }}</span>
-                      <span v-else class="ml-1 text-[8px]">{{ t('detail_add_tags_upper') }}</span>
+                      <span v-else class="ml-1 text-2xs">{{ t('detail_add_tags') }}</span>
                     </UButton>
                   </div>
                 </div>
@@ -396,7 +388,7 @@
                 <NuxtLink
                   v-if="workout.summaryPolyline"
                   :to="`/workouts/${workout.id}/map`"
-                  class="shrink-0 w-24 h-24 rounded-2xl bg-black border border-white/10 overflow-hidden relative group shadow-2xl hover:border-primary-500/50 transition-all duration-500"
+                  class="shrink-0 w-24 h-24 rounded-xl bg-black border border-white/10 overflow-hidden relative group shadow-sm hover:border-primary-500/50 transition-all duration-500"
                 >
                   <UiWorkoutRoutePreview
                     :polyline="workout.summaryPolyline"
@@ -409,10 +401,9 @@
                   <div
                     class="absolute bottom-0 left-0 right-0 py-1 bg-black/60 backdrop-blur-sm text-center"
                   >
-                    <span
-                      class="text-[8px] font-black text-primary-400 uppercase tracking-widest"
-                      >{{ t('detail_analysis_upper') }}</span
-                    >
+                    <span class="text-2xs font-semibold text-primary-400">{{
+                      t('detail_analysis_upper')
+                    }}</span>
                   </div>
                 </NuxtLink>
 
@@ -422,7 +413,7 @@
                     color="neutral"
                     variant="subtle"
                     size="sm"
-                    class="bg-white/5 border-white/5 hover:bg-white/10 font-bold"
+                    class="bg-white/5 border-white/5 hover:bg-white/10 font-semibold"
                     @click="
                       () => {
                         isEditModalOpen = true
@@ -436,7 +427,7 @@
                     color="neutral"
                     variant="subtle"
                     size="sm"
-                    class="bg-white/5 border-white/5 hover:bg-white/10 font-bold"
+                    class="bg-white/5 border-white/5 hover:bg-white/10 font-semibold"
                     @click="
                       () => {
                         isShareModalOpen = true
@@ -450,7 +441,7 @@
                     color="error"
                     variant="subtle"
                     size="sm"
-                    class="bg-red-500/5 border-red-500/10 hover:bg-red-500/10 font-bold"
+                    class="bg-red-500/5 border-red-500/10 hover:bg-red-500/10 font-semibold"
                     @click="
                       () => {
                         isDeleteModalOpen = true
@@ -466,14 +457,12 @@
             <!-- Tag Editor Panel (Desktop) -->
             <div
               v-if="showTagEditor"
-              class="relative z-10 p-6 bg-white/[0.02] border border-white/5 rounded-2xl"
+              class="relative z-10 p-6 bg-white/[0.02] border border-white/5 rounded-xl"
             >
               <div class="flex flex-col gap-4">
                 <div class="flex items-start justify-between gap-6">
                   <div class="flex-1">
-                    <div
-                      class="text-[10px] font-black uppercase tracking-widest text-zinc-500 mb-3"
-                    >
+                    <div class="text-xs font-medium text-muted mb-3">
                       {{ t('detail_tags_local_title') }}
                     </div>
                     <UInputTags
@@ -517,7 +506,7 @@
                   v-if="intervalsSourceTags.length > 0"
                   class="flex flex-wrap items-center gap-2 pt-2 border-t border-white/5"
                 >
-                  <span class="text-[9px] font-black uppercase tracking-widest text-zinc-600">{{
+                  <span class="text-xs font-medium text-muted">{{
                     t('detail_intervals_sync')
                   }}</span>
                   <UBadge
@@ -526,7 +515,7 @@
                     color="neutral"
                     variant="subtle"
                     size="xs"
-                    class="font-black tracking-tight lowercase"
+                    class="font-semibold lowercase"
                     >#{{ tag }}</UBadge
                   >
                 </div>
@@ -536,7 +525,7 @@
             <!-- Description (Desktop) -->
             <div
               v-if="workout.description"
-              class="relative z-10 p-6 bg-white/[0.01] border-l-2 border-primary-500/20 rounded-r-2xl italic text-zinc-400 font-medium leading-relaxed whitespace-pre-wrap"
+              class="relative z-10 p-6 bg-white/[0.01] border-l-2 border-primary-500/20 rounded-r-xl text-muted font-medium leading-relaxed whitespace-pre-wrap"
             >
               {{ workout.description }}
             </div>
@@ -544,7 +533,7 @@
 
           <!-- HERO HUD ROW: UNIFIED COMMAND CENTER -->
           <div
-            class="relative overflow-hidden rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 p-1 flex items-stretch group/hero shadow-lg dark:shadow-2xl"
+            class="relative overflow-hidden rounded-xl bg-default border border-default p-1 flex items-stretch group/hero shadow-sm"
           >
             <div
               class="absolute inset-0 ring-1 ring-inset ring-primary-500/10 opacity-0 group-hover/hero:opacity-100 transition-opacity duration-500 pointer-events-none"
@@ -553,45 +542,33 @@
             <!-- Primary Group: Distance, Time, TSS -->
             <div class="flex flex-1 items-center justify-around gap-2 py-6 px-3">
               <div v-if="workout.distanceMeters" class="flex-1 flex flex-col items-center gap-1">
-                <span
-                  class="font-mono text-[9px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-[0.3em]"
-                  >{{ t('metrics_distance') }}</span
-                >
+                <span class="text-xs font-medium text-muted">{{ t('metrics_distance') }}</span>
                 <div class="flex items-baseline gap-1.5">
                   <span
-                    class="whitespace-nowrap text-2xl xl:text-3xl 2xl:text-4xl font-black text-black dark:text-white tracking-tighter drop-shadow-md"
+                    class="whitespace-nowrap text-2xl xl:text-3xl 2xl:text-3xl font-bold text-highlighted tracking-tight"
                   >
                     {{ distanceValue(workout.distanceMeters) }}
                   </span>
-                  <span
-                    class="text-xs font-bold text-zinc-400 dark:text-zinc-600 uppercase opacity-50"
-                    >{{ distanceUnit }}</span
-                  >
+                  <span class="text-xs font-medium text-muted opacity-50">{{ distanceUnit }}</span>
                 </div>
               </div>
-              <div class="w-px h-12 bg-gray-100 dark:bg-white/5" />
+              <div class="w-px h-12 bg-elevated/5" />
               <div class="flex-1 flex flex-col items-center gap-1">
+                <span class="text-xs font-medium text-muted">{{ t('detail_time') }}</span>
                 <span
-                  class="font-mono text-[9px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-[0.3em]"
-                  >{{ t('detail_time') }}</span
-                >
-                <span
-                  class="whitespace-nowrap text-2xl xl:text-3xl 2xl:text-4xl font-black text-black dark:text-white tracking-tighter drop-shadow-md"
+                  class="whitespace-nowrap text-2xl xl:text-3xl 2xl:text-3xl font-bold text-highlighted tracking-tight"
                 >
                   {{ formatDurationShort(workout.durationSec) }}
                 </span>
               </div>
-              <div class="w-px h-12 bg-gray-100 dark:bg-white/5" />
+              <div class="w-px h-12 bg-elevated/5" />
               <div
                 v-if="workout.tss || workout.trainingLoad"
                 class="flex-1 flex flex-col items-center gap-1"
               >
+                <span class="text-xs font-medium text-muted">{{ t('detail_tss_load') }}</span>
                 <span
-                  class="font-mono text-[9px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-[0.3em]"
-                  >{{ t('detail_tss_load') }}</span
-                >
-                <span
-                  class="whitespace-nowrap text-2xl xl:text-3xl 2xl:text-4xl font-black tabular-nums tracking-tighter drop-shadow-md animate-pulse-slow"
+                  class="whitespace-nowrap text-2xl xl:text-3xl 2xl:text-3xl font-bold tabular-nums tracking-tight animate-pulse-slow"
                   :class="getIntensityColorClass(workout.intensity, 'text')"
                 >
                   {{ Math.round(workout.tss || workout.trainingLoad) }}
@@ -600,66 +577,45 @@
             </div>
 
             <!-- SECONDARY GROUP DIVIDER -->
-            <div class="w-px bg-gray-100 dark:bg-white/10 my-4" />
+            <div class="w-px bg-elevated/10 my-4" />
 
             <!-- Secondary Group: Power, HR, Gain -->
             <div
               class="flex flex-1 items-center justify-around py-6 px-4 bg-gray-50/50 dark:bg-white/[0.01]"
             >
               <div v-if="workout.averageWatts" class="flex flex-col items-center gap-1">
-                <span
-                  class="font-mono text-[9px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-[0.3em]"
-                  >{{ t('detail_power') }}</span
-                >
+                <span class="text-xs font-medium text-muted">{{ t('detail_power') }}</span>
                 <div class="flex items-baseline gap-1">
                   <span
-                    class="text-2xl font-black text-purple-600 dark:text-purple-400 tabular-nums"
+                    class="text-2xl font-bold text-purple-600 dark:text-purple-400 tabular-nums"
                     >{{ workout.averageWatts }}</span
                   >
-                  <span
-                    class="text-[10px] font-bold text-zinc-400 dark:text-zinc-600 uppercase opacity-50"
-                    >W</span
-                  >
+                  <span class="text-xs font-medium text-muted opacity-50">W</span>
                 </div>
               </div>
               <div v-if="workout.normalizedPower" class="flex flex-col items-center gap-1">
-                <span
-                  class="font-mono text-[9px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-[0.3em]"
-                  >NP</span
-                >
+                <span class="text-xs font-medium text-muted">NP</span>
                 <div class="flex items-baseline gap-1">
                   <span
-                    class="text-2xl font-black text-indigo-600 dark:text-indigo-400 tabular-nums"
+                    class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 tabular-nums"
                     >{{ workout.normalizedPower }}</span
                   >
-                  <span
-                    class="text-[10px] font-bold text-zinc-400 dark:text-zinc-600 uppercase opacity-50"
-                    >W</span
-                  >
+                  <span class="text-xs font-medium text-muted opacity-50">W</span>
                 </div>
               </div>
               <div v-if="workout.averageHr" class="flex flex-col items-center gap-1">
-                <span
-                  class="font-mono text-[9px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-[0.3em]"
-                  >{{ t('detail_heart') }}</span
-                >
+                <span class="text-xs font-medium text-muted">{{ t('detail_heart') }}</span>
                 <div class="flex items-baseline gap-1">
-                  <span class="text-2xl font-black text-pink-600 dark:text-pink-400 tabular-nums">{{
+                  <span class="text-2xl font-bold text-pink-600 dark:text-pink-400 tabular-nums">{{
                     workout.averageHr
                   }}</span>
-                  <span
-                    class="text-[10px] font-bold text-zinc-400 dark:text-zinc-600 uppercase opacity-50"
-                    >BPM</span
-                  >
+                  <span class="text-xs font-medium text-muted opacity-50">bpm</span>
                 </div>
               </div>
               <div v-if="workout.elevationGain" class="flex flex-col items-center gap-1">
-                <span
-                  class="font-mono text-[9px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-[0.3em]"
-                  >{{ t('detail_gain') }}</span
-                >
+                <span class="text-xs font-medium text-muted">{{ t('detail_gain') }}</span>
                 <div class="flex items-baseline gap-1">
-                  <span class="text-2xl font-black text-black dark:text-white">{{
+                  <span class="text-2xl font-bold text-highlighted">{{
                     Math.round(
                       convertElevation(
                         workout.elevationGain,
@@ -667,12 +623,9 @@
                       )
                     )
                   }}</span>
-                  <span
-                    class="text-[10px] font-bold text-zinc-400 dark:text-zinc-600 uppercase opacity-50"
-                    >{{
-                      getElevationUnitLabel(userStore.profile?.distanceUnits || 'Kilometers')
-                    }}</span
-                  >
+                  <span class="text-xs font-medium text-muted opacity-50">{{
+                    getElevationUnitLabel(userStore.profile?.distanceUnits || 'Kilometers')
+                  }}</span>
                 </div>
               </div>
             </div>
@@ -681,12 +634,8 @@
           <!-- PERFORMANCE & IMPACT SIDE-BY-SIDE -->
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
             <!-- Performance Summary -->
-            <div
-              class="bg-zinc-50 dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-white/5 p-6 flex flex-col shadow-lg dark:shadow-xl"
-            >
-              <h2
-                class="mb-6 flex items-center gap-2 font-mono text-[10px] font-black uppercase tracking-[0.3em] text-zinc-600 dark:text-zinc-500"
-              >
+            <div class="bg-default rounded-xl border border-default p-6 flex flex-col shadow-sm">
+              <h2 class="text-lg font-semibold text-highlighted mb-6 flex items-center gap-2">
                 <UIcon name="i-heroicons-chart-bar" class="w-4 h-4 text-primary-500" />
                 {{ t('detail_performance_metrics') }}
               </h2>
@@ -707,20 +656,14 @@
                   class="h-full flex flex-col items-center justify-center text-center opacity-40"
                 >
                   <UIcon name="i-heroicons-sparkles" class="w-8 h-8 mb-2" />
-                  <span class="text-[10px] font-black uppercase tracking-widest">{{
-                    t('detail_no_score_data')
-                  }}</span>
+                  <span class="text-xs font-semibold">{{ t('detail_no_score_data') }}</span>
                 </div>
               </div>
             </div>
 
             <!-- System Impact Grid (Condensed 2x2) -->
-            <div
-              class="bg-zinc-50 dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-white/5 p-6 flex flex-col shadow-lg dark:shadow-xl"
-            >
-              <h2
-                class="mb-6 flex items-center gap-2 font-mono text-[10px] font-black uppercase tracking-[0.3em] text-zinc-600 dark:text-zinc-500"
-              >
+            <div class="bg-default rounded-xl border border-default p-6 flex flex-col shadow-sm">
+              <h2 class="text-lg font-semibold text-highlighted mb-6 flex items-center gap-2">
                 <UIcon name="i-heroicons-heart" class="w-4 h-4 text-orange-500" />
                 {{ t('impact_header') }}
               </h2>
@@ -745,16 +688,15 @@
                       :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
                       arrow
                     >
-                      <span
-                        class="font-mono text-[8px] font-black uppercase tracking-widest border-b border-dashed border-zinc-700"
-                        >{{ t('detail_fitness_ctl') }}</span
-                      >
+                      <span class="text-2xs font-semibold border-b border-dashed border-zinc-700">{{
+                        t('detail_fitness_ctl')
+                      }}</span>
                       <template #content>
                         <div class="text-left text-sm">{{ tt('fitness_ctl') }}</div>
                       </template>
                     </UTooltip>
                   </div>
-                  <span class="text-3xl font-black text-black dark:text-white">{{
+                  <span class="text-3xl font-bold text-highlighted">{{
                     workout.ctl ? Math.round(workout.ctl) : '-'
                   }}</span>
                 </div>
@@ -777,16 +719,15 @@
                       :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
                       arrow
                     >
-                      <span
-                        class="font-mono text-[8px] font-black uppercase tracking-widest border-b border-dashed border-zinc-700"
-                        >{{ t('detail_fatigue_atl') }}</span
-                      >
+                      <span class="text-2xs font-semibold border-b border-dashed border-zinc-700">{{
+                        t('detail_fatigue_atl')
+                      }}</span>
                       <template #content>
                         <div class="text-left text-sm">{{ tt('fatigue_atl') }}</div>
                       </template>
                     </UTooltip>
                   </div>
-                  <span class="text-3xl font-black text-black dark:text-white">{{
+                  <span class="text-3xl font-bold text-highlighted">{{
                     workout.atl ? Math.round(workout.atl) : '-'
                   }}</span>
                 </div>
@@ -809,16 +750,15 @@
                       :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
                       arrow
                     >
-                      <span
-                        class="font-mono text-[8px] font-black uppercase tracking-widest border-b border-dashed border-zinc-700"
-                        >{{ t('detail_load_tss') }}</span
-                      >
+                      <span class="text-2xs font-semibold border-b border-dashed border-zinc-700">{{
+                        t('detail_load_tss')
+                      }}</span>
                       <template #content>
                         <div class="text-left text-sm">{{ tt('tss_load') }}</div>
                       </template>
                     </UTooltip>
                   </div>
-                  <span class="text-3xl font-black text-black dark:text-white">{{
+                  <span class="text-3xl font-bold text-highlighted">{{
                     Math.round(workout.tss || workout.trainingLoad || 0)
                   }}</span>
                 </div>
@@ -838,16 +778,15 @@
                       :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
                       arrow
                     >
-                      <span
-                        class="font-mono text-[8px] font-black uppercase tracking-widest border-b border-dashed border-zinc-700"
-                        >{{ t('detail_form_tsb') }}</span
-                      >
+                      <span class="text-2xs font-semibold border-b border-dashed border-zinc-700">{{
+                        t('detail_form_tsb')
+                      }}</span>
                       <template #content>
                         <div class="text-left text-sm">{{ tt('form_tsb') }}</div>
                       </template>
                     </UTooltip>
                   </div>
-                  <span class="text-3xl font-black text-blue-400 tabular-nums">
+                  <span class="text-3xl font-bold text-blue-400 tabular-nums">
                     {{
                       calculateForm(workout) !== null
                         ? (calculateForm(workout)! > 0 ? '+' : '') + calculateForm(workout)
@@ -863,7 +802,7 @@
         <!-- MOBILE HUD HEADER (sm:hidden) -->
         <div
           v-if="workout && !loading"
-          class="sm:hidden flex flex-col bg-white dark:bg-gray-900 relative overflow-hidden"
+          class="sm:hidden flex flex-col bg-default relative overflow-hidden"
         >
           <!-- GHOST BACKGROUND ROUTE FOR HUD -->
           <UiWorkoutRoutePreview
@@ -885,7 +824,7 @@
                     color="neutral"
                     variant="subtle"
                     size="xs"
-                    class="rounded-lg bg-gray-100 dark:bg-white/5 border-gray-200 dark:border-white/10"
+                    class="rounded-lg bg-elevated/5 border-default"
                     @click="
                       () => {
                         void navigateDate(-1)
@@ -893,14 +832,10 @@
                     "
                   />
                   <div class="flex flex-col">
-                    <span
-                      class="font-mono text-[8px] text-primary-500 uppercase tracking-[0.3em] font-black"
-                    >
+                    <span class="text-2xs text-primary-500 font-semibold">
                       {{ formatDateWeekday(workout.date) }}
                     </span>
-                    <span
-                      class="font-mono text-[10px] text-zinc-600 dark:text-zinc-500 uppercase tracking-widest font-black"
-                    >
+                    <span class="text-xs text-muted font-medium">
                       {{ formatDatePrimary(workout.date) }}
                     </span>
                   </div>
@@ -910,7 +845,7 @@
                     color="neutral"
                     variant="subtle"
                     size="xs"
-                    class="rounded-lg bg-gray-100 dark:bg-white/5 border-gray-200 dark:border-white/10"
+                    class="rounded-lg bg-elevated/5 border-default"
                     @click="
                       () => {
                         void navigateDate(1)
@@ -947,16 +882,14 @@
               <div class="flex items-start justify-between gap-4">
                 <div class="flex-1 min-w-0">
                   <h1
-                    class="font-black uppercase tracking-tighter text-gray-900 dark:text-white leading-tight mb-1 transition-all duration-500"
+                    class="text-2xl font-bold tracking-tight text-highlighted mb-1 transition-all duration-500"
                     :class="[
                       workout.title.length > 25 ? 'text-lg sm:text-xl' : 'text-2xl sm:text-3xl'
                     ]"
                   >
                     {{ workout.title }}
                   </h1>
-                  <div
-                    class="flex items-center gap-2 font-mono text-[9px] text-zinc-500 uppercase tracking-widest"
-                  >
+                  <div class="flex items-center gap-2 text-xs text-muted">
                     <UIcon
                       :name="getWorkoutIcon(workout.type)"
                       class="w-3.5 h-3.5"
@@ -973,7 +906,7 @@
                   <div v-if="achievements.length > 0" class="flex flex-wrap gap-1.5 mt-2">
                     <template v-for="pb in achievements" :key="pb.type">
                       <div
-                        class="flex items-center gap-1 bg-yellow-500/10 text-yellow-500 px-2 py-0.5 rounded-full border border-yellow-500/20 font-black text-[8px] tracking-widest uppercase animate-pulse-slow"
+                        class="flex items-center gap-1 bg-yellow-500/10 text-yellow-500 px-2 py-0.5 rounded-full border border-yellow-500/20 font-semibold text-2xs animate-pulse-slow"
                       >
                         <UIcon name="i-heroicons-trophy" class="w-2.5 h-2.5" />
                         {{ pb.label }}
@@ -986,7 +919,7 @@
                 <NuxtLink
                   v-if="workout.summaryPolyline"
                   :to="`/workouts/${workout.id}/map`"
-                  class="shrink-0 w-20 h-20 rounded-xl bg-black border border-white/10 overflow-hidden relative group shadow-2xl"
+                  class="shrink-0 w-20 h-20 rounded-xl bg-black border border-white/10 overflow-hidden relative group shadow-sm"
                 >
                   <UiWorkoutRoutePreview
                     :polyline="workout.summaryPolyline"
@@ -999,10 +932,9 @@
                   <div
                     class="absolute bottom-0 left-0 right-0 py-1 px-1 bg-black/60 backdrop-blur-sm text-center"
                   >
-                    <span
-                      class="text-[7px] font-black text-primary-400 uppercase tracking-widest"
-                      >{{ t('detail_map_upper') }}</span
-                    >
+                    <span class="text-2xs font-semibold text-primary-400">{{
+                      t('detail_map_upper')
+                    }}</span>
                   </div>
                 </NuxtLink>
               </div>
@@ -1011,32 +943,22 @@
             <!-- HERO DATA ROW -->
             <div class="flex items-center justify-between py-2 border-y border-white/5">
               <div v-if="workout.distanceMeters" class="flex-1 flex flex-col items-center gap-1">
-                <span
-                  class="font-mono text-[8px] font-black text-zinc-500 uppercase tracking-[0.2em]"
-                  >{{ t('metrics_distance') }}</span
-                >
+                <span class="text-2xs font-medium text-muted">{{ t('metrics_distance') }}</span>
                 <div class="flex items-baseline gap-1">
                   <span
-                    class="whitespace-nowrap text-2xl font-black text-black dark:text-white tracking-tighter"
+                    class="whitespace-nowrap text-2xl font-bold text-highlighted tracking-tight"
                   >
                     {{ distanceValue(workout.distanceMeters) }}
                   </span>
-                  <span class="text-[9px] font-bold text-zinc-600 uppercase">{{
-                    distanceUnit
-                  }}</span>
+                  <span class="text-xs font-medium text-muted">{{ distanceUnit }}</span>
                 </div>
               </div>
 
               <div class="w-px h-10 bg-white/5" />
 
               <div class="flex-1 flex flex-col items-center gap-1">
-                <span
-                  class="font-mono text-[8px] font-black text-zinc-500 uppercase tracking-[0.2em]"
-                  >{{ t('detail_time') }}</span
-                >
-                <span
-                  class="whitespace-nowrap text-2xl font-black text-black dark:text-white tracking-tighter"
-                >
+                <span class="text-2xs font-medium text-muted">{{ t('detail_time') }}</span>
+                <span class="whitespace-nowrap text-2xl font-bold text-highlighted tracking-tight">
                   {{ formatDurationShort(workout.durationSec) }}
                 </span>
               </div>
@@ -1047,12 +969,9 @@
                 v-if="workout.tss || workout.trainingLoad"
                 class="flex-1 flex flex-col items-center gap-1"
               >
+                <span class="text-2xs font-medium text-muted">TSS</span>
                 <span
-                  class="font-mono text-[8px] font-black text-zinc-500 uppercase tracking-[0.2em]"
-                  >TSS</span
-                >
-                <span
-                  class="whitespace-nowrap text-2xl font-black tabular-nums tracking-tighter animate-pulse-slow"
+                  class="whitespace-nowrap text-2xl font-bold tabular-nums tracking-tight animate-pulse-slow"
                   :class="getIntensityColorClass(workout.intensity, 'text')"
                 >
                   {{ Math.round(workout.tss || workout.trainingLoad) }}
@@ -1061,76 +980,55 @@
             </div>
 
             <!-- SECONDARY METRIC GRID -->
-            <div class="p-5 rounded-2xl bg-white/[0.02] border border-white/5 shadow-inner">
+            <div class="p-5 rounded-xl bg-white/[0.02] border border-white/5 shadow-inner">
               <div class="grid grid-cols-3 gap-x-4 gap-y-8">
                 <div v-if="workout.averageWatts" class="flex flex-col items-center">
-                  <span
-                    class="font-mono text-[8px] font-black text-zinc-500 uppercase tracking-[0.2em] mb-1"
-                    >{{ t('detail_power') }}</span
-                  >
+                  <span class="text-2xs font-medium text-muted mb-1">{{ t('detail_power') }}</span>
                   <div class="flex items-baseline gap-0.5">
-                    <span class="text-base font-black text-purple-400 tabular-nums">{{
+                    <span class="text-base font-semibold text-purple-400 tabular-nums">{{
                       workout.averageWatts
                     }}</span>
-                    <span class="text-[8px] font-bold text-zinc-600 uppercase">W</span>
+                    <span class="text-2xs font-medium text-muted">W</span>
                   </div>
                 </div>
                 <div v-if="workout.normalizedPower" class="flex flex-col items-center">
-                  <span
-                    class="font-mono text-[8px] font-black text-zinc-500 uppercase tracking-[0.2em] mb-1"
-                    >NP</span
-                  >
+                  <span class="text-2xs font-medium text-muted mb-1">NP</span>
                   <div class="flex items-baseline gap-0.5">
-                    <span class="text-base font-black text-indigo-400 tabular-nums">{{
+                    <span class="text-base font-semibold text-indigo-400 tabular-nums">{{
                       workout.normalizedPower
                     }}</span>
-                    <span class="text-[8px] font-bold text-zinc-600 uppercase">W</span>
+                    <span class="text-2xs font-medium text-muted">W</span>
                   </div>
                 </div>
                 <div v-if="workout.averageHr" class="flex flex-col items-center">
-                  <span
-                    class="font-mono text-[8px] font-black text-zinc-500 uppercase tracking-[0.2em] mb-1"
-                    >{{ t('detail_heart') }}</span
-                  >
+                  <span class="text-2xs font-medium text-muted mb-1">{{ t('detail_heart') }}</span>
                   <div class="flex items-baseline gap-0.5">
-                    <span class="text-base font-black text-pink-400 tabular-nums">{{
+                    <span class="text-base font-semibold text-pink-400 tabular-nums">{{
                       workout.averageHr
                     }}</span>
-                    <span class="text-[8px] font-bold text-zinc-600 uppercase">BPM</span>
+                    <span class="text-2xs font-medium text-muted">bpm</span>
                   </div>
                 </div>
                 <div v-if="workout.elevationGain" class="flex flex-col items-center">
-                  <span
-                    class="font-mono text-[8px] font-black text-zinc-500 uppercase tracking-[0.2em] mb-1"
-                    >{{ t('detail_gain') }}</span
-                  >
+                  <span class="text-2xs font-medium text-muted mb-1">{{ t('detail_gain') }}</span>
                   <div class="flex items-baseline gap-0.5">
-                    <span class="text-base font-black text-black dark:text-white">{{
+                    <span class="text-base font-semibold text-highlighted">{{
                       elevationValue(workout.elevationGain)
                     }}</span>
-                    <span class="text-[8px] font-bold text-zinc-600 uppercase">{{
-                      elevationUnit
-                    }}</span>
+                    <span class="text-2xs font-medium text-muted">{{ elevationUnit }}</span>
                   </div>
                 </div>
                 <div v-if="workout.averageCadence" class="flex flex-col items-center">
-                  <span
-                    class="font-mono text-[8px] font-black text-zinc-500 uppercase tracking-[0.2em] mb-1"
-                    >RPM</span
-                  >
-                  <span class="text-base font-black text-black dark:text-white">{{
+                  <span class="text-2xs font-medium text-muted mb-1">RPM</span>
+                  <span class="text-base font-semibold text-highlighted">{{
                     workout.averageCadence
                   }}</span>
                 </div>
                 <div v-if="workout.intensity" class="flex flex-col items-center">
-                  <span
-                    class="font-mono text-[8px] font-black text-zinc-500 uppercase tracking-[0.2em] mb-1"
-                    >IF</span
-                  >
-                  <span
-                    class="text-base font-black text-zinc-700 dark:text-zinc-300 tabular-nums"
-                    >{{ workout.intensity.toFixed(2) }}</span
-                  >
+                  <span class="text-2xs font-medium text-muted mb-1">IF</span>
+                  <span class="text-base font-semibold text-default tabular-nums">{{
+                    workout.intensity.toFixed(2)
+                  }}</span>
                 </div>
               </div>
             </div>
@@ -1142,7 +1040,7 @@
                 variant="subtle"
                 size="sm"
                 icon="i-heroicons-hashtag"
-                class="bg-white/5 border-white/10 font-bold uppercase tracking-widest text-[9px] py-2"
+                class="bg-white/5 border-white/10 font-semibold text-xs py-2"
                 @click="
                   () => {
                     showTagEditor = !showTagEditor
@@ -1200,21 +1098,19 @@
             <!-- Description (Mobile) -->
             <div
               v-if="workout.description"
-              class="p-4 bg-white/[0.01] border-l-2 border-primary-500/20 rounded-r-xl italic text-zinc-400 text-xs leading-relaxed whitespace-pre-wrap"
+              class="p-4 bg-white/[0.01] border-l-2 border-primary-500/20 rounded-r-xl text-muted text-xs leading-relaxed whitespace-pre-wrap"
             >
               {{ workout.description }}
             </div>
 
             <!-- Performance Metrics Chart (Mobile) -->
             <div class="flex flex-col gap-4">
-              <h2
-                class="flex items-center gap-2 font-mono text-[9px] font-black uppercase tracking-[0.3em] text-zinc-600 dark:text-zinc-500"
-              >
+              <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
                 <UIcon name="i-heroicons-chart-bar" class="w-3.5 h-3.5 text-primary-500" />
                 {{ t('detail_performance_metrics') }}
               </h2>
               <div
-                class="p-4 rounded-2xl bg-zinc-50 dark:bg-gray-900 border border-zinc-200 dark:border-white/5 min-h-[200px] shadow-sm dark:shadow-none"
+                class="p-4 rounded-xl bg-muted border border-default min-h-[200px] shadow-sm dark:shadow-none"
               >
                 <PerformanceScoreChart
                   v-if="workout.overallScore || workout.technicalScore"
@@ -1230,23 +1126,17 @@
                   v-else
                   class="h-full flex flex-col items-center justify-center text-center opacity-40 py-8"
                 >
-                  <UIcon
-                    name="i-heroicons-sparkles"
-                    class="w-6 h-6 mb-2 text-zinc-400 dark:text-zinc-600"
-                  />
-                  <span
-                    class="text-[8px] font-black uppercase tracking-widest text-black dark:text-white"
-                    >{{ t('detail_no_score_data') }}</span
-                  >
+                  <UIcon name="i-heroicons-sparkles" class="w-6 h-6 mb-2 text-dimmed" />
+                  <span class="text-2xs font-semibold text-highlighted">{{
+                    t('detail_no_score_data')
+                  }}</span>
                 </div>
               </div>
             </div>
 
             <!-- System Impact Grid (Mobile 2x2) -->
             <div class="flex flex-col gap-4">
-              <h2
-                class="flex items-center gap-2 font-mono text-[9px] font-black uppercase tracking-[0.3em] text-zinc-600 dark:text-zinc-500"
-              >
+              <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
                 <UIcon name="i-heroicons-heart" class="w-3.5 h-3.5 text-orange-500" />
                 {{ t('impact_header') }}
               </h2>
@@ -1265,12 +1155,9 @@
                 >
                   <div class="flex items-center gap-2 opacity-60 mb-2">
                     <UIcon name="i-heroicons-heart" class="w-3 h-3 text-[#00DC82]" />
-                    <span
-                      class="font-mono text-[8px] font-black uppercase tracking-widest text-zinc-600 dark:text-zinc-400"
-                      >{{ t('detail_fitness') }}</span
-                    >
+                    <span class="text-2xs font-medium text-muted">{{ t('detail_fitness') }}</span>
                   </div>
-                  <span class="text-2xl font-black text-black dark:text-white tabular-nums">{{
+                  <span class="text-2xl font-bold text-highlighted tabular-nums">{{
                     workout.ctl ? Math.round(workout.ctl) : '-'
                   }}</span>
                 </div>
@@ -1288,12 +1175,9 @@
                 >
                   <div class="flex items-center gap-2 opacity-60 mb-2">
                     <UIcon name="i-heroicons-fire" class="w-3 h-3 text-orange-500" />
-                    <span
-                      class="font-mono text-[8px] font-black uppercase tracking-widest text-zinc-600 dark:text-zinc-400"
-                      >{{ t('detail_fatigue') }}</span
-                    >
+                    <span class="text-2xs font-medium text-muted">{{ t('detail_fatigue') }}</span>
                   </div>
-                  <span class="text-2xl font-black text-black dark:text-white tabular-nums">{{
+                  <span class="text-2xl font-bold text-highlighted tabular-nums">{{
                     workout.atl ? Math.round(workout.atl) : '-'
                   }}</span>
                 </div>
@@ -1311,12 +1195,9 @@
                 >
                   <div class="flex items-center gap-2 opacity-60 mb-2">
                     <UIcon name="i-heroicons-bolt" class="w-3 h-3 text-[#00DC82]" />
-                    <span
-                      class="font-mono text-[8px] font-black uppercase tracking-widest text-zinc-600 dark:text-zinc-400"
-                      >{{ t('detail_load') }}</span
-                    >
+                    <span class="text-2xs font-medium text-muted">{{ t('detail_load') }}</span>
                   </div>
-                  <span class="text-2xl font-black text-black dark:text-white tabular-nums">{{
+                  <span class="text-2xl font-bold text-highlighted tabular-nums">{{
                     Math.round(workout.tss || workout.trainingLoad || 0)
                   }}</span>
                 </div>
@@ -1331,12 +1212,9 @@
                 >
                   <div class="flex items-center gap-2 opacity-60 mb-2">
                     <UIcon name="i-heroicons-scale" class="w-3 h-3 text-blue-500" />
-                    <span
-                      class="font-mono text-[8px] font-black uppercase tracking-widest text-zinc-600 dark:text-zinc-400"
-                      >{{ t('detail_form') }}</span
-                    >
+                    <span class="text-2xs font-medium text-muted">{{ t('detail_form') }}</span>
                   </div>
-                  <span class="text-2xl font-black text-blue-600 dark:text-blue-400 tabular-nums">
+                  <span class="text-2xl font-bold text-blue-600 dark:text-blue-400 tabular-nums">
                     {{
                       calculateForm(workout) !== null
                         ? (calculateForm(workout)! > 0 ? '+' : '') + calculateForm(workout)
@@ -1351,34 +1229,24 @@
                 <UAccordion
                   :items="[{ label: t('impact_calc_title'), slot: 'explanation' }]"
                   :ui="{
-                    trigger:
-                      'text-black dark:text-white font-black uppercase tracking-widest text-[9px]',
-                    root: 'bg-zinc-100 dark:bg-white/5 rounded-lg border border-zinc-200 dark:border-white/5 shadow-sm'
+                    trigger: 'text-highlighted font-semibold text-xs',
+                    root: 'bg-elevated/5 rounded-lg border border-default shadow-sm'
                   }"
                   variant="ghost"
                   size="xs"
                 >
                   <template #explanation>
-                    <div
-                      class="px-4 pb-4 text-[11px] text-zinc-600 dark:text-zinc-400 space-y-3 pt-2 font-medium"
-                    >
+                    <div class="px-4 pb-4 text-2xs text-toned space-y-3 pt-2 font-medium">
                       <p>
-                        <strong class="text-zinc-900 dark:text-zinc-200">{{
-                          t('impact_source_label')
-                        }}</strong>
-                        <span
-                          v-if="workout.source === 'intervals'"
-                          class="text-zinc-600 dark:text-zinc-400"
-                        >
+                        <strong class="text-highlighted">{{ t('impact_source_label') }}</strong>
+                        <span v-if="workout.source === 'intervals'" class="text-toned">
                           {{ t('impact_source_intervals', { link: 'Intervals.icu' }) }}
                         </span>
-                        <span v-else class="text-zinc-600 dark:text-zinc-400">
+                        <span v-else class="text-toned">
                           {{ t('impact_source_local') }}
                         </span>
                       </p>
-                      <ul
-                        class="list-disc pl-5 space-y-1.5 leading-relaxed text-zinc-600 dark:text-zinc-400"
-                      >
+                      <ul class="list-disc pl-5 space-y-1.5 leading-relaxed text-toned">
                         <li>{{ tt('tss_load') }}</li>
                         <li>{{ tt('fitness_ctl') }}</li>
                         <li>{{ tt('fatigue_atl') }}</li>
@@ -1442,11 +1310,11 @@
             <!-- Workout Info Card - 2/3 -->
             <div class="lg:col-span-2">
               <div
-                class="bg-white dark:bg-gray-900 rounded-none sm:rounded-xl shadow-none sm:shadow p-4 sm:p-6 h-full border-x-0 sm:border-x border-y border-gray-100 dark:border-gray-800"
+                class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-4 sm:p-6 h-full border-x-0 sm:border-x border-y border-default"
               >
                 <!-- Navigation & Date -->
                 <div
-                  class="mb-6 flex flex-col gap-4 border-b border-gray-100 pb-4 dark:border-gray-800 sm:mb-8 sm:flex-row sm:items-center sm:justify-between sm:pb-6"
+                  class="mb-6 flex flex-col gap-4 border-b border-default pb-4 sm:mb-8 sm:flex-row sm:items-center sm:justify-between sm:pb-6"
                 >
                   <div class="flex w-full flex-wrap items-center gap-3 sm:gap-4">
                     <UButton
@@ -1463,14 +1331,10 @@
                       "
                     />
                     <div class="flex flex-col">
-                      <div
-                        class="text-[10px] font-black uppercase tracking-[0.2em] text-primary-500"
-                      >
+                      <div class="text-xs font-semibold text-primary-500">
                         {{ formatDateWeekday(workout.date) }}
                       </div>
-                      <div
-                        class="text-xs font-black uppercase tracking-tight text-gray-900 dark:text-white sm:text-sm"
-                      >
+                      <div class="text-xs font-semibold text-highlighted sm:text-sm">
                         {{ formatDatePrimary(workout.date) }}
                       </div>
                     </div>
@@ -1495,7 +1359,7 @@
                       color="primary"
                       variant="subtle"
                       size="sm"
-                      class="order-3 w-full justify-center font-bold sm:order-none sm:ml-2 sm:w-auto"
+                      class="order-3 w-full justify-center font-semibold sm:order-none sm:ml-2 sm:w-auto"
                     >
                       {{ t('map_analysis') }}
                     </UButton>
@@ -1516,7 +1380,7 @@
                             workout.source !== 'garmin' &&
                             workout.source !== 'zwift'
                           "
-                          class="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200"
+                          class="px-3 py-1 rounded-full text-xs font-semibold bg-elevated text-highlighted"
                         >
                           {{ workout.deviceName }}
                         </span>
@@ -1541,7 +1405,7 @@
                       <span
                         v-else
                         :class="getSourceBadgeClass(workout.source)"
-                        class="font-black uppercase tracking-widest text-[9px]"
+                        class="font-semibold text-xs"
                       >
                         {{ getWorkoutSourceLabel(workout) }}
                       </span>
@@ -1551,14 +1415,10 @@
 
                 <div class="mb-4 flex items-start justify-between sm:mb-6">
                   <div class="flex-1">
-                    <h1
-                      class="mb-2 text-xl font-black uppercase tracking-tight text-gray-900 dark:text-white sm:text-2xl"
-                    >
+                    <h1 class="text-2xl font-bold tracking-tight text-highlighted mb-2">
                       {{ workout.title }}
                     </h1>
-                    <div
-                      class="flex flex-wrap gap-2 text-[10px] font-black uppercase tracking-widest text-gray-600 dark:text-gray-400 sm:gap-3"
-                    >
+                    <div class="flex flex-wrap gap-2 text-xs font-medium text-muted sm:gap-3">
                       <div class="flex items-center gap-1">
                         <UIcon name="i-heroicons-clock" class="w-3.5 h-3.5" />
                         {{ formatDuration(workout.durationSec) }}
@@ -1579,7 +1439,7 @@
                             }
                           "
                         >
-                          <span v-if="workout.tags?.length" class="text-[9px] font-black">
+                          <span v-if="workout.tags?.length" class="text-2xs font-semibold">
                             {{ workout.tags.length }}
                           </span>
                         </UButton>
@@ -1592,7 +1452,7 @@
                             :text="`${pb.label}: ${pb.displayValue}${pb.unit === 's' ? '' : pb.unit}`"
                           >
                             <div
-                              class="flex items-center gap-0.5 bg-yellow-500/10 text-yellow-600 dark:text-yellow-400 px-1.5 py-0.5 rounded-full border border-yellow-500/20 lowercase font-black text-[10px] tracking-tight"
+                              class="flex items-center gap-0.5 bg-yellow-500/10 text-yellow-600 dark:text-yellow-400 px-1.5 py-0.5 rounded-full border border-yellow-500/20 lowercase font-semibold text-2xs"
                             >
                               <UIcon name="i-heroicons-trophy" class="w-2.5 h-2.5" />
                               {{ pb.label }}
@@ -1607,9 +1467,7 @@
                         class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between"
                       >
                         <div class="min-w-0 flex-1">
-                          <div
-                            class="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-2"
-                          >
+                          <div class="text-xs font-medium text-muted mb-2">
                             {{ t('detail_tags_title') }}
                           </div>
                           <UInputTags
@@ -1619,9 +1477,7 @@
                             variant="outline"
                             size="sm"
                           />
-                          <p
-                            class="mt-2 text-[10px] font-bold uppercase tracking-widest text-gray-400"
-                          >
+                          <p class="mt-2 text-xs font-medium text-muted">
                             {{ t('detail_local_tags_hint') }}
                           </p>
                         </div>
@@ -1661,18 +1517,14 @@
                         v-if="intervalsSourceTags.length > 0"
                         class="flex flex-wrap items-center gap-2"
                       >
-                        <span
-                          class="text-[10px] font-black uppercase tracking-widest text-gray-400"
-                        >
-                          Intervals
-                        </span>
+                        <span class="text-xs font-medium text-muted"> Intervals </span>
                         <UBadge
                           v-for="tag in intervalsSourceTags"
                           :key="tag"
                           color="neutral"
                           variant="subtle"
                           size="sm"
-                          class="font-black tracking-tight lowercase"
+                          class="font-semibold lowercase"
                         >
                           {{ tag }}
                         </UBadge>
@@ -1706,7 +1558,7 @@
                         arrow
                       >
                         <div
-                          class="text-[10px] font-black uppercase tracking-widest text-blue-600 dark:text-blue-400 border-b border-dashed border-blue-300 dark:border-blue-700 inline-block cursor-help"
+                          class="text-xs font-semibold text-blue-600 dark:text-blue-400 border-b border-dashed border-blue-300 dark:border-blue-700 inline-block cursor-help"
                         >
                           {{ t('metrics_tss') }}
                         </div>
@@ -1720,7 +1572,7 @@
                       />
                     </div>
                     <div
-                      class="text-xl font-black tracking-tight text-blue-900 dark:text-blue-100 sm:text-2xl"
+                      class="text-xl font-bold tracking-tight text-blue-900 dark:text-blue-100 sm:text-2xl"
                     >
                       {{ Math.round(workout.trainingLoad) }}
                     </div>
@@ -1734,7 +1586,7 @@
                           key: 'Avg HR',
                           label: t('metrics_avg_hr'),
                           value: workout.averageHr,
-                          unit: 'BPM'
+                          unit: 'bpm'
                         })
                       }
                     "
@@ -1746,7 +1598,7 @@
                         arrow
                       >
                         <div
-                          class="text-[10px] font-black uppercase tracking-widest text-pink-600 dark:text-pink-400 mb-1 border-b border-dashed border-pink-300 dark:border-pink-700 inline-block cursor-help"
+                          class="text-xs font-semibold text-pink-600 dark:text-pink-400 mb-1 border-b border-dashed border-pink-300 dark:border-pink-700 inline-block cursor-help"
                         >
                           {{ t('metrics_avg_hr') }}
                         </div>
@@ -1760,10 +1612,10 @@
                       />
                     </div>
                     <div
-                      class="text-xl font-black tracking-tight text-pink-900 dark:text-pink-100 sm:text-2xl"
+                      class="text-xl font-bold tracking-tight text-pink-900 dark:text-pink-100 sm:text-2xl"
                     >
                       {{ workout.averageHr }}
-                      <span class="text-xs font-bold text-pink-500 uppercase">BPM</span>
+                      <span class="text-xs font-semibold text-pink-500">bpm</span>
                     </div>
                   </div>
                   <div
@@ -1787,7 +1639,7 @@
                         arrow
                       >
                         <div
-                          class="text-[10px] font-black uppercase tracking-widest text-purple-600 dark:text-purple-400 mb-1 border-b border-dashed border-purple-300 dark:border-purple-700 inline-block cursor-help"
+                          class="text-xs font-semibold text-purple-600 dark:text-purple-400 mb-1 border-b border-dashed border-purple-300 dark:border-purple-700 inline-block cursor-help"
                         >
                           {{ t('metrics_avg_power') }}
                         </div>
@@ -1801,10 +1653,10 @@
                       />
                     </div>
                     <div
-                      class="text-xl font-black tracking-tight text-purple-900 dark:text-purple-100 sm:text-2xl"
+                      class="text-xl font-bold tracking-tight text-purple-900 dark:text-purple-100 sm:text-2xl"
                     >
                       {{ workout.averageWatts
-                      }}<span class="text-xs font-bold text-purple-500 uppercase">W</span>
+                      }}<span class="text-xs font-semibold text-purple-500">W</span>
                     </div>
                   </div>
                   <div
@@ -1828,7 +1680,7 @@
                         arrow
                       >
                         <div
-                          class="text-[10px] font-black uppercase tracking-widest text-indigo-600 dark:text-indigo-400 mb-1 border-b border-dashed border-indigo-300 dark:border-indigo-700 inline-block cursor-help"
+                          class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 mb-1 border-b border-dashed border-indigo-300 dark:border-indigo-700 inline-block cursor-help"
                         >
                           {{ t('metrics_np') }}
                         </div>
@@ -1842,21 +1694,19 @@
                       />
                     </div>
                     <div
-                      class="text-xl font-black tracking-tight text-indigo-900 dark:text-indigo-100 sm:text-2xl"
+                      class="text-xl font-bold tracking-tight text-indigo-900 dark:text-indigo-100 sm:text-2xl"
                     >
                       {{ workout.normalizedPower
-                      }}<span class="text-xs font-bold text-indigo-500 uppercase">W</span>
+                      }}<span class="text-xs font-semibold text-indigo-500">W</span>
                     </div>
                   </div>
                 </div>
 
                 <div
                   v-if="workout.description"
-                  class="mt-6 p-4 bg-gray-50 dark:bg-gray-950 rounded-xl border border-gray-100 dark:border-gray-800"
+                  class="mt-6 p-4 bg-muted rounded-xl border border-default"
                 >
-                  <p
-                    class="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-wrap leading-relaxed font-medium"
-                  >
+                  <p class="text-sm text-default whitespace-pre-wrap leading-relaxed font-medium">
                     {{ workout.description }}
                   </p>
                 </div>
@@ -1873,10 +1723,10 @@
                   workout.pacingScore ||
                   workout.executionScore
                 "
-                class="bg-white dark:bg-gray-900 rounded-none sm:rounded-xl shadow-none sm:shadow p-4 sm:p-6 border-x-0 sm:border-x border-y border-gray-100 dark:border-gray-800 h-full"
+                class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-4 sm:p-6 border-x-0 sm:border-x border-y border-default h-full"
               >
                 <h2
-                  class="mb-4 flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-gray-400 sm:mb-6"
+                  class="text-lg font-semibold text-highlighted mb-4 flex items-center gap-2 sm:mb-6"
                 >
                   <UIcon name="i-heroicons-star" class="w-4 h-4 text-amber-500" />
                   {{ t('performance_summary_header') }}
@@ -1896,26 +1746,22 @@
               <!-- Placeholder for when analysis is missing -->
               <div
                 v-else
-                class="bg-white dark:bg-gray-900 rounded-none sm:rounded-xl shadow-none sm:shadow p-4 sm:p-6 border-x-0 sm:border-x border-y border-gray-100 dark:border-gray-800 h-full flex flex-col items-center justify-center text-center"
+                class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-4 sm:p-6 border-x-0 sm:border-x border-y border-default h-full flex flex-col items-center justify-center text-center"
               >
-                <div
-                  class="w-12 h-12 bg-gray-50 dark:bg-gray-800 rounded-full flex items-center justify-center mb-4"
-                >
-                  <UIcon name="i-heroicons-sparkles" class="w-6 h-6 text-gray-400" />
+                <div class="w-12 h-12 bg-muted rounded-full flex items-center justify-center mb-4">
+                  <UIcon name="i-heroicons-sparkles" class="w-6 h-6 text-dimmed" />
                 </div>
-                <h2 class="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-2">
+                <h2 class="text-lg font-semibold text-highlighted mb-2">
                   {{ t('analysis_required_title') }}
                 </h2>
-                <p
-                  class="text-[10px] text-gray-500 font-bold uppercase tracking-widest leading-relaxed max-w-[140px]"
-                >
+                <p class="text-xs text-muted font-medium leading-relaxed max-w-[140px]">
                   {{ t('analysis_required_desc') }}
                 </p>
                 <UButton
                   color="neutral"
                   variant="subtle"
                   size="xs"
-                  class="mt-6 font-black uppercase tracking-widest text-[9px]"
+                  class="mt-6 font-semibold text-xs"
                   @click="
                     () => {
                       void scrollToSection('analysis')
@@ -1933,7 +1779,7 @@
             <div
               v-for="detection in detectedThresholds"
               :key="detection.type"
-              class="relative overflow-hidden bg-neutral-50 dark:bg-[#1A1A1A] border border-neutral-200 dark:border-gray-800 rounded-2xl p-6 sm:p-8 shadow-xl dark:shadow-2xl transition-all duration-300 group"
+              class="relative overflow-hidden bg-neutral-50 dark:bg-[#1A1A1A] border border-default rounded-xl p-6 sm:p-8 shadow-sm transition-all duration-300 group"
             >
               <!-- Decorative Accent -->
               <div class="absolute top-0 left-0 w-1 h-full bg-primary-500" />
@@ -1947,19 +1793,17 @@
                     >
                       <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary-500" />
                     </div>
-                    <h3
-                      class="text-lg font-black text-neutral-900 dark:text-white uppercase tracking-tight italic"
-                    >
+                    <h3 class="text-base font-semibold text-highlighted">
                       {{ t('level_up_detected', { sport: detection.sportName }) }}
                     </h3>
                   </div>
 
                   <div class="space-y-2">
-                    <p class="text-neutral-600 dark:text-gray-300 leading-relaxed">
+                    <p class="text-toned leading-relaxed">
                       {{ t('level_up_desc', { label: detection.label }) }}
                     </p>
                     <div class="flex items-center gap-2">
-                      <p class="text-xs text-neutral-500 dark:text-gray-500 font-medium">
+                      <p class="text-xs text-muted font-medium">
                         {{
                           t('level_up_peak_effort', {
                             value: detection.peakValue,
@@ -1972,7 +1816,7 @@
                         color="neutral"
                         variant="subtle"
                         size="xs"
-                        class="uppercase text-[8px] font-bold"
+                        class="text-2xs font-semibold"
                         :label="t('level_up_estimated')"
                       />
                     </div>
@@ -1984,7 +1828,7 @@
                         size="md"
                         color="primary"
                         variant="solid"
-                        class="font-black px-6 shadow-lg shadow-primary-500/20"
+                        class="font-semibold px-6 shadow-lg"
                         :label="t('level_up_update_now')"
                         @click="
                           () => {
@@ -1996,7 +1840,7 @@
                         size="md"
                         color="neutral"
                         variant="ghost"
-                        class="text-neutral-500 hover:text-neutral-900 dark:text-gray-400 dark:hover:text-white font-bold"
+                        class="text-muted hover:text-highlighted font-semibold"
                         :label="t('level_up_later')"
                         @click="
                           () => {
@@ -2005,7 +1849,7 @@
                         "
                       />
                     </div>
-                    <p class="text-[9px] text-neutral-400 dark:text-gray-500 italic leading-tight">
+                    <p class="text-2xs text-muted leading-tight">
                       {{ t('level_up_sync_note') }}
                     </p>
                   </div>
@@ -2014,17 +1858,15 @@
                 <!-- Right: High-Contrast Visualization -->
                 <div class="flex items-center justify-center lg:justify-end shrink-0">
                   <div
-                    class="flex items-center gap-4 sm:gap-8 bg-neutral-100 dark:bg-black/40 p-6 rounded-2xl border border-neutral-200 dark:border-white/5"
+                    class="flex items-center gap-4 sm:gap-8 bg-elevated/40 p-6 rounded-xl border border-default"
                   >
                     <!-- Old Value -->
                     <div class="text-center">
-                      <div
-                        class="text-[10px] font-black text-neutral-400 dark:text-gray-500 uppercase tracking-widest mb-1"
-                      >
+                      <div class="text-xs font-medium text-muted mb-1">
                         {{ t('level_up_old') }}
                       </div>
                       <div
-                        class="text-2xl font-bold text-neutral-400 dark:text-gray-400 line-through decoration-neutral-300 dark:decoration-gray-600"
+                        class="text-2xl font-bold text-muted line-through decoration-neutral-300 dark:decoration-gray-600"
                       >
                         {{ detection.oldValue
                         }}<span class="text-xs ml-0.5">{{ detection.unit.trim() }}</span>
@@ -2035,31 +1877,23 @@
                     <div class="flex flex-col items-center gap-1">
                       <div
                         v-if="detection.percent > 0"
-                        class="text-[10px] font-black text-primary-500 bg-primary-500/10 px-2 py-0.5 rounded-full"
+                        class="text-2xs font-semibold text-primary-500 bg-primary-500/10 px-2 py-0.5 rounded-full"
                       >
                         +{{ detection.percent }}%
                       </div>
-                      <UIcon
-                        name="i-heroicons-arrow-long-right"
-                        class="w-8 h-8 text-neutral-300 dark:text-gray-600"
-                      />
+                      <UIcon name="i-heroicons-arrow-long-right" class="w-8 h-8 text-dimmed" />
                     </div>
 
                     <!-- New Value -->
                     <div class="text-center relative">
-                      <div
-                        class="text-[10px] font-black text-primary-500 uppercase tracking-widest mb-1"
-                      >
+                      <div class="text-xs font-semibold text-primary-500 mb-1">
                         {{ t('level_up_new') }}
                       </div>
-                      <div
-                        class="text-4xl font-black text-neutral-900 dark:text-white flex items-baseline gap-1"
-                      >
+                      <div class="text-3xl font-bold text-highlighted flex items-baseline gap-1">
                         {{ detection.newValue }}
-                        <span
-                          class="text-sm font-bold text-neutral-400 dark:text-gray-500 uppercase"
-                          >{{ detection.unit.trim() }}</span
-                        >
+                        <span class="text-sm font-semibold text-muted">{{
+                          detection.unit.trim()
+                        }}</span>
                       </div>
                     </div>
                   </div>
@@ -2075,7 +1909,7 @@
             class="scroll-mt-20 space-y-4"
             :style="sectionStyle('exercises')"
           >
-            <h2 class="text-base font-black uppercase tracking-widest text-gray-400 px-5 sm:px-0">
+            <h2 class="text-lg font-semibold text-highlighted px-5 sm:px-0">
               {{ t('sections_exercises') }}
             </h2>
             <WorkoutsExerciseList :exercises="workout.exercises" />
@@ -2085,7 +1919,7 @@
           <div
             v-if="isSectionEnabled('nutrition')"
             id="nutrition"
-            class="scroll-mt-20 bg-zinc-50 dark:bg-gray-900 rounded-none sm:rounded-3xl shadow-sm dark:shadow-2xl p-6 sm:p-10 border-x-0 sm:border-x border-y border-zinc-200 dark:border-white/5 relative overflow-hidden flex flex-col gap-8"
+            class="scroll-mt-20 bg-default rounded-none sm:rounded-xl shadow-sm p-6 sm:p-10 border-x-0 sm:border-x border-y border-default relative overflow-hidden flex flex-col gap-8"
             :style="sectionStyle('nutrition')"
           >
             <!-- GHOST DECORATION (Dark Only) -->
@@ -2096,30 +1930,24 @@
             <div class="flex items-center justify-between relative z-10">
               <div class="flex items-center gap-4">
                 <div
-                  class="w-12 h-12 rounded-2xl flex items-center justify-center bg-orange-500/10 border border-orange-500/20 shadow-inner"
+                  class="w-12 h-12 rounded-xl flex items-center justify-center bg-orange-500/10 border border-orange-500/20 shadow-inner"
                 >
                   <UIcon name="i-heroicons-beaker" class="w-6 h-6 text-orange-500" />
                 </div>
                 <div class="flex flex-col">
-                  <h2
-                    class="text-xl sm:text-2xl font-black uppercase tracking-tighter text-black dark:text-white"
-                  >
+                  <h2 class="text-lg font-semibold text-highlighted">
                     {{ t('nutrition_header') }}
                   </h2>
-                  <span
-                    class="font-mono text-[10px] text-zinc-600 dark:text-zinc-500 uppercase tracking-widest"
-                    >{{ t('detail_metabolic_balance') }}</span
-                  >
+                  <span class="text-xs text-muted">{{ t('detail_metabolic_balance') }}</span>
                 </div>
               </div>
 
               <div v-if="workout.plannedWorkout?.tss" class="text-right flex flex-col items-end">
-                <span
-                  class="font-mono text-[9px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-widest mb-1"
-                  >{{ t('nutrition_energy_delta') }}</span
-                >
+                <span class="text-xs font-medium text-muted mb-1">{{
+                  t('nutrition_energy_delta')
+                }}</span>
                 <div
-                  class="text-xl font-black tabular-nums tracking-tighter"
+                  class="text-xl font-bold tabular-nums tracking-tight"
                   :class="kJDelta >= 10 ? 'text-red-500' : 'text-[#00DC82]'"
                 >
                   {{ t('nutrition_vs_plan', { delta: (kJDelta > 0 ? '+' : '') + kJDelta }) }}
@@ -2134,30 +1962,25 @@
                 <div
                   v-for="item in nutritionEstimate"
                   :key="item.label"
-                  class="relative group/tile overflow-hidden p-4 rounded-2xl bg-white dark:bg-white/[0.02] border border-zinc-200 dark:border-white/5 shadow-sm dark:shadow-inner transition-all hover:bg-zinc-100 dark:hover:bg-white/[0.04]"
+                  class="relative group/tile overflow-hidden p-4 rounded-xl bg-white dark:bg-white/[0.02] border border-default shadow-sm dark:shadow-inner transition-all hover:bg-zinc-100 dark:hover:bg-white/[0.04]"
                 >
                   <!-- 1px Gradient Border Overlay -->
                   <div
-                    class="absolute inset-0 pointer-events-none opacity-0 group-hover/tile:opacity-100 transition-opacity border border-primary-500/30 rounded-2xl"
+                    class="absolute inset-0 pointer-events-none opacity-0 group-hover/tile:opacity-100 transition-opacity border border-primary-500/30 rounded-xl"
                   />
 
                   <div class="flex flex-col relative z-10">
                     <div class="flex items-center gap-2 mb-2">
                       <UIcon :name="item.icon" class="w-3.5 h-3.5" :class="item.iconClass" />
-                      <span
-                        class="font-mono text-[8px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-widest"
-                        >{{ item.label }}</span
-                      >
+                      <span class="text-2xs font-medium text-muted">{{ item.label }}</span>
                     </div>
                     <div class="flex items-baseline gap-1">
-                      <span
-                        class="text-2xl font-black text-black dark:text-white tracking-tighter"
-                        >{{ item.value.split(' ')[0] }}</span
-                      >
-                      <span
-                        class="text-[10px] font-bold text-zinc-600 dark:text-zinc-500 uppercase opacity-60"
-                        >{{ item.value.split(' ')[1] }}</span
-                      >
+                      <span class="text-2xl font-bold text-highlighted tracking-tight">{{
+                        item.value.split(' ')[0]
+                      }}</span>
+                      <span class="text-xs font-medium text-muted opacity-60">{{
+                        item.value.split(' ')[1]
+                      }}</span>
                     </div>
                   </div>
                 </div>
@@ -2167,24 +1990,21 @@
               <div class="flex flex-col gap-6">
                 <div class="flex flex-col gap-2">
                   <div class="flex justify-between items-end">
-                    <span
-                      class="font-mono text-[9px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-widest"
+                    <span class="text-xs font-medium text-muted"
                       >{{ t('nutrition_actual_energy') }} /
                       {{ t('nutrition_planned_energy') }}</span
                     >
-                    <span
-                      class="font-mono text-[9px] font-bold text-zinc-600 dark:text-zinc-400 tabular-nums"
-                    >
+                    <span class="tabular-nums text-2xs font-semibold text-toned tabular-nums">
                       {{ workout.kilojoules || 0 }} / {{ plannedKJ || 0 }} kJ
                     </span>
                   </div>
 
                   <div
-                    class="relative h-4 w-full bg-zinc-200 dark:bg-white/5 rounded-full overflow-hidden border border-zinc-300 dark:border-white/5"
+                    class="relative h-4 w-full bg-accented/5 rounded-full overflow-hidden border border-accented"
                   >
                     <!-- Progress Bar -->
                     <div
-                      class="absolute inset-y-0 left-0 bg-gradient-to-r from-orange-600 to-orange-400 transition-all duration-1000 shadow-[0_0_15px_rgba(251,146,60,0.3)]"
+                      class="absolute inset-y-0 left-0 bg-gradient-to-r from-orange-600 to-orange-400 transition-all duration-1000"
                       :style="{
                         width:
                           Math.min(((workout.kilojoules || 0) / (plannedKJ || 1)) * 100, 100) + '%'
@@ -2201,9 +2021,7 @@
                     />
                   </div>
 
-                  <div
-                    class="flex justify-between text-[8px] font-black text-zinc-500 dark:text-zinc-600 uppercase tracking-widest px-1"
-                  >
+                  <div class="flex justify-between text-2xs font-medium text-muted px-1">
                     <span>{{ t('detail_deficit') }}</span>
                     <span>{{ t('detail_surplus') }}</span>
                   </div>
@@ -2211,21 +2029,20 @@
 
                 <!-- STOMACH FEEL HUD -->
                 <div
-                  class="p-5 rounded-2xl bg-white dark:bg-white/[0.02] border border-zinc-200 dark:border-white/5 flex flex-col gap-4 shadow-sm dark:shadow-inner"
+                  class="p-5 rounded-xl bg-white dark:bg-white/[0.02] border border-default flex flex-col gap-4 shadow-sm dark:shadow-inner"
                 >
-                  <span
-                    class="font-mono text-[9px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-widest text-center"
-                    >{{ t('nutrition_digestion_header') }}</span
-                  >
+                  <span class="text-xs font-medium text-muted text-center">{{
+                    t('nutrition_digestion_header')
+                  }}</span>
                   <div class="flex items-center justify-center gap-3">
                     <button
                       v-for="i in 5"
                       :key="i"
-                      class="w-10 h-10 rounded-xl flex items-center justify-center font-black text-lg transition-all duration-300 relative group/pill shadow-sm"
+                      class="w-10 h-10 rounded-xl flex items-center justify-center font-semibold text-lg transition-all duration-300 relative group/pill shadow-sm"
                       :class="[
                         stomachFeel === i
-                          ? 'bg-[#00DC82] text-black scale-110 shadow-[0_0_20px_rgba(0,220,130,0.4)] z-20'
-                          : 'bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-zinc-500 hover:bg-zinc-200 dark:hover:bg-white/10'
+                          ? 'bg-[#00DC82] text-black scale-110 z-20'
+                          : 'bg-elevated/5 text-toned hover:bg-accented/10'
                       ]"
                       @click="
                         () => {
@@ -2237,14 +2054,12 @@
                     </button>
                   </div>
                   <div class="flex justify-between px-2">
-                    <span
-                      class="text-[8px] font-black text-zinc-400 dark:text-zinc-600 uppercase tracking-[0.2em] opacity-60"
-                      >{{ t('nutrition_digestion_poor') }}</span
-                    >
-                    <span
-                      class="text-[8px] font-black text-zinc-400 dark:text-zinc-600 uppercase tracking-[0.2em] opacity-60"
-                      >{{ t('nutrition_digestion_great') }}</span
-                    >
+                    <span class="text-2xs font-medium text-muted opacity-60">{{
+                      t('nutrition_digestion_poor')
+                    }}</span>
+                    <span class="text-2xs font-medium text-muted opacity-60">{{
+                      t('nutrition_digestion_great')
+                    }}</span>
                   </div>
                 </div>
               </div>
@@ -2253,19 +2068,17 @@
             <!-- Recovery Correction Banner (Compact HUD Style) -->
             <div
               v-if="kJDelta >= 10"
-              class="p-4 bg-red-500/5 rounded-2xl border border-red-500/10 flex items-start gap-4 relative z-10"
+              class="p-4 bg-red-500/5 rounded-xl border border-red-500/10 flex items-start gap-4 relative z-10"
             >
               <UIcon
                 name="i-heroicons-exclamation-triangle"
                 class="w-6 h-6 text-red-500 shrink-0"
               />
               <div class="flex flex-col">
-                <h3
-                  class="font-black text-red-600 dark:text-red-400 text-xs uppercase tracking-widest mb-1"
-                >
+                <h3 class="text-base font-semibold text-red-600 dark:text-red-400 mb-1">
                   {{ t('nutrition_adjustment_title') }}
                 </h3>
-                <p class="text-[11px] text-zinc-600 dark:text-zinc-400 font-medium leading-relaxed">
+                <p class="text-2xs text-toned font-medium leading-relaxed">
                   {{ t('nutrition_adjustment_desc', { delta: kJDelta, carbs: recoveryCarbBump }) }}
                 </p>
               </div>
@@ -2280,7 +2093,7 @@
             :style="sectionStyle('analysis')"
           >
             <h2
-              class="hidden sm:block text-base font-black uppercase tracking-[0.25em] text-zinc-500 px-5 sm:px-0 mb-4 sm:mb-0"
+              class="text-lg font-semibold text-highlighted hidden sm:block px-5 sm:px-0 mb-4 sm:mb-0"
             >
               {{ t('analysis_header') }}
             </h2>
@@ -2299,7 +2112,7 @@
 
             <!-- DETAILED INSIGHT HUD -->
             <div
-              class="bg-zinc-50 dark:bg-gray-900 rounded-none sm:rounded-3xl shadow-sm dark:shadow-2xl p-6 sm:p-10 border-x-0 sm:border-x border-y border-zinc-200 dark:border-white/5 relative overflow-hidden"
+              class="bg-default rounded-none sm:rounded-xl shadow-sm p-6 sm:p-10 border-x-0 sm:border-x border-y border-default relative overflow-hidden"
             >
               <div class="flex items-center justify-between mb-10 relative z-10">
                 <div class="flex items-center gap-3">
@@ -2308,9 +2121,7 @@
                   >
                     <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary-500" />
                   </div>
-                  <h3
-                    class="text-lg sm:text-xl font-black uppercase tracking-tighter text-black dark:text-white"
-                  >
+                  <h3 class="text-base font-semibold text-highlighted">
                     {{ t('analysis_detail_title') }}
                   </h3>
                 </div>
@@ -2322,7 +2133,7 @@
                     <p class="text-xs font-semibold text-amber-900 dark:text-amber-100">
                       {{ t('analysis_quota_skipped_title') }}
                     </p>
-                    <p class="text-[11px] text-amber-800/90 dark:text-amber-200 mt-1">
+                    <p class="text-2xs text-amber-800/90 dark:text-amber-200 mt-1">
                       {{ t('analysis_quota_skipped_desc') }}
                     </p>
                     <div class="flex flex-wrap gap-2 mt-3">
@@ -2360,7 +2171,7 @@
                     color="primary"
                     variant="solid"
                     size="md"
-                    class="font-black uppercase tracking-widest text-[11px] px-6"
+                    class="font-semibold text-xs px-6"
                     :loading="isAnalyzingWorkout"
                     :disabled="isAnalyzingWorkout"
                     @click="
@@ -2377,7 +2188,7 @@
                     color="neutral"
                     variant="subtle"
                     size="sm"
-                    class="font-black uppercase tracking-widest text-[10px] bg-white dark:bg-white/5 border-zinc-200 dark:border-white/10"
+                    class="font-semibold text-xs bg-default border-default"
                     :loading="isAnalyzingWorkout"
                     :disabled="isAnalyzingWorkout"
                     @click="
@@ -2394,7 +2205,7 @@
                     color="primary"
                     variant="outline"
                     size="sm"
-                    class="font-black uppercase tracking-widest text-[10px] hidden sm:flex"
+                    class="font-semibold text-xs hidden sm:flex"
                     :loading="publishingSummary"
                     :disabled="publishingSummary || analyzingWorkout"
                     @click="
@@ -2412,14 +2223,10 @@
               <div v-if="workout.aiAnalysisJson" class="space-y-12 relative z-10">
                 <!-- Coach's Briefing (Executive Summary) -->
                 <div
-                  class="bg-white dark:bg-white/[0.03] backdrop-blur-md rounded-2xl p-8 border border-zinc-200 dark:border-white/10 relative overflow-hidden group/briefing shadow-sm dark:shadow-none"
+                  class="bg-white dark:bg-white/[0.03] backdrop-blur-md rounded-xl p-8 border border-default relative overflow-hidden group/briefing shadow-sm dark:shadow-none"
                 >
-                  <div
-                    class="absolute top-0 left-0 w-1.5 h-full bg-primary-500 shadow-[0_0_15px_#00DC82]"
-                  />
-                  <h3
-                    class="font-mono text-[9px] font-black uppercase tracking-[0.3em] text-zinc-600 dark:text-zinc-500 mb-5 flex items-center gap-2"
-                  >
+                  <div class="absolute top-0 left-0 w-1.5 h-full bg-primary-500" />
+                  <h3 class="text-base font-semibold text-highlighted mb-5 flex items-center gap-2">
                     <UIcon
                       name="i-heroicons-light-bulb"
                       class="w-4 h-4 text-primary-500 animate-pulse"
@@ -2427,7 +2234,7 @@
                     {{ t('detail_key_takeaway') }}
                   </h3>
                   <p
-                    class="text-lg text-zinc-800 dark:text-zinc-100 leading-relaxed font-medium drop-shadow-sm whitespace-pre-wrap"
+                    class="text-lg text-highlighted leading-relaxed font-medium whitespace-pre-wrap"
                   >
                     {{ workout.aiAnalysisJson.executive_summary }}
                   </p>
@@ -2441,18 +2248,16 @@
                   <div
                     v-for="(section, index) in workout.aiAnalysisJson.sections"
                     :key="index"
-                    class="overflow-hidden border border-zinc-200 dark:border-white/5 bg-white dark:bg-white/[0.01] rounded-2xl group/section hover:bg-zinc-50 dark:hover:bg-white/[0.03] transition-all duration-500 shadow-sm dark:shadow-none"
+                    class="overflow-hidden border border-default bg-white dark:bg-white/[0.01] rounded-xl group/section hover:bg-zinc-50 dark:hover:bg-white/[0.03] transition-all duration-500 shadow-sm dark:shadow-none"
                   >
                     <div
-                      class="px-6 py-4 border-b border-zinc-100 dark:border-white/5 flex items-center justify-between bg-zinc-50/50 dark:bg-white/[0.02]"
+                      class="px-6 py-4 border-b border-default flex items-center justify-between bg-zinc-50/50 dark:bg-white/[0.02]"
                     >
-                      <h3
-                        class="font-mono text-[9px] font-black uppercase tracking-[0.25em] text-zinc-500 dark:text-zinc-400"
-                      >
+                      <h3 class="text-base font-semibold text-highlighted">
                         {{ section.title }}
                       </h3>
                       <div
-                        class="px-2 py-0.5 rounded border font-black uppercase tracking-widest text-[8px] transition-colors duration-500"
+                        class="px-2 py-0.5 rounded border font-semibold text-2xs transition-colors duration-500"
                         :class="getStatusPillClass(section.status)"
                       >
                         {{ section.status_label || section.status }}
@@ -2463,7 +2268,7 @@
                         <li
                           v-for="(point, pIndex) in section.analysis_points"
                           :key="pIndex"
-                          class="flex items-start gap-3 text-sm text-zinc-700 dark:text-zinc-300 font-medium leading-relaxed"
+                          class="flex items-start gap-3 text-sm text-default font-medium leading-relaxed"
                         >
                           <UIcon
                             name="i-heroicons-chevron-right"
@@ -2480,14 +2285,10 @@
                 <!-- Strategic Recommendations HUD -->
                 <div
                   v-if="workout.aiAnalysisJson.recommendations?.length"
-                  class="overflow-hidden border border-zinc-200 dark:border-white/5 bg-white dark:bg-white/[0.01] rounded-2xl shadow-sm dark:shadow-inner"
+                  class="overflow-hidden border border-default bg-white dark:bg-white/[0.01] rounded-xl shadow-sm dark:shadow-inner"
                 >
-                  <div
-                    class="px-8 py-5 border-b border-zinc-100 dark:border-white/5 bg-zinc-50/50 dark:bg-white/[0.02]"
-                  >
-                    <h3
-                      class="font-mono text-[9px] font-black uppercase tracking-[0.3em] text-zinc-500 dark:text-zinc-400 flex items-center gap-2"
-                    >
+                  <div class="px-8 py-5 border-b border-default bg-zinc-50/50 dark:bg-white/[0.02]">
+                    <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
                       <UIcon
                         name="i-heroicons-clipboard-document-list"
                         class="w-4 h-4 text-primary-500"
@@ -2503,22 +2304,18 @@
                       :class="getPriorityBorderClass(rec.priority)"
                     >
                       <div class="flex items-center gap-3 mb-2">
-                        <h4
-                          class="text-base font-black text-black dark:text-white uppercase tracking-tight"
-                        >
+                        <h4 class="text-sm font-semibold text-highlighted">
                           {{ rec.title }}
                         </h4>
                         <span
                           v-if="rec.priority"
                           :class="getPriorityBadgeClass(rec.priority)"
-                          class="text-[8px] px-2 py-0.5 rounded-full font-black uppercase tracking-widest border border-zinc-200 dark:border-white/10 bg-zinc-100 dark:bg-white/5"
+                          class="text-2xs px-2 py-0.5 rounded-full font-semibold capitalize border border-default bg-elevated/5"
                         >
                           {{ rec.priority }}
                         </span>
                       </div>
-                      <p
-                        class="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed font-medium whitespace-pre-wrap"
-                      >
+                      <p class="text-sm text-toned leading-relaxed font-medium whitespace-pre-wrap">
                         {{ rec.description }}
                       </p>
                     </div>
@@ -2535,7 +2332,7 @@
                 >
                   <div
                     v-if="workout.aiAnalysisJson.strengths?.length"
-                    class="rounded-2xl p-8 border border-[#00DC82]/10 bg-white dark:bg-[#00DC82]/[0.02] relative overflow-hidden group/str shadow-sm dark:shadow-none"
+                    class="rounded-xl p-8 border border-[#00DC82]/10 bg-white dark:bg-[#00DC82]/[0.02] relative overflow-hidden group/str shadow-sm dark:shadow-none"
                   >
                     <div
                       class="absolute top-0 right-0 p-4 opacity-5 group-hover/str:opacity-10 transition-opacity"
@@ -2543,7 +2340,7 @@
                       <UIcon name="i-heroicons-bolt" class="w-20 h-20 text-[#00DC82]" />
                     </div>
                     <h3
-                      class="font-mono text-[9px] font-black uppercase tracking-[0.3em] text-[#00DC82] mb-6 flex items-center gap-2"
+                      class="text-base font-semibold text-highlighted text-[#00DC82] mb-6 flex items-center gap-2"
                     >
                       {{ t('detail_performance_strengths') }}
                     </h3>
@@ -2551,7 +2348,7 @@
                       <li
                         v-for="(strength, index) in workout.aiAnalysisJson.strengths"
                         :key="index"
-                        class="flex items-start gap-3 text-xs font-bold text-zinc-700 dark:text-zinc-200"
+                        class="flex items-start gap-3 text-xs font-semibold text-default"
                       >
                         <UIcon
                           name="i-heroicons-check-circle"
@@ -2564,7 +2361,7 @@
 
                   <div
                     v-if="workout.aiAnalysisJson.weaknesses?.length"
-                    class="rounded-2xl p-8 border border-orange-500/10 bg-white dark:bg-orange-500/[0.02] relative overflow-hidden group/weak shadow-sm dark:shadow-none"
+                    class="rounded-xl p-8 border border-orange-500/10 bg-white dark:bg-orange-500/[0.02] relative overflow-hidden group/weak shadow-sm dark:shadow-none"
                   >
                     <div
                       class="absolute top-0 right-0 p-4 opacity-5 group-hover/weak:opacity-10 transition-opacity"
@@ -2572,7 +2369,7 @@
                       <UIcon name="i-heroicons-fire" class="w-20 h-20 text-orange-500" />
                     </div>
                     <h3
-                      class="font-mono text-[9px] font-black uppercase tracking-[0.3em] text-orange-600 dark:text-orange-400 mb-6 flex items-center gap-2"
+                      class="text-base font-semibold text-orange-600 dark:text-orange-400 mb-6 flex items-center gap-2"
                     >
                       {{ t('detail_technical_limitors') }}
                     </h3>
@@ -2580,7 +2377,7 @@
                       <li
                         v-for="(weakness, index) in workout.aiAnalysisJson.weaknesses"
                         :key="index"
-                        class="flex items-start gap-3 text-xs font-bold text-zinc-700 dark:text-zinc-200"
+                        class="flex items-start gap-3 text-xs font-semibold text-default"
                       >
                         <UIcon
                           name="i-heroicons-arrow-trending-up"
@@ -2595,11 +2392,9 @@
                 <!-- Telemetry Validation -->
                 <div
                   v-if="workout.aiAnalyzedAt"
-                  class="flex justify-between items-center pt-8 border-t border-zinc-100 dark:border-white/5"
+                  class="flex justify-between items-center pt-8 border-t border-default"
                 >
-                  <div
-                    class="font-mono text-[9px] font-black text-zinc-400 dark:text-zinc-600 uppercase tracking-[0.2em]"
-                  >
+                  <div class="text-xs font-medium text-muted">
                     {{ t('detail_sync_completed', { date: formatDate(workout.aiAnalyzedAt) }) }}
                   </div>
                 </div>
@@ -2609,19 +2404,14 @@
               <div v-else-if="workout.aiAnalysis" class="space-y-6 relative z-10">
                 <div class="prose prose-sm dark:prose-invert max-w-none px-2">
                   <!-- eslint-disable vue/no-v-html -- markdown-rendered analysis -->
-                  <div
-                    class="text-zinc-300 font-medium leading-relaxed"
-                    v-html="renderedAnalysis"
-                  />
+                  <div class="text-dimmed font-medium leading-relaxed" v-html="renderedAnalysis" />
                   <!-- eslint-enable vue/no-v-html -->
                 </div>
                 <div
                   v-if="workout.aiAnalyzedAt"
                   class="flex justify-between items-center pt-8 border-t border-white/5"
                 >
-                  <div
-                    class="font-mono text-[9px] font-black text-zinc-600 uppercase tracking-[0.2em]"
-                  >
+                  <div class="text-xs font-medium text-muted">
                     {{ t('detail_legacy_sync', { date: formatDate(workout.aiAnalyzedAt) }) }}
                   </div>
                 </div>
@@ -2633,17 +2423,17 @@
                 class="text-center py-24 relative z-10"
               >
                 <UIcon name="i-heroicons-exclamation-triangle" class="w-10 h-10 text-error-500" />
-                <p class="text-sm font-black uppercase tracking-[0.3em] text-white mt-4 mb-2">
+                <p class="text-sm font-semibold text-white mt-4 mb-2">
                   {{ t('analyzing_failed_title') }}
                 </p>
-                <p class="text-xs text-zinc-500 max-w-sm mx-auto leading-relaxed">
+                <p class="text-xs text-muted max-w-sm mx-auto leading-relaxed">
                   {{ t('detail_analysis_not_finished') }}
                 </p>
                 <UButton
                   size="lg"
                   color="primary"
                   variant="solid"
-                  class="mt-10 font-black uppercase tracking-[0.2em] text-[11px] px-10 py-4 rounded-xl"
+                  class="mt-10 font-semibold text-xs px-10 py-4 rounded-xl"
                   @click="
                     () => {
                       void analyzeWorkout()
@@ -2656,24 +2446,24 @@
 
               <div v-else-if="!isAnalyzingWorkout" class="text-center py-24 relative z-10">
                 <div
-                  class="w-20 h-20 bg-white/5 rounded-3xl flex items-center justify-center mx-auto mb-8 border border-white/10 group-hover:border-primary-500/30 transition-colors"
+                  class="w-20 h-20 bg-white/5 rounded-xl flex items-center justify-center mx-auto mb-8 border border-white/10 group-hover:border-primary-500/30 transition-colors"
                 >
                   <UIcon
                     name="i-heroicons-bolt"
-                    class="w-10 h-10 text-zinc-600 opacity-40 group-hover:text-primary-500 transition-colors"
+                    class="w-10 h-10 text-toned opacity-40 group-hover:text-primary-500 transition-colors"
                   />
                 </div>
-                <p class="text-sm font-black uppercase tracking-[0.3em] text-white mb-2">
+                <p class="text-sm font-semibold text-white mb-2">
                   {{ t('detail_audit_pending') }}
                 </p>
-                <p class="text-xs text-zinc-500 max-w-sm mx-auto leading-relaxed">
+                <p class="text-xs text-muted max-w-sm mx-auto leading-relaxed">
                   {{ t('detail_audit_pending_desc') }}
                 </p>
                 <UButton
                   size="lg"
                   color="primary"
                   variant="solid"
-                  class="mt-10 font-black uppercase tracking-[0.2em] text-[11px] px-10 py-4 shadow-[0_0_30px_rgba(0,220,130,0.2)] rounded-xl"
+                  class="mt-10 font-semibold text-xs px-10 py-4 rounded-xl"
                   @click="
                     () => {
                       void analyzeWorkout()
@@ -2697,10 +2487,10 @@
                     class="absolute inset-0 m-auto w-8 h-8 text-primary-500 animate-pulse"
                   />
                 </div>
-                <p class="text-sm text-white font-black uppercase tracking-[0.3em] animate-pulse">
+                <p class="text-sm text-white font-semibold animate-pulse">
                   {{ t('analysis_analyzing') }}
                 </p>
-                <p class="text-[10px] font-mono text-zinc-500 uppercase mt-2 tracking-widest">
+                <p class="text-xs text-muted mt-2">
                   {{ t('detail_cross_referencing') }}
                 </p>
               </div>
@@ -2714,13 +2504,11 @@
             class="scroll-mt-20 space-y-6"
             :style="sectionStyle('power-curve')"
           >
-            <h2
-              class="text-base font-black uppercase tracking-[0.25em] text-zinc-600 dark:text-zinc-500 px-5 sm:px-0"
-            >
+            <h2 class="text-lg font-semibold text-highlighted px-5 sm:px-0">
               {{ t('sections_power_curve') }}
             </h2>
             <div
-              class="bg-zinc-50 dark:bg-gray-900 rounded-none sm:rounded-3xl shadow-sm dark:shadow-2xl p-6 sm:p-10 border-x-0 sm:border-x border-y border-zinc-200 dark:border-white/5 relative overflow-hidden"
+              class="bg-default rounded-none sm:rounded-xl shadow-sm p-6 sm:p-10 border-x-0 sm:border-x border-y border-default relative overflow-hidden"
             >
               <PowerCurveChart :workout-id="workout.id" />
             </div>
@@ -2734,7 +2522,7 @@
             :style="sectionStyle('intervals')"
           >
             <h2
-              class="text-base font-black uppercase tracking-[0.25em] text-zinc-600 dark:text-zinc-500 px-5 sm:px-0 flex items-center justify-between w-full"
+              class="text-lg font-semibold text-highlighted px-5 sm:px-0 flex items-center justify-between w-full"
             >
               <span>{{ t('sections_intervals') }}</span>
               <UButton
@@ -2742,14 +2530,14 @@
                 size="xs"
                 variant="ghost"
                 color="neutral"
-                class="font-black uppercase tracking-widest text-[9px]"
+                class="font-semibold text-xs"
                 :to="`/workouts/${workout.id}/intervals`"
               >
                 {{ t('interval_audit') }}
               </UButton>
             </h2>
             <div
-              class="bg-zinc-50 dark:bg-gray-900 rounded-none sm:rounded-3xl shadow-sm dark:shadow-2xl p-0 border-x-0 sm:border-x border-y border-zinc-200 dark:border-white/5 relative overflow-hidden"
+              class="bg-default rounded-none sm:rounded-xl shadow-sm p-0 border-x-0 sm:border-x border-y border-default relative overflow-hidden"
             >
               <IntervalsAnalysis
                 :workout-id="workout.id"
@@ -2765,7 +2553,7 @@
             class="scroll-mt-20 space-y-4"
             :style="sectionStyle('advanced')"
           >
-            <h2 class="text-base font-black uppercase tracking-widest text-gray-400 px-5 sm:px-0">
+            <h2 class="text-lg font-semibold text-highlighted px-5 sm:px-0">
               {{ t('sections_advanced') }}
             </h2>
             <AdvancedWorkoutMetrics :workout-id="workout.id" @open-metric="handleOpenMetric" />
@@ -2779,7 +2567,7 @@
             :style="sectionStyle('map')"
           >
             <h2
-              class="text-base font-black uppercase tracking-widest text-gray-400 px-4 sm:px-0 flex items-center justify-between w-full"
+              class="text-lg font-semibold text-highlighted px-4 sm:px-0 flex items-center justify-between w-full"
             >
               <span>{{ t('sections_map') }}</span>
               <UButton
@@ -2787,7 +2575,7 @@
                 size="xs"
                 variant="ghost"
                 color="neutral"
-                class="font-black uppercase tracking-widest text-[9px]"
+                class="font-semibold text-xs"
                 :to="`/workouts/${workout.id}/map`"
               >
                 {{ t('map_analysis') }}
@@ -2811,7 +2599,7 @@
             class="scroll-mt-20 space-y-4"
             :style="sectionStyle('pacing')"
           >
-            <h2 class="text-base font-black uppercase tracking-widest text-gray-400 px-5 sm:px-0">
+            <h2 class="text-lg font-semibold text-highlighted px-5 sm:px-0">
               {{ t('sections_pacing') }}
             </h2>
             <PacingAnalysis
@@ -2828,7 +2616,7 @@
             class="scroll-mt-20 space-y-4"
             :style="sectionStyle('timeline')"
           >
-            <h2 class="text-base font-black uppercase tracking-widest text-gray-400 px-5 sm:px-0">
+            <h2 class="text-lg font-semibold text-highlighted px-5 sm:px-0">
               {{ t('sections_timeline') }}
             </h2>
             <WorkoutTimeline :workout-id="workout.id" />
@@ -2841,7 +2629,7 @@
             class="scroll-mt-20 space-y-4"
             :style="sectionStyle('zones')"
           >
-            <h2 class="text-base font-black uppercase tracking-widest text-gray-400 px-5 sm:px-0">
+            <h2 class="text-lg font-semibold text-highlighted px-5 sm:px-0">
               {{ t('sections_zones') }}
             </h2>
             <ZoneChart
@@ -2858,7 +2646,7 @@
             class="scroll-mt-20 space-y-4"
             :style="sectionStyle('efficiency')"
           >
-            <h2 class="text-base font-black uppercase tracking-widest text-gray-400 px-5 sm:px-0">
+            <h2 class="text-lg font-semibold text-highlighted px-5 sm:px-0">
               {{ t('sections_efficiency') }}
             </h2>
             <EfficiencyMetricsCard
@@ -2897,16 +2685,16 @@
             class="scroll-mt-20 space-y-4"
             :style="sectionStyle('metrics')"
           >
-            <h2 class="text-base font-black uppercase tracking-widest text-gray-400 px-5 sm:px-0">
+            <h2 class="text-lg font-semibold text-highlighted px-5 sm:px-0">
               {{ t('sections_metrics') }}
             </h2>
             <div
-              class="bg-white dark:bg-gray-900 rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-gray-100 dark:border-gray-800 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-3"
+              class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-default grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-3"
             >
               <div
                 v-for="metric in availableMetrics"
                 :key="metric.key"
-                class="flex justify-between py-2.5 border-b border-gray-100 dark:border-gray-800 group cursor-pointer hover:bg-gray-50/50 dark:hover:bg-gray-800/50 px-2 -mx-2 transition-colors"
+                class="flex justify-between py-2.5 border-b border-default group cursor-pointer hover:bg-muted/50 px-2 -mx-2 transition-colors"
                 @click="
                   () => {
                     void handleOpenMetric({
@@ -2925,7 +2713,7 @@
                     arrow
                   >
                     <span
-                      class="text-[10px] font-black uppercase tracking-widest text-gray-500 border-b border-dashed border-gray-300 dark:border-gray-700 cursor-help group-hover:text-primary-500 group-hover:border-primary-300 transition-colors"
+                      class="text-xs font-medium text-muted border-b border-dashed border-accented cursor-help group-hover:text-primary-500 group-hover:border-primary-300 transition-colors"
                       >{{ metric.label }}</span
                     >
                     <template #content>
@@ -2936,7 +2724,7 @@
                   </UTooltip>
                   <span
                     v-else
-                    class="text-[10px] font-black uppercase tracking-widest text-gray-500 group-hover:text-primary-500 transition-colors"
+                    class="text-xs font-medium text-muted group-hover:text-primary-500 transition-colors"
                   >
                     {{ metric.label }}
                   </span>
@@ -2945,18 +2733,16 @@
                     color="neutral"
                     variant="soft"
                     size="xs"
-                    class="uppercase tracking-widest font-black text-[8px]"
+                    class="font-semibold text-2xs"
                   >
                     FIT
                   </UBadge>
                 </div>
                 <div class="flex items-center gap-2">
-                  <span class="text-sm font-black text-black dark:text-white">{{
-                    metric.value
-                  }}</span>
+                  <span class="text-sm font-semibold text-highlighted">{{ metric.value }}</span>
                   <UIcon
                     name="i-heroicons-magnifying-glass-circle"
-                    class="w-3.5 h-3.5 text-gray-400 opacity-0 group-hover:opacity-100"
+                    class="w-3.5 h-3.5 text-dimmed opacity-0 group-hover:opacity-100"
                   />
                 </div>
               </div>
@@ -2964,52 +2750,36 @@
 
             <div
               v-if="hasAnalysisFactsPanel"
-              class="bg-white dark:bg-gray-900 rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-gray-100 dark:border-gray-800"
+              class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-default"
             >
               <div class="flex flex-col gap-5">
                 <div class="flex items-center justify-between gap-4 flex-wrap">
                   <div class="flex items-center gap-2">
                     <UIcon name="i-heroicons-beaker" class="w-5 h-5 text-amber-500" />
                     <div class="flex flex-col">
-                      <h3
-                        class="text-sm font-black uppercase tracking-widest text-gray-900 dark:text-white"
-                      >
+                      <h3 class="text-base font-semibold text-highlighted">
                         {{ t('detail_facts_title') }}
                       </h3>
-                      <div
-                        class="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500"
-                      >
+                      <div class="text-xs font-medium text-muted">
                         {{ t('detail_facts_subtitle') }}
                       </div>
                     </div>
                   </div>
                   <div class="flex items-center gap-2">
-                    <UBadge
-                      color="primary"
-                      variant="soft"
-                      class="font-black uppercase tracking-widest text-[9px]"
-                    >
+                    <UBadge color="primary" variant="soft" class="font-semibold text-xs">
                       {{ t('detail_facts_schema', { version: analysisFactsVersionLabel }) }}
                     </UBadge>
-                    <UBadge
-                      color="success"
-                      variant="soft"
-                      class="font-black uppercase tracking-widest text-[9px]"
-                    >
+                    <UBadge color="success" variant="soft" class="font-semibold text-xs">
                       {{ t('detail_facts_included', { count: includedPromptFactsCount }) }}
                     </UBadge>
-                    <UBadge
-                      color="neutral"
-                      variant="soft"
-                      class="font-black uppercase tracking-widest text-[9px]"
-                    >
+                    <UBadge color="neutral" variant="soft" class="font-semibold text-xs">
                       {{ t('detail_facts_ignored', { count: ignoredPromptFactsCount }) }}
                     </UBadge>
                     <UButton
                       color="neutral"
                       variant="ghost"
                       size="sm"
-                      class="font-black uppercase tracking-widest text-[10px]"
+                      class="font-semibold text-xs"
                       :icon="
                         analysisFactsOpen ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'
                       "
@@ -3027,9 +2797,7 @@
                   v-if="!analysisFactsOpen"
                   class="rounded-xl bg-amber-50/70 dark:bg-amber-950/20 p-4 border border-amber-100 dark:border-amber-900/40"
                 >
-                  <div
-                    class="text-[10px] font-black uppercase tracking-widest text-amber-700 dark:text-amber-400 mb-2"
-                  >
+                  <div class="text-xs font-semibold text-amber-700 dark:text-amber-400 mb-2">
                     {{ t('detail_collapsed_summary') }}
                   </div>
                   <div class="flex flex-wrap gap-2">
@@ -3038,7 +2806,7 @@
                       :key="badge.key"
                       :color="getSummaryBadgeColor(badge.value)"
                       variant="soft"
-                      class="font-black uppercase tracking-widest text-[9px]"
+                      class="font-semibold text-xs"
                     >
                       {{ badge.label }}: {{ formatFactValue(badge.value) }}
                     </UBadge>
@@ -3052,7 +2820,7 @@
                       :key="badge.key"
                       :color="getSummaryBadgeColor(badge.value)"
                       variant="soft"
-                      class="font-black uppercase tracking-widest text-[9px]"
+                      class="font-semibold text-xs"
                     >
                       {{ badge.label }}: {{ formatFactValue(badge.value) }}
                     </UBadge>
@@ -3062,14 +2830,10 @@
                     <div
                       v-for="group in analysisFactsGroups"
                       :key="group.key"
-                      class="rounded-xl border border-gray-100 dark:border-gray-800 overflow-hidden"
+                      class="rounded-xl border border-default overflow-hidden"
                     >
-                      <div
-                        class="px-4 py-3 bg-gray-50/70 dark:bg-gray-950/50 border-b border-gray-100 dark:border-gray-800"
-                      >
-                        <h4
-                          class="text-[10px] font-black uppercase tracking-widest text-gray-900 dark:text-white"
-                        >
+                      <div class="px-4 py-3 bg-muted/70 border-b border-default">
+                        <h4 class="text-sm font-semibold text-highlighted">
                           {{ group.label }}
                         </h4>
                       </div>
@@ -3086,7 +2850,7 @@
                             arrow
                           >
                             <div
-                              class="font-black uppercase tracking-widest text-gray-400 border-b border-dashed border-gray-300 dark:border-gray-700 inline-block cursor-help"
+                              class="font-semibold text-muted border-b border-dashed border-accented inline-block cursor-help"
                             >
                               {{ entry.label }}
                             </div>
@@ -3120,11 +2884,11 @@
             class="scroll-mt-20 space-y-4"
             :style="sectionStyle('streams')"
           >
-            <h2 class="text-base font-black uppercase tracking-widest text-gray-400 px-5 sm:px-0">
+            <h2 class="text-lg font-semibold text-highlighted px-5 sm:px-0">
               {{ t('sections_streams') }}
             </h2>
             <div
-              class="bg-white dark:bg-gray-900 rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-gray-100 dark:border-gray-800 flex flex-wrap gap-2.5"
+              class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-default flex flex-wrap gap-2.5"
             >
               <UBadge
                 v-for="stream in availableStreams"
@@ -3132,7 +2896,7 @@
                 color="neutral"
                 variant="subtle"
                 size="sm"
-                class="cursor-pointer hover:bg-primary-50 dark:hover:bg-primary-950 transition-colors uppercase font-black tracking-widest text-[9px] px-2.5 py-1"
+                class="cursor-pointer hover:bg-primary-50 dark:hover:bg-primary-950 transition-colors font-semibold text-xs px-2.5 py-1"
                 @click="
                   () => {
                     void openStreamModal({
@@ -3152,7 +2916,7 @@
                 color="neutral"
                 variant="soft"
                 size="sm"
-                class="uppercase font-black tracking-widest text-[9px] px-2.5 py-1"
+                class="font-semibold text-xs px-2.5 py-1"
                 @click="
                   () => {
                     isExtrasMetaModalOpen = true
@@ -3171,11 +2935,11 @@
             class="scroll-mt-20 space-y-4"
             :style="sectionStyle('duplicates')"
           >
-            <h2 class="text-base font-black uppercase tracking-widest text-gray-400 px-5 sm:px-0">
+            <h2 class="text-lg font-semibold text-highlighted px-5 sm:px-0">
               {{ t('version_header') }}
             </h2>
             <div
-              class="bg-white dark:bg-gray-900 rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-gray-100 dark:border-gray-800"
+              class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-default"
             >
               <!-- Case 1: This is a duplicate -->
               <div
@@ -3188,9 +2952,7 @@
                     class="w-6 h-6 text-yellow-600 dark:text-yellow-400 flex-shrink-0"
                   />
                   <div>
-                    <h3
-                      class="font-bold text-yellow-900 dark:text-yellow-100 uppercase tracking-tight"
-                    >
+                    <h3 class="text-base font-semibold text-yellow-900 dark:text-yellow-100">
                       {{ t('version_duplicate_title') }}
                     </h3>
                     <p class="text-sm text-yellow-800 dark:text-yellow-200 mt-1">
@@ -3198,14 +2960,10 @@
                     </p>
 
                     <div v-if="workout.canonicalWorkout" class="mt-4">
-                      <p
-                        class="text-[10px] font-black uppercase text-gray-500 tracking-widest mb-2"
-                      >
+                      <p class="text-xs font-medium text-muted mb-2">
                         {{ t('version_original_ref') }}
                       </p>
-                      <div
-                        class="p-4 bg-gray-50 dark:bg-gray-950 rounded-xl border border-gray-100 dark:border-gray-800"
-                      >
+                      <div class="p-4 bg-muted rounded-xl border border-default">
                         <div
                           class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4"
                         >
@@ -3217,14 +2975,10 @@
                               class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4"
                             >
                               <div class="min-w-0 flex-1">
-                                <div
-                                  class="font-black text-gray-900 dark:text-white truncate uppercase tracking-tight"
-                                >
+                                <div class="font-semibold text-highlighted truncate">
                                   {{ workout.canonicalWorkout.title }}
                                 </div>
-                                <div
-                                  class="text-[10px] text-gray-500 mt-1 font-bold uppercase tracking-widest"
-                                >
+                                <div class="text-xs text-muted mt-1 font-medium">
                                   {{ formatDate(workout.canonicalWorkout.date) }}
                                 </div>
                               </div>
@@ -3252,15 +3006,12 @@
                                   <span
                                     v-else
                                     :class="getSourceBadgeClass(workout.canonicalWorkout.source)"
-                                    class="py-0 px-1.5 text-[10px]"
+                                    class="py-0 px-1.5 text-2xs"
                                   >
                                     {{ getWorkoutSourceLabel(workout.canonicalWorkout, t) }}
                                   </span>
                                 </div>
-                                <UIcon
-                                  name="i-heroicons-arrow-right"
-                                  class="w-4 h-4 text-gray-400"
-                                />
+                                <UIcon name="i-heroicons-arrow-right" class="w-4 h-4 text-dimmed" />
                               </div>
                             </div>
                           </NuxtLink>
@@ -3270,7 +3021,7 @@
                             color="warning"
                             variant="soft"
                             icon="i-heroicons-link-slash"
-                            class="font-bold shrink-0"
+                            class="font-semibold shrink-0"
                             :loading="unlinkingDuplicateId === workout.id"
                             @click="
                               () => {
@@ -3293,7 +3044,7 @@
                         color="warning"
                         variant="soft"
                         icon="i-heroicons-arrow-path-rounded-square"
-                        class="font-bold"
+                        class="font-semibold"
                         :loading="promoting"
                         @click="
                           () => {
@@ -3316,10 +3067,10 @@
                     class="w-6 h-6 text-blue-600 dark:text-blue-400 flex-shrink-0"
                   />
                   <div>
-                    <h3 class="font-black text-gray-900 dark:text-white uppercase tracking-tight">
+                    <h3 class="text-base font-semibold text-highlighted">
                       {{ t('version_linked_duplicates') }}
                     </h3>
-                    <p class="text-sm text-gray-600 dark:text-gray-400 mt-1 font-medium">
+                    <p class="text-sm text-toned mt-1 font-medium">
                       {{ t('version_linked_desc') }}
                     </p>
                   </div>
@@ -3329,7 +3080,7 @@
                   <div
                     v-for="dup in workout.duplicates"
                     :key="dup.id"
-                    class="p-3 bg-gray-50 dark:bg-gray-900/50 rounded-xl border border-gray-100 dark:border-gray-800"
+                    class="p-3 bg-muted/50 rounded-xl border border-default"
                   >
                     <div
                       class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4"
@@ -3342,14 +3093,10 @@
                           class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4"
                         >
                           <div class="min-w-0 flex-1">
-                            <div
-                              class="font-black text-gray-900 dark:text-white truncate uppercase tracking-tight"
-                            >
+                            <div class="font-semibold text-highlighted truncate">
                               {{ dup.title }}
                             </div>
-                            <div
-                              class="text-[10px] text-gray-500 mt-1 font-bold uppercase tracking-widest"
-                            >
+                            <div class="text-xs text-muted mt-1 font-medium">
                               {{ formatDate(dup.date) }}
                             </div>
                           </div>
@@ -3360,7 +3107,7 @@
                               color="warning"
                               variant="subtle"
                               size="xs"
-                              class="font-bold uppercase tracking-widest"
+                              class="font-semibold"
                               >{{ t('sections_duplicates') }}</UBadge
                             >
                             <div class="flex justify-end">
@@ -3384,12 +3131,12 @@
                               <span
                                 v-else
                                 :class="getSourceBadgeClass(dup.source)"
-                                class="py-0 px-1.5 text-[10px]"
+                                class="py-0 px-1.5 text-2xs"
                               >
                                 {{ getWorkoutSourceLabel(dup, t) }}
                               </span>
                             </div>
-                            <UIcon name="i-heroicons-arrow-right" class="w-4 h-4 text-gray-400" />
+                            <UIcon name="i-heroicons-arrow-right" class="w-4 h-4 text-dimmed" />
                           </div>
                         </div>
                       </NuxtLink>
@@ -3399,7 +3146,7 @@
                         color="warning"
                         variant="soft"
                         icon="i-heroicons-link-slash"
-                        class="font-bold shrink-0"
+                        class="font-semibold shrink-0"
                         :loading="unlinkingDuplicateId === dup.id"
                         @click="
                           () => {
@@ -3415,20 +3162,17 @@
               </div>
 
               <!-- Linked Planned Workout -->
-              <div
-                v-if="workout.plannedWorkout"
-                class="mt-6 pt-6 border-t border-gray-100 dark:border-gray-800"
-              >
+              <div v-if="workout.plannedWorkout" class="mt-6 pt-6 border-t border-default">
                 <div class="flex items-start gap-3 mb-4">
                   <UIcon
                     name="i-heroicons-calendar"
                     class="w-6 h-6 text-primary-600 dark:text-primary-400 flex-shrink-0"
                   />
                   <div>
-                    <h3 class="font-black text-gray-900 dark:text-white uppercase tracking-tight">
+                    <h3 class="text-base font-semibold text-highlighted">
                       {{ t('version_prescribed_plan') }}
                     </h3>
-                    <p class="text-sm text-gray-600 dark:text-gray-400 mt-1 font-medium">
+                    <p class="text-sm text-toned mt-1 font-medium">
                       {{ t('version_prescribed_desc') }}
                     </p>
                   </div>
@@ -3442,32 +3186,24 @@
                     class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4"
                   >
                     <div class="min-w-0 flex-1">
-                      <div
-                        class="font-black text-gray-900 dark:text-white uppercase tracking-tight"
-                      >
+                      <div class="font-semibold text-highlighted">
                         {{ workout.plannedWorkout.title }}
                       </div>
-                      <div
-                        class="text-[10px] text-gray-500 mt-1 flex items-center gap-2 font-bold uppercase tracking-widest"
-                      >
+                      <div class="text-xs text-muted mt-1 flex items-center gap-2 font-medium">
                         {{ formatDateUTC(workout.plannedWorkout.date) }}
                         <span
                           v-if="workout.plannedWorkout.type"
-                          class="px-1.5 py-0 rounded bg-gray-100 dark:bg-gray-700 text-[10px] font-black uppercase tracking-widest"
+                          class="px-1.5 py-0 rounded bg-elevated text-xs font-semibold capitalize"
                         >
                           {{ workout.plannedWorkout.type }}
                         </span>
                       </div>
                     </div>
                     <div class="flex items-center justify-between sm:justify-end gap-2 shrink-0">
-                      <UBadge
-                        color="primary"
-                        variant="solid"
-                        size="xs"
-                        class="font-black uppercase tracking-widest"
-                        >{{ t('legend_plan') }}</UBadge
-                      >
-                      <UIcon name="i-heroicons-arrow-right" class="w-4 h-4 text-gray-400" />
+                      <UBadge color="primary" variant="solid" size="xs" class="font-semibold">{{
+                        t('legend_plan')
+                      }}</UBadge>
+                      <UIcon name="i-heroicons-arrow-right" class="w-4 h-4 text-dimmed" />
                     </div>
                   </div>
                 </NuxtLink>
@@ -3481,7 +3217,7 @@
             class="scroll-mt-20 space-y-4"
             :style="sectionStyle('raw-data')"
           >
-            <h2 class="text-base font-black uppercase tracking-widest text-gray-400 px-5 sm:px-0">
+            <h2 class="text-lg font-semibold text-highlighted px-5 sm:px-0">
               {{ t('raw_data_header') }}
             </h2>
             <JsonViewer
@@ -3493,7 +3229,7 @@
 
           <div
             v-if="workout.llmUsageId"
-            class="flex justify-end px-5 pt-8 pb-2 sm:px-0 border-t border-gray-100 dark:border-gray-800"
+            class="flex justify-end px-5 pt-8 pb-2 sm:px-0 border-t border-default"
           >
             <AiFeedback
               :llm-usage-id="workout.llmUsageId"
@@ -3543,7 +3279,7 @@
               class="w-6 h-6 text-yellow-600 dark:text-yellow-400 flex-shrink-0"
             />
             <div>
-              <h3 class="font-semibold text-yellow-900 dark:text-yellow-100">
+              <h3 class="text-base font-semibold text-yellow-900 dark:text-yellow-100">
                 {{ t('modal_promote_sure') }}
               </h3>
               <p class="text-sm text-yellow-800 dark:text-yellow-200 mt-1">
@@ -3643,7 +3379,7 @@
         :default-open="true"
         filename="fit-extras-meta.json"
       />
-      <div v-else class="text-sm text-gray-500 py-4">{{ t('modal_extras_empty') }}</div>
+      <div v-else class="text-sm text-muted py-4">{{ t('modal_extras_empty') }}</div>
     </template>
     <template #footer>
       <UButton
@@ -3685,7 +3421,7 @@
               class="w-6 h-6 text-red-600 dark:text-red-400 flex-shrink-0"
             />
             <div>
-              <h3 class="font-semibold text-red-900 dark:text-red-100">
+              <h3 class="text-base font-semibold text-red-900 dark:text-red-100">
                 {{ t('modal_delete_sure') }}
               </h3>
               <p class="text-sm text-red-800 dark:text-red-200 mt-1">
@@ -3705,9 +3441,7 @@
               class="w-6 h-6 text-orange-600 dark:text-orange-400 flex-shrink-0"
             />
             <div>
-              <h3
-                class="font-semibold text-orange-900 dark:text-orange-100 uppercase tracking-tight text-xs"
-              >
+              <h3 class="text-base font-semibold text-orange-900 dark:text-orange-100">
                 {{ t('modal_delete_sync_note_title') }}
               </h3>
               <p class="text-xs text-orange-800 dark:text-orange-200 mt-1">
@@ -4715,9 +4449,7 @@
   }
 
   function getPromptDecisionValueClass(path: string) {
-    return getPromptDecisionInclude(path)
-      ? 'text-emerald-700 dark:text-emerald-300'
-      : 'text-gray-500 dark:text-gray-400'
+    return getPromptDecisionInclude(path) ? 'text-emerald-700 dark:text-emerald-300' : 'text-muted'
   }
 
   const splitWorkoutTags = (tags: unknown) => {
@@ -5944,7 +5676,7 @@
     if (priority === 'high') return 'border-red-500'
     if (priority === 'medium') return 'border-yellow-500'
     if (priority === 'low') return 'border-blue-500'
-    return 'border-gray-300'
+    return 'border-accented'
   }
 
   function getScoreCircleClass(score: number) {
@@ -6036,15 +5768,13 @@
   }
 
   function getFormClass(form: number | null) {
-    if (form === null)
-      return 'bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-500'
+    if (form === null) return 'bg-elevated border border-default text-muted'
 
     if (form >= 25)
       return 'bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-800 text-blue-900 dark:text-blue-100' // Transition
     if (form >= 5)
       return 'bg-green-50 dark:bg-green-900/20 border border-green-100 dark:border-green-800 text-green-900 dark:text-green-100' // Fresh
-    if (form >= -10)
-      return 'bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white' // Grey zone / Neutral
+    if (form >= -10) return 'bg-elevated border border-default text-highlighted' // Grey zone / Neutral
     if (form >= -30)
       return 'bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-100 dark:border-yellow-800 text-yellow-900 dark:text-yellow-100' // Optimal Training
     return 'bg-red-50 dark:bg-red-900/20 border border-red-100 dark:border-red-800 text-red-900 dark:text-red-100' // High Risk
@@ -6058,7 +5788,7 @@
       /(\b-?\d+(?:\.\d+)?\s*(?:VI|EF|IF|rpm|min|sec|W|bpm|km|m|kJ|kg|%|TSS|CTL|ATL|TSB)\b)/gi
     return text.replace(
       technicalRegex,
-      '<span class="text-[#00DC82] font-black tabular-nums">$1</span>'
+      '<span class="text-[#00DC82] font-semibold tabular-nums">$1</span>'
     )
   }
 

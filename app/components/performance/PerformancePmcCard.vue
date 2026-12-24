@@ -7,9 +7,7 @@
   >
     <template #header>
       <div class="flex items-center justify-between">
-        <h2 class="text-base font-black uppercase tracking-widest text-gray-400">
-          Fitness & Readiness (PMC)
-        </h2>
+        <h2 class="text-lg font-semibold text-highlighted">Fitness & Readiness (PMC)</h2>
         <div class="flex items-center gap-2">
           <USelect
             v-model="period"

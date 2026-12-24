@@ -15,10 +15,10 @@
             <UIcon name="i-lucide-utensils" class="w-5 h-5 text-primary-500" />
           </div>
           <div>
-            <h3 class="text-lg font-black uppercase tracking-tight leading-tight">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('rec_heading') }}
             </h3>
-            <p class="text-[10px] font-bold text-gray-500 uppercase tracking-widest">
+            <p class="text-xs font-medium text-muted">
               {{ recommendationSubtitle }}
             </p>
           </div>
@@ -48,49 +48,47 @@
             </div>
           </div>
           <div class="text-center">
-            <p class="text-sm font-bold text-gray-900 dark:text-white">
+            <p class="text-sm font-semibold text-highlighted">
               {{ activeLoadingStage.title }}
             </p>
-            <p class="text-xs text-gray-500 mt-1">{{ activeLoadingStage.subtitle }}</p>
+            <p class="text-xs text-muted mt-1">{{ activeLoadingStage.subtitle }}</p>
           </div>
         </div>
 
         <!-- Options State -->
         <div v-else-if="recommendations && recommendations.length" class="space-y-4">
-          <div
-            class="rounded-xl border border-gray-200 bg-gray-50/70 p-3 dark:border-gray-800 dark:bg-gray-900/30"
-          >
-            <p class="text-[10px] font-black uppercase tracking-widest text-gray-500">
+          <div class="rounded-xl border border-default bg-muted/70 p-3">
+            <p class="text-xs font-medium text-muted">
               {{ t('daily_impact') }}
             </p>
             <div class="mt-2 grid grid-cols-3 gap-2 text-xs">
               <div>
-                <p class="text-[10px] uppercase text-gray-500">{{ t('col_target') }}</p>
-                <p class="font-black">{{ dayTargetCarbs }}g</p>
+                <p class="text-xs text-muted">{{ t('col_target') }}</p>
+                <p class="font-semibold">{{ dayTargetCarbs }}g</p>
               </div>
               <div>
-                <p class="text-[10px] uppercase text-gray-500">{{ t('planned_now') }}</p>
-                <p class="font-black">{{ dayPlannedCarbs }}g</p>
+                <p class="text-xs text-muted">{{ t('planned_now') }}</p>
+                <p class="font-semibold">{{ dayPlannedCarbs }}g</p>
               </div>
               <div>
-                <p class="text-[10px] uppercase text-gray-500">
+                <p class="text-xs text-muted">
                   {{ t('horizon_legend_projected') }}
                 </p>
-                <p class="font-black text-primary-600 dark:text-primary-400">
+                <p class="font-semibold text-primary-600 dark:text-primary-400">
                   {{ projectedDayCarbs }}g
                 </p>
               </div>
             </div>
-            <p class="mt-1 text-[10px] text-gray-500">
+            <p class="mt-1 text-2xs text-muted">
               {{ t('remaining_after') }}
-              <span class="font-bold">{{ projectedRemainingCarbs }}g</span>
+              <span class="font-semibold">{{ projectedRemainingCarbs }}g</span>
               <span v-if="isMergedAssignment" class="ml-1">{{
                 t('split_across', { count: assignmentCount })
               }}</span>
             </p>
           </div>
           <div class="flex items-start justify-between gap-3">
-            <p class="text-xs text-gray-500 font-medium">
+            <p class="text-xs text-muted font-medium">
               {{
                 t('scaled_options', {
                   window: windowType?.replace('_', ' ') || t('current_window'),
@@ -145,11 +143,11 @@
 
         <!-- Error / Empty State -->
         <div v-else class="flex flex-col items-center justify-center py-12 text-center">
-          <div class="p-3 bg-gray-100 dark:bg-gray-800 rounded-full mb-4">
-            <UIcon name="i-lucide-search-x" class="size-8 text-gray-400" />
+          <div class="p-3 bg-elevated rounded-full mb-4">
+            <UIcon name="i-lucide-search-x" class="size-8 text-dimmed" />
           </div>
-          <p class="text-sm font-bold">{{ t('no_matches') }}</p>
-          <p class="text-xs text-gray-500 mt-1 max-w-xs">
+          <p class="text-sm font-semibold">{{ t('no_matches') }}</p>
+          <p class="text-xs text-muted mt-1 max-w-xs">
             {{ t('no_matches_desc') }}
           </p>
           <UButton
@@ -172,10 +170,10 @@
     <template #footer>
       <div class="flex justify-between items-center w-full">
         <div v-if="selectedOption" class="text-left">
-          <p class="text-[10px] font-black uppercase text-gray-400 tracking-widest">
+          <p class="text-xs font-medium text-muted">
             {{ t('selected') }}
           </p>
-          <p class="text-xs font-bold truncate max-w-[200px]">{{ selectedOption.title }}</p>
+          <p class="text-xs font-semibold truncate max-w-[200px]">{{ selectedOption.title }}</p>
         </div>
         <div v-else></div>
 

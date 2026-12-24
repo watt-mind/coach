@@ -39,7 +39,7 @@
         <UButton
           color="primary"
           variant="solid"
-          class="font-bold px-6"
+          class="font-semibold px-6"
           :loading="loading"
           icon="i-heroicons-arrow-path"
           @click="

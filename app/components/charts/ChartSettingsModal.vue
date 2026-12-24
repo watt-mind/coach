@@ -4,11 +4,11 @@
       <div class="space-y-6">
         <!-- Common Settings -->
         <div class="space-y-4">
-          <h4 class="font-medium text-gray-900 dark:text-white text-sm">
+          <h4 class="text-sm font-semibold text-highlighted">
             {{ t('chart_settings_visuals') }}
           </h4>
           <div class="flex items-center justify-between">
-            <div class="text-sm font-medium text-gray-900 dark:text-white">
+            <div class="text-sm font-medium text-highlighted">
               {{ t('chart_settings_type') }}
             </div>
             <USelect
@@ -22,14 +22,14 @@
           </div>
 
           <div v-if="settings.type === 'line'" class="flex items-center justify-between">
-            <div class="text-sm font-medium text-gray-900 dark:text-white">
+            <div class="text-sm font-medium text-highlighted">
               {{ t('chart_settings_smoothing') }}
             </div>
             <USwitch v-model="settings.smooth" />
           </div>
 
           <div class="flex items-center justify-between">
-            <div class="text-sm font-medium text-gray-900 dark:text-white">
+            <div class="text-sm font-medium text-highlighted">
               {{ t('chart_settings_points') }}
             </div>
             <USwitch v-model="settings.showPoints" />
@@ -37,7 +37,7 @@
 
           <div class="flex items-center justify-between">
             <div class="space-y-0.5">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('chart_settings_labels') }}
               </div>
               <div class="text-xs text-muted">{{ t('chart_settings_labels_hint') }}</div>
@@ -47,7 +47,7 @@
 
           <div v-if="showFreshnessBandsOption" class="flex items-center justify-between">
             <div class="space-y-0.5">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('chart_settings_freshness') }}
               </div>
               <div class="text-xs text-muted">{{ t('chart_settings_freshness_hint') }}</div>
@@ -57,7 +57,7 @@
 
           <div v-if="showEstimatedFtpOption" class="flex items-center justify-between">
             <div class="space-y-0.5">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('chart_settings_ftp') }}
               </div>
               <div class="text-xs text-muted">{{ t('chart_settings_ftp_hint') }}</div>
@@ -67,7 +67,7 @@
 
           <div v-if="showWellnessEventsOption" class="flex items-center justify-between">
             <div class="space-y-0.5">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('chart_settings_wellness') }}
               </div>
               <div class="text-xs text-muted">{{ t('chart_settings_wellness_hint') }}</div>
@@ -81,7 +81,7 @@
             class="pl-4 space-y-3"
           >
             <div class="flex items-center justify-between">
-              <div class="text-xs font-medium text-gray-700 dark:text-gray-300">
+              <div class="text-xs font-medium text-default">
                 {{ t('chart_settings_checkins') }}
               </div>
               <USwitch v-model="settings.showDailyCheckins" size="xs" />
@@ -90,7 +90,7 @@
 
           <div class="space-y-2">
             <div class="flex items-center justify-between">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('chart_settings_opacity') }}
               </div>
               <span class="text-xs text-muted"
@@ -114,12 +114,12 @@
         </div>
 
         <!-- Scaling Settings -->
-        <div class="border-t border-gray-200 dark:border-gray-800 pt-6 space-y-4">
-          <h4 class="font-medium text-gray-900 dark:text-white text-sm">
+        <div class="border-t border-default pt-6 space-y-4">
+          <h4 class="text-sm font-semibold text-highlighted">
             {{ t('chart_settings_scaling') }}
           </h4>
           <div class="flex items-center justify-between">
-            <div class="text-sm font-medium text-gray-900 dark:text-white">
+            <div class="text-sm font-medium text-highlighted">
               {{ t('chart_settings_y_scale') }}
             </div>
             <USelect
@@ -137,10 +137,10 @@
 
           <div v-if="settings.yScale === 'fixed'" class="space-y-2">
             <div class="flex items-center justify-between">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('chart_settings_axis_min') }}
               </div>
-              <span class="text-xs font-bold text-primary-500"
+              <span class="text-xs font-semibold text-primary-500"
                 >{{ settings.yMin || 0 }}{{ unit }}</span
               >
             </div>
@@ -149,16 +149,13 @@
         </div>
 
         <!-- Target Line -->
-        <div
-          v-if="showTargetOption"
-          class="border-t border-gray-200 dark:border-gray-800 pt-6 space-y-4"
-        >
-          <h4 class="font-medium text-gray-900 dark:text-white text-sm">
+        <div v-if="showTargetOption" class="border-t border-default pt-6 space-y-4">
+          <h4 class="text-sm font-semibold text-highlighted">
             {{ t('chart_settings_goals') }}
           </h4>
           <div class="space-y-3">
             <div class="flex items-center justify-between">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('chart_settings_target_line') }}
               </div>
               <USwitch v-model="settings.showTarget" />
@@ -176,17 +173,14 @@
         </div>
 
         <!-- Analysis Overlays -->
-        <div
-          v-if="showOverlays"
-          class="border-t border-gray-200 dark:border-gray-800 pt-6 space-y-4"
-        >
-          <h4 class="font-medium text-gray-900 dark:text-white text-sm">
+        <div v-if="showOverlays" class="border-t border-default pt-6 space-y-4">
+          <h4 class="text-sm font-semibold text-highlighted">
             {{ t('chart_settings_overlays') }}
           </h4>
 
           <div class="flex items-center justify-between">
             <div class="space-y-0.5">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('chart_settings_avg7') }}
               </div>
               <div class="text-xs text-muted">{{ t('chart_settings_avg7_hint') }}</div>
@@ -196,7 +190,7 @@
 
           <div class="flex items-center justify-between">
             <div class="space-y-0.5">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('chart_settings_avg30') }}
               </div>
               <div class="text-xs text-muted">{{ t('chart_settings_avg30_hint') }}</div>
@@ -206,7 +200,7 @@
 
           <div class="flex items-center justify-between">
             <div class="space-y-0.5">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('chart_settings_std_dev') }}
               </div>
               <div class="text-xs text-muted">{{ t('chart_settings_std_dev_hint') }}</div>
@@ -216,7 +210,7 @@
 
           <div class="flex items-center justify-between">
             <div class="space-y-0.5">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('chart_settings_median') }}
               </div>
               <div class="text-xs text-muted">{{ t('chart_settings_median_hint') }}</div>

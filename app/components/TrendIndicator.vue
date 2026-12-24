@@ -8,17 +8,17 @@
     </div>
 
     <div v-if="!iconOnly" class="flex flex-col leading-none">
-      <span v-if="!valueOnly" class="font-bold whitespace-nowrap" :class="trend.color">
+      <span v-if="!valueOnly" class="font-semibold whitespace-nowrap" :class="trend.color">
         {{ label || trend.label }}
       </span>
-      <span v-if="showValue || valueOnly" class="font-bold mt-0.5" :class="trend.color">
+      <span v-if="showValue || valueOnly" class="font-semibold mt-0.5" :class="trend.color">
         {{ formattedChange }}
       </span>
     </div>
     <span
       v-else-if="showValue"
-      class="font-bold whitespace-nowrap"
-      :class="[trend.color, compact ? 'text-[9px]' : 'text-xs']"
+      class="font-semibold whitespace-nowrap"
+      :class="[trend.color, compact ? 'text-2xs' : 'text-xs']"
     >
       {{ formattedChange }}
     </span>

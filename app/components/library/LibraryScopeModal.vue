@@ -3,7 +3,7 @@
     <template #body>
       <div class="space-y-4 p-4">
         <div v-if="isCoachingMode" class="space-y-1">
-          <div class="text-[10px] font-black uppercase tracking-[0.18em] text-muted">
+          <div class="text-xs font-medium text-muted">
             {{ t('scope_modal_source') }}
           </div>
           <USelectMenu
@@ -15,7 +15,7 @@
         </div>
 
         <div v-if="source !== 'all'" class="space-y-1">
-          <div class="text-[10px] font-black uppercase tracking-[0.18em] text-muted">
+          <div class="text-xs font-medium text-muted">
             {{ t('scope_modal_folder') }}
           </div>
           <WorkoutFolderSelector

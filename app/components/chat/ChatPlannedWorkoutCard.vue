@@ -613,11 +613,11 @@
 <template>
   <div
     v-if="shouldRenderCard"
-    class="my-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50 overflow-hidden"
+    class="my-3 rounded-lg border border-default bg-muted/50 overflow-hidden"
   >
     <button
-      class="w-full px-4 py-3 flex items-start gap-3 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-      :class="{ 'border-b border-gray-200 dark:border-gray-700': isExpanded }"
+      class="w-full px-4 py-3 flex items-start gap-3 hover:bg-elevated transition-colors"
+      :class="{ 'border-b border-default': isExpanded }"
       @click="
         () => {
           void toggleExpanded()
@@ -630,10 +630,10 @@
       />
 
       <div class="flex-1 min-w-0 text-left">
-        <div class="font-medium text-sm text-gray-900 dark:text-gray-100 truncate">
+        <div class="font-medium text-sm text-highlighted truncate">
           {{ plannedWorkout?.title || t('planned_operation') }}
         </div>
-        <div class="text-xs text-gray-500 dark:text-gray-400 mt-0.5 flex flex-wrap gap-2">
+        <div class="text-xs text-muted mt-0.5 flex flex-wrap gap-2">
           <span v-if="displayDate">{{ displayDate }}</span>
           <span v-if="displayStartTime">{{ displayStartTime }}</span>
           <span v-if="plannedWorkout?.type">{{ plannedWorkout.type }}</span>
@@ -671,7 +671,7 @@
 
       <UIcon
         :name="isExpanded ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'"
-        class="w-4 h-4 text-gray-400 flex-shrink-0 mt-1"
+        class="w-4 h-4 text-dimmed flex-shrink-0 mt-1"
       />
     </button>
 
@@ -741,7 +741,7 @@
         v-if="generationWarningIssues.length"
         class="rounded border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/20 p-3 text-xs text-amber-800 dark:text-amber-200 space-y-2"
       >
-        <div class="font-semibold uppercase tracking-wide">{{ t('planned_target_warning') }}</div>
+        <div class="font-semibold">{{ t('planned_target_warning') }}</div>
         <p>
           {{ t('planned_warning_intro') }}
           {{ generationWarningIssues.join(' ') }}
@@ -752,7 +752,7 @@
         <div
           v-for="(step, index) in flattenedSteps"
           :key="`step-${index}`"
-          class="rounded border border-gray-200 dark:border-gray-700 p-2 bg-white dark:bg-gray-950"
+          class="rounded border border-default p-2 bg-default"
         >
           <div class="text-sm font-medium" :style="{ paddingLeft: `${(step._depth || 0) * 10}px` }">
             {{ step.name || step.type || t('planned_step_number', { number: index + 1 }) }}
@@ -771,10 +771,10 @@
 
       <div
         v-if="showRaw"
-        class="rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-950 p-3 max-h-80 overflow-y-auto"
+        class="rounded border border-default bg-default p-3 max-h-80 overflow-y-auto"
       >
         <pre
-          class="text-xs text-gray-600 dark:text-gray-400 overflow-x-auto whitespace-pre-wrap break-words"
+          class="text-xs text-toned overflow-x-auto whitespace-pre-wrap break-words"
         ><code>{{ formatJson(rawPayload) }}</code></pre>
       </div>
     </div>

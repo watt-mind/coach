@@ -67,7 +67,7 @@
 
 <template>
   <div class="space-y-3 p-3">
-    <div class="inline-flex w-full items-center rounded-2xl border border-default bg-muted/20 p-1">
+    <div class="inline-flex w-full items-center rounded-xl border border-default bg-muted/20 p-1">
       <UButton
         size="sm"
         :color="leftRailTab === 'roster' ? 'primary' : 'neutral'"
@@ -97,7 +97,7 @@
     </div>
 
     <div v-if="leftRailTab === 'roster'" class="space-y-2">
-      <div class="text-[10px] font-black uppercase tracking-[0.24em] text-muted">
+      <div class="text-xs font-medium text-muted">
         {{ t('athlete_roster') }}
       </div>
       <div class="flex items-center gap-2">
@@ -149,7 +149,7 @@
       class="max-h-[calc(100vh-220px)] space-y-2 overflow-y-auto pr-1"
     >
       <button
-        class="w-full rounded-2xl border p-3 text-left transition hover:border-primary/50"
+        class="w-full rounded-xl border p-3 text-left transition hover:border-primary/50"
         :class="
           selectedAthleteIds.length === 0
             ? 'border-primary/60 bg-primary/5'
@@ -164,19 +164,19 @@
         <div class="flex items-center gap-3">
           <UAvatar icon="i-lucide-user" size="md" />
           <div class="min-w-0 flex-1">
-            <div class="truncate font-bold text-highlighted">{{ t('my_personal_data') }}</div>
+            <div class="truncate font-semibold text-highlighted">{{ t('my_personal_data') }}</div>
             <div class="text-xs text-muted">{{ t('selector_self_hint') }}</div>
           </div>
         </div>
       </button>
 
       <div v-if="loadingAthletes" class="space-y-2">
-        <USkeleton v-for="i in 3" :key="i" class="h-20 rounded-2xl" />
+        <USkeleton v-for="i in 3" :key="i" class="h-20 rounded-xl" />
       </div>
 
       <div
         v-else-if="filteredAthletes.length === 0"
-        class="rounded-2xl border border-dashed border-default/70 bg-default p-4 text-sm text-muted"
+        class="rounded-xl border border-dashed border-default/70 bg-default p-4 text-sm text-muted"
       >
         {{ t('selector_no_athletes') }}
       </div>
@@ -184,7 +184,7 @@
       <button
         v-for="rel in filteredAthletes"
         :key="rel.athleteId"
-        class="w-full rounded-2xl border p-3 text-left transition hover:border-primary/50"
+        class="w-full rounded-xl border p-3 text-left transition hover:border-primary/50"
         :class="
           selectedAthleteIds.includes(rel.athleteId)
             ? 'border-primary/60 bg-primary/5'
@@ -201,7 +201,7 @@
         <div class="flex items-center gap-3">
           <UAvatar :src="rel.athlete.image" :alt="rel.athlete.name" size="md" />
           <div class="min-w-0 flex-1">
-            <div class="truncate font-bold text-highlighted">{{ rel.athlete.name }}</div>
+            <div class="truncate font-semibold text-highlighted">{{ rel.athlete.name }}</div>
             <div class="text-xs text-muted">{{ rel.athlete.email }}</div>
           </div>
           <UIcon
@@ -215,7 +215,7 @@
 
     <div v-if="leftRailTab === 'library'" class="space-y-3">
       <div class="space-y-1">
-        <div class="text-[10px] font-black uppercase tracking-[0.24em] text-muted">
+        <div class="text-xs font-medium text-muted">
           {{ t('chart_library') }}
         </div>
         <UInput
@@ -265,10 +265,10 @@
     >
       <div v-for="group in groupedSystemWidgets" :key="group.value" class="space-y-2">
         <div class="flex items-center justify-between px-1">
-          <div class="text-[10px] font-black uppercase tracking-[0.22em] text-muted">
+          <div class="text-xs font-medium capitalize text-muted">
             {{ categoryText(group) }}
           </div>
-          <div class="text-[10px] font-black uppercase tracking-[0.18em] text-muted">
+          <div class="text-xs font-medium text-muted">
             {{ group.widgets.length }}
           </div>
         </div>
@@ -276,7 +276,7 @@
         <button
           v-for="widget in group.widgets"
           :key="widget.id"
-          class="w-full rounded-2xl border p-3 text-left transition hover:border-primary/50"
+          class="w-full rounded-xl border p-3 text-left transition hover:border-primary/50"
           :class="
             selectedWidgetId === widget.id
               ? 'border-primary/60 bg-primary/5'
@@ -295,7 +295,9 @@
               <UIcon :name="widgetIcon(widget)" class="h-4 w-4 text-primary-500" />
             </div>
             <div class="min-w-0 flex-1 space-y-1">
-              <div class="truncate font-bold text-highlighted">{{ presetText(widget.name) }}</div>
+              <div class="truncate font-semibold text-highlighted">
+                {{ presetText(widget.name) }}
+              </div>
               <p class="line-clamp-2 text-xs text-muted">
                 {{ presetText(widget.description) }}
               </p>
@@ -316,10 +318,10 @@
 
       <div v-if="filteredCustomWidgets.length > 0" class="space-y-2">
         <div class="flex items-center justify-between px-1">
-          <div class="text-[10px] font-black uppercase tracking-[0.22em] text-muted">
+          <div class="text-xs font-medium text-muted">
             {{ t('custom') }}
           </div>
-          <div class="text-[10px] font-black uppercase tracking-[0.18em] text-muted">
+          <div class="text-xs font-medium text-muted">
             {{ filteredCustomWidgets.length }}
           </div>
         </div>
@@ -327,7 +329,7 @@
         <button
           v-for="widget in filteredCustomWidgets"
           :key="widget.id"
-          class="w-full rounded-2xl border p-3 text-left transition hover:border-primary/50"
+          class="w-full rounded-xl border p-3 text-left transition hover:border-primary/50"
           :class="
             selectedWidgetId === widget.id
               ? 'border-primary/60 bg-primary/5'
@@ -346,7 +348,9 @@
               <UIcon :name="widgetIcon(widget)" class="h-4 w-4 text-primary-500" />
             </div>
             <div class="min-w-0 flex-1 space-y-1">
-              <div class="truncate font-bold text-highlighted">{{ presetText(widget.name) }}</div>
+              <div class="truncate font-semibold text-highlighted">
+                {{ presetText(widget.name) }}
+              </div>
               <p class="line-clamp-2 text-xs text-muted">
                 {{ widgetDescription(widget) }}
               </p>
@@ -360,7 +364,7 @@
 
       <div
         v-if="groupedSystemWidgets.length === 0 && filteredCustomWidgets.length === 0"
-        class="rounded-2xl border border-dashed border-default/70 bg-default p-4 text-sm text-muted"
+        class="rounded-xl border border-dashed border-default/70 bg-default p-4 text-sm text-muted"
       >
         {{ t('selector_no_charts') }}
       </div>

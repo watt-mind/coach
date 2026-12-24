@@ -2,7 +2,7 @@
   <UCard :ui="{ root: 'rounded-none sm:rounded-lg shadow-none sm:shadow' }">
     <template #header>
       <div class="flex items-center justify-between">
-        <h3 class="font-semibold">{{ t('data_sync_header') }}</h3>
+        <h3 class="text-base font-semibold text-highlighted">{{ t('data_sync_header') }}</h3>
         <UButton
           size="xs"
           variant="ghost"
@@ -22,7 +22,7 @@
 
     <div v-if="integrationStore.dataSyncStatus" class="space-y-3">
       <!-- Workouts -->
-      <div class="p-3 rounded-lg bg-gray-50 dark:bg-gray-800/50">
+      <div class="p-3 rounded-lg bg-muted/50">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
             <UIcon name="i-heroicons-bolt" class="w-4 h-4 text-primary" />
@@ -44,9 +44,7 @@
           v-if="integrationStore.dataSyncStatus.workoutProviders?.length"
           class="flex items-center gap-2 mt-2 ml-6 overflow-x-auto no-scrollbar"
         >
-          <span class="text-[10px] font-bold text-gray-400 uppercase shrink-0">{{
-            t('data_sync_via')
-          }}</span>
+          <span class="text-xs font-medium text-muted shrink-0">{{ t('data_sync_via') }}</span>
           <div class="flex items-center gap-3">
             <template
               v-for="provider in integrationStore.dataSyncStatus.workoutProviders"
@@ -63,7 +61,7 @@
       </div>
 
       <!-- Nutrition -->
-      <div class="p-3 rounded-lg bg-gray-50 dark:bg-gray-800/50">
+      <div class="p-3 rounded-lg bg-muted/50">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
             <UIcon name="i-heroicons-cake" class="w-4 h-4 text-primary" />
@@ -85,9 +83,7 @@
           v-if="integrationStore.dataSyncStatus.nutritionProviders?.length"
           class="flex items-center gap-2 mt-2 ml-6 overflow-x-auto no-scrollbar"
         >
-          <span class="text-[10px] font-bold text-gray-400 uppercase shrink-0">{{
-            t('data_sync_via')
-          }}</span>
+          <span class="text-xs font-medium text-muted shrink-0">{{ t('data_sync_via') }}</span>
           <div class="flex items-center gap-3">
             <template
               v-for="provider in integrationStore.dataSyncStatus.nutritionProviders"
@@ -104,7 +100,7 @@
       </div>
 
       <!-- Wellness -->
-      <div class="p-3 rounded-lg bg-gray-50 dark:bg-gray-800/50">
+      <div class="p-3 rounded-lg bg-muted/50">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
             <UIcon name="i-heroicons-heart" class="w-4 h-4 text-primary" />
@@ -126,9 +122,7 @@
           v-if="integrationStore.dataSyncStatus.wellnessProviders?.length"
           class="flex items-center gap-2 mt-2 ml-6 overflow-x-auto no-scrollbar"
         >
-          <span class="text-[10px] font-bold text-gray-400 uppercase shrink-0">{{
-            t('data_sync_via')
-          }}</span>
+          <span class="text-xs font-medium text-muted shrink-0">{{ t('data_sync_via') }}</span>
           <div class="flex items-center gap-3">
             <template
               v-for="provider in integrationStore.dataSyncStatus.wellnessProviders"
@@ -145,10 +139,7 @@
       </div>
 
       <!-- Authorized Apps -->
-      <div
-        v-if="integrationStore.oauthAppCount > 0"
-        class="p-3 rounded-lg bg-gray-50 dark:bg-gray-800/50"
-      >
+      <div v-if="integrationStore.oauthAppCount > 0" class="p-3 rounded-lg bg-muted/50">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
             <UIcon name="i-heroicons-shield-check" class="w-4 h-4 text-primary" />
@@ -159,9 +150,7 @@
           </UBadge>
         </div>
         <div class="flex items-center gap-2 mt-2 ml-6 overflow-x-auto no-scrollbar">
-          <span class="text-[10px] font-bold text-gray-400 uppercase shrink-0">{{
-            t('data_sync_via')
-          }}</span>
+          <span class="text-xs font-medium text-muted shrink-0">{{ t('data_sync_via') }}</span>
           <div class="flex items-center gap-3">
             <template
               v-for="provider in integrationStore.integrationStatus?.integrations

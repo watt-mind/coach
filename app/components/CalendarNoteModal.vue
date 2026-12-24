@@ -9,7 +9,7 @@
         <!-- Header Info -->
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <UBadge color="neutral" variant="subtle" size="sm" class="font-bold">
+            <UBadge color="neutral" variant="subtle" size="sm" class="font-semibold">
               {{ note.category }}
             </UBadge>
             <span
@@ -19,7 +19,7 @@
               <UIcon name="i-heroicons-calendar-days" class="w-4 h-4" />{{ t('note_weekly') }}</span
             >
           </div>
-          <div class="text-sm text-gray-500">
+          <div class="text-sm text-muted">
             {{ formatDateRange(note.startDate, note.endDate, note.displayEndDate) }}
           </div>
         </div>
@@ -28,13 +28,13 @@
         <div v-if="note.description" class="max-w-none border-t dark:border-gray-800 pt-4">
           <MDC :value="note.description" />
         </div>
-        <div v-else class="text-sm text-gray-400 italic py-4">{{ t('note_no_description') }}</div>
+        <div v-else class="text-sm text-muted py-4">{{ t('note_no_description') }}</div>
       </div>
     </template>
 
     <template #footer>
       <div class="flex justify-between w-full">
-        <div class="text-[10px] text-gray-400 flex flex-col">
+        <div class="text-2xs text-muted flex flex-col">
           <span>{{ t('note_source', { value: note?.source }) }}</span>
           <span>{{ t('note_external_id', { value: note?.externalId }) }}</span>
         </div>

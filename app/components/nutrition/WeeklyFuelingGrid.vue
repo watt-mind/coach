@@ -5,15 +5,13 @@
         v-for="day in days"
         :key="day.date"
         :to="`/nutrition/${day.date}`"
-        class="flex flex-col items-center p-2 rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 transition-all hover:bg-gray-50 dark:hover:bg-gray-800/50 cursor-pointer"
+        class="flex flex-col items-center p-2 rounded-lg border border-default bg-default transition-all hover:bg-muted/50 cursor-pointer"
         :class="[isToday(day.date) ? 'ring-2 ring-primary-500' : '']"
         @mouseenter="$emit('hover-day', day.date)"
         @mouseleave="$emit('hover-day', null)"
       >
-        <span class="text-xs font-medium text-gray-500 uppercase">{{ formatDay(day.date) }}</span>
-        <span class="text-sm font-bold my-1 text-gray-900 dark:text-white">{{
-          formatDate(day.date)
-        }}</span>
+        <span class="text-xs font-medium text-muted">{{ formatDay(day.date) }}</span>
+        <span class="text-sm font-semibold my-1 text-highlighted">{{ formatDate(day.date) }}</span>
 
         <div class="relative group">
           <UTooltip :text="day.label">
@@ -28,20 +26,18 @@
           </div>
         </div>
 
-        <span class="text-xs font-medium mt-1 text-gray-600 dark:text-gray-400"
-          >{{ day.carbsTarget }}g</span
-        >
+        <span class="text-xs font-medium mt-1 text-toned">{{ day.carbsTarget }}g</span>
       </NuxtLink>
     </div>
 
     <div
-      class="flex flex-wrap items-center gap-x-2 gap-y-2 rounded-lg border border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-900/60 px-3 py-2"
+      class="flex flex-wrap items-center gap-x-2 gap-y-2 rounded-lg border border-default bg-muted/70 px-3 py-2"
     >
       <button
         v-for="item in legendItems"
         :key="item.key"
         type="button"
-        class="inline-flex items-center gap-1.5 rounded-full border border-gray-200 dark:border-gray-700 px-2 py-1 text-xs text-gray-600 dark:text-gray-300 hover:border-primary-300 hover:text-primary-600 dark:hover:text-primary-300 transition-colors"
+        class="inline-flex items-center gap-1.5 rounded-full border border-default px-2 py-1 text-xs text-toned hover:border-primary-300 hover:text-primary-600 dark:hover:text-primary-300 transition-colors"
         @click="
           () => {
             void openLegendModal(item.key)
@@ -68,30 +64,26 @@
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
             <UIcon :name="selectedLegend.icon" class="size-6" :class="selectedLegend.iconColor" />
-            <h3 class="text-lg font-black uppercase tracking-tight text-gray-900 dark:text-white">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('state_analysis_title', { state: selectedLegend.label }) }}
             </h3>
           </div>
         </div>
 
-        <div
-          class="bg-gray-50 dark:bg-gray-900/50 p-4 rounded-xl border border-gray-100 dark:border-gray-800"
-        >
-          <p class="text-xs font-bold uppercase tracking-widest text-gray-400 mb-1">
+        <div class="bg-muted/50 p-4 rounded-xl border border-default">
+          <p class="text-xs font-medium text-muted mb-1">
             {{ t('what_it_means') }}
           </p>
-          <p class="text-sm text-gray-700 dark:text-gray-300 leading-relaxed">
+          <p class="text-sm text-default leading-relaxed">
             {{ selectedLegend.meaning }}
           </p>
         </div>
 
-        <div
-          class="bg-gray-50 dark:bg-gray-900/50 p-4 rounded-xl border border-gray-100 dark:border-gray-800"
-        >
-          <p class="text-xs font-bold uppercase tracking-widest text-gray-400 mb-1">
+        <div class="bg-muted/50 p-4 rounded-xl border border-default">
+          <p class="text-xs font-medium text-muted mb-1">
             {{ t('how_to_fuel') }}
           </p>
-          <p class="text-sm text-gray-700 dark:text-gray-300 leading-relaxed">
+          <p class="text-sm text-default leading-relaxed">
             {{ selectedLegend.guidance }}
           </p>
         </div>
@@ -99,12 +91,10 @@
         <div
           class="bg-primary-50 dark:bg-primary-950/20 p-4 rounded-xl border border-primary-100 dark:border-primary-900"
         >
-          <p
-            class="text-xs font-bold uppercase tracking-widest text-primary-700 dark:text-primary-300"
-          >
+          <p class="text-xs font-semibold text-primary-700 dark:text-primary-300">
             {{ t('coach_note') }}
           </p>
-          <p class="text-sm text-primary-700 dark:text-primary-300 mt-1 leading-relaxed italic">
+          <p class="text-sm text-primary-700 dark:text-primary-300 mt-1 leading-relaxed">
             {{ selectedLegend.note }}
           </p>
         </div>
@@ -113,7 +103,7 @@
           color="neutral"
           variant="soft"
           block
-          class="font-bold uppercase tracking-tight text-xs"
+          class="font-semibold text-xs"
           @click="
             () => {
               isLegendModalOpen = false

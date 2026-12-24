@@ -1193,7 +1193,7 @@
       v-model:open="open"
       collapsible
       resizable
-      class="bg-gray-50 dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800 print:hidden"
+      class="bg-muted border-r border-default print:hidden"
       :ui="{ footer: 'lg:border-t lg:border-default', body: 'flex min-h-0 flex-col' }"
       :title="navLabel('navigation_sidebar_title', 'Navigation')"
       :description="navLabel('navigation_sidebar_description', 'Browse Coach Watts destinations')"
@@ -1358,7 +1358,7 @@
             <UAvatar v-if="user" :alt="user.name || user.email || ''" size="md" />
             <div class="flex-1 min-w-0 flex flex-col items-start gap-0.5">
               <UTooltip :text="impersonatedEmail || user?.email || ''" :content="{ side: 'right' }">
-                <p class="text-sm font-medium truncate text-gray-900 dark:text-white">
+                <p class="text-sm font-medium truncate text-highlighted">
                   {{ user?.name || impersonatedEmail || user?.email }}
                 </p>
               </UTooltip>
@@ -1384,7 +1384,7 @@
                 color="neutral"
                 size="xs"
                 :padded="false"
-                class="p-0 h-auto font-normal text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+                class="p-0 h-auto font-normal text-muted hover:text-default"
                 @click="
                   () => {
                     void logout('/login')
@@ -1404,7 +1404,7 @@
               color="neutral"
               size="xs"
               :padded="false"
-              class="text-gray-400 dark:text-gray-400 font-normal hover:text-gray-600 dark:hover:text-gray-300 transition-colors text-[10px]"
+              class="text-muted font-normal hover:text-toned transition-colors text-2xs"
             >
               {{ sidebarVersionDisplay }}
             </UButton>
@@ -1412,7 +1412,7 @@
 
           <div v-if="collapsed" class="flex justify-center pb-0">
             <UTooltip :text="buildVersionDisplay" :popper="{ placement: 'right' }">
-              <span class="text-[10px] text-gray-400 dark:text-gray-400 font-mono cursor-default">
+              <span class="text-2xs text-muted font-mono cursor-default">
                 {{ config.public.version }}
               </span>
             </UTooltip>

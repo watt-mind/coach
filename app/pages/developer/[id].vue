@@ -41,7 +41,7 @@
         <!-- App Info & Logo -->
         <UCard>
           <template #header>
-            <h3 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-widest">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('details_heading') }}
             </h3>
           </template>
@@ -66,7 +66,7 @@
                     }
                   "
                 />
-                <p class="text-[10px] text-gray-500 mt-2 max-w-[120px]">
+                <p class="text-2xs text-muted mt-2 max-w-[120px]">
                   {{ t('logo_hint') }}
                 </p>
               </div>
@@ -111,13 +111,13 @@
                 :help="isAdmin ? t('visibility_admin_help') : t('visibility_locked_help')"
               >
                 <div
-                  class="flex items-center justify-between gap-4 rounded-xl border border-gray-200 dark:border-gray-800 px-4 py-3"
+                  class="flex items-center justify-between gap-4 rounded-xl border border-default px-4 py-3"
                 >
                   <div>
-                    <p class="text-sm font-medium text-gray-900 dark:text-white">
+                    <p class="text-sm font-medium text-highlighted">
                       {{ t('show_publicly') }}
                     </p>
-                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                    <p class="text-xs text-muted mt-1">
                       <template v-if="isAdmin">
                         {{ t('show_publicly_admin') }}
                       </template>
@@ -145,7 +145,7 @@
         <!-- OAuth Credentials -->
         <UCard>
           <template #header>
-            <h3 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-widest">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('credentials_heading') }}
             </h3>
           </template>
@@ -199,7 +199,7 @@
               </div>
               <div
                 v-if="generatedSecret"
-                class="mt-2 text-xs font-bold text-yellow-600 dark:text-yellow-400"
+                class="mt-2 text-xs font-semibold text-yellow-600 dark:text-yellow-400"
               >
                 {{ t('copy_now') }}
               </div>
@@ -236,7 +236,7 @@
                 <UIcon name="i-heroicons-users" class="w-6 h-6 text-primary" />
               </div>
               <div>
-                <p class="text-xs text-gray-500 uppercase font-bold tracking-widest">
+                <p class="text-xs text-muted font-medium">
                   {{ t('authorized_users') }}
                 </p>
                 <p class="text-2xl font-bold">{{ app._count?.consents || 0 }}</p>
@@ -246,11 +246,11 @@
 
           <UCard>
             <div class="flex items-center gap-4">
-              <div class="p-3 bg-neutral-100 dark:bg-neutral-800 rounded-xl">
-                <UIcon name="i-heroicons-key" class="w-6 h-6 text-neutral-500" />
+              <div class="p-3 bg-elevated rounded-xl">
+                <UIcon name="i-heroicons-key" class="w-6 h-6 text-muted" />
               </div>
               <div>
-                <p class="text-xs text-gray-500 uppercase font-bold tracking-widest">
+                <p class="text-xs text-muted font-medium">
                   {{ t('active_tokens') }}
                 </p>
                 <p class="text-2xl font-bold">{{ app._count?.tokens || 0 }}</p>
@@ -262,13 +262,13 @@
         <!-- Incoming Webhook -->
         <UCard>
           <template #header>
-            <h3 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-widest">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('webhook_heading') }}
             </h3>
           </template>
 
           <div class="space-y-6">
-            <p class="text-sm text-gray-600 dark:text-gray-400 font-medium">
+            <p class="text-sm text-toned font-medium">
               {{ t('webhook_intro') }}
             </p>
 
@@ -324,7 +324,7 @@
               </div>
               <div
                 v-if="generatedWebhookSecret"
-                class="mt-2 text-xs font-bold text-yellow-600 dark:text-yellow-400"
+                class="mt-2 text-xs font-semibold text-yellow-600 dark:text-yellow-400"
               >
                 {{ t('copy_now') }}
               </div>
@@ -361,23 +361,23 @@
         <div v-if="loadingLogs" class="flex justify-center py-12">
           <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
         </div>
-        <div v-else-if="!logs?.length" class="text-center py-12 text-gray-500">
+        <div v-else-if="!logs?.length" class="text-center py-12 text-muted">
           {{ t('logs_empty') }}
         </div>
         <div v-else class="overflow-x-auto">
-          <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-800">
+          <table class="min-w-full divide-y divide-default">
             <thead>
-              <tr class="text-left text-[10px] uppercase font-bold text-gray-500 tracking-widest">
+              <tr class="text-left text-xs font-medium text-muted">
                 <th class="pb-2 px-2">{{ t('col_time') }}</th>
                 <th class="pb-2 px-2">{{ t('col_status') }}</th>
                 <th class="pb-2 px-2">{{ t('col_secret') }}</th>
                 <th class="pb-2 px-2 text-right">{{ t('col_action') }}</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-gray-200 dark:divide-gray-800">
+            <tbody class="divide-y divide-default">
               <template v-for="log in logs" :key="log.id">
                 <tr class="text-sm">
-                  <td class="py-3 px-2 whitespace-nowrap text-gray-500 font-medium">
+                  <td class="py-3 px-2 whitespace-nowrap text-muted font-medium">
                     {{ new Date(log.createdAt).toLocaleString() }}
                   </td>
                   <td class="py-3 px-2">
@@ -413,40 +413,40 @@
                   </td>
                 </tr>
                 <tr v-if="selectedLog?.id === log.id">
-                  <td colspan="4" class="p-4 bg-gray-50 dark:bg-gray-900/50 rounded-lg">
+                  <td colspan="4" class="p-4 bg-muted/50 rounded-lg">
                     <div class="space-y-4">
                       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div class="space-y-1">
-                          <p class="text-[10px] font-bold text-gray-500 uppercase">
+                          <p class="text-xs font-medium text-muted">
                             {{ t('headers') }}
                           </p>
                           <div
-                            class="p-2 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded overflow-auto max-h-48"
+                            class="p-2 bg-default border border-default rounded overflow-auto max-h-48"
                           >
-                            <pre class="text-[10px] font-mono">{{
+                            <pre class="text-2xs font-mono">{{
                               JSON.stringify(log.headers, null, 2)
                             }}</pre>
                           </div>
                         </div>
                         <div class="space-y-1">
-                          <p class="text-[10px] font-bold text-gray-500 uppercase">
+                          <p class="text-xs font-medium text-muted">
                             {{ t('query') }}
                           </p>
                           <div
-                            class="p-2 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded overflow-auto max-h-48"
+                            class="p-2 bg-default border border-default rounded overflow-auto max-h-48"
                           >
-                            <pre class="text-[10px] font-mono">{{
+                            <pre class="text-2xs font-mono">{{
                               JSON.stringify(log.query, null, 2)
                             }}</pre>
                           </div>
                         </div>
                       </div>
                       <div class="space-y-1">
-                        <p class="text-[10px] font-bold text-gray-500 uppercase">
+                        <p class="text-xs font-medium text-muted">
                           {{ t('payload') }}
                         </p>
                         <div
-                          class="p-4 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded overflow-auto max-h-96"
+                          class="p-4 bg-default border border-default rounded overflow-auto max-h-96"
                         >
                           <VueJsonPretty
                             :data="log.payload"
@@ -468,7 +468,7 @@
     </template>
     <template #footer>
       <div class="flex justify-between items-center w-full">
-        <p class="text-[10px] text-gray-500">{{ t('showing_last') }}</p>
+        <p class="text-2xs text-muted">{{ t('showing_last') }}</p>
         <UButton
           :label="t('close')"
           color="neutral"
@@ -490,7 +490,7 @@
     :description="t('regen_client_desc')"
   >
     <template #body>
-      <p class="text-sm text-gray-600 dark:text-gray-400 font-medium">
+      <p class="text-sm text-toned font-medium">
         {{ t('regen_client_question') }}
         <strong class="text-red-500">{{ t('old_secret_stops') }}</strong>
         {{ t('update_with_new_secret') }}
@@ -529,9 +529,9 @@
     :description="t('webhook_confirm_desc')"
   >
     <template #body>
-      <p class="text-sm text-gray-600 dark:text-gray-400 font-medium">
+      <p class="text-sm text-toned font-medium">
         {{ app?.hasWebhookSecret ? t('regen_webhook_question') : t('generate_webhook_question') }}
-        <span v-if="app?.hasWebhookSecret" class="text-red-500 font-bold">{{
+        <span v-if="app?.hasWebhookSecret" class="text-red-500 font-semibold">{{
           t('old_secret_stops')
         }}</span>
       </p>
@@ -569,7 +569,7 @@
     :description="t('delete_desc')"
   >
     <template #body>
-      <p class="text-sm text-gray-600 dark:text-gray-400 font-medium">
+      <p class="text-sm text-toned font-medium">
         {{ deleteQuestion[0] }}<strong>{{ app?.name }}</strong
         >{{ deleteQuestion[1] }}
       </p>

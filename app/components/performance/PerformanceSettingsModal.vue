@@ -8,7 +8,7 @@
       <UCard>
         <template #header>
           <div class="flex items-center justify-between">
-            <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('settings_modal_heading') }}
             </h3>
             <UButton
@@ -26,14 +26,14 @@
         </template>
 
         <div class="space-y-6">
-          <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('settings_modal_intro') }}</p>
+          <p class="text-xs text-muted">{{ t('settings_modal_intro') }}</p>
           <div class="space-y-4">
             <div
               v-for="section in sectionOptions"
               :key="section.key"
               class="flex items-center justify-between"
             >
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ section.label }}
               </div>
               <USwitch v-model="settings[section.key].visible" />

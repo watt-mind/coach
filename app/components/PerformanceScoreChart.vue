@@ -1,6 +1,6 @@
 <template>
   <div class="h-full">
-    <div v-if="!hasScores" class="text-center py-8 text-gray-500 dark:text-gray-400">
+    <div v-if="!hasScores" class="text-center py-8 text-muted">
       <p class="text-sm">{{ t('score_no_scores') }}</p>
     </div>
 

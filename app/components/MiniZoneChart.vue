@@ -14,8 +14,8 @@
       />
     </UTooltip>
   </div>
-  <div v-else-if="loading" class="w-full h-6 bg-gray-100 dark:bg-gray-800 rounded animate-pulse" />
-  <div v-else-if="error" class="w-full h-6 flex items-center justify-center text-xs text-gray-400">
+  <div v-else-if="loading" class="w-full h-6 bg-elevated rounded animate-pulse" />
+  <div v-else-if="error" class="w-full h-6 flex items-center justify-center text-xs text-muted">
     <!-- Silent fail - no zone data -->
   </div>
 </template>

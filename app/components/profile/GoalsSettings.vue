@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-6 animate-fade-in">
     <div class="flex items-center justify-between">
-      <h2 class="text-lg font-semibold flex items-center gap-2">
+      <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
         <UIcon name="i-heroicons-trophy" class="w-5 h-5 text-primary" />
         {{ t('goals_settings_title') }}
       </h2>
@@ -24,7 +24,9 @@
       <UCard>
         <template #header>
           <div class="flex items-center justify-between">
-            <h3 class="font-semibold">{{ t('goals_settings_create_title') }}</h3>
+            <h3 class="text-base font-semibold text-highlighted">
+              {{ t('goals_settings_create_title') }}
+            </h3>
             <UButton
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
               icon="i-heroicons-x-mark"
@@ -53,17 +55,15 @@
 
     <div
       v-else-if="goals.length === 0 && !showWizard"
-      class="text-center py-12 border-2 border-dashed border-gray-200 dark:border-gray-800 rounded-lg"
+      class="text-center py-12 border-2 border-dashed border-default rounded-lg"
     >
-      <div
-        class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-gray-100 dark:bg-gray-800 mb-4"
-      >
-        <UIcon name="i-heroicons-trophy" class="w-6 h-6 text-gray-400" />
+      <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-elevated mb-4">
+        <UIcon name="i-heroicons-trophy" class="w-6 h-6 text-dimmed" />
       </div>
-      <h3 class="text-lg font-medium text-gray-900 dark:text-gray-100">
+      <h3 class="text-base font-semibold text-highlighted">
         {{ t('goals_settings_empty_title') }}
       </h3>
-      <p class="text-gray-500 dark:text-gray-400 mt-1 mb-6">
+      <p class="text-muted mt-1 mb-6">
         {{ t('goals_settings_empty_description') }}
       </p>
       <UButton

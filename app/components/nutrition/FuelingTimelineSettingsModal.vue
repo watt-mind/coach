@@ -8,7 +8,7 @@
       <UCard>
         <template #header>
           <div class="flex items-center justify-between">
-            <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('timeline_settings_heading') }}
             </h3>
             <UButton
@@ -27,13 +27,13 @@
 
         <div class="space-y-6">
           <div class="space-y-4">
-            <h4 class="font-medium text-gray-900 dark:text-white text-sm">
+            <h4 class="text-sm font-semibold text-highlighted">
               {{ t('display_options') }}
             </h4>
 
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                <div class="text-sm font-medium text-highlighted">
                   {{ t('latest_first') }}
                 </div>
                 <div class="text-xs text-muted">
@@ -45,7 +45,7 @@
 
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                <div class="text-sm font-medium text-highlighted">
                   {{ t('hide_empty') }}
                 </div>
                 <div class="text-xs text-muted">{{ t('hide_empty_desc') }}</div>
@@ -55,7 +55,7 @@
 
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                <div class="text-sm font-medium text-highlighted">
                   {{ t('hide_hydration') }}
                 </div>
                 <div class="text-xs text-muted">
@@ -67,7 +67,7 @@
 
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                <div class="text-sm font-medium text-highlighted">
                   {{ t('hide_past') }}
                 </div>
                 <div class="text-xs text-muted">
@@ -79,7 +79,7 @@
 
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                <div class="text-sm font-medium text-highlighted">
                   {{ t('simplify_sessions') }}
                 </div>
                 <div class="text-xs text-muted">
@@ -91,7 +91,7 @@
 
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                <div class="text-sm font-medium text-highlighted">
                   {{ t('show_supplements') }}
                 </div>
                 <div class="text-xs text-muted">

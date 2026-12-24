@@ -3,7 +3,7 @@
     <article
       v-for="block in sortedBlocks"
       :key="block.id"
-      class="overflow-hidden rounded-none border-y bg-default shadow-sm transition-colors sm:rounded-3xl sm:border"
+      class="overflow-hidden rounded-none border-y bg-default shadow-sm transition-colors sm:rounded-xl sm:border"
       :class="blockChrome(block).card"
     >
       <div class="border-b px-4 py-5 sm:p-6" :class="blockChrome(block).header">
@@ -13,13 +13,13 @@
               <UBadge size="sm" variant="solid" :color="blockChrome(block).badgeColor">
                 {{ blockTypeLabel(block.type || 'BLOCK') }}
               </UBadge>
-              <span class="text-[10px] font-black uppercase tracking-[0.24em] text-muted">
+              <span class="text-xs font-medium text-muted">
                 {{ t('architect_season_phase', { number: block.order }) }}
               </span>
             </div>
 
             <div>
-              <h3 class="text-2xl font-black tracking-tight text-highlighted">
+              <h3 class="text-base font-semibold text-highlighted">
                 {{ block.name }}
               </h3>
               <p class="mt-1 text-sm text-muted">
@@ -85,7 +85,7 @@
             v-for="week in orderedWeeks(block)"
             :id="`architect-week-${week.id}`"
             :key="`${block.id}-${week.id}-mobile`"
-            class="relative overflow-hidden rounded-none border-y border-default/80 bg-default sm:rounded-2xl sm:border"
+            class="relative overflow-hidden rounded-none border-y border-default/80 bg-default sm:rounded-xl sm:border"
             :class="getWeekRowSurface(week)"
           >
             <div
@@ -103,12 +103,10 @@
             >
               <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0">
-                  <div class="text-[10px] font-black uppercase tracking-[0.24em] text-muted">
+                  <div class="text-xs font-medium text-muted">
                     {{ t('dashboard_week_number', { number: week.weekNumber }) }}
                   </div>
-                  <div
-                    class="mt-2 text-lg font-black leading-tight tracking-tight text-highlighted"
-                  >
+                  <div class="mt-2 text-lg font-semibold leading-tight text-highlighted">
                     {{ week.focus || t('architect_untitled_week') }}
                   </div>
                 </div>
@@ -135,18 +133,16 @@
 
               <div class="mt-4 grid grid-cols-2 gap-2">
                 <div class="rounded-xl border border-default/70 bg-default px-3 py-2">
-                  <div class="text-[9px] font-black uppercase tracking-[0.18em] text-muted">
+                  <div class="text-xs font-medium text-muted">
                     {{ t('architect_minutes') }}
                   </div>
-                  <div class="mt-1 text-sm font-bold text-highlighted">
+                  <div class="mt-1 text-sm font-semibold text-highlighted">
                     {{ formatMinutes(getWeekSummary(week).scheduledMinutes) }}
                   </div>
                 </div>
                 <div class="rounded-xl border border-default/70 bg-default px-3 py-2">
-                  <div class="text-[9px] font-black uppercase tracking-[0.18em] text-muted">
-                    TSS
-                  </div>
-                  <div class="mt-1 text-sm font-bold text-highlighted">
+                  <div class="text-xs font-medium text-muted">TSS</div>
+                  <div class="mt-1 text-sm font-semibold text-highlighted">
                     {{ getWeekSummary(week).scheduledTss }}
                   </div>
                 </div>
@@ -157,7 +153,7 @@
               <div
                 v-for="dayIndex in 7"
                 :key="`${week.id}-${dayIndex - 1}-mobile`"
-                class="group/day rounded-2xl border border-default/70 bg-default/80 p-3"
+                class="group/day rounded-xl border border-default/70 bg-default/80 p-3"
                 :class="
                   dragOverKey === `${week.id}:${dayIndex - 1}`
                     ? 'ring-2 ring-primary ring-inset'
@@ -168,7 +164,7 @@
                 @drop.prevent="$emit('drop', week.id, dayIndex - 1, $event)"
               >
                 <div class="flex items-center justify-between gap-2">
-                  <span class="text-[11px] font-black uppercase tracking-[0.18em] text-muted">
+                  <span class="text-xs font-medium text-muted">
                     {{ days[dayIndex - 1] }}
                   </span>
                   <UBadge
@@ -176,7 +172,7 @@
                     size="xs"
                     variant="soft"
                     color="primary"
-                    class="font-black"
+                    class="font-semibold"
                   >
                     {{ getWorkouts(week, dayIndex - 1).length }}
                   </UBadge>
@@ -194,7 +190,7 @@
                   />
                   <div
                     v-if="!getWorkouts(week, dayIndex - 1).length"
-                    class="rounded-xl border border-dashed border-default/80 px-3 py-3 text-center text-[11px] text-muted/60"
+                    class="rounded-xl border border-dashed border-default/80 px-3 py-3 text-center text-2xs text-muted/60"
                   >
                     {{ t('architect_empty') }}
                   </div>
@@ -221,24 +217,22 @@
 
         <div class="hidden overflow-x-auto lg:block">
           <div
-            class="min-w-[1540px] overflow-hidden rounded-2xl border border-default/80 bg-default lg:grid"
+            class="min-w-[1540px] overflow-hidden rounded-xl border border-default/80 bg-default lg:grid"
             style="grid-template-columns: 190px repeat(7, minmax(148px, 1fr)) 200px"
           >
             <div
-              class="border-b border-r border-default bg-muted/40 p-3 text-xs font-black uppercase tracking-[0.2em] text-muted"
+              class="border-b border-r border-default bg-muted/40 p-3 text-xs font-medium text-muted"
             >
               {{ t('architect_week') }}
             </div>
             <div
               v-for="dayName in days"
               :key="`${block.id}-${dayName}`"
-              class="border-b border-r border-default bg-muted/40 p-3 text-center text-xs font-black uppercase tracking-[0.2em] text-muted last:border-r-0"
+              class="border-b border-r border-default bg-muted/40 p-3 text-center text-xs font-medium text-muted last:border-r-0"
             >
               {{ dayName }}
             </div>
-            <div
-              class="border-b border-default bg-muted/40 p-3 text-xs font-black uppercase tracking-[0.2em] text-muted"
-            >
+            <div class="border-b border-default bg-muted/40 p-3 text-xs font-medium text-muted">
               {{ t('architect_summary') }}
             </div>
 
@@ -259,21 +253,17 @@
                   class="pointer-events-none absolute inset-0 ring-2 ring-primary ring-inset"
                 />
                 <div class="space-y-3">
-                  <div class="text-[11px] font-black uppercase tracking-[0.24em] text-muted">
+                  <div class="text-xs font-medium text-muted">
                     {{ t('dashboard_week_number', { number: week.weekNumber }) }}
                   </div>
-                  <div
-                    class="text-[18px] font-black leading-[1.05] tracking-tight text-highlighted xl:text-[19px]"
-                  >
+                  <div class="text-lg font-semibold leading-[1.05] text-highlighted">
                     {{ week.focus || t('architect_untitled_week') }}
                   </div>
                   <!-- Zone Distributions -->
                   <div class="mt-4 space-y-4">
                     <div v-for="type in ['power', 'hr'] as const" :key="type">
                       <div v-if="getZoneBars(week, type).some((b) => b.duration > 0)">
-                        <div
-                          class="text-[9px] font-black uppercase tracking-[0.12em] text-muted/80"
-                        >
+                        <div class="text-xs font-semibold text-muted/80">
                           {{
                             type === 'power'
                               ? t('architect_power_distribution')
@@ -335,15 +325,13 @@
                 @drop.prevent="$emit('drop', week.id, dayIndex - 1, $event)"
               >
                 <div class="flex items-center justify-between gap-2">
-                  <span class="text-[11px] font-black uppercase tracking-[0.18em] text-muted">{{
-                    days[dayIndex - 1]
-                  }}</span>
+                  <span class="text-xs font-medium text-muted">{{ days[dayIndex - 1] }}</span>
                   <UBadge
                     v-if="getWorkouts(week, dayIndex - 1).length"
                     size="xs"
                     variant="soft"
                     color="primary"
-                    class="font-black"
+                    class="font-semibold"
                   >
                     {{ getWorkouts(week, dayIndex - 1).length }}
                   </UBadge>
@@ -360,7 +348,7 @@
                   />
                   <div
                     v-if="!getWorkouts(week, dayIndex - 1).length"
-                    class="rounded-xl border border-dashed border-default/80 bg-transparent px-3 py-3 text-[11px] text-muted/60 text-center"
+                    class="rounded-xl border border-dashed border-default/80 bg-transparent px-3 py-3 text-2xs text-muted/60 text-center"
                   >
                     {{ t('architect_empty') }}
                   </div>
@@ -386,7 +374,7 @@
                 class="min-h-[188px] border-l border-default p-3.5"
                 :class="getWeekRowSurface(week)"
               >
-                <div class="text-[11px] font-black uppercase tracking-[0.22em] text-muted">
+                <div class="text-xs font-medium text-muted">
                   {{ t('architect_summary') }}
                 </div>
                 <div class="mt-3 space-y-3">
@@ -396,10 +384,10 @@
                     class="rounded-xl border border-default/70 bg-default px-3 py-2"
                   >
                     <div class="flex items-center justify-between gap-2">
-                      <div class="text-[9px] font-black uppercase text-muted">
+                      <div class="text-xs font-medium text-muted">
                         {{ metric === 'minutes' ? t('architect_minutes') : 'TSS' }}
                       </div>
-                      <div class="text-[10px] font-bold text-highlighted">
+                      <div class="text-2xs font-semibold text-highlighted">
                         {{
                           metric === 'minutes'
                             ? formatMinutes(getWeekSummary(week).scheduledMinutes)

@@ -2,7 +2,7 @@
   <div class="space-y-6">
     <!-- Step 1: Select Type -->
     <div v-if="step === 1" class="space-y-4">
-      <h3 class="text-lg font-semibold">{{ t('wizard_main_goal') }}</h3>
+      <h3 class="text-base font-semibold text-highlighted">{{ t('wizard_main_goal') }}</h3>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <button
           v-for="type in goalTypes"
@@ -11,7 +11,7 @@
           :class="
             selectedType === type.id
               ? 'border-primary bg-primary/5 dark:bg-primary/10'
-              : 'border-gray-200 dark:border-gray-800'
+              : 'border-default'
           "
           @click="
             () => {
@@ -43,7 +43,7 @@
               }
             "
           />
-          <h3 class="text-xl font-semibold">
+          <h3 class="text-base font-semibold text-highlighted">
             {{ t('wizard_configure_goal', { type: selectedTypeLabel }) }}
           </h3>
         </div>
@@ -205,7 +205,7 @@
               :class="
                 form.priority === 'HIGH'
                   ? 'border-error bg-error/5'
-                  : 'border-gray-200 dark:border-gray-800 hover:border-error/50'
+                  : 'border-default hover:border-error/50'
               "
               @click="
                 () => {
@@ -222,7 +222,7 @@
               :class="
                 form.priority === 'MEDIUM'
                   ? 'border-warning bg-warning/5'
-                  : 'border-gray-200 dark:border-gray-800 hover:border-warning/50'
+                  : 'border-default hover:border-warning/50'
               "
               @click="
                 () => {
@@ -239,7 +239,7 @@
               :class="
                 form.priority === 'LOW'
                   ? 'border-success bg-success/5'
-                  : 'border-gray-200 dark:border-gray-800 hover:border-success/50'
+                  : 'border-default hover:border-success/50'
               "
               @click="
                 () => {

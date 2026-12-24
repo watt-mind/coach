@@ -1,6 +1,6 @@
 <template>
   <div
-    class="group relative flex flex-col overflow-hidden rounded-[2.2rem] border border-default/70 bg-default shadow-sm transition-all duration-200 hover:border-primary/40 hover:shadow-md md:flex-row"
+    class="group relative flex flex-col overflow-hidden rounded-xl border border-default/70 bg-default shadow-sm transition-all duration-200 hover:border-primary/40 md:flex-row"
     :class="{ 'ring-1 ring-primary-500/30 border-primary-500/40': plan.isFeatured }"
   >
     <!-- Left Visual/Badge Side (on Desktop) -->
@@ -23,17 +23,17 @@
       <div class="mt-4 hidden md:block">
         <div class="flex items-center gap-2 text-primary">
           <UIcon :name="getSportIcon(plan.primarySport)" class="h-8 w-8" />
-          <div class="text-xs font-black uppercase tracking-widest text-muted">
+          <div class="text-xs font-medium text-muted">
             {{ sportLabel }}
           </div>
         </div>
       </div>
 
       <div class="mt-auto hidden pt-6 md:block">
-        <div class="text-[10px] font-black uppercase tracking-widest text-muted">
+        <div class="text-xs font-medium text-muted">
           {{ t('public_length') }}
         </div>
-        <div class="text-lg font-bold text-highlighted">
+        <div class="text-lg font-semibold text-highlighted">
           {{
             plan.lengthWeeks
               ? t('architect_weeks_lower', { count: plan.lengthWeeks })
@@ -46,10 +46,10 @@
     <!-- Right Content Side -->
     <div class="flex flex-1 flex-col p-6 sm:p-8">
       <div class="flex items-center justify-between gap-4 md:hidden">
-        <div class="text-xs font-black uppercase tracking-widest text-primary">
+        <div class="text-xs font-semibold text-primary">
           {{ sportLabel }}
         </div>
-        <div class="text-[10px] font-black uppercase tracking-widest text-muted">
+        <div class="text-xs font-medium text-muted">
           {{ t('architect_weeks_lower', { count: plan.lengthWeeks || 0 }) }}
         </div>
       </div>
@@ -57,7 +57,7 @@
       <div class="mt-2 md:mt-0">
         <NuxtLink
           :to="planPath"
-          class="block text-2xl font-black tracking-tight text-highlighted transition-colors group-hover:text-primary"
+          class="block text-2xl font-bold tracking-tight text-highlighted transition-colors group-hover:text-primary"
         >
           {{ plan.name || t('dashboard_untitled') }}
         </NuxtLink>
@@ -71,24 +71,26 @@
 
       <div class="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-default/60 pt-6">
         <div class="flex items-center gap-2">
-          <div class="text-[10px] font-black uppercase tracking-wider text-muted">
+          <div class="text-xs font-medium text-muted">
             {{ t('public_skill') }}
           </div>
-          <div class="text-sm font-bold text-highlighted">{{ skillLabel || t('public_all') }}</div>
+          <div class="text-sm font-semibold text-highlighted">
+            {{ skillLabel || t('public_all') }}
+          </div>
         </div>
         <div class="flex items-center gap-2">
-          <div class="text-[10px] font-black uppercase tracking-wider text-muted">
+          <div class="text-xs font-medium text-muted">
             {{ t('public_volume') }}
           </div>
-          <div class="text-sm font-bold text-highlighted">
+          <div class="text-sm font-semibold text-highlighted">
             {{ volumeLabel || t('public_flexible') }}
           </div>
         </div>
         <div class="flex items-center gap-2">
-          <div class="text-[10px] font-black uppercase tracking-wider text-muted">
+          <div class="text-xs font-medium text-muted">
             {{ t('public_rhythm') }}
           </div>
-          <div class="text-sm font-bold text-highlighted">
+          <div class="text-sm font-semibold text-highlighted">
             {{
               plan.daysPerWeek
                 ? t('public_days_per_week_short', { count: plan.daysPerWeek })
@@ -104,10 +106,12 @@
             class="flex items-center gap-2.5 transition-colors hover:text-primary"
           >
             <div class="text-right hidden sm:block">
-              <div class="text-[10px] font-black uppercase tracking-wider text-muted">
+              <div class="text-xs font-medium text-muted">
                 {{ plan.author.coachingBrand || t('public_coach') }}
               </div>
-              <div class="text-xs font-bold text-highlighted">{{ plan.author.displayName }}</div>
+              <div class="text-xs font-semibold text-highlighted">
+                {{ plan.author.displayName }}
+              </div>
             </div>
             <UAvatar
               :src="plan.author.image || undefined"

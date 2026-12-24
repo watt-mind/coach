@@ -150,7 +150,7 @@
         class="w-5 h-5 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5"
       />
       <div class="flex-1 min-w-0">
-        <h4 class="font-medium text-sm text-amber-900 dark:text-amber-100 mb-1">
+        <h4 class="text-sm font-semibold text-amber-900 dark:text-amber-100 mb-1">
           {{ t('approval_title') }}
         </h4>
         <p class="text-xs text-amber-700 dark:text-amber-300 mb-3">
@@ -161,7 +161,7 @@
         <!-- Arguments Preview -->
         <div
           v-if="toolCall.args && Object.keys(toolCall.args).length > 0"
-          class="bg-white dark:bg-black/20 rounded border border-amber-200 dark:border-amber-800/50 p-2 mb-3"
+          class="bg-default rounded border border-amber-200 dark:border-amber-800/50 p-2 mb-3"
         >
           <ChatTicketPreview
             v-if="isSupportTicketTool"
@@ -172,7 +172,7 @@
           />
           <pre
             v-if="!isSupportTicketTool"
-            class="text-[10px] text-gray-600 dark:text-gray-400 overflow-x-auto"
+            class="text-2xs text-toned overflow-x-auto"
           ><code>{{ formatJson(toolCall.args) }}</code></pre>
         </div>
 
@@ -183,7 +183,7 @@
             :class="isApprovedResult ? 'text-green-500' : 'text-amber-500'"
             class="w-5 h-5"
           />
-          <span class="text-xs font-medium text-gray-700 dark:text-gray-300">
+          <span class="text-xs font-medium text-default">
             {{ isApprovedResult ? t('approval_approved') : resultText }}
           </span>
         </div>

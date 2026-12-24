@@ -25,7 +25,7 @@
           <template #header>
             <div class="flex items-center gap-4">
               <div
-                class="w-12 h-12 bg-white/10 dark:bg-white/10 rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-white/20"
+                class="w-12 h-12 bg-default/10 rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-white/20"
               >
                 <img
                   src="/images/logos/hevy-icon.png"
@@ -34,7 +34,9 @@
                 />
               </div>
               <div>
-                <h2 class="text-xl font-semibold">{{ p('title', 'Connect Hevy') }}</h2>
+                <h2 class="text-lg font-semibold text-highlighted">
+                  {{ p('title', 'Connect Hevy') }}
+                </h2>
                 <p class="text-sm text-muted">
                   {{ p('subtitle', 'Enter your Hevy API key to connect your account.') }}
                 </p>
@@ -44,7 +46,9 @@
 
           <div class="space-y-6">
             <div class="bg-muted/50 p-4 rounded-lg">
-              <h3 class="font-medium mb-2">{{ tr('connect_instructions', 'Instructions') }}</h3>
+              <h3 class="text-base font-semibold text-highlighted mb-2">
+                {{ tr('connect_instructions', 'Instructions') }}
+              </h3>
               <ol class="text-sm text-muted space-y-2">
                 <li>
                   {{ goToStep[0]

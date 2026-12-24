@@ -4,10 +4,10 @@
       <template #header>
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('sports_header') }}
             </h3>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+            <p class="mt-1 text-sm text-muted">
               {{ t('sports_description') }}
             </p>
           </div>
@@ -46,17 +46,17 @@
       <!-- Empty State -->
       <div
         v-if="!settings || settings.length === 0"
-        class="text-center py-12 bg-gray-50 dark:bg-gray-800/50 rounded-b-lg border-t border-gray-200 dark:border-gray-800"
+        class="text-center py-12 bg-muted/50 rounded-b-lg border-t border-default"
       >
         <div
-          class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gray-100 dark:bg-gray-800 mb-4"
+          class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-elevated mb-4"
         >
-          <UIcon name="i-lucide-award" class="w-8 h-8 text-gray-400" />
+          <UIcon name="i-lucide-award" class="w-8 h-8 text-dimmed" />
         </div>
-        <h3 class="text-lg font-medium text-gray-900 dark:text-white">
+        <h3 class="text-base font-semibold text-highlighted">
           {{ t('sports_empty_title') }}
         </h3>
-        <p class="text-gray-500 mt-2 max-w-sm mx-auto mb-6">
+        <p class="text-muted mt-2 max-w-sm mx-auto mb-6">
           {{ t('sports_empty_desc') }}
         </p>
         <UButton
@@ -118,7 +118,7 @@
                 <div v-else class="flex-1">
                   <h4
                     v-if="item.content.name"
-                    class="font-bold text-lg text-gray-900 dark:text-white flex items-center gap-2"
+                    class="text-sm font-semibold text-highlighted flex items-center gap-2"
                   >
                     {{ item.content.name }}
                     <UBadge
@@ -235,13 +235,13 @@
               <!-- General Settings -->
               <section class="space-y-4">
                 <h4
-                  class="text-sm font-medium text-gray-500 uppercase tracking-wider border-b pb-2 dark:border-gray-800"
+                  class="text-sm font-semibold text-highlighted border-b pb-2 dark:border-gray-800"
                 >
                   {{ t('sports_section_general') }}
                 </h4>
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   <!-- Warmup -->
-                  <div class="p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg">
+                  <div class="p-3 bg-muted/50 rounded-lg">
                     <template v-if="editingIndex === index">
                       <UFormField
                         :label="t('sports_form_warmup')"
@@ -256,23 +256,21 @@
                       </UFormField>
                     </template>
                     <template v-else>
-                      <div class="text-xs text-gray-500 uppercase tracking-wider mb-1">
+                      <div class="text-xs text-muted mb-1">
                         {{ t('sports_form_warmup') }}
                       </div>
                       <div class="text-xl font-semibold h-7">
                         {{ item.content.warmupTime || '-' }}
-                        <span v-if="item.content.warmupTime" class="text-xs text-gray-400"
-                          >min</span
-                        >
+                        <span v-if="item.content.warmupTime" class="text-xs text-muted">min</span>
                       </div>
-                      <div class="text-[10px] text-gray-400 mt-1">
+                      <div class="text-2xs text-muted mt-1">
                         {{ t('sports_form_warmup_help') }}
                       </div>
                     </template>
                   </div>
 
                   <!-- Cooldown -->
-                  <div class="p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg">
+                  <div class="p-3 bg-muted/50 rounded-lg">
                     <template v-if="editingIndex === index">
                       <UFormField
                         :label="t('sports_form_cooldown')"
@@ -287,23 +285,21 @@
                       </UFormField>
                     </template>
                     <template v-else>
-                      <div class="text-xs text-gray-500 uppercase tracking-wider mb-1">
+                      <div class="text-xs text-muted mb-1">
                         {{ t('sports_form_cooldown') }}
                       </div>
                       <div class="text-xl font-semibold h-7">
                         {{ item.content.cooldownTime || '-' }}
-                        <span v-if="item.content.cooldownTime" class="text-xs text-gray-400"
-                          >min</span
-                        >
+                        <span v-if="item.content.cooldownTime" class="text-xs text-muted">min</span>
                       </div>
-                      <div class="text-[10px] text-gray-400 mt-1">
+                      <div class="text-2xs text-muted mt-1">
                         {{ t('sports_form_cooldown_help') }}
                       </div>
                     </template>
                   </div>
 
                   <!-- Load Priority -->
-                  <div class="p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg">
+                  <div class="p-3 bg-muted/50 rounded-lg">
                     <template v-if="editingIndex === index">
                       <UFormField
                         :label="t('sports_form_load_priority')"
@@ -319,20 +315,20 @@
                       </UFormField>
                     </template>
                     <template v-else>
-                      <div class="text-xs text-gray-500 uppercase tracking-wider mb-1">
+                      <div class="text-xs text-muted mb-1">
                         {{ t('sports_form_load_priority') }}
                       </div>
                       <div class="text-sm font-medium h-7 flex items-center">
                         {{ item.content.loadPreference || '-' }}
                       </div>
-                      <div class="text-[10px] text-gray-400 mt-1">
+                      <div class="text-2xs text-muted mt-1">
                         {{ t('sports_form_load_priority_help') }}
                       </div>
                     </template>
                   </div>
 
                   <!-- Target Policy -->
-                  <div class="p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg md:col-span-3">
+                  <div class="p-3 bg-muted/50 rounded-lg md:col-span-3">
                     <template v-if="editingIndex === index">
                       <div class="space-y-3">
                         <UFormField
@@ -431,24 +427,24 @@
                       </div>
                     </template>
                     <template v-else>
-                      <div class="text-xs text-gray-500 uppercase tracking-wider mb-1">
+                      <div class="text-xs text-muted mb-1">
                         {{ t('sports_targeting_policy') }}
                       </div>
-                      <div class="space-y-2 text-xs text-gray-600 dark:text-gray-300">
+                      <div class="space-y-2 text-xs text-toned">
                         <div class="grid grid-cols-[120px_1fr] gap-x-2 items-center">
-                          <div class="text-gray-500">{{ t('sports_primary') }}</div>
+                          <div class="text-muted">{{ t('sports_primary') }}</div>
                           <div class="font-semibold">
                             {{ formatMetricTarget(item.content.targetPolicy?.primaryMetric) }}
                           </div>
                         </div>
                         <div class="grid grid-cols-[120px_1fr] gap-x-2 items-center">
-                          <div class="text-gray-500">{{ t('sports_style') }}</div>
+                          <div class="text-muted">{{ t('sports_style') }}</div>
                           <div class="font-semibold">
                             {{ formatTargetStyle(item.content.targetPolicy?.defaultTargetStyle) }}
                           </div>
                         </div>
                         <div class="grid grid-cols-[120px_1fr] gap-x-2 items-center">
-                          <div class="text-gray-500">{{ t('sports_strict_primary_short') }}</div>
+                          <div class="text-muted">{{ t('sports_strict_primary_short') }}</div>
                           <div class="font-semibold">
                             {{
                               item.content.targetPolicy?.strictPrimary
@@ -458,7 +454,7 @@
                           </div>
                         </div>
                         <div class="grid grid-cols-[120px_1fr] gap-x-2 items-center">
-                          <div class="text-gray-500">{{ t('sports_mixed_short') }}</div>
+                          <div class="text-muted">{{ t('sports_mixed_short') }}</div>
                           <div class="font-semibold">
                             {{
                               item.content.targetPolicy?.allowMixedTargetsPerStep
@@ -468,12 +464,10 @@
                           </div>
                         </div>
                         <div class="grid grid-cols-[120px_1fr] gap-x-2 items-start">
-                          <div class="text-gray-500 pt-0.5">{{ t('sports_formats') }}</div>
+                          <div class="text-muted pt-0.5">{{ t('sports_formats') }}</div>
                           <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                            <div
-                              class="rounded bg-white dark:bg-gray-900 px-2 py-1 border border-gray-200 dark:border-gray-700"
-                            >
-                              <span class="text-gray-500">{{ t('sports_label_hr') }}</span>
+                            <div class="rounded bg-default px-2 py-1 border border-default">
+                              <span class="text-muted">{{ t('sports_label_hr') }}</span>
                               <span class="font-semibold ml-1">{{
                                 formatTargetFormat(
                                   'hr',
@@ -481,10 +475,8 @@
                                 )
                               }}</span>
                             </div>
-                            <div
-                              class="rounded bg-white dark:bg-gray-900 px-2 py-1 border border-gray-200 dark:border-gray-700"
-                            >
-                              <span class="text-gray-500">{{ t('sports_label_power') }}</span>
+                            <div class="rounded bg-default px-2 py-1 border border-default">
+                              <span class="text-muted">{{ t('sports_label_power') }}</span>
                               <span class="font-semibold ml-1">{{
                                 formatTargetFormat(
                                   'power',
@@ -492,10 +484,8 @@
                                 )
                               }}</span>
                             </div>
-                            <div
-                              class="rounded bg-white dark:bg-gray-900 px-2 py-1 border border-gray-200 dark:border-gray-700"
-                            >
-                              <span class="text-gray-500">{{ t('sports_label_pace') }}</span>
+                            <div class="rounded bg-default px-2 py-1 border border-default">
+                              <span class="text-muted">{{ t('sports_label_pace') }}</span>
                               <span class="font-semibold ml-1">{{
                                 formatTargetFormat(
                                   'pace',
@@ -503,10 +493,8 @@
                                 )
                               }}</span>
                             </div>
-                            <div
-                              class="rounded bg-white dark:bg-gray-900 px-2 py-1 border border-gray-200 dark:border-gray-700"
-                            >
-                              <span class="text-gray-500">{{ t('sports_label_cadence') }}</span>
+                            <div class="rounded bg-default px-2 py-1 border border-default">
+                              <span class="text-muted">{{ t('sports_label_cadence') }}</span>
                               <span class="font-semibold ml-1">{{
                                 formatTargetFormat(
                                   'cadence',
@@ -529,14 +517,14 @@
                 :class="sectionHighlightClass('sport-power')"
               >
                 <h4
-                  class="text-sm font-medium text-gray-500 uppercase tracking-wider border-b pb-2 dark:border-gray-800 flex items-center gap-2"
+                  class="text-sm font-semibold text-highlighted border-b pb-2 dark:border-gray-800 flex items-center gap-2"
                 >
                   <UIcon name="i-lucide-zap" class="w-4 h-4 text-yellow-500" />
                   {{ t('sports_section_power') }}
                 </h4>
                 <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
                   <!-- FTP -->
-                  <div class="p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg">
+                  <div class="p-3 bg-muted/50 rounded-lg">
                     <template v-if="editingIndex === index">
                       <UFormField :label="t('sports_form_ftp')" :help="t('sports_form_ftp_help')">
                         <UInput
@@ -549,21 +537,21 @@
                       </UFormField>
                     </template>
                     <template v-else>
-                      <div class="text-xs text-gray-500 uppercase tracking-wider mb-1">
+                      <div class="text-xs text-muted mb-1">
                         {{ t('sports_form_ftp') }}
                       </div>
                       <div class="text-xl font-semibold h-7">
                         {{ item.content.ftp || '-' }}
-                        <span v-if="item.content.ftp" class="text-xs text-gray-400">W</span>
+                        <span v-if="item.content.ftp" class="text-xs text-muted">W</span>
                       </div>
-                      <div class="text-[10px] text-gray-400 mt-1">
+                      <div class="text-2xs text-muted mt-1">
                         {{ t('sports_form_ftp_help') }}
                       </div>
                     </template>
                   </div>
 
                   <!-- eFTP -->
-                  <div class="p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg">
+                  <div class="p-3 bg-muted/50 rounded-lg">
                     <template v-if="editingIndex === index">
                       <UFormField :label="t('sports_form_eftp')" :help="t('sports_form_eftp_help')">
                         <UInput
@@ -575,21 +563,21 @@
                       </UFormField>
                     </template>
                     <template v-else>
-                      <div class="text-xs text-gray-500 uppercase tracking-wider mb-1">
+                      <div class="text-xs text-muted mb-1">
                         {{ t('sports_form_eftp') }}
                       </div>
                       <div class="text-xl font-semibold h-7">
                         {{ item.content.eFtp || '-' }}
-                        <span v-if="item.content.eFtp" class="text-xs text-gray-400">W</span>
+                        <span v-if="item.content.eFtp" class="text-xs text-muted">W</span>
                       </div>
-                      <div class="text-[10px] text-gray-400 mt-1">
+                      <div class="text-2xs text-muted mt-1">
                         {{ t('sports_form_eftp_help') }}
                       </div>
                     </template>
                   </div>
 
                   <!-- Indoor FTP -->
-                  <div class="p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg">
+                  <div class="p-3 bg-muted/50 rounded-lg">
                     <template v-if="editingIndex === index">
                       <UFormField
                         :label="t('sports_form_indoor_ftp')"
@@ -604,21 +592,21 @@
                       </UFormField>
                     </template>
                     <template v-else>
-                      <div class="text-xs text-gray-500 uppercase tracking-wider mb-1">
+                      <div class="text-xs text-muted mb-1">
                         {{ t('sports_form_indoor_ftp') }}
                       </div>
                       <div class="text-xl font-semibold h-7">
                         {{ item.content.indoorFtp || '-' }}
-                        <span v-if="item.content.indoorFtp" class="text-xs text-gray-400">W</span>
+                        <span v-if="item.content.indoorFtp" class="text-xs text-muted">W</span>
                       </div>
-                      <div class="text-[10px] text-gray-400 mt-1">
+                      <div class="text-2xs text-muted mt-1">
                         {{ t('sports_form_indoor_ftp_help') }}
                       </div>
                     </template>
                   </div>
 
                   <!-- W' -->
-                  <div class="p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg">
+                  <div class="p-3 bg-muted/50 rounded-lg">
                     <template v-if="editingIndex === index">
                       <UFormField
                         :label="t('sports_form_wprime')"
@@ -633,12 +621,12 @@
                       </UFormField>
                     </template>
                     <template v-else>
-                      <div class="text-xs text-gray-500 uppercase tracking-wider mb-1">W'</div>
+                      <div class="text-xs text-muted mb-1">W'</div>
                       <div class="text-xl font-semibold h-7">
                         {{ item.content.wPrime ? (item.content.wPrime / 1000).toFixed(1) : '-' }}
-                        <span v-if="item.content.wPrime" class="text-xs text-gray-400">kJ</span>
+                        <span v-if="item.content.wPrime" class="text-xs text-muted">kJ</span>
                       </div>
-                      <div class="text-[10px] text-gray-400 mt-1">
+                      <div class="text-2xs text-muted mt-1">
                         {{ t('sports_form_wprime_help') }}
                       </div>
                     </template>
@@ -647,7 +635,7 @@
                   <!-- Pmax -->
                   <div
                     v-if="editingIndex === index || item.content.pMax"
-                    class="p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg"
+                    class="p-3 bg-muted/50 rounded-lg"
                   >
                     <template v-if="editingIndex === index">
                       <UFormField :label="t('sports_form_pmax')" :help="t('sports_form_pmax_help')">
@@ -660,14 +648,14 @@
                       </UFormField>
                     </template>
                     <template v-else>
-                      <div class="text-xs text-gray-500 uppercase tracking-wider mb-1">
+                      <div class="text-xs text-muted mb-1">
                         {{ t('sports_form_pmax') }}
                       </div>
                       <div class="text-xl font-semibold h-7">
                         {{ item.content.pMax || '-' }}
-                        <span v-if="item.content.pMax" class="text-xs text-gray-400">W</span>
+                        <span v-if="item.content.pMax" class="text-xs text-muted">W</span>
                       </div>
-                      <div class="text-[10px] text-gray-400 mt-1">
+                      <div class="text-2xs text-muted mt-1">
                         {{ t('sports_form_pmax_help') }}
                       </div>
                     </template>
@@ -676,7 +664,7 @@
                   <!-- Power Spikes -->
                   <div
                     v-if="editingIndex === index || item.content.powerSpikeThreshold"
-                    class="p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg"
+                    class="p-3 bg-muted/50 rounded-lg"
                   >
                     <template v-if="editingIndex === index">
                       <UFormField
@@ -692,16 +680,16 @@
                       </UFormField>
                     </template>
                     <template v-else>
-                      <div class="text-xs text-gray-500 uppercase tracking-wider mb-1">
+                      <div class="text-xs text-muted mb-1">
                         {{ t('sports_form_spikes') }}
                       </div>
                       <div class="text-xl font-semibold h-7">
                         {{ item.content.powerSpikeThreshold || '-' }}
-                        <span v-if="item.content.powerSpikeThreshold" class="text-xs text-gray-400"
+                        <span v-if="item.content.powerSpikeThreshold" class="text-xs text-muted"
                           >%</span
                         >
                       </div>
-                      <div class="text-[10px] text-gray-400 mt-1">
+                      <div class="text-2xs text-muted mt-1">
                         {{ t('sports_form_spikes_help') }}
                       </div>
                     </template>
@@ -731,23 +719,20 @@
                     </template>
                   </ProfileZoneEditor>
                 </div>
-                <div
-                  v-else-if="item.content.powerZones?.length"
-                  class="p-4 bg-gray-50/50 dark:bg-gray-800/20 rounded-xl"
-                >
-                  <div class="text-xs font-bold uppercase text-gray-400 mb-3">
+                <div v-else-if="item.content.powerZones?.length" class="p-4 bg-muted/50 rounded-xl">
+                  <div class="text-xs font-medium text-muted mb-3">
                     {{ t('zones_title_power') }}
                   </div>
                   <div class="space-y-2">
                     <div
                       v-for="(zone, zIdx) in item.content.powerZones"
                       :key="zIdx"
-                      class="p-2 border dark:border-gray-800 rounded text-xs flex justify-between bg-white dark:bg-gray-900"
+                      class="p-2 border dark:border-gray-800 rounded text-xs flex justify-between bg-default"
                     >
                       <span class="text-muted truncate mr-1">{{ zone.name }}</span>
-                      <span class="font-mono font-bold"
+                      <span class="tabular-nums font-semibold"
                         >{{ zone.min }}-{{ zone.max
-                        }}<span class="text-[10px] ml-0.5 text-gray-400">W</span></span
+                        }}<span class="text-2xs ml-0.5 text-muted">W</span></span
                       >
                     </div>
                   </div>
@@ -761,14 +746,14 @@
                 :class="sectionHighlightClass('sport-hr')"
               >
                 <h4
-                  class="text-sm font-medium text-gray-500 uppercase tracking-wider border-b pb-2 dark:border-gray-800 flex items-center gap-2"
+                  class="text-sm font-semibold text-highlighted border-b pb-2 dark:border-gray-800 flex items-center gap-2"
                 >
                   <UIcon name="i-lucide-heart" class="w-4 h-4 text-red-500" />
                   {{ t('sports_section_hr') }}
                 </h4>
                 <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
                   <!-- LTHR -->
-                  <div class="p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg">
+                  <div class="p-3 bg-muted/50 rounded-lg">
                     <template v-if="editingIndex === index">
                       <UFormField :label="t('sports_form_lthr')" :help="t('sports_form_lthr_help')">
                         <UInput
@@ -781,21 +766,21 @@
                       </UFormField>
                     </template>
                     <template v-else>
-                      <div class="text-xs text-gray-500 uppercase tracking-wider mb-1">
+                      <div class="text-xs text-muted mb-1">
                         {{ t('sports_form_lthr') }}
                       </div>
                       <div class="text-xl font-semibold h-7">
                         {{ item.content.lthr || '-' }}
-                        <span v-if="item.content.lthr" class="text-xs text-gray-400">bpm</span>
+                        <span v-if="item.content.lthr" class="text-xs text-muted">bpm</span>
                       </div>
-                      <div class="text-[10px] text-gray-400 mt-1">
+                      <div class="text-2xs text-muted mt-1">
                         {{ t('sports_form_lthr_help') }}
                       </div>
                     </template>
                   </div>
 
                   <!-- Max HR -->
-                  <div class="p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg">
+                  <div class="p-3 bg-muted/50 rounded-lg">
                     <template v-if="editingIndex === index">
                       <UFormField
                         :label="t('sports_form_max_hr')"
@@ -811,14 +796,14 @@
                       </UFormField>
                     </template>
                     <template v-else>
-                      <div class="text-xs text-gray-500 uppercase tracking-wider mb-1">
+                      <div class="text-xs text-muted mb-1">
                         {{ t('sports_form_max_hr') }}
                       </div>
                       <div class="text-xl font-semibold h-7">
                         {{ item.content.maxHr || '-' }}
-                        <span v-if="item.content.maxHr" class="text-xs text-gray-400">bpm</span>
+                        <span v-if="item.content.maxHr" class="text-xs text-muted">bpm</span>
                       </div>
-                      <div class="text-[10px] text-gray-400 mt-1">
+                      <div class="text-2xs text-muted mt-1">
                         {{ t('sports_form_max_hr_help') }}
                       </div>
                     </template>
@@ -827,7 +812,7 @@
                   <!-- Resting HR -->
                   <div
                     v-if="editingIndex === index || item.content.restingHr"
-                    class="p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg"
+                    class="p-3 bg-muted/50 rounded-lg"
                   >
                     <template v-if="editingIndex === index">
                       <UFormField
@@ -843,21 +828,21 @@
                       </UFormField>
                     </template>
                     <template v-else>
-                      <div class="text-xs text-gray-500 uppercase tracking-wider mb-1">
+                      <div class="text-xs text-muted mb-1">
                         {{ t('sports_form_resting_hr') }}
                       </div>
                       <div class="text-xl font-semibold h-7">
                         {{ item.content.restingHr || '-' }}
-                        <span v-if="item.content.restingHr" class="text-xs text-gray-400">bpm</span>
+                        <span v-if="item.content.restingHr" class="text-xs text-muted">bpm</span>
                       </div>
-                      <div class="text-[10px] text-gray-400 mt-1">
+                      <div class="text-2xs text-muted mt-1">
                         {{ t('sports_form_resting_hr_help') }}
                       </div>
                     </template>
                   </div>
 
                   <!-- HR Load Type -->
-                  <div class="p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg">
+                  <div class="p-3 bg-muted/50 rounded-lg">
                     <template v-if="editingIndex === index">
                       <UFormField
                         :label="t('sports_form_hr_load_type')"
@@ -872,13 +857,13 @@
                       </UFormField>
                     </template>
                     <template v-else>
-                      <div class="text-xs text-gray-500 uppercase tracking-wider mb-1">
+                      <div class="text-xs text-muted mb-1">
                         {{ t('sports_form_hr_load_type') }}
                       </div>
                       <div class="text-sm font-medium h-7 flex items-center">
                         {{ item.content.hrLoadType || '-' }}
                       </div>
-                      <div class="text-[10px] text-gray-400 mt-1">
+                      <div class="text-2xs text-muted mt-1">
                         {{ t('sports_form_hr_load_type_help') }}
                       </div>
                     </template>
@@ -912,30 +897,27 @@
                       >
                     </template>
                   </ProfileZoneEditor>
-                  <div
-                    v-else-if="item.content.hrZones?.length"
-                    class="p-4 bg-gray-50/50 dark:bg-gray-800/20 rounded-xl"
-                  >
-                    <div class="text-xs font-bold uppercase text-gray-400 mb-3">
+                  <div v-else-if="item.content.hrZones?.length" class="p-4 bg-muted/50 rounded-xl">
+                    <div class="text-xs font-medium text-muted mb-3">
                       {{ t('zones_title_hr') }}
                     </div>
                     <div class="space-y-2">
                       <div
                         v-for="(zone, zIdx) in item.content.hrZones"
                         :key="zIdx"
-                        class="p-2 border dark:border-gray-800 rounded text-xs flex justify-between bg-white dark:bg-gray-900"
+                        class="p-2 border dark:border-gray-800 rounded text-xs flex justify-between bg-default"
                       >
                         <span class="text-muted truncate mr-1">{{ zone.name }}</span>
-                        <span class="font-mono font-bold"
+                        <span class="tabular-nums font-semibold"
                           >{{ zone.min }}-{{ zone.max
-                          }}<span class="text-[10px] ml-0.5 text-gray-400">bpm</span></span
+                          }}<span class="text-2xs ml-0.5 text-muted">bpm</span></span
                         >
                       </div>
                     </div>
                   </div>
                   <div
                     v-else
-                    class="rounded-xl border border-dashed border-gray-300 p-4 text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400"
+                    class="rounded-xl border border-dashed border-accented p-4 text-sm text-muted"
                   >
                     {{ t('zones_empty') }}
                   </div>
@@ -945,12 +927,12 @@
               <!-- Pace Settings -->
               <section :id="sectionDomId('sport-pace', index)" class="space-y-4">
                 <h4
-                  class="text-sm font-medium text-gray-500 uppercase tracking-wider border-b pb-2 dark:border-gray-800"
+                  class="text-sm font-semibold text-highlighted border-b pb-2 dark:border-gray-800"
                 >
                   {{ t('sports_form_threshold_pace') }}
                 </h4>
                 <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-                  <div class="p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg">
+                  <div class="p-3 bg-muted/50 rounded-lg">
                     <template v-if="editingIndex === index">
                       <UFormField
                         :label="t('sports_form_threshold_pace')"
@@ -981,7 +963,7 @@
                       </UFormField>
                     </template>
                     <template v-else>
-                      <div class="text-xs text-gray-500 uppercase tracking-wider mb-1">
+                      <div class="text-xs text-muted mb-1">
                         {{ t('sports_form_threshold_pace') }}
                       </div>
                       <div class="text-xl font-semibold h-7">
@@ -1031,11 +1013,8 @@
                     </template>
                   </ProfileZoneEditor>
                 </div>
-                <div
-                  v-else-if="item.content.paceZones?.length"
-                  class="p-4 bg-gray-50/50 dark:bg-gray-800/20 rounded-xl"
-                >
-                  <div class="text-xs font-bold uppercase text-gray-400 mb-3">
+                <div v-else-if="item.content.paceZones?.length" class="p-4 bg-muted/50 rounded-xl">
+                  <div class="text-xs font-medium text-muted mb-3">
                     {{ t('sports_pace_zones') }}
                     <span class="normal-case tracking-normal">
                       ({{ formatPaceUnitSuffix(getPaceUnitForForm(item.content)) }})
@@ -1045,10 +1024,10 @@
                     <div
                       v-for="(zone, zIdx) in item.content.paceZones"
                       :key="zIdx"
-                      class="p-2 border dark:border-gray-800 rounded text-xs flex justify-between bg-white dark:bg-gray-900"
+                      class="p-2 border dark:border-gray-800 rounded text-xs flex justify-between bg-default"
                     >
                       <span class="text-muted truncate mr-1">{{ zone.name }}</span>
-                      <span class="font-mono font-bold">{{
+                      <span class="tabular-nums font-semibold">{{
                         formatPaceZoneRangeDisplay(item.content, zone)
                       }}</span>
                     </div>
@@ -1068,16 +1047,16 @@
       :description="t('sports_modal_autodetect_desc')"
     >
       <template #body>
-        <div class="border border-gray-200 dark:border-gray-700 rounded-md overflow-hidden">
-          <ul class="divide-y divide-gray-200 dark:divide-gray-700">
+        <div class="border border-default rounded-md overflow-hidden">
+          <ul class="divide-y divide-default">
             <li
               v-for="(sport, idx) in pendingDiffs.sportSettings"
               :key="idx"
-              class="p-3 text-sm hover:bg-gray-50 dark:hover:bg-gray-800/50"
+              class="p-3 text-sm hover:bg-muted/50"
             >
               <div class="flex items-center gap-2 mb-2">
                 <UIcon :name="getIconForTypes(sport.types)" class="w-4 h-4 text-primary" />
-                <span class="font-semibold text-gray-900 dark:text-white">{{
+                <span class="font-semibold text-highlighted">{{
                   sport.name || sport.types.join(', ')
                 }}</span>
                 <UBadge v-if="!sport.id" color="success" variant="subtle" size="xs" class="ml-auto">
@@ -1088,22 +1067,18 @@
                 </UBadge>
               </div>
 
-              <div class="grid grid-cols-2 gap-2 text-xs text-gray-600 dark:text-gray-400 pl-6">
+              <div class="grid grid-cols-2 gap-2 text-xs text-toned pl-6">
                 <div v-if="sport.ftp" class="flex justify-between">
                   <span>FTP:</span>
-                  <span class="font-mono font-medium text-gray-900 dark:text-gray-200"
-                    >{{ sport.ftp }}W</span
-                  >
+                  <span class="tabular-nums font-medium text-highlighted">{{ sport.ftp }}W</span>
                 </div>
                 <div v-if="sport.lthr" class="flex justify-between">
                   <span>LTHR:</span>
-                  <span class="font-mono font-medium text-gray-900 dark:text-gray-200"
-                    >{{ sport.lthr }}bpm</span
-                  >
+                  <span class="tabular-nums font-medium text-highlighted">{{ sport.lthr }}bpm</span>
                 </div>
                 <div v-if="sport.maxHr" class="flex justify-between">
                   <span>{{ t('sports_max_hr_label') }}</span>
-                  <span class="font-mono font-medium text-gray-900 dark:text-gray-200"
+                  <span class="tabular-nums font-medium text-highlighted"
                     >{{ sport.maxHr }}bpm</span
                   >
                 </div>
@@ -1157,7 +1132,7 @@
     >
       <template #body>
         <div v-if="workoutDetectionResult" class="space-y-4">
-          <div class="text-xs text-gray-500 dark:text-gray-400">
+          <div class="text-xs text-muted">
             {{
               t('sports_analyzed', {
                 workouts: workoutDetectionResult.workoutsAnalyzed,
@@ -1167,11 +1142,11 @@
           </div>
 
           <div class="space-y-3">
-            <div class="border rounded-lg p-3 border-gray-200 dark:border-gray-700">
+            <div class="border rounded-lg p-3 border-default">
               <div class="flex items-start justify-between gap-3">
                 <div>
                   <div class="text-sm font-medium">FTP</div>
-                  <div class="text-xs text-gray-500 dark:text-gray-400">
+                  <div class="text-xs text-muted">
                     {{ formatDetectedDelta('ftp') }}
                   </div>
                 </div>
@@ -1179,11 +1154,11 @@
               </div>
             </div>
 
-            <div class="border rounded-lg p-3 border-gray-200 dark:border-gray-700">
+            <div class="border rounded-lg p-3 border-default">
               <div class="flex items-start justify-between gap-3">
                 <div>
                   <div class="text-sm font-medium">LTHR</div>
-                  <div class="text-xs text-gray-500 dark:text-gray-400">
+                  <div class="text-xs text-muted">
                     {{ formatDetectedDelta('lthr') }}
                   </div>
                 </div>
@@ -1194,11 +1169,11 @@
               </div>
             </div>
 
-            <div class="border rounded-lg p-3 border-gray-200 dark:border-gray-700">
+            <div class="border rounded-lg p-3 border-default">
               <div class="flex items-start justify-between gap-3">
                 <div>
                   <div class="text-sm font-medium">{{ t('sports_max_hr') }}</div>
-                  <div class="text-xs text-gray-500 dark:text-gray-400">
+                  <div class="text-xs text-muted">
                     {{ formatDetectedDelta('maxHr') }}
                   </div>
                 </div>
@@ -1209,11 +1184,11 @@
               </div>
             </div>
 
-            <div class="border rounded-lg p-3 border-gray-200 dark:border-gray-700">
+            <div class="border rounded-lg p-3 border-default">
               <div class="flex items-start justify-between gap-3">
                 <div>
                   <div class="text-sm font-medium">{{ t('sports_threshold_pace') }}</div>
-                  <div class="text-xs text-gray-500 dark:text-gray-400">
+                  <div class="text-xs text-muted">
                     {{ formatDetectedDelta('thresholdPace') }}
                   </div>
                 </div>
@@ -1270,13 +1245,11 @@
       :description="t('sports_description')"
     >
       <template #content>
-        <div class="flex-1 overflow-y-auto p-6 bg-white dark:bg-gray-900">
+        <div class="flex-1 overflow-y-auto p-6 bg-default">
           <UForm :state="addForm" class="space-y-8" @submit="addSport">
             <!-- Activity Types -->
             <section class="space-y-4">
-              <h4
-                class="text-sm font-medium text-gray-500 uppercase tracking-wider border-b pb-2 dark:border-gray-800"
-              >
+              <h4 class="text-sm font-semibold text-highlighted border-b pb-2 dark:border-gray-800">
                 {{ t('sports_section_general') }}
               </h4>
               <UFormField
@@ -1309,9 +1282,7 @@
             <!-- Power Settings -->
             <section class="space-y-4">
               <div class="flex items-center justify-between border-b pb-2 dark:border-gray-800">
-                <h4
-                  class="text-sm font-medium text-gray-500 uppercase tracking-wider flex items-center gap-2"
-                >
+                <h4 class="text-sm font-semibold text-highlighted flex items-center gap-2">
                   <UIcon name="i-lucide-zap" class="w-4 h-4 text-yellow-500" />
                   {{ t('sports_section_power') }}
                 </h4>
@@ -1366,9 +1337,7 @@
             <!-- Heart Rate Settings -->
             <section class="space-y-4">
               <div class="flex items-center justify-between border-b pb-2 dark:border-gray-800">
-                <h4
-                  class="text-sm font-medium text-gray-500 uppercase tracking-wider flex items-center gap-2"
-                >
+                <h4 class="text-sm font-semibold text-highlighted flex items-center gap-2">
                   <UIcon name="i-lucide-heart" class="w-4 h-4 text-red-500" />
                   {{ t('sports_section_hr') }}
                 </h4>
@@ -1675,7 +1644,7 @@
             </UAccordion>
 
             <div
-              class="pt-6 flex justify-end gap-3 border-t dark:border-gray-800 sticky bottom-0 bg-white dark:bg-gray-900 pb-2 z-10"
+              class="pt-6 flex justify-end gap-3 border-t dark:border-gray-800 sticky bottom-0 bg-default pb-2 z-10"
             >
               <UButton
                 color="neutral"
@@ -2412,7 +2381,7 @@
     if (kind === 'hr') {
       if (mode === 'percentMaxHr') return t.value('sports_format_max_hr')
       if (mode === 'zone') return t.value('sports_format_zone')
-      if (mode === 'bpm') return 'BPM'
+      if (mode === 'bpm') return 'bpm'
       return '% LTHR'
     }
     if (kind === 'power') {
@@ -2427,7 +2396,7 @@
     }
     if (mode === 'none') return t.value('sports_format_none')
     if (mode === 'rpmRange') return t.value('sports_format_rpm_range')
-    return 'RPM'
+    return 'rpm'
   }
 
   function formatDetectedMetricValue(metric: string, value: number | null | undefined) {

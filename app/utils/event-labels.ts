@@ -1,3 +1,5 @@
+import { enumLabel } from './enum-label'
+
 /** Stored event type and sub-type values, mapped to their keys in the `events` namespace. */
 const EVENT_TYPE_KEYS: Record<string, string> = {
   Run: 'type_run',
@@ -36,5 +38,6 @@ const EVENT_TYPE_KEYS: Record<string, string> = {
 /** Translates a known event type with an `events` namespace `t`; other values show as stored. */
 export function eventTypeLabel(t: (key: string) => string, value: string) {
   const key = Object.hasOwn(EVENT_TYPE_KEYS, value) ? EVENT_TYPE_KEYS[value] : undefined
-  return key ? t(key) : value
+  if (key) return t(key)
+  return value?.includes('_') ? enumLabel(value) : value
 }

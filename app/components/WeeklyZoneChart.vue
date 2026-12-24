@@ -5,17 +5,17 @@
     </div>
 
     <div v-else-if="!data?.weeks?.length" class="text-center py-12">
-      <UIcon name="i-heroicons-chart-bar" class="w-12 h-12 mx-auto mb-4 text-gray-400" />
-      <p class="text-gray-500">No training data found for this period.</p>
+      <UIcon name="i-heroicons-chart-bar" class="w-12 h-12 mx-auto mb-4 text-dimmed" />
+      <p class="text-muted">No training data found for this period.</p>
     </div>
 
     <div v-else-if="!hasData.power && !hasData.hr" class="text-center py-12">
-      <UIcon name="i-heroicons-chart-bar" class="w-12 h-12 mx-auto mb-4 text-gray-400" />
-      <p class="max-w-md mx-auto text-gray-500">{{ t('zone_chart_empty') }}</p>
-      <p v-if="!hasPowerZones" class="max-w-md mx-auto mt-2 text-gray-500">
+      <UIcon name="i-heroicons-chart-bar" class="w-12 h-12 mx-auto mb-4 text-dimmed" />
+      <p class="max-w-md mx-auto text-muted">{{ t('zone_chart_empty') }}</p>
+      <p v-if="!hasPowerZones" class="max-w-md mx-auto mt-2 text-muted">
         {{ t('zone_chart_power_zones_missing') }}
       </p>
-      <p v-if="!hasHrZones" class="max-w-md mx-auto mt-2 text-gray-500">
+      <p v-if="!hasHrZones" class="max-w-md mx-auto mt-2 text-muted">
         {{ t('zone_chart_hr_zones_missing') }}
       </p>
     </div>
@@ -28,7 +28,7 @@
           size="xs"
           :color="selectedType === type ? 'primary' : 'neutral'"
           :variant="selectedType === type ? 'solid' : 'ghost'"
-          class="font-black uppercase text-[10px] tracking-widest px-3"
+          class="font-semibold capitalize text-xs px-3"
           @click="
             () => {
               chosenType = type
@@ -39,7 +39,7 @@
         </UButton>
       </div>
 
-      <p v-if="!hasData[selectedType]" class="h-64 content-center text-center text-gray-500">
+      <p v-if="!hasData[selectedType]" class="h-64 content-center text-center text-muted">
         {{ t(noDataKey) }}
       </p>
 
@@ -51,9 +51,7 @@
       <div v-if="hasData[selectedType]" class="flex flex-wrap gap-x-4 gap-y-1 justify-center pt-2">
         <div v-for="(label, i) in activeLabels" :key="label" class="flex items-center gap-1.5">
           <div class="w-1.5 h-1.5 rounded-full" :style="{ backgroundColor: ZONE_COLORS[i] }" />
-          <span class="text-[9px] text-gray-500 font-black uppercase tracking-tighter">{{
-            label.split(' ')[0]
-          }}</span>
+          <span class="text-xs text-muted font-medium">{{ label.split(' ')[0] }}</span>
         </div>
       </div>
     </div>

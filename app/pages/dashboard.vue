@@ -18,7 +18,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               :aria-label="t('header_upload')"
             >
               <span class="hidden md:inline">{{ t('header_upload') }}</span>
@@ -31,7 +31,7 @@
               variant="outline"
               icon="i-heroicons-arrow-path"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               :aria-label="t('header_sync_data')"
               @click="
                 () => {
@@ -47,7 +47,7 @@
               color="primary"
               variant="solid"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               :aria-label="t('header_new_chat')"
             >
               <span class="hidden md:inline">{{ t('header_new_chat') }}</span>
@@ -117,10 +117,7 @@
               <!-- Garmin Attribution -->
               <div v-if="isGarminConnected" class="flex justify-end px-4 sm:px-0">
                 <div class="flex items-center gap-1.5">
-                  <span
-                    class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest"
-                    >{{ t('attribution_garmin') }}</span
-                  >
+                  <span class="text-xs font-medium text-muted">{{ t('attribution_garmin') }}</span>
                   <img
                     src="/images/logos/Garmin-Tag-black-high-res.png"
                     class="h-5 w-auto dark:hidden"
@@ -136,7 +133,7 @@
 
               <div v-if="userStore.isTrialActive" class="px-4 sm:px-0">
                 <div
-                  class="relative overflow-hidden rounded-xl p-4 sm:p-6 shadow-lg group"
+                  class="relative overflow-hidden rounded-xl p-4 sm:p-6 shadow-sm group"
                   :class="isTrialEndingSoon ? 'bg-amber-600' : 'bg-primary-600'"
                 >
                   <!-- Decorative Icon -->
@@ -155,7 +152,7 @@
                       </div>
                       <div>
                         <div class="flex flex-wrap items-center gap-2">
-                          <h3 class="text-white font-black tracking-tight text-lg">
+                          <h3 class="text-base font-semibold text-white">
                             {{ trialAccessTitle }}
                           </h3>
                           <UBadge
@@ -186,7 +183,7 @@
                         color="neutral"
                         variant="subtle"
                         size="sm"
-                        class="justify-center bg-white/10 hover:bg-white/20 text-white font-bold border-none"
+                        class="justify-center bg-white/10 hover:bg-white/20 text-white font-semibold border-none"
                       >
                         {{ t('trial_view_usage') }}
                       </UButton>
@@ -195,7 +192,7 @@
                         color="neutral"
                         variant="solid"
                         size="sm"
-                        class="justify-center bg-white text-primary-600 hover:bg-gray-100 font-bold border-none"
+                        class="justify-center bg-white text-primary-600 hover:bg-gray-100 font-semibold border-none"
                       >
                         {{ t('trial_keep_access') }}
                       </UButton>
@@ -269,7 +266,7 @@
                     <template #header>
                       <div class="flex items-center justify-between">
                         <h3
-                          class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest flex items-center gap-2"
+                          class="text-base font-semibold text-highlighted flex items-center gap-2"
                         >
                           <UIcon name="i-heroicons-calendar-days" class="w-4 h-4" />
                           {{ t('upcoming_workouts_header') }}
@@ -302,7 +299,7 @@
                           name="i-heroicons-exclamation-triangle"
                           class="w-8 h-8 text-amber-500 mx-auto mb-2"
                         />
-                        <p class="text-sm text-gray-500 dark:text-gray-400 mb-3">
+                        <p class="text-sm text-muted mb-3">
                           {{ upcomingWorkoutsError }}
                         </p>
                         <UButton
@@ -323,9 +320,9 @@
                       <div v-else-if="upcomingWorkouts.length === 0" class="text-center py-8">
                         <UIcon
                           name="i-heroicons-calendar"
-                          class="w-8 h-8 text-gray-300 dark:text-gray-600 mx-auto mb-2"
+                          class="w-8 h-8 text-dimmed mx-auto mb-2"
                         />
-                        <p class="text-sm text-gray-500">{{ t('upcoming_workouts_empty') }}</p>
+                        <p class="text-sm text-muted">{{ t('upcoming_workouts_empty') }}</p>
                         <UButton
                           to="/plans"
                           variant="link"
@@ -336,11 +333,11 @@
                         >
                       </div>
 
-                      <div v-else class="divide-y divide-gray-100 dark:divide-gray-800 -mx-4 px-4">
+                      <div v-else class="divide-y divide-default -mx-4 px-4">
                         <div
                           v-for="workout in upcomingWorkouts"
                           :key="workout.id"
-                          class="py-3 flex items-center gap-3 hover:bg-gray-50 dark:hover:bg-gray-800/50 cursor-pointer -mx-4 px-4 rounded-lg transition-colors group relative"
+                          class="py-3 flex items-center gap-3 hover:bg-muted/50 cursor-pointer -mx-4 px-4 rounded-lg transition-colors group relative"
                           @click="
                             () => {
                               void handleUpcomingWorkoutClick(workout.id)
@@ -349,12 +346,14 @@
                         >
                           <!-- Date Box (Standardized) -->
                           <div
-                            class="flex flex-col items-center justify-center w-10 h-10 rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-100 dark:border-gray-700 text-gray-600 dark:text-gray-400 shrink-0 shadow-sm"
+                            class="flex flex-col items-center justify-center w-10 h-10 rounded-lg bg-muted border border-default text-toned shrink-0 shadow-sm"
                           >
-                            <span class="text-[10px] font-bold uppercase leading-none">{{
+                            <span class="text-xs font-semibold leading-none">{{
                               formatDayShort(workout.date)
                             }}</span>
-                            <span class="text-sm font-bold">{{ formatDateDay(workout.date) }}</span>
+                            <span class="text-sm font-semibold">{{
+                              formatDateDay(workout.date)
+                            }}</span>
                           </div>
 
                           <!-- Workout Icon -->
@@ -371,7 +370,7 @@
                           <!-- Workout Details -->
                           <div class="flex-1 min-w-0">
                             <div class="flex items-center gap-2">
-                              <div class="text-sm font-bold text-gray-900 dark:text-white truncate">
+                              <div class="text-sm font-semibold text-highlighted truncate">
                                 {{ workout.title }}
                               </div>
                               <UTooltip
@@ -386,9 +385,7 @@
                                 />
                               </UTooltip>
                             </div>
-                            <div
-                              class="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-3 mt-0.5"
-                            >
+                            <div class="text-xs text-muted flex items-center gap-3 mt-0.5">
                               <div v-if="workout.durationSec" class="flex items-center gap-1">
                                 <UIcon
                                   name="i-tabler-clock"
@@ -411,7 +408,7 @@
                           </div>
                           <UIcon
                             name="i-heroicons-chevron-right"
-                            class="w-4 h-4 text-gray-300 group-hover:text-primary transition-colors"
+                            class="w-4 h-4 text-dimmed group-hover:text-primary transition-colors"
                           />
                         </div>
                       </div>
@@ -433,7 +430,7 @@
                   color="neutral"
                   size="xs"
                   :padded="false"
-                  class="text-gray-400 dark:text-gray-500 font-normal hover:text-gray-600 dark:hover:text-gray-400 transition-colors"
+                  class="text-muted font-normal hover:text-toned transition-colors"
                 >
                   {{ buildVersionDisplay }}
                 </UButton>

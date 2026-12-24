@@ -471,7 +471,7 @@
   "sidebar_scope_desc": "Wähle Bibliotheksquelle und Ordner.",
   "sidebar_untitled_plan": "Unbenannter Plan",
   "sidebar_block_count": "{count, plural, one {# Block} other {# Blöcke}}",
-  "sidebar_badge_coach": "COACH",
+  "sidebar_badge_coach": "Coach",
   "sidebar_badge_my": "MEIN",
   "sidebar_block_title": "Block {number}: {name}",
   "sidebar_week": "Woche {number}",

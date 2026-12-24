@@ -10,18 +10,18 @@
       <div class="max-w-2xl">
         <div class="flex items-center gap-2">
           <div
-            class="flex size-9 items-center justify-center rounded-2xl bg-rose-100 text-rose-600 dark:bg-rose-950/30 dark:text-rose-300"
+            class="flex size-9 items-center justify-center rounded-xl bg-rose-100 text-rose-600 dark:bg-rose-950/30 dark:text-rose-300"
           >
             <UIcon name="i-lucide-heart-handshake" class="size-4.5" />
           </div>
-          <p class="text-[10px] font-black uppercase tracking-[0.24em] text-rose-500/80">
+          <p class="text-xs font-semibold text-rose-500/80">
             {{ t('recovery_context_label') }}
           </p>
         </div>
-        <h3 class="mt-3 text-lg font-semibold text-gray-900 dark:text-white">
+        <h3 class="text-base font-semibold text-highlighted mt-3">
           {{ t('recovery_context_strip_title') }}
         </h3>
-        <p class="mt-1 text-sm leading-relaxed text-gray-600 dark:text-gray-300">
+        <p class="mt-1 text-sm leading-relaxed text-toned">
           {{ t('recovery_context_strip_description') }}
         </p>
       </div>
@@ -50,27 +50,25 @@
           class="flex size-6 items-center justify-center rounded-full"
           :style="{ backgroundColor: item.color }"
         >
-          <UIcon :name="item.icon" class="size-3.5 text-gray-900/80 dark:text-white/90" />
+          <UIcon :name="item.icon" class="size-3.5 text-highlighted" />
         </div>
         <span>{{ item.label }}</span>
-        <span class="text-[11px] font-medium text-gray-400">{{
-          sourceLabel(item.sourceType)
-        }}</span>
+        <span class="text-2xs font-medium text-muted">{{ sourceLabel(item.sourceType) }}</span>
       </button>
     </div>
 
     <div v-else class="mt-4 border-t border-rose-100/80 pt-4 dark:border-rose-950/40">
       <div class="flex items-start gap-3 rounded-xl bg-rose-50/70 px-1 py-1 dark:bg-rose-950/10">
         <div
-          class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-white text-rose-500 dark:bg-gray-900 dark:text-rose-300"
+          class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-default text-rose-500 dark:text-rose-300"
         >
           <UIcon name="i-lucide-notebook-pen" class="size-4" />
         </div>
         <div class="min-w-0 flex-1">
-          <p class="font-medium text-gray-900 dark:text-white">
+          <p class="font-medium text-highlighted">
             {{ t('recovery_context_empty_title') }}
           </p>
-          <p class="mt-1 text-sm leading-relaxed text-gray-600 dark:text-gray-300">
+          <p class="mt-1 text-sm leading-relaxed text-toned">
             {{ t('recovery_context_empty_description') }}
           </p>
         </div>
@@ -102,11 +100,11 @@
 
   function chipClass(sourceType: RecoveryContextSourceType) {
     if (sourceType === 'imported') {
-      return 'border-sky-200 bg-white text-sky-900 hover:border-sky-300 hover:text-sky-700 dark:border-sky-950/60 dark:bg-gray-900 dark:text-sky-100'
+      return 'border-sky-200 bg-default text-sky-900 hover:border-sky-300 hover:text-sky-700 dark:border-sky-950/60 dark:text-sky-100'
     }
     if (sourceType === 'manual_event') {
-      return 'border-amber-200 bg-white text-amber-900 hover:border-amber-300 hover:text-amber-700 dark:border-amber-950/60 dark:bg-gray-900 dark:text-amber-100'
+      return 'border-amber-200 bg-default text-amber-900 hover:border-amber-300 hover:text-amber-700 dark:border-amber-950/60 dark:text-amber-100'
     }
-    return 'border-teal-200 bg-white text-teal-900 hover:border-teal-300 hover:text-teal-700 dark:border-teal-950/60 dark:bg-gray-900 dark:text-teal-100'
+    return 'border-teal-200 bg-default text-teal-900 hover:border-teal-300 hover:text-teal-700 dark:border-teal-950/60 dark:text-teal-100'
   }
 </script>

@@ -490,7 +490,7 @@
   "sidebar_no_templates": "No se encontraron plantillas.",
   "sidebar_no_workouts": "No hay entrenamientos programados",
   "sidebar_back": "Volver a las plantillas",
-  "sidebar_badge_coach": "COACH",
+  "sidebar_badge_coach": "Coach",
   "sidebar_badge_my": "MÍO",
   "sidebar_block_count": "{count, plural, one {# bloque} other {# bloques}}",
   "sidebar_block_title": "Bloque {number}: {name}",

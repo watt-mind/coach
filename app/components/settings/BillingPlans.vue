@@ -1,12 +1,12 @@
 <template>
   <div class="space-y-8">
     <div class="flex flex-wrap justify-center items-center gap-4">
-      <div class="inline-flex items-center gap-1 bg-elevated rounded-2xl border border-default p-1">
+      <div class="inline-flex items-center gap-1 bg-elevated rounded-xl border border-default p-1">
         <button
           :class="[
-            'rounded-xl px-5 py-2 text-[10px] font-black uppercase tracking-widest transition-all',
+            'rounded-xl px-5 py-2 text-xs font-semibold transition-all',
             billingInterval === 'monthly'
-              ? 'bg-primary-500 text-black shadow-lg shadow-primary-500/20'
+              ? 'bg-primary-500 text-black shadow-lg '
               : 'text-muted hover:text-highlighted'
           ]"
           @click="
@@ -19,9 +19,9 @@
         </button>
         <button
           :class="[
-            'rounded-xl px-5 py-2 text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2',
+            'rounded-xl px-5 py-2 text-xs font-semibold transition-all flex items-center gap-2',
             billingInterval === 'annual'
-              ? 'bg-primary-500 text-black shadow-lg shadow-primary-500/20'
+              ? 'bg-primary-500 text-black shadow-lg '
               : 'text-muted hover:text-highlighted'
           ]"
           @click="
@@ -33,17 +33,17 @@
           {{ t('billing.annual') }}
           <span
             v-if="billingInterval !== 'annual' && toggleSavings"
-            class="text-[9px] bg-primary-500/20 text-primary-700 dark:text-primary-400 px-2 py-0.5 rounded-full border border-primary-500/20"
+            class="text-2xs bg-primary-500/20 text-primary-700 dark:text-primary-400 px-2 py-0.5 rounded-full border border-primary-500/20"
           >
             {{ t('billing.save_pct', { pct: toggleSavings }) }}
           </span>
         </button>
       </div>
 
-      <div class="inline-flex items-center gap-1 bg-elevated rounded-2xl border border-default p-1">
+      <div class="inline-flex items-center gap-1 bg-elevated rounded-xl border border-default p-1">
         <button
           :class="[
-            'rounded-xl px-3.5 py-2 text-[10px] font-black uppercase tracking-widest transition-all',
+            'rounded-xl px-3.5 py-2 text-xs font-semibold transition-all',
             currency === 'usd'
               ? 'bg-default text-highlighted shadow-sm'
               : 'text-muted hover:text-highlighted'
@@ -58,7 +58,7 @@
         </button>
         <button
           :class="[
-            'rounded-xl px-3.5 py-2 text-[10px] font-black uppercase tracking-widest transition-all',
+            'rounded-xl px-3.5 py-2 text-xs font-semibold transition-all',
             currency === 'eur'
               ? 'bg-default text-highlighted shadow-sm'
               : 'text-muted hover:text-highlighted'
@@ -84,38 +84,36 @@
         v-for="plan in displayedPlans"
         :key="plan.key"
         :class="[
-          'flex flex-col relative overflow-hidden rounded-[2rem] p-6 sm:p-7 floating-card-base grain-overlay transition-all duration-500 group border-white/10',
+          'flex flex-col relative overflow-hidden rounded-xl p-6 sm:p-7 floating-card-base grain-overlay transition-all duration-500 group border-white/10',
           getCardClass(plan),
           getPlanOrderClass(plan),
-          isPrimaryPlan(plan) ? 'shadow-2xl shadow-primary-500/10' : ''
+          isPrimaryPlan(plan) ? 'shadow-2xl ' : ''
         ]"
       >
         <div
           v-if="isPrimaryPlan(plan)"
-          class="absolute inset-0 pointer-events-none ring-2 ring-primary-500/50 animate-pulse-border rounded-[2rem]"
+          class="absolute inset-0 pointer-events-none ring-2 ring-primary-500/50 animate-pulse-border rounded-xl"
         />
 
         <div
           v-if="getPlanBadge(plan)"
-          class="absolute top-5 right-5 text-primary-500 text-[9px] font-black px-3 py-1 rounded-full border border-primary-500/20 bg-primary-500/5 uppercase tracking-widest"
+          class="absolute top-5 right-5 text-primary-500 text-xs font-semibold px-3 py-1 rounded-full border border-primary-500/20 bg-primary-500/5 capitalize"
         >
           {{ getPlanBadge(plan) }}
         </div>
 
         <div class="mb-6">
           <h3
-            class="mb-4 text-[10px] font-black uppercase tracking-[0.3em] text-gray-500 group-hover:text-primary-500 transition-colors"
+            class="text-base font-semibold text-highlighted mb-4 group-hover:text-primary-500 transition-colors"
           >
             {{ t(`plan.${plan.key}.name`) }}
           </h3>
 
-          <div class="flex items-baseline gap-2 font-athletic italic mb-1.5">
-            <span class="font-black text-white leading-none text-5xl xl:text-[3.75rem]">
+          <div class="flex items-baseline gap-2 font-athletic mb-1.5">
+            <span class="font-bold text-white leading-none text-3xl xl:text-[3.75rem]">
               {{ formatPrice(priceFor(plan, billingInterval, currency), currency) }}
             </span>
-            <span
-              class="text-[10px] font-black text-gray-600 uppercase tracking-widest leading-none mb-1"
-            >
+            <span class="text-xs font-medium text-muted leading-none mb-1">
               {{
                 plan.key === 'free'
                   ? ''
@@ -128,12 +126,12 @@
 
           <div class="min-h-[2rem]">
             <template v-if="billingInterval === 'annual' && plan.annualPrice">
-              <div class="text-[10px] font-black text-primary-500 uppercase tracking-widest mb-1">
+              <div class="text-xs font-semibold text-primary-500 mb-1">
                 {{ formatPrice(monthlyEquivalent(plan, currency), currency) }} /
                 {{ t('billing.per_month') }}
               </div>
               <div class="flex items-center gap-3">
-                <span class="text-[10px] font-bold text-gray-600 line-through tracking-wider">
+                <span class="text-2xs font-semibold text-toned line-through">
                   {{
                     t('billing.price_per_mo', {
                       price: formatPrice(priceFor(plan, 'monthly', currency), currency)
@@ -142,21 +140,21 @@
                 </span>
                 <span
                   v-if="annualSavings(plan, currency)"
-                  class="text-[9px] font-black text-emerald-500 uppercase tracking-widest px-2 py-0.5 rounded-full bg-emerald-500/5 border border-emerald-500/20"
+                  class="text-xs font-semibold text-emerald-500 px-2 py-0.5 rounded-full bg-emerald-500/5 border border-emerald-500/20"
                 >
                   {{ t('billing.save_pct', { pct: annualSavings(plan, currency) }) }}
                 </span>
               </div>
             </template>
             <template v-else-if="plan.key !== 'free'">
-              <div class="text-[10px] font-black text-gray-600 uppercase tracking-widest">
+              <div class="text-xs font-medium text-muted">
                 {{ t('billing.billed_monthly') }}
               </div>
             </template>
           </div>
         </div>
 
-        <p class="mb-6 min-h-[3.25rem] text-base text-gray-400 font-medium leading-relaxed">
+        <p class="mb-6 min-h-[3.25rem] text-base text-muted font-medium leading-relaxed">
           {{ t(`plan.${plan.key}.description`) }}
         </p>
 
@@ -164,7 +162,7 @@
           <li
             v-for="(feature, fIndex) in getVisibleFeatures(plan)"
             :key="fIndex"
-            class="flex items-start gap-3 text-[13px] leading-5 font-medium text-gray-300"
+            class="flex items-start gap-3 text-sm leading-5 font-medium text-dimmed"
           >
             <UIcon
               name="i-heroicons-check-circle-solid"
@@ -178,7 +176,7 @@
           <UButton
             block
             size="lg"
-            class="h-[3.25rem] rounded-2xl text-[12px] font-black uppercase tracking-[0.2em] transition-all"
+            class="h-[3.25rem] rounded-xl text-xs font-semibold transition-all"
             :color="isPrimaryPlan(plan) ? 'primary' : 'neutral'"
             :variant="isPrimaryPlan(plan) ? 'solid' : 'outline'"
             :disabled="isCurrentPlan(plan) || loading"
@@ -192,18 +190,16 @@
 
     <UModal v-model:open="showConfirmModal">
       <template #content>
-        <div
-          class="floating-card-base grain-overlay rounded-[2.5rem] p-10 overflow-hidden relative"
-        >
+        <div class="floating-card-base grain-overlay rounded-xl p-10 overflow-hidden relative">
           <div class="absolute top-0 right-0 p-8 opacity-5">
             <UIcon name="i-heroicons-exclamation-triangle-solid" class="w-24 h-24" />
           </div>
 
           <div class="relative z-10">
-            <h3 class="text-3xl font-black text-white font-athletic italic uppercase mb-6">
+            <h3 class="text-base font-semibold text-white font-athletic mb-6">
               {{ pendingModalTitle }}
             </h3>
-            <p class="text-lg text-gray-400 font-medium leading-relaxed mb-8">
+            <p class="text-lg text-muted font-medium leading-relaxed mb-8">
               {{ pendingModalWarning }}
             </p>
 
@@ -212,7 +208,7 @@
                 color="neutral"
                 variant="outline"
                 size="xl"
-                class="flex-1 h-14 rounded-xl text-[11px] font-black uppercase tracking-widest"
+                class="flex-1 h-14 rounded-xl text-xs font-semibold"
                 @click="
                   () => {
                     showConfirmModal = false
@@ -225,7 +221,7 @@
                 color="primary"
                 variant="solid"
                 size="xl"
-                class="flex-1 h-14 rounded-xl text-[11px] font-black uppercase tracking-widest"
+                class="flex-1 h-14 rounded-xl text-xs font-semibold"
                 :loading="loading"
                 @click="
                   () => {

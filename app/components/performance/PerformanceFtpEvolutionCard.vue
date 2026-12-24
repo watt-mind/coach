@@ -7,9 +7,7 @@
   >
     <template #header>
       <div class="flex items-center justify-between">
-        <h2 class="text-base font-black uppercase tracking-widest text-gray-400">
-          Functional Threshold Evolution
-        </h2>
+        <h2 class="text-lg font-semibold text-highlighted">Functional Threshold Evolution</h2>
         <div class="flex gap-2">
           <USelectMenu
             v-model="scope"

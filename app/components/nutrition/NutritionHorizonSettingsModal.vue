@@ -8,7 +8,7 @@
       <UCard>
         <template #header>
           <div class="flex items-center justify-between">
-            <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('horizon_settings_title') }}
             </h3>
             <UButton
@@ -28,33 +28,33 @@
         <div class="space-y-6">
           <!-- Visuals -->
           <div class="space-y-4">
-            <h4 class="font-medium text-gray-900 dark:text-white text-sm">
+            <h4 class="text-sm font-semibold text-highlighted">
               {{ t('settings_visuals') }}
             </h4>
 
             <div class="flex items-center justify-between">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('settings_smooth') }}
               </div>
               <USwitch v-model="settings.smooth" />
             </div>
 
             <div class="flex items-center justify-between">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('settings_markers') }}
               </div>
               <USwitch v-model="settings.showMarkers" />
             </div>
 
             <div class="flex items-center justify-between">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('settings_now_line') }}
               </div>
               <USwitch v-model="settings.showNowLine" />
             </div>
 
             <div class="flex items-center justify-between">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-highlighted">
                 {{ t('settings_projected') }}
               </div>
               <USwitch v-model="settings.showProjected" />
@@ -62,7 +62,7 @@
 
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                <div class="text-sm font-medium text-highlighted">
                   {{ t('settings_heatmap') }}
                 </div>
                 <div class="text-xs text-muted">{{ t('settings_heatmap_desc') }}</div>
@@ -72,7 +72,7 @@
 
             <div class="space-y-2">
               <div class="flex items-center justify-between">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                <div class="text-sm font-medium text-highlighted">
                   {{ t('settings_opacity') }}
                 </div>
                 <span class="text-xs text-muted"
@@ -96,13 +96,13 @@
           </div>
 
           <!-- Scaling -->
-          <div class="border-t border-gray-200 dark:border-gray-800 pt-6 space-y-4">
-            <h4 class="font-medium text-gray-900 dark:text-white text-sm">
+          <div class="border-t border-default pt-6 space-y-4">
+            <h4 class="text-sm font-semibold text-highlighted">
               {{ t('settings_scaling') }}
             </h4>
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                <div class="text-sm font-medium text-highlighted">
                   {{ t('settings_yaxis') }}
                 </div>
                 <div class="text-xs text-muted">{{ t('settings_yaxis_desc') }}</div>

@@ -2,7 +2,7 @@
   <div class="space-y-6">
     <!-- Header -->
     <div class="flex items-center justify-between">
-      <h3 class="text-lg font-semibold text-gray-900 dark:text-white flex items-center gap-2">
+      <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
         <UIcon name="i-heroicons-moon" class="w-5 h-5 text-indigo-500" />
         {{ t('sleep_title') }}
       </h3>
@@ -16,10 +16,8 @@
     </div>
 
     <!-- Sleep Stages Chart -->
-    <div
-      class="bg-gray-50 dark:bg-gray-800/50 rounded-xl p-4 border border-gray-100 dark:border-gray-800"
-    >
-      <h4 class="text-xs font-bold text-gray-500 uppercase tracking-wider mb-4">
+    <div class="bg-muted/50 rounded-xl p-4 border border-default">
+      <h4 class="text-sm font-semibold text-highlighted mb-4">
         {{ t('sleep_stages') }}
       </h4>
       <div class="h-8 w-full flex rounded-full overflow-hidden mb-2">
@@ -50,7 +48,7 @@
       </div>
 
       <!-- Legend -->
-      <div class="flex flex-wrap gap-4 justify-center text-xs text-gray-600 dark:text-gray-400">
+      <div class="flex flex-wrap gap-4 justify-center text-xs text-toned">
         <div class="flex items-center gap-1.5">
           <div class="w-3 h-3 rounded-full bg-rose-400" />
           <span>{{ t('sleep_awake_time', { time: formatDuration(durations.awake) }) }}</span>
@@ -72,62 +70,50 @@
 
     <!-- Key Metrics Grid -->
     <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-      <div
-        class="p-4 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800"
-      >
-        <div class="text-xs text-gray-500 mb-1">{{ t('sleep_efficiency') }}</div>
-        <div class="text-xl font-bold text-gray-900 dark:text-white">
-          {{ efficiencyPercentage.toFixed(0) }}%
-        </div>
-        <div class="text-xs text-gray-400 mt-1">{{ t('sleep_efficiency_help') }}</div>
+      <div class="p-4 rounded-xl bg-muted/50 border border-default">
+        <div class="text-xs text-muted mb-1">{{ t('sleep_efficiency') }}</div>
+        <div class="text-xl font-bold text-highlighted">{{ efficiencyPercentage.toFixed(0) }}%</div>
+        <div class="text-xs text-muted mt-1">{{ t('sleep_efficiency_help') }}</div>
       </div>
 
       <div
         v-if="consistencyPercentage !== null"
-        class="p-4 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800"
+        class="p-4 rounded-xl bg-muted/50 border border-default"
       >
-        <div class="text-xs text-gray-500 mb-1">{{ t('sleep_consistency') }}</div>
-        <div class="text-xl font-bold text-gray-900 dark:text-white">
-          {{ consistencyPercentage }}%
-        </div>
-        <div class="text-xs text-gray-400 mt-1">{{ t('sleep_consistency_help') }}</div>
+        <div class="text-xs text-muted mb-1">{{ t('sleep_consistency') }}</div>
+        <div class="text-xl font-bold text-highlighted">{{ consistencyPercentage }}%</div>
+        <div class="text-xs text-muted mt-1">{{ t('sleep_consistency_help') }}</div>
       </div>
 
-      <div
-        v-if="respiratoryRate !== null"
-        class="p-4 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800"
-      >
-        <div class="text-xs text-gray-500 mb-1">{{ t('sleep_respiratory_rate') }}</div>
-        <div class="text-xl font-bold text-gray-900 dark:text-white">
+      <div v-if="respiratoryRate !== null" class="p-4 rounded-xl bg-muted/50 border border-default">
+        <div class="text-xs text-muted mb-1">{{ t('sleep_respiratory_rate') }}</div>
+        <div class="text-xl font-bold text-highlighted">
           {{ respiratoryRate.toFixed(1) }}
         </div>
-        <div class="text-xs text-gray-400 mt-1">{{ t('sleep_breaths') }}</div>
+        <div class="text-xs text-muted mt-1">{{ t('sleep_breaths') }}</div>
       </div>
 
-      <div
-        v-if="disturbances !== null"
-        class="p-4 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800"
-      >
-        <div class="text-xs text-gray-500 mb-1">{{ t('sleep_disturbances') }}</div>
-        <div class="text-xl font-bold text-gray-900 dark:text-white">
+      <div v-if="disturbances !== null" class="p-4 rounded-xl bg-muted/50 border border-default">
+        <div class="text-xs text-muted mb-1">{{ t('sleep_disturbances') }}</div>
+        <div class="text-xl font-bold text-highlighted">
           {{ disturbances }}
         </div>
-        <div class="text-xs text-gray-400 mt-1">{{ t('sleep_wake_events') }}</div>
+        <div class="text-xs text-muted mt-1">{{ t('sleep_wake_events') }}</div>
       </div>
     </div>
 
     <!-- Sleep Need vs Actual (Whoop specific feature) -->
-    <div
-      v-if="sleepNeeded !== null"
-      class="bg-white dark:bg-gray-800 rounded-lg p-4 border border-gray-100 dark:border-gray-700"
-    >
+    <div v-if="sleepNeeded !== null" class="bg-default rounded-lg p-4 border border-default">
       <div class="flex justify-between items-end mb-2">
         <span class="text-sm font-medium">{{ t('sleep_performance') }}</span>
         <div class="text-right">
-          <span class="text-lg font-bold" :class="getScoreTextColor(performancePercentage || 0)">
+          <span
+            class="text-lg font-semibold"
+            :class="getScoreTextColor(performancePercentage || 0)"
+          >
             {{ formatDuration(totalSleepTime) }}
           </span>
-          <span class="text-sm text-gray-500">
+          <span class="text-sm text-muted">
             / {{ t('sleep_needed', { time: formatDuration(sleepNeeded) }) }}</span
           >
         </div>

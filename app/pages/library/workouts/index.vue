@@ -22,8 +22,10 @@
       <div class="space-y-6 px-0 py-4 sm:p-6">
         <div class="flex flex-col justify-between gap-4 px-4 md:flex-row md:items-center sm:px-0">
           <div>
-            <h1 class="text-3xl font-black uppercase tracking-tight">{{ tl('workouts_title') }}</h1>
-            <p class="text-xs font-bold text-muted uppercase tracking-[0.2em] mt-1 italic">
+            <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+              {{ tl('workouts_title') }}
+            </h1>
+            <p class="mt-1 text-sm text-muted">
               {{ tl('workouts_subtitle') }}
             </p>
           </div>
@@ -121,7 +123,7 @@
 
           <div class="space-y-4">
             <div
-              class="flex flex-col gap-3 rounded-none border-y border-default/70 bg-muted/10 px-4 py-4 md:flex-row md:flex-wrap md:items-center sm:rounded-2xl sm:border sm:p-4"
+              class="flex flex-col gap-3 rounded-none border-y border-default/70 bg-muted/10 px-4 py-4 md:flex-row md:flex-wrap md:items-center sm:rounded-xl sm:border sm:p-4"
             >
               <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                 <UTooltip :text="tl('workouts_all_types')">
@@ -165,7 +167,7 @@
                   size="xs"
                   :color="selectedDuration === range.value ? 'primary' : 'neutral'"
                   :variant="selectedDuration === range.value ? 'solid' : 'ghost'"
-                  class="text-[10px] font-bold uppercase tracking-wider px-2"
+                  class="text-xs font-semibold px-2"
                   @click="
                     () => {
                       selectedDuration = range.value
@@ -179,7 +181,7 @@
               <div class="hidden h-4 w-px bg-default/70 md:block" />
 
               <div class="flex items-center gap-2 md:ml-auto">
-                <span class="text-[10px] font-black uppercase tracking-[0.16em] text-muted">
+                <span class="text-xs font-medium text-muted">
                   {{ tl('workouts_sort') }}
                 </span>
                 <USelect v-model="sortBy" :items="sortOptions" size="xs" class="min-w-[150px]" />
@@ -188,7 +190,7 @@
 
             <div
               v-if="librarySource !== 'all' && selectedTemplateIds.length"
-              class="flex flex-wrap items-center justify-between gap-3 rounded-none border-y border-primary/20 bg-primary/5 px-4 py-4 sm:rounded-2xl sm:border sm:p-4"
+              class="flex flex-wrap items-center justify-between gap-3 rounded-none border-y border-primary/20 bg-primary/5 px-4 py-4 sm:rounded-xl sm:border sm:p-4"
             >
               <div class="text-sm font-medium text-highlighted">
                 {{ tl('workouts_selected', { count: selectedTemplateIds.length }) }}
@@ -238,10 +240,10 @@
 
             <div
               v-else-if="librarySource !== 'all' && filteredTemplates.length === 0"
-              class="border-y border-dashed border-gray-200 bg-gray-50 px-4 py-20 text-center dark:border-gray-800 dark:bg-gray-900/50 sm:rounded-xl sm:border"
+              class="border-y border-dashed border-default bg-muted/50 px-4 py-20 text-center sm:rounded-xl sm:border"
             >
-              <UIcon name="i-heroicons-bookmark-slash" class="w-12 h-12 text-gray-300 mb-4" />
-              <h3 class="text-lg font-bold">
+              <UIcon name="i-heroicons-bookmark-slash" class="w-12 h-12 text-dimmed mb-4" />
+              <h3 class="text-base font-semibold text-highlighted">
                 {{ templateItems.length ? tl('workouts_empty_filtered') : tl('workouts_empty') }}
               </h3>
               <p class="text-sm text-muted max-w-xs mx-auto mb-6">
@@ -384,7 +386,7 @@
                   </div>
                   <div
                     v-else
-                    class="mx-1.5 flex h-12 items-center justify-center rounded-lg bg-gray-50 text-[10px] italic text-muted dark:bg-gray-900"
+                    class="mx-1.5 flex h-12 items-center justify-center rounded-lg bg-muted text-2xs text-muted"
                   >
                     {{ tl('workouts_no_structure') }}
                   </div>
@@ -439,8 +441,8 @@
               <section v-for="group in templateGroups" :key="group.key" class="space-y-3">
                 <div class="flex items-center justify-between gap-3">
                   <div>
-                    <h2 class="text-lg font-bold text-highlighted">{{ group.label }}</h2>
-                    <p class="text-xs uppercase tracking-[0.16em] text-muted">
+                    <h2 class="text-lg font-semibold text-highlighted">{{ group.label }}</h2>
+                    <p class="text-xs text-muted">
                       {{ tl('workouts_items', { count: group.items.length }) }}
                     </p>
                   </div>
@@ -519,7 +521,7 @@
                       </div>
                       <div
                         v-else
-                        class="mx-1.5 flex h-12 items-center justify-center rounded-lg bg-gray-50 text-[10px] italic text-muted dark:bg-gray-900"
+                        class="mx-1.5 flex h-12 items-center justify-center rounded-lg bg-muted text-2xs text-muted"
                       >
                         {{ tl('workouts_no_structure') }}
                       </div>

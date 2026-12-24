@@ -3,12 +3,12 @@
     :class="[
       'p-4 sm:p-6 transition-colors',
       isBlueprint
-        ? 'bg-default/95 border border-default/80 rounded-3xl shadow-sm'
-        : 'bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800'
+        ? 'bg-default/95 border border-default/80 rounded-xl shadow-sm'
+        : 'bg-default rounded-xl shadow-sm border border-default'
     ]"
   >
     <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-2">
-      <h3 class="text-lg font-semibold">{{ t('view_power_profile') }}</h3>
+      <h3 class="text-base font-semibold text-highlighted">{{ t('view_power_profile') }}</h3>
       <div class="flex gap-2 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
         <UButton
           size="sm"

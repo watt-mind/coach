@@ -28,7 +28,7 @@
             color="neutral"
             variant="outline"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             icon="i-heroicons-pencil-square"
             @click="
               () => {
@@ -46,7 +46,7 @@
             color="primary"
             variant="solid"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             @click="
               () => {
                 void chatAboutWorkout()
@@ -63,7 +63,7 @@
       <div class="max-w-5xl mx-auto w-full p-0 sm:p-6 space-y-4 sm:space-y-8 pb-24">
         <!-- Loading State -->
         <div v-if="loading" class="space-y-6">
-          <UCard :ui="{ root: 'rounded-3xl shadow-none' }">
+          <UCard :ui="{ root: 'rounded-xl shadow-none' }">
             <div class="flex items-center justify-between mb-4">
               <div class="space-y-2">
                 <USkeleton class="h-8 w-64" />
@@ -74,7 +74,7 @@
               <USkeleton v-for="i in 4" :key="i" class="h-16 w-full rounded-lg" />
             </div>
           </UCard>
-          <USkeleton class="h-64 w-full rounded-3xl" />
+          <USkeleton class="h-64 w-full rounded-xl" />
         </div>
 
         <!-- Template Content -->
@@ -97,7 +97,7 @@
               size="sm"
               color="primary"
               variant="solid"
-              class="font-black uppercase tracking-widest text-[10px]"
+              class="font-semibold text-xs"
               :loading="generating"
               :disabled="generating"
               @click="
@@ -117,7 +117,7 @@
             name="i-heroicons-exclamation-circle"
             class="w-16 h-16 text-red-500 mx-auto mb-4"
           />
-          <h3 class="text-xl font-semibold mb-2">
+          <h3 class="text-base font-semibold text-highlighted mb-2">
             {{
               loadError?.statusCode === 403
                 ? t('workout_access_denied')
@@ -200,7 +200,7 @@
     <template #body>
       <div class="p-6 flex flex-col gap-5">
         <div>
-          <label class="block text-sm font-medium mb-1.5 text-gray-700 dark:text-gray-200">
+          <label class="block text-sm font-medium mb-1.5 text-default">
             {{ t('workout_duration_minutes') }}
           </label>
           <UInput
@@ -212,14 +212,14 @@
         </div>
 
         <div>
-          <label class="block text-sm font-medium mb-1.5 text-gray-700 dark:text-gray-200">
+          <label class="block text-sm font-medium mb-1.5 text-default">
             {{ t('workout_intensity') }}
           </label>
           <USelect v-model="adjustForm.intensity" :items="intensityOptions" class="w-full" />
         </div>
 
         <div>
-          <label class="block text-sm font-medium mb-1.5 text-gray-700 dark:text-gray-200">
+          <label class="block text-sm font-medium mb-1.5 text-default">
             {{ t('workout_what_change') }}
           </label>
           <UTextarea

@@ -1,13 +1,13 @@
 <template>
   <div
-    class="bg-white dark:bg-gray-900 rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-gray-100 dark:border-gray-800"
+    class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-default"
   >
     <!-- Loading State -->
     <div v-if="loading" class="flex flex-col items-center justify-center py-12">
       <div
         class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500 mb-4"
       />
-      <p class="text-xs font-black uppercase tracking-widest text-gray-500">
+      <p class="text-xs font-medium text-muted">
         {{ t('timeline_loading') }}
       </p>
     </div>
@@ -15,7 +15,7 @@
     <!-- Error State -->
     <div v-else-if="error" class="text-center py-12">
       <UIcon name="i-heroicons-exclamation-triangle" class="w-12 h-12 text-red-500 mx-auto mb-4" />
-      <p class="text-sm font-black text-red-600 dark:text-red-400 uppercase tracking-tight">
+      <p class="text-sm font-semibold text-red-600 dark:text-red-400">
         {{ error }}
       </p>
     </div>
@@ -23,18 +23,16 @@
     <!-- No Data State -->
     <div
       v-else-if="!hasStreamData"
-      class="text-center py-12 bg-gray-50 dark:bg-gray-950 rounded-xl border border-gray-100 dark:border-gray-800"
+      class="text-center py-12 bg-muted rounded-xl border border-default"
     >
       <UIcon
         name="i-heroicons-chart-bar"
         class="w-12 h-12 text-gray-300 dark:text-gray-700 mx-auto mb-4"
       />
-      <p class="text-sm font-black text-gray-500 uppercase tracking-widest">
+      <p class="text-sm font-semibold text-muted">
         {{ t('timeline_pending') }}
       </p>
-      <p
-        class="text-[10px] text-gray-400 uppercase font-bold tracking-widest mt-2 max-w-xs mx-auto leading-relaxed"
-      >
+      <p class="text-xs text-muted font-medium mt-2 max-w-xs mx-auto leading-relaxed">
         {{ t('timeline_pending_desc') }}
       </p>
     </div>
@@ -49,7 +47,7 @@
           :color="selectedMetrics.includes(metric.key) ? 'primary' : 'neutral'"
           :variant="selectedMetrics.includes(metric.key) ? 'solid' : 'ghost'"
           size="xs"
-          class="font-black uppercase tracking-widest text-[9px] px-3"
+          class="font-semibold text-xs px-3"
           @click="
             () => {
               void toggleMetric(metric.key)
@@ -65,25 +63,23 @@
         <div
           v-for="(metric, index) in selectedMetrics"
           :key="metric"
-          class="bg-gray-50 dark:bg-gray-950 rounded-xl border border-gray-100 dark:border-gray-800 overflow-hidden"
+          class="bg-muted rounded-xl border border-default overflow-hidden"
         >
           <div
-            class="px-5 py-3 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center bg-gray-50/30 dark:bg-gray-900/30"
+            class="px-5 py-3 border-b border-default flex justify-between items-center bg-muted/30"
           >
-            <span
-              class="text-[9px] font-black text-gray-900 dark:text-white uppercase tracking-widest"
-            >
+            <span class="text-xs font-semibold text-highlighted">
               {{ getMetricLabel(metric) }}
             </span>
             <div
               v-if="hoverIndex !== null && getMetricStreamValues(metric).length > 0"
-              class="text-[10px] font-black tabular-nums"
+              class="text-2xs font-semibold tabular-nums"
             >
-              <span class="text-gray-400">{{ formatTime(streamData.time[hoverIndex]) }} •</span>
+              <span class="text-muted">{{ formatTime(streamData.time[hoverIndex]) }} •</span>
               <span class="text-primary-500 ml-1">{{
                 formatMetricValue(metric, getMetricStreamValues(metric)[hoverIndex])
               }}</span>
-              <span class="text-[8px] text-gray-400 ml-0.5">{{
+              <span class="text-2xs text-muted ml-0.5">{{
                 availableMetrics.find((m) => m.key === metric)?.unit
               }}</span>
             </div>

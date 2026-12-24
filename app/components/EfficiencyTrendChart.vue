@@ -6,14 +6,11 @@
 
     <div
       v-else-if="!trendData || !trendData.trends || trendData.trends.length === 0"
-      class="flex items-center justify-center h-full min-h-[300px] bg-gray-50/50 dark:bg-gray-950/20 rounded-xl border border-dashed border-gray-200 dark:border-gray-800"
+      class="flex items-center justify-center h-full min-h-[300px] bg-muted/50 rounded-xl border border-dashed border-default"
     >
       <div class="text-center">
-        <UIcon
-          name="i-heroicons-bolt-slash"
-          class="w-8 h-8 mx-auto mb-3 text-gray-400 opacity-50"
-        />
-        <p class="text-gray-500 font-black uppercase tracking-widest text-[10px]">
+        <UIcon name="i-heroicons-bolt-slash" class="w-8 h-8 mx-auto mb-3 text-dimmed opacity-50" />
+        <p class="text-muted font-medium text-xs">
           {{ t('chart_no_efficiency') }}
         </p>
       </div>
@@ -23,13 +20,11 @@
       <!-- Status Badge -->
       <div class="flex items-center justify-center mb-6">
         <div
-          class="flex items-center gap-2 px-3 py-1 rounded-full bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-700"
+          class="flex items-center gap-2 px-3 py-1 rounded-full bg-muted/40 border border-default"
         >
-          <span class="text-[10px] font-black uppercase tracking-widest text-gray-400 italic">{{
-            t('chart_trajectory')
-          }}</span>
+          <span class="text-xs font-medium text-muted">{{ t('chart_trajectory') }}</span>
           <span
-            class="text-[10px] font-black uppercase tracking-widest"
+            class="text-xs font-semibold capitalize"
             :class="[
               trendDirection === 'IMPROVING'
                 ? 'text-green-500'

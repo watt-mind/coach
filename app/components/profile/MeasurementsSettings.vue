@@ -3,10 +3,10 @@
     <UCard :ui="profileSettingsCardUi">
       <template #header>
         <div>
-          <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">
+          <h3 class="text-base font-semibold text-highlighted">
             {{ t('measurements_title') }}
           </h3>
-          <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+          <p class="mt-1 text-sm text-muted">
             {{ t('measurements_description') }}
           </p>
         </div>
@@ -57,7 +57,7 @@
               class="w-full"
             >
               <template #trailing>
-                <span class="text-gray-500 dark:text-gray-400 text-xs">ft</span>
+                <span class="text-muted text-xs">ft</span>
               </template>
             </UInput>
             <UInput
@@ -68,7 +68,7 @@
               class="w-full"
             >
               <template #trailing>
-                <span class="text-gray-500 dark:text-gray-400 text-xs">in</span>
+                <span class="text-muted text-xs">in</span>
               </template>
             </UInput>
           </div>
@@ -83,11 +83,7 @@
         </UFormField>
 
         <UFormField :label="t('measurements_form_unit')">
-          <UInput
-            :model-value="selectedUnitLabel"
-            disabled
-            class="w-full bg-gray-50 dark:bg-gray-800"
-          />
+          <UInput :model-value="selectedUnitLabel" disabled class="w-full bg-muted" />
         </UFormField>
 
         <UFormField :label="t('measurements_form_recorded_at')">
@@ -120,7 +116,7 @@
 
     <UCard :ui="profileSettingsCardUi">
       <template #header>
-        <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">
+        <h3 class="text-base font-semibold text-highlighted">
           {{ t('measurements_latest_title') }}
         </h3>
       </template>
@@ -129,17 +125,17 @@
         <div
           v-for="entry in latestEntries"
           :key="entry.id"
-          class="rounded-xl border border-neutral-200 dark:border-neutral-800 p-4"
+          class="rounded-xl border border-default p-4"
         >
           <div class="flex items-start justify-between gap-3">
             <div>
-              <p class="text-sm font-medium text-gray-900 dark:text-white">
+              <p class="text-sm font-medium text-highlighted">
                 {{ formatMetricName(entry) }}
               </p>
-              <p class="text-lg font-semibold text-gray-900 dark:text-white">
+              <p class="text-lg font-semibold text-highlighted">
                 {{ formatValue(entry) }}
               </p>
-              <p class="text-xs text-gray-500 dark:text-gray-400">
+              <p class="text-xs text-muted">
                 {{ formatDateTime(entry.recordedAt) }}
               </p>
             </div>
@@ -170,14 +166,14 @@
           </div>
         </div>
       </div>
-      <p v-else class="text-sm text-gray-500 dark:text-gray-400">
+      <p v-else class="text-sm text-muted">
         {{ t('measurements_empty_latest') }}
       </p>
     </UCard>
 
     <UCard :ui="profileSettingsCardUi">
       <template #header>
-        <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">
+        <h3 class="text-base font-semibold text-highlighted">
           {{ t('measurements_history_title') }}
         </h3>
       </template>
@@ -211,13 +207,13 @@
           :ui="{
             root: 'w-full',
             base: 'w-full table-auto',
-            th: 'text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider px-4 py-3',
-            td: 'text-sm text-gray-900 dark:text-gray-100 px-4 py-3 align-top',
+            th: 'text-left text-xs font-medium text-muted px-4 py-3',
+            td: 'text-sm text-highlighted px-4 py-3 align-top',
             tbody: 'divide-y divide-gray-200 dark:divide-gray-800'
           }"
         >
           <template #metricKey-cell="{ row }">
-            <span class="font-medium text-gray-900 dark:text-white">
+            <span class="font-medium text-highlighted">
               {{ formatMetricName(row.original) }}
             </span>
           </template>
@@ -231,7 +227,7 @@
                 variant="ghost"
                 size="xs"
                 icon="i-heroicons-pencil-square"
-                class="text-gray-400 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100"
+                class="text-muted opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100"
                 :loading="editingId === row.original.id"
                 @click="
                   () => {
@@ -257,7 +253,7 @@
 
           <template #notes-cell="{ row }">
             <div class="group flex items-start gap-2">
-              <span class="text-xs text-gray-500 dark:text-gray-400">
+              <span class="text-xs text-muted">
                 {{ row.original.notes || '-' }}
               </span>
               <UButton
@@ -266,7 +262,7 @@
                 variant="ghost"
                 size="xs"
                 icon="i-heroicons-pencil-square"
-                class="text-gray-400 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100"
+                class="text-muted opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100"
                 :loading="editingId === row.original.id"
                 @click="
                   () => {
@@ -313,10 +309,10 @@
           </UButton>
         </div>
       </div>
-      <p v-if="entries.length === 0" class="text-sm text-gray-500 dark:text-gray-400">
+      <p v-if="entries.length === 0" class="text-sm text-muted">
         {{ t('measurements_empty_history') }}
       </p>
-      <p v-else-if="filteredEntries.length === 0" class="text-sm text-gray-500 dark:text-gray-400">
+      <p v-else-if="filteredEntries.length === 0" class="text-sm text-muted">
         {{ t('measurements_empty_filtered') }}
       </p>
     </UCard>
@@ -329,10 +325,10 @@
       <template #body>
         <div class="space-y-4">
           <div>
-            <p class="text-sm font-medium text-gray-900 dark:text-white">
+            <p class="text-sm font-medium text-highlighted">
               {{ editingEntry ? formatMetricName(editingEntry) : '' }}
             </p>
-            <p class="text-xs text-gray-500 dark:text-gray-400">
+            <p class="text-xs text-muted">
               {{ editingEntry ? formatDateTime(editingEntry.recordedAt) : '' }}
             </p>
           </div>
@@ -344,18 +340,18 @@
             >
               <UInput v-model.number="editHeightFt" type="number" step="1" class="w-full">
                 <template #trailing>
-                  <span class="text-gray-500 dark:text-gray-400 text-xs">ft</span>
+                  <span class="text-muted text-xs">ft</span>
                 </template>
               </UInput>
               <UInput v-model.number="editHeightIn" type="number" step="1" class="w-full">
                 <template #trailing>
-                  <span class="text-gray-500 dark:text-gray-400 text-xs">in</span>
+                  <span class="text-muted text-xs">in</span>
                 </template>
               </UInput>
             </div>
             <UInput v-else v-model.number="editValue" type="number" step="0.1" class="w-full">
               <template #trailing>
-                <span class="text-gray-500 dark:text-gray-400 text-xs">
+                <span class="text-muted text-xs">
                   {{
                     editingEntry
                       ? getDisplayUnitLabel(editingEntry.metricKey, editingEntry.unit)

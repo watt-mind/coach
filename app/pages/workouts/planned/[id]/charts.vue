@@ -53,14 +53,14 @@
 
           <div v-else-if="loadError || !workout" class="text-center py-20 space-y-4">
             <UIcon name="i-heroicons-exclamation-circle" class="w-12 h-12 text-red-500 mx-auto" />
-            <h3 class="text-lg font-semibold text-gray-900 dark:text-white">
+            <h3 class="text-base font-semibold text-highlighted">
               {{
                 loadError?.statusCode === 404 || (!loadError && !workout)
                   ? t('charts_not_found')
                   : t('charts_load_failed')
               }}
             </h3>
-            <p class="text-sm text-gray-500 dark:text-gray-400 max-w-md mx-auto">
+            <p class="text-sm text-muted max-w-md mx-auto">
               {{
                 loadError?.statusCode === 404 || (!loadError && !workout)
                   ? t('detail_missing')
@@ -94,12 +94,8 @@
           </div>
 
           <div v-else class="space-y-6">
-            <div
-              class="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-5"
-            >
-              <div
-                class="flex items-center justify-between mb-6 pb-4 border-b border-gray-100 dark:border-gray-800"
-              >
+            <div class="rounded-xl border border-default bg-default p-5">
+              <div class="flex items-center justify-between mb-6 pb-4 border-b border-default">
                 <div class="flex items-center gap-4">
                   <UButton
                     :aria-label="$t({ key: 'a11y_previous', ns: 'common' })"
@@ -116,14 +112,12 @@
                     "
                   />
                   <div
-                    class="px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-950 border border-gray-100 dark:border-gray-800 text-center min-w-[132px]"
+                    class="px-3 py-2 rounded-lg bg-muted border border-default text-center min-w-[132px]"
                   >
-                    <div class="text-[10px] font-black uppercase tracking-[0.2em] text-primary-500">
+                    <div class="text-xs font-semibold text-primary-500">
                       {{ formatLocalizedDate(workout.date, { weekday: 'long', timeZone: 'UTC' }) }}
                     </div>
-                    <div
-                      class="text-sm font-black text-gray-900 dark:text-white uppercase tracking-tight"
-                    >
+                    <div class="text-sm font-semibold text-highlighted">
                       {{
                         formatLocalizedDate(workout.date, {
                           month: 'long',
@@ -152,13 +146,13 @@
               </div>
 
               <div class="flex flex-wrap items-center gap-2 mb-3">
-                <UBadge color="neutral" variant="soft" class="font-bold uppercase tracking-wide">
+                <UBadge color="neutral" variant="soft" class="font-semibold capitalize">
                   {{ workout.type }}
                 </UBadge>
-                <UBadge color="primary" variant="subtle" class="font-bold uppercase tracking-wide">
+                <UBadge color="primary" variant="subtle" class="font-semibold">
                   {{ t('charts_preference') }} {{ t(`charts_pref_${preference}`) }}
                 </UBadge>
-                <UBadge color="neutral" variant="subtle" class="font-bold uppercase tracking-wide">
+                <UBadge color="neutral" variant="subtle" class="font-semibold">
                   {{
                     formatLocalizedDate(workout.date, {
                       weekday: 'long',
@@ -171,45 +165,36 @@
                 </UBadge>
               </div>
 
-              <h1 class="text-2xl font-black tracking-tight">{{ workout.title }}</h1>
-              <p
-                v-if="workout.description"
-                class="mt-2 text-sm text-gray-600 dark:text-gray-400 whitespace-pre-wrap"
-              >
+              <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+                {{ workout.title }}
+              </h1>
+              <p v-if="workout.description" class="mt-2 whitespace-pre-wrap text-sm text-muted">
                 {{ workout.description }}
               </p>
             </div>
 
-            <div
-              class="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-5"
-            >
+            <div class="rounded-xl border border-default bg-default p-5">
               <div class="mb-4">
-                <div class="text-xs font-black uppercase tracking-[0.18em] text-gray-400">
+                <div class="text-xs font-medium text-muted">
                   {{ t('charts_mini') }}
                 </div>
               </div>
 
               <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <div
-                  class="rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-hidden"
-                >
-                  <div class="p-4 border-b border-gray-100 dark:border-gray-800">
+                <div class="rounded-lg border border-default bg-default overflow-hidden">
+                  <div class="p-4 border-b border-default">
                     <div class="flex items-center gap-2">
                       <UIcon name="i-heroicons-light-bulb" class="w-5 h-5 text-primary-500" />
-                      <div class="text-sm font-bold tracking-tight uppercase">
+                      <div class="text-sm font-semibold">
                         {{ t('charts_recommendation') }}
                       </div>
                     </div>
                   </div>
 
                   <div class="p-4">
-                    <div
-                      class="bg-gray-50 dark:bg-gray-800/50 p-3 rounded-lg border border-gray-100 dark:border-gray-800"
-                    >
+                    <div class="bg-muted/50 p-3 rounded-lg border border-default">
                       <div class="flex items-center justify-between mb-3">
-                        <span
-                          class="text-[10px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest"
-                        >
+                        <span class="text-xs font-medium text-muted">
                           {{ t('charts_todays_plan') }}
                         </span>
                         <UButton
@@ -218,7 +203,7 @@
                           variant="ghost"
                           icon="i-heroicons-sparkles"
                           :label="t('charts_new')"
-                          class="-my-1 h-6 text-[10px]"
+                          class="-my-1 h-6 text-2xs"
                           disabled
                         />
                       </div>
@@ -239,14 +224,12 @@
                           </div>
                           <div class="min-w-0 flex-1">
                             <div class="flex items-center gap-2">
-                              <h4
-                                class="font-bold text-sm text-gray-900 dark:text-white break-words"
-                              >
+                              <h4 class="text-sm font-semibold text-highlighted break-words">
                                 {{ workout.title }}
                               </h4>
                             </div>
                             <div
-                              class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500 mt-1"
+                              class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted mt-1"
                             >
                               <span v-if="workout.durationSec"
                                 >{{ Math.round(workout.durationSec / 60) }}m</span
@@ -262,7 +245,7 @@
 
                         <UIcon
                           name="i-heroicons-chevron-right"
-                          class="w-5 h-5 text-gray-400 transition-colors shrink-0 z-10"
+                          class="w-5 h-5 text-dimmed transition-colors shrink-0 z-10"
                         />
 
                         <div
@@ -279,12 +262,8 @@
                   </div>
                 </div>
 
-                <div
-                  class="rounded-lg border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-950 p-4"
-                >
-                  <div
-                    class="text-[10px] font-black uppercase tracking-[0.18em] text-gray-400 mb-3"
-                  >
+                <div class="rounded-lg border border-default bg-muted p-4">
+                  <div class="text-xs font-medium text-muted mb-3">
                     {{ t('charts_todays_plan') }}
                   </div>
                   <div
@@ -298,12 +277,8 @@
                   </div>
                 </div>
 
-                <div
-                  class="rounded-lg border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-950 p-4"
-                >
-                  <div
-                    class="text-[10px] font-black uppercase tracking-[0.18em] text-gray-400 mb-3"
-                  >
+                <div class="rounded-lg border border-default bg-muted p-4">
+                  <div class="text-xs font-medium text-muted mb-3">
                     {{ t('charts_calendar_size') }}
                   </div>
                   <MiniWorkoutChart
@@ -314,12 +289,8 @@
                   />
                 </div>
 
-                <div
-                  class="rounded-lg border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-950 p-4"
-                >
-                  <div
-                    class="text-[10px] font-black uppercase tracking-[0.18em] text-gray-400 mb-3"
-                  >
+                <div class="rounded-lg border border-default bg-muted p-4">
+                  <div class="text-xs font-medium text-muted mb-3">
                     {{ t('charts_card_size') }}
                   </div>
                   <MiniWorkoutChart
@@ -330,12 +301,8 @@
                   />
                 </div>
 
-                <div
-                  class="rounded-lg border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-950 p-4 md:col-span-2"
-                >
-                  <div
-                    class="text-[10px] font-black uppercase tracking-[0.18em] text-gray-400 mb-3"
-                  >
+                <div class="rounded-lg border border-default bg-muted p-4 md:col-span-2">
+                  <div class="text-xs font-medium text-muted mb-3">
                     {{ t('charts_wide') }}
                   </div>
                   <MiniWorkoutChart
@@ -348,11 +315,9 @@
               </div>
             </div>
 
-            <div
-              class="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-5"
-            >
+            <div class="rounded-xl border border-default bg-default p-5">
               <div class="mb-4">
-                <div class="text-xs font-black uppercase tracking-[0.18em] text-gray-400">
+                <div class="text-xs font-medium text-muted">
                   {{ t('charts_full') }}
                 </div>
               </div>
@@ -400,7 +365,7 @@
             />
             <pre
               v-else
-              class="text-xs whitespace-pre-wrap break-words max-h-[60vh] overflow-auto rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 p-3 text-gray-800 dark:text-gray-100"
+              class="text-xs whitespace-pre-wrap break-words max-h-[60vh] overflow-auto rounded-lg border border-default bg-muted p-3 text-highlighted"
               >{{ intervalsPreviewText || t('detail_no_description') }}</pre>
             <div class="flex justify-end">
               <UButton
@@ -422,7 +387,7 @@
 
           <div v-else class="space-y-3">
             <pre
-              class="text-xs whitespace-pre-wrap break-words max-h-[60vh] overflow-auto rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 p-3 text-gray-800 dark:text-gray-100"
+              class="text-xs whitespace-pre-wrap break-words max-h-[60vh] overflow-auto rounded-lg border border-default bg-muted p-3 text-highlighted"
               >{{ plannedWorkoutRawJson }}</pre>
             <div class="flex justify-end">
               <UButton

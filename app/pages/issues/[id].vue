@@ -1,5 +1,4 @@
 <script setup lang="ts">
-  import { useTranslate } from '@tolgee/vue'
   import IssueFormModal from '~/components/issues/IssueFormModal.vue'
   import {
     ISSUE_COMMENT_MAX_LENGTH,
@@ -7,18 +6,7 @@
     ISSUE_COMMENT_WARNING_LENGTH
   } from '~/utils/issue-constants'
 
-  const { t } = useTranslate('common')
-  const tr = (key: string, fallback: string, params?: Record<string, string | number>) => {
-    if (typeof t.value !== 'function') return fallback
-    let translated = t.value(key)
-    if (translated === key) translated = fallback
-    if (params) {
-      for (const [name, value] of Object.entries(params)) {
-        translated = translated.replace(`{${name}}`, String(value))
-      }
-    }
-    return translated
-  }
+  const { tr } = useResolvedTranslate('common')
 
   const deleteConfirm = computed(() =>
     tr('issues_detail_delete_confirm', 'Are you sure you want to delete {title}?', {
@@ -306,7 +294,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               :aria-label="tr('issues_detail_edit_aria', 'Edit issue')"
               @click="
                 () => {
@@ -349,7 +337,7 @@
               name="i-heroicons-arrow-path"
               class="size-8 animate-spin text-primary-500 mx-auto"
             />
-            <p class="mt-4 text-[10px] font-black uppercase tracking-widest text-gray-500">
+            <p class="mt-4 text-xs font-medium text-muted">
               {{ tr('issues_detail_loading', 'Loading Issue...') }}
             </p>
           </div>
@@ -360,16 +348,14 @@
           <UCard class="border-primary-100 dark:border-primary-900 shadow-sm overflow-hidden">
             <div class="flex flex-col gap-1">
               <div class="flex items-center gap-2 flex-wrap">
-                <h1
-                  class="text-2xl font-black tracking-tight text-gray-900 dark:text-white break-words"
-                >
+                <h1 class="text-2xl font-bold tracking-tight text-highlighted break-words">
                   {{ report.title }}
                 </h1>
                 <UBadge :color="getStatusColor(report.status)" variant="subtle" size="sm">
-                  {{ report.status.replace('_', ' ') }}
+                  {{ enumLabel(report.status) }}
                 </UBadge>
               </div>
-              <p class="text-xs text-gray-500 font-bold uppercase tracking-widest">
+              <p class="text-xs text-muted font-medium">
                 {{
                   tr('issues_detail_reported_on', 'Reported on {date}', {
                     date: formatDate(report.createdAt, 'PPPP', { locale: dateLocale() })
@@ -377,7 +363,7 @@
                 }}
               </p>
               <div class="flex items-center gap-1">
-                <span class="text-[11px] font-mono text-gray-500 dark:text-gray-400 break-all">
+                <span class="text-2xs font-mono text-muted break-all">
                   {{ report.id }}
                 </span>
                 <UButton
@@ -402,7 +388,7 @@
               <UCard>
                 <template #header>
                   <div class="flex items-center justify-between gap-2">
-                    <h3 class="text-xs font-black uppercase tracking-widest text-gray-400">
+                    <h3 class="text-base font-semibold text-highlighted">
                       {{ tr('issues_detail_initial_description', 'Initial Description') }}
                     </h3>
                     <UButton
@@ -424,15 +410,11 @@
                     />
                   </div>
                 </template>
-                <p
-                  class="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-wrap leading-relaxed"
-                >
+                <p class="text-sm text-default whitespace-pre-wrap leading-relaxed">
                   {{ report.description }}
                 </p>
                 <!-- Issue Reactions -->
-                <div
-                  class="mt-4 flex items-center gap-1 border-t border-gray-100 dark:border-gray-800 pt-3"
-                >
+                <div class="mt-4 flex items-center gap-1 border-t border-default pt-3">
                   <template v-if="report.reactions">
                     <UButton
                       v-for="(uids, emoji) in report.reactions as any"
@@ -440,7 +422,7 @@
                       variant="subtle"
                       :color="uids.includes(userId) ? 'primary' : 'neutral'"
                       size="xs"
-                      class="px-1.5 py-0.5 h-6 min-w-8 rounded-full text-[10px]"
+                      class="px-1.5 py-0.5 h-6 min-w-8 rounded-full text-2xs"
                       @click="
                         () => {
                           toggleIssueReaction(String(emoji))
@@ -486,16 +468,14 @@
 
               <!-- Communication Thread -->
               <div class="space-y-4">
-                <h3
-                  class="text-xs font-black uppercase tracking-widest text-gray-400 flex items-center gap-2"
-                >
+                <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
                   <UIcon name="i-heroicons-chat-bubble-left-right" />{{
                     tr('issues_detail_activity_history', 'Activity History')
                   }}
                 </h3>
 
                 <div
-                  class="space-y-6 relative before:absolute before:left-4 before:top-2 before:bottom-2 before:w-0.5 before:bg-gray-100 dark:before:bg-gray-800"
+                  class="space-y-6 relative before:absolute before:left-4 before:top-2 before:bottom-2 before:w-0.5 before:bg-elevated"
                 >
                   <!-- Auto-generated: Reported Event -->
                   <div class="flex gap-4 relative">
@@ -508,19 +488,16 @@
                       />
                     </div>
                     <div class="pt-1">
-                      <p class="text-xs font-bold">
+                      <p class="text-xs font-semibold">
                         {{ tr('issues_detail_reported_event', 'Issue Reported') }}
                       </p>
-                      <p class="text-[10px] text-gray-500 uppercase">
+                      <p class="text-xs text-muted">
                         {{ formatShort(report.createdAt) }}
                       </p>
                     </div>
                   </div>
 
-                  <div
-                    v-if="report.comments.length === 0"
-                    class="pl-12 py-4 italic text-sm text-gray-500"
-                  >
+                  <div v-if="report.comments.length === 0" class="pl-12 py-4 text-sm text-muted">
                     {{ tr('issues_detail_no_updates', 'No team updates yet.') }}
                   </div>
 
@@ -541,16 +518,14 @@
                       :class="{ 'items-end': !comment.isAdmin }"
                     >
                       <div class="flex items-center gap-2 mb-1">
-                        <span
-                          class="text-[10px] font-black uppercase tracking-widest text-gray-900 dark:text-white"
-                        >
+                        <span class="text-xs font-semibold text-highlighted">
                           {{
                             comment.isAdmin
                               ? tr('issues_detail_team', 'Coach Watts Team')
                               : tr('issues_detail_you', 'You')
                           }}
                         </span>
-                        <span class="text-[10px] text-gray-500">
+                        <span class="text-2xs text-muted">
                           {{ formatShort(comment.createdAt) }}
                         </span>
                         <UButton
@@ -594,10 +569,10 @@
                         />
                       </div>
                       <div
-                        class="px-4 py-2 rounded-2xl text-sm shadow-sm"
+                        class="px-4 py-2 rounded-xl text-sm shadow-sm"
                         :class="
                           comment.isAdmin
-                            ? 'bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-gray-100 rounded-tl-none border border-gray-200 dark:border-gray-700'
+                            ? 'bg-elevated text-highlighted rounded-tl-none border border-default'
                             : 'bg-primary-600 text-white rounded-tr-none'
                         "
                       >
@@ -607,7 +582,7 @@
                         <div v-if="comment.isAdmin">
                           <div v-if="comment.acknowledgedAt" class="flex items-center gap-1">
                             <UIcon name="i-heroicons-check-circle" class="size-3 text-success" />
-                            <span class="text-[9px] text-gray-500 italic">
+                            <span class="text-2xs text-muted">
                               {{
                                 tr('issues_detail_viewed_at', 'Viewed {date}', {
                                   date: formatShort(comment.acknowledgedAt)
@@ -622,7 +597,7 @@
                             color="neutral"
                             size="xs"
                             :loading="acknowledgingCommentId === comment.id"
-                            class="text-[9px] px-1 h-auto font-black uppercase tracking-tighter"
+                            class="text-xs px-1 h-auto font-semibold"
                             @click="
                               () => {
                                 void acknowledgeComment(comment.id)
@@ -641,7 +616,7 @@
                               variant="subtle"
                               :color="uids.includes(userId) ? 'primary' : 'neutral'"
                               size="xs"
-                              class="px-1.5 py-0.5 h-6 min-w-8 rounded-full text-[10px]"
+                              class="px-1.5 py-0.5 h-6 min-w-8 rounded-full text-2xs"
                               @click="
                                 () => {
                                   toggleReaction(comment.id, String(emoji))
@@ -734,15 +709,15 @@
                   </div>
                 </div>
                 <div class="mt-2 flex items-center justify-between gap-3">
-                  <p class="text-[10px] text-gray-400">
+                  <p class="text-2xs text-muted">
                     {{ tr('issues_detail_send_hint', 'Press Cmd+Enter to send') }}
                   </p>
                   <p
-                    class="text-[10px] text-right"
+                    class="text-2xs text-right"
                     :class="
                       newCommentLength >= ISSUE_COMMENT_WARNING_LENGTH
                         ? 'font-semibold text-error-500'
-                        : 'text-gray-400'
+                        : 'text-muted'
                     "
                   >
                     {{
@@ -760,26 +735,26 @@
             <div class="space-y-6">
               <UCard>
                 <template #header>
-                  <h3 class="text-xs font-black uppercase tracking-widest text-gray-400">
+                  <h3 class="text-base font-semibold text-highlighted">
                     {{ tr('issues_detail_resolution_status', 'Resolution Status') }}
                   </h3>
                 </template>
                 <div class="space-y-4">
                   <div>
-                    <p class="text-[10px] font-black uppercase text-gray-400 tracking-tighter mb-1">
+                    <p class="text-xs font-medium text-muted mb-1">
                       {{ tr('issues_detail_current_status', 'Current Status') }}
                     </p>
                     <UBadge
                       :color="getStatusColor(report.status)"
                       variant="soft"
                       size="md"
-                      class="w-full justify-center font-bold"
+                      class="w-full justify-center font-semibold"
                     >
-                      {{ report.status.replace('_', ' ') }}
+                      {{ enumLabel(report.status) }}
                     </UBadge>
                   </div>
                   <div v-if="report.chatRoom">
-                    <p class="text-[10px] font-black uppercase text-gray-400 tracking-tighter mb-1">
+                    <p class="text-xs font-medium text-muted mb-1">
                       {{ tr('issues_detail_related_chat', 'Related Chat') }}
                     </p>
                     <UButton
@@ -795,24 +770,22 @@
                 </div>
               </UCard>
 
-              <UCard v-if="report.context" class="bg-gray-50/50 dark:bg-gray-900/40">
+              <UCard v-if="report.context" class="bg-muted/50">
                 <template #header>
-                  <h3 class="text-xs font-black uppercase tracking-widest text-gray-400">
+                  <h3 class="text-base font-semibold text-highlighted">
                     {{ tr('issues_detail_system_context', 'System Context') }}
                   </h3>
                 </template>
-                <div class="space-y-2 text-[10px] font-medium font-mono text-gray-500">
+                <div class="space-y-2 text-2xs font-medium font-mono text-muted">
                   <div v-if="(report.context as any).userAgent" class="break-all">
-                    <span class="text-gray-400">UA:</span> {{ (report.context as any).userAgent }}
+                    <span class="text-muted">UA:</span> {{ (report.context as any).userAgent }}
                   </div>
                   <div v-if="(report.context as any).viewport">
-                    <span class="text-gray-400">{{
-                      tr('issues_detail_viewport', 'Viewport:')
-                    }}</span>
+                    <span class="text-muted">{{ tr('issues_detail_viewport', 'Viewport:') }}</span>
                     {{ (report.context as any).viewport }}
                   </div>
                   <div v-if="(report.context as any).url">
-                    <span class="text-gray-400">{{ tr('issues_detail_origin', 'Origin:') }}</span>
+                    <span class="text-muted">{{ tr('issues_detail_origin', 'Origin:') }}</span>
                     {{ (report.context as any).url }}
                   </div>
                 </div>
@@ -841,7 +814,7 @@
       >
         <template #body>
           <div class="space-y-3">
-            <p class="text-sm text-gray-600 dark:text-gray-300">
+            <p class="text-sm text-toned">
               {{ deleteConfirm[0] }}<strong>{{ report?.title }}</strong
               >{{ deleteConfirm[1] }}
             </p>
@@ -887,11 +860,11 @@
               autoresize
             />
             <p
-              class="text-[10px] text-right"
+              class="text-2xs text-right"
               :class="
                 editingCommentLength >= ISSUE_COMMENT_WARNING_LENGTH
                   ? 'font-semibold text-error-500'
-                  : 'text-gray-400'
+                  : 'text-muted'
               "
             >
               {{

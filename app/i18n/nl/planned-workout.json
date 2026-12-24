@@ -363,7 +363,7 @@
   "steps_metric_power_ftp": "Vermogen (% FTP)",
   "steps_metric_pace_threshold": "Tempo (% drempel)",
   "steps_metric_hr_lthr": "Hartslag (% LTHR)",
-  "steps_metric_upper_power": "VERMOGEN",
+  "steps_metric_upper_power": "Vermogen",
   "steps_metric_upper_pace": "TEMPO",
   "steps_metric_upper_hr": "HARTSLAG",
   "steps_original": "Origineel ({percent}%)",

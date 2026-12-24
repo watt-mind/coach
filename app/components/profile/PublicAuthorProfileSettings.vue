@@ -4,10 +4,10 @@
       <template #header>
         <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('public_author_title') }}
             </h3>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+            <p class="mt-1 text-sm text-muted">
               {{ t('public_author_desc') }}
             </p>
           </div>
@@ -75,10 +75,10 @@
     <UCard>
       <template #header>
         <div>
-          <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">
+          <h3 class="text-base font-semibold text-highlighted">
             {{ t('public_author_privacy') }}
           </h3>
-          <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+          <p class="mt-1 text-sm text-muted">
             {{ t('public_author_privacy_desc') }}
           </p>
         </div>
@@ -111,10 +111,10 @@
     <UCard>
       <template #header>
         <div>
-          <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">
+          <h3 class="text-base font-semibold text-highlighted">
             {{ t('public_author_bio_title') }}
           </h3>
-          <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+          <p class="mt-1 text-sm text-muted">
             {{ t('public_author_bio_desc') }}
           </p>
         </div>
@@ -134,10 +134,10 @@
       <template #header>
         <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
           <div>
-            <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ t('public_author_social') }}
             </h3>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+            <p class="mt-1 text-sm text-muted">
               {{ t('public_author_social_desc') }}
             </p>
           </div>
@@ -189,7 +189,7 @@
 
         <div
           v-if="!socialLinks.length"
-          class="rounded-lg border border-dashed border-gray-200 p-4 text-sm text-gray-500 dark:border-gray-800 dark:text-gray-400"
+          class="rounded-lg border border-dashed border-default p-4 text-sm text-muted"
         >
           {{ t('public_author_no_links') }}
         </div>

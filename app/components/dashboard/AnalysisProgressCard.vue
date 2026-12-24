@@ -9,7 +9,7 @@
           name="i-heroicons-list-bullet"
           class="w-5 h-5 text-primary-600 dark:text-primary-400"
         />
-        <h3 class="font-bold text-sm tracking-tight uppercase">
+        <h3 class="text-base font-semibold text-highlighted">
           {{ t('analysis_progress_title') }}
         </h3>
       </div>
@@ -20,7 +20,7 @@
           name="i-heroicons-check-circle"
           class="w-5 h-5 text-primary-500 mt-0.5 flex-shrink-0"
         />
-        <span class="text-sm font-bold text-gray-700 dark:text-gray-200">
+        <span class="text-sm font-semibold text-default">
           {{ t('analysis_progress_account') }}
         </span>
       </li>
@@ -34,16 +34,12 @@
           :class="
             integrationStore.intervalsConnected
               ? 'text-primary-500 w-5 h-5 mt-0.5 flex-shrink-0'
-              : 'w-5 h-5 mt-0.5 flex-shrink-0 animate-spin text-gray-400'
+              : 'w-5 h-5 mt-0.5 flex-shrink-0 animate-spin text-dimmed'
           "
         />
         <span
-          class="text-sm font-bold"
-          :class="
-            integrationStore.intervalsConnected
-              ? 'text-gray-700 dark:text-gray-200'
-              : 'text-gray-500'
-          "
+          class="text-sm font-semibold"
+          :class="integrationStore.intervalsConnected ? 'text-default' : 'text-muted'"
           >{{ t('data_sync_header') }}</span
         >
       </li>
@@ -57,16 +53,12 @@
           :class="
             integrationStore.intervalsConnected
               ? 'text-primary-500 w-5 h-5 mt-0.5 flex-shrink-0'
-              : 'w-5 h-5 mt-0.5 flex-shrink-0 text-gray-400'
+              : 'w-5 h-5 mt-0.5 flex-shrink-0 text-dimmed'
           "
         />
         <span
-          class="text-sm font-bold"
-          :class="
-            integrationStore.intervalsConnected
-              ? 'text-gray-700 dark:text-gray-200'
-              : 'text-gray-500'
-          "
+          class="text-sm font-semibold"
+          :class="integrationStore.intervalsConnected ? 'text-default' : 'text-muted'"
           >{{ t('analysis_progress_history') }}</span
         >
       </li>

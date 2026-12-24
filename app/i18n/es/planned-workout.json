@@ -363,7 +363,7 @@
   "steps_metric_power_ftp": "Potencia (% FTP)",
   "steps_metric_pace_threshold": "Ritmo (% umbral)",
   "steps_metric_hr_lthr": "Frecuencia cardíaca (% LTHR)",
-  "steps_metric_upper_power": "POTENCIA",
+  "steps_metric_upper_power": "Potencia",
   "steps_metric_upper_pace": "RITMO",
   "steps_metric_upper_hr": "FC",
   "steps_original": "Original ({percent}%)",

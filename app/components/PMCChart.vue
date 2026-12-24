@@ -5,7 +5,7 @@
     </div>
 
     <div v-else-if="error" class="flex items-center justify-center h-full min-h-[300px]">
-      <p class="text-red-600 dark:text-red-400 font-black uppercase tracking-widest text-[10px]">
+      <p class="text-red-600 dark:text-red-400 font-semibold text-xs">
         {{ error }}
       </p>
     </div>
@@ -14,7 +14,7 @@
       <!-- Summary Cards -->
       <div class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 mb-6">
         <div
-          class="bg-gray-50 dark:bg-gray-900/50 rounded-xl p-3 sm:p-4 border border-gray-100 dark:border-gray-800 cursor-pointer hover:border-blue-400/50 transition-colors"
+          class="bg-muted/50 rounded-xl p-3 sm:p-4 border border-default cursor-pointer hover:border-blue-400/50 transition-colors"
           @click="
             () => {
               void openExplanation('fitness')
@@ -22,14 +22,10 @@
           "
         >
           <div class="flex items-center justify-between mb-1">
-            <span class="text-[10px] font-black uppercase tracking-widest text-gray-400 italic">{{
-              t('pmc_card_fitness')
-            }}</span>
+            <span class="text-xs font-medium text-muted">{{ t('pmc_card_fitness') }}</span>
             <UIcon name="i-heroicons-bolt" class="w-3.5 h-3.5 text-blue-500" />
           </div>
-          <div
-            class="text-xl sm:text-2xl font-black text-gray-900 dark:text-white tracking-tighter"
-          >
+          <div class="text-xl sm:text-2xl font-bold text-highlighted tracking-tight">
             {{ (pmcData.summary?.currentCTL ?? 0).toFixed(1) }}
           </div>
           <div v-if="ctlChange !== 0" class="mt-1 flex items-center gap-1">
@@ -41,7 +37,7 @@
               :class="ctlChange > 0 ? 'text-green-500' : 'text-red-500'"
             />
             <span
-              class="text-[10px] font-bold uppercase tracking-tighter"
+              class="text-xs font-semibold"
               :class="ctlChange > 0 ? 'text-green-600' : 'text-red-600'"
             >
               {{ t('pmc_change', { change: (ctlChange > 0 ? '+' : '') + ctlChange.toFixed(1) }) }}
@@ -50,7 +46,7 @@
         </div>
 
         <div
-          class="bg-gray-50 dark:bg-gray-900/50 rounded-xl p-3 sm:p-4 border border-gray-100 dark:border-gray-800 cursor-pointer hover:border-orange-400/50 transition-colors"
+          class="bg-muted/50 rounded-xl p-3 sm:p-4 border border-default cursor-pointer hover:border-orange-400/50 transition-colors"
           @click="
             () => {
               void openExplanation('fatigue')
@@ -58,14 +54,10 @@
           "
         >
           <div class="flex items-center justify-between mb-1">
-            <span class="text-[10px] font-black uppercase tracking-widest text-gray-400 italic">{{
-              t('pmc_card_fatigue')
-            }}</span>
+            <span class="text-xs font-medium text-muted">{{ t('pmc_card_fatigue') }}</span>
             <UIcon name="i-heroicons-fire" class="w-3.5 h-3.5 text-orange-500" />
           </div>
-          <div
-            class="text-xl sm:text-2xl font-black text-gray-900 dark:text-white tracking-tighter"
-          >
+          <div class="text-xl sm:text-2xl font-bold text-highlighted tracking-tight">
             {{ (pmcData.summary?.currentATL ?? 0).toFixed(1) }}
           </div>
           <div v-if="atlChange !== 0" class="mt-1 flex items-center gap-1">
@@ -77,7 +69,7 @@
               :class="atlChange > 0 ? 'text-red-500' : 'text-green-500'"
             />
             <span
-              class="text-[10px] font-bold uppercase tracking-tighter"
+              class="text-xs font-semibold"
               :class="atlChange > 0 ? 'text-red-600' : 'text-green-600'"
             >
               {{ t('pmc_change', { change: (atlChange > 0 ? '+' : '') + atlChange.toFixed(1) }) }}
@@ -86,7 +78,7 @@
         </div>
 
         <div
-          class="bg-gray-50 dark:bg-gray-900/50 rounded-xl p-3 sm:p-4 border border-gray-100 dark:border-gray-800 cursor-pointer hover:border-amber-400/50 transition-colors"
+          class="bg-muted/50 rounded-xl p-3 sm:p-4 border border-default cursor-pointer hover:border-amber-400/50 transition-colors"
           @click="
             () => {
               void openExplanation('form')
@@ -94,28 +86,26 @@
           "
         >
           <div class="flex items-center justify-between mb-1">
-            <span class="text-[10px] font-black uppercase tracking-widest text-gray-400 italic">{{
-              t('pmc_card_form')
-            }}</span>
+            <span class="text-xs font-medium text-muted">{{ t('pmc_card_form') }}</span>
             <div
               class="w-1.5 h-1.5 rounded-full"
               :class="getFormStatusBg(pmcData.summary?.currentTSB ?? 0)"
             />
           </div>
           <div
-            class="text-xl sm:text-2xl font-black tracking-tighter"
+            class="text-xl sm:text-2xl font-bold tracking-tight"
             :class="getFormColorClass(pmcData.summary?.currentTSB ?? 0)"
           >
             {{ (pmcData.summary?.currentTSB ?? 0) > 0 ? '+' : ''
             }}{{ (pmcData.summary?.currentTSB ?? 0).toFixed(1) }}
           </div>
-          <div class="mt-1 text-[10px] font-bold uppercase tracking-tighter text-gray-500">
+          <div class="mt-1 text-xs font-medium capitalize text-muted">
             {{ pmcData.summary?.formStatus }}
           </div>
         </div>
 
         <div
-          class="bg-gray-50 dark:bg-gray-900/50 rounded-xl p-3 sm:p-4 border border-gray-100 dark:border-gray-800 cursor-pointer hover:border-gray-400 transition-colors"
+          class="bg-muted/50 rounded-xl p-3 sm:p-4 border border-default cursor-pointer hover:border-gray-400 transition-colors"
           @click="
             () => {
               void openExplanation('tss')
@@ -123,17 +113,13 @@
           "
         >
           <div class="flex items-center justify-between mb-1">
-            <span class="text-[10px] font-black uppercase tracking-widest text-gray-400 italic">{{
-              t('pmc_card_avg_tss')
-            }}</span>
-            <UIcon name="i-heroicons-calculator" class="w-3.5 h-3.5 text-gray-400" />
+            <span class="text-xs font-medium text-muted">{{ t('pmc_card_avg_tss') }}</span>
+            <UIcon name="i-heroicons-calculator" class="w-3.5 h-3.5 text-dimmed" />
           </div>
-          <div
-            class="text-xl sm:text-2xl font-black text-gray-900 dark:text-white tracking-tighter"
-          >
+          <div class="text-xl sm:text-2xl font-bold text-highlighted tracking-tight">
             {{ (pmcData.summary?.avgTSS ?? 0).toFixed(1) }}
           </div>
-          <div class="mt-1 text-[10px] font-bold uppercase tracking-tighter text-gray-500">
+          <div class="mt-1 text-xs font-medium text-muted">
             {{ t('pmc_per_session') }}
           </div>
         </div>
@@ -152,25 +138,19 @@
 
       <!-- Legend -->
       <div
-        class="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 mt-4 pt-4 border-t border-gray-50 dark:border-gray-800"
+        class="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 mt-4 pt-4 border-t border-default"
       >
         <div class="flex items-center gap-2">
           <div class="w-1.5 h-1.5 rounded-full bg-blue-500" />
-          <span class="text-[10px] font-bold uppercase tracking-widest text-gray-500">{{
-            t('pmc_fitness')
-          }}</span>
+          <span class="text-xs font-medium text-muted">{{ t('pmc_fitness') }}</span>
         </div>
         <div class="flex items-center gap-2">
           <div class="w-1.5 h-1.5 rounded-full bg-[#f97316]" />
-          <span class="text-[10px] font-bold uppercase tracking-widest text-gray-400">{{
-            t('pmc_fatigue')
-          }}</span>
+          <span class="text-xs font-medium text-muted">{{ t('pmc_fatigue') }}</span>
         </div>
         <div class="flex items-center gap-2">
           <div class="w-1.5 h-1.5 rounded-full bg-[#fbbf24]" />
-          <span class="text-[10px] font-bold uppercase tracking-widest text-gray-500">{{
-            t('pmc_form')
-          }}</span>
+          <span class="text-xs font-medium text-muted">{{ t('pmc_form') }}</span>
         </div>
       </div>
     </div>
@@ -185,7 +165,7 @@
       <template #content>
         <div class="p-6 space-y-4">
           <div class="flex items-center gap-3">
-            <div class="p-2 rounded-lg bg-gray-100 dark:bg-gray-800">
+            <div class="p-2 rounded-lg bg-elevated">
               <UIcon
                 :name="activeExplanation.icon"
                 class="size-6"
@@ -193,44 +173,36 @@
               />
             </div>
             <div>
-              <h3
-                class="text-base font-black uppercase tracking-widest text-gray-900 dark:text-white"
-              >
+              <h3 class="text-base font-semibold text-highlighted">
                 {{ activeExplanation.title }}
               </h3>
-              <p class="text-[10px] text-gray-500 font-bold uppercase italic">
+              <p class="text-xs text-muted font-medium">
                 {{ t('pmc_modal_subtitle') }}
               </p>
             </div>
           </div>
 
           <div class="space-y-4">
-            <div
-              class="p-4 bg-gray-50 dark:bg-gray-900/50 rounded-xl border border-gray-100 dark:border-gray-800"
-            >
-              <p class="text-sm leading-relaxed text-gray-700 dark:text-gray-300 font-medium">
+            <div class="p-4 bg-muted/50 rounded-xl border border-default">
+              <p class="text-sm leading-relaxed text-default font-medium">
                 {{ activeExplanation.description }}
               </p>
             </div>
 
             <div v-if="activeExplanation.formula" class="space-y-1.5">
-              <span class="text-[10px] font-black uppercase tracking-widest text-gray-400">{{
-                t('pmc_modal_formula')
-              }}</span>
+              <span class="text-xs font-medium text-muted">{{ t('pmc_modal_formula') }}</span>
               <div
                 class="p-3 bg-blue-50/50 dark:bg-blue-900/10 rounded-lg border border-blue-100/50 dark:border-blue-800/30"
               >
-                <code class="text-xs font-bold text-blue-600 dark:text-blue-400">{{
+                <code class="text-xs font-semibold text-blue-600 dark:text-blue-400">{{
                   activeExplanation.formula
                 }}</code>
               </div>
             </div>
 
             <div class="space-y-1.5">
-              <span class="text-[10px] font-black uppercase tracking-widest text-gray-400">{{
-                t('pmc_modal_tip')
-              }}</span>
-              <p class="text-xs text-gray-600 dark:text-gray-400 leading-relaxed italic">
+              <span class="text-xs font-medium text-muted">{{ t('pmc_modal_tip') }}</span>
+              <p class="text-xs text-toned leading-relaxed">
                 {{ activeExplanation.tip }}
               </p>
             </div>
@@ -240,7 +212,7 @@
             <UButton
               color="neutral"
               variant="ghost"
-              class="font-bold uppercase text-xs"
+              class="font-semibold text-xs"
               @click="
                 () => {
                   showExplanation = false
@@ -374,7 +346,7 @@
     tss: {
       title: t.value('pmc_tss_title'),
       icon: 'i-heroicons-calculator',
-      color: 'text-gray-400',
+      color: 'text-muted',
       description: t.value('pmc_tss_description'),
       formula: 'TSS = (sec * NP * IF) / (FTP * 3600) * 100',
       tip: t.value('pmc_tss_tip')

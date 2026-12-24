@@ -1,6 +1,6 @@
 <template>
   <div class="relative pl-2 space-y-6">
-    <div class="absolute left-[15px] top-2 bottom-2 w-0.5 bg-gray-200 dark:bg-gray-700" />
+    <div class="absolute left-[15px] top-2 bottom-2 w-0.5 bg-accented" />
 
     <div v-for="(step, index) in steps" :key="step.id" class="relative flex items-start gap-4">
       <div
@@ -21,13 +21,13 @@
           v-else-if="step.status === 'active'"
           class="w-2.5 h-2.5 rounded-full bg-primary-500 animate-pulse"
         />
-        <span v-else class="text-[10px] font-bold text-gray-500">{{ index + 1 }}</span>
+        <span v-else class="text-2xs font-semibold text-muted">{{ index + 1 }}</span>
       </div>
       <div :class="step.status === 'pending' ? 'opacity-50' : ''">
-        <p class="font-bold text-sm text-gray-900 dark:text-white">
+        <p class="font-semibold text-sm text-highlighted">
           {{ t(stepTitleKey(step.id)) }}
         </p>
-        <p class="text-xs text-gray-500">{{ t(stepDescriptionKey(step.id)) }}</p>
+        <p class="text-xs text-muted">{{ t(stepDescriptionKey(step.id)) }}</p>
       </div>
     </div>
   </div>
@@ -73,8 +73,8 @@
       return 'bg-red-100 dark:bg-red-900 border-red-300 dark:border-red-700'
     }
     if (status === 'active') {
-      return 'bg-white dark:bg-gray-800 border-primary-500'
+      return 'bg-default border-primary-500'
     }
-    return 'bg-gray-100 dark:bg-gray-800 border-gray-300 dark:border-gray-600'
+    return 'bg-elevated border-accented'
   }
 </script>

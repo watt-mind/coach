@@ -363,7 +363,7 @@
   "steps_metric_power_ftp": "Мощность (% FTP)",
   "steps_metric_pace_threshold": "Темп (% порога)",
   "steps_metric_hr_lthr": "Пульс (% LTHR)",
-  "steps_metric_upper_power": "МОЩНОСТЬ",
+  "steps_metric_upper_power": "Мощность",
   "steps_metric_upper_pace": "ТЕМП",
   "steps_metric_upper_hr": "ПУЛЬС",
   "steps_original": "Оригинал ({percent}%)",

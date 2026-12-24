@@ -41,7 +41,7 @@
 
     <div class="space-y-4">
       <div class="flex items-center justify-between">
-        <h3 class="text-sm font-black uppercase tracking-widest text-primary">
+        <h3 class="text-base font-semibold text-primary">
           {{ t('template_structure') }}
         </h3>
         <UButton
@@ -60,7 +60,7 @@
 
       <div
         v-if="!localTemplate.structuredWorkout?.steps?.length"
-        class="text-center py-8 bg-gray-50 dark:bg-gray-900 rounded-lg border border-dashed border-gray-200 dark:border-gray-800"
+        class="text-center py-8 bg-muted rounded-lg border border-dashed border-default"
       >
         <p class="text-xs text-muted">{{ t('template_no_steps') }}</p>
       </div>
@@ -69,9 +69,9 @@
         <div
           v-for="(step, index) in localTemplate.structuredWorkout.steps"
           :key="index"
-          class="flex items-center gap-2 bg-white dark:bg-gray-800 p-3 rounded-lg border border-gray-100 dark:border-gray-700 shadow-sm group"
+          class="flex items-center gap-2 bg-default p-3 rounded-lg border border-default shadow-sm group"
         >
-          <div class="flex-none text-[10px] font-bold text-gray-400 w-4">
+          <div class="flex-none text-2xs font-semibold text-muted w-4">
             {{ Number(index) + 1 }}
           </div>
 
@@ -85,12 +85,12 @@
 
             <div class="flex items-center gap-1 sm:col-span-1">
               <UInput v-model.number="step.duration" type="number" size="xs" class="w-16" />
-              <span class="text-[10px] text-muted uppercase font-bold">min</span>
+              <span class="text-xs text-muted font-medium">min</span>
             </div>
 
             <div class="flex items-center gap-1 sm:col-span-1">
               <UInput v-model.number="step.intensity" type="number" size="xs" class="w-16" />
-              <span class="text-[10px] text-muted uppercase font-bold">% FTP</span>
+              <span class="text-xs text-muted font-medium">% FTP</span>
             </div>
 
             <div class="flex items-center gap-1 sm:col-span-1">
@@ -115,7 +115,7 @@
       </div>
     </div>
 
-    <div class="flex justify-end gap-3 pt-4 border-t border-gray-100 dark:border-gray-800">
+    <div class="flex justify-end gap-3 pt-4 border-t border-default">
       <UButton
         color="neutral"
         variant="ghost"

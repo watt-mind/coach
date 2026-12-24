@@ -9,10 +9,10 @@
         />
       </div>
 
-      <h1 class="text-3xl font-bold text-gray-900 dark:text-white mb-3">
+      <h1 class="text-2xl font-bold tracking-tight text-highlighted mb-3">
         {{ consentTitle }}
       </h1>
-      <p class="text-gray-500 dark:text-gray-400 text-lg max-w-sm mx-auto">
+      <p class="max-w-sm mx-auto text-sm text-muted">
         {{ consentSubtitle }}
       </p>
     </div>
@@ -26,7 +26,7 @@
           :class="
             acceptedTerms
               ? 'border-primary-500 bg-primary-50/50 dark:bg-primary-900/10'
-              : 'border-gray-200 dark:border-gray-700'
+              : 'border-default'
           "
           :aria-pressed="acceptedTerms"
           @click="acceptedTerms = !acceptedTerms"
@@ -35,10 +35,10 @@
         >
           <UCheckbox v-model="acceptedTerms" name="terms" aria-required="true" @click.stop>
             <template #label>
-              <span class="font-medium text-gray-900 dark:text-white">{{ consentTermsLabel }}</span>
+              <span class="font-medium text-highlighted">{{ consentTermsLabel }}</span>
             </template>
           </UCheckbox>
-          <p class="mt-3 pl-7 text-sm text-gray-500 dark:text-gray-400">
+          <p class="mt-3 pl-7 text-sm text-muted">
             {{ consentTermsAgree }}
             <a
               href="/terms"
@@ -57,8 +57,7 @@
               @click.stop
               @keydown.enter.stop
               @keydown.space.stop
-              >{{ consentPrivacyLink }}</a
-            >.
+              >{{ consentPrivacyLink }}</a>.
           </p>
         </div>
 
@@ -69,7 +68,7 @@
           :class="
             acceptedHealth
               ? 'border-primary-500 bg-primary-50/50 dark:bg-primary-900/10'
-              : 'border-gray-200 dark:border-gray-700'
+              : 'border-default'
           "
           :aria-pressed="acceptedHealth"
           @click="acceptedHealth = !acceptedHealth"
@@ -78,12 +77,12 @@
         >
           <UCheckbox v-model="acceptedHealth" name="health" aria-required="true" @click.stop>
             <template #label>
-              <span class="font-medium text-gray-900 dark:text-white">
+              <span class="font-medium text-highlighted">
                 {{ consentHealthLabel }}
               </span>
             </template>
           </UCheckbox>
-          <p class="mt-3 pl-7 text-sm text-gray-500 dark:text-gray-400">
+          <p class="mt-3 pl-7 text-sm text-muted">
             {{ consentHealthHelp }}
           </p>
         </div>
@@ -101,7 +100,7 @@
         :variant="isValid ? 'solid' : 'soft'"
         :disabled="!isValid"
         :loading="loading"
-        class="shadow-sm transition-all py-4 font-bold rounded-xl"
+        class="shadow-sm transition-all py-4 font-semibold rounded-xl"
       >
         {{ isValid ? consentSubmitReady : consentSubmitDisabled }}
       </UButton>

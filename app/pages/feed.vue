@@ -17,7 +17,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="max-lg:size-11 max-lg:min-h-11 max-lg:min-w-11 font-black uppercase tracking-widest text-[10px]"
+              class="max-lg:size-11 max-lg:min-h-11 max-lg:min-w-11 font-semibold text-xs"
               :aria-label="t('feed_filters')"
               @click="
                 () => {
@@ -33,7 +33,7 @@
               color="primary"
               variant="solid"
               size="sm"
-              class="font-black uppercase tracking-widest text-[10px]"
+              class="font-semibold text-xs"
               :aria-label="t('header_chat')"
             >
               <span class="hidden sm:inline">{{ t('header_chat') }}</span>
@@ -98,7 +98,7 @@
 
         <!-- Feed List -->
         <div v-if="status === 'pending' && workouts.length === 0" class="space-y-0">
-          <div v-for="i in 3" :key="i" class="border-b border-gray-100 dark:border-gray-800">
+          <div v-for="i in 3" :key="i" class="border-b border-default">
             <USkeleton class="h-80 w-full rounded-none" />
           </div>
         </div>
@@ -108,10 +108,10 @@
             name="i-heroicons-exclamation-triangle"
             class="w-16 h-16 text-red-400 dark:text-red-500 mx-auto mb-4"
           />
-          <h3 class="text-lg font-black text-gray-900 dark:text-white uppercase tracking-tight">
+          <h3 class="text-base font-semibold text-highlighted">
             {{ t('feed_error_title') }}
           </h3>
-          <p class="text-sm text-gray-500 dark:text-gray-400 mt-2">
+          <p class="text-sm text-muted mt-2">
             {{ fetchErrorMessage }}
           </p>
           <UButton
@@ -133,10 +133,10 @@
             name="i-heroicons-archive-box"
             class="w-16 h-16 text-gray-300 dark:text-gray-700 mx-auto mb-4"
           />
-          <h3 class="text-lg font-black text-gray-900 dark:text-white uppercase tracking-tight">
+          <h3 class="text-base font-semibold text-highlighted">
             {{ t('feed_empty_title') }}
           </h3>
-          <p class="text-sm text-gray-500 dark:text-gray-400 mt-2">
+          <p class="text-sm text-muted mt-2">
             {{ t('feed_empty_description') }}
           </p>
           <UButton to="/dashboard" color="primary" variant="link" class="mt-4">
@@ -163,7 +163,7 @@
               color="neutral"
               variant="outline"
               icon="i-heroicons-arrow-path"
-              class="font-black uppercase tracking-widest text-[10px] px-8 py-3"
+              class="font-semibold text-xs px-8 py-3"
               @click="
                 () => {
                   void loadMore()

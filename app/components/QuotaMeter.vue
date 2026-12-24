@@ -5,7 +5,7 @@
     :class="
       isExhausted
         ? 'border-amber-300/70 bg-amber-50 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-100'
-        : 'border-gray-200 bg-gray-50 text-gray-700 dark:border-gray-700 dark:bg-gray-900/50 dark:text-gray-300'
+        : 'border-default bg-muted/50 text-default'
     "
   >
     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -22,7 +22,7 @@
         {{ t('meter_upgrade_link') }}
       </button>
     </div>
-    <p v-if="nextTierLabel" class="mt-1 text-[11px] text-muted-foreground">
+    <p v-if="nextTierLabel" class="mt-1 text-2xs text-muted-foreground">
       {{ nextTierLabel }}
     </p>
   </div>

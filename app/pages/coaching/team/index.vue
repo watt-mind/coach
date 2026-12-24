@@ -21,19 +21,17 @@
     <template #body>
       <div class="p-0 sm:p-6 space-y-8">
         <div class="px-4 sm:px-0">
-          <h1 class="text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tight">
+          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ tr('team_title', 'My Coaches & Teams') }}
           </h1>
-          <p
-            class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-[0.2em] mt-1 italic"
-          >
+          <p class="mt-1 text-sm text-muted">
             {{ tr('team_subtitle', 'Your Personal Coaching & Mentorship Network') }}
           </p>
         </div>
 
         <!-- 1. My Coaches List -->
         <div>
-          <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-4 px-4 sm:px-0">
+          <h2 class="text-lg font-semibold text-highlighted mb-4 px-4 sm:px-0">
             {{ t('team_my_coaches') }}
           </h2>
 
@@ -48,12 +46,12 @@
 
           <div
             v-else-if="coaches.length === 0"
-            class="text-center py-12 bg-neutral-50 dark:bg-neutral-800/30 rounded-none sm:rounded-lg border-y sm:border border-gray-100 dark:border-gray-800 px-4"
+            class="text-center py-12 bg-muted/30 rounded-none sm:rounded-lg border-y sm:border border-default px-4"
           >
-            <div class="bg-neutral-100 dark:bg-neutral-800 p-3 rounded-full mb-3 inline-block">
-              <UIcon name="i-heroicons-academic-cap" class="w-6 h-6 text-neutral-400" />
+            <div class="bg-elevated p-3 rounded-full mb-3 inline-block">
+              <UIcon name="i-heroicons-academic-cap" class="w-6 h-6 text-dimmed" />
             </div>
-            <p class="text-neutral-500 text-sm">{{ t('team_no_coaches') }}</p>
+            <p class="text-muted text-sm">{{ t('team_no_coaches') }}</p>
           </div>
 
           <div v-else class="space-y-0 sm:space-y-3">
@@ -66,12 +64,12 @@
                 <div class="flex items-center gap-3 min-w-0">
                   <UAvatar :src="rel.coach.image" :alt="rel.coach.name" />
                   <div class="min-w-0">
-                    <p class="font-bold text-sm">{{ rel.coach.name }}</p>
-                    <p class="text-xs text-neutral-500 truncate">{{ rel.coach.email }}</p>
-                    <p v-if="rel.createdAt" class="text-[10px] text-neutral-400 mt-1">
+                    <p class="font-semibold text-sm">{{ rel.coach.name }}</p>
+                    <p class="text-xs text-muted truncate">{{ rel.coach.email }}</p>
+                    <p v-if="rel.createdAt" class="text-2xs text-muted mt-1">
                       {{ t('team_connected_on', { date: formatFullDate(rel.createdAt) }) }}
                     </p>
-                    <p class="text-[11px] text-neutral-500 mt-1">
+                    <p class="text-2xs text-muted mt-1">
                       {{ t('team_coach_access') }}
                     </p>
                   </div>
@@ -100,10 +98,10 @@
         >
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div class="space-y-1">
-              <h3 class="text-lg font-bold text-gray-900 dark:text-white">
+              <h3 class="text-base font-semibold text-highlighted">
                 {{ tr('team_invite_title', 'Invite a Coach') }}
               </h3>
-              <p class="text-sm text-neutral-600 dark:text-neutral-400 max-w-md">
+              <p class="text-sm text-toned max-w-md">
                 {{
                   tr(
                     'team_invite_desc',
@@ -141,7 +139,7 @@
                   :label="t('team_regenerate')"
                   icon="i-heroicons-arrow-path"
                   size="xs"
-                  class="font-bold"
+                  class="font-semibold"
                   :loading="generatingInvite"
                   @click="
                     () => {
@@ -149,7 +147,7 @@
                     }
                   "
                 />
-                <p class="text-[10px] text-neutral-500 uppercase font-bold">
+                <p class="text-xs text-muted font-medium">
                   {{ t('team_detail_expires', { when: formatFullDate(invite.expiresAt) }) }}
                 </p>
               </template>
@@ -160,7 +158,7 @@
         <!-- 3. My Teams Section (For Coaches) -->
         <div>
           <div class="flex flex-wrap items-center justify-between gap-2 mb-4 px-4 sm:px-0">
-            <h2 class="text-xl font-bold text-gray-900 dark:text-white">
+            <h2 class="text-lg font-semibold text-highlighted">
               {{ t('team_professional_teams') }}
             </h2>
             <div class="flex items-center gap-2">
@@ -170,7 +168,7 @@
                 :label="t('join_title_team')"
                 icon="i-heroicons-ticket"
                 size="xs"
-                class="font-bold"
+                class="font-semibold"
                 @click="
                   () => {
                     isJoinTeamModalOpen = true
@@ -183,7 +181,7 @@
                 :label="t('team_create')"
                 icon="i-heroicons-plus"
                 size="xs"
-                class="font-bold"
+                class="font-semibold"
                 @click="
                   () => {
                     isCreateTeamModalOpen = true
@@ -199,12 +197,12 @@
 
           <div
             v-else-if="teams.length === 0"
-            class="text-center py-12 bg-neutral-50 dark:bg-neutral-800/30 rounded-none sm:rounded-xl border-y sm:border-2 border-dashed border-gray-200 dark:border-gray-800 px-4"
+            class="text-center py-12 bg-muted/30 rounded-none sm:rounded-xl border-y sm:border-2 border-dashed border-default px-4"
           >
-            <div class="bg-neutral-100 dark:bg-neutral-800 p-3 rounded-full mb-3 inline-block">
-              <UIcon name="i-heroicons-shield-check" class="w-6 h-6 text-neutral-400" />
+            <div class="bg-elevated p-3 rounded-full mb-3 inline-block">
+              <UIcon name="i-heroicons-shield-check" class="w-6 h-6 text-dimmed" />
             </div>
-            <p class="text-neutral-500 text-sm">{{ t('team_no_teams') }}</p>
+            <p class="text-muted text-sm">{{ t('team_no_teams') }}</p>
             <div class="flex items-center justify-center gap-2 mt-4">
               <UButton
                 color="primary"
@@ -216,7 +214,7 @@
                   }
                 "
               />
-              <span class="text-neutral-400 text-xs">{{ t('team_detail_or') }}</span>
+              <span class="text-muted text-xs">{{ t('team_detail_or') }}</span>
               <UButton
                 color="primary"
                 variant="link"
@@ -245,22 +243,20 @@
               <div class="flex items-start justify-between">
                 <div class="space-y-1">
                   <h3
-                    class="font-bold text-lg text-gray-900 dark:text-white group-hover:text-primary-600 transition-colors"
+                    class="text-base font-semibold text-highlighted group-hover:text-primary-600 transition-colors"
                   >
                     {{ membership.team.name }}
                   </h3>
-                  <p class="text-xs text-neutral-500 line-clamp-2">
+                  <p class="text-xs text-muted line-clamp-2">
                     {{ membership.team.description || t('team_detail_no_description') }}
                   </p>
                 </div>
-                <UBadge color="neutral" variant="subtle" size="xs" class="font-bold uppercase">
+                <UBadge color="neutral" variant="subtle" size="xs" class="font-semibold">
                   {{ roleLabel(membership.role) }}
                 </UBadge>
               </div>
 
-              <div
-                class="mt-4 flex items-center gap-4 text-[10px] font-black uppercase text-neutral-400"
-              >
+              <div class="mt-4 flex items-center gap-4 text-xs font-medium text-muted">
                 <div class="flex items-center gap-1">
                   <UIcon name="i-heroicons-users" />
                   {{ t('team_member_count', { count: membership.team._count?.members || 0 }) }}
@@ -371,7 +367,7 @@
           <UInput
             v-model="joinCode"
             placeholder="INVITE-CODE"
-            class="font-mono uppercase text-center text-xl w-full"
+            class="text-center text-xl w-full"
             maxlength="10"
           />
         </UFormField>

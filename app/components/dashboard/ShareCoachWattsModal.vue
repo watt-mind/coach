@@ -12,10 +12,10 @@
         <!-- Hero Section: QR Code -->
         <div class="relative group">
           <div
-            class="floating-card-base grain-overlay rounded-[32px] p-4 sm:p-8 flex flex-col items-center gap-4 sm:gap-6 !bg-white dark:!bg-[#111111] !border-gray-200 dark:!border-white/5"
+            class="floating-card-base grain-overlay rounded-xl p-4 sm:p-8 flex flex-col items-center gap-4 sm:gap-6 !bg-white dark:!bg-[#111111] !border-gray-200 dark:!border-white/5"
           >
             <div
-              class="relative flex items-center justify-center rounded-2xl bg-white p-2 sm:p-4 shadow-inner ring-1 ring-gray-900/5 dark:bg-white"
+              class="relative flex items-center justify-center rounded-xl bg-default p-2 sm:p-4 shadow-inner ring-1 ring-gray-900/5"
             >
               <img
                 v-if="qrCodeDataUrl"
@@ -29,7 +29,7 @@
               />
               <div
                 v-else
-                class="flex h-[72vw] w-[72vw] max-h-72 max-w-72 items-center justify-center rounded-lg bg-gray-50 text-gray-400 sm:h-48 sm:w-48 dark:bg-gray-100"
+                class="flex h-[72vw] w-[72vw] max-h-72 max-w-72 items-center justify-center rounded-lg bg-gray-50 text-muted sm:h-48 sm:w-48 dark:bg-gray-100"
               >
                 <UIcon name="i-heroicons-qr-code" class="h-12 w-12" />
               </div>
@@ -50,21 +50,17 @@
             </div>
 
             <div class="text-center space-y-1">
-              <p
-                class="text-lg font-black text-gray-900 dark:text-white uppercase tracking-tight italic"
-              >
+              <p class="text-lg font-semibold text-highlighted">
                 {{ t('share_modal_hero_title') }}
               </p>
-              <p
-                class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-[0.2em]"
-              >
+              <p class="text-xs font-medium text-muted">
                 {{ t('share_modal_hero_subtitle') }}
               </p>
             </div>
           </div>
         </div>
 
-        <div class="w-full border-b border-dashed border-gray-200 dark:border-gray-800" />
+        <div class="w-full border-b border-dashed border-default" />
 
         <div
           v-if="rewardEnabled"
@@ -91,18 +87,16 @@
 
         <div
           v-if="rewardEnabled"
-          class="flex items-center justify-between gap-4 rounded-2xl bg-gray-50 p-4 dark:bg-gray-900/60 border border-gray-100 dark:border-white/5"
+          class="flex items-center justify-between gap-4 rounded-xl bg-muted/60 p-4 border border-default"
         >
-          <p
-            class="text-[11px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider leading-relaxed"
-          >
+          <p class="text-xs font-medium text-muted leading-relaxed">
             {{ hasShareIntent ? t('share_modal_intent_detected') : t('share_modal_intent_prompt') }}
           </p>
           <UButton
             :label="t('share_modal_claim_button')"
             color="primary"
             variant="solid"
-            class="font-black uppercase tracking-widest rounded-xl"
+            class="font-semibold rounded-xl"
             :disabled="!hasShareIntent || claimingReward"
             :loading="claimingReward"
             @click="

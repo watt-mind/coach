@@ -25,7 +25,7 @@
           <template #header>
             <div class="flex items-center gap-4">
               <div
-                class="w-12 h-12 bg-white/10 dark:bg-white/10 rounded-lg flex items-center justify-center overflow-hidden ring-1 ring-white/20"
+                class="w-12 h-12 bg-default/10 rounded-lg flex items-center justify-center overflow-hidden ring-1 ring-white/20"
               >
                 <img
                   src="/images/logos/strava.svg"
@@ -34,7 +34,9 @@
                 />
               </div>
               <div>
-                <h2 class="text-xl font-semibold">{{ p('title', 'Connect Strava') }}</h2>
+                <h2 class="text-lg font-semibold text-highlighted">
+                  {{ p('title', 'Connect Strava') }}
+                </h2>
                 <p class="text-sm text-muted">
                   {{ p('subtitle', 'Import your activities and training data from Strava.') }}
                 </p>
@@ -58,7 +60,9 @@
               class="mb-4"
             />
             <div class="bg-muted/50 p-4 rounded-lg">
-              <h3 class="font-medium mb-2">{{ p('import_title', 'What will be imported?') }}</h3>
+              <h3 class="text-base font-semibold text-highlighted mb-2">
+                {{ p('import_title', 'What will be imported?') }}
+              </h3>
               <ul class="text-sm text-muted space-y-2">
                 <li>
                   ✓ {{ p('import_activities', 'Your activities (rides, runs, swims, etc.)') }}

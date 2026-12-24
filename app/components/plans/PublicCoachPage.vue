@@ -4,15 +4,15 @@
 
     <div class="relative mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
       <div v-if="pending" class="space-y-6">
-        <USkeleton class="h-20 rounded-[2rem]" />
-        <USkeleton class="h-[460px] rounded-[2rem]" />
+        <USkeleton class="h-20 rounded-xl" />
+        <USkeleton class="h-[460px] rounded-xl" />
       </div>
 
       <div
         v-else-if="!author"
-        class="rounded-[2rem] border border-default/70 bg-default/80 p-12 text-center"
+        class="rounded-xl border border-default/70 bg-default/80 p-12 text-center"
       >
-        <h1 class="text-2xl font-black tracking-tight text-highlighted">
+        <h1 class="text-2xl font-bold tracking-tight text-highlighted">
           {{ t('public_coach_not_found') }}
         </h1>
         <p class="mt-3 text-sm text-muted">{{ t('public_coach_unavailable') }}</p>
@@ -34,12 +34,10 @@
           <span class="text-highlighted">{{ author.displayName }}</span>
         </div>
 
-        <section
-          class="overflow-hidden rounded-[2.2rem] border border-default/70 bg-default shadow-sm"
-        >
+        <section class="overflow-hidden rounded-xl border border-default/70 bg-default shadow-sm">
           <div class="grid gap-0 lg:grid-cols-[minmax(0,1.5fr)_360px]">
             <div class="p-6 sm:p-8 lg:p-10">
-              <p class="text-xs font-black uppercase tracking-[0.24em] text-primary">
+              <p class="text-xs font-semibold text-primary">
                 {{ t('public_coach_profile') }}
               </p>
               <div class="mt-6 flex flex-col gap-8 md:flex-row md:items-start">
@@ -50,12 +48,10 @@
                   class="border-2 border-default shadow-sm"
                 />
                 <div class="min-w-0 flex-1">
-                  <h1
-                    class="text-4xl font-black tracking-tight text-highlighted sm:text-5xl lg:text-6xl"
-                  >
+                  <h1 class="text-2xl font-bold tracking-tight text-highlighted">
                     {{ author.displayName }}
                   </h1>
-                  <p v-if="author.coachingBrand" class="mt-3 text-2xl font-bold text-muted">
+                  <p v-if="author.coachingBrand" class="mt-3 text-2xl text-sm text-muted">
                     {{ author.coachingBrand }}
                   </p>
 
@@ -104,25 +100,25 @@
 
             <div class="border-t border-default/70 bg-muted/5 p-6 sm:p-8 lg:border-l lg:border-t-0">
               <div class="grid gap-4 sm:grid-cols-3 lg:grid-cols-1">
-                <div class="rounded-2xl border border-default/60 bg-default p-5 shadow-sm">
-                  <div class="text-[10px] font-black uppercase tracking-[0.18em] text-muted">
+                <div class="rounded-xl border border-default/60 bg-default p-5 shadow-sm">
+                  <div class="text-xs font-medium text-muted">
                     {{ t('public_published_plans') }}
                   </div>
-                  <div class="mt-2 text-3xl font-black text-highlighted">{{ plans.length }}</div>
+                  <div class="mt-2 text-3xl font-bold text-highlighted">{{ plans.length }}</div>
                 </div>
-                <div class="rounded-2xl border border-default/60 bg-default p-5 shadow-sm">
-                  <div class="text-[10px] font-black uppercase tracking-[0.18em] text-muted">
+                <div class="rounded-xl border border-default/60 bg-default p-5 shadow-sm">
+                  <div class="text-xs font-medium text-muted">
                     {{ t('public_featured_plans') }}
                   </div>
-                  <div class="mt-2 text-3xl font-black text-highlighted">
+                  <div class="mt-2 text-3xl font-bold text-highlighted">
                     {{ featuredPlanCount }}
                   </div>
                 </div>
-                <div class="rounded-2xl border border-default/60 bg-default p-5 shadow-sm">
-                  <div class="text-[10px] font-black uppercase tracking-[0.18em] text-muted">
+                <div class="rounded-xl border border-default/60 bg-default p-5 shadow-sm">
+                  <div class="text-xs font-medium text-muted">
                     {{ t('public_sports_covered') }}
                   </div>
-                  <div class="mt-2 text-3xl font-black text-highlighted">
+                  <div class="mt-2 text-3xl font-bold text-highlighted">
                     {{ uniqueSportCount }}
                   </div>
                 </div>
@@ -136,21 +132,21 @@
             class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between border-b border-default/10 pb-6"
           >
             <div>
-              <p class="text-xs font-black uppercase tracking-[0.24em] text-primary">
+              <p class="text-xs font-semibold text-primary">
                 {{ t('public_training_plans_heading') }}
               </p>
-              <h2 class="mt-2 text-3xl font-black tracking-tight text-highlighted">
+              <h2 class="text-lg font-semibold text-highlighted mt-2">
                 {{ t('public_authored_by', { name: author.displayName }) }}
               </h2>
             </div>
-            <div class="text-sm font-bold text-muted tabular-nums">
+            <div class="text-sm font-semibold text-muted tabular-nums">
               {{ t('public_plan_count', { count: plans.length }) }}
             </div>
           </div>
 
           <div
             v-if="plans.length === 0"
-            class="rounded-[2rem] border border-dashed border-default/80 bg-default/70 p-12 text-center"
+            class="rounded-xl border border-dashed border-default/80 bg-default/70 p-12 text-center"
           >
             <UIcon name="i-heroicons-face-frown" class="mx-auto h-12 w-12 text-muted" />
             <p class="mt-4 text-sm text-muted">

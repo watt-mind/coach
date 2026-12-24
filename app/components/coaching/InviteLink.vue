@@ -68,12 +68,12 @@
 <template>
   <div class="flex items-center gap-2">
     <div
-      class="flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-gray-950 border border-gray-200 dark:border-gray-800 rounded-lg group"
+      class="flex items-center gap-2 px-3 py-1.5 bg-default border border-default rounded-lg group"
     >
-      <span class="font-mono font-bold text-primary-600 dark:text-primary-400 tracking-wider">
+      <span class="font-mono font-semibold text-primary-600 dark:text-primary-400">
         {{ code.toUpperCase() }}
       </span>
-      <div class="flex items-center border-l border-gray-100 dark:border-gray-800 ml-2 pl-2 gap-1">
+      <div class="flex items-center border-l border-default ml-2 pl-2 gap-1">
         <UTooltip :text="t('invite_link_copy_url', 'Copy Join URL')">
           <UButton
             :aria-label="t('invite_link_copy_url', 'Copy Join URL')"
@@ -123,10 +123,10 @@
       <template #body>
         <div class="flex flex-col items-center p-6 space-y-6">
           <div class="text-center space-y-1">
-            <p class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-tight">
+            <p class="text-sm font-semibold text-highlighted">
               {{ t('invite_link_qr_heading', 'Scan to Join') }}
             </p>
-            <p class="text-xs text-neutral-500">
+            <p class="text-xs text-muted">
               {{
                 t('invite_link_qr_desc', 'Hold your camera over the code to open the join link.')
               }}
@@ -134,7 +134,7 @@
           </div>
 
           <div
-            class="p-4 bg-white rounded-2xl shadow-xl border-4 border-primary-500/10 transition-transform hover:scale-105 duration-300"
+            class="p-4 bg-white rounded-xl shadow-sm border-4 border-primary-500/10 transition-transform hover:scale-105 duration-300"
           >
             <img
               v-if="qrCodeDataUrl"
@@ -147,14 +147,12 @@
             </div>
           </div>
 
-          <div
-            class="w-full bg-neutral-50 dark:bg-neutral-900 p-4 rounded-xl text-center space-y-2"
-          >
-            <p class="text-[10px] font-black uppercase text-neutral-400">
+          <div class="w-full bg-muted p-4 rounded-xl text-center space-y-2">
+            <p class="text-xs font-medium text-muted">
               {{ t('invite_link_join_url_label', 'Join URL') }}
             </p>
             <p
-              class="text-xs font-mono break-all text-primary-600 dark:text-primary-400 font-bold px-2"
+              class="text-xs font-mono break-all text-primary-600 dark:text-primary-400 font-semibold px-2"
             >
               {{ joinUrl }}
             </p>

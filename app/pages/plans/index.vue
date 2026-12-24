@@ -8,23 +8,23 @@
       <div class="p-0 sm:p-6 space-y-4 sm:space-y-6">
         <!-- Page Header -->
         <div class="px-4 sm:px-0">
-          <h1 class="text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tight">
+          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ t('index_plans') }}
           </h1>
-          <p
-            class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-[0.2em] mt-1 italic"
-          >
+          <p class="mt-1 text-sm text-muted">
             {{ t('index_subtitle') }}
           </p>
         </div>
 
         <!-- Templates Section -->
         <div>
-          <h3 class="text-lg font-semibold mb-4 flex items-center gap-2 px-4 sm:px-0">
+          <h3
+            class="text-base font-semibold text-highlighted mb-4 flex items-center gap-2 px-4 sm:px-0"
+          >
             <UIcon name="i-heroicons-bookmark" class="w-5 h-5 text-primary" />
             {{ t('index_templates') }}
           </h3>
-          <div v-if="templates.length === 0" class="text-muted text-sm italic px-4 sm:px-0">
+          <div v-if="templates.length === 0" class="text-muted text-sm px-4 sm:px-0">
             {{ t('index_no_templates') }}
           </div>
           <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-0 md:gap-4">
@@ -42,13 +42,10 @@
               <template #header>
                 <div class="flex justify-between items-start gap-2">
                   <div class="flex-1 min-w-0">
-                    <div class="font-bold truncate">
+                    <div class="font-semibold truncate">
                       {{ plan.name || t('index_untitled_template') }}
                     </div>
-                    <div
-                      v-if="plan.goal?.title"
-                      class="text-xs text-gray-500 dark:text-gray-400 mt-1 truncate"
-                    >
+                    <div v-if="plan.goal?.title" class="text-xs text-muted mt-1 truncate">
                       {{ plan.goal.title }}
                     </div>
                   </div>
@@ -64,9 +61,7 @@
                 </p>
 
                 <!-- Plan Stats -->
-                <div
-                  class="flex flex-wrap gap-3 text-xs text-gray-600 dark:text-gray-400 pt-2 border-t border-gray-200 dark:border-gray-700"
-                >
+                <div class="flex flex-wrap gap-3 text-xs text-toned pt-2 border-t border-default">
                   <div v-if="plan._count?.blocks" class="flex items-center gap-1">
                     <UIcon name="i-heroicons-cube-transparent" class="w-3.5 h-3.5" />
                     <span>{{ t('overview_blocks', { count: plan._count.blocks }) }}</span>
@@ -114,20 +109,17 @@
         <!-- Past Plans Section -->
         <div>
           <div class="flex items-center justify-between mb-4 px-4 sm:px-0">
-            <h3 class="text-lg font-semibold flex items-center gap-2">
-              <UIcon name="i-heroicons-clock" class="w-5 h-5 text-gray-500" />
+            <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
+              <UIcon name="i-heroicons-clock" class="w-5 h-5 text-muted" />
               {{ t('index_history') }}
             </h3>
-            <div
-              v-if="history.length > 3 && !showAllHistory"
-              class="text-sm text-gray-500 dark:text-gray-400"
-            >
+            <div v-if="history.length > 3 && !showAllHistory" class="text-sm text-muted">
               {{
                 t('index_showing', { shown: Math.min(3, history.length), total: history.length })
               }}
             </div>
           </div>
-          <div v-if="history.length === 0" class="text-muted text-sm italic px-4 sm:px-0">
+          <div v-if="history.length === 0" class="text-muted text-sm px-4 sm:px-0">
             {{ t('index_no_history') }}
           </div>
           <div v-else class="space-y-0 sm:space-y-3">
@@ -151,7 +143,7 @@
                     <span :class="getStatusColor(plan.status)">{{ statusLabel(plan.status) }}</span>
                   </div>
                 </div>
-                <UIcon name="i-heroicons-chevron-right" class="w-5 h-5 text-gray-400" />
+                <UIcon name="i-heroicons-chevron-right" class="w-5 h-5 text-dimmed" />
               </div>
             </UCard>
 
@@ -184,7 +176,7 @@
                     }
                   "
                 />
-                <span class="text-sm text-gray-600 dark:text-gray-400">
+                <span class="text-sm text-toned">
                   {{ t('index_page_of', { page: currentHistoryPage, total: totalHistoryPages }) }}
                 </span>
                 <UButton
@@ -512,9 +504,9 @@
       case 'ABANDONED':
         return 'text-red-500'
       case 'ARCHIVED':
-        return 'text-gray-500'
+        return 'text-muted'
       default:
-        return 'text-gray-500'
+        return 'text-muted'
     }
   }
 

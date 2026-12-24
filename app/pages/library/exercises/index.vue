@@ -24,8 +24,10 @@
       <div class="space-y-6 px-0 py-4 sm:p-6">
         <div class="flex flex-col justify-between gap-4 px-4 md:flex-row md:items-center sm:px-0">
           <div>
-            <h1 class="text-3xl font-black uppercase tracking-tight">{{ t('exercises_title') }}</h1>
-            <p class="mt-1 text-xs font-bold uppercase tracking-[0.2em] text-muted">
+            <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+              {{ t('exercises_title') }}
+            </h1>
+            <p class="mt-1 text-sm text-muted">
               {{ t('exercises_subtitle') }}
             </p>
           </div>
@@ -86,7 +88,7 @@
         </div>
 
         <div
-          class="hidden flex-col gap-3 rounded-none border-y border-default/70 bg-muted/10 px-4 py-4 md:flex md:flex-row md:flex-wrap md:items-center sm:rounded-2xl sm:border sm:p-4"
+          class="hidden flex-col gap-3 rounded-none border-y border-default/70 bg-muted/10 px-4 py-4 md:flex md:flex-row md:flex-wrap md:items-center sm:rounded-xl sm:border sm:p-4"
         >
           <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             <UButton
@@ -153,7 +155,7 @@
           <div class="hidden h-4 w-px bg-default/70 md:block" />
 
           <div class="flex items-center gap-2 md:ml-auto">
-            <span class="text-[10px] font-black uppercase tracking-[0.16em] text-muted">
+            <span class="text-xs font-medium text-muted">
               {{ t('exercises_sort') }}
             </span>
             <USelect v-model="sortBy" :items="sortOptions" size="xs" class="min-w-[170px]" />
@@ -174,10 +176,10 @@
 
         <div
           v-else-if="filteredExercises.length === 0"
-          class="border-y border-dashed border-gray-200 bg-gray-50 px-4 py-20 text-center dark:border-gray-800 dark:bg-gray-900/50 sm:rounded-xl sm:border"
+          class="border-y border-dashed border-default bg-muted/50 px-4 py-20 text-center sm:rounded-xl sm:border"
         >
-          <UIcon name="i-tabler-barbell" class="mb-4 h-12 w-12 text-gray-300" />
-          <h3 class="text-lg font-bold">
+          <UIcon name="i-tabler-barbell" class="mb-4 h-12 w-12 text-dimmed" />
+          <h3 class="text-base font-semibold text-highlighted">
             {{ searchQuery ? t('exercises_empty_search') : t('exercises_empty') }}
           </h3>
           <p class="mx-auto mb-6 max-w-xs text-sm text-muted">
@@ -304,13 +306,13 @@
                 </template>
               </div>
 
-              <p v-if="exercise.notes" class="line-clamp-2 text-sm italic text-muted">
+              <p v-if="exercise.notes" class="line-clamp-2 text-sm text-muted">
                 {{ exercise.notes }}
               </p>
 
               <div
                 v-if="getYouTubeEmbedUrl(exercise.videoUrl)"
-                class="overflow-hidden rounded-2xl border border-default/70 bg-default shadow-sm"
+                class="overflow-hidden rounded-xl border border-default/70 bg-default shadow-sm"
               >
                 <iframe
                   :src="getYouTubeEmbedUrl(exercise.videoUrl) || undefined"
@@ -328,9 +330,9 @@
                 />
               </div>
 
-              <div class="overflow-hidden rounded-2xl border border-default/70 bg-default/30">
+              <div class="overflow-hidden rounded-xl border border-default/70 bg-default/30">
                 <div
-                  class="grid text-[10px] font-black uppercase tracking-[0.24em] text-muted"
+                  class="grid text-xs font-medium text-muted"
                   :style="gridTemplateColumns(exercise)"
                 >
                   <div class="border-b border-default/70 px-3 py-3">{{ t('exercises_set') }}</div>
@@ -417,7 +419,7 @@
     <template #content>
       <div class="flex max-h-[85dvh] flex-col gap-6 overflow-y-auto p-4 pb-6">
         <div class="flex items-center justify-between gap-3">
-          <h2 class="text-lg font-bold">{{ t('exercises_filter_title') }}</h2>
+          <h2 class="text-lg font-semibold text-highlighted">{{ t('exercises_filter_title') }}</h2>
           <UButton
             color="neutral"
             variant="ghost"
@@ -432,7 +434,7 @@
         </div>
 
         <div class="space-y-2">
-          <p class="text-[10px] font-black uppercase tracking-[0.16em] text-muted">
+          <p class="text-xs font-medium text-muted">
             {{ t('exercises_movement_pattern_short') }}
           </p>
           <div class="flex flex-wrap gap-1.5">
@@ -467,7 +469,7 @@
         </div>
 
         <div class="space-y-2">
-          <p class="text-[10px] font-black uppercase tracking-[0.16em] text-muted">
+          <p class="text-xs font-medium text-muted">
             {{ t('exercises_intent') }}
           </p>
           <div class="flex flex-wrap gap-1.5">
@@ -541,10 +543,10 @@
         <div class="border-b border-default/70 px-5 py-4">
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
-              <p class="text-xs font-black uppercase tracking-[0.22em] text-muted">
+              <p class="text-xs font-medium text-muted">
                 {{ t('exercises_saved') }}
               </p>
-              <h2 class="mt-1 text-xl font-semibold text-highlighted">
+              <h2 class="text-lg font-semibold text-highlighted mt-1">
                 {{ previewItem?.title || t('exercises_details') }}
               </h2>
               <div class="mt-3 flex flex-wrap items-center gap-1.5">
@@ -607,10 +609,10 @@
         <div class="flex-1 space-y-5 overflow-y-auto px-5 py-5">
           <div
             v-if="previewItem"
-            class="grid gap-3 rounded-2xl border border-default/70 bg-muted/10 p-4 sm:grid-cols-3"
+            class="grid gap-3 rounded-xl border border-default/70 bg-muted/10 p-4 sm:grid-cols-3"
           >
             <div>
-              <div class="text-[10px] font-black uppercase tracking-[0.22em] text-muted">
+              <div class="text-xs font-medium text-muted">
                 {{ t('exercises_sets') }}
               </div>
               <div class="mt-1 text-lg font-semibold text-highlighted">
@@ -618,7 +620,7 @@
               </div>
             </div>
             <div>
-              <div class="text-[10px] font-black uppercase tracking-[0.22em] text-muted">
+              <div class="text-xs font-medium text-muted">
                 {{ t('exercises_primary_metric') }}
               </div>
               <div class="mt-1 text-sm font-medium text-highlighted">
@@ -626,7 +628,7 @@
               </div>
             </div>
             <div>
-              <div class="text-[10px] font-black uppercase tracking-[0.22em] text-muted">
+              <div class="text-xs font-medium text-muted">
                 {{ t('exercises_load') }}
               </div>
               <div class="mt-1 text-sm font-medium text-highlighted">
@@ -640,10 +642,10 @@
           </div>
 
           <div v-if="previewEmbedUrl" class="space-y-2">
-            <div class="text-[10px] font-black uppercase tracking-[0.22em] text-muted">
+            <div class="text-xs font-medium text-muted">
               {{ t('exercises_video_label') }}
             </div>
-            <div class="overflow-hidden rounded-2xl border border-default/70 bg-default shadow-sm">
+            <div class="overflow-hidden rounded-xl border border-default/70 bg-default shadow-sm">
               <iframe
                 :src="previewEmbedUrl"
                 :title="t('exercises_video')"
@@ -663,10 +665,10 @@
 
           <div
             v-if="previewItem"
-            class="overflow-hidden rounded-2xl border border-default/70 bg-default shadow-sm"
+            class="overflow-hidden rounded-xl border border-default/70 bg-default shadow-sm"
           >
             <div
-              class="grid text-[10px] font-black uppercase tracking-[0.24em] text-muted"
+              class="grid text-xs font-medium text-muted"
               :style="gridTemplateColumns(previewItem)"
             >
               <div class="border-b border-default/70 px-3 py-3">{{ t('exercises_set') }}</div>
@@ -712,12 +714,10 @@
           </div>
 
           <div v-if="previewItem?.notes" class="space-y-2">
-            <div class="text-[10px] font-black uppercase tracking-[0.22em] text-muted">
+            <div class="text-xs font-medium text-muted">
               {{ t('exercises_notes') }}
             </div>
-            <div
-              class="rounded-2xl border border-default/70 bg-muted/10 p-4 text-sm italic text-muted"
-            >
+            <div class="rounded-xl border border-default/70 bg-muted/10 p-4 text-sm text-muted">
               {{ previewItem.notes }}
             </div>
           </div>
@@ -746,9 +746,7 @@
             <div class="space-y-5">
               <div class="grid gap-4 md:grid-cols-2">
                 <div class="md:col-span-2">
-                  <label
-                    class="mb-2 block text-[10px] font-black uppercase tracking-[0.22em] text-muted"
-                  >
+                  <label class="mb-2 block text-xs font-medium text-muted">
                     {{ t('exercises_field_title') }}
                   </label>
                   <div class="flex items-center gap-2">
@@ -775,9 +773,7 @@
                 </div>
 
                 <div class="md:col-span-2">
-                  <label
-                    class="mb-2 block text-[10px] font-black uppercase tracking-[0.22em] text-muted"
-                  >
+                  <label class="mb-2 block text-xs font-medium text-muted">
                     {{ t('exercises_aliases') }}
                   </label>
                   <UInput
@@ -791,9 +787,7 @@
                 </div>
 
                 <div>
-                  <label
-                    class="mb-2 block text-[10px] font-black uppercase tracking-[0.22em] text-muted"
-                  >
+                  <label class="mb-2 block text-xs font-medium text-muted">
                     {{ t('exercises_sort_pattern') }}
                   </label>
                   <USelect
@@ -804,18 +798,14 @@
                 </div>
 
                 <div>
-                  <label
-                    class="mb-2 block text-[10px] font-black uppercase tracking-[0.22em] text-muted"
-                  >
+                  <label class="mb-2 block text-xs font-medium text-muted">
                     {{ t('exercises_intent') }}
                   </label>
                   <USelect v-model="intentSelectValue" :items="intentOptions" class="w-full" />
                 </div>
 
                 <div class="md:col-span-2">
-                  <label
-                    class="mb-2 block text-[10px] font-black uppercase tracking-[0.22em] text-muted"
-                  >
+                  <label class="mb-2 block text-xs font-medium text-muted">
                     {{ t('exercises_target_muscles') }}
                   </label>
                   <USelectMenu
@@ -829,9 +819,7 @@
                 </div>
               </div>
 
-              <div
-                class="overflow-hidden rounded-2xl border border-default/70 bg-default shadow-sm"
-              >
+              <div class="overflow-hidden rounded-xl border border-default/70 bg-default shadow-sm">
                 <div
                   class="flex items-center justify-between gap-3 border-b border-default/70 px-4 py-3"
                 >
@@ -877,7 +865,7 @@
 
                 <div class="overflow-x-auto">
                   <div
-                    class="grid min-w-0 text-[10px] font-black uppercase tracking-[0.24em] text-muted sm:min-w-[520px]"
+                    class="grid min-w-0 text-xs font-medium text-muted sm:min-w-[520px]"
                     :style="gridTemplateColumns(form)"
                   >
                     <div class="border-b border-default/70 px-3 py-3">{{ t('exercises_set') }}</div>
@@ -947,18 +935,14 @@
                 </div>
 
                 <div v-if="isCoachingMode && editorMode === 'create'" class="space-y-2">
-                  <label
-                    class="block text-[10px] font-black uppercase tracking-[0.22em] text-muted"
-                  >
+                  <label class="block text-xs font-medium text-muted">
                     {{ t('exercises_library_owner') }}
                   </label>
                   <USelect v-model="form.ownerScope" :items="createScopeOptions" class="w-full" />
                 </div>
 
                 <div class="space-y-2">
-                  <label
-                    class="block text-[10px] font-black uppercase tracking-[0.22em] text-muted"
-                  >
+                  <label class="block text-xs font-medium text-muted">
                     {{ t('exercises_primary_metric') }}
                   </label>
                   <USelect
@@ -975,9 +959,7 @@
                   class="space-y-2"
                 >
                   <div class="flex items-center justify-between gap-2">
-                    <label
-                      class="block text-[10px] font-black uppercase tracking-[0.22em] text-muted"
-                    >
+                    <label class="block text-xs font-medium text-muted">
                       {{ t('exercises_additional_metric') }}
                     </label>
                     <UButton
@@ -1017,9 +999,7 @@
                 </UButton>
 
                 <div class="space-y-2">
-                  <label
-                    class="block text-[10px] font-black uppercase tracking-[0.22em] text-muted"
-                  >
+                  <label class="block text-xs font-medium text-muted">
                     {{ t('exercises_default_rest') }}
                   </label>
                   <UInput
@@ -1032,9 +1012,7 @@
 
               <UCard :ui="{ body: 'space-y-4 p-4' }">
                 <div class="space-y-2">
-                  <label
-                    class="block text-[10px] font-black uppercase tracking-[0.22em] text-muted"
-                  >
+                  <label class="block text-xs font-medium text-muted">
                     {{ t('exercises_video_url') }}
                   </label>
                   <UInput
@@ -1045,9 +1023,7 @@
                 </div>
 
                 <div class="space-y-2">
-                  <label
-                    class="block text-[10px] font-black uppercase tracking-[0.22em] text-muted"
-                  >
+                  <label class="block text-xs font-medium text-muted">
                     {{ t('exercises_notes') }}
                   </label>
                   <UTextarea

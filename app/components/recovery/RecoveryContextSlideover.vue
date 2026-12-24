@@ -1,26 +1,24 @@
 <template>
   <USlideover v-model:open="isOpen" side="right" :ui="{ content: 'sm:max-w-2xl' }">
     <template #content>
-      <div class="flex h-full flex-col bg-white dark:bg-gray-950">
-        <div
-          class="border-b border-gray-200 bg-gray-50/80 px-5 py-5 dark:border-gray-800 dark:bg-gray-900/40"
-        >
+      <div class="flex h-full flex-col bg-default">
+        <div class="border-b border-default bg-muted/80 px-5 py-5">
           <div class="flex items-start justify-between gap-4">
             <div class="max-w-xl">
               <div class="flex items-center gap-2">
                 <div
-                  class="flex size-10 items-center justify-center rounded-2xl bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300"
+                  class="flex size-10 items-center justify-center rounded-xl bg-elevated text-toned"
                 >
                   <UIcon name="i-lucide-heart-handshake" class="size-5" />
                 </div>
-                <p class="text-[10px] font-black uppercase tracking-[0.24em] text-gray-400">
+                <p class="text-xs font-medium text-muted">
                   {{ t('recovery_context_label') }}
                 </p>
               </div>
-              <h2 class="mt-3 text-xl font-semibold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-highlighted mt-3">
                 {{ title }}
               </h2>
-              <p class="mt-1 text-sm leading-relaxed text-gray-600 dark:text-gray-300">
+              <p class="mt-1 text-sm leading-relaxed text-toned">
                 {{ subtitle }}
               </p>
             </div>
@@ -42,7 +40,7 @@
         <div class="flex-1 space-y-5 overflow-y-auto px-5 py-5">
           <div
             v-if="selectedItem"
-            class="rounded-2xl border border-gray-200 bg-white px-4 py-4 shadow-sm dark:border-gray-800 dark:bg-gray-900/60"
+            class="rounded-xl border border-default bg-default px-4 py-4 shadow-sm"
           >
             <div class="flex flex-wrap items-center gap-2">
               <UBadge :color="badgeColor" variant="subtle">{{ selectedItem.origin }}</UBadge>
@@ -50,18 +48,18 @@
                 {{ t('recovery_context_severity', { value: selectedItem.severity }) }}
               </UBadge>
             </div>
-            <p class="mt-3 text-sm text-gray-600 dark:text-gray-300">
+            <p class="mt-3 text-sm text-toned">
               {{ selectedItem.description || t('recovery_context_no_details') }}
             </p>
           </div>
 
           <div v-if="isImported">
             <div
-              class="rounded-2xl border border-sky-100 bg-sky-50/70 px-4 py-4 text-sm text-sky-900 dark:border-sky-950/40 dark:bg-sky-950/10 dark:text-sky-100"
+              class="rounded-xl border border-sky-100 bg-sky-50/70 px-4 py-4 text-sm text-sky-900 dark:border-sky-950/40 dark:bg-sky-950/10 dark:text-sky-100"
             >
               <div class="flex items-start gap-3">
                 <div
-                  class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-white text-sky-500 dark:bg-gray-900 dark:text-sky-300"
+                  class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-default text-sky-500 dark:text-sky-300"
                 >
                   <UIcon name="i-lucide-cloud-download" class="size-4" />
                 </div>
@@ -77,18 +75,14 @@
 
           <template v-else-if="isJourneyEvent || createMode">
             <div class="space-y-6">
-              <div
-                class="rounded-2xl border border-dashed border-gray-200 bg-gray-50/70 px-4 py-4 dark:border-gray-800 dark:bg-gray-900/40"
-              >
-                <p class="text-sm leading-relaxed text-gray-700 dark:text-gray-200">
+              <div class="rounded-xl border border-dashed border-default bg-muted/70 px-4 py-4">
+                <p class="text-sm leading-relaxed text-default">
                   {{ t('recovery_context_log_prompt') }}
                 </p>
               </div>
 
               <div>
-                <label
-                  class="mb-2 block text-xs font-semibold uppercase tracking-widest text-gray-400"
-                >
+                <label class="mb-2 block text-xs font-medium text-muted">
                   {{ t('recovery_context_what_happened') }}
                 </label>
                 <div class="grid gap-3 sm:grid-cols-2">
@@ -97,10 +91,10 @@
                     :key="option.id"
                     type="button"
                     :class="[
-                      'rounded-2xl border px-4 py-4 text-left transition',
+                      'rounded-xl border px-4 py-4 text-left transition',
                       isJourneyOptionActive(option)
                         ? 'border-primary-500 bg-primary-50 shadow-sm dark:bg-primary-950/30'
-                        : 'border-gray-200 bg-white shadow-sm hover:border-primary-300 hover:bg-gray-50 dark:border-gray-800 dark:bg-gray-950 dark:hover:bg-gray-900'
+                        : 'border-default bg-default shadow-sm hover:border-primary-300 hover:bg-muted'
                     ]"
                     @click="
                       () => {
@@ -114,16 +108,16 @@
                           'mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl',
                           isJourneyOptionActive(option)
                             ? 'bg-primary-100 text-primary-700 dark:bg-primary-900/40 dark:text-primary-200'
-                            : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300'
+                            : 'bg-elevated text-toned'
                         ]"
                       >
                         <UIcon :name="option.icon" class="size-4.5" />
                       </div>
                       <div class="min-w-0">
-                        <p class="text-sm font-semibold text-gray-900 dark:text-white">
+                        <p class="text-sm font-semibold text-highlighted">
                           {{ option.title }}
                         </p>
-                        <p class="mt-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+                        <p class="mt-1 text-xs leading-relaxed text-muted">
                           {{ option.subtitle }}
                         </p>
                       </div>
@@ -147,9 +141,7 @@
               </div>
 
               <div>
-                <label
-                  class="mb-2 block text-xs font-semibold uppercase tracking-widest text-gray-400"
-                >
+                <label class="mb-2 block text-xs font-medium text-muted">
                   {{ t('recovery_context_how_much') }}
                 </label>
                 <div class="grid gap-3 sm:grid-cols-3">
@@ -158,10 +150,10 @@
                     :key="level.id"
                     type="button"
                     :class="[
-                      'rounded-2xl border px-4 py-4 text-left transition',
+                      'rounded-xl border px-4 py-4 text-left transition',
                       selectedSeverityId === level.id
                         ? 'border-primary-500 bg-primary-50 shadow-sm dark:bg-primary-950/30'
-                        : 'border-gray-200 bg-white shadow-sm hover:border-primary-300 hover:bg-gray-50 dark:border-gray-800 dark:bg-gray-950 dark:hover:bg-gray-900'
+                        : 'border-default bg-default shadow-sm hover:border-primary-300 hover:bg-muted'
                     ]"
                     @click="
                       () => {
@@ -176,18 +168,18 @@
                             'flex size-8 items-center justify-center rounded-lg',
                             selectedSeverityId === level.id
                               ? 'bg-primary-100 text-primary-700 dark:bg-primary-900/40 dark:text-primary-200'
-                              : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-300'
+                              : 'bg-elevated text-muted'
                           ]"
                         >
                           <UIcon :name="level.icon" class="size-4" />
                         </div>
-                        <p class="text-sm font-semibold text-gray-900 dark:text-white">
+                        <p class="text-sm font-semibold text-highlighted">
                           {{ level.label }}
                         </p>
                       </div>
-                      <span class="text-xs font-semibold text-gray-400">{{ level.value }}/10</span>
+                      <span class="text-xs font-semibold text-muted">{{ level.value }}/10</span>
                     </div>
-                    <p class="mt-2 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+                    <p class="mt-2 text-xs leading-relaxed text-muted">
                       {{ level.description }}
                     </p>
                   </button>
@@ -195,9 +187,7 @@
               </div>
 
               <div>
-                <label
-                  class="mb-2 block text-xs font-semibold uppercase tracking-widest text-gray-400"
-                >
+                <label class="mb-2 block text-xs font-medium text-muted">
                   {{ t('recovery_context_when') }}
                 </label>
                 <div class="mb-3 flex flex-wrap gap-2">
@@ -220,17 +210,13 @@
               </div>
 
               <div>
-                <p
-                  class="rounded-xl bg-gray-50 px-3 py-3 text-xs leading-relaxed text-gray-500 dark:bg-gray-900 dark:text-gray-400"
-                >
+                <p class="rounded-xl bg-muted px-3 py-3 text-xs leading-relaxed text-muted">
                   {{ t('recovery_context_severity_help') }}
                 </p>
               </div>
 
               <div>
-                <label
-                  class="mb-2 block text-xs font-semibold uppercase tracking-widest text-gray-600 dark:text-gray-300"
-                >
+                <label class="mb-2 block text-xs font-medium text-muted">
                   {{ t('recovery_context_tell_more') }}
                 </label>
                 <UTextarea
@@ -239,7 +225,7 @@
                   class="w-full"
                   :placeholder="t('recovery_context_description_placeholder')"
                 />
-                <p class="mt-2 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+                <p class="mt-2 text-xs leading-relaxed text-muted">
                   {{ t('recovery_context_description_examples') }}
                 </p>
               </div>
@@ -251,9 +237,9 @@
               <div
                 v-for="question in checkinForm.questions"
                 :key="question.id"
-                class="rounded-2xl border border-gray-200 px-4 py-3 dark:border-gray-800"
+                class="rounded-xl border border-default px-4 py-3"
               >
-                <p class="text-sm font-medium text-gray-900 dark:text-white">{{ question.text }}</p>
+                <p class="text-sm font-medium text-highlighted">{{ question.text }}</p>
                 <div class="mt-3">
                   <URadioGroup
                     v-model="question.answer"
@@ -266,9 +252,7 @@
                 </div>
               </div>
               <div>
-                <label
-                  class="mb-1 block text-xs font-semibold uppercase tracking-widest text-gray-600 dark:text-gray-300"
-                >
+                <label class="mb-1 block text-xs font-medium text-muted">
                   {{ t('recovery_context_notes') }}
                 </label>
                 <UTextarea
@@ -282,9 +266,7 @@
           </template>
         </div>
 
-        <div
-          class="border-t border-gray-200 bg-white/90 px-5 py-4 backdrop-blur dark:border-gray-800 dark:bg-gray-950/90"
-        >
+        <div class="border-t border-default bg-default/90 px-5 py-4 backdrop-blur">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex gap-2">
               <UButton color="neutral" variant="outline" to="/fitness">

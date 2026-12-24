@@ -4,7 +4,7 @@
       <div class="flex w-full items-start justify-between gap-6">
         <div class="min-w-0">
           <div>{{ t('training_load_title') }}</div>
-          <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">
+          <p class="mt-2 text-sm text-muted">
             {{ t('training_load_desc_period') }}
           </p>
         </div>
@@ -25,10 +25,7 @@
           />
 
           <div v-if="isGarminConnected" class="flex items-center gap-1.5 whitespace-nowrap">
-            <span
-              class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest"
-              >{{ t('training_load_includes') }}</span
-            >
+            <span class="text-xs font-medium text-muted">{{ t('training_load_includes') }}</span>
             <img
               src="/images/logos/Garmin-Tag-black-high-res.png"
               class="h-4 w-auto dark:hidden"
@@ -47,7 +44,7 @@
     <template #body>
       <div class="space-y-6">
         <div class="flex items-center justify-between">
-          <p class="text-sm text-gray-500 dark:text-gray-400">{{ t('training_load_desc_90') }}</p>
+          <p class="text-sm text-muted">{{ t('training_load_desc_90') }}</p>
           <USelect v-model="selectedPeriod" :items="periodOptions" size="xs" class="w-32 sm:w-36" />
         </div>
 
@@ -55,7 +52,7 @@
         <PMCChart :days="selectedPeriod" />
 
         <!-- Actions -->
-        <div class="flex justify-end pt-4 border-t border-gray-200 dark:border-gray-700">
+        <div class="flex justify-end pt-4 border-t border-default">
           <UButton
             to="/performance"
             color="primary"

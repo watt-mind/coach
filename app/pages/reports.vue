@@ -47,7 +47,7 @@
                 :name="template.icon || 'i-heroicons-document-text'"
                 class="w-6 h-6 text-primary shrink-0"
               />
-              <span class="font-bold text-base flex-1">{{ template.name }}</span>
+              <span class="font-semibold text-base flex-1">{{ template.name }}</span>
               <UBadge v-if="template.isSystem" size="sm" variant="subtle" color="neutral">{{
                 t('select_system_badge', 'System')
               }}</UBadge>
@@ -68,7 +68,7 @@
           >
             <div class="flex items-center gap-3 mb-2">
               <UIcon name="i-heroicons-adjustments-horizontal" class="w-6 h-6 shrink-0" />
-              <span class="font-bold text-base">{{ t('type_custom', 'Custom Report') }}</span>
+              <span class="font-semibold text-base">{{ t('type_custom', 'Custom Report') }}</span>
             </div>
             <p class="text-sm text-muted">
               {{
@@ -81,9 +81,7 @@
           </UButton>
         </div>
 
-        <div
-          class="mt-8 pt-4 border-t border-gray-100 dark:border-gray-800 flex justify-between items-center"
-        >
+        <div class="mt-8 pt-4 border-t border-default flex justify-between items-center">
           <p class="text-xs text-muted">
             {{ t('select_templates_hint', 'You can define your own report templates soon.') }}
           </p>
@@ -116,7 +114,7 @@
               color="primary"
               variant="solid"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               @click="
                 () => {
                   showSelectModal = true
@@ -135,54 +133,40 @@
       <div class="p-0 sm:p-6 space-y-6">
         <!-- Dashboard Branding -->
         <div class="px-4 sm:px-0">
-          <h1 class="text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tight">
+          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ t('list_title', 'Reports') }}
           </h1>
-          <p
-            class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-[0.2em] mt-1 italic"
-          >
+          <p class="mt-1 text-sm text-muted">
             {{ t('list_subtitle', 'AI Insights & Performance Summaries') }}
           </p>
         </div>
 
         <!-- Reports Table -->
         <div
-          class="bg-white dark:bg-gray-800 rounded-none sm:rounded-lg shadow-none sm:shadow overflow-hidden ring-0 sm:ring-1 ring-gray-200 dark:ring-gray-800 border-y sm:border border-gray-200 dark:border-gray-800"
+          class="bg-default rounded-none sm:rounded-lg shadow-none sm:shadow overflow-hidden ring-0 sm:ring-1 ring-default border-y sm:border border-default"
         >
           <div v-if="reportStore.status === 'pending'" class="hidden md:block overflow-x-auto">
-            <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-              <thead class="bg-gray-50 dark:bg-gray-900">
+            <table class="min-w-full divide-y divide-default">
+              <thead class="bg-muted">
                 <tr>
-                  <th
-                    class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                  >
+                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
                     {{ t('list_column_type', 'Report Type') }}
                   </th>
-                  <th
-                    class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                  >
+                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
                     {{ t('list_column_date_range', 'Date Range') }}
                   </th>
-                  <th
-                    class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                  >
+                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
                     {{ t('list_column_status', 'Status') }}
                   </th>
-                  <th
-                    class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                  >
+                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
                     {{ t('list_column_created', 'Created') }}
                   </th>
-                  <th
-                    class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                  >
+                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
                     {{ t('list_column_actions', 'Actions') }}
                   </th>
                 </tr>
               </thead>
-              <tbody
-                class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700"
-              >
+              <tbody class="bg-default divide-y divide-default">
                 <tr v-for="i in 5" :key="i">
                   <td v-for="j in 5" :key="j" class="px-6 py-4">
                     <USkeleton class="h-4 w-full" />
@@ -192,10 +176,7 @@
             </table>
           </div>
 
-          <div
-            v-if="reportStore.status === 'pending'"
-            class="divide-y divide-gray-200 dark:divide-gray-700 md:hidden"
-          >
+          <div v-if="reportStore.status === 'pending'" class="divide-y divide-default md:hidden">
             <UCard
               v-for="i in 3"
               :key="`report-mobile-skeleton-${i}`"
@@ -226,10 +207,7 @@
             >
           </div>
 
-          <div
-            v-else-if="!reportStore.reports.length"
-            class="p-8 text-center text-gray-600 dark:text-gray-400"
-          >
+          <div v-else-if="!reportStore.reports.length" class="p-8 text-center text-toned">
             <UIcon name="i-heroicons-document-text" class="w-16 h-16 text-muted mx-auto mb-4" />
             <p class="mb-4">{{ t('list_empty_title', 'No reports yet') }}</p>
             <div class="flex flex-col sm:flex-row gap-3 justify-center flex-wrap">
@@ -251,63 +229,47 @@
 
           <div v-else>
             <div class="hidden md:block overflow-x-auto">
-              <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                <thead class="bg-gray-50 dark:bg-gray-900">
+              <table class="min-w-full divide-y divide-default">
+                <thead class="bg-muted">
                   <tr>
-                    <th
-                      class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                    >
+                    <th class="px-6 py-3 text-left text-xs font-medium text-muted">
                       {{ t('list_column_type', 'Report Type') }}
                     </th>
-                    <th
-                      class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                    >
+                    <th class="px-6 py-3 text-left text-xs font-medium text-muted">
                       {{ t('list_column_date_range', 'Date Range') }}
                     </th>
-                    <th
-                      class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                    >
+                    <th class="px-6 py-3 text-left text-xs font-medium text-muted">
                       {{ t('list_column_status', 'Status') }}
                     </th>
-                    <th
-                      class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                    >
+                    <th class="px-6 py-3 text-left text-xs font-medium text-muted">
                       {{ t('list_column_created', 'Created') }}
                     </th>
-                    <th
-                      class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                    >
+                    <th class="px-6 py-3 text-left text-xs font-medium text-muted">
                       {{ t('list_column_actions', 'Actions') }}
                     </th>
                   </tr>
                 </thead>
-                <tbody
-                  class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700"
-                >
+                <tbody class="bg-default divide-y divide-default">
                   <tr
                     v-for="report in reportStore.reports"
                     :key="report.id"
-                    class="hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+                    class="hover:bg-muted transition-colors"
                   >
-                    <td class="px-6 py-4 text-sm text-gray-900 dark:text-white">
+                    <td class="px-6 py-4 text-sm text-highlighted">
                       <div class="flex items-center gap-2">
                         <UIcon :name="getReportIcon(report)" class="w-5 h-5 text-primary" />
                         <span class="font-medium">{{ getReportTitle(report) }}</span>
                       </div>
                     </td>
-                    <td
-                      class="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400"
-                    >
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
                       {{ formatDateRange(report.dateRangeStart, report.dateRangeEnd) }}
                     </td>
                     <td class="px-6 py-4 whitespace-nowrap text-sm">
                       <span :class="getStatusBadgeClass(report.status)">
-                        {{ report.status }}
+                        {{ enumLabel(report.status) }}
                       </span>
                     </td>
-                    <td
-                      class="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400"
-                    >
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
                       {{ formatDateTime(report.createdAt) }}
                     </td>
                     <td class="px-6 py-4 whitespace-nowrap text-sm">
@@ -337,7 +299,7 @@
               </table>
             </div>
 
-            <div class="divide-y divide-gray-200 dark:divide-gray-700 md:hidden">
+            <div class="divide-y divide-default md:hidden">
               <UCard
                 v-for="report in reportStore.reports"
                 :key="`report-mobile-${report.id}`"
@@ -352,15 +314,17 @@
                     class="mt-0.5 w-5 h-5 shrink-0 text-primary"
                   />
                   <div class="min-w-0 flex-1">
-                    <h3 class="font-semibold text-gray-900 dark:text-white">
+                    <h3 class="text-base font-semibold text-highlighted">
                       {{ getReportTitle(report) }}
                     </h3>
-                    <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
+                    <p class="mt-1 text-sm text-toned">
                       {{ formatDateRange(report.dateRangeStart, report.dateRangeEnd) }}
                     </p>
                     <div class="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                      <span :class="getStatusBadgeClass(report.status)">{{ report.status }}</span>
-                      <span class="text-gray-500">{{ formatDateTime(report.createdAt) }}</span>
+                      <span :class="getStatusBadgeClass(report.status)">{{
+                        enumLabel(report.status)
+                      }}</span>
+                      <span class="text-muted">{{ formatDateTime(report.createdAt) }}</span>
                     </div>
                   </div>
                 </div>
@@ -535,7 +499,7 @@
     if (config) {
       return t.value(config.labelKey, config.label)
     }
-    return type.replace(/_/g, ' ').replace(/\b\w/g, (l: string) => l.toUpperCase())
+    return enumLabel(type)
   }
 
   const getReportIcon = (report: any): string => {

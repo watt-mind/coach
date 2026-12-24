@@ -101,7 +101,7 @@
           <UAvatar v-if="user" :alt="user.email || ''" size="sm" />
           <div class="min-w-0 flex-1">
             <p class="truncate text-sm font-medium text-highlighted">{{ displayName }}</p>
-            <p class="truncate text-[11px] text-muted">{{ sidebarVersionDisplay }}</p>
+            <p class="truncate text-2xs text-muted">{{ sidebarVersionDisplay }}</p>
           </div>
           <UIcon name="i-lucide-chevron-up" class="size-4 shrink-0 text-muted" aria-hidden="true" />
         </button>

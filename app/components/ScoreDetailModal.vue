@@ -12,20 +12,20 @@
       <div class="space-y-8">
         <!-- Score Display Section -->
         <div
-          class="flex items-center gap-6 p-4 rounded-xl bg-gray-50 dark:bg-gray-800/50 ring-1 ring-inset ring-gray-200 dark:ring-gray-700"
+          class="flex items-center gap-6 p-4 rounded-xl bg-muted/50 ring-1 ring-inset ring-default"
         >
           <div class="flex-shrink-0 text-center">
-            <div :class="['text-5xl font-bold font-sans tracking-tight', scoreColorClass]">
+            <div :class="['text-3xl font-bold font-sans tracking-tight', scoreColorClass]">
               {{ displayScore }}
             </div>
-            <div class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase mt-1">
+            <div class="text-xs font-medium text-muted mt-1">
               {{ t('score_out_of_ten') }}
             </div>
           </div>
 
           <div class="flex-1 space-y-3">
             <div class="flex justify-between items-end">
-              <p class="text-sm font-bold uppercase tracking-wider" :class="scoreColorClass">
+              <p class="text-sm font-semibold" :class="scoreColorClass">
                 {{ scoreLabel }}
               </p>
             </div>
@@ -41,37 +41,33 @@
         <div v-if="analysisData" class="space-y-8">
           <!-- Executive Summary -->
           <div v-if="analysisData.executive_summary" class="space-y-3">
-            <h4
-              class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest"
-            >
+            <h4 class="text-sm font-semibold text-highlighted">
               {{ t('score_executive_summary') }}
             </h4>
-            <p class="text-sm text-gray-700 dark:text-gray-300 leading-relaxed font-medium">
+            <p class="text-sm text-default leading-relaxed font-medium">
               {{ analysisData.executive_summary }}
             </p>
           </div>
 
           <!-- Analysis Sections -->
           <div v-if="analysisData.sections && analysisData.sections.length > 0" class="space-y-4">
-            <h4
-              class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest"
-            >
+            <h4 class="text-sm font-semibold text-highlighted">
               {{ t('score_detailed_analysis') }}
             </h4>
             <div class="grid gap-4">
               <div
                 v-for="(section, idx) in analysisData.sections"
                 :key="idx"
-                class="p-4 rounded-lg border border-gray-200 dark:border-gray-700 space-y-3"
+                class="p-4 rounded-lg border border-default space-y-3"
               >
                 <div class="flex items-center justify-between">
-                  <span class="font-bold text-gray-900 dark:text-white">{{ section.title }}</span>
+                  <span class="font-semibold text-highlighted">{{ section.title }}</span>
                   <UBadge
                     color="neutral"
                     :class="getAnalysisStatusClass(section.status)"
                     variant="subtle"
                     size="xs"
-                    class="font-bold"
+                    class="font-semibold"
                   >
                     {{ getStatusLabel(section.status) }}
                   </UBadge>
@@ -80,11 +76,11 @@
                   <li
                     v-for="(point, pIdx) in section.analysis_points"
                     :key="pIdx"
-                    class="text-sm text-gray-600 dark:text-gray-400 flex items-start gap-2 leading-snug"
+                    class="text-sm text-toned flex items-start gap-2 leading-snug"
                   >
                     <UIcon
                       name="i-heroicons-chevron-right"
-                      class="w-4 h-4 text-gray-400 dark:text-gray-500 mt-0.5 flex-shrink-0"
+                      class="w-4 h-4 text-dimmed mt-0.5 flex-shrink-0"
                     />
                     <span>{{ point }}</span>
                   </li>
@@ -98,28 +94,24 @@
             v-if="analysisData.recommendations && analysisData.recommendations.length > 0"
             class="space-y-4"
           >
-            <h4
-              class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest"
-            >
+            <h4 class="text-sm font-semibold text-highlighted">
               {{ t('score_recommendations') }}
             </h4>
             <div class="grid gap-3">
               <div
                 v-for="(rec, idx) in analysisData.recommendations"
                 :key="idx"
-                class="flex items-start gap-4 p-4 rounded-xl bg-gray-50 dark:bg-gray-800/50 ring-1 ring-inset ring-gray-200 dark:ring-gray-700"
+                class="flex items-start gap-4 p-4 rounded-xl bg-muted/50 ring-1 ring-inset ring-default"
               >
-                <div
-                  class="p-2 rounded-lg bg-white dark:bg-gray-900 shadow-sm ring-1 ring-gray-200 dark:ring-gray-800"
-                >
+                <div class="p-2 rounded-lg bg-default shadow-sm ring-1 ring-default">
                   <UIcon
                     :name="getPriorityIcon(rec.priority)"
                     :class="['w-6 h-6 flex-shrink-0', getPriorityColor(rec.priority)]"
                   />
                 </div>
                 <div class="flex-1 space-y-1">
-                  <div class="font-bold text-gray-900 dark:text-white">{{ rec.title }}</div>
-                  <div class="text-sm text-gray-600 dark:text-gray-400 leading-relaxed">
+                  <div class="font-semibold text-highlighted">{{ rec.title }}</div>
+                  <div class="text-sm text-toned leading-relaxed">
                     {{ rec.description }}
                   </div>
                 </div>
@@ -130,13 +122,11 @@
 
         <!-- Fallback: Plain text explanation -->
         <div v-else-if="explanation" class="space-y-4">
-          <h4 class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest">
+          <h4 class="text-sm font-semibold text-highlighted">
             {{ t('score_analysis_details') }}
           </h4>
           <div class="prose prose-sm dark:prose-invert max-w-none">
-            <p
-              class="text-gray-700 dark:text-gray-300 leading-relaxed whitespace-pre-line font-medium"
-            >
+            <p class="text-default leading-relaxed whitespace-pre-line font-medium">
               {{ explanation }}
             </p>
           </div>
@@ -144,7 +134,7 @@
 
         <!-- Improvement Actions (parsed from plain text explanation) -->
         <div v-if="!analysisData && improvementActions.length > 0" class="space-y-4">
-          <h4 class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest">
+          <h4 class="text-sm font-semibold text-highlighted">
             {{ t('score_key_takeaways') }}
           </h4>
           <div class="grid gap-2">
@@ -157,9 +147,7 @@
                 name="i-heroicons-check-badge"
                 class="w-5 h-5 text-primary-600 dark:text-primary-400 flex-shrink-0"
               />
-              <span class="text-sm text-gray-700 dark:text-gray-200 font-medium leading-tight">{{
-                action
-              }}</span>
+              <span class="text-sm text-default font-medium leading-tight">{{ action }}</span>
             </div>
           </div>
         </div>
@@ -225,7 +213,7 @@
   })
 
   const scoreColorClass = computed(() => {
-    if (!props.score) return 'text-gray-400'
+    if (!props.score) return 'text-muted'
     if (props.score >= 9) return 'text-green-600 dark:text-green-400'
     if (props.score >= 7) return 'text-blue-600 dark:text-blue-400'
     if (props.score >= 5) return 'text-yellow-600 dark:text-yellow-400'
@@ -276,7 +264,7 @@
       medium: 'text-amber-600 dark:text-amber-400',
       low: 'text-blue-600 dark:text-blue-400'
     }
-    return map[priority] || 'text-gray-500'
+    return map[priority] || 'text-muted'
   }
 
   // Parse improvement actions from plain text explanation (fallback)

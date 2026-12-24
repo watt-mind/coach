@@ -363,7 +363,7 @@
   "steps_metric_power_ftp": "Puissance (% FTP)",
   "steps_metric_pace_threshold": "Allure (% du seuil)",
   "steps_metric_hr_lthr": "Fréquence cardiaque (% LTHR)",
-  "steps_metric_upper_power": "PUISSANCE",
+  "steps_metric_upper_power": "Puissance",
   "steps_metric_upper_pace": "ALLURE",
   "steps_metric_upper_hr": "FC",
   "steps_original": "Original ({percent}%)",

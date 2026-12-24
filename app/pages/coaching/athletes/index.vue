@@ -18,7 +18,7 @@
               variant="solid"
               icon="i-heroicons-user-plus"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               @click="
                 () => {
                   void openInviteModal('email')
@@ -35,12 +35,10 @@
     <template #body>
       <div class="p-0 sm:p-6 space-y-6">
         <div class="px-4 sm:px-0">
-          <h1 class="text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tight">
+          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ tr('athletes_title', 'My Athletes') }}
           </h1>
-          <p
-            class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-[0.2em] mt-1 italic"
-          >
+          <p class="mt-1 text-sm text-muted">
             {{ tr('athletes_subtitle', 'Managing Your Performance Roster') }}
           </p>
         </div>
@@ -69,7 +67,7 @@
                 variant="outline"
                 size="xs"
                 icon="i-heroicons-arrow-path"
-                class="font-bold"
+                class="font-semibold"
                 :loading="retryingList"
                 :label="tr('athletes_list_error_retry', 'Retry')"
                 @click="
@@ -100,7 +98,7 @@
                 variant="outline"
                 size="xs"
                 icon="i-heroicons-arrow-path"
-                class="font-bold"
+                class="font-semibold"
                 :loading="retryingRequests"
                 :label="tr('athletes_requests_error_retry', 'Retry')"
                 @click="
@@ -131,7 +129,7 @@
                 variant="outline"
                 size="xs"
                 icon="i-heroicons-arrow-path"
-                class="font-bold"
+                class="font-semibold"
                 :loading="retryingInvites"
                 :label="tr('athletes_invites_error_retry', 'Retry')"
                 @click="
@@ -156,10 +154,10 @@
         <UCard v-if="pendingRequests.length > 0" :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }">
           <div class="flex items-center justify-between gap-4 mb-4">
             <div>
-              <h2 class="text-lg font-bold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-highlighted">
                 {{ tr('athletes_pending_requests_title', 'Pending Coaching Requests') }}
               </h2>
-              <p class="text-sm text-neutral-500">
+              <p class="text-sm text-muted">
                 {{
                   tr(
                     'athletes_pending_requests_desc',
@@ -168,7 +166,7 @@
                 }}
               </p>
             </div>
-            <UBadge color="warning" variant="soft" size="sm" class="uppercase font-bold">
+            <UBadge color="warning" variant="soft" size="sm" class="font-semibold">
               {{
                 tr('athletes_pending_count', '{count} pending', { count: pendingRequests.length })
               }}
@@ -179,7 +177,7 @@
             <div
               v-for="request in pendingRequests"
               :key="request.id"
-              class="rounded-xl border border-gray-100 dark:border-gray-800 bg-white/80 dark:bg-gray-900/50 p-4"
+              class="rounded-xl border border-default bg-default/80 p-4"
             >
               <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                 <div class="space-y-3 min-w-0 flex-1">
@@ -191,7 +189,7 @@
                       "
                     />
                     <div class="min-w-0">
-                      <div class="text-sm font-bold text-gray-900 dark:text-white">
+                      <div class="text-sm font-semibold text-highlighted">
                         {{
                           request.athlete?.name ||
                           request.athlete?.email ||
@@ -199,7 +197,7 @@
                           t('athletes_request_fallback')
                         }}
                       </div>
-                      <div class="text-xs text-neutral-500">
+                      <div class="text-xs text-muted">
                         {{ t('athletes_submitted', { when: formatRelative(request.createdAt) }) }}
                       </div>
                     </div>
@@ -219,17 +217,17 @@
 
                   <div
                     v-if="request.answers?.length"
-                    class="space-y-2 rounded-xl border border-gray-100 dark:border-gray-800 bg-neutral-50/80 dark:bg-neutral-950/30 p-3"
+                    class="space-y-2 rounded-xl border border-default bg-muted/80 p-3"
                   >
                     <div
                       v-for="answer in request.answers"
                       :key="answer.fieldId"
                       class="grid gap-1 md:grid-cols-[220px_minmax(0,1fr)]"
                     >
-                      <div class="text-xs font-black uppercase tracking-[0.14em] text-neutral-400">
+                      <div class="text-xs font-medium text-muted">
                         {{ answer.label }}
                       </div>
-                      <div class="text-sm text-gray-700 dark:text-gray-200 break-words">
+                      <div class="text-sm text-default break-words">
                         {{ formatRequestAnswer(answer.answer) }}
                       </div>
                     </div>
@@ -287,13 +285,15 @@
              do not know whether the coach has athletes, so the alert above speaks instead. -->
         <div
           v-else-if="athletes.length === 0 && !listError"
-          class="py-12 text-center flex flex-col items-center justify-center border-2 border-dashed border-gray-200 dark:border-gray-800 rounded-lg"
+          class="py-12 text-center flex flex-col items-center justify-center border-2 border-dashed border-default rounded-lg"
         >
-          <div class="bg-neutral-100 dark:bg-neutral-800 p-4 rounded-full mb-4">
-            <UIcon name="i-heroicons-users" class="w-8 h-8 text-neutral-400" />
+          <div class="bg-elevated p-4 rounded-full mb-4">
+            <UIcon name="i-heroicons-users" class="w-8 h-8 text-dimmed" />
           </div>
-          <h3 class="font-bold text-lg">{{ tr('athletes_empty_title', 'No Athletes Yet') }}</h3>
-          <p class="text-neutral-500 mb-6 max-w-xs">
+          <h3 class="text-base font-semibold text-highlighted">
+            {{ tr('athletes_empty_title', 'No Athletes Yet') }}
+          </h3>
+          <p class="text-muted mb-6 max-w-xs">
             {{
               tr(
                 'athletes_empty_desc',
@@ -350,9 +350,9 @@
 
         <div
           v-if="activeGroupId !== 'all' && filteredAthletes.length === 0"
-          class="py-12 text-center flex flex-col items-center justify-center bg-neutral-50 dark:bg-neutral-800/20 rounded-none sm:rounded-lg border-y sm:border border-gray-100 dark:border-gray-800"
+          class="py-12 text-center flex flex-col items-center justify-center bg-muted/20 rounded-none sm:rounded-lg border-y sm:border border-default"
         >
-          <p class="text-neutral-500 text-sm italic font-medium">
+          <p class="text-muted text-sm font-medium">
             {{ tr('athletes_no_group', 'No athletes assigned to this group yet.') }}
           </p>
         </div>
@@ -369,17 +369,13 @@
         >
           <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-6">
             <div class="space-y-2 max-w-2xl">
-              <p
-                class="text-[10px] font-black uppercase tracking-[0.2em] text-primary-700 dark:text-primary-300"
-              >
+              <p class="text-xs font-semibold text-primary-700 dark:text-primary-300">
                 {{ tr('athletes_onboarding_label', 'Coach Onboarding') }}
               </p>
-              <h2
-                class="text-2xl font-black text-gray-900 dark:text-white uppercase tracking-tight"
-              >
+              <h2 class="text-lg font-semibold text-highlighted">
                 {{ tr('athletes_onboarding_title', 'Invite athletes by email or connect by code') }}
               </h2>
-              <p class="text-sm text-neutral-600 dark:text-neutral-400">
+              <p class="text-sm text-toned">
                 {{
                   tr(
                     'athletes_onboarding_desc',
@@ -430,10 +426,10 @@
         <UCard v-if="pendingInvites.length > 0" :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }">
           <div class="flex items-center justify-between gap-4 mb-4">
             <div>
-              <h2 class="text-lg font-bold text-gray-900 dark:text-white">
+              <h2 class="text-lg font-semibold text-highlighted">
                 {{ tr('athletes_pending_invites_title', 'Pending Invitations') }}
               </h2>
-              <p class="text-sm text-neutral-500">
+              <p class="text-sm text-muted">
                 {{
                   tr(
                     'athletes_pending_invites_desc',
@@ -448,7 +444,7 @@
               icon="i-heroicons-plus"
               :label="t('athletes_new_invite')"
               size="xs"
-              class="font-bold"
+              class="font-semibold"
               @click="
                 () => {
                   void openInviteModal('share')
@@ -461,23 +457,23 @@
             <div
               v-for="invite in pendingInvites"
               :key="invite.id"
-              class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 rounded-xl border border-gray-100 dark:border-gray-800 bg-white/80 dark:bg-gray-900/50 p-4"
+              class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 rounded-xl border border-default bg-default/80 p-4"
             >
               <div class="space-y-2">
                 <div class="flex items-center gap-2 flex-wrap">
-                  <span class="text-sm font-bold text-gray-900 dark:text-white">
+                  <span class="text-sm font-semibold text-highlighted">
                     {{ invite.email || t('athletes_public_link') }}
                   </span>
                   <UBadge
                     :color="invite.email ? 'primary' : 'neutral'"
                     variant="subtle"
                     size="xs"
-                    class="uppercase font-bold"
+                    class="font-semibold"
                   >
                     {{ invite.email ? t('athletes_email_invite') : t('athletes_share_link') }}
                   </UBadge>
                 </div>
-                <p class="text-[10px] font-bold uppercase tracking-[0.15em] text-neutral-400">
+                <p class="text-xs font-medium text-muted">
                   {{ t('team_detail_expires', { when: formatRelative(invite.expiresAt) }) }}
                 </p>
                 <CoachingInviteLink
@@ -567,23 +563,21 @@
         </div>
 
         <div v-if="inviteTab === 'share'" class="space-y-4 pt-2">
-          <p class="text-sm text-neutral-500">
+          <p class="text-sm text-muted">
             {{ t('athletes_modal_share_desc') }}
           </p>
-          <div
-            class="rounded-xl border border-dashed border-gray-200 dark:border-gray-800 bg-neutral-50 dark:bg-neutral-900/50 p-4"
-          >
-            <p class="text-[10px] font-bold uppercase tracking-[0.15em] text-neutral-400">
+          <div class="rounded-xl border border-dashed border-default bg-muted/50 p-4">
+            <p class="text-xs font-medium text-muted">
               {{ t('athletes_modal_best_for') }}
             </p>
-            <p class="mt-2 text-sm text-neutral-600 dark:text-neutral-400">
+            <p class="mt-2 text-sm text-toned">
               {{ t('athletes_modal_best_for_desc') }}
             </p>
           </div>
         </div>
 
         <div v-else-if="inviteTab === 'email'" class="space-y-4 pt-2">
-          <p class="text-sm text-neutral-500">
+          <p class="text-sm text-muted">
             {{ t('athletes_modal_email_desc') }}
           </p>
           <UFormField
@@ -600,14 +594,14 @@
         </div>
 
         <div v-else class="space-y-4 pt-2">
-          <p class="text-sm text-neutral-500">
+          <p class="text-sm text-muted">
             {{ t('athletes_modal_code_desc') }}
           </p>
           <UFormField :label="t('athletes_modal_code_label')" :help="t('athletes_modal_code_help')">
             <UInput
               v-model="connectCode"
               :placeholder="t('athletes_modal_code_placeholder')"
-              class="font-mono uppercase text-center text-xl w-full"
+              class="text-center text-xl w-full"
               maxlength="64"
               @update:model-value="normalizeConnectCode"
             />

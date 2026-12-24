@@ -18,7 +18,7 @@
           "
         >
           <h2
-            class="text-base font-black uppercase tracking-widest text-gray-400 group-hover:text-gray-500 transition-colors"
+            class="text-lg font-semibold text-highlighted group-hover:text-muted transition-colors"
           >
             {{ t('power_curve_heading') }}
           </h2>
@@ -83,40 +83,36 @@
               <UIcon name="i-heroicons-bolt" class="size-5 text-blue-500" />
             </div>
             <div>
-              <h3
-                class="text-base font-black uppercase tracking-widest text-gray-900 dark:text-white"
-              >
+              <h3 class="text-base font-semibold text-highlighted">
                 {{ t('power_curve_heading') }}
               </h3>
-              <p class="text-[10px] text-gray-500 font-bold uppercase italic">
+              <p class="text-xs text-muted font-medium">
                 {{ t('power_curve_meaning') }}
               </p>
             </div>
           </div>
 
-          <div
-            class="p-4 bg-gray-50 dark:bg-gray-900/50 rounded-xl border border-gray-100 dark:border-gray-800"
-          >
-            <p class="text-sm leading-relaxed text-gray-700 dark:text-gray-300 font-medium">
+          <div class="p-4 bg-muted/50 rounded-xl border border-default">
+            <p class="text-sm leading-relaxed text-default font-medium">
               {{ t('power_curve_explainer_summary') }}
             </p>
           </div>
 
-          <div
-            class="p-4 bg-gray-50 dark:bg-gray-900/50 rounded-xl border border-gray-100 dark:border-gray-800"
-          >
-            <p class="text-sm leading-relaxed text-gray-700 dark:text-gray-300 font-medium">
+          <div class="p-4 bg-muted/50 rounded-xl border border-default">
+            <p class="text-sm leading-relaxed text-default font-medium">
               {{ t('power_curve_freshness_intro') }}
-              <span class="font-bold text-blue-500"> {{ t('power_curve_fresh') }}</span> (0-30d),
-              <span class="font-bold text-amber-500"> {{ t('power_curve_aging') }}</span> (31-90d),
-              <span class="font-bold text-red-500"> {{ t('power_curve_stale') }}</span> (90d+).
+              <span class="font-semibold text-blue-500"> {{ t('power_curve_fresh') }}</span>
+              (0-30d),
+              <span class="font-semibold text-amber-500"> {{ t('power_curve_aging') }}</span>
+              (31-90d),
+              <span class="font-semibold text-red-500"> {{ t('power_curve_stale') }}</span> (90d+).
             </p>
           </div>
 
           <div
             class="p-4 bg-primary-50/50 dark:bg-primary-900/10 rounded-xl border border-primary-100 dark:border-primary-900/30"
           >
-            <p class="text-xs text-gray-600 dark:text-gray-300 leading-relaxed italic">
+            <p class="text-xs text-toned leading-relaxed">
               {{ t('power_curve_tip') }}
             </p>
           </div>
@@ -125,7 +121,7 @@
             <UButton
               color="neutral"
               variant="ghost"
-              class="font-bold uppercase text-xs"
+              class="font-semibold text-xs"
               @click="
                 () => {
                   showExplanation = false

@@ -90,7 +90,7 @@
 <template>
   <div class="space-y-4">
     <div class="flex items-center justify-between">
-      <h3 class="text-sm font-black uppercase tracking-widest text-neutral-500">
+      <h3 class="text-base font-semibold text-highlighted">
         {{ t('fields_title') }}
       </h3>
       <UButton
@@ -99,7 +99,7 @@
         icon="i-lucide-plus"
         size="xs"
         :label="t('fields_define_new')"
-        class="font-bold"
+        class="font-semibold"
         @click="
           () => {
             isCreateModalOpen = true
@@ -110,30 +110,30 @@
 
     <div
       v-if="!fields?.length"
-      class="p-8 text-center border-2 border-dashed border-gray-100 dark:border-gray-800 rounded-xl"
+      class="p-8 text-center border-2 border-dashed border-default rounded-xl"
     >
-      <p class="text-xs text-neutral-400 italic">{{ t('fields_empty') }}</p>
+      <p class="text-xs text-muted">{{ t('fields_empty') }}</p>
     </div>
 
     <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-3">
       <div
         v-for="field in fields"
         :key="field.id"
-        class="p-3 bg-white dark:bg-neutral-800 border border-gray-100 dark:border-gray-800 rounded-xl flex items-center justify-between group"
+        class="p-3 bg-default border border-default rounded-xl flex items-center justify-between group"
       >
         <div>
           <div class="flex items-center gap-2">
-            <span class="text-xs font-bold text-gray-900 dark:text-white">{{ field.label }}</span>
+            <span class="text-xs font-semibold text-highlighted">{{ field.label }}</span>
             <UBadge
               size="xs"
               color="neutral"
               variant="subtle"
-              class="text-[8px] font-black uppercase tracking-tighter"
+              class="text-2xs font-semibold capitalize"
             >
               {{ field.entityType }}
             </UBadge>
           </div>
-          <p class="text-[9px] text-neutral-400 font-mono mt-0.5">
+          <p class="text-2xs text-muted font-mono mt-0.5">
             {{ t('fields_key', { key: field.fieldKey }) }}
           </p>
         </div>

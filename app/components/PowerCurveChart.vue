@@ -5,21 +5,17 @@
         <div class="absolute inset-0 rounded-full border-2 border-primary-500/20 animate-ping" />
         <div class="absolute inset-0 rounded-full border-t-2 border-primary-500 animate-spin" />
       </div>
-      <p
-        class="font-mono text-[9px] font-black uppercase tracking-[0.3em] text-zinc-500 animate-pulse"
-      >
+      <p class="text-xs font-medium text-muted animate-pulse">
         {{ t('chart_auditing_power') }}
       </p>
     </div>
 
     <div
       v-else-if="!powerData || !chartData.datasets.length"
-      class="flex flex-col items-center justify-center h-[300px] bg-white/[0.02] dark:bg-black rounded-2xl border border-dashed border-white/10"
+      class="flex flex-col items-center justify-center h-[300px] bg-white/[0.02] dark:bg-black rounded-xl border border-dashed border-white/10"
     >
-      <UIcon name="i-heroicons-bolt-slash" class="w-10 h-10 mb-4 text-zinc-600 opacity-40" />
-      <p
-        class="font-mono text-[9px] text-zinc-500 font-black uppercase tracking-[0.2em] leading-relaxed text-center"
-      >
+      <UIcon name="i-heroicons-bolt-slash" class="w-10 h-10 mb-4 text-toned opacity-40" />
+      <p class="text-xs text-muted font-medium leading-relaxed text-center">
         {{ t('chart_power_unavailable') }}
       </p>
     </div>
@@ -347,15 +343,7 @@
           font: { size: 10, weight: 'bold' as const },
           usePointStyle: true,
           boxWidth: 6,
-          padding: 20,
-          generateLabels: (chart: any) => {
-            const generate = Legend.defaults?.labels?.generateLabels
-            const original = generate ? generate(chart) : []
-            return original.map((label: any) => ({
-              ...label,
-              text: label.text.toUpperCase()
-            }))
-          }
+          padding: 20
         }
       },
       datalabels: {

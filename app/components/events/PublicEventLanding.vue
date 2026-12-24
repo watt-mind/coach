@@ -192,23 +192,23 @@
 </script>
 
 <template>
-  <div class="min-h-screen bg-gray-50 dark:bg-gray-950 flex items-center justify-center p-4">
+  <div class="min-h-screen bg-muted flex items-center justify-center p-4">
     <UCard class="w-full max-w-2xl overflow-hidden">
       <div v-if="loading" class="p-10 text-center space-y-4">
         <UIcon
           name="i-heroicons-arrow-path"
           class="w-12 h-12 text-primary-500 animate-spin mx-auto"
         />
-        <p class="text-neutral-500 font-medium">{{ t('loading_event') }}</p>
+        <p class="text-muted font-medium">{{ t('loading_event') }}</p>
       </div>
 
       <div v-else-if="error" class="p-10 text-center space-y-6">
         <UIcon name="i-heroicons-exclamation-triangle" class="w-12 h-12 text-error-500 mx-auto" />
         <div class="space-y-2">
-          <h1 class="text-2xl font-black uppercase tracking-tight">
+          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
             {{ t('event_unavailable_title') }}
           </h1>
-          <p class="text-neutral-500">{{ error }}</p>
+          <p class="text-sm text-muted">{{ error }}</p>
         </div>
         <UButton
           to="/"
@@ -222,46 +222,42 @@
 
       <div v-else-if="event" class="p-0">
         <div class="bg-primary-600 p-8 text-white space-y-3">
-          <p class="text-[10px] font-black uppercase tracking-[0.2em] opacity-80">
+          <p class="text-xs font-semibold opacity-80">
             {{ t('public_event_label') }}
           </p>
-          <h1
-            class="text-2xl sm:text-3xl font-black uppercase tracking-tight leading-tight break-words"
-          >
+          <h1 class="text-2xl font-bold tracking-tight text-highlighted break-words">
             {{ event.title }}
           </h1>
-          <p class="text-sm text-primary-50/90">{{ event.organizerName }}</p>
+          <p class="text-primary-50/90 text-sm text-muted">{{ event.organizerName }}</p>
         </div>
 
         <div class="p-8 space-y-6">
-          <p v-if="event.description" class="text-neutral-600 dark:text-neutral-300">
+          <p v-if="event.description" class="text-toned">
             {{ event.description }}
           </p>
 
           <div class="grid gap-3 sm:grid-cols-2">
-            <div class="rounded-xl border border-neutral-200 dark:border-neutral-800 p-4">
-              <p class="text-xs font-bold uppercase tracking-wide text-neutral-500">
+            <div class="rounded-xl border border-default p-4">
+              <p class="text-xs font-medium text-muted">
                 {{ t('date_label') }}
               </p>
               <p class="mt-1 font-semibold">
                 {{ new Date(event.date).toLocaleDateString(dateLocale) }}
-                <span v-if="event.startTime" class="text-neutral-500">
-                  · {{ event.startTime }}</span
-                >
+                <span v-if="event.startTime" class="text-muted"> · {{ event.startTime }}</span>
               </p>
-              <p class="text-xs text-neutral-500 mt-1">{{ event.timezone }}</p>
+              <p class="text-xs text-muted mt-1">{{ event.timezone }}</p>
             </div>
-            <div class="rounded-xl border border-neutral-200 dark:border-neutral-800 p-4">
-              <p class="text-xs font-bold uppercase tracking-wide text-neutral-500">
+            <div class="rounded-xl border border-default p-4">
+              <p class="text-xs font-medium text-muted">
                 {{ t('location_label') }}
               </p>
               <p class="mt-1 font-semibold">{{ locationLabel || t('tba') }}</p>
             </div>
             <div
               v-if="event.distance || event.elevation"
-              class="rounded-xl border border-neutral-200 dark:border-neutral-800 p-4"
+              class="rounded-xl border border-default p-4"
             >
-              <p class="text-xs font-bold uppercase tracking-wide text-neutral-500">
+              <p class="text-xs font-medium text-muted">
                 {{ t('course_label') }}
               </p>
               <p class="mt-1 font-semibold">
@@ -274,11 +270,8 @@
                 }}</span>
               </p>
             </div>
-            <div
-              v-if="event.type || event.subType"
-              class="rounded-xl border border-neutral-200 dark:border-neutral-800 p-4"
-            >
-              <p class="text-xs font-bold uppercase tracking-wide text-neutral-500">
+            <div v-if="event.type || event.subType" class="rounded-xl border border-default p-4">
+              <p class="text-xs font-medium text-muted">
                 {{ t('sport_label') }}
               </p>
               <p class="mt-1 font-semibold">
@@ -324,7 +317,7 @@
               color="primary"
               size="xl"
               block
-              class="font-black uppercase tracking-wide"
+              class="font-semibold"
               :class="event.registrationUrl ? '' : 'sm:col-span-2'"
               :loading="joining"
               @click="
@@ -357,9 +350,9 @@
       <template #content>
         <UCard>
           <template #header>
-            <h3 class="font-bold text-lg">{{ t('confirm_goal_title') }}</h3>
+            <h3 class="text-base font-semibold text-highlighted">{{ t('confirm_goal_title') }}</h3>
           </template>
-          <p class="text-sm text-neutral-600 dark:text-neutral-300 mb-4">
+          <p class="text-sm text-toned mb-4">
             {{ t('confirm_goal_body', { title: event?.title }) }}
           </p>
           <div class="grid gap-3 sm:grid-cols-2 mb-6">

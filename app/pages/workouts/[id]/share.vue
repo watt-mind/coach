@@ -68,7 +68,7 @@
       <div class="mx-auto flex w-full max-w-[1440px] flex-col gap-6 p-4 sm:p-6">
         <div v-if="loading" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           <UCard v-for="i in 6" :key="i">
-            <USkeleton class="aspect-[4/5] w-full rounded-2xl" />
+            <USkeleton class="aspect-[4/5] w-full rounded-xl" />
             <div class="mt-4 space-y-2">
               <USkeleton class="h-5 w-32" />
               <USkeleton class="h-4 w-full" />
@@ -90,25 +90,21 @@
             <div class="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
               <div class="space-y-3">
                 <div>
-                  <p class="text-xs font-black uppercase tracking-[0.2em] text-primary-500">
+                  <p class="text-xs font-semibold text-primary-500">
                     {{ t('share_preview') }}
                   </p>
-                  <h1
-                    class="text-2xl font-black uppercase tracking-tight text-gray-900 dark:text-white"
-                  >
+                  <h1 class="text-2xl font-bold tracking-tight text-highlighted">
                     {{ workout?.title || t('share_variants') }}
                   </h1>
                 </div>
-                <p class="max-w-2xl text-sm text-gray-600 dark:text-gray-400">
+                <p class="max-w-2xl text-sm text-toned">
                   {{ t('share_pick_layout') }}
                 </p>
               </div>
 
               <div class="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] xl:min-w-[620px]">
                 <div class="space-y-2">
-                  <p
-                    class="text-xs font-black uppercase tracking-[0.2em] text-gray-400 dark:text-gray-500"
-                  >
+                  <p class="text-xs font-medium text-muted">
                     {{ t('share_link') }}
                   </p>
                   <UInput
@@ -138,9 +134,7 @@
                 </div>
 
                 <div class="space-y-2">
-                  <p
-                    class="text-xs font-black uppercase tracking-[0.2em] text-gray-400 dark:text-gray-500"
-                  >
+                  <p class="text-xs font-medium text-muted">
                     {{ t('map_layout') }}
                   </p>
                   <div class="flex flex-wrap gap-2">
@@ -172,7 +166,7 @@
             >
               <div class="group relative space-y-4">
                 <div
-                  class="share-card-container relative overflow-hidden rounded-2xl border border-gray-200 bg-gray-100 dark:border-white/10 dark:bg-gray-950"
+                  class="share-card-container relative overflow-hidden rounded-xl border border-default bg-elevated"
                   :class="item.previewClass"
                 >
                   <img
@@ -183,10 +177,10 @@
                   />
 
                   <div
-                    class="pointer-events-none absolute right-4 top-4 hidden rounded-[28px] border border-white/15 bg-black/70 p-2 shadow-2xl backdrop-blur-sm transition duration-200 group-hover:block"
+                    class="pointer-events-none absolute right-4 top-4 hidden rounded-xl border border-white/15 bg-black/70 p-2 shadow-2xl backdrop-blur-sm transition duration-200 group-hover:block"
                   >
-                    <div class="rounded-[22px] border border-white/10 bg-black p-2">
-                      <div class="overflow-hidden rounded-[18px] border border-white/10 bg-black">
+                    <div class="rounded-xl border border-white/10 bg-black p-2">
+                      <div class="overflow-hidden rounded-xl border border-white/10 bg-black">
                         <img
                           :src="item.storyPreviewUrl"
                           :alt="t('share_story_preview')"
@@ -194,9 +188,7 @@
                         />
                       </div>
                     </div>
-                    <p
-                      class="mt-2 text-center text-[10px] font-bold uppercase tracking-[0.18em] text-white/70"
-                    >
+                    <p class="mt-2 text-center text-xs font-semibold text-white/70">
                       {{ t('share_story_frame') }}
                     </p>
                   </div>
@@ -204,7 +196,7 @@
 
                 <div class="flex items-start justify-between gap-3">
                   <div class="space-y-1">
-                    <h2 class="text-lg font-bold text-gray-900 dark:text-white">
+                    <h2 class="text-lg font-semibold text-highlighted">
                       {{ item.label }}
                     </h2>
                   </div>

@@ -1,16 +1,14 @@
 <template>
   <div class="space-y-4">
     <div class="flex justify-between items-center mb-4">
-      <h3 class="text-lg font-semibold">{{ t('matcher_title') }}</h3>
+      <h3 class="text-base font-semibold text-highlighted">{{ t('matcher_title') }}</h3>
       <p class="text-sm text-muted">{{ t('matcher_desc') }}</p>
     </div>
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6 h-[500px]">
       <!-- Left: Unmatched Completed Workouts -->
-      <div class="border border-gray-200 dark:border-gray-700 rounded-lg flex flex-col">
-        <div
-          class="p-3 bg-gray-50 dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 font-medium"
-        >
+      <div class="border border-default rounded-lg flex flex-col">
+        <div class="p-3 bg-muted border-b border-default font-medium">
           {{ t('matcher_completed') }}
         </div>
         <div class="flex-1 overflow-y-auto p-2 space-y-2">
@@ -21,7 +19,7 @@
             :class="
               selectedCompleted?.id === workout.id
                 ? 'border-primary bg-primary/5'
-                : 'border-gray-200 dark:border-gray-700'
+                : 'border-default'
             "
             @click="
               () => {
@@ -29,7 +27,7 @@
               }
             "
           >
-            <div class="font-bold">{{ workout.title }}</div>
+            <div class="font-semibold">{{ workout.title }}</div>
             <div class="text-xs text-muted flex gap-2 mt-1">
               <span>{{ formatDayTime(workout.date) }}</span>
               <span>•</span>
@@ -43,10 +41,8 @@
       </div>
 
       <!-- Right: Planned Workouts -->
-      <div class="border border-gray-200 dark:border-gray-700 rounded-lg flex flex-col">
-        <div
-          class="p-3 bg-gray-50 dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 font-medium"
-        >
+      <div class="border border-default rounded-lg flex flex-col">
+        <div class="p-3 bg-muted border-b border-default font-medium">
           {{ t('matcher_planned') }}
         </div>
         <div class="flex-1 overflow-y-auto p-2 space-y-2">
@@ -55,9 +51,7 @@
             :key="planned.id"
             class="p-3 rounded border cursor-pointer hover:border-primary transition-colors"
             :class="
-              selectedPlanned?.id === planned.id
-                ? 'border-primary bg-primary/5'
-                : 'border-gray-200 dark:border-gray-700'
+              selectedPlanned?.id === planned.id ? 'border-primary bg-primary/5' : 'border-default'
             "
             @click="
               () => {
@@ -65,7 +59,7 @@
               }
             "
           >
-            <div class="font-bold">{{ planned.title }}</div>
+            <div class="font-semibold">{{ planned.title }}</div>
             <div class="text-xs text-muted flex gap-2 mt-1">
               <span>{{ formatDayTime(planned.date) }}</span>
               <span>•</span>
@@ -81,7 +75,7 @@
     </div>
 
     <!-- Actions -->
-    <div class="flex justify-end pt-4 border-t border-gray-200 dark:border-gray-700">
+    <div class="flex justify-end pt-4 border-t border-default">
       <UButton
         :disabled="!canMatch"
         color="primary"

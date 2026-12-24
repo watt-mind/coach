@@ -5,7 +5,7 @@
         <template #header>
           <div class="flex items-start justify-between gap-4">
             <div>
-              <h3 class="text-lg font-semibold text-highlighted">
+              <h3 class="text-base font-semibold text-highlighted">
                 {{ t('public_coach_profile_title') }}
               </h3>
               <p class="mt-1 text-sm text-muted">
@@ -158,7 +158,9 @@
         <template #header>
           <div class="flex items-start justify-between gap-4">
             <div>
-              <h3 class="text-lg font-semibold text-highlighted">{{ t('public_start_title') }}</h3>
+              <h3 class="text-base font-semibold text-highlighted">
+                {{ t('public_start_title') }}
+              </h3>
               <p class="mt-1 text-sm text-muted">
                 {{ t('public_start_desc') }}
               </p>
@@ -219,7 +221,7 @@
         <template #header>
           <div class="flex items-start justify-between gap-4">
             <div>
-              <h3 class="text-lg font-semibold text-highlighted">{{ t('public_join_title') }}</h3>
+              <h3 class="text-base font-semibold text-highlighted">{{ t('public_join_title') }}</h3>
               <p class="mt-1 text-sm text-muted">
                 {{ t('public_join_desc') }}
               </p>
@@ -315,9 +317,9 @@
             <div
               v-for="(step, index) in coachJoinPage.steps"
               :key="step.id"
-              class="rounded-2xl border border-default/70 p-4"
+              class="rounded-xl border border-default/70 p-4"
             >
-              <div class="text-xs font-black uppercase tracking-[0.18em] text-primary">
+              <div class="text-xs font-semibold text-primary">
                 {{ t('public_join_step_number', { number: index + 1 }) }}
               </div>
               <div class="mt-3 grid gap-3">
@@ -360,7 +362,7 @@
             <div
               v-for="item in coachJoinPage.faq"
               :key="item.id"
-              class="space-y-3 rounded-2xl border border-default/70 p-4"
+              class="space-y-3 rounded-xl border border-default/70 p-4"
             >
               <UInput
                 v-model="item.question"
@@ -424,7 +426,7 @@
         <template #header>
           <div class="flex items-start justify-between gap-4">
             <div>
-              <h3 class="text-lg font-semibold text-highlighted">
+              <h3 class="text-base font-semibold text-highlighted">
                 {{ t('public_athlete_title') }}
               </h3>
               <p class="mt-1 text-sm text-muted">
@@ -553,7 +555,7 @@
     <UCard :ui="profileSettingsCardUi">
       <template #header>
         <div>
-          <h3 class="text-lg font-semibold text-highlighted">{{ t('public_how_title') }}</h3>
+          <h3 class="text-base font-semibold text-highlighted">{{ t('public_how_title') }}</h3>
           <p class="mt-1 text-sm text-muted">
             {{ t('public_how_desc') }}
           </p>
@@ -561,24 +563,24 @@
       </template>
 
       <div class="grid gap-4 md:grid-cols-3">
-        <div class="rounded-2xl border border-default/70 bg-muted/10 p-4">
-          <div class="text-xs font-black uppercase tracking-[0.2em] text-primary">
+        <div class="rounded-xl border border-default/70 bg-muted/10 p-4">
+          <div class="text-xs font-semibold text-primary">
             {{ t('public_how_step1') }}
           </div>
           <p class="mt-2 text-sm text-muted">
             {{ t('public_how_step1_desc') }}
           </p>
         </div>
-        <div class="rounded-2xl border border-default/70 bg-muted/10 p-4">
-          <div class="text-xs font-black uppercase tracking-[0.2em] text-primary">
+        <div class="rounded-xl border border-default/70 bg-muted/10 p-4">
+          <div class="text-xs font-semibold text-primary">
             {{ t('public_how_step2') }}
           </div>
           <p class="mt-2 text-sm text-muted">
             {{ t('public_how_step2_desc') }}
           </p>
         </div>
-        <div class="rounded-2xl border border-default/70 bg-muted/10 p-4">
-          <div class="text-xs font-black uppercase tracking-[0.2em] text-primary">
+        <div class="rounded-xl border border-default/70 bg-muted/10 p-4">
+          <div class="text-xs font-semibold text-primary">
             {{ t('public_how_step3') }}
           </div>
           <p class="mt-2 text-sm text-muted">

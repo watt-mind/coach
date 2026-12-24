@@ -957,7 +957,7 @@
               variant="outline"
               icon="i-lucide-arrow-left"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               to="/analytics"
               :aria-label="t('back_to_analytics')"
               :title="t('back_to_analytics')"
@@ -969,7 +969,7 @@
               variant="outline"
               icon="i-lucide-git-compare-arrows"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               to="/analytics/workout-comparison"
               :aria-label="t('explorer_comparison_mode')"
               :title="t('explorer_comparison_mode')"
@@ -981,7 +981,7 @@
               variant="solid"
               icon="i-lucide-pin"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               :loading="saving"
               :disabled="!selectedWorkoutId"
               :aria-label="t('pin_to_dashboard')"
@@ -1006,7 +1006,7 @@
         >
           <div class="flex h-full flex-col gap-4 p-4">
             <div
-              class="inline-flex w-full items-center rounded-2xl border border-default bg-muted/20 p-1"
+              class="inline-flex w-full items-center rounded-xl border border-default bg-muted/20 p-1"
             >
               <UButton
                 size="sm"
@@ -1038,7 +1038,7 @@
 
             <template v-if="leftRailTab === 'workout'">
               <div class="space-y-3">
-                <div class="text-[10px] font-black uppercase tracking-[0.24em] text-muted">
+                <div class="text-xs font-medium text-muted">
                   {{ t('workout_browser') }}
                 </div>
 
@@ -1092,7 +1092,7 @@
               <div class="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
                 <div v-for="workout in browserWorkouts" :key="workout.id" class="relative group">
                   <button
-                    class="w-full rounded-2xl border p-3 text-left transition hover:border-primary/50"
+                    class="w-full rounded-xl border p-3 text-left transition hover:border-primary/50"
                     :class="
                       selectedWorkoutId === workout.id
                         ? 'border-primary/60 bg-primary/5'
@@ -1107,7 +1107,7 @@
                     <div class="flex items-center gap-3">
                       <UAvatar :icon="workoutTypeIcon(workout.type)" size="md" />
                       <div class="min-w-0 flex-1">
-                        <div class="truncate font-bold text-highlighted pr-8">
+                        <div class="truncate font-semibold text-highlighted pr-8">
                           {{ workout.title }}
                         </div>
                         <div class="text-xs text-muted">
@@ -1115,7 +1115,7 @@
                           {{ formatDateLabel(workout.date) }}
                         </div>
                         <div
-                          class="mt-1 flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-wide text-muted"
+                          class="mt-1 flex flex-wrap items-center gap-2 text-xs font-medium text-muted"
                         >
                           <span>{{ formatActivityType(workout.type) || t('workout') }}</span>
                           <span>{{ formatDuration(workout.durationSec) }}</span>
@@ -1138,12 +1138,12 @@
                 </div>
 
                 <div v-if="loadingBrowser" class="space-y-2">
-                  <USkeleton v-for="i in 4" :key="i" class="h-20 rounded-2xl" />
+                  <USkeleton v-for="i in 4" :key="i" class="h-20 rounded-xl" />
                 </div>
 
                 <div
                   v-else-if="browserWorkouts.length === 0"
-                  class="rounded-2xl border border-dashed border-default/70 bg-default p-4 text-sm text-muted"
+                  class="rounded-xl border border-dashed border-default/70 bg-default p-4 text-sm text-muted"
                 >
                   {{ t('explorer_no_workouts') }}
                 </div>
@@ -1152,7 +1152,7 @@
 
             <template v-else>
               <div class="space-y-3">
-                <div class="text-[10px] font-black uppercase tracking-[0.24em] text-muted">
+                <div class="text-xs font-medium text-muted">
                   {{ t('explorer_library') }}
                 </div>
 
@@ -1198,14 +1198,14 @@
 
               <div class="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
                 <div v-for="category in groupedPresets" :key="category.value" class="space-y-2">
-                  <div class="text-[10px] font-black uppercase tracking-[0.24em] text-muted">
+                  <div class="text-xs font-medium capitalize text-muted">
                     {{ categoryText(category) }}
                   </div>
 
                   <button
                     v-for="preset in category.presets"
                     :key="preset.id"
-                    class="w-full rounded-2xl border p-3 text-left transition hover:border-primary/50"
+                    class="w-full rounded-xl border p-3 text-left transition hover:border-primary/50"
                     :class="
                       selectedPreset.id === preset.id
                         ? 'border-primary/60 bg-primary/5'
@@ -1223,7 +1223,7 @@
                       </div>
                       <div class="min-w-0 flex-1">
                         <div class="flex items-center gap-2">
-                          <div class="truncate font-bold text-highlighted">
+                          <div class="truncate font-semibold text-highlighted">
                             {{ presetText(preset.name) }}
                           </div>
                           <UBadge v-if="preset.flagship" size="xs" color="primary" variant="soft">
@@ -1238,7 +1238,7 @@
 
                 <div
                   v-if="groupedPresets.length === 0"
-                  class="rounded-2xl border border-dashed border-default/70 bg-default p-4 text-sm text-muted"
+                  class="rounded-xl border border-dashed border-default/70 bg-default p-4 text-sm text-muted"
                 >
                   {{ t('explorer_no_presets') }}
                 </div>
@@ -1249,7 +1249,7 @@
 
         <main class="min-w-0 flex-1 overflow-y-auto bg-muted/10">
           <div class="mx-auto flex w-full max-w-7xl flex-col gap-6 p-6">
-            <div class="rounded-3xl border border-default bg-default/90 p-6 shadow-sm">
+            <div class="rounded-xl border border-default bg-default/90 p-6 shadow-sm">
               <div class="flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between">
                 <div class="space-y-3">
                   <div class="flex items-center gap-2">
@@ -1271,7 +1271,7 @@
                       variant="subtle"
                       size="xs"
                       icon="i-lucide-git-compare-arrows"
-                      class="ml-auto font-bold"
+                      class="ml-auto font-semibold"
                       @click="
                         () => {
                           void toggleComparison(selectedWorkout)
@@ -1287,7 +1287,7 @@
                   </div>
 
                   <div v-if="selectedWorkout" class="space-y-2">
-                    <h1 class="text-2xl font-black tracking-tight text-highlighted">
+                    <h1 class="text-2xl font-bold tracking-tight text-highlighted">
                       {{ selectedWorkout.title }}
                     </h1>
                     <p class="text-sm text-muted">
@@ -1295,26 +1295,26 @@
                       {{ formatDateLabel(selectedWorkout.date) }}
                     </p>
                     <div
-                      class="flex flex-wrap items-center gap-x-6 gap-y-2 text-[10px] font-black uppercase tracking-widest text-neutral-400"
+                      class="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-medium text-muted"
                     >
                       <div class="flex items-center gap-1.5">
                         <UIcon :name="workoutTypeIcon(selectedWorkout.type)" class="h-3.5 w-3.5" />
                         {{ t('type') }}
-                        <span class="text-neutral-600 dark:text-neutral-200">
+                        <span class="text-toned">
                           {{ selectedWorkout.type || t('workout') }}
                         </span>
                       </div>
                       <div class="flex items-center gap-1.5">
                         <UIcon name="i-lucide-database" class="h-3.5 w-3.5" />
                         {{ t('source') }}
-                        <span class="text-neutral-600 dark:text-neutral-200">
+                        <span class="text-toned">
                           {{ selectedWorkout.source || t('unknown') }}
                         </span>
                       </div>
                       <div class="flex items-center gap-1.5">
                         <UIcon name="i-lucide-timer" class="h-3.5 w-3.5" />
                         {{ t('duration_label') }}
-                        <span class="text-neutral-600 dark:text-neutral-200">
+                        <span class="text-toned">
                           {{
                             formatDuration(
                               selectedWorkout.durationSec || selectedWorkout.elapsedTimeSec
@@ -1325,7 +1325,7 @@
                       <div class="flex items-center gap-1.5">
                         <UIcon name="i-lucide-route" class="h-3.5 w-3.5" />
                         {{ t('distance_label') }}
-                        <span class="text-neutral-600 dark:text-neutral-200">
+                        <span class="text-toned">
                           {{ formatDistance(selectedWorkout.distanceMeters) }}
                         </span>
                       </div>
@@ -1338,21 +1338,21 @@
                       >
                         <UIcon name="i-lucide-mountain" class="h-3.5 w-3.5" />
                         {{ t('elevation_label') }}
-                        <span class="text-neutral-600 dark:text-neutral-200">
+                        <span class="text-toned">
                           {{ formatMeters(selectedWorkout.elevationGain) }}
                         </span>
                       </div>
                       <div class="flex items-center gap-1.5">
                         <UIcon name="i-lucide-flame" class="h-3.5 w-3.5" />
                         {{ t('load_label') }}
-                        <span class="text-neutral-600 dark:text-neutral-200">
+                        <span class="text-toned">
                           {{ formatLoad(selectedWorkout.trainingLoad || selectedWorkout.tss) }}
                         </span>
                       </div>
                       <div class="flex items-center gap-1.5">
                         <UIcon name="i-lucide-chart-column" class="h-3.5 w-3.5" />
                         {{ t('view') }}
-                        <span class="text-neutral-600 dark:text-neutral-200">
+                        <span class="text-toned">
                           {{ selectedWorkoutSourceLabel }}
                         </span>
                       </div>
@@ -1364,15 +1364,13 @@
                       <div
                         v-for="stat in workoutHeadlineStats"
                         :key="stat.label"
-                        class="rounded-2xl border border-default/70 bg-muted/20 p-3"
+                        class="rounded-xl border border-default/70 bg-muted/20 p-3"
                       >
-                        <div
-                          class="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.2em] text-muted"
-                        >
+                        <div class="flex items-center gap-2 text-xs font-medium text-muted">
                           <UIcon :name="stat.icon" class="h-3.5 w-3.5" />
                           {{ stat.label }}
                         </div>
-                        <div class="mt-2 text-lg font-bold text-highlighted">
+                        <div class="mt-2 text-lg font-semibold text-highlighted">
                           {{ stat.value }}
                         </div>
                       </div>
@@ -1380,7 +1378,7 @@
                   </div>
 
                   <div v-else-if="selectedWorkoutUnavailable" class="space-y-2">
-                    <h1 class="text-2xl font-black tracking-tight text-highlighted">
+                    <h1 class="text-2xl font-bold tracking-tight text-highlighted">
                       {{ t('explorer_unavailable_title') }}
                     </h1>
                     <p class="max-w-2xl text-sm text-muted">
@@ -1389,7 +1387,7 @@
                   </div>
 
                   <div v-else class="space-y-2">
-                    <h1 class="text-2xl font-black tracking-tight text-highlighted">
+                    <h1 class="text-2xl font-bold tracking-tight text-highlighted">
                       {{ t('explorer_choose_title') }}
                     </h1>
                     <p class="max-w-2xl text-sm text-muted">
@@ -1398,11 +1396,11 @@
                   </div>
                 </div>
 
-                <div class="max-w-sm rounded-2xl border border-default/70 bg-muted/20 p-4">
-                  <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
+                <div class="max-w-sm rounded-xl border border-default/70 bg-muted/20 p-4">
+                  <div class="text-xs font-medium text-muted">
                     {{ t('explorer_current_preset') }}
                   </div>
-                  <div class="mt-2 text-base font-bold text-highlighted">
+                  <div class="mt-2 text-base font-semibold text-highlighted">
                     {{ presetText(selectedPreset.name) }}
                   </div>
                   <p class="mt-1 text-sm text-muted">
@@ -1477,7 +1475,7 @@
               />
               <div
                 v-if="selectedPreset.visualType === 'combo'"
-                class="text-[10px] font-bold uppercase tracking-[0.16em] text-muted"
+                class="text-xs font-medium text-muted"
               >
                 {{ t('explorer_dual_axis') }}
               </div>
@@ -1518,7 +1516,7 @@
               <template #header>
                 <div class="flex items-center justify-between">
                   <div>
-                    <div class="text-xs font-black uppercase tracking-widest text-neutral-500">
+                    <div class="text-xs font-medium text-muted">
                       {{ presetText(selectedPreset.name) }}
                     </div>
                     <div class="mt-1 text-sm text-muted">
@@ -1567,7 +1565,7 @@
               <template #header>
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <div class="text-xs font-black uppercase tracking-widest text-neutral-500">
+                    <div class="text-xs font-medium text-muted">
                       {{ t('explorer_pinned_charts') }}
                     </div>
                     <div class="mt-1 text-sm text-muted">
@@ -1604,7 +1602,7 @@
                   <template #header>
                     <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                       <div>
-                        <div class="text-sm font-bold text-highlighted">
+                        <div class="text-sm font-semibold text-highlighted">
                           {{ presetText(entry.preset.name) }}
                         </div>
                         <div class="mt-1 text-xs text-muted">
@@ -1669,7 +1667,7 @@
 
               <div
                 v-else
-                class="rounded-2xl border border-dashed border-default/70 bg-muted/10 p-6 text-sm text-muted"
+                class="rounded-xl border border-dashed border-default/70 bg-muted/10 p-6 text-sm text-muted"
               >
                 {{ t('explorer_pinned_empty') }}
               </div>

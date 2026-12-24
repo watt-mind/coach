@@ -4,7 +4,7 @@
     <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
       <div class="flex items-start gap-4">
         <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-gray-200 dark:ring-gray-700"
+          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
           <img
             src="/images/logos/intervals.png"
@@ -13,14 +13,12 @@
           />
         </div>
         <div>
-          <h3 class="font-semibold">Intervals.icu</h3>
+          <h3 class="text-base font-semibold text-highlighted">Intervals.icu</h3>
           <p class="text-sm text-muted">{{ t('apps_card_intervals_desc') }}</p>
         </div>
       </div>
 
-      <div
-        class="flex items-center justify-end gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto"
-      >
+      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
         <div v-if="!intervalsConnected" class="flex flex-col items-end gap-2">
           <UButton
             color="neutral"
@@ -54,7 +52,7 @@
             color="success"
             variant="solid"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             icon="i-heroicons-arrow-path"
             :loading="syncingProviders.has('intervals')"
             @click="
@@ -83,7 +81,7 @@
     <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
       <div class="flex items-start gap-4">
         <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-gray-200 dark:ring-gray-700"
+          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
           <img
             src="/images/logos/whoop_square.svg"
@@ -92,12 +90,12 @@
           />
         </div>
         <div>
-          <h3 class="font-semibold">WHOOP</h3>
+          <h3 class="text-base font-semibold text-highlighted">WHOOP</h3>
           <p class="text-sm text-muted">{{ t('apps_card_whoop_desc') }}</p>
         </div>
       </div>
 
-      <div class="flex flex-col gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto">
+      <div class="flex flex-col gap-2 pt-4 border-t border-default mt-auto">
         <div class="flex items-center justify-end gap-2">
           <div v-if="!whoopConnected">
             <UTooltip
@@ -127,7 +125,7 @@
               color="success"
               variant="solid"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               icon="i-heroicons-arrow-path"
               :loading="syncingProviders.has('whoop')"
               @click="
@@ -156,7 +154,7 @@
     <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
       <div class="flex items-start gap-4">
         <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-gray-200 dark:ring-gray-700"
+          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
           <img
             src="/images/logos/oura.svg"
@@ -165,12 +163,12 @@
           />
         </div>
         <div>
-          <h3 class="font-semibold">Oura</h3>
+          <h3 class="text-base font-semibold text-highlighted">Oura</h3>
           <p class="text-sm text-muted">{{ t('apps_card_oura_desc') }}</p>
         </div>
       </div>
 
-      <div class="flex flex-col gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto">
+      <div class="flex flex-col gap-2 pt-4 border-t border-default mt-auto">
         <div class="flex items-center justify-end gap-2">
           <div v-if="!ouraConnected">
             <UButton
@@ -191,7 +189,7 @@
               color="success"
               variant="solid"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               icon="i-heroicons-arrow-path"
               :loading="syncingProviders.has('oura')"
               @click="
@@ -220,7 +218,7 @@
     <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
       <div class="flex items-start gap-4">
         <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-gray-200 dark:ring-gray-700"
+          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
           <img
             src="/images/logos/withings.png"
@@ -229,14 +227,12 @@
           />
         </div>
         <div>
-          <h3 class="font-semibold">Withings</h3>
+          <h3 class="text-base font-semibold text-highlighted">Withings</h3>
           <p class="text-sm text-muted">{{ t('apps_card_withings_desc') }}</p>
         </div>
       </div>
 
-      <div
-        class="flex items-center justify-end gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto"
-      >
+      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
         <div v-if="!withingsConnected">
           <UButton
             color="neutral"
@@ -256,7 +252,7 @@
             color="success"
             variant="solid"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             icon="i-heroicons-arrow-path"
             :loading="syncingProviders.has('withings')"
             @click="
@@ -284,7 +280,7 @@
     <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
       <div class="flex items-start gap-4">
         <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-gray-200 dark:ring-gray-700"
+          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
           <img
             src="/images/logos/yazio_square.webp"
@@ -293,14 +289,12 @@
           />
         </div>
         <div>
-          <h3 class="font-semibold">Yazio</h3>
+          <h3 class="text-base font-semibold text-highlighted">Yazio</h3>
           <p class="text-sm text-muted">{{ t('apps_card_yazio_desc') }}</p>
         </div>
       </div>
 
-      <div
-        class="flex items-center justify-end gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto"
-      >
+      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
         <div v-if="!yazioConnected">
           <UButton
             color="neutral"
@@ -320,7 +314,7 @@
             color="success"
             variant="solid"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             icon="i-heroicons-arrow-path"
             :loading="syncingProviders.has('yazio')"
             @click="
@@ -348,7 +342,7 @@
     <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
       <div class="flex items-start gap-4">
         <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-gray-200 dark:ring-gray-700"
+          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
           <img
             src="/images/logos/fitbit_square.png"
@@ -357,14 +351,12 @@
           />
         </div>
         <div>
-          <h3 class="font-semibold">Fitbit</h3>
+          <h3 class="text-base font-semibold text-highlighted">Fitbit</h3>
           <p class="text-sm text-muted">{{ t('apps_card_fitbit_desc') }}</p>
         </div>
       </div>
 
-      <div
-        class="flex items-center justify-end gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto"
-      >
+      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
         <div v-if="!fitbitConnected">
           <UButton
             color="neutral"
@@ -384,7 +376,7 @@
             color="success"
             variant="solid"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             icon="i-heroicons-arrow-path"
             :loading="syncingProviders.has('fitbit')"
             @click="
@@ -412,7 +404,7 @@
     <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
       <div class="flex items-start gap-4">
         <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-gray-200 dark:ring-gray-700"
+          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
           <img
             src="/images/logos/hevy-icon.png"
@@ -421,14 +413,12 @@
           />
         </div>
         <div>
-          <h3 class="font-semibold">Hevy</h3>
+          <h3 class="text-base font-semibold text-highlighted">Hevy</h3>
           <p class="text-sm text-muted">{{ t('apps_card_hevy_desc') }}</p>
         </div>
       </div>
 
-      <div
-        class="flex items-center justify-end gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto"
-      >
+      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
         <div v-if="!hevyConnected">
           <UButton
             color="neutral"
@@ -448,7 +438,7 @@
             color="success"
             variant="solid"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             icon="i-heroicons-arrow-path"
             :loading="syncingProviders.has('hevy')"
             @click="
@@ -483,14 +473,12 @@
           />
         </div>
         <div>
-          <h3 class="font-semibold">Liftosaur</h3>
+          <h3 class="text-base font-semibold text-highlighted">Liftosaur</h3>
           <p class="text-sm text-muted">{{ t('apps_card_liftosaur_desc') }}</p>
         </div>
       </div>
 
-      <div
-        class="flex items-center justify-end gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto"
-      >
+      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
         <div v-if="!liftosaurConnected">
           <UButton
             color="neutral"
@@ -510,7 +498,7 @@
             color="success"
             variant="solid"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             icon="i-heroicons-arrow-path"
             :loading="syncingProviders.has('liftosaur')"
             @click="
@@ -545,7 +533,7 @@
           />
         </div>
         <div>
-          <h3 class="font-semibold">Garmin</h3>
+          <h3 class="text-base font-semibold text-highlighted">Garmin</h3>
           <p class="text-sm text-muted">
             {{ t('apps_card_garmin_desc') }}
           </p>
@@ -560,9 +548,7 @@
         :description="garminErrorMessage"
       />
 
-      <div
-        class="flex items-center justify-end gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto"
-      >
+      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
         <div v-if="!garminConnected">
           <UButton
             color="neutral"
@@ -582,7 +568,7 @@
             color="success"
             variant="solid"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             icon="i-heroicons-arrow-path"
             :loading="syncingProviders.has('garmin')"
             @click="
@@ -610,7 +596,7 @@
     <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
       <div class="flex items-start gap-4">
         <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-gray-200 dark:ring-gray-700"
+          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
           <img
             src="/images/logos/wahoo_logo_square.jpeg"
@@ -619,14 +605,12 @@
           />
         </div>
         <div>
-          <h3 class="font-semibold">Wahoo</h3>
+          <h3 class="text-base font-semibold text-highlighted">Wahoo</h3>
           <p class="text-sm text-muted">{{ t('apps_card_wahoo_desc') }}</p>
         </div>
       </div>
 
-      <div
-        class="flex items-center justify-end gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto"
-      >
+      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
         <div v-if="!wahooConnected">
           <UButton
             color="neutral"
@@ -646,7 +630,7 @@
             color="success"
             variant="solid"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             icon="i-heroicons-arrow-path"
             :loading="syncingProviders.has('wahoo')"
             @click="
@@ -674,7 +658,7 @@
     <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
       <div class="flex items-start gap-4">
         <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-gray-200 dark:ring-gray-700"
+          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
           <img
             src="/images/logos/polar_logo_square.png"
@@ -683,14 +667,12 @@
           />
         </div>
         <div>
-          <h3 class="font-semibold">Polar</h3>
+          <h3 class="text-base font-semibold text-highlighted">Polar</h3>
           <p class="text-sm text-muted">{{ t('apps_card_polar_desc') }}</p>
         </div>
       </div>
 
-      <div
-        class="flex items-center justify-end gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto"
-      >
+      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
         <div v-if="!polarConnected">
           <UButton
             color="neutral"
@@ -710,7 +692,7 @@
             color="success"
             variant="solid"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             icon="i-heroicons-arrow-path"
             :loading="syncingProviders.has('polar')"
             @click="
@@ -738,7 +720,7 @@
     <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
       <div class="flex items-start gap-4">
         <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-gray-200 dark:ring-gray-700"
+          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
           <img
             src="/images/logos/strava.svg"
@@ -747,14 +729,12 @@
           />
         </div>
         <div>
-          <h3 class="font-semibold">Strava</h3>
+          <h3 class="text-base font-semibold text-highlighted">Strava</h3>
           <p class="text-sm text-muted">{{ t('apps_card_strava_desc') }}</p>
         </div>
       </div>
 
-      <div
-        class="flex items-center justify-end gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto"
-      >
+      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
         <div v-if="!stravaConnected">
           <UTooltip
             :text="
@@ -783,7 +763,7 @@
             color="success"
             variant="solid"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             icon="i-heroicons-arrow-path"
             :loading="syncingProviders.has('strava')"
             @click="
@@ -818,14 +798,12 @@
           />
         </div>
         <div>
-          <h3 class="font-semibold">ROUVY</h3>
+          <h3 class="text-base font-semibold text-highlighted">ROUVY</h3>
           <p class="text-sm text-muted">{{ t('apps_card_rouvy_desc') }}</p>
         </div>
       </div>
 
-      <div
-        class="flex items-center justify-end gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto"
-      >
+      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
         <div v-if="!rouvyConnected">
           <UButton
             color="neutral"
@@ -845,7 +823,7 @@
             color="success"
             variant="solid"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             icon="i-heroicons-arrow-path"
             :loading="syncingProviders.has('rouvy')"
             @click="
@@ -880,12 +858,12 @@
           />
         </div>
         <div>
-          <h3 class="font-semibold">Ultrahuman</h3>
+          <h3 class="text-base font-semibold text-highlighted">Ultrahuman</h3>
           <p class="text-sm text-muted">{{ t('apps_card_ultrahuman_desc') }}</p>
         </div>
       </div>
 
-      <div class="flex flex-col gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto">
+      <div class="flex flex-col gap-2 pt-4 border-t border-default mt-auto">
         <div class="flex items-center justify-end gap-2">
           <div v-if="!ultrahumanConnected">
             <UButton
@@ -906,7 +884,7 @@
               color="success"
               variant="solid"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               icon="i-heroicons-arrow-path"
               :loading="syncingProviders.has('ultrahuman')"
               @click="
@@ -935,19 +913,17 @@
     <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
       <div class="flex items-start gap-4">
         <div
-          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-gray-200 dark:ring-gray-700"
+          class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
           <UIcon name="i-simple-icons-telegram" class="w-8 h-8 text-[#26A5E4]" />
         </div>
         <div>
-          <h3 class="font-semibold">Telegram</h3>
+          <h3 class="text-base font-semibold text-highlighted">Telegram</h3>
           <p class="text-sm text-muted">{{ t('apps_card_telegram_desc') }}</p>
         </div>
       </div>
 
-      <div
-        class="flex items-center justify-end gap-2 pt-4 border-t border-gray-100 dark:border-gray-800 mt-auto"
-      >
+      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
         <div v-if="!telegramConnected">
           <UButton
             color="neutral"
@@ -968,7 +944,7 @@
             color="success"
             variant="solid"
             size="sm"
-            class="font-bold"
+            class="font-semibold"
             icon="i-heroicons-check-circle"
           >
             {{ t('apps_status_connected') }}

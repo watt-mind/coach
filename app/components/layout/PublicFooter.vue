@@ -15,13 +15,13 @@
               class="h-12 w-auto object-contain"
             />
           </NuxtLink>
-          <p class="text-sm leading-relaxed text-gray-400">
+          <p class="text-sm leading-relaxed text-muted">
             {{ t('footer.tagline') }}
           </p>
         </div>
 
         <nav
-          class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-gray-400"
+          class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted"
           aria-label="Footer"
         >
           <NuxtLink to="/#pricing" class="whitespace-nowrap transition-colors hover:text-white">{{
@@ -64,7 +64,7 @@
         </nav>
       </div>
 
-      <p class="mt-10 text-sm text-gray-400">
+      <p class="mt-10 text-sm text-muted">
         {{ t('footer.copyright') }}
       </p>
     </UContainer>

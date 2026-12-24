@@ -217,7 +217,7 @@
               :label="widgetId ? t('builder_update') : t('builder_save')"
               icon="i-lucide-save"
               size="sm"
-              class="font-bold"
+              class="font-semibold"
               :loading="saving"
               @click="
                 () => {
@@ -234,25 +234,23 @@
       <div class="flex h-full flex-col overflow-y-auto md:flex-row md:overflow-hidden">
         <!-- Left Pane: Controls -->
         <div
-          class="w-full shrink-0 md:w-1/3 lg:w-1/4 md:h-full md:overflow-y-auto border-b md:border-b-0 md:border-r border-gray-100 dark:border-gray-800 p-6 space-y-8 bg-neutral-50/30 dark:bg-neutral-900/10"
+          class="w-full shrink-0 md:w-1/3 lg:w-1/4 md:h-full md:overflow-y-auto border-b md:border-b-0 md:border-r border-default p-6 space-y-8 bg-muted/30"
         >
           <div class="space-y-6">
             <div class="space-y-4">
-              <h3 class="text-[10px] font-black uppercase tracking-widest text-neutral-400 italic">
+              <h3 class="text-base font-semibold text-highlighted">
                 {{ t('builder_data_scope') }}
               </h3>
-              <p class="text-xs text-neutral-500 italic leading-relaxed">
+              <p class="text-xs text-muted leading-relaxed">
                 {{ t('builder_scope_hint') }}
               </p>
               <AnalyticsScopeSelector v-model="state.scope" class="w-full" />
             </div>
 
-            <div class="border-t border-gray-100 dark:border-gray-800" />
+            <div class="border-t border-default" />
 
             <div>
-              <h3
-                class="text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-4 italic"
-              >
+              <h3 class="text-base font-semibold text-highlighted mb-4">
                 {{ t('builder_core_definition') }}
               </h3>
               <div class="space-y-4">
@@ -274,12 +272,10 @@
               </div>
             </div>
 
-            <div class="border-t border-gray-100 dark:border-gray-800" />
+            <div class="border-t border-default" />
 
             <div>
-              <h3
-                class="text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-4 italic"
-              >
+              <h3 class="text-base font-semibold text-highlighted mb-4">
                 {{ t('builder_time_aggregation') }}
               </h3>
               <div class="space-y-4">
@@ -297,13 +293,11 @@
               </div>
             </div>
 
-            <div class="border-t border-gray-100 dark:border-gray-800" />
+            <div class="border-t border-default" />
 
             <div>
               <div class="flex items-center justify-between mb-4">
-                <h3
-                  class="text-[10px] font-black uppercase tracking-widest text-neutral-400 italic"
-                >
+                <h3 class="text-base font-semibold text-highlighted">
                   {{ t('builder_metrics') }}
                 </h3>
                 <UButton
@@ -322,18 +316,16 @@
 
               <div
                 v-if="state.metrics.length === 0"
-                class="p-4 border-2 border-dashed border-gray-100 dark:border-gray-800 rounded-xl text-center"
+                class="p-4 border-2 border-dashed border-default rounded-xl text-center"
               >
-                <span class="text-[10px] font-bold text-neutral-400 uppercase tracking-tight">{{
-                  t('builder_no_metrics')
-                }}</span>
+                <span class="text-xs font-medium text-muted">{{ t('builder_no_metrics') }}</span>
               </div>
 
               <div v-else class="space-y-3">
                 <div
                   v-for="(metric, index) in state.metrics"
                   :key="index"
-                  class="p-3 bg-white dark:bg-neutral-800 border border-gray-100 dark:border-gray-800 rounded-xl space-y-3 relative group"
+                  class="p-3 bg-default border border-default rounded-xl space-y-3 relative group"
                 >
                   <UButton
                     :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
@@ -341,7 +333,7 @@
                     variant="ghost"
                     icon="i-lucide-x"
                     size="xs"
-                    class="absolute -top-2 -right-2 hidden group-hover:flex shadow-sm bg-white dark:bg-gray-900 rounded-full"
+                    class="absolute -top-2 -right-2 hidden group-hover:flex shadow-sm bg-default rounded-full"
                     @click="
                       () => {
                         void removeMetric(index)
@@ -373,13 +365,11 @@
         </div>
 
         <!-- Right Pane: Live Preview -->
-        <div class="flex-1 md:h-full p-4 sm:p-8 bg-white dark:bg-gray-900 md:overflow-y-auto">
+        <div class="flex-1 md:h-full p-4 sm:p-8 bg-default md:overflow-y-auto">
           <div class="max-w-5xl mx-auto h-full flex flex-col">
             <div class="mb-8 flex items-end justify-between">
               <div>
-                <h2
-                  class="text-3xl font-black text-gray-900 dark:text-white uppercase tracking-tight"
-                >
+                <h2 class="text-lg font-semibold text-highlighted">
                   {{ state.name || t('builder_untitled') }}
                 </h2>
                 <div class="flex items-center gap-2 mt-1">
@@ -387,7 +377,7 @@
                     color="neutral"
                     variant="subtle"
                     size="xs"
-                    class="font-black uppercase tracking-widest"
+                    class="font-semibold capitalize"
                   >
                     {{ state.source }}
                   </UBadge>
@@ -395,22 +385,20 @@
                     color="primary"
                     variant="subtle"
                     size="xs"
-                    class="font-black uppercase tracking-widest"
+                    class="font-semibold capitalize"
                   >
                     {{ state.grouping }}
                   </UBadge>
                 </div>
               </div>
-              <p
-                class="text-[10px] text-neutral-400 italic uppercase font-black tracking-widest mb-1"
-              >
+              <p class="text-xs text-muted font-medium mb-1">
                 {{ t('builder_live_preview') }}
               </p>
             </div>
 
             <!-- Preview Chart -->
             <UCard
-              class="flex-1 min-h-[400px] border-2 border-primary-500/10 shadow-xl overflow-hidden"
+              class="flex-1 min-h-[400px] border-2 border-primary-500/10 shadow-sm overflow-hidden"
               :ui="{ body: 'p-0 h-full' }"
             >
               <div v-if="loadingWidget" class="h-full flex items-center justify-center">
@@ -420,10 +408,10 @@
                 v-else-if="state.metrics.length === 0"
                 class="h-full flex flex-col items-center justify-center text-center p-12"
               >
-                <div class="inline-flex p-4 bg-neutral-50 dark:bg-neutral-800 rounded-full mb-4">
-                  <UIcon name="i-lucide-plus" class="w-8 h-8 text-neutral-300" />
+                <div class="inline-flex p-4 bg-muted rounded-full mb-4">
+                  <UIcon name="i-lucide-plus" class="w-8 h-8 text-dimmed" />
                 </div>
-                <p class="text-sm font-bold text-neutral-500 uppercase tracking-tight">
+                <p class="text-sm font-semibold text-muted">
                   {{ t('builder_preview_empty') }}
                 </p>
               </div>

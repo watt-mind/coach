@@ -5,13 +5,15 @@
       <template #header>
         <div class="flex items-center gap-2">
           <UIcon name="i-heroicons-calendar" class="w-5 h-5 text-warning" />
-          <h2 class="text-xl font-semibold">{{ t('danger_schedule_header') }}</h2>
+          <h2 class="text-lg font-semibold text-highlighted">{{ t('danger_schedule_header') }}</h2>
         </div>
       </template>
 
       <div class="space-y-4">
         <div>
-          <h3 class="font-medium mb-1">{{ t('danger_schedule_clear_title') }}</h3>
+          <h3 class="text-base font-semibold text-highlighted mb-1">
+            {{ t('danger_schedule_clear_title') }}
+          </h3>
           <p class="text-sm text-muted mb-3">
             {{ t('danger_schedule_clear_desc') }}
           </p>
@@ -62,13 +64,15 @@
       <template #header>
         <div class="flex items-center gap-2">
           <UIcon name="i-heroicons-user-circle" class="w-5 h-5 text-warning" />
-          <h2 class="text-xl font-semibold">{{ t('danger_athlete_header') }}</h2>
+          <h2 class="text-lg font-semibold text-highlighted">{{ t('danger_athlete_header') }}</h2>
         </div>
       </template>
 
       <div class="space-y-4">
         <div>
-          <h3 class="font-medium mb-1">{{ t('danger_athlete_wipe_title') }}</h3>
+          <h3 class="text-base font-semibold text-highlighted mb-1">
+            {{ t('danger_athlete_wipe_title') }}
+          </h3>
           <p class="text-sm text-muted mb-3">
             {{ t('danger_athlete_wipe_desc') }}
           </p>
@@ -93,13 +97,15 @@
       <template #header>
         <div class="flex items-center gap-2">
           <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-warning" />
-          <h2 class="text-xl font-semibold">{{ t('danger_ai_header') }}</h2>
+          <h2 class="text-lg font-semibold text-highlighted">{{ t('danger_ai_header') }}</h2>
         </div>
       </template>
 
       <div class="space-y-4">
         <div>
-          <h3 class="font-medium mb-1">{{ t('danger_ai_wipe_title') }}</h3>
+          <h3 class="text-base font-semibold text-highlighted mb-1">
+            {{ t('danger_ai_wipe_title') }}
+          </h3>
           <p class="text-sm text-muted mb-3">
             {{ t('danger_ai_wipe_desc') }}
           </p>
@@ -124,13 +130,15 @@
       <template #header>
         <div class="flex items-center gap-2">
           <UIcon name="i-heroicons-circle-stack" class="w-5 h-5 text-warning" />
-          <h2 class="text-xl font-semibold">{{ t('danger_imported_header') }}</h2>
+          <h2 class="text-lg font-semibold text-highlighted">{{ t('danger_imported_header') }}</h2>
         </div>
       </template>
 
       <div class="space-y-6">
         <div>
-          <h3 class="font-medium mb-1">{{ t('danger_activities_wipe_title') }}</h3>
+          <h3 class="text-base font-semibold text-highlighted mb-1">
+            {{ t('danger_activities_wipe_title') }}
+          </h3>
           <p class="text-sm text-muted mb-3">
             {{ t('danger_activities_wipe_desc') }}
           </p>
@@ -151,7 +159,9 @@
         <USeparator />
 
         <div>
-          <h3 class="font-medium mb-1">{{ t('danger_wellness_wipe_title') }}</h3>
+          <h3 class="text-base font-semibold text-highlighted mb-1">
+            {{ t('danger_wellness_wipe_title') }}
+          </h3>
           <p class="text-sm text-muted mb-3">
             {{ t('danger_wellness_wipe_desc') }}
           </p>
@@ -172,7 +182,9 @@
         <USeparator />
 
         <div>
-          <h3 class="font-medium mb-1">{{ t('danger_nutrition_wipe_title') }}</h3>
+          <h3 class="text-base font-semibold text-highlighted mb-1">
+            {{ t('danger_nutrition_wipe_title') }}
+          </h3>
           <p class="text-sm text-muted mb-3">
             {{ t('danger_nutrition_wipe_desc') }}
           </p>
@@ -197,7 +209,7 @@
       <template #header>
         <div class="flex items-center gap-2">
           <UIcon name="i-heroicons-exclamation-triangle" class="w-5 h-5 text-error" />
-          <h2 class="text-xl font-semibold text-error">{{ t('danger_account_header') }}</h2>
+          <h2 class="text-lg font-semibold text-error">{{ t('danger_account_header') }}</h2>
         </div>
       </template>
 
@@ -229,13 +241,15 @@
       <template #header>
         <div class="flex items-center gap-2">
           <UIcon name="i-heroicons-arrow-down-tray" class="w-5 h-5 text-primary" />
-          <h2 class="text-xl font-semibold">{{ t('danger_export_header') }}</h2>
+          <h2 class="text-lg font-semibold text-highlighted">{{ t('danger_export_header') }}</h2>
         </div>
       </template>
 
       <div class="space-y-4">
         <div>
-          <h3 class="font-medium mb-1">{{ t('danger_export_title') }}</h3>
+          <h3 class="text-base font-semibold text-highlighted mb-1">
+            {{ t('danger_export_title') }}
+          </h3>
           <p class="text-sm text-muted mb-3">
             {{ t('danger_export_desc') }}
           </p>

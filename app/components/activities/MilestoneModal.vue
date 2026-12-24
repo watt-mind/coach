@@ -8,14 +8,14 @@
       <div v-if="milestone" class="space-y-6">
         <!-- Header Info with Big Icon -->
         <div class="flex items-center gap-4">
-          <div :class="['p-4 rounded-2xl ring-1 ring-inset', typeColorClasses]">
+          <div :class="['p-4 rounded-xl ring-1 ring-inset', typeColorClasses]">
             <UIcon :name="typeIcon" class="w-8 h-8" />
           </div>
           <div>
-            <div class="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400 mb-1">
+            <div class="text-xs font-medium text-muted mb-1">
               {{ typeLabel }}
             </div>
-            <h3 class="text-xl font-black text-gray-900 dark:text-white leading-tight">
+            <h3 class="text-base font-semibold text-highlighted">
               {{ milestone.title }}
             </h3>
           </div>
@@ -24,43 +24,43 @@
         <!-- Metric Details -->
         <div
           v-if="milestone.metric || milestone.value"
-          class="bg-gray-50 dark:bg-gray-900 rounded-xl p-4 border border-gray-100 dark:border-gray-800"
+          class="bg-muted rounded-xl p-4 border border-default"
         >
           <div class="grid grid-cols-2 gap-4">
             <div v-if="milestone.metric">
-              <div class="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1">
+              <div class="text-xs font-medium text-muted mb-1">
                 {{ t('milestone_metric') }}
               </div>
-              <div class="text-sm font-bold text-gray-900 dark:text-white">
+              <div class="text-sm font-semibold text-highlighted">
                 {{ milestone.metric }}
               </div>
             </div>
             <div v-if="milestone.sportProfileName">
-              <div class="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1">
+              <div class="text-xs font-medium text-muted mb-1">
                 {{ t('milestone_sport_profile') }}
               </div>
-              <div class="text-sm font-bold text-gray-900 dark:text-white">
+              <div class="text-sm font-semibold text-highlighted">
                 {{ milestone.sportProfileName }}
               </div>
             </div>
             <div v-if="milestone.value != null">
-              <div class="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1">
+              <div class="text-xs font-medium text-muted mb-1">
                 {{ t('milestone_new_value') }}
               </div>
-              <div class="text-sm font-bold text-gray-900 dark:text-white">
+              <div class="text-sm font-semibold text-highlighted">
                 {{ milestone.value }}{{ milestone.unit || '' }}
               </div>
             </div>
             <div v-if="milestone.oldValue != null">
-              <div class="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1">
+              <div class="text-xs font-medium text-muted mb-1">
                 {{ t('milestone_previous') }}
               </div>
-              <div class="text-sm font-bold text-gray-900 dark:text-white">
+              <div class="text-sm font-semibold text-highlighted">
                 {{ milestone.oldValue }}{{ milestone.unit || '' }}
               </div>
             </div>
             <div v-if="milestone.priority">
-              <div class="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1">
+              <div class="text-xs font-medium text-muted mb-1">
                 {{ t('milestone_priority') }}
               </div>
               <UBadge :color="priorityColor" variant="subtle" size="xs">
@@ -72,19 +72,17 @@
 
         <!-- Description -->
         <div v-if="milestone.description" class="space-y-2">
-          <div class="text-[10px] font-black uppercase tracking-widest text-gray-500">
+          <div class="text-xs font-medium text-muted">
             {{ t('milestone_notes') }}
           </div>
           <p
-            class="text-sm text-gray-600 dark:text-gray-400 leading-relaxed bg-white dark:bg-gray-950 p-4 rounded-xl border border-gray-100 dark:border-gray-800"
+            class="text-sm text-toned leading-relaxed bg-default p-4 rounded-xl border border-default"
           >
             {{ milestone.description }}
           </p>
         </div>
 
-        <div
-          class="flex items-center gap-2 text-[10px] text-gray-400 font-bold uppercase tracking-widest"
-        >
+        <div class="flex items-center gap-2 text-xs text-muted font-medium">
           <UIcon name="i-heroicons-calendar" class="w-3.5 h-3.5" />
           <span>{{ t('milestone_recorded', { date: recordedDate }) }}</span>
         </div>
@@ -93,13 +91,13 @@
 
     <template #footer>
       <div class="flex justify-between items-center w-full">
-        <div class="text-[10px] text-gray-400 font-bold uppercase tracking-widest">
+        <div class="text-xs text-muted font-medium">
           {{ t('milestone_brand') }}
         </div>
         <UButton
           color="neutral"
           variant="ghost"
-          class="font-bold uppercase text-[10px] tracking-widest"
+          class="font-semibold text-xs"
           @click="
             () => {
               isOpen = false

@@ -94,61 +94,28 @@
     return 'i-heroicons-trophy'
   }
 
-  function getCardClass(pb: any) {
-    const isHero = heroTypes.includes(pb.type)
-    const recent = isRecent(pb.date)
-
-    let classes =
-      'relative group overflow-hidden transition-all duration-500 ease-out hover:-translate-y-1 '
-
-    // Glassmorphism base
-    classes +=
-      'backdrop-blur-md bg-white/80 dark:bg-gray-900/60 border border-gray-100 dark:border-white/5 '
-
-    if (isHero) {
-      classes +=
-        'md:col-span-2 lg:col-span-1 border-amber-400/30 dark:border-amber-400/20 shadow-[0_0_20px_-12px_rgba(251,191,36,0.2)] '
-    } else {
-      classes += 'shadow-sm hover:shadow-xl '
-    }
-
-    if (recent) {
-      if (pb.category === 'RUN') classes += 'shadow-[0_0_30px_-10px_rgba(59,130,246,0.2)] '
-      else if (pb.category === 'CYCLE') classes += 'shadow-[0_0_30px_-10px_rgba(34,197,94,0.2)] '
-      else classes += 'shadow-[0_0_30px_-10px_rgba(251,191,36,0.2)] '
-    }
-
-    return classes
-  }
-
   const activeCategories = computed(() => {
     return categories.value.filter((c) => pbsByCategory.value[c.id])
   })
 </script>
 
 <template>
-  <div class="space-y-12">
-    <div v-for="cat in activeCategories" :key="cat.id" class="space-y-8">
+  <div class="space-y-10">
+    <div v-for="cat in activeCategories" :key="cat.id" class="space-y-4">
       <!-- Section Header -->
       <div class="flex items-center gap-4 px-4 sm:px-0">
-        <div
-          class="p-3 rounded-2xl bg-white/50 dark:bg-gray-800/50 backdrop-blur-xl text-gray-900 dark:text-white border border-gray-200/50 dark:border-white/10 shadow-sm"
-        >
+        <div class="p-2 rounded-lg bg-elevated text-highlighted">
           <UIcon :name="cat.icon" class="w-6 h-6" />
         </div>
         <div>
-          <h3
-            class="text-2xl font-black text-gray-900 dark:text-white uppercase tracking-tight italic"
-          >
+          <h3 class="text-base font-semibold text-highlighted">
             {{ cat.title }}
           </h3>
-          <p
-            class="text-[10px] font-black text-gray-400 dark:text-gray-500 uppercase tracking-[0.3em]"
-          >
+          <p class="text-xs font-medium text-muted">
             {{ t('trophy_subtitle') }}
           </p>
         </div>
-        <div class="flex-1 border-b border-dashed border-gray-200 dark:border-gray-800 ml-2" />
+        <div class="flex-1 border-b border-dashed border-default ml-2" />
       </div>
 
       <!-- Trophy Grid -->
@@ -156,41 +123,28 @@
         <div
           v-for="pb in pbsByCategory[cat.id]"
           :key="pb.id"
-          class="floating-card-base grain-overlay p-5 sm:p-6 rounded-3xl flex flex-col justify-between h-full group !bg-white dark:!bg-[#111111] !border-gray-200 dark:!border-white/5"
+          class="relative overflow-hidden p-4 sm:p-6 rounded-xl flex flex-col justify-between h-full group bg-default border border-default shadow-xs"
         >
-          <!-- Hero Glow & Patterns -->
-          <div
-            v-if="heroTypes.includes(pb.type)"
-            class="absolute -top-32 -right-32 w-80 h-80 bg-amber-400/10 blur-[100px] rounded-full -z-10"
-          />
-
           <div class="relative">
             <!-- Top Header: Icon + Badge -->
             <div class="flex items-start justify-between mb-6">
-              <div
-                class="p-3 rounded-2xl bg-gray-100 dark:bg-gray-950 border border-gray-200 dark:border-white/5 group-hover:border-primary-500/40 transition-colors duration-500"
-              >
+              <div class="p-2.5 rounded-lg bg-elevated">
                 <UIcon :name="getSportIcon(pb)" class="w-6 h-6 text-primary-500" />
               </div>
 
-              <div v-if="isRecent(pb.date)" class="relative group/badge">
-                <div
-                  class="relative flex items-center gap-2 px-4 py-2 rounded-full bg-amber-400 text-black overflow-hidden shadow-[0_0_20px_rgba(251,191,36,0.4)] animate-neon-pulse"
-                >
-                  <!-- Holographic Shimmer Effect -->
-                  <div
-                    class="absolute inset-0 -translate-x-full animate-[shimmer_3s_infinite] bg-gradient-to-r from-transparent via-white/60 to-transparent skew-x-12"
-                  />
-                  <UIcon name="i-heroicons-sparkles" class="w-5 h-5 animate-spin-slow" />
-                  <span class="text-xs font-black uppercase tracking-[0.2em]">{{
-                    t('trophy_new_record')
-                  }}</span>
-                </div>
-              </div>
+              <UBadge
+                v-if="isRecent(pb.date)"
+                color="warning"
+                variant="subtle"
+                icon="i-heroicons-sparkles"
+                class="rounded-full"
+              >
+                {{ t('trophy_new_record') }}
+              </UBadge>
 
               <div
                 v-else-if="heroTypes.includes(pb.type)"
-                class="w-12 h-12 rounded-full border border-amber-400/40 text-amber-500 flex items-center justify-center bg-amber-400/5 shadow-[0_0_20px_rgba(251,191,36,0.1)]"
+                class="w-12 h-12 rounded-full border border-amber-400/40 text-amber-500 flex items-center justify-center bg-amber-400/5"
               >
                 <UIcon name="i-heroicons-trophy" class="w-6 h-6" />
               </div>
@@ -198,21 +152,16 @@
 
             <!-- Value & Label -->
             <div class="space-y-3">
-              <div
-                class="text-[11px] font-black text-gray-500 dark:text-gray-600 uppercase tracking-[0.4em] ml-1"
-              >
+              <div class="text-xs font-medium text-muted ml-1">
                 {{ formatType(pb.type) }}
               </div>
               <div class="flex items-baseline gap-4">
                 <span
-                  class="text-5xl sm:text-6xl font-black text-gray-900 dark:text-white tracking-tighter italic tabular-nums font-athletic leading-none drop-shadow-2xl"
+                  class="text-3xl font-bold text-highlighted tracking-tight tabular-nums leading-none"
                 >
                   {{ formatValue(pb) }}
                 </span>
-                <span
-                  v-if="pb.unit !== 's'"
-                  class="text-xl font-black text-gray-500 dark:text-gray-600 uppercase italic tracking-widest"
-                >
+                <span v-if="pb.unit !== 's'" class="text-xl font-bold text-muted">
                   {{ pb.unit === 'm' ? elevationUnit : pb.unit }}
                 </span>
               </div>
@@ -225,19 +174,17 @@
                 class="flex items-center gap-2 group/stat"
               >
                 <div
-                  class="w-10 h-10 rounded-2xl bg-gray-100 dark:bg-white/5 flex items-center justify-center border border-gray-200 dark:border-white/5 group-hover/stat:border-red-500/30 transition-colors"
+                  class="w-9 h-9 rounded-lg bg-elevated/50 flex items-center justify-center border border-default group-hover/stat:border-red-500/30 transition-colors"
                 >
                   <UIcon name="i-heroicons-heart" class="w-6 h-6 text-red-500/60" />
                 </div>
                 <div>
-                  <div
-                    class="text-[9px] font-bold text-gray-500 dark:text-gray-600 uppercase tracking-widest mb-0.5"
-                  >
+                  <div class="text-xs font-medium text-muted mb-0.5">
                     {{ t('trophy_avg_hr') }}
                   </div>
-                  <span class="text-base font-black text-gray-700 dark:text-gray-400 tabular-nums">
+                  <span class="text-base font-semibold text-default tabular-nums">
                     {{ pb.metadata?.avgHr || pb.workout?.averageHr }}
-                    <span class="text-[10px] text-gray-500 dark:text-gray-600">BPM</span>
+                    <span class="text-2xs text-muted">bpm</span>
                   </span>
                 </div>
               </div>
@@ -246,19 +193,17 @@
                 class="flex items-center gap-2 group/stat"
               >
                 <div
-                  class="w-10 h-10 rounded-2xl bg-gray-100 dark:bg-white/5 flex items-center justify-center border border-gray-200 dark:border-white/5 group-hover/stat:border-blue-500/30 transition-colors"
+                  class="w-9 h-9 rounded-lg bg-elevated/50 flex items-center justify-center border border-default group-hover/stat:border-blue-500/30 transition-colors"
                 >
                   <UIcon name="i-lucide-rotate-cw" class="w-6 h-6 text-blue-500/60" />
                 </div>
                 <div>
-                  <div
-                    class="text-[9px] font-bold text-gray-500 dark:text-gray-600 uppercase tracking-widest mb-0.5"
-                  >
+                  <div class="text-xs font-medium text-muted mb-0.5">
                     {{ t('trophy_avg_cadence') }}
                   </div>
-                  <span class="text-base font-black text-gray-700 dark:text-gray-400 tabular-nums">
+                  <span class="text-base font-semibold text-default tabular-nums">
                     {{ pb.metadata?.avgCadence || pb.workout?.averageCadence }}
-                    <span class="text-[10px] text-gray-500 dark:text-gray-600">RPM</span>
+                    <span class="text-2xs text-muted">rpm</span>
                   </span>
                 </div>
               </div>
@@ -266,16 +211,12 @@
           </div>
 
           <!-- Footer: Date + Action -->
-          <div
-            class="mt-6 pt-4 border-t border-gray-200 dark:border-white/5 flex items-end justify-between ml-1"
-          >
+          <div class="mt-6 pt-4 border-t border-default flex items-end justify-between ml-1">
             <div class="flex flex-col gap-1.5">
-              <div
-                class="text-[10px] font-black text-gray-500 dark:text-gray-600 uppercase tracking-[0.3em]"
-              >
+              <div class="text-xs font-medium text-muted">
                 {{ t('trophy_achieved') }}
               </div>
-              <div class="text-base font-black text-gray-700 dark:text-gray-500 italic">
+              <div class="text-base font-semibold text-default">
                 {{ getHumanDate(pb.date) }}
               </div>
             </div>
@@ -288,7 +229,7 @@
               color="neutral"
               variant="ghost"
               size="xl"
-              class="rounded-full h-14 w-14 flex items-center justify-center transition-all duration-500 hover:bg-primary-500 hover:text-white hover:scale-110 shadow-lg hover:shadow-primary-500/20 group/arrow"
+              class="rounded-full"
             />
           </div>
         </div>
@@ -298,24 +239,24 @@
     <!-- Empty State -->
     <div
       v-if="personalBests.length === 0"
-      class="text-center py-32 bg-gray-50/50 dark:bg-gray-900/30 backdrop-blur-md rounded-[50px] border-2 border-dashed border-gray-200 dark:border-white/10 max-w-2xl mx-auto"
+      class="text-center py-32 bg-muted/50 backdrop-blur-md rounded-xl border-2 border-dashed border-default max-w-2xl mx-auto"
     >
       <div
-        class="w-24 h-24 bg-white dark:bg-gray-800 rounded-[40px] shadow-2xl flex items-center justify-center mx-auto mb-8 transform -rotate-12 border border-gray-100 dark:border-white/5"
+        class="w-24 h-24 bg-default rounded-xl shadow-sm flex items-center justify-center mx-auto mb-8 transform -rotate-12 border border-default"
       >
         <UIcon name="i-heroicons-trophy" class="w-12 h-12 text-gray-200" />
       </div>
-      <h3 class="text-3xl font-black text-gray-900 dark:text-white uppercase tracking-tight italic">
+      <h3 class="text-base font-semibold text-highlighted">
         {{ t('trophy_empty_title') }}
       </h3>
-      <p class="text-base text-gray-500 max-w-sm mx-auto mt-3 font-medium leading-relaxed">
+      <p class="text-base text-muted max-w-sm mx-auto mt-3 font-medium leading-relaxed">
         {{ t('trophy_empty_description') }}
       </p>
       <UButton
         color="primary"
         variant="solid"
         size="xl"
-        class="mt-10 font-black uppercase tracking-widest rounded-2xl px-10 py-4 shadow-xl shadow-primary-500/20"
+        class="mt-10 font-semibold rounded-xl px-10 py-4 shadow-sm"
         to="/activities"
       >
         {{ t('trophy_empty_cta') }}
@@ -323,43 +264,3 @@
     </div>
   </div>
 </template>
-
-<style scoped>
-  @keyframes neon-pulse {
-    0%,
-    100% {
-      filter: drop-shadow(0 0 5px rgba(251, 191, 36, 0.4));
-    }
-    50% {
-      filter: drop-shadow(0 0 20px rgba(251, 191, 36, 0.8));
-    }
-  }
-
-  .animate-neon-pulse {
-    animation: neon-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-  }
-
-  .animate-spin-slow {
-    animation: spin 6s linear infinite;
-  }
-
-  @keyframes spin {
-    from {
-      transform: rotate(0deg);
-    }
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
-  /* Fallback for athletic font if not globally defined */
-  .font-athletic {
-    font-family:
-      'Inter var',
-      'Inter',
-      system-ui,
-      -apple-system,
-      sans-serif;
-    font-stretch: condensed;
-  }
-</style>

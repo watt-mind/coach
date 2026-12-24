@@ -363,7 +363,7 @@
   "steps_metric_power_ftp": "Teljesítmény (% FTP)",
   "steps_metric_pace_threshold": "Tempó (% küszöb)",
   "steps_metric_hr_lthr": "Pulzus (% LTHR)",
-  "steps_metric_upper_power": "TELJESÍTMÉNY",
+  "steps_metric_upper_power": "Teljesítmény",
   "steps_metric_upper_pace": "TEMPÓ",
   "steps_metric_upper_hr": "PULZUS",
   "steps_original": "Eredeti ({percent}%)",

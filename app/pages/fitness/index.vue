@@ -78,9 +78,7 @@
             class="px-4 pt-1 sm:px-0 sm:pt-0 sm:absolute sm:right-6 sm:top-6 sm:z-10"
           >
             <div class="flex items-center gap-1.5">
-              <span
-                class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest"
-              >
+              <span class="text-xs font-medium text-muted">
                 {{ t('attribution_garmin') }}
               </span>
               <img
@@ -98,12 +96,10 @@
 
           <!-- Dashboard Branding -->
           <div class="px-4 sm:px-0">
-            <h1 class="text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tight">
+            <h1 class="text-2xl font-bold tracking-tight text-highlighted">
               {{ t('branding_title') }}
             </h1>
-            <p
-              class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-[0.2em] mt-1 italic"
-            >
+            <p class="mt-1 text-sm text-muted">
               {{ t('branding_subtitle') }}
             </p>
           </div>
@@ -253,13 +249,11 @@
           <!-- Filter Area -->
           <UCard
             :ui="{ root: 'rounded-none sm:rounded-lg shadow-none sm:shadow', body: 'p-3' }"
-            class="bg-gray-50/50 dark:bg-gray-900/40 border-dashed border-gray-200 dark:border-gray-800"
+            class="bg-muted/50 border-dashed border-default"
           >
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div class="flex items-center gap-3">
-                <span
-                  class="text-[10px] font-black uppercase tracking-widest text-gray-400 shrink-0"
-                >
+                <span class="text-xs font-medium text-muted shrink-0">
                   {{ t('chart_label_recovery') }}
                 </span>
                 <USelect
@@ -274,9 +268,7 @@
               </div>
 
               <div class="flex items-center gap-3">
-                <span
-                  class="text-[10px] font-black uppercase tracking-widest text-gray-400 shrink-0"
-                >
+                <span class="text-xs font-medium text-muted shrink-0">
                   {{ t('chart_label_sleep') }}
                 </span>
                 <USelect

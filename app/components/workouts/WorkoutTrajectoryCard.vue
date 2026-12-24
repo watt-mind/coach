@@ -8,10 +8,10 @@
     <template #header>
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-0">
         <div>
-          <h3 class="text-base font-black uppercase tracking-widest text-gray-400">
+          <h3 class="text-base font-semibold text-highlighted">
             {{ t('index_performance_trajectory') }}
           </h3>
-          <p class="text-[10px] text-gray-500 uppercase font-medium mt-0.5">
+          <p class="text-xs text-muted font-medium mt-0.5">
             {{ t('card_trajectory_subtitle') }}
           </p>
         </div>

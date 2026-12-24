@@ -3,14 +3,14 @@
     :class="[
       'px-0 py-4 sm:p-6 transition-colors',
       isBlueprint
-        ? 'bg-default/95 border-x-0 border-y border-default/80 rounded-none shadow-sm sm:border sm:rounded-3xl'
-        : 'bg-white dark:bg-gray-900 border-x-0 border-y border-gray-100 shadow-sm dark:border-gray-800 rounded-none sm:border sm:rounded-xl'
+        ? 'bg-default/95 border-x-0 border-y border-default/80 rounded-none shadow-sm sm:border sm:rounded-xl'
+        : 'bg-default border-x-0 border-y border-default shadow-sm rounded-none sm:border sm:rounded-xl'
     ]"
   >
     <div
       class="mb-4 flex flex-col gap-3 px-4 sm:px-0 sm:flex-row sm:items-center sm:justify-between"
     >
-      <h3 class="text-base font-semibold sm:text-lg">{{ t('strength_title') }}</h3>
+      <h3 class="text-base font-semibold text-highlighted">{{ t('strength_title') }}</h3>
       <div class="grid grid-cols-2 gap-2 sm:flex">
         <UButton
           size="xs"
@@ -75,7 +75,7 @@
       <div
         class="min-w-[112px] rounded-xl border border-default/70 bg-muted/10 p-2.5 sm:min-w-0 sm:p-3"
       >
-        <div class="text-[11px] uppercase tracking-[0.18em] text-muted">
+        <div class="text-xs text-muted">
           {{ t('strength_blocks') }}
         </div>
         <div class="mt-1 text-lg font-semibold text-highlighted sm:text-xl">
@@ -85,7 +85,7 @@
       <div
         class="min-w-[112px] rounded-xl border border-default/70 bg-muted/10 p-2.5 sm:min-w-0 sm:p-3"
       >
-        <div class="text-[11px] uppercase tracking-[0.18em] text-muted">
+        <div class="text-xs text-muted">
           {{ t('strength_exercises') }}
         </div>
         <div class="mt-1 text-lg font-semibold text-highlighted sm:text-xl">
@@ -95,7 +95,7 @@
       <div
         class="min-w-[112px] rounded-xl border border-default/70 bg-muted/10 p-2.5 sm:min-w-0 sm:p-3"
       >
-        <div class="text-[11px] uppercase tracking-[0.18em] text-muted">
+        <div class="text-xs text-muted">
           {{ t('strength_sets') }}
         </div>
         <div class="mt-1 text-lg font-semibold text-highlighted sm:text-xl">
@@ -105,7 +105,7 @@
       <div
         class="min-w-[132px] rounded-xl border border-default/70 bg-muted/10 p-2.5 sm:min-w-0 sm:p-3"
       >
-        <div class="text-[11px] uppercase tracking-[0.18em] text-muted">
+        <div class="text-xs text-muted">
           {{ t('detail_col_duration') }}
         </div>
         <div class="mt-1 text-lg font-semibold text-highlighted sm:text-xl">
@@ -115,7 +115,7 @@
       <div
         class="min-w-[112px] rounded-xl border border-default/70 bg-muted/10 p-2.5 sm:min-w-0 sm:p-3"
       >
-        <div class="text-[11px] uppercase tracking-[0.18em] text-muted">TSS</div>
+        <div class="text-xs text-muted">TSS</div>
         <div class="mt-1 text-lg font-semibold text-highlighted sm:text-xl">{{ displayTss }}</div>
       </div>
     </div>
@@ -135,16 +135,16 @@
       <div
         v-for="(block, blockIndex) in blocks"
         :key="block.id"
-        class="overflow-hidden rounded-none border-x-0 border-y border-default/70 bg-default/70 shadow-sm sm:rounded-2xl sm:border"
+        class="overflow-hidden rounded-none border-x-0 border-y border-default/70 bg-default/70 shadow-sm sm:rounded-xl sm:border"
       >
         <div class="border-b border-default/70 bg-muted/20 px-4 py-3 sm:px-5 sm:py-4">
           <div class="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
             <div class="space-y-2">
               <div class="flex flex-wrap items-center gap-2">
-                <UBadge color="primary" variant="soft" size="sm" class="uppercase tracking-wide">
+                <UBadge color="primary" variant="soft" size="sm">
                   {{ blockTypeLabel(block.type) }}
                 </UBadge>
-                <div class="text-xs uppercase tracking-[0.18em] text-muted">
+                <div class="text-xs text-muted">
                   {{ t('strength_exercise_count', { count: block.steps.length }) }}
                 </div>
               </div>
@@ -161,8 +161,8 @@
           <div
             v-for="(step, stepIndex) in block.steps"
             :key="step.id"
-            class="rounded-none bg-gray-50 px-3 py-4 transition-colors dark:bg-gray-950 sm:rounded-xl sm:p-4"
-            :class="allowEdit ? 'cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-900' : ''"
+            class="rounded-none bg-muted px-3 py-4 transition-colors sm:rounded-xl sm:p-4"
+            :class="allowEdit ? 'cursor-pointer hover:bg-elevated' : ''"
             @click="
               () => {
                 void openStepDetails(blockIndex, stepIndex)
@@ -173,13 +173,13 @@
               <div class="space-y-4">
                 <div class="flex gap-4">
                   <div
-                    class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary"
+                    class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary"
                   >
                     {{ blockIndex + 1 }}{{ alphabet(stepIndex) }}
                   </div>
                   <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-2">
-                      <div class="font-medium text-gray-900 dark:text-white">{{ step.name }}</div>
+                      <div class="font-medium text-highlighted">{{ step.name }}</div>
                       <UButton
                         v-if="step.name"
                         :to="getYouTubeSearchUrl(step.name)"
@@ -197,7 +197,6 @@
                         color="primary"
                         variant="soft"
                         size="sm"
-                        class="uppercase tracking-wide"
                       >
                         {{ t('strength_saved_exercise') }}
                       </UBadge>
@@ -215,7 +214,7 @@
                         t('strength_rest_value', { value: step.defaultRest })
                       }}</span>
                     </div>
-                    <div v-if="step.notes" class="mt-1 text-xs italic text-gray-500">
+                    <div v-if="step.notes" class="mt-1 text-xs text-muted">
                       {{ step.notes }}
                     </div>
                   </div>
@@ -255,25 +254,21 @@
                   </colgroup>
                   <thead class="bg-muted/10">
                     <tr>
-                      <th
-                        class="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
-                      >
+                      <th class="px-3 py-2 text-left text-xs font-medium text-muted">
                         {{ t('strength_set') }}
                       </th>
                       <th
                         v-if="step.loadMode !== 'none'"
-                        class="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
+                        class="px-3 py-2 text-left text-xs font-medium text-muted"
                       >
                         {{ loadModeLabel(step.loadMode) }}
                       </th>
-                      <th
-                        class="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
-                      >
+                      <th class="px-3 py-2 text-left text-xs font-medium text-muted">
                         {{ prescriptionColumnLabel(step.prescriptionMode) }}
                       </th>
                       <th
                         v-if="step.showRestColumn"
-                        class="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
+                        class="px-3 py-2 text-left text-xs font-medium text-muted"
                       >
                         {{ t('strength_rest') }}
                       </th>
@@ -299,9 +294,7 @@
       </div>
     </div>
     <div v-else-if="workout.description" class="space-y-4">
-      <div
-        class="rounded-lg bg-gray-50 p-4 text-sm text-gray-700 whitespace-pre-wrap dark:bg-gray-950 dark:text-gray-300"
-      >
+      <div class="rounded-lg bg-muted p-4 text-sm text-default whitespace-pre-wrap">
         {{ workout.description }}
       </div>
     </div>
@@ -334,7 +327,7 @@
 
           <div class="grid gap-3 md:grid-cols-2">
             <div class="rounded-xl border border-default/70 bg-muted/10 p-4">
-              <div class="text-xs font-semibold uppercase tracking-[0.18em] text-muted">
+              <div class="text-xs font-medium text-muted">
                 {{ t('strength_movement_pattern') }}
               </div>
               <div class="mt-2 text-sm text-highlighted">
@@ -342,7 +335,7 @@
               </div>
             </div>
             <div class="rounded-xl border border-default/70 bg-muted/10 p-4">
-              <div class="text-xs font-semibold uppercase tracking-[0.18em] text-muted">
+              <div class="text-xs font-medium text-muted">
                 {{ t('strength_intent') }}
               </div>
               <div class="mt-2 text-sm text-highlighted">{{ selectedStep.intent || '--' }}</div>
@@ -374,25 +367,21 @@
             <table class="min-w-full divide-y divide-default/70 text-sm">
               <thead class="bg-muted/10">
                 <tr>
-                  <th
-                    class="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
-                  >
+                  <th class="px-3 py-2 text-left text-xs font-medium text-muted">
                     {{ t('strength_set') }}
                   </th>
                   <th
                     v-if="selectedStep.loadMode !== 'none'"
-                    class="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
+                    class="px-3 py-2 text-left text-xs font-medium text-muted"
                   >
                     {{ loadModeLabel(selectedStep.loadMode) }}
                   </th>
-                  <th
-                    class="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
-                  >
+                  <th class="px-3 py-2 text-left text-xs font-medium text-muted">
                     {{ prescriptionColumnLabel(selectedStep.prescriptionMode) }}
                   </th>
                   <th
                     v-if="selectedStep.showRestColumn"
-                    class="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
+                    class="px-3 py-2 text-left text-xs font-medium text-muted"
                   >
                     {{ t('strength_rest') }}
                   </th>

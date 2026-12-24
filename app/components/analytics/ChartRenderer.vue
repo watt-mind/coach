@@ -515,7 +515,7 @@
       :options="chartOptions"
       :destroy-delay="0"
     />
-    <div v-else class="flex h-full items-center justify-center text-xs italic text-neutral-400">
+    <div v-else class="flex h-full items-center justify-center text-xs text-muted">
       {{ t('chart_unsupported', { type: visualType }) }}
     </div>
   </div>

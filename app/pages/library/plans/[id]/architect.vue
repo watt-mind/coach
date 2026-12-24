@@ -132,14 +132,14 @@
             <div v-else class="space-y-6 pb-32">
               <!-- Unified Header & Analytics Section -->
               <section
-                class="rounded-none border-y border-default/80 bg-default/95 px-4 py-5 shadow-sm sm:rounded-3xl sm:border sm:p-6"
+                class="rounded-none border-y border-default/80 bg-default/95 px-4 py-5 shadow-sm sm:rounded-xl sm:border sm:p-6"
               >
                 <!-- Top Row: Title & Stats -->
                 <div
                   class="flex flex-col gap-5 border-b border-default/60 pb-5 lg:flex-row lg:items-start lg:justify-between"
                 >
                   <div class="min-w-0 space-y-1.5">
-                    <h2 class="text-2xl font-black tracking-tight text-highlighted sm:truncate">
+                    <h2 class="text-lg font-semibold text-highlighted sm:truncate">
                       {{ draftPlan.name }}
                     </h2>
                   </div>
@@ -150,14 +150,14 @@
                       <div
                         v-for="metric in headlineMetrics"
                         :key="metric.label"
-                        class="rounded-2xl border border-default/70 bg-muted/20 px-3 py-2.5"
+                        class="rounded-xl border border-default/70 bg-muted/20 px-3 py-2.5"
                       >
                         <div class="min-w-0">
-                          <div class="text-[9px] font-black uppercase tracking-[0.18em] text-muted">
+                          <div class="text-xs font-medium text-muted">
                             {{ metric.label }}
                           </div>
                           <div
-                            class="mt-1 truncate text-sm font-bold leading-none text-highlighted"
+                            class="mt-1 truncate text-sm font-semibold leading-none text-highlighted"
                           >
                             {{ metric.value }}
                           </div>
@@ -173,10 +173,10 @@
                       >
                         <div v-if="i > 0" class="h-6 w-px bg-default/60" />
                         <div class="min-w-0">
-                          <div class="text-[9px] font-black uppercase tracking-[0.18em] text-muted">
+                          <div class="text-xs font-medium text-muted">
                             {{ metric.label }}
                           </div>
-                          <div class="mt-1 text-sm font-bold leading-none text-highlighted">
+                          <div class="mt-1 text-sm font-semibold leading-none text-highlighted">
                             {{ metric.value }}
                           </div>
                         </div>
@@ -290,18 +290,16 @@
 
                   <!-- Selected Week Summary Card -->
                   <div
-                    class="rounded-none border-y border-default/70 bg-muted/10 px-4 py-5 sm:rounded-2xl sm:border sm:p-5"
+                    class="rounded-none border-y border-default/70 bg-muted/10 px-4 py-5 sm:rounded-xl sm:border sm:p-5"
                   >
                     <div v-if="selectedWeekAnalytics" class="h-full flex flex-col">
                       <div class="flex items-start justify-between gap-3">
                         <div class="min-w-0">
-                          <div
-                            class="text-[10px] font-black uppercase tracking-[0.22em] text-muted"
-                          >
+                          <div class="text-xs font-medium text-muted">
                             {{ t('architect_selected_week') }}
                           </div>
                           <div
-                            class="mt-2 text-xl font-black tracking-tight text-highlighted line-clamp-2"
+                            class="mt-2 text-xl font-bold tracking-tight text-highlighted line-clamp-2"
                           >
                             {{ selectedWeekAnalytics.focus || selectedWeekAnalytics.weekFocus }}
                           </div>
@@ -333,23 +331,17 @@
 
                       <div class="mt-6 grid grid-cols-2 gap-3">
                         <div class="rounded-xl border border-default/60 bg-default p-3">
-                          <div
-                            class="text-[10px] font-black uppercase tracking-[0.18em] text-muted"
-                          >
+                          <div class="text-xs font-medium text-muted">
                             {{ t('architect_minutes') }}
                           </div>
-                          <div class="mt-1 text-sm font-bold text-highlighted">
+                          <div class="mt-1 text-sm font-semibold text-highlighted">
                             {{ formatMinutes(selectedWeekAnalytics.scheduledMinutes) }} /
                             {{ formatMinutes(selectedWeekAnalytics.targetMinutes) }}
                           </div>
                         </div>
                         <div class="rounded-xl border border-default/60 bg-default p-3">
-                          <div
-                            class="text-[10px] font-black uppercase tracking-[0.18em] text-muted"
-                          >
-                            TSS
-                          </div>
-                          <div class="mt-1 text-sm font-bold text-highlighted">
+                          <div class="text-xs font-medium text-muted">TSS</div>
+                          <div class="mt-1 text-sm font-semibold text-highlighted">
                             {{ selectedWeekAnalytics.scheduledTss }} /
                             {{ selectedWeekAnalytics.targetTss }}
                           </div>
@@ -357,9 +349,7 @@
                       </div>
 
                       <div class="mt-6 flex-1">
-                        <div
-                          class="text-[10px] font-black uppercase tracking-[0.18em] text-muted mb-4"
-                        >
+                        <div class="text-xs font-medium text-muted mb-4">
                           {{ t('architect_weekly_composition') }}
                         </div>
                         <div class="space-y-4">
@@ -368,8 +358,8 @@
                             :key="bucket.label"
                             class="space-y-1.5"
                           >
-                            <div class="flex items-center justify-between gap-3 text-[12px]">
-                              <div class="font-bold text-highlighted">
+                            <div class="flex items-center justify-between gap-3 text-xs">
+                              <div class="font-semibold text-highlighted">
                                 {{ bucketLabel(bucket.label) }}
                               </div>
                               <div class="text-muted font-medium">
@@ -397,7 +387,7 @@
                       class="h-full flex flex-col items-center justify-center text-center p-8"
                     >
                       <UIcon name="i-heroicons-calendar" class="w-8 h-8 text-muted/40 mb-3" />
-                      <div class="text-xs font-bold text-muted uppercase tracking-widest">
+                      <div class="text-xs font-medium text-muted">
                         {{ t('architect_no_week') }}
                       </div>
                     </div>
@@ -441,8 +431,8 @@
                   <USkeleton v-for="i in 4" :key="i" class="h-24" />
                 </div>
               </div>
-              <USkeleton class="h-96 w-full rounded-3xl" />
-              <USkeleton class="h-96 w-full rounded-3xl" />
+              <USkeleton class="h-96 w-full rounded-xl" />
+              <USkeleton class="h-96 w-full rounded-xl" />
             </div>
           </template>
         </ClientOnly>
@@ -457,7 +447,7 @@
         <div class="flex-1 overflow-y-auto p-6 space-y-8">
           <!-- General Info Section -->
           <section class="space-y-4">
-            <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
+            <div class="text-xs font-medium text-muted">
               {{ t('architect_general') }}
             </div>
             <UFormField :label="t('architect_name')" :help="t('architect_name_help')">
@@ -479,7 +469,7 @@
 
           <!-- Strategy & Methodology Section -->
           <section class="space-y-4 pt-4 border-t border-default/60">
-            <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
+            <div class="text-xs font-medium text-muted">
               {{ t('architect_methodology') }}
             </div>
             <div class="grid gap-4 sm:grid-cols-2">
@@ -493,7 +483,7 @@
             <UFormField :label="t('architect_difficulty')" :help="t('architect_difficulty_help')">
               <div class="flex items-center gap-4">
                 <USlider v-model.number="draftPlan.difficulty" :min="1" :max="10" class="flex-1" />
-                <span class="text-sm font-bold text-highlighted w-4 text-center">{{
+                <span class="text-sm font-semibold text-highlighted w-4 text-center">{{
                   draftPlan.difficulty
                 }}</span>
               </div>
@@ -602,7 +592,7 @@
     <template #body>
       <div v-if="editingWorkout" class="space-y-6">
         <div
-          class="-mx-4 flex items-start gap-3 rounded-none border-y border-default/70 bg-muted/15 px-4 py-4 sm:mx-0 sm:rounded-2xl sm:border sm:p-4"
+          class="-mx-4 flex items-start gap-3 rounded-none border-y border-default/70 bg-muted/15 px-4 py-4 sm:mx-0 sm:rounded-xl sm:border sm:p-4"
           :class="isEditingNote ? 'border-amber-500/20 bg-amber-500/5' : ''"
         >
           <div
@@ -615,10 +605,10 @@
             />
           </div>
           <div class="min-w-0">
-            <div class="text-sm font-bold text-highlighted">
+            <div class="text-sm font-semibold text-highlighted">
               {{ isEditingNote ? t('architect_plan_note') : t('architect_planned_workout') }}
             </div>
-            <div class="mt-1 text-[12px] leading-5 text-muted">
+            <div class="mt-1 text-xs leading-5 text-muted">
               {{ isEditingNote ? t('architect_note_hint') : t('architect_workout_hint') }}
             </div>
           </div>
@@ -626,7 +616,7 @@
 
         <div
           v-if="isEditingNote"
-          class="-mx-4 space-y-4 rounded-none border-y border-default/70 bg-default/70 px-4 py-4 sm:mx-0 sm:rounded-2xl sm:border sm:bg-default sm:p-4"
+          class="-mx-4 space-y-4 rounded-none border-y border-default/70 bg-default/70 px-4 py-4 sm:mx-0 sm:rounded-xl sm:border sm:bg-default sm:p-4"
         >
           <UFormField :label="t('architect_field_title')" :help="t('architect_title_help')">
             <UInput
@@ -646,9 +636,9 @@
 
         <div v-else class="space-y-5">
           <section
-            class="-mx-4 space-y-4 rounded-none border-y border-default/70 bg-default/70 px-4 py-4 sm:mx-0 sm:rounded-2xl sm:border sm:bg-default sm:p-4"
+            class="-mx-4 space-y-4 rounded-none border-y border-default/70 bg-default/70 px-4 py-4 sm:mx-0 sm:rounded-xl sm:border sm:bg-default sm:p-4"
           >
-            <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
+            <div class="text-xs font-medium text-muted">
               {{ t('architect_identity') }}
             </div>
             <UFormField
@@ -671,9 +661,9 @@
           </section>
 
           <section
-            class="-mx-4 space-y-4 rounded-none border-y border-default/70 bg-default/70 px-4 py-4 sm:mx-0 sm:rounded-2xl sm:border sm:bg-default sm:p-4"
+            class="-mx-4 space-y-4 rounded-none border-y border-default/70 bg-default/70 px-4 py-4 sm:mx-0 sm:rounded-xl sm:border sm:bg-default sm:p-4"
           >
-            <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
+            <div class="text-xs font-medium text-muted">
               {{ t('architect_metadata') }}
             </div>
             <div class="grid gap-4 sm:grid-cols-2">
@@ -690,9 +680,9 @@
           </section>
 
           <section
-            class="-mx-4 space-y-4 rounded-none border-y border-default/70 bg-default/70 px-4 py-4 sm:mx-0 sm:rounded-2xl sm:border sm:bg-default sm:p-4"
+            class="-mx-4 space-y-4 rounded-none border-y border-default/70 bg-default/70 px-4 py-4 sm:mx-0 sm:rounded-xl sm:border sm:bg-default sm:p-4"
           >
-            <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
+            <div class="text-xs font-medium text-muted">
               {{ t('architect_load') }}
             </div>
             <div class="grid gap-4 sm:grid-cols-2">

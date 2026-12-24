@@ -8,7 +8,7 @@
           </div>
           <div>
             <div class="flex items-center gap-2">
-              <h3 class="text-sm font-black uppercase tracking-tight leading-tight">
+              <h3 class="text-base font-semibold text-highlighted">
                 {{ t('weekly_plan_title') }}
               </h3>
               <div class="flex items-center gap-1">
@@ -38,7 +38,7 @@
                 />
               </div>
             </div>
-            <p class="text-[10px] font-bold text-gray-500 uppercase tracking-widest">
+            <p class="text-xs font-medium text-muted">
               {{ formatLocalizedDate(parseISO(startDate), { month: 'short', day: 'numeric' }) }} -
               {{ formatLocalizedDate(parseISO(endDate), { month: 'short', day: 'numeric' }) }}
             </p>
@@ -91,51 +91,41 @@
       </div>
     </template>
 
-    <div
-      class="grid grid-cols-2 gap-2 border-b border-gray-100 bg-gray-50/70 p-3 dark:border-gray-800 dark:bg-gray-900/40 sm:grid-cols-4"
-    >
-      <div
-        class="rounded-lg border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900"
-      >
-        <p class="text-[9px] font-black uppercase tracking-wider text-gray-500">
+    <div class="grid grid-cols-2 gap-2 border-b border-default bg-muted/70 p-3 sm:grid-cols-4">
+      <div class="rounded-lg border border-default bg-default p-2">
+        <p class="text-xs font-medium text-muted">
           {{ t('days_complete') }}
         </p>
-        <p data-testid="plan-days-complete" class="text-lg font-black">
+        <p data-testid="plan-days-complete" class="text-lg font-semibold">
           {{ weeklyStats.daysComplete }}
         </p>
       </div>
-      <div
-        class="rounded-lg border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900"
-      >
-        <p class="text-[9px] font-black uppercase tracking-wider text-gray-500">
+      <div class="rounded-lg border border-default bg-default p-2">
+        <p class="text-xs font-medium text-muted">
           {{ t('days_gaps') }}
         </p>
-        <p class="text-lg font-black text-warning-600">{{ weeklyStats.daysWithGaps }}</p>
+        <p class="text-lg font-semibold text-warning-600">{{ weeklyStats.daysWithGaps }}</p>
       </div>
-      <div
-        class="rounded-lg border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900"
-      >
-        <p class="text-[9px] font-black uppercase tracking-wider text-gray-500">
+      <div class="rounded-lg border border-default bg-default p-2">
+        <p class="text-xs font-medium text-muted">
           {{ t('planned_target') }}
         </p>
-        <p class="text-lg font-black">
+        <p class="text-lg font-semibold">
           {{ weeklyStats.plannedCarbs }}g / {{ weeklyStats.targetCarbs }}g
         </p>
       </div>
-      <div
-        class="rounded-lg border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900"
-      >
-        <p class="text-[9px] font-black uppercase tracking-wider text-gray-500">
+      <div class="rounded-lg border border-default bg-default p-2">
+        <p class="text-xs font-medium text-muted">
           {{ t('sync_age') }}
         </p>
         <p
           data-testid="plan-sync-age"
-          class="text-lg font-black"
+          class="text-lg font-semibold"
           :class="planSyncStale ? 'text-warning-600' : ''"
         >
           {{ planSyncAgeLabel }}
         </p>
-        <p v-if="planSyncStale" class="text-[9px] font-bold text-warning-600">
+        <p v-if="planSyncStale" class="text-2xs font-semibold text-warning-600">
           {{ t('resync') }}
         </p>
       </div>
@@ -154,24 +144,22 @@
     <div class="overflow-x-auto">
       <table class="w-full border-collapse text-left">
         <thead>
-          <tr class="border-b border-gray-100 bg-gray-50 dark:border-gray-800 dark:bg-gray-800/50">
-            <th class="w-28 p-3 text-[10px] font-black uppercase tracking-widest text-gray-400">
+          <tr class="border-b border-default bg-muted/50">
+            <th class="w-28 p-3 text-xs font-medium text-muted">
               {{ t('col_day') }}
             </th>
-            <th class="p-3 text-[10px] font-black uppercase tracking-widest text-gray-400">
+            <th class="p-3 text-xs font-medium text-muted">
               {{ t('col_training') }}
             </th>
-            <th class="p-3 text-[10px] font-black uppercase tracking-widest text-gray-400">
+            <th class="p-3 text-xs font-medium text-muted">
               {{ t('col_fueling_plan') }}
             </th>
-            <th
-              class="w-44 p-3 text-right text-[10px] font-black uppercase tracking-widest text-gray-400"
-            >
+            <th class="w-44 p-3 text-right text-xs font-medium text-muted">
               {{ t('col_target') }}
             </th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+        <tbody class="divide-y divide-default">
           <tr
             v-for="day in planDays"
             :key="day.date"
@@ -180,7 +168,7 @@
             :data-state="day.state"
             :data-total-carbs="day.totalCarbs"
             :data-loaded="planLoaded ? 'true' : 'false'"
-            class="cursor-pointer transition-colors hover:bg-gray-50/50 dark:hover:bg-gray-800/30"
+            class="cursor-pointer transition-colors hover:bg-muted/50"
             @click="
               () => {
                 void openDayDrawer(day)
@@ -188,18 +176,18 @@
             "
           >
             <td class="p-3">
-              <p class="text-[10px] font-black uppercase text-gray-400">
+              <p class="text-xs font-medium text-muted">
                 {{ formatLocalizedDate(parseISO(day.date), { weekday: 'short' }) }}
               </p>
               <div class="mt-1 flex items-center gap-1.5">
-                <p class="text-sm font-black tracking-tight">
+                <p class="text-sm font-semibold">
                   {{ formatLocalizedDate(parseISO(day.date), { month: 'short', day: 'numeric' }) }}
                 </p>
                 <UBadge
                   :color="getStateColor(day.state)"
                   variant="soft"
                   size="xs"
-                  class="font-black"
+                  class="font-semibold"
                 >
                   {{ t('fuel_state_short', { state: day.state }) }}
                 </UBadge>
@@ -215,14 +203,12 @@
                     color="neutral"
                     variant="subtle"
                     size="xs"
-                    class="max-w-[180px] truncate font-bold"
+                    class="max-w-[180px] truncate font-semibold"
                   >
                     {{ w.title }}
                   </UBadge>
                 </div>
-                <div
-                  class="flex flex-wrap gap-2 text-[10px] font-bold uppercase tracking-wider text-gray-500"
-                >
+                <div class="flex flex-wrap gap-2 text-xs font-medium text-muted">
                   <span v-if="sumDurationSec(day.workouts) > 0"
                     >{{ Math.round(sumDurationSec(day.workouts) / 60) }}m</span
                   >
@@ -239,7 +225,7 @@
                 <UIcon name="i-lucide-alert-triangle" class="size-3" />
                 <span>{{ t('no_workout_found') }}</span>
               </div>
-              <div v-else class="flex items-center gap-1.5 text-xs text-gray-400 italic">
+              <div v-else class="flex items-center gap-1.5 text-xs text-muted">
                 <UIcon name="i-lucide-coffee" class="size-3" />
                 <span>{{ t('rest_day') }}</span>
               </div>
@@ -273,7 +259,7 @@
                     color="warning"
                     variant="soft"
                     size="xs"
-                    class="ml-1 font-black"
+                    class="ml-1 font-semibold"
                   >
                     {{ t('critical_missing', { count: day.criticalMissingCount }) }}
                   </UBadge>
@@ -290,7 +276,7 @@
                     {{ mealTitle }}
                   </UBadge>
                 </div>
-                <p v-else class="text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                <p v-else class="text-xs font-medium text-muted">
                   {{ t('no_meals_selected') }}
                 </p>
                 <NutritionExcludedFoodWarning
@@ -300,10 +286,10 @@
             </td>
 
             <td class="p-3 text-right">
-              <p class="text-sm font-black text-gray-900 dark:text-white">
+              <p class="text-sm font-semibold text-highlighted">
                 {{ Math.round(day.totalCarbs) }}g
               </p>
-              <p class="text-[9px] font-bold uppercase tracking-tighter text-gray-400">
+              <p class="text-xs font-medium text-muted">
                 {{ t('grams_planned', { grams: Math.round(day.plannedCarbs) }) }}
               </p>
               <UProgress
@@ -329,10 +315,10 @@
       <div v-if="activeDay" class="space-y-4 p-4">
         <div class="flex items-center justify-between">
           <div>
-            <p class="text-[10px] font-black uppercase tracking-widest text-gray-500">
+            <p class="text-xs font-medium text-muted">
               {{ t('fueling_script') }}
             </p>
-            <p class="text-lg font-black">
+            <p class="text-lg font-semibold">
               {{
                 formatLocalizedDate(parseISO(activeDay.date), {
                   weekday: 'long',
@@ -346,24 +332,24 @@
             :color="getStateColor(activeDay.state)"
             variant="soft"
             size="sm"
-            class="font-black"
+            class="font-semibold"
           >
             {{ t('fuel_state_short', { state: activeDay.state }) }}
           </UBadge>
         </div>
 
-        <div class="rounded-xl border border-gray-200 p-3 dark:border-gray-800">
-          <p class="mb-2 text-[10px] font-black uppercase tracking-widest text-gray-500">
+        <div class="rounded-xl border border-default p-3">
+          <p class="mb-2 text-xs font-medium text-muted">
             {{ t('col_training') }}
           </p>
           <div v-if="activeDay.workouts.length" class="space-y-2">
             <div
               v-for="workout in activeDay.workouts"
               :key="workout.id"
-              class="flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2 dark:bg-gray-800/50"
+              class="flex items-center justify-between rounded-lg bg-muted/50 px-3 py-2"
             >
-              <p class="max-w-[220px] truncate text-sm font-bold">{{ workout.title }}</p>
-              <p class="text-xs text-gray-500">
+              <p class="max-w-[220px] truncate text-sm font-semibold">{{ workout.title }}</p>
+              <p class="text-xs text-muted">
                 <span v-if="workout.durationSec">{{ Math.round(workout.durationSec / 60) }}m</span>
                 <span v-if="workout.tss" class="ml-2">{{ Math.round(workout.tss) }} TSS</span>
               </p>
@@ -372,12 +358,12 @@
           <p v-else-if="activeDay.hasWorkoutWindows" class="text-sm text-warning-600">
             {{ t('no_workout_day') }}
           </p>
-          <p v-else class="text-sm text-gray-500">{{ t('rest_baseline') }}</p>
+          <p v-else class="text-sm text-muted">{{ t('rest_baseline') }}</p>
         </div>
 
-        <div class="rounded-xl border border-gray-200 p-3 dark:border-gray-800">
+        <div class="rounded-xl border border-default p-3">
           <div class="mb-3 flex items-center justify-between">
-            <p class="text-[10px] font-black uppercase tracking-widest text-gray-500">
+            <p class="text-xs font-medium text-muted">
               {{ t('windows_heading') }}
             </p>
             <UBadge
@@ -399,22 +385,22 @@
               :data-window-kcal="win.targetKcal"
               :data-window-start="win.startTime || ''"
               :data-window-status="win.status"
-              class="rounded-lg border border-gray-200 p-2 dark:border-gray-800"
+              class="rounded-lg border border-default p-2"
               :class="{ 'ring-2 ring-primary-300': selectedWindowKey === windowKey(win, idx) }"
             >
               <div class="flex items-center justify-between gap-2">
                 <div>
-                  <p class="text-sm font-bold">
+                  <p class="text-sm font-semibold">
                     <span
                       v-if="formatWindowTime(win)"
                       data-testid="plan-window-time"
-                      class="mr-2 tabular-nums text-gray-500"
+                      class="mr-2 tabular-nums text-muted"
                     >
                       {{ formatWindowTime(win) }}
                     </span>
                     {{ formatWindowLabel(win) }}
                   </p>
-                  <p class="text-[10px] font-bold uppercase tracking-wider text-gray-500">
+                  <p class="text-xs font-medium text-muted">
                     {{ win.targetCarbs }}g C / {{ win.targetProtein }}g P /
                     {{ win.targetKcal }} kcal
                   </p>
@@ -424,7 +410,7 @@
                 </UBadge>
               </div>
               <div v-if="win.mealTitle" class="mt-1">
-                <p class="text-xs text-gray-700 dark:text-gray-300">{{ win.mealTitle }}</p>
+                <p class="text-xs text-default">{{ win.mealTitle }}</p>
                 <NutritionExcludedFoodWarning v-if="win.meal?.namesExcludedFood" />
                 <UButton
                   v-if="hasMealDetails(win)"
@@ -443,11 +429,9 @@
                 </UButton>
                 <div
                   v-if="hasMealDetails(win) && isMealExpanded(win, idx)"
-                  class="mt-2 rounded-md border border-gray-200 bg-gray-50 p-2 dark:border-gray-800 dark:bg-gray-900/40"
+                  class="mt-2 rounded-md border border-default bg-muted/40 p-2"
                 >
-                  <div
-                    class="grid grid-cols-3 gap-2 text-[10px] font-bold uppercase tracking-wider text-gray-500"
-                  >
+                  <div class="grid grid-cols-3 gap-2 text-xs font-medium text-muted">
                     <span>{{
                       t('grams_carbs', { grams: Number(win.meal?.totals?.carbs || 0) })
                     }}</span>
@@ -458,7 +442,7 @@
                   </div>
                   <p
                     v-if="Number(win.meal?.prepMinutes || 0) > 0 || win.meal?.absorptionType"
-                    class="mt-1 text-[10px] text-gray-500"
+                    class="mt-1 text-2xs text-muted"
                   >
                     {{ t(absorptionNoteKey(win.meal?.absorptionType)) }}
                     <span v-if="Number(win.meal?.prepMinutes || 0) > 0">
@@ -470,7 +454,7 @@
                     v-if="Array.isArray(win.meal?.ingredients) && win.meal.ingredients.length"
                     class="mt-2"
                   >
-                    <p class="text-[10px] font-black uppercase tracking-widest text-gray-500">
+                    <p class="text-xs font-medium text-muted">
                       {{ t('ingredients_heading') }}
                     </p>
                     <div class="mt-1 flex flex-wrap gap-1">
@@ -485,7 +469,7 @@
                       </UBadge>
                     </div>
                   </div>
-                  <p v-if="win.meal?.reasoning" class="mt-2 text-[10px] italic text-gray-500">
+                  <p v-if="win.meal?.reasoning" class="mt-2 text-2xs text-muted">
                     {{ win.meal.reasoning }}
                   </p>
                 </div>

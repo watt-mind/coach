@@ -9,11 +9,9 @@
       <UForm :schema="schema" :state="state" @submit="onSubmit">
         <div class="p-6 space-y-8 max-h-[75vh] overflow-y-auto">
           <section class="space-y-4">
-            <div
-              class="flex items-center gap-2 mb-4 border-b border-gray-100 dark:border-gray-800 pb-2"
-            >
+            <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
               <UIcon name="i-heroicons-calendar-days" class="w-4 h-4 text-primary" />
-              <h4 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-tight">
+              <h4 class="text-sm font-semibold text-highlighted">
                 {{ t('wellness_edit_section_metadata') }}
               </h4>
             </div>
@@ -55,11 +53,9 @@
           </section>
 
           <section class="space-y-4">
-            <div
-              class="flex items-center gap-2 mb-4 border-b border-gray-100 dark:border-gray-800 pb-2"
-            >
+            <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
               <UIcon name="i-heroicons-moon" class="w-4 h-4 text-primary" />
-              <h4 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-tight">
+              <h4 class="text-sm font-semibold text-highlighted">
                 {{ t('wellness_edit_section_recovery') }}
               </h4>
             </div>
@@ -72,7 +68,7 @@
               >
                 <UInput v-model="state.readiness" type="number" min="0" max="100" class="w-full">
                   <template #trailing>
-                    <span class="text-xs text-gray-500 pr-2">%</span>
+                    <span class="text-xs text-muted pr-2">%</span>
                   </template>
                 </UInput>
               </UFormField>
@@ -89,7 +85,7 @@
                   class="w-full"
                 >
                   <template #trailing>
-                    <span class="text-xs text-gray-500 pr-2">%</span>
+                    <span class="text-xs text-muted pr-2">%</span>
                   </template>
                 </UInput>
               </UFormField>
@@ -100,7 +96,7 @@
               >
                 <UInput v-model="state.sleepHours" type="number" step="any" min="0" class="w-full">
                   <template #trailing>
-                    <span class="text-xs text-gray-500 pr-2">h</span>
+                    <span class="text-xs text-muted pr-2">h</span>
                   </template>
                 </UInput>
               </UFormField>
@@ -111,9 +107,7 @@
               >
                 <UInput v-model="state.sleepSecs" type="number" min="0" step="1" class="w-full">
                   <template #trailing>
-                    <span class="text-xs text-gray-500 pr-2">{{
-                      t('wellness_edit_unit_sec')
-                    }}</span>
+                    <span class="text-xs text-muted pr-2">{{ t('wellness_edit_unit_sec') }}</span>
                   </template>
                 </UInput>
               </UFormField>
@@ -124,9 +118,7 @@
               >
                 <UInput v-model="state.sleepScore" type="number" min="0" max="100" class="w-full">
                   <template #trailing>
-                    <span class="text-xs text-gray-500 pr-2">{{
-                      t('wellness_edit_unit_pts')
-                    }}</span>
+                    <span class="text-xs text-muted pr-2">{{ t('wellness_edit_unit_pts') }}</span>
                   </template>
                 </UInput>
               </UFormField>
@@ -137,7 +129,7 @@
               >
                 <UInput v-model="state.sleepQuality" type="number" min="1" max="10" class="w-full">
                   <template #trailing>
-                    <span class="text-xs text-gray-500 pr-2">/10</span>
+                    <span class="text-xs text-muted pr-2">/10</span>
                   </template>
                 </UInput>
               </UFormField>
@@ -145,11 +137,9 @@
           </section>
 
           <section class="space-y-4">
-            <div
-              class="flex items-center gap-2 mb-4 border-b border-gray-100 dark:border-gray-800 pb-2"
-            >
+            <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
               <UIcon name="i-heroicons-heart" class="w-4 h-4 text-primary" />
-              <h4 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-tight">
+              <h4 class="text-sm font-semibold text-highlighted">
                 {{ t('wellness_edit_section_cardio') }}
               </h4>
             </div>
@@ -158,7 +148,7 @@
               <UFormField label="HRV (rMSSD)" name="hrv" :description="t('wellness_edit_hrv_help')">
                 <UInput v-model="state.hrv" type="number" step="any" min="0" class="w-full">
                   <template #trailing>
-                    <span class="text-xs text-gray-500 pr-2">ms</span>
+                    <span class="text-xs text-muted pr-2">ms</span>
                   </template>
                 </UInput>
               </UFormField>
@@ -169,7 +159,7 @@
               >
                 <UInput v-model="state.hrvSdnn" type="number" step="any" min="0" class="w-full">
                   <template #trailing>
-                    <span class="text-xs text-gray-500 pr-2">ms</span>
+                    <span class="text-xs text-muted pr-2">ms</span>
                   </template>
                 </UInput>
               </UFormField>
@@ -180,7 +170,7 @@
               >
                 <UInput v-model="state.restingHr" type="number" min="0" step="1" class="w-full">
                   <template #trailing>
-                    <span class="text-xs text-gray-500 pr-2">bpm</span>
+                    <span class="text-xs text-muted pr-2">bpm</span>
                   </template>
                 </UInput>
               </UFormField>
@@ -191,7 +181,7 @@
               >
                 <UInput v-model="state.avgSleepingHr" type="number" min="0" step="1" class="w-full">
                   <template #trailing>
-                    <span class="text-xs text-gray-500 pr-2">bpm</span>
+                    <span class="text-xs text-muted pr-2">bpm</span>
                   </template>
                 </UInput>
               </UFormField>
@@ -202,14 +192,14 @@
               >
                 <UInput v-model="state.respiration" type="number" step="any" min="0" class="w-full">
                   <template #trailing>
-                    <span class="text-xs text-gray-500 pr-2">br/min</span>
+                    <span class="text-xs text-muted pr-2">br/min</span>
                   </template>
                 </UInput>
               </UFormField>
               <UFormField label="SpO2 %" name="spO2" :description="t('wellness_edit_spo2_help')">
                 <UInput v-model="state.spO2" type="number" step="any" min="0" class="w-full">
                   <template #trailing>
-                    <span class="text-xs text-gray-500 pr-2">%</span>
+                    <span class="text-xs text-muted pr-2">%</span>
                   </template>
                 </UInput>
               </UFormField>
@@ -220,7 +210,7 @@
               >
                 <UInput v-model="state.systolic" type="number" min="0" step="1" class="w-full">
                   <template #trailing>
-                    <span class="text-xs text-gray-500 pr-2">mmHg</span>
+                    <span class="text-xs text-muted pr-2">mmHg</span>
                   </template>
                 </UInput>
               </UFormField>
@@ -231,7 +221,7 @@
               >
                 <UInput v-model="state.diastolic" type="number" min="0" step="1" class="w-full">
                   <template #trailing>
-                    <span class="text-xs text-gray-500 pr-2">mmHg</span>
+                    <span class="text-xs text-muted pr-2">mmHg</span>
                   </template>
                 </UInput>
               </UFormField>
@@ -239,11 +229,9 @@
           </section>
 
           <section class="space-y-4">
-            <div
-              class="flex items-center gap-2 mb-4 border-b border-gray-100 dark:border-gray-800 pb-2"
-            >
+            <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
               <UIcon name="i-heroicons-face-smile" class="w-4 h-4 text-primary" />
-              <h4 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-tight">
+              <h4 class="text-sm font-semibold text-highlighted">
                 {{ t('wellness_edit_section_subjective') }}
               </h4>
             </div>
@@ -256,7 +244,7 @@
               >
                 <UInput v-model="state.soreness" type="number" min="1" max="10" class="w-full">
                   <template #trailing>
-                    <span class="text-xs text-gray-500 pr-2">/10</span>
+                    <span class="text-xs text-muted pr-2">/10</span>
                   </template>
                 </UInput>
               </UFormField>
@@ -267,7 +255,7 @@
               >
                 <UInput v-model="state.fatigue" type="number" min="1" max="10" class="w-full">
                   <template #trailing>
-                    <span class="text-xs text-gray-500 pr-2">/10</span>
+                    <span class="text-xs text-muted pr-2">/10</span>
                   </template>
                 </UInput>
               </UFormField>
@@ -278,7 +266,7 @@
               >
                 <UInput v-model="state.stress" type="number" min="1" max="10" class="w-full">
                   <template #trailing>
-                    <span class="text-xs text-gray-500 pr-2">/10</span>
+                    <span class="text-xs text-muted pr-2">/10</span>
                   </template>
                 </UInput>
               </UFormField>
@@ -289,7 +277,7 @@
               >
                 <UInput v-model="state.mood" type="number" min="1" max="10" class="w-full">
                   <template #trailing>
-                    <span class="text-xs text-gray-500 pr-2">/10</span>
+                    <span class="text-xs text-muted pr-2">/10</span>
                   </template>
                 </UInput>
               </UFormField>
@@ -300,7 +288,7 @@
               >
                 <UInput v-model="state.motivation" type="number" min="1" max="10" class="w-full">
                   <template #trailing>
-                    <span class="text-xs text-gray-500 pr-2">/10</span>
+                    <span class="text-xs text-muted pr-2">/10</span>
                   </template>
                 </UInput>
               </UFormField>
@@ -308,11 +296,9 @@
           </section>
 
           <section class="space-y-4">
-            <div
-              class="flex items-center gap-2 mb-4 border-b border-gray-100 dark:border-gray-800 pb-2"
-            >
+            <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
               <UIcon name="i-heroicons-beaker" class="w-4 h-4 text-primary" />
-              <h4 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-tight">
+              <h4 class="text-sm font-semibold text-highlighted">
                 {{ t('wellness_edit_section_body') }}
               </h4>
             </div>
@@ -325,7 +311,7 @@
               >
                 <UInput v-model="state.weight" type="number" step="any" min="0" class="w-full">
                   <template #trailing>
-                    <span class="text-xs text-gray-500 pr-2">kg</span>
+                    <span class="text-xs text-muted pr-2">kg</span>
                   </template>
                 </UInput>
               </UFormField>
@@ -336,7 +322,7 @@
               >
                 <UInput v-model="state.bodyFat" type="number" step="any" min="0" class="w-full">
                   <template #trailing>
-                    <span class="text-xs text-gray-500 pr-2">%</span>
+                    <span class="text-xs text-muted pr-2">%</span>
                   </template>
                 </UInput>
               </UFormField>
@@ -347,7 +333,7 @@
               >
                 <UInput v-model="state.abdomen" type="number" step="any" min="0" class="w-full">
                   <template #trailing>
-                    <span class="text-xs text-gray-500 pr-2">cm</span>
+                    <span class="text-xs text-muted pr-2">cm</span>
                   </template>
                 </UInput>
               </UFormField>
@@ -364,7 +350,7 @@
                   class="w-full"
                 >
                   <template #trailing>
-                    <span class="text-xs text-gray-500 pr-2">{{
+                    <span class="text-xs text-muted pr-2">{{
                       t('wellness_edit_unit_glucose')
                     }}</span>
                   </template>
@@ -377,9 +363,7 @@
               >
                 <UInput v-model="state.skinTemp" type="number" step="any" class="w-full">
                   <template #trailing>
-                    <span class="text-xs text-gray-500 pr-2">{{
-                      t('wellness_edit_unit_deg')
-                    }}</span>
+                    <span class="text-xs text-muted pr-2">{{ t('wellness_edit_unit_deg') }}</span>
                   </template>
                 </UInput>
               </UFormField>
@@ -390,7 +374,7 @@
               >
                 <UInput v-model="state.vo2max" type="number" step="any" min="0" class="w-full">
                   <template #trailing>
-                    <span class="text-xs text-gray-500 pr-2">ml/kg/min</span>
+                    <span class="text-xs text-muted pr-2">ml/kg/min</span>
                   </template>
                 </UInput>
               </UFormField>
@@ -401,25 +385,21 @@
               >
                 <UInput v-model="state.lactate" type="number" step="any" min="0" class="w-full">
                   <template #trailing>
-                    <span class="text-xs text-gray-500 pr-2">mmol/L</span>
+                    <span class="text-xs text-muted pr-2">mmol/L</span>
                   </template>
                 </UInput>
               </UFormField>
               <UFormField label="CTL" name="ctl" :description="t('wellness_edit_ctl_help')">
                 <UInput v-model="state.ctl" type="number" step="any" min="0" class="w-full">
                   <template #trailing>
-                    <span class="text-xs text-gray-500 pr-2">{{
-                      t('wellness_edit_unit_load')
-                    }}</span>
+                    <span class="text-xs text-muted pr-2">{{ t('wellness_edit_unit_load') }}</span>
                   </template>
                 </UInput>
               </UFormField>
               <UFormField label="ATL" name="atl" :description="t('wellness_edit_atl_help')">
                 <UInput v-model="state.atl" type="number" step="any" min="0" class="w-full">
                   <template #trailing>
-                    <span class="text-xs text-gray-500 pr-2">{{
-                      t('wellness_edit_unit_load')
-                    }}</span>
+                    <span class="text-xs text-muted pr-2">{{ t('wellness_edit_unit_load') }}</span>
                   </template>
                 </UInput>
               </UFormField>
@@ -447,7 +427,7 @@
                   class="w-full"
                 >
                   <template #trailing>
-                    <span class="text-xs text-gray-500 pr-2">{{
+                    <span class="text-xs text-muted pr-2">{{
                       t('wellness_edit_unit_volume')
                     }}</span>
                   </template>
@@ -480,9 +460,7 @@
           </section>
         </div>
 
-        <div
-          class="flex items-center justify-end gap-3 p-6 border-t border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900/50"
-        >
+        <div class="flex items-center justify-end gap-3 p-6 border-t border-default bg-muted/50">
           <UButton
             :label="t('wellness_edit_cancel')"
             color="neutral"
@@ -497,7 +475,7 @@
             type="submit"
             :label="t('wellness_edit_save')"
             color="primary"
-            class="px-6 font-bold"
+            class="px-6 font-semibold"
             :loading="saving"
           />
         </div>
