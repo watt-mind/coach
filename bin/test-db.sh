@@ -8,10 +8,22 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
+IMAGE=postgres:16-alpine
+
+# The registry sometimes refuses or drops a download.
+docker image inspect "$IMAGE" >/dev/null 2>&1 || for attempt in {1..3}; do
+  docker pull -q "$IMAGE" >/dev/null && break
+  if [[ "$attempt" == 3 ]]; then
+    echo "Could not download $IMAGE" >&2
+    exit 1
+  fi
+  sleep $((attempt * 5))
+done
+
 # Kept in memory and without fsync: the data does not outlive the run.
 CONTAINER="$(docker run -d --rm -p 127.0.0.1::5432 --tmpfs /var/lib/postgresql/data \
   -e POSTGRES_USER=watts -e POSTGRES_PASSWORD=password -e POSTGRES_DB=coach_test \
-  postgres:16-alpine -c fsync=off)"
+  "$IMAGE" -c fsync=off)"
 trap 'docker rm -f "$CONTAINER" >/dev/null' EXIT
 
 # Over TCP, because the server that initializes the database only listens on the socket.
