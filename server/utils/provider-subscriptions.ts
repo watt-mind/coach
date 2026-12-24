@@ -35,6 +35,24 @@ export function isKeptOldStripeRow(
   )
 }
 
+/**
+ * Whether a plan stored without its source is one from an app store. A store plan that has ended
+ * says nothing about another plan of its tier, unless the end date shows they are the same.
+ */
+export function isStorePlan(
+  rows: Pick<ProviderSubscription, 'provider' | 'tier' | 'status' | 'entitlementEnd'>[],
+  tier: ProviderSubscription['tier'],
+  end: Date | null
+) {
+  return rows.some(
+    (row) =>
+      row.provider !== 'STRIPE' &&
+      row.tier === tier &&
+      (!['EXPIRED', 'REVOKED'].includes(row.status) ||
+        (end !== null && row.entitlementEnd?.getTime() === end.getTime()))
+  )
+}
+
 export function findKeptOldStripeRow(userId: string) {
   return prisma.providerSubscription.findFirst({
     where: { userId, provider: 'STRIPE', status: 'ACTIVE', rawStatus: OLD_STRIPE_ACCOUNT_STATUS }
@@ -413,7 +431,9 @@ export async function ensureLegacyStripeSubscription(userId: string) {
       subscriptionTier: true,
       subscriptionStatus: true,
       subscriptionPeriodEnd: true,
-      providerSubscriptions: { select: { provider: true, tier: true, entitlementEnd: true } }
+      providerSubscriptions: {
+        select: { provider: true, tier: true, status: true, entitlementEnd: true }
+      }
     }
   })
   if (!user?.stripeSubscriptionId || user.subscriptionTier === 'FREE') return
@@ -448,11 +468,9 @@ export async function ensureLegacyStripeSubscription(userId: string) {
       skipDuplicates: true
     })
   }
-  const isStoreTier = user.providerSubscriptions.some(
-    (row) => row.provider !== 'STRIPE' && row.tier === user.subscriptionTier
-  )
   const end = user.subscriptionPeriodEnd
-  if (user.subscriptionStatus === 'ACTIVE' && !isStoreTier && end && end < new Date()) {
+  const isFromStore = isStorePlan(user.providerSubscriptions, user.subscriptionTier, end)
+  if (user.subscriptionStatus === 'ACTIVE' && !isFromStore && end && end < new Date()) {
     // An active user has access whatever the stored end date. A row copied from that plan must
     // say the same, or the next recompute ends a plan that Stripe never reported as over.
     await prisma.providerSubscription.updateMany({

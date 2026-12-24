@@ -77,6 +77,15 @@ const row = (overrides = {}) => ({
 })
 const kept = row({ rawStatus: OLD_STRIPE_ACCOUNT_STATUS, entitlementEnd: null })
 
+const store = (entitlementEnd: Date, overrides = {}) =>
+  row({
+    provider: 'APPLE',
+    externalId: 'apple_1',
+    productId: 'store_pro',
+    entitlementEnd,
+    ...overrides
+  })
+
 const customer = (id: string, overrides = {}) => ({
   id,
   created: 1,
@@ -285,6 +294,20 @@ describe('an active plan that Stripe does not know', () => {
     expect(db.users[0]).toMatchObject({ ...active, stripeSubscriptionId: 'sub_old' })
   })
 
+  it.each([
+    ['without a row', []],
+    ['with a copied row', [row()]],
+    ['with a copied row without an end', [row({ entitlementEnd: null })]]
+  ])('is kept next to an earlier store plan of the same tier, %s', async (_name, rows) => {
+    const ended = store(new Date(past.getTime() - 90 * DAY), { status: 'EXPIRED' })
+    db.seed(user, [ended, ...rows])
+
+    await sync()
+    await sync()
+
+    expect(db.users[0]).toMatchObject(active)
+  })
+
   it('is not dropped by a store purchase and its end', async () => {
     const deliver = async (id: string, type: string) =>
       (await import('../../../../../server/api/webhooks/revenuecat.post')).default(
@@ -388,12 +411,11 @@ describe('a plan that is over', () => {
     expect(db.rows[0]).toMatchObject({ status: 'CANCELED', entitlementEnd: future })
   })
 
-  const store = (entitlementEnd: Date) =>
-    row({ provider: 'APPLE', externalId: 'apple_1', productId: 'store_pro', entitlementEnd })
   it.each([
     ['no Stripe id', { stripeCustomerId: null, stripeSubscriptionId: null }, [store(past)]],
     ['a Stripe customer', {}, [store(past)]],
-    ['a copied row', {}, [store(new Date(past.getTime() - DAY)), row()]]
+    ['a copied row', {}, [store(new Date(past.getTime() - DAY)), row()]],
+    ['a copied row of an ended one', {}, [store(past, { status: 'EXPIRED' }), row()]]
   ])(
     'is not kept for an app store plan whose end was not reported yet, %s',
     async (_n, u, rows) => {

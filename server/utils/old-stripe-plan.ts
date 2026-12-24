@@ -4,6 +4,7 @@ import { isProviderSubscriptionEntitled } from '../../shared/provider-subscripti
 import { prisma } from './db'
 import {
   ensureLegacyStripeSubscription,
+  isStorePlan,
   isKeptOldStripeRow,
   OLD_STRIPE_ACCOUNT_STATUS,
   recomputeCanonicalSubscription,
@@ -78,10 +79,10 @@ export function findStoredStripePlan(user: StoredPlanUser, knownIds?: string[]):
 
   // The user's own fields, and a row copied from them, may show an app store plan instead. That
   // plan ends with its store row, also while the store has not reported its end yet.
-  const isStoreTier = (rowTier: SubscriptionTier) =>
-    providerSubscriptions.some((row) => row.provider !== 'STRIPE' && row.tier === rowTier)
   const isCopiedStorePlan = (row: ProviderSubscription) =>
-    row.productId.startsWith('legacy:') && !isKeptOldStripeRow(row) && isStoreTier(row.tier)
+    row.productId.startsWith('legacy:') &&
+    !isKeptOldStripeRow(row) &&
+    isStorePlan(providerSubscriptions, row.tier, row.entitlementEnd)
 
   const rows = providerSubscriptions
     .filter(
@@ -112,7 +113,7 @@ export function findStoredStripePlan(user: StoredPlanUser, knownIds?: string[]):
   if (tier === 'FREE') return null
   if (subscriptionId ? knownIds?.includes(subscriptionId) : knownIds) return null
   if (rows.some((row) => row.externalId === subscriptionId)) return null
-  if (isStoreTier(tier)) return null
+  if (isStorePlan(providerSubscriptions, tier, user.subscriptionPeriodEnd)) return null
   if (status === 'ACTIVE') return { plan: 'kept', subscriptionId, tier }
   const end = user.subscriptionPeriodEnd
   return end && end > new Date() ? { plan: 'running', subscriptionId, tier } : null

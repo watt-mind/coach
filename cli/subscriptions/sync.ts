@@ -113,6 +113,7 @@ const syncCommand = new Command('sync')
       const keptUserIds: string[] = []
       let fixCount = 0
       let knownCustomerCount = 0
+      let unknownCustomerCount = 0
       const keptPlanMarks: (() => Promise<unknown>)[] = []
 
       const reportOldPlan = (userId: string, plan: OldStripePlanResult['plan']) => {
@@ -150,6 +151,7 @@ const syncCommand = new Command('sync')
               return null
             })
           if (!subscriptions) {
+            unknownCustomerCount++
             const oldPlan = await keepOldStripePlan(stripe, u.id, { write: false })
             if (oldPlan) keptPlanMarks.push(() => keepOldStripePlan(stripe, u.id))
             if (oldPlan) reportOldPlan(u.id, oldPlan.plan)
@@ -226,14 +228,16 @@ const syncCommand = new Command('sync')
         }
       }
 
-      if (fix && knownCustomerCount === 0 && keptPlanMarks.length > 1) {
+      if (fix && knownCustomerCount === 0 && unknownCustomerCount > 1) {
         console.warn(
           chalk.yellow(
             'Stripe knows none of these customers. Check that its key belongs to this database; no plan was marked and all plans stay.'
           )
         )
       } else if (fix) {
-        for (const mark of keptPlanMarks) await mark()
+        for (const mark of keptPlanMarks) {
+          await mark().catch((error) => console.error(chalk.red(`ERROR: ${error.message}`)))
+        }
       }
 
       if (keptUserIds.length > 0) {
