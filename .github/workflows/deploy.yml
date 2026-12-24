@@ -303,6 +303,34 @@ jobs:
               ;;
           esac
 
+  github-release:
+    name: GitHub release
+    needs: [release]
+    # `needs` must succeed, so only a version that serves visitors gets one. A failure
+    # here says nothing about the deployment, so it does not turn the run red.
+    if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || inputs.action == 'release')
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Publish the release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/deploy/github-release.ts "${GITHUB_SHA}"
+
   notify:
     name: Notify
     needs: [ci, build, release]
