@@ -1,9 +1,14 @@
 // @vitest-environment nuxt
 
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import MiniWorkoutChart from '../../../../../app/components/workouts/MiniWorkoutChart.vue'
+
+vi.mock('@tolgee/vue', async () => {
+  const { ref } = await import('vue')
+  return { useTranslate: () => ({ t: ref((key: string) => key) }) }
+})
 
 const target = async (sportSettings: any, heartRate: any) => {
   const wrapper = await mountSuspended(MiniWorkoutChart, {

@@ -1,35 +1,39 @@
 <template>
   <div class="space-y-6">
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-      <UFormField label="Workout Title">
-        <UInput v-model="localTemplate.title" placeholder="e.g. 4x8 Threshold Intervals" />
+      <UFormField :label="t('template_title_label')">
+        <UInput v-model="localTemplate.title" :placeholder="t('template_title_placeholder')" />
       </UFormField>
 
-      <UFormField label="Type">
-        <USelect v-model="localTemplate.type" :items="WORKOUT_TYPES" />
+      <UFormField :label="t('template_type')">
+        <USelect v-model="localTemplate.type" :items="typeOptions" />
       </UFormField>
 
-      <UFormField label="Category">
-        <UInput v-model="localTemplate.category" placeholder="e.g. Threshold, VO2Max" />
-      </UFormField>
-
-      <UFormField label="Sport">
-        <USelect
-          v-model="localTemplate.sport"
-          :items="['Cycling', 'Running', 'Swimming', 'Strength']"
+      <UFormField :label="t('template_category')">
+        <UInput
+          v-model="localTemplate.category"
+          :placeholder="t('template_category_placeholder')"
         />
       </UFormField>
 
-      <UFormField label="Folder">
-        <USelect v-model="localTemplate.folderId" :items="folderOptions" placeholder="Unfiled" />
+      <UFormField :label="t('template_sport')">
+        <USelect v-model="localTemplate.sport" :items="sportOptions" />
+      </UFormField>
+
+      <UFormField :label="t('template_folder')">
+        <USelect
+          v-model="localTemplate.folderId"
+          :items="folderOptions"
+          :placeholder="t('template_unfiled')"
+        />
       </UFormField>
     </div>
 
-    <UFormField label="Description">
+    <UFormField :label="t('template_description')">
       <UTextarea
         v-model="localTemplate.description"
         autoresize
-        placeholder="Describe the session's intent..."
+        :placeholder="t('template_description_placeholder')"
       />
     </UFormField>
 
@@ -37,7 +41,9 @@
 
     <div class="space-y-4">
       <div class="flex items-center justify-between">
-        <h3 class="text-sm font-black uppercase tracking-widest text-primary">Workout Structure</h3>
+        <h3 class="text-sm font-black uppercase tracking-widest text-primary">
+          {{ t('template_structure') }}
+        </h3>
         <UButton
           color="neutral"
           variant="ghost"
@@ -48,7 +54,7 @@
               void addStep()
             }
           "
-          >Add Step</UButton
+          >{{ t('template_add_step') }}</UButton
         >
       </div>
 
@@ -56,7 +62,7 @@
         v-if="!localTemplate.structuredWorkout?.steps?.length"
         class="text-center py-8 bg-gray-50 dark:bg-gray-900 rounded-lg border border-dashed border-gray-200 dark:border-gray-800"
       >
-        <p class="text-xs text-muted">No steps defined. Add intervals to build the structure.</p>
+        <p class="text-xs text-muted">{{ t('template_no_steps') }}</p>
       </div>
 
       <div v-else class="space-y-2">
@@ -70,7 +76,12 @@
           </div>
 
           <div class="flex-1 grid grid-cols-1 sm:grid-cols-4 gap-2">
-            <UInput v-model="step.name" placeholder="Step name" size="xs" class="sm:col-span-1" />
+            <UInput
+              v-model="step.name"
+              :placeholder="t('template_step_name')"
+              size="xs"
+              class="sm:col-span-1"
+            />
 
             <div class="flex items-center gap-1 sm:col-span-1">
               <UInput v-model.number="step.duration" type="number" size="xs" class="w-16" />
@@ -83,11 +94,7 @@
             </div>
 
             <div class="flex items-center gap-1 sm:col-span-1">
-              <USelect
-                v-model="step.type"
-                :items="['WORK', 'REST', 'WARMUP', 'COOLDOWN']"
-                size="xs"
-              />
+              <USelect v-model="step.type" :items="stepTypeOptions" size="xs" />
             </div>
           </div>
 
@@ -117,7 +124,7 @@
             void $emit('cancel')
           }
         "
-        >Cancel</UButton
+        >{{ t('template_cancel') }}</UButton
       >
       <UButton
         color="primary"
@@ -127,13 +134,16 @@
             void saveTemplate()
           }
         "
-        >Save Template</UButton
+        >{{ t('template_save') }}</UButton
       >
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('workout')
   const props = defineProps<{
     template?: any
     ownerScope?: 'athlete' | 'coach'
@@ -149,7 +159,27 @@
     librarySource: activeOwnerScope
   })
 
-  const WORKOUT_TYPES = ['Ride', 'VirtualRide', 'Run', 'Swim', 'WeightTraining', 'Hike', 'Walk']
+  const typeOptions = computed(() => [
+    { label: t.value('editor_type_ride'), value: 'Ride' },
+    { label: t.value('editor_type_virtual_ride'), value: 'VirtualRide' },
+    { label: t.value('editor_type_run'), value: 'Run' },
+    { label: t.value('editor_type_swim'), value: 'Swim' },
+    { label: t.value('editor_type_strength'), value: 'WeightTraining' },
+    { label: t.value('editor_type_hike'), value: 'Hike' },
+    { label: t.value('editor_type_walk'), value: 'Walk' }
+  ])
+  const sportOptions = computed(() => [
+    { label: t.value('template_sport_cycling'), value: 'Cycling' },
+    { label: t.value('template_sport_running'), value: 'Running' },
+    { label: t.value('template_sport_swimming'), value: 'Swimming' },
+    { label: t.value('template_sport_strength'), value: 'Strength' }
+  ])
+  const stepTypeOptions = computed(() => [
+    { label: t.value('template_step_work'), value: 'WORK' },
+    { label: t.value('template_step_rest'), value: 'REST' },
+    { label: t.value('template_step_warmup'), value: 'WARMUP' },
+    { label: t.value('template_step_cooldown'), value: 'COOLDOWN' }
+  ])
 
   const localTemplate = ref(
     props.template
@@ -169,7 +199,7 @@
   )
 
   const folderOptions = computed(() => [
-    { label: 'Unfiled', value: null },
+    { label: t.value('template_unfiled'), value: null },
     ...flat.value.map((folder) => ({
       label: folder.name,
       value: folder.id
@@ -198,7 +228,7 @@
 
   async function saveTemplate() {
     if (!localTemplate.value.title) {
-      toast.add({ title: 'Title required', color: 'error' })
+      toast.add({ title: t.value('template_title_required'), color: 'error' })
       return
     }
 
@@ -219,14 +249,14 @@
       })
 
       toast.add({
-        title: isNew ? 'Template Created' : 'Template Updated',
+        title: t.value(isNew ? 'template_created' : 'template_updated'),
         color: 'success'
       })
       emit('save')
     } catch (error: any) {
       toast.add({
-        title: 'Save Failed',
-        description: error.data?.message || 'Unknown error',
+        title: t.value('template_save_failed'),
+        description: error.data?.message || t.value('template_unknown_error'),
         color: 'error'
       })
     } finally {
