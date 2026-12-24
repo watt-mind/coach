@@ -782,7 +782,7 @@
   "task_graph_status_failed": "Échec",
   "task_graph_status_skipped": "Ignoré",
   "task_graph_status_outdated": "Obsolète",
-  "task_graph_status_analyze_last": "Analyser les 10 derniers",
+  "task_graph_status_analyze_last_10": "Analyser les 10 derniers",
   "task_graph_status_pending": "En attente",
   "task_graph_status_complete": "Complet",
   "task_graph_toast_none_title": "Aucune tâche à lancer",

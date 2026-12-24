@@ -782,7 +782,7 @@
   "task_graph_status_failed": "失败",
   "task_graph_status_skipped": "已跳过",
   "task_graph_status_outdated": "已过期",
-  "task_graph_status_analyze_last": "分析最近 10 条",
+  "task_graph_status_analyze_last_10": "分析最近 10 条",
   "task_graph_status_pending": "待处理",
   "task_graph_status_complete": "完成",
   "task_graph_toast_none_title": "没有可运行的任务",

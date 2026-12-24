@@ -393,7 +393,8 @@
 
   const toast = useToast()
   const userStore = useUserStore()
-  const { formatDate: baseFormatDate, formatRelativeTime: baseFormatRelativeTime } = useFormat()
+  const { formatDate: baseFormatDate } = useFormat()
+  const { formatRelative: baseFormatRelativeTime } = useCoachingRelativeTime()
 
   // State
   const taskStates = ref<Record<string, TaskExecutionState>>({})

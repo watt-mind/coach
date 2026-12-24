@@ -782,7 +782,7 @@
   "task_graph_status_failed": "失敗",
   "task_graph_status_skipped": "スキップ",
   "task_graph_status_outdated": "要更新",
-  "task_graph_status_analyze_last": "直近10件を分析",
+  "task_graph_status_analyze_last_10": "直近10件を分析",
   "task_graph_status_pending": "待機中",
   "task_graph_status_complete": "完了",
   "task_graph_toast_none_title": "実行するタスクはありません",

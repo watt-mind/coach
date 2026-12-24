@@ -271,7 +271,18 @@
     }
   }
 
-  const { formatDate } = useFormat()
+  const { formatDate, timezone } = useFormat()
+  const { dateLocale } = useDateFnsLocale()
+  const { formatLocalizedDate } = useLocalizedDate()
+  const formatShort = (date: string | Date) =>
+    formatLocalizedDate(date, {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      timeZone: timezone.value
+    })
 </script>
 
 <template>
@@ -361,7 +372,7 @@
               <p class="text-xs text-gray-500 font-bold uppercase tracking-widest">
                 {{
                   tr('issues_detail_reported_on', 'Reported on {date}', {
-                    date: formatDate(report.createdAt, 'PPPP')
+                    date: formatDate(report.createdAt, 'PPPP', { locale: dateLocale() })
                   })
                 }}
               </p>
@@ -501,7 +512,7 @@
                         {{ tr('issues_detail_reported_event', 'Issue Reported') }}
                       </p>
                       <p class="text-[10px] text-gray-500 uppercase">
-                        {{ formatDate(report.createdAt, 'MMM d, HH:mm') }}
+                        {{ formatShort(report.createdAt) }}
                       </p>
                     </div>
                   </div>
@@ -540,7 +551,7 @@
                           }}
                         </span>
                         <span class="text-[10px] text-gray-500">
-                          {{ formatDate(comment.createdAt, 'MMM d, HH:mm') }}
+                          {{ formatShort(comment.createdAt) }}
                         </span>
                         <UButton
                           icon="i-heroicons-clipboard-document"
@@ -599,7 +610,7 @@
                             <span class="text-[9px] text-gray-500 italic">
                               {{
                                 tr('issues_detail_viewed_at', 'Viewed {date}', {
-                                  date: formatDate(comment.acknowledgedAt, 'MMM d, HH:mm')
+                                  date: formatShort(comment.acknowledgedAt)
                                 })
                               }}
                             </span>

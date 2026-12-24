@@ -35,6 +35,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { getZoneColor } from '~/utils/zone-colors'
   import { getPreferredMetric } from '~/utils/sportSettings'
 
@@ -54,6 +55,8 @@
   defineEmits<{
     click: []
   }>()
+
+  const { t } = useTranslate('activities')
 
   const loading = ref(false)
   const aggregatedZones = ref<number[]>([])

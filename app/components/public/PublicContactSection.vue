@@ -140,7 +140,7 @@
       ownerMode?: boolean
     }>(),
     {
-      title: null,
+      title: undefined,
       intro: null,
       content: () => ({}),
       ownerMode: false

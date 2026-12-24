@@ -335,7 +335,7 @@
   import { resolveWindowKey } from '#shared/window-keys'
 
   const { t } = useTranslate('nutrition')
-  const { dateLocale } = useDateFnsLocale()
+  const { formatLocalizedDate } = useLocalizedDate()
 
   const props = defineProps<{
     windows: any[]
@@ -395,7 +395,11 @@
   }
 
   function formatDay(dateStr: string) {
-    return format(parseISO(dateStr), 'EEE, MMM d', { locale: dateLocale() })
+    return formatLocalizedDate(parseISO(dateStr), {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric'
+    })
   }
 
   function getTypeColor(type: string) {

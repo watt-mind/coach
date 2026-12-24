@@ -39,8 +39,8 @@
               </div>
             </div>
             <p class="text-[10px] font-bold text-gray-500 uppercase tracking-widest">
-              {{ format(parseISO(startDate), 'MMM d', { locale: dateLocale() }) }} -
-              {{ format(parseISO(endDate), 'MMM d', { locale: dateLocale() }) }}
+              {{ formatLocalizedDate(parseISO(startDate), { month: 'short', day: 'numeric' }) }} -
+              {{ formatLocalizedDate(parseISO(endDate), { month: 'short', day: 'numeric' }) }}
             </p>
           </div>
         </div>
@@ -189,11 +189,11 @@
           >
             <td class="p-3">
               <p class="text-[10px] font-black uppercase text-gray-400">
-                {{ format(parseISO(day.date), 'EEE', { locale: dateLocale() }) }}
+                {{ formatLocalizedDate(parseISO(day.date), { weekday: 'short' }) }}
               </p>
               <div class="mt-1 flex items-center gap-1.5">
                 <p class="text-sm font-black tracking-tight">
-                  {{ format(parseISO(day.date), 'MMM d', { locale: dateLocale() }) }}
+                  {{ formatLocalizedDate(parseISO(day.date), { month: 'short', day: 'numeric' }) }}
                 </p>
                 <UBadge
                   :color="getStateColor(day.state)"
@@ -333,7 +333,13 @@
               {{ t('fueling_script') }}
             </p>
             <p class="text-lg font-black">
-              {{ format(parseISO(activeDay.date), 'EEEE, MMM d', { locale: dateLocale() }) }}
+              {{
+                formatLocalizedDate(parseISO(activeDay.date), {
+                  weekday: 'long',
+                  month: 'short',
+                  day: 'numeric'
+                })
+              }}
             </p>
           </div>
           <UBadge
@@ -609,7 +615,7 @@
   import { normalizeWindowLabel } from '~/utils/nutrition-window-label'
 
   const { t } = useTranslate('nutrition')
-  const { dateLocale } = useDateFnsLocale()
+  const { formatLocalizedDate } = useLocalizedDate()
 
   const toast = useToast()
   const userStore = useUserStore()
@@ -1045,7 +1051,7 @@
   const drawerTitle = computed(() => {
     if (!activeDay.value) return t.value('day_details')
     return t.value('plan_details', {
-      date: format(parseISO(activeDay.value.date), 'MMM d', { locale: dateLocale() })
+      date: formatLocalizedDate(parseISO(activeDay.value.date), { month: 'short', day: 'numeric' })
     })
   })
 

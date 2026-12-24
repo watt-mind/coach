@@ -323,9 +323,7 @@
             {{
               toolCall.error ||
               toolCall.response?.error ||
-              (isCancelled
-                ? t.value('tool_call_cancelled_refine_full')
-                : t.value('tool_call_ticket_failed'))
+              (isCancelled ? t('tool_call_cancelled_refine_full') : t('tool_call_ticket_failed'))
             }}
           </p>
           <pre

@@ -117,11 +117,9 @@
                     class="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 italic mb-1"
                   >
                     {{
-                      formatDateUTC(
-                        nutrition?.date || (route.params.id as string),
-                        'EEEE, MMMM do yyyy',
-                        { locale: dateLocale() }
-                      )
+                      formatDateUTC(nutrition?.date || (route.params.id as string), 'PPPP', {
+                        locale: dateLocale()
+                      })
                     }}
                   </div>
                   <h1

@@ -478,7 +478,7 @@
   import { groupWindowItemsByMeal } from '~/utils/nutrition-meal-groups'
 
   const { t } = useTranslate('nutrition')
-  const { dateLocale } = useDateFnsLocale()
+  const { formatLocalizedDate } = useLocalizedDate()
 
   defineOptions({
     inheritAttrs: false
@@ -619,9 +619,19 @@
     const endDate = typeof endTime === 'string' ? new Date(endTime) : endTime
     if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) return ''
 
-    const { formatDate } = useFormat()
-    const startDay = formatDate(startDate, 'EEE, MMM d', { locale: dateLocale() })
-    const endDay = formatDate(endDate, 'EEE, MMM d', { locale: dateLocale() })
+    const { formatDate, timezone } = useFormat()
+    const startDay = formatLocalizedDate(startDate, {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      timeZone: timezone.value
+    })
+    const endDay = formatLocalizedDate(endDate, {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      timeZone: timezone.value
+    })
     const startClock = formatDate(startDate, 'HH:mm')
     const endClock = formatDate(endDate, 'HH:mm')
 

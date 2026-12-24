@@ -782,7 +782,7 @@
   "task_graph_status_failed": "Mislukt",
   "task_graph_status_skipped": "Overgeslagen",
   "task_graph_status_outdated": "Verouderd",
-  "task_graph_status_analyze_last": "Laatste 10 analyseren",
+  "task_graph_status_analyze_last_10": "Laatste 10 analyseren",
   "task_graph_status_pending": "In afwachting",
   "task_graph_status_complete": "Compleet",
   "task_graph_toast_none_title": "Geen taken om uit te voeren",
