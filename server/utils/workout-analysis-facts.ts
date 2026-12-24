@@ -3707,7 +3707,7 @@ function repScopedStabilityCoV(reps: ActualInterval[], stream: number[]): number
         rep.endIndex > rep.startIndex
     )
     .map((rep) => ({
-      type: 'WORK',
+      type: 'WORK' as const,
       start_index: rep.startIndex!,
       end_index: Math.min(rep.endIndex!, stream.length - 1)
     }))

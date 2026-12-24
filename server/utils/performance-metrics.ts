@@ -7,6 +7,8 @@
  * 3. Cadence/Power Profiling (Quadrants)
  */
 
+import type { Interval } from './interval-detection'
+
 interface WPrimeBalanceResult {
   wPrimeBalance: number[]
   minWPrimeBalance: number
@@ -95,13 +97,12 @@ export function calculateFatigueSensitivity(
  *
  * Deliberately NOT the full `Interval` from `./interval-detection`: callers pass
  * a mix of detected `Interval` objects and ad-hoc rep bounds built inline (see
- * `repScopedStabilityCoV` in `workout-analysis-facts.ts`), whose `type` widens to
- * `string`. Keeping this a structural subset means every existing caller
- * type-checks unchanged while a missing `start_index` / `end_index` — the fields
- * actually read below — becomes a compile error instead of a silent `NaN`.
+ * `repScopedStabilityCoV` in `workout-analysis-facts.ts`). A missing
+ * `start_index` / `end_index` or a misspelled `type` is a compile error instead
+ * of a silent `NaN` or an empty result.
  */
 export interface StabilityInterval {
-  type?: string
+  type?: Interval['type']
   start_index: number
   end_index: number
 }

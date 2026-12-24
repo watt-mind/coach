@@ -3,6 +3,7 @@ import { prisma } from '../../../../utils/db'
 import { attachStreamToWorkout } from '../../../../utils/repositories/workoutStreamRepository'
 import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
 import {
+  type Interval,
   detectIntervals,
   findPeakEfforts,
   calculateHeartRateRecovery,
@@ -161,7 +162,7 @@ export default defineEventHandler(async (event) => {
 
   // 1. Detect Intervals
   // Priority: Power > Pace (Velocity) > HR
-  let detectedIntervals: any[] = []
+  let detectedIntervals: Interval[] = []
   let detectionMetric = ''
 
   if (hasWatts) {

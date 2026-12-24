@@ -280,7 +280,7 @@ export default defineEventHandler(async (event) => {
     workout.plannedWorkout,
     analysisRefs
   )
-  const detectedEngineIntervals: any[] = detectionCandidate.intervals
+  const detectedEngineIntervals = detectionCandidate.intervals
   // The metric the shared builder actually segmented on, not a guess re-derived here.
   const autoDetectionMetric = detectionCandidate.metric ?? ''
 
@@ -319,7 +319,7 @@ export default defineEventHandler(async (event) => {
   const useDetectedIntervals =
     arbitratedSource === null ? syncedIntervals.length === 0 : arbitratedSource === 'detected'
 
-  const finalIntervals: typeof syncedIntervals = useDetectedIntervals
+  const finalIntervals: Interval[] = useDetectedIntervals
     ? detectedEngineIntervals
     : syncedIntervals
   // Keep the reported metric meaningful for existing consumers: the provider name when its
