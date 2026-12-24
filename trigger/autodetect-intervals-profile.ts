@@ -28,7 +28,6 @@ export async function runAutodetectIntervalsProfile(payload: AutodetectIntervals
     const profile = await IntervalsService.syncProfile(userId)
     logger.log('Profile updated automatically from Intervals.icu', {
       userId,
-      ftp: profile.ftp,
       sportSettingsCount: profile.sportSettings?.length || 0
     })
     return {

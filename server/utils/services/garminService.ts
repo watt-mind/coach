@@ -900,7 +900,7 @@ export const GarminService = {
       if (!externalId) {
         console.warn('[GarminService] Skipping activity without summaryId/activityId', {
           userId,
-          record
+          recordFields: Object.keys(record)
         })
         continue
       }

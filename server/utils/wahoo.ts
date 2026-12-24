@@ -1,5 +1,6 @@
 import type { Integration } from '@prisma/client'
 import { prisma } from './db'
+import { excerptUpstreamBody } from './upstream-error'
 
 interface WahooTokenResponse {
   access_token: string
@@ -97,7 +98,7 @@ export async function refreshWahooToken(integration: Integration): Promise<Integ
 
   if (!response.ok) {
     const errorText = await response.text()
-    console.error('[Wahoo] Token refresh failed:', errorText)
+    console.error('[Wahoo] Token refresh failed:', excerptUpstreamBody(errorText))
     throw new Error(`Failed to refresh Wahoo token: ${response.status} ${response.statusText}`)
   }
 

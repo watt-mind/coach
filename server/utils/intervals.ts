@@ -17,6 +17,7 @@ import {
   shouldReparseSwimDescription
 } from './swim-structure'
 import { IntegrationAuthError } from './integration-errors'
+import { excerptUpstreamBody } from './upstream-error'
 
 function getIntervalsHeaders(integration: Integration): Record<string, string> {
   // If we have a scope or refresh token, it's an OAuth integration
@@ -432,8 +433,8 @@ export async function upsertIntervalsEvent(
     const errorText = await response.text()
     console.error(`[upsertIntervalsEvent] ❌ Intervals.icu API error (${operation}):`, {
       status: response.status,
-      errorText,
-      eventData
+      errorText: excerptUpstreamBody(errorText),
+      eventType: eventData.type
     })
     throw new Error(`Intervals API error: ${response.status} ${errorText}`)
   }
@@ -594,7 +595,7 @@ export async function fetchIntervalsWorkouts(
 
   if (!response.ok) {
     const errorText = await response.text()
-    console.error(`[Intervals Sync] ❌ Error ${response.status}: ${errorText}`)
+    console.error(`[Intervals Sync] ❌ Error ${response.status}: ${excerptUpstreamBody(errorText)}`)
     throwIfIntervalsAuthFailure(response.status, integration.id)
     throw new Error(`Intervals API error: ${response.status} ${response.statusText}`)
   }
@@ -613,7 +614,9 @@ export async function fetchIntervalsActivity(
 
   if (!response.ok) {
     const errorText = await response.text()
-    console.error(`[Intervals Sync] ❌ Error fetching activity ${activityId}: ${errorText}`)
+    console.error(
+      `[Intervals Sync] ❌ Error fetching activity ${activityId}: ${excerptUpstreamBody(errorText)}`
+    )
     throw new Error(`Intervals API error: ${response.status} ${response.statusText}`)
   }
 
@@ -666,7 +669,7 @@ export async function updateIntervalsActivityDescription(
     console.error('[updateIntervalsActivityDescription] ❌ Intervals.icu update failed:', {
       status: response.status,
       activityId,
-      errorText
+      errorText: excerptUpstreamBody(errorText)
     })
     throw new Error(`Intervals API error: ${response.status} ${errorText}`)
   }
@@ -695,7 +698,7 @@ export async function fetchIntervalsAthlete(
 
   if (!response.ok) {
     const errorText = await response.text()
-    console.error('Intervals.icu API error:', response.status, errorText)
+    console.error('Intervals.icu API error:', response.status, excerptUpstreamBody(errorText))
     throw new Error(`Intervals API error: ${response.status} ${response.statusText}`)
   }
 
@@ -942,7 +945,9 @@ export async function fetchIntervalsWellness(
 
   if (!response.ok) {
     const errorText = await response.text()
-    console.error(`[Intervals Sync] ❌ Wellness API error ${response.status}: ${errorText}`)
+    console.error(
+      `[Intervals Sync] ❌ Wellness API error ${response.status}: ${excerptUpstreamBody(errorText)}`
+    )
     throwIfIntervalsAuthFailure(response.status, integration.id)
     throw new Error(`Intervals API error: ${response.status} ${response.statusText}`)
   }

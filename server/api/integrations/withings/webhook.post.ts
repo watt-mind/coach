@@ -86,7 +86,12 @@ export default defineEventHandler(async (event) => {
     status: 'PENDING'
   })
 
-  console.log('[Withings Webhook] Received notification:', params)
+  console.log('[Withings Webhook] Received notification:', {
+    userid,
+    appli: params?.appli,
+    startdate,
+    enddate
+  })
 
   if (!userid) {
     if (log) await updateWebhookStatus(log.id, 'FAILED', 'Missing userid')

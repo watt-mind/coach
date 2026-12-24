@@ -31,7 +31,10 @@ export default defineEventHandler(async (event) => {
       // Response must be application/json: { "hub.challenge": "..." }
       return { 'hub.challenge': challenge }
     } else {
-      console.warn('[Strava Webhook] Validation failed: invalid token or mode', { mode, token })
+      console.warn('[Strava Webhook] Validation failed: invalid token or mode', {
+        mode,
+        hasToken: Boolean(token)
+      })
       throw createError({
         statusCode: 401,
         statusMessage: 'Unauthorized'

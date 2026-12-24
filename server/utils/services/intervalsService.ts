@@ -382,7 +382,6 @@ function getIntervalsPlannedStartTime(event: any): string | null {
 
 function buildHumangoReconciliationLogPayload(params: {
   userId: string
-  title: string
   date: string
   type: string | null
   startTime: string | null
@@ -688,7 +687,7 @@ export const IntervalsService = {
       await yieldTaskHeartbeat()
       activityIndex++
       console.log(
-        `[Intervals Sync] Processing activity ${activityIndex}/${pendingActivities.length}: ${summaryActivity.id} | ${summaryActivity.name || 'Unnamed Activity'}`
+        `[Intervals Sync] Processing activity ${activityIndex}/${pendingActivities.length}: ${summaryActivity.id}`
       )
 
       // Fetch detailed activity data to get icu_intervals and other granular fields
@@ -1388,7 +1387,7 @@ export const IntervalsService = {
       await yieldTaskHeartbeat()
       plannedIndex++
       console.log(
-        `[Intervals Sync] Processing planned item ${plannedIndex}/${plannedWorkouts.length}: ${planned.id} | ${planned.name || 'Unnamed Item'}`
+        `[Intervals Sync] Processing planned item ${plannedIndex}/${plannedWorkouts.length}: ${planned.id}`
       )
 
       // Skip "Weekly" notes which are internal system notes
@@ -2099,7 +2098,6 @@ export const IntervalsService = {
                   `[Intervals Sync] ${JSON.stringify(
                     buildHumangoReconciliationLogPayload({
                       userId,
-                      title: normalizedPlanned.title,
                       date: normalizedPlanned.date.toISOString(),
                       type: normalizedPlanned.type,
                       startTime:
@@ -2123,7 +2121,6 @@ export const IntervalsService = {
                   `[Intervals Sync] ${JSON.stringify(
                     buildHumangoReconciliationLogPayload({
                       userId,
-                      title: normalizedPlanned.title,
                       date: normalizedPlanned.date.toISOString(),
                       type: normalizedPlanned.type,
                       startTime:

@@ -11,6 +11,7 @@ export const sendTelegramMessage = async (
 
   const url = `https://api.telegram.org/bot${token}/sendMessage`
 
+  let failure: string
   try {
     await ($fetch as any)(url, {
       method: 'POST',
@@ -20,10 +21,15 @@ export const sendTelegramMessage = async (
         parse_mode: parseMode
       }
     })
+    return
   } catch (error: any) {
-    console.error('[Telegram] Send failed:', error.data || error.message)
-    throw error
+    const status = error.statusCode
+    const description = error.data?.description ?? error.name
+    console.error('[Telegram] Send failed:', { status, description })
+    failure = `Telegram send failed (${status ?? 'no response'}): ${description}`
   }
+  // Thrown outside the catch so that the request error does not travel with it.
+  throw new Error(failure)
 }
 
 export const sendTelegramAction = async (chatId: string | number, action: string = 'typing') => {

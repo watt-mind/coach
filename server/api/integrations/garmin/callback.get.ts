@@ -6,6 +6,7 @@ import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { prisma } from '../../../utils/db'
 import { refreshGarminIntegrationPermissions } from '../../../utils/garmin'
 import { isGarminExternalUserIdConflict } from '../../../utils/services/garminService'
+import { excerptUpstreamBody } from '../../../utils/upstream-error'
 
 defineRouteMeta({
   openAPI: {
@@ -76,7 +77,10 @@ export default defineEventHandler(async (event) => {
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}))
-    console.error('[GarminCallback] Token exchange failed', errorData)
+    console.error('[GarminCallback] Token exchange failed', {
+      status: response.status,
+      body: excerptUpstreamBody(JSON.stringify(errorData))
+    })
     deleteCookie(event, 'garmin_code_verifier')
     deleteCookie(event, 'garmin_oauth_state')
     return sendRedirect(event, '/settings/apps?garmin_error=token-exchange-failed')

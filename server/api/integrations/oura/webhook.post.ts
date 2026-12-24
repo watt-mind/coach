@@ -77,10 +77,7 @@ export default defineEventHandler(async (event) => {
     // Let's assume standard hex match.
     // I'll check strict equality first, then case insensitive.
 
-    console.warn('[Oura Webhook] Invalid signature', {
-      received: signature,
-      calculated: calculatedSignature
-    })
+    console.warn('[Oura Webhook] Invalid signature')
 
     await logWebhookRequest({
       provider: 'oura',

@@ -158,7 +158,7 @@ export async function sendExpoPushToUser(userId: string, payload: ExpoPushPayloa
           tokenSuffix: tokenSuffix(device?.token),
           ticketIndex: start + i,
           error: errorCode ?? 'unknown',
-          message: ticket.message,
+          message: ticket.message?.replace(/Expo(nent)?PushToken\[[^\]]*\]/g, '[token]'),
           reason: 'ticket_error'
         })
       }

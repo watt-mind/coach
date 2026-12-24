@@ -1,5 +1,6 @@
 import type { Integration } from '@prisma/client'
 import { prisma } from './db'
+import { excerptUpstreamBody } from './upstream-error'
 
 interface GarminTokenResponse {
   access_token: string
@@ -407,8 +408,7 @@ export async function fetchGarminData(
         url: targetUrl.toString(),
         status: response.status,
         statusText: response.statusText,
-        errorBody,
-        headers: Object.fromEntries(response.headers.entries())
+        errorBody: excerptUpstreamBody(JSON.stringify(errorBody))
       })
 
       throw new Error(`Garmin API error (${response.status}): ${errorMessage}`)

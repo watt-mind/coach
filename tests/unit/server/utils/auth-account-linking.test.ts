@@ -43,7 +43,7 @@ const h = vi.hoisted(() => ({
     $queryRaw: vi.fn(),
     verificationToken: { deleteMany: vi.fn() },
     $transaction: vi.fn(),
-    integration: { findUnique: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() }
+    integration: { findUnique: vi.fn(), findFirst: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() }
   },
   adapter: {
     getUserByAccount: vi.fn(),
@@ -317,6 +317,21 @@ describe('provider callback', () => {
     expect(triggerInitialProviderIngest).toHaveBeenCalledTimes(1)
     expect(triggerInitialProviderIngest).toHaveBeenCalledWith(expect.any(String), provider)
     vi.mocked(userHasHealthConsent).mockResolvedValue(false)
+  })
+
+  it('logs no email when a provider profile is mapped or linked', async () => {
+    const providers = h.options.providers.filter((provider: any) => provider.profile)
+    for (const provider of providers) {
+      await provider.profile({ id: 42, sub: '42', email: 'athlete@example.com' })
+    }
+    await h.options.events.linkAccount({
+      user: { id: 'user-1', email: 'athlete@example.com' },
+      account: { provider: 'google', providerAccountId: 'g1' }
+    })
+
+    expect(providers.length).toBeGreaterThan(1)
+    expect(console.log).toHaveBeenCalledWith(expect.stringContaining('to user user-1'))
+    expect(JSON.stringify(vi.mocked(console.log).mock.calls)).not.toContain('athlete@example.com')
   })
 
   it.each(['intervals', 'strava'])('creates nothing for a refused %s sign-in', async (provider) => {

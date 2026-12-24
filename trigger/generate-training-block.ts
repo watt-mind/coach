@@ -191,7 +191,7 @@ export async function runGenerateTrainingBlock(
 
   const userAge = calculateAge(user?.dob)
   logger.log('[GenerateBlock] Block fetched', {
-    name: block.name,
+    blockId,
     durationWeeks: block.durationWeeks,
     startDate: block.startDate
   })
@@ -548,7 +548,7 @@ Return valid JSON matching the schema provided.`
   if (volumeViolations.length > 0) {
     logger.warn('[GenerateBlock] Generated weeks violate volume budgets, retrying with feedback', {
       blockId,
-      violations: volumeViolations.map((v) => v.message)
+      violations: volumeViolations.map((v) => v.kind)
     })
 
     const retry = await generateWeeks(`${prompt}\n\n${formatViolationsFeedback(volumeViolations)}`)
@@ -565,7 +565,7 @@ Return valid JSON matching the schema provided.`
       result.weeks = clampedWeeks
       logger.warn('[GenerateBlock] Retry still over budget - clamped weeks deterministically', {
         blockId,
-        adjustments
+        adjustmentCount: adjustments.length
       })
     }
   }

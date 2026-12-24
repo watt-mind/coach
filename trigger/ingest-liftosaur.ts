@@ -256,7 +256,7 @@ export const ingestLiftosaurTask = task({
             if (!existing) newWorkouts++
             if (parsed.warnings.length > 0) {
               logger.warn(`[Liftosaur] Parsed record ${externalId} with warnings`, {
-                warnings: parsed.warnings
+                warningCount: parsed.warnings.length
               })
             }
           } catch (error) {
