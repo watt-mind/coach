@@ -1,12 +1,5 @@
 <script setup lang="ts">
-  import { useTranslate } from '@tolgee/vue'
-
-  const { t } = useTranslate('dashboard')
-  const tr = (key: string, fallback: string) => {
-    if (typeof t.value !== 'function') return fallback
-    const translated = t.value(key)
-    return translated === key ? fallback : translated
-  }
+  const { t, tr } = useResolvedTranslate('dashboard')
 
   const notificationStore = useNotificationStore()
   const { notifications, unreadCount, loading, error } = storeToRefs(notificationStore)
