@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import path from 'node:path'
+import { createApp, createRouter, setCookie, toWebHandler } from 'h3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -10,6 +12,7 @@ import {
 
 const h = vi.hoisted(() => ({
   options: null as any,
+  authHandler: vi.fn(),
   notify: vi.fn(),
   event: null as any,
   prisma: {
@@ -52,7 +55,7 @@ const h = vi.hoisted(() => ({
 vi.mock('#auth', () => ({
   NuxtAuthHandler: (options: any) => {
     h.options = options
-    return () => null
+    return h.authHandler
   }
 }))
 vi.mock('nitropack/runtime', () => ({
@@ -101,8 +104,14 @@ const eventWith = (cookies: Record<string, string> = {}): any => ({
           .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
           .join('; ')
       }
-    }
+    },
+    res: { getHeader: vi.fn(), removeHeader: vi.fn(), setHeader: vi.fn(), appendHeader: vi.fn() }
   }
+})
+/** Cookies of a sign-in started with "Link" in the settings. */
+const linkingFrom = (session: string) => ({
+  '__Secure-next-auth.session-token': session,
+  'coachwatts.link-login': createHash('sha256').update(session).digest('hex')
 })
 
 describe('decideUnlinkedSignIn', () => {
@@ -161,9 +170,11 @@ describe('accountNotLinkedPath', () => {
   it('keeps the place the sign-in was started for', () => {
     const target = '/api/oauth/authorize?client_id=app&state=s'
     const event = eventWith({
-      '__Secure-next-auth.callback-url': `https://coachwatts.com${target}`
+      'next-auth.callback-url': `https://coachwatts.com${target}`
     })
-    expect(accountNotLinkedPath(event)).toBe(`${plain}&callbackUrl=${encodeURIComponent(target)}`)
+    expect(accountNotLinkedPath(event)).toBe(
+      `/oauth${plain}&callbackUrl=${encodeURIComponent(target)}`
+    )
   })
 
   it('keeps an invitation', () => {
@@ -360,7 +371,7 @@ describe('provider callback', () => {
   describe('with a session cookie', () => {
     beforeEach(() => {
       emailInUse({ id: 'other-user', deactivatedAt: null })
-      h.event = eventWith({ '__Secure-next-auth.session-token': 'current' })
+      h.event = eventWith(linkingFrom('current'))
     })
     const session = (expires: number) =>
       h.prisma.session.findUnique.mockResolvedValue({
@@ -391,6 +402,167 @@ describe('provider callback', () => {
     it('ignores an expired session', async () => {
       session(-1)
       expect((await signIn('intervals')).redirect).toBe('/login?error=OAuthAccountNotLinked')
+    })
+  })
+
+  describe('not started from the open session (CW-1214)', () => {
+    const authorize = '/api/oauth/authorize?response_type=code&client_id=app&state=s'
+    beforeEach(() => {
+      h.prisma.session.findUnique.mockResolvedValue({
+        expires: new Date(Date.now() + 60_000),
+        user: { id: 'other-user', deactivatedAt: null }
+      })
+      h.adapter.getSessionAndUser.mockResolvedValue({
+        session: { sessionToken: 'current', expires: new Date() },
+        user: { id: 'other-user' }
+      })
+      h.event = eventWith({
+        '__Secure-next-auth.session-token': 'current',
+        'next-auth.callback-url': `https://coachwatts.com${authorize}`
+      })
+    })
+    const expectOwnSession = (userId: string) => {
+      expect(h.adapter.createSession).toHaveBeenCalledWith(expect.objectContaining({ userId }))
+      expect(h.prisma.session.deleteMany).toHaveBeenCalledWith({
+        where: { sessionToken: 'current' }
+      })
+    }
+
+    it('creates an own account for a new login', async () => {
+      await signIn('google', { session: 'current', raw: { email_verified: true } })
+      expect(h.adapter.linkAccount).not.toHaveBeenCalled()
+      expect(h.prisma.account.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ userId: 'new-user' })
+      })
+      expectOwnSession('new-user')
+    })
+
+    it('finds the account with the same confirmed email', async () => {
+      emailInUse()
+      await signIn('google', { session: 'current', raw: { email_verified: true } })
+      expect(h.prisma.account.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ userId: 'user-1' })
+      })
+      expectOwnSession('user-1')
+    })
+
+    it('refuses an email that is in use and not confirmed', async () => {
+      emailInUse()
+      const { redirect } = await signIn('intervals', { session: 'current' })
+      expect(redirect).toBe(
+        `/oauth/login?error=OAuthAccountNotLinked&callbackUrl=${encodeURIComponent(authorize)}`
+      )
+      expect(h.adapter.createSession).not.toHaveBeenCalled()
+    })
+
+    it("switches to the login's own account", async () => {
+      h.prisma.account.findUnique.mockResolvedValue({
+        user: { id: 'user-1', deactivatedAt: null }
+      })
+      h.adapter.getUserByAccount.mockResolvedValue({ id: 'user-1' })
+      expect((await signIn('google', { session: 'current' })).redirect).toBe('/dashboard')
+      expectOwnSession('user-1')
+    })
+  })
+
+  it('does not reconnect a suspended method for a sign-in without the intent to link', async () => {
+    h.prisma.account.findUnique.mockResolvedValue({
+      confirmationRequiredAt: new Date(),
+      user: active
+    })
+    h.prisma.session.findUnique.mockResolvedValue({
+      expires: new Date(Date.now() + 60_000),
+      user: { id: 'user-1', deactivatedAt: null }
+    })
+    // Started from an earlier session of this browser.
+    h.event = eventWith({
+      ...linkingFrom('earlier'),
+      '__Secure-next-auth.session-token': 'current'
+    })
+    expect((await signIn('google', { session: 'current' })).redirect).toContain(
+      'OAuthAccountNotLinked'
+    )
+    expect(h.prisma.account.update).not.toHaveBeenCalled()
+  })
+
+  describe('auth route (CW-1214)', () => {
+    const request = async (path: string, init: RequestInit = {}) => {
+      const { default: route } = await import('../../../../server/api/auth/[...]')
+      const app = createApp().use(createRouter().use('/api/auth/**:_', route))
+      const headers = { 'x-forwarded-proto': 'https', ...init.headers }
+      const response = await toWebHandler(app)(
+        new Request(`http://localhost${path}`, { ...init, headers })
+      )
+      return response.headers.getSetCookie()
+    }
+    const start = (body: string, cookie: string) =>
+      request('/api/auth/signin/google', {
+        method: 'POST',
+        body,
+        headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }
+      })
+    const intent = linkingFrom('current')['coachwatts.link-login']
+
+    beforeEach(() => {
+      h.authHandler.mockImplementation((event: any) => {
+        setCookie(event, 'next-auth.callback-url', 'https://coachwatts.com/dashboard')
+        setCookie(event, '__Secure-next-auth.session-token', 'renewed')
+        return {}
+      })
+    })
+
+    it('remembers the session a login is added to', async () => {
+      const cookies = await start('link=true', '__Secure-next-auth.session-token=current')
+      expect(cookies).toContainEqual(expect.stringContaining(`coachwatts.link-login=${intent};`))
+      expect(cookies).toContainEqual(expect.stringContaining('next-auth.callback-url='))
+    })
+
+    it.each([
+      ['without asking to link', 'csrfToken=x', '__Secure-next-auth.session-token=current'],
+      ['without a session', 'link=true', 'a=b']
+    ])('forgets it for a sign-in %s', async (_name, body, cookie) => {
+      expect(await start(body, cookie)).toContainEqual(
+        expect.stringMatching(/^coachwatts\.link-login=; Max-Age=0/)
+      )
+    })
+
+    it('uses it once', async () => {
+      expect(await request('/api/auth/callback/google?code=1')).toContainEqual(
+        expect.stringMatching(/^coachwatts\.link-login=; Max-Age=0/)
+      )
+    })
+
+    it.each(['session', 'csrf', 'providers'])(
+      'keeps the way back when a page asks for its %s',
+      async (action) => {
+        const cookies = await request(`/api/auth/${action}?callbackUrl=/dashboard`, {
+          headers: { cookie: 'coachwatts.session-sent=1' }
+        })
+        expect(cookies).toEqual([])
+      }
+    )
+
+    it('extends the session cookie once a day', async () => {
+      const cookies = await request('/api/auth/session')
+      expect(cookies).toEqual([
+        expect.stringContaining('session-token=renewed'),
+        expect.stringMatching(/^coachwatts\.session-sent=1; Max-Age=86400/)
+      ])
+    })
+
+    it('never clears the session cookie for a page that asks for its session', async () => {
+      h.authHandler.mockImplementation((event: any) => {
+        setCookie(event, 'next-auth.session-token', '', { maxAge: 0 })
+        return {}
+      })
+      expect(await request('/api/auth/session')).toEqual([])
+    })
+  })
+
+  it('sends the way back along with the form post of Apple', () => {
+    expect(h.options.cookies.callbackUrl).toEqual({
+      name: 'next-auth.callback-url',
+      options: expect.objectContaining({ sameSite: 'none', secure: true, httpOnly: true })
     })
   })
 
@@ -605,7 +777,7 @@ describe('provider callback', () => {
       ['another address', 'other@example.com', false]
     ])('ends nothing when a session links %s', async (_name, email, expected) => {
       const row = userIs(false)
-      h.event = eventWith({ 'next-auth.session-token': 'current' })
+      h.event = eventWith(linkingFrom('current'))
       h.prisma.session.findUnique.mockResolvedValue({
         expires: new Date(Date.now() + 60_000),
         user: active
@@ -638,7 +810,7 @@ describe('provider callback', () => {
         h.adapter.getUserByAccount.mockResolvedValue({ id: 'user-1' })
       })
       const session = (id: string) => {
-        h.event = eventWith({ 'next-auth.session-token': 'current' })
+        h.event = eventWith(linkingFrom('current'))
         h.prisma.session.findUnique.mockResolvedValue({
           expires: new Date(Date.now() + 60_000),
           user: { id, deactivatedAt: null }
@@ -754,7 +926,7 @@ describe('provider callback', () => {
 
       /** A sign-in in a browser that holds the given session, or none. */
       const visit = async (provider: string, session?: string) => {
-        h.event = eventWith(session ? { 'next-auth.session-token': session } : {})
+        h.event = eventWith(session ? linkingFrom(session) : {})
         const raw = provider === 'google' ? { email_verified: true } : {}
         const { redirect } = await signIn(provider, { raw, session })
         return redirect as string

@@ -169,7 +169,10 @@ describe('ConnectedApps Intervals.icu connection (CW-1195)', () => {
     const both = await intervalsButtons(true)
     expect(both).toHaveLength(2)
     both[0]!.click()
-    expect(signIn).toHaveBeenCalledWith('intervals')
+    expect(signIn).toHaveBeenCalledWith('intervals', {
+      callbackUrl: window.location.href,
+      link: true
+    })
 
     signIn.mockClear()
     const [manual, ...others] = await intervalsButtons(false)

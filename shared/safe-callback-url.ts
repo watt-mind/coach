@@ -40,3 +40,17 @@ export function sanitizeCallbackUrl(
 
   return trimmed
 }
+
+/** Path of a callback to an app that asked who is signing in, or null for any other callback. */
+export function appSignInCallback(callbackUrl: CallbackQueryValue): string | null {
+  const raw = normalizeCallbackParam(callbackUrl)
+  if (!raw) return null
+  try {
+    // next-auth hands out absolute addresses.
+    const url = new URL(raw, 'http://localhost')
+    const path = sanitizeCallbackUrl(`${url.pathname}${url.search}`, '')
+    return /^\/(api\/)?oauth\/authorize\/?(\?|$)/.test(path) ? path : null
+  } catch {
+    return null
+  }
+}

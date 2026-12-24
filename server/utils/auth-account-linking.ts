@@ -1,14 +1,26 @@
-import { getCookie } from 'h3'
+import { createHash } from 'node:crypto'
+import {
+  deleteCookie,
+  getCookie,
+  getResponseHeader,
+  readBody,
+  removeResponseHeader,
+  setCookie,
+  setResponseHeader
+} from 'h3'
 import type { H3Event } from 'h3'
 import type { Prisma } from '@prisma/client'
-import { sanitizeCallbackUrl } from '../../shared/safe-callback-url'
-import { deleteUserHandoffs } from './app-web-handoff'
+import { appSignInCallback, sanitizeCallbackUrl } from '../../shared/safe-callback-url'
+import { deleteUserHandoffs, isHttpsRequest } from './app-web-handoff'
 import { logAction } from './audit'
 import { prisma } from './db'
 import { createUserNotification } from './notifications'
 
 const SESSION_COOKIE_NAMES = ['__Secure-next-auth.session-token', 'next-auth.session-token']
-const CALLBACK_COOKIE_NAMES = ['__Secure-next-auth.callback-url', 'next-auth.callback-url']
+/** One name for every environment. An older cookie with the `__Secure-` prefix is not read any more. */
+export const CALLBACK_COOKIE_NAME = 'next-auth.callback-url'
+const LINK_INTENT_COOKIE_NAME = 'coachwatts.link-login'
+const SESSION_SENT_COOKIE_NAME = 'coachwatts.session-sent'
 
 export type ProviderSignInDecision = 'allow' | 'allow-with-session' | 'refuse' | 'deactivated'
 
@@ -84,6 +96,77 @@ export async function findSessionUser(event: H3Event | null) {
     if (session && session.expires > new Date()) return session.user
   }
   return null
+}
+
+function readSessionToken(event: H3Event): string | undefined {
+  for (const name of SESSION_COOKIE_NAMES) {
+    const token = getCookie(event, name)
+    if (token) return token
+  }
+  return undefined
+}
+
+const fingerprint = (sessionToken: string) =>
+  createHash('sha256').update(sessionToken).digest('hex')
+
+/**
+ * Remembers whether a sign-in with a provider was started to add it to the signed-in account, which
+ * the settings ask for with `link`. Any other sign-in gets its own session: someone else may still
+ * be signed in on this browser.
+ */
+export async function rememberLinkIntent(event: H3Event) {
+  const body = await readBody(event).catch(() => null)
+  const sessionToken = String(body?.link) === 'true' ? readSessionToken(event) : undefined
+  if (!sessionToken) return forgetLinkIntent(event)
+
+  setCookie(event, LINK_INTENT_COOKIE_NAME, fingerprint(sessionToken), {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: isHttpsRequest(event),
+    path: '/',
+    maxAge: 15 * 60
+  })
+}
+
+export function forgetLinkIntent(event: H3Event) {
+  deleteCookie(event, LINK_INTENT_COOKIE_NAME, { path: '/' })
+}
+
+/** Whether this sign-in was started from the session the browser still has, to add a login to it. */
+function addsLoginToSession(event: H3Event | null): boolean {
+  if (!event) return false
+  const sessionToken = readSessionToken(event)
+  return Boolean(
+    sessionToken && getCookie(event, LINK_INTENT_COOKIE_NAME) === fingerprint(sessionToken)
+  )
+}
+
+/**
+ * Takes cookies out of a response that could undo a sign-in in progress. Every open page asks for its
+ * session each second. It names itself as the callback, and an answer that arrives late would put the
+ * earlier session back or clear the new one. Once a day the session cookie passes, to extend it.
+ */
+export function dropPolledCookies(event: H3Event) {
+  const cookies = [getResponseHeader(event, 'set-cookie') ?? []].flat().map(String)
+  const isDue = !getCookie(event, SESSION_SENT_COOKIE_NAME)
+  let extendsSession = false
+  const kept = cookies.filter((cookie) => {
+    const [name = '', value] = cookie.split(/[=;]/)
+    if (!SESSION_COOKIE_NAMES.includes(name)) return name !== CALLBACK_COOKIE_NAME
+    extendsSession = isDue && Boolean(value)
+    return extendsSession
+  })
+  removeResponseHeader(event, 'set-cookie')
+  if (kept.length) setResponseHeader(event, 'set-cookie', kept)
+  if (extendsSession) {
+    setCookie(event, SESSION_SENT_COOKIE_NAME, '1', {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: isHttpsRequest(event),
+      path: '/',
+      maxAge: 24 * 60 * 60
+    })
+  }
 }
 
 /** Tells the user what has to be renewed after a reset, if it ended anything. */
@@ -242,6 +325,10 @@ export async function evaluateProviderSignIn(
   const provider: string = account.provider
   const providerAccountId = String(account.providerAccountId)
 
+  const startsNewSession = !addsLoginToSession(event)
+  // Read again when next-auth looks for a session.
+  if (event) event.context.providerStartsNewSession = startsNewSession
+
   const linked = await prisma.account.findUnique({
     where: { provider_providerAccountId: { provider, providerAccountId } },
     select: { confirmationRequiredAt: true, user: { select: { id: true, deactivatedAt: true } } }
@@ -250,7 +337,7 @@ export async function evaluateProviderSignIn(
     if (linked.user.deactivatedAt) return 'deactivated'
     if (!linked.confirmationRequiredAt) return 'allow'
 
-    const sessionUser = await findSessionUser(event)
+    const sessionUser = startsNewSession ? null : await findSessionUser(event)
     if (sessionUser?.id !== linked.user.id) return 'refuse'
     await prisma.account.update({
       where: { provider_providerAccountId: { provider, providerAccountId } },
@@ -262,7 +349,7 @@ export async function evaluateProviderSignIn(
   // Without a linked account next-auth passes the mapped provider profile as `user`.
   const email: string | null | undefined = user?.email
   const [sessionUser, emailUser, integration] = await Promise.all([
-    findSessionUser(event),
+    startsNewSession ? null : findSessionUser(event),
     email
       ? prisma.user.findUnique({
           where: { email },
@@ -290,21 +377,26 @@ export async function evaluateProviderSignIn(
   })
 }
 
+/** Local address the browser goes to after this sign-in, or null if there is none. */
+function signInDestination(event: H3Event | null): string | null {
+  const stored = event && getCookie(event, CALLBACK_COOKIE_NAME)
+  if (!stored) return null
+  try {
+    const url = new URL(stored, 'http://localhost')
+    return sanitizeCallbackUrl(`${url.pathname}${url.search}`, '') || null
+  } catch {
+    return null
+  }
+}
+
 /**
  * Sign-in page address after a refused link. Keeps where the person was going, so an
  * app that started the sign-in still gets its answer once they use their earlier method.
  */
 export function accountNotLinkedPath(event: H3Event | null): string {
-  const base = '/login?error=OAuthAccountNotLinked'
-  const stored = event && CALLBACK_COOKIE_NAMES.map((name) => getCookie(event, name)).find(Boolean)
-  if (!stored) return base
-
-  try {
-    const url = new URL(stored, 'http://localhost')
-    const path = sanitizeCallbackUrl(`${url.pathname}${url.search}`, '')
-    if (!path || path === '/' || /^\/(login|join)\/?(\?|$)/.test(path)) return base
-    return `${base}&callbackUrl=${encodeURIComponent(path)}`
-  } catch {
-    return base
-  }
+  const path = signInDestination(event)
+  // /login sends a browser that still has a session to its dashboard, and the app gets no answer.
+  const base = `${appSignInCallback(path) ? '/oauth' : ''}/login?error=OAuthAccountNotLinked`
+  if (!path || path === '/' || /^\/(login|join)\/?(\?|$)/.test(path)) return base
+  return `${base}&callbackUrl=${encodeURIComponent(path)}`
 }
