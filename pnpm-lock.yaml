@@ -39,11 +39,11 @@ importers:
         specifier: ^0.2.0
         version: 0.2.0
       '@modelcontextprotocol/node':
-        specifier: 2.0.0-beta.3
-        version: 2.0.0-beta.3(@modelcontextprotocol/server@2.0.0-beta.3)(hono@4.13.28)
+        specifier: 2.1.3
+        version: 2.1.3(@modelcontextprotocol/server@2.6.0)
       '@modelcontextprotocol/server':
-        specifier: 2.0.0-beta.3
-        version: 2.0.0-beta.3
+        specifier: 2.6.0
+        version: 2.6.0
       '@next-auth/prisma-adapter':
         specifier: ^1.0.7
         version: 1.0.7(@prisma/client@7.10.1(prisma@7.10.1(@types/node@24.19.5)(@types/react@19.3.4)(better-sqlite3@13.2.0)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3))(typescript@5.9.3))(next-auth@4.24.15(patch_hash=3365f90c781d0ac173ff686a8395963446df3898ee9c1d31b11fbeff0c4f8875)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
@@ -2374,25 +2374,14 @@ packages:
       }
     engines: { node: '>=20' }
 
-  '@modelcontextprotocol/node@2.0.0-beta.3':
+  '@modelcontextprotocol/node@2.1.3':
     resolution:
       {
-        integrity: sha512-jmrJEKjPCBU+vu1YRcYaoyeRnB3VwuV2qBeEHlqgfJWN9sp6zisFqRXGZwVgRuZ2aZkEi1gO5JNSxarR8R/8Ig==
+        integrity: sha512-pihvu4sR2v/D2+oCBYDOFOu3ma0/yXjrDrmWaQV5JxC0WfJHjUDpRFUSCr1w18hH87VoMhwGjR341TxhYIdT5Q==
       }
     engines: { node: '>=20' }
     peerDependencies:
-      '@modelcontextprotocol/server': ^2.0.0-beta.3
-      hono: ^4.13.26
-    peerDependenciesMeta:
-      hono:
-        optional: true
-
-  '@modelcontextprotocol/server@2.0.0-beta.3':
-    resolution:
-      {
-        integrity: sha512-EQxVIWf2XMAgjR38ZRZnX1iiOWH42tT/YJG8N4dVjAnrEGSEfPirR6FYfDC72yuNSvVYbPDTD1H3KHLLHPd18A==
-      }
-    engines: { node: '>=20' }
+      '@modelcontextprotocol/server': ^2.6.0
 
   '@modelcontextprotocol/server@2.6.0':
     resolution:
@@ -18014,16 +18003,11 @@ snapshots:
     dependencies:
       zod: 4.6.7
 
-  '@modelcontextprotocol/node@2.0.0-beta.3(@modelcontextprotocol/server@2.0.0-beta.3)(hono@4.13.28)':
+  '@modelcontextprotocol/node@2.1.3(@modelcontextprotocol/server@2.6.0)':
     dependencies:
       '@hono/node-server': 1.19.20(hono@4.13.28)
-      '@modelcontextprotocol/server': 2.0.0-beta.3
-    optionalDependencies:
+      '@modelcontextprotocol/server': 2.6.0
       hono: 4.13.28
-
-  '@modelcontextprotocol/server@2.0.0-beta.3':
-    dependencies:
-      zod: 4.6.7
 
   '@modelcontextprotocol/server@2.6.0':
     dependencies:
