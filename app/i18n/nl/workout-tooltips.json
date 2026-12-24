@@ -18,7 +18,7 @@
   "max_hr": "De hoogste hartslag geregistreerd tijdens de sessie.",
   "max_power": "Het hoogst geregistreerde vermogen (meestal gedurende 1 seconde).",
   "norm_power": "Genormaliseerd vermogen (NP): Een schatting van het vermogen dat je had kunnen volhouden voor dezelfde fysiologische kosten als je inspanning perfect constant was geweest. Het houdt rekening met de extra fysiologische kosten van pieken met een hoge intensiteit.",
-  "polarization_index": "Een graadmeter die aangeeft hoe 'gepolariseerd' je trainingsintensiteit is (tijd doorbrengen in makkelijke en zware zones, de middelste 'grijze zone' vermijden).",
+  "polarization_index": "Een graadmeter die aangeeft hoe ‘gepolariseerd’ je trainingsintensiteit is (tijd doorbrengen in makkelijke en zware zones, de middelste ‘grijze zone’ vermijden).",
   "power_hr_ratio": "De verhouding tussen vermogen en hartslag. Vergelijkbaar met Efficiency Factor, maar vaak berekend op basis van ruwe gemiddelden.",
   "rpe": "Mate van ervaren inspanning: Een subjectieve beoordeling van hoe zwaar de training aanvoelde (1-10).",
   "session_rpe": "Een belastingswaarde berekend als RPE vermenigvuldigd met de duur in minuten.",

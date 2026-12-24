@@ -422,6 +422,7 @@
   } from '~/utils/workoutChartContext'
 
   const { activityTypeLabel } = useEnumLabel()
+  const { serverError, errorText } = useServerMessage()
 
   const { t } = useTranslate('planned-workout')
   const { formatLocalizedDate } = useLocalizedDate()
@@ -450,7 +451,7 @@
     const err = workoutFetchError.value as any
     return {
       statusCode: err.statusCode || err.data?.statusCode,
-      message: err.data?.message || err.message
+      message: errorText(err)
     }
   })
 
@@ -527,7 +528,7 @@
       )) as { intervalsDescription: string }
       intervalsPreviewText.value = response?.intervalsDescription || ''
     } catch (error: any) {
-      viewPreviewError.value = error?.data?.message || t.value('detail_preview_load_failed')
+      viewPreviewError.value = serverError(error) || t.value('detail_preview_load_failed')
     } finally {
       loadingViewPreview.value = false
     }

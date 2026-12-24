@@ -87,7 +87,7 @@
   "table_add": "添加赛事",
   "table_actions": "操作",
   "table_date": "日期",
-  "table_days_left": "{count}天",
+  "table_days_left": "{count} 天",
   "table_delete_aria": "删除赛事",
   "table_done": "已完成",
   "table_priority": "优先级",

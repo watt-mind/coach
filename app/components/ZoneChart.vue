@@ -182,6 +182,8 @@
   import { getZoneColor } from '~/utils/zone-colors'
   import { getPreferredMetric } from '~/utils/sportSettings'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('workout')
 
   ChartJS.register(Title, Tooltip, Legend, BarElement, CategoryScale, LinearScale)
@@ -625,7 +627,7 @@
       }
     } catch (e: any) {
       console.error('Error fetching zone data:', e)
-      error.value = e.data?.message || t.value('zone_load_failed')
+      error.value = serverError(e) || t.value('zone_load_failed')
     } finally {
       loading.value = false
     }

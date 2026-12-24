@@ -130,6 +130,8 @@
   import { convertElevation, getElevationUnitLabel, usesImperialDistance } from '~/utils/metrics'
   import { ensureChartJsAnnotationDefaults, safeChartUpdate } from '~/utils/chartjs-annotation'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('workout')
 
   // Register Chart.js components
@@ -351,7 +353,7 @@
       }
     } catch (e: any) {
       console.error('Error fetching stream data:', e)
-      error.value = e.data?.message || t.value('timeline_load_failed')
+      error.value = serverError(e) || t.value('timeline_load_failed')
     } finally {
       loading.value = false
     }

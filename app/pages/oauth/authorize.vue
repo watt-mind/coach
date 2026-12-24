@@ -117,6 +117,8 @@
   import { useAppLogout } from '#imports'
   import { MCP_SCOPE_LABELS } from '#shared/oauth-scope-labels'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('auth')
 
   definePageMeta({
@@ -200,7 +202,7 @@
       })
       app.value = data
     } catch (err: any) {
-      error.value = err.data?.message || t.value('oauth_load_failed')
+      error.value = serverError(err) || t.value('oauth_load_failed')
     } finally {
       loading.value = false
     }

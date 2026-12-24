@@ -3,6 +3,8 @@
   import { z } from 'zod'
   import type { FormSubmitEvent } from '#ui/types'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('common')
 
   const props = defineProps<{
@@ -76,7 +78,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('issues_form_error'),
-        description: error.data?.message || t.value('issues_form_something_wrong'),
+        description: serverError(error) || t.value('issues_form_something_wrong'),
         color: 'error'
       })
     } finally {

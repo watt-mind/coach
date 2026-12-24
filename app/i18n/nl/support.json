@@ -19,7 +19,7 @@
     "sending_as": "Verzenden als",
     "subject": "Onderwerp",
     "subject_placeholder": "Waar gaat dit over?",
-    "submit": "Bericht verzenden",
+    "submit": "Bericht versturen",
     "title": "Stuur ons een bericht"
   },
   "github": {
@@ -32,7 +32,7 @@
   "meta_title": "Support",
   "meta_description": "Krijg hulp bij Coach Watts. Word lid van onze Discord-community of neem contact op met ons supportteam.",
   "toast": {
-    "error": "Bericht verzenden mislukt",
+    "error": "Bericht versturen mislukt",
     "missing_content": "Onderwerp en bericht zijn verplicht",
     "missing_fields": "Naam en e-mail zijn verplicht",
     "success": "Bericht verzonden",

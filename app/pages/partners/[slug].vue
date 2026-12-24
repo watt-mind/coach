@@ -3,6 +3,8 @@
   import PublicFacts from '~/components/plans/PublicFacts.vue'
   import { sanitizeCallbackUrl } from '#shared/safe-callback-url'
 
+  const { serverError } = useServerMessage()
+
   definePageMeta({
     layout: 'public',
     auth: false
@@ -226,7 +228,12 @@
         confirmEvent.value = events.value[0]
       }
     } catch (err: any) {
-      const reason = err.data?.reason || err.data?.data?.reason || err.data?.message || 'unknown'
+      const reason =
+        err.data?.reason ||
+        err.data?.data?.reason ||
+        err.data?.data?.code ||
+        err.data?.message ||
+        'unknown'
       trackPartnerRedemption(slug.value, 'rejected', reason)
       toast.add({
         title: t.value('toast_redeem_failed'),

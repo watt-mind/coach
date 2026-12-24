@@ -29,7 +29,7 @@
   "meal_time": "Uhrzeit: {name}",
   "memory_content": "Inhalt der Erinnerung",
   "metric": "Messwert",
-  "pace_unit": "Tempoeinheit",
+  "pace_unit": "Pace-Einheit",
   "period": "Zeitraum",
   "quick_capture": "Den Coach fragen",
   "role": "Rolle",
@@ -48,5 +48,5 @@
   "unit": "Einheit",
   "unread": "Ungelesen",
   "unread_notifications": "Benachrichtigungen, {count} ungelesen",
-  "workout_type": "Trainingsart"
+  "workout_type": "Workout-Typ"
 }

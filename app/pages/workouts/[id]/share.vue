@@ -249,6 +249,8 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+
+  const { errorText } = useServerMessage()
   const { t } = useTranslate('workout')
   definePageMeta({
     middleware: 'auth'
@@ -443,7 +445,7 @@
       workout.value = await $fetch<any, string & {}>(`/api/workouts/${workoutId.value}`)
       await generateShareLink({ expiresIn: null, forceNew: false })
     } catch (e: any) {
-      error.value = e.data?.message || e.message || t.value('share_load_failed')
+      error.value = errorText(e) || t.value('share_load_failed')
     } finally {
       loading.value = false
     }

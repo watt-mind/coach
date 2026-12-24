@@ -279,6 +279,8 @@
   import NutritionDetailSettingsModal from '~/components/nutrition/NutritionDetailSettingsModal.vue'
   import NutritionFuelingTimelineSettingsModal from '~/components/nutrition/FuelingTimelineSettingsModal.vue'
 
+  const { serverError } = useServerMessage()
+
   definePageMeta({
     middleware: ['auth', 'nutrition-enabled']
   })
@@ -508,7 +510,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('detail_analyze_error_title'),
-        description: error?.data?.message || t.value('detail_plan_error_desc'),
+        description: serverError(error) || t.value('detail_plan_error_desc'),
         color: 'error'
       })
     } finally {

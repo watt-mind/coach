@@ -1,3 +1,4 @@
+import { findServerMessage } from '../../../shared/server-messages'
 import { convertToModelMessages } from 'ai'
 import { toPrismaInputJsonValue } from '../prisma-json'
 import { normalizeCoreMessagesForGemini } from './core-message-normalizer'
@@ -119,11 +120,14 @@ export function expandStoredChatMessage(message: any) {
     !Array.isArray(message.turn.metadata)
       ? (message.turn.metadata as Record<string, any>)
       : null
+  const failureCode = findServerMessage(message.turn?.failureReason)?.code
   const turnMetadata = message.turn
     ? {
         turnId: message.turn.id,
         turnStatus: message.turn.status,
         turnFailureReason: message.turn.failureReason,
+        // Lets API clients translate the reason.
+        ...(failureCode ? { turnFailureCode: failureCode } : {}),
         turnStartedAt: message.turn.startedAt,
         turnFinishedAt: message.turn.finishedAt,
         ...(turnMetadataSource?.skillSelection
