@@ -609,6 +609,8 @@
   } from 'chart.js'
   import { Line, Doughnut, Bar } from 'vue-chartjs'
 
+  const { serverError } = useServerMessage()
+
   ChartJS.register(
     CategoryScale,
     LinearScale,
@@ -918,7 +920,7 @@
       generatingExplanations.value = false
       toast.add({
         title: t.value('history_generation_failed_title'),
-        description: error.data?.message || error.message || t.value('detail_analyze_error_desc'),
+        description: serverError(error) || error.message || t.value('detail_analyze_error_desc'),
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })
@@ -953,7 +955,7 @@
 
       toast.add({
         title: t.value('history_analysis_failed_title'),
-        description: error.data?.message || error.message || t.value('detail_analyze_error_desc'),
+        description: serverError(error) || error.message || t.value('detail_analyze_error_desc'),
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })

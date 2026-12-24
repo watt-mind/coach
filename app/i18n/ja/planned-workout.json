@@ -552,5 +552,7 @@
   "modal_tss_load": "TSS / 負荷",
   "modal_view_details": "詳細を表示",
   "modal_value_side": "{value}/片側",
-  "view_more": "その他の操作"
+  "view_more": "その他の操作",
+  "steps_default_new": "新しいステップ",
+  "steps_default_interval": "インターバル"
 }

@@ -737,5 +737,12 @@
   "dashboard_weeks_count": "{count, plural, one {# неделя} few {# недели} many {# недель} other {# недели}}",
   "dashboard_today_week": "Сегодня: неделя {week} из {total}",
   "dashboard_countdown": "{name} · {days, plural, =0 {сегодня} one {через # день} few {через # дня} many {через # дней} other {через # дня}}",
-  "dashboard_goal_date": "Дата цели"
+  "dashboard_goal_date": "Дата цели",
+  "architect_default_workout": "Новая тренировка",
+  "architect_default_note": "Новая заметка",
+  "architect_default_block": "Новый блок {number}",
+  "architect_default_untitled": "Тренировка без названия",
+  "architect_default_copy": "{name} (копия)",
+  "architect_default_week_copy": "Копия недели",
+  "architect_default_phase": "Новая фаза"
 }

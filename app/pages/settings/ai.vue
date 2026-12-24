@@ -113,6 +113,8 @@
   import { useTranslate } from '@tolgee/vue'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('settings')
   const toast = useToast()
   const route = useRoute()
@@ -160,7 +162,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('toast_save_failed_title'),
-        description: error.data?.message || t.value('toast_ai_save_failed_desc'),
+        description: serverError(error) || t.value('toast_ai_save_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -186,7 +188,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('toast_save_failed_title'),
-        description: error.data?.message || t.value('toast_ai_save_failed_desc'),
+        description: serverError(error) || t.value('toast_ai_save_failed_desc'),
         color: 'error'
       })
     }

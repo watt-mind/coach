@@ -13,10 +13,18 @@ const { toastAdd, mockFetch } = vi.hoisted(() => ({
   mockFetch: vi.fn()
 }))
 
-vi.mock('@tolgee/vue', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  useTranslate: () => ({ t: { value: (key: string) => key } })
-}))
+vi.mock('@tolgee/vue', async (importOriginal) => {
+  const { default: messages } = await import('../../../../app/i18n/en/settings.json')
+  return {
+    ...(await importOriginal<object>()),
+    useTranslate: () => ({
+      t: {
+        value: (key: string) =>
+          key.startsWith('stripe_') ? (messages as Record<string, string>)[key] : key
+      }
+    })
+  }
+})
 mockNuxtImport('useToast', () => () => ({ add: toastAdd }))
 mockNuxtImport('useFetch', () => mockFetch)
 
@@ -47,7 +55,7 @@ describe('useStripe', () => {
 
     expect(toastAdd).toHaveBeenCalledWith(
       expect.objectContaining({
-        title: 'Checkout Failed',
+        title: 'Checkout failed',
         description: STORE_SUBSCRIBER_409,
         color: 'error'
       })
@@ -68,7 +76,7 @@ describe('useStripe', () => {
 
     expect(toastAdd).toHaveBeenCalledWith(
       expect.objectContaining({
-        title: 'Portal Access Failed',
+        title: 'Billing page not available',
         description: STORE_SUBSCRIBER_409,
         color: 'error'
       })
@@ -106,7 +114,7 @@ describe('useStripe', () => {
     expect(ok).toBe(false)
     expect(toastAdd).toHaveBeenCalledWith(
       expect.objectContaining({
-        title: 'Upgrade Failed',
+        title: 'Upgrade failed',
         description: STORE_SUBSCRIBER_409,
         color: 'error'
       })
@@ -126,7 +134,7 @@ describe('useStripe', () => {
 
     expect(toastAdd).toHaveBeenCalledWith(
       expect.objectContaining({
-        title: 'Checkout Failed',
+        title: 'Checkout failed',
         description: '[POST] "/api/stripe/checkout-session": 500 Internal Server Error',
         color: 'error'
       })
@@ -167,8 +175,8 @@ describe('useStripe', () => {
     })
 
     it.each([
-      ['upgrade', 'Upgrade Successful'],
-      ['downgrade', 'Plan Changed']
+      ['upgrade', 'Upgrade successful'],
+      ['downgrade', 'Plan changed']
     ] as const)('confirms a finished %s', async (direction, title) => {
       answer({ status: 'success' })
 

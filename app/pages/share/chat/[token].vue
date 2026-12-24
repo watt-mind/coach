@@ -1,6 +1,8 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('share')
   const { formatLocalizedDate } = useLocalizedDate()
 
@@ -24,7 +26,7 @@
 
   const error = computed(() => {
     if (fetchError.value) {
-      return fetchError.value.data?.message || t.value('chat_load_failed')
+      return serverError(fetchError.value) || t.value('chat_load_failed')
     }
     return null
   })

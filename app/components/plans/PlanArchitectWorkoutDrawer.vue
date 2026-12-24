@@ -631,6 +631,8 @@
   import WorkoutTemplatePreviewModal from '~/components/workouts/WorkoutTemplatePreviewModal.vue'
   import WorkoutTechnicalViewModal from '~/components/workouts/WorkoutTechnicalViewModal.vue'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('plans')
 
   defineOptions({
@@ -1166,7 +1168,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('architect_create_failed'),
-        description: error.data?.message || t.value('architect_create_failed_description'),
+        description: serverError(error) || t.value('architect_create_failed_description'),
         color: 'error'
       })
     } finally {
@@ -1192,7 +1194,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('dashboard_generation_failed'),
-        description: error.data?.message || t.value('dashboard_trigger_generation_failed'),
+        description: serverError(error) || t.value('dashboard_trigger_generation_failed'),
         color: 'error'
       })
     } finally {

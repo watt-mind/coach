@@ -389,6 +389,8 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
+
+  const { serverError } = useServerMessage()
   const { tr } = useCoachingI18n()
   const { t } = useTranslate('coaching')
   definePageMeta({
@@ -502,7 +504,7 @@
     } catch (err: any) {
       toast.add({
         title: t.value('join_toast_failed', {
-          message: err.data?.message || t.value('team_detail_toast_invalid_code')
+          message: serverError(err) || t.value('team_detail_toast_invalid_code')
         }),
         color: 'error'
       })
@@ -521,7 +523,7 @@
       invite.value = await $fetch<any, string & {}>('/api/coaching/invite', { method: 'POST' })
       toast.add({ title: t.value('team_detail_toast_invite_created'), color: 'success' })
     } catch (e: any) {
-      toast.add({ title: e.data?.message || t.value('team_toast_code_failed'), color: 'error' })
+      toast.add({ title: serverError(e) || t.value('team_toast_code_failed'), color: 'error' })
     } finally {
       generatingInvite.value = false
     }

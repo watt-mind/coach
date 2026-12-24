@@ -786,6 +786,8 @@
   import { getMoodLabel, getStressLabel, normalizeStressScore } from '~/utils/wellness'
   import { isAnalysisProcessing } from '#shared/analysis-status'
 
+  const { serverError } = useServerMessage()
+
   const props = defineProps<{
     open: boolean
     date: Date | null
@@ -960,7 +962,7 @@
     } catch (error: any) {
       console.error('Error fetching wellness data:', error)
       fetchError.value =
-        error?.data?.message || error?.message || t.value('wellness_modal_load_failed')
+        serverError(error) || error?.message || t.value('wellness_modal_load_failed')
       wellnessData.value = null
       trendData.value = []
     } finally {
@@ -1045,7 +1047,7 @@
 
       toast.add({
         title: t.value('wellness_modal_analysis_failed'),
-        description: e.data?.message || t.value('wellness_modal_analysis_start_failed'),
+        description: serverError(e) || t.value('wellness_modal_analysis_start_failed'),
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })

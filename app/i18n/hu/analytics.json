@@ -758,5 +758,6 @@
   "series_starting_glycogen": "Kezdő glikogén",
   "series_ending_glycogen": "Záró glikogén",
   "series_starting_fluid_deficit": "Kezdő folyadékhiány",
-  "series_ending_fluid_deficit": "Záró folyadékhiány"
+  "series_ending_fluid_deficit": "Záró folyadékhiány",
+  "default_dashboard_name": "Fő irányítópult"
 }

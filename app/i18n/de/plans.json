@@ -737,5 +737,12 @@
   "dashboard_weeks_count": "{count, plural, one {# Woche} other {# Wochen}}",
   "dashboard_today_week": "Heute: Woche {week} von {total}",
   "dashboard_countdown": "{name} · {days, plural, =0 {heute} one {in # Tag} other {in # Tagen}}",
-  "dashboard_goal_date": "Zieldatum"
+  "dashboard_goal_date": "Zieldatum",
+  "architect_default_workout": "Neues Workout",
+  "architect_default_note": "Neue Notiz",
+  "architect_default_block": "Neuer Block {number}",
+  "architect_default_untitled": "Workout ohne Titel",
+  "architect_default_copy": "{name} (Kopie)",
+  "architect_default_week_copy": "Kopierte Woche",
+  "architect_default_phase": "Neue Phase"
 }

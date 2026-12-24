@@ -24,6 +24,8 @@
     dispatchChatOutgoing
   } from '~/utils/chat-outgoing-queue'
 
+  const { serverError, serverText } = useServerMessage()
+
   const { t } = useTranslate('chat')
 
   const DashboardTriggerMonitorButton = defineAsyncComponent(
@@ -554,7 +556,7 @@
         if (roomId === currentRoomId.value) awaitingTurnStart.value = false
         toast.add({
           title: t.value('toast_send_failed'),
-          description: error?.message || t.value('toast_send_queued_failed'),
+          description: serverError(error) || error?.message || t.value('toast_send_queued_failed'),
           color: 'error'
         })
       },
@@ -965,7 +967,7 @@
           if (outgoingMessage.roomId === currentRoomId.value) input.value = ''
           toast.add({
             title: t.value('toast_send_failed'),
-            description: error?.message || t.value('toast_send_failed_desc'),
+            description: serverError(error) || error?.message || t.value('toast_send_failed_desc'),
             color: 'error'
           })
         }
@@ -1019,7 +1021,7 @@
       ) as any
       toast.add({
         title: t.value('toast_approval_failed'),
-        description: error?.message || t.value('toast_approval_failed_desc'),
+        description: serverError(error) || error?.message || t.value('toast_approval_failed_desc'),
         color: 'error'
       })
       throw error
@@ -1099,7 +1101,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('toast_edit_failed'),
-        description: error?.data?.message || t.value('toast_edit_failed_desc'),
+        description: serverError(error) || t.value('toast_edit_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -1232,7 +1234,7 @@
         if (data.type === 'chat_memory_event' && data.roomId === currentRoomId.value) {
           toast.add({
             title: t.value('toast_memory_updated'),
-            description: data.notice || t.value('toast_memory_changed'),
+            description: data.notice ? serverText(data.notice) : t.value('toast_memory_changed'),
             color: 'success'
           })
           if (isMemoryPanelOpen.value) {
@@ -1398,7 +1400,7 @@
       }
     } catch (err: any) {
       console.error('Failed to load rooms:', err)
-      roomsLoadError.value = err?.data?.message || err?.message || t.value('error_load_rooms')
+      roomsLoadError.value = serverError(err) || err?.message || t.value('error_load_rooms')
     } finally {
       loadingRooms.value = false
     }
@@ -1452,7 +1454,7 @@
       messagesLoadError.value = null
     } catch (err: any) {
       console.error('Failed to load messages:', err)
-      messagesLoadError.value = err?.data?.message || err?.message || t.value('error_load_messages')
+      messagesLoadError.value = serverError(err) || err?.message || t.value('error_load_messages')
     } finally {
       loadMessagesInFlight[roomId] = false
       if (!silent) {
@@ -1917,7 +1919,7 @@
       aiMemorySettings.value.aiMemoryEnabled = !value
       toast.add({
         title: t.value('memory_setting_failed'),
-        description: error?.data?.message || t.value('memory_setting_failed_desc'),
+        description: serverError(error) || t.value('memory_setting_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -1952,7 +1954,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('memory_save_failed_title'),
-        description: error?.data?.message || t.value('memory_save_failed_desc'),
+        description: serverError(error) || t.value('memory_save_failed_desc'),
         color: 'error'
       })
     }
@@ -2000,7 +2002,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('memory_update_failed'),
-        description: error?.data?.message || t.value('memory_update_failed_desc'),
+        description: serverError(error) || t.value('memory_update_failed_desc'),
         color: 'error'
       })
     }
@@ -2022,7 +2024,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('memory_delete_failed'),
-        description: error?.data?.message || t.value('memory_delete_failed_desc'),
+        description: serverError(error) || t.value('memory_delete_failed_desc'),
         color: 'error'
       })
     }
@@ -2040,7 +2042,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('memory_pin_failed'),
-        description: error?.data?.message || t.value('memory_pin_failed_desc'),
+        description: serverError(error) || t.value('memory_pin_failed_desc'),
         color: 'error'
       })
     }
@@ -2059,7 +2061,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('memory_move_failed'),
-        description: error?.data?.message || t.value('memory_move_failed_desc'),
+        description: serverError(error) || t.value('memory_move_failed_desc'),
         color: 'error'
       })
     }
@@ -2089,7 +2091,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('memory_save_failed'),
-        description: error?.data?.message || t.value('memory_save_failed_desc'),
+        description: serverError(error) || t.value('memory_save_failed_desc'),
         color: 'error'
       })
     }
@@ -2132,7 +2134,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('memory_forget_failed'),
-        description: error?.data?.message || t.value('memory_forget_failed_desc'),
+        description: serverError(error) || t.value('memory_forget_failed_desc'),
         color: 'error'
       })
     }
@@ -2232,7 +2234,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('toast_resume_failed'),
-        description: error?.data?.message || t.value('toast_resume_failed_desc'),
+        description: serverError(error) || t.value('toast_resume_failed_desc'),
         color: 'error'
       })
     }
@@ -2256,7 +2258,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('toast_retry_failed'),
-        description: error?.data?.message || t.value('toast_retry_failed_desc'),
+        description: serverError(error) || t.value('toast_retry_failed_desc'),
         color: 'error'
       })
     }

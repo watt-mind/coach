@@ -10,6 +10,8 @@ export type PlanItemKind = 'workout' | 'note'
 export function usePlanArchitect(planId: string) {
   const toast = useToast()
   const { t } = useTranslate('library')
+  const { serverError } = useServerMessage()
+  const { t: tPlans } = useTranslate('plans')
   const router = useRouter()
   const { source: librarySource } = useLibrarySource(`plan-architect:${planId}`)
 
@@ -224,7 +226,7 @@ export function usePlanArchitect(planId: string) {
           focus: week.focus || null,
           workouts: (week.workouts || []).map((workout: any) => ({
             ...workout,
-            title: workout.title || 'Untitled workout',
+            title: workout.title || tPlans.value('architect_default_untitled'),
             description: workout.description || '',
             type: workout.type || 'Workout',
             durationSec: workout.durationSec || 0,
@@ -365,7 +367,7 @@ export function usePlanArchitect(planId: string) {
     const nextOrder = draftPlan.value.blocks.length + 1
     draftPlan.value.blocks.push({
       id: tempId('block'),
-      name: `New Block ${nextOrder}`,
+      name: tPlans.value('architect_default_block', { number: nextOrder }),
       type: 'BUILD',
       primaryFocus: 'AEROBIC_ENDURANCE',
       durationWeeks: 4,
@@ -454,7 +456,9 @@ export function usePlanArchitect(planId: string) {
     const clone = clonePlain(source)
     clone.id = tempId('week')
     clone.weekNumber = source.weekNumber + 1
-    clone.focus = source.focus ? `${source.focus} Copy` : 'Duplicated week'
+    clone.focus = source.focus
+      ? tPlans.value('architect_default_copy', { name: source.focus })
+      : tPlans.value('architect_default_week_copy')
     clone.workouts = (clone.workouts || []).map((workout: any) => ({
       ...workout,
       id: tempId('workout'),
@@ -474,7 +478,9 @@ export function usePlanArchitect(planId: string) {
       id: tempId('workout'),
       dayIndex,
       weekIndex: week.weekNumber,
-      title: source.title || (isNote ? 'New note' : 'New workout'),
+      title:
+        source.title ||
+        tPlans.value(isNote ? 'architect_default_note' : 'architect_default_workout'),
       description: source.description || '',
       type: source.type || (isNote ? 'Note' : 'Workout'),
       durationSec: isNote ? 0 : Number(source.durationSec) || 1800,
@@ -505,7 +511,7 @@ export function usePlanArchitect(planId: string) {
     workoutEditorSnapshot.value = null
     editingWorkoutTarget.value = { weekId, dayIndex }
     editingWorkout.value = {
-      title: kind === 'note' ? 'New note' : 'New workout',
+      title: tPlans.value(kind === 'note' ? 'architect_default_note' : 'architect_default_workout'),
       description: '',
       type: kind === 'note' ? 'Note' : 'Workout',
       durationMinutes: kind === 'note' ? 0 : 30,
@@ -641,7 +647,7 @@ export function usePlanArchitect(planId: string) {
       (entry: any) => entry.id === editingWorkoutTarget.value?.workoutId
     )
     if (!workout) return
-    workout.title = editingWorkout.value.title || 'Untitled workout'
+    workout.title = editingWorkout.value.title || tPlans.value('architect_default_untitled')
     workout.description = editingWorkout.value.description || ''
     workout.type = editingWorkout.value.type || 'Workout'
     workout.category = editingWorkout.value.category || 'Workout'
@@ -732,7 +738,7 @@ export function usePlanArchitect(planId: string) {
     } catch (error: any) {
       toast.add({
         title: t.value('architect_draft_save_failed'),
-        description: error.data?.message || t.value('architect_draft_save_failed_desc'),
+        description: serverError(error) || t.value('architect_draft_save_failed_desc'),
         color: 'error'
       })
     } finally {

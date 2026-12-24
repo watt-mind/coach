@@ -104,6 +104,7 @@
 </template>
 
 <script setup lang="ts">
+  const { serverError } = useServerMessage()
   const toast = useToast()
   const router = useRouter()
   const { p, tr, back, cancel, failedTitle } = useConnectI18n('hevy')
@@ -171,7 +172,7 @@
     } catch (error: any) {
       toast.add({
         title: failedTitle(),
-        description: error.data?.message || p('failed_desc', 'Failed to connect to Hevy'),
+        description: serverError(error) || p('failed_desc', 'Failed to connect to Hevy'),
         color: 'error'
       })
     } finally {

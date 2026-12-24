@@ -133,6 +133,7 @@
 </template>
 
 <script setup lang="ts">
+  const { serverError } = useServerMessage()
   const router = useRouter()
   const { p, tr, back, cancel } = useConnectI18n('yazio')
 
@@ -180,7 +181,7 @@
         }, 2000)
       }
     } catch (e: any) {
-      error.value = e.data?.message || p('failed_desc', 'Failed to connect to Yazio')
+      error.value = serverError(e) || p('failed_desc', 'Failed to connect to Yazio')
     } finally {
       loading.value = false
     }

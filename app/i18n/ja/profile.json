@@ -842,5 +842,6 @@
   "comm_coming_soon": "近日公開",
   "comm_load_failed_title": "通知設定を読み込めませんでした",
   "comm_load_failed_desc": "保存済みの設定を読み込めなかったため、下の切り替えは実際の設定と異なる場合があります。上書きを防ぐため、読み込みが完了するまで保存できません。",
-  "comm_retry": "再試行"
+  "comm_retry": "再試行",
+  "sports_sport_profile": "スポーツプロフィール"
 }

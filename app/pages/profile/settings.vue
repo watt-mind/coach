@@ -205,6 +205,8 @@
     type MissingProfileSectionId
   } from '~/utils/missing-profile-fields'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('profile')
   const { data } = useAuth()
   const user = computed(() => data.value?.user)
@@ -444,7 +446,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('settings_page_toast_error'),
-        description: error.data?.message || t.value('settings_page_toast_availability_failed'),
+        description: serverError(error) || t.value('settings_page_toast_availability_failed'),
         color: 'error'
       })
     } finally {
@@ -516,7 +518,7 @@
       })
 
       const errorMessage =
-        error.data?.statusMessage || error.message || t.value('settings_page_toast_profile_failed')
+        serverError(error) || error.message || t.value('settings_page_toast_profile_failed')
       const validationErrors = error.data?.data
         ?.map((e: any) => `${e.path.join('.')}: ${e.message}`)
         .join(', ')

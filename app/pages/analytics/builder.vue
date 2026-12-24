@@ -1,6 +1,8 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
 
+  const { serverError } = useServerMessage()
+
   definePageMeta({
     middleware: 'auth'
   })
@@ -131,7 +133,7 @@
     } catch (e: any) {
       toast.add({
         title: t.value('builder_toast_load_failed'),
-        description: e.data?.statusMessage,
+        description: serverError(e),
         color: 'error'
       })
       await router.replace('/analytics')

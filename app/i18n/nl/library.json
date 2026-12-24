@@ -529,5 +529,7 @@
   "architect_draft_note_from_library": "Notitie toegevoegd uit bibliotheek",
   "architect_draft_saved": "Plan opgeslagen",
   "architect_draft_save_failed": "Plan niet opgeslagen",
-  "architect_draft_save_failed_desc": "Controleer het plan en probeer het opnieuw."
+  "architect_draft_save_failed_desc": "Controleer het plan en probeer het opnieuw.",
+  "plans_default_blueprint_name": "Nieuwe trainingsblauwdruk",
+  "plans_default_blueprint_description": "Een trainingsopbouw op professioneel niveau."
 }

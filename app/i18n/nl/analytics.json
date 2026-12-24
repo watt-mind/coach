@@ -758,5 +758,6 @@
   "series_starting_glycogen": "Glycogeen bij start",
   "series_ending_glycogen": "Glycogeen aan het eind",
   "series_starting_fluid_deficit": "Vochttekort bij start",
-  "series_ending_fluid_deficit": "Vochttekort aan het eind"
+  "series_ending_fluid_deficit": "Vochttekort aan het eind",
+  "default_dashboard_name": "Hoofddashboard"
 }

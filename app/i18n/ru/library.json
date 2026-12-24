@@ -529,5 +529,7 @@
   "architect_draft_note_from_library": "Заметка добавлена из библиотеки",
   "architect_draft_saved": "План сохранён",
   "architect_draft_save_failed": "План не сохранён",
-  "architect_draft_save_failed_desc": "Проверьте план и попробуйте ещё раз."
+  "architect_draft_save_failed_desc": "Проверьте план и попробуйте ещё раз.",
+  "plans_default_blueprint_name": "Новый шаблон плана",
+  "plans_default_blueprint_description": "Тренировочная прогрессия профессионального уровня."
 }

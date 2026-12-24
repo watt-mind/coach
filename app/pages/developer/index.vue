@@ -242,6 +242,8 @@
   import { z } from 'zod'
   import { useTranslate } from '@tolgee/vue'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('developer')
 
   definePageMeta({
@@ -324,7 +326,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('error'),
-        description: error.data?.message || t.value('create_failed'),
+        description: serverError(error) || t.value('create_failed'),
         color: 'error'
       })
     } finally {

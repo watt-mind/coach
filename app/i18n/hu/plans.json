@@ -737,5 +737,12 @@
   "dashboard_weeks_count": "{count, plural, one {# hét} other {# hét}}",
   "dashboard_today_week": "Ma: {week}. hét / {total}",
   "dashboard_countdown": "{name} · {days, plural, =0 {ma} one {# nap múlva} other {# nap múlva}}",
-  "dashboard_goal_date": "Céldátum"
+  "dashboard_goal_date": "Céldátum",
+  "architect_default_workout": "Új edzés",
+  "architect_default_note": "Új jegyzet",
+  "architect_default_block": "Új blokk {number}",
+  "architect_default_untitled": "Névtelen edzés",
+  "architect_default_copy": "{name} (másolat)",
+  "architect_default_week_copy": "Megkettőzött hét",
+  "architect_default_phase": "Új fázis"
 }

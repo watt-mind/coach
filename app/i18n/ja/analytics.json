@@ -758,5 +758,6 @@
   "series_starting_glycogen": "開始時グリコーゲン",
   "series_ending_glycogen": "終了時グリコーゲン",
   "series_starting_fluid_deficit": "開始時の水分不足",
-  "series_ending_fluid_deficit": "終了時の水分不足"
+  "series_ending_fluid_deficit": "終了時の水分不足",
+  "default_dashboard_name": "メインダッシュボード"
 }

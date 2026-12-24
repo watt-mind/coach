@@ -172,6 +172,8 @@
   import { eventTypeLabel } from '~/utils/event-labels'
   import { eventDayCount, eventLastDay } from '#shared/event-dates'
 
+  const { serverError } = useServerMessage()
+
   const props = defineProps<{
     initialData?: any
   }>()
@@ -400,7 +402,7 @@
       console.error('Error saving event:', error)
       toast.add({
         title: t.value('form_error'),
-        description: error.data?.message || t.value('form_save_failed'),
+        description: serverError(error) || t.value('form_save_failed'),
         color: 'error'
       })
     } finally {

@@ -529,5 +529,7 @@
   "architect_draft_note_from_library": "Note added from library",
   "architect_draft_saved": "Plan saved",
   "architect_draft_save_failed": "Plan not saved",
-  "architect_draft_save_failed_desc": "Please check the plan and try again."
+  "architect_draft_save_failed_desc": "Please check the plan and try again.",
+  "plans_default_blueprint_name": "New Training Blueprint",
+  "plans_default_blueprint_description": "A professional-grade training progression."
 }

@@ -758,5 +758,6 @@
   "series_starting_glycogen": "起始糖原",
   "series_ending_glycogen": "结束糖原",
   "series_starting_fluid_deficit": "起始缺水量",
-  "series_ending_fluid_deficit": "结束缺水量"
+  "series_ending_fluid_deficit": "结束缺水量",
+  "default_dashboard_name": "主仪表盘"
 }

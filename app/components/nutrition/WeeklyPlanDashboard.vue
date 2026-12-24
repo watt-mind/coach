@@ -599,6 +599,8 @@
   import { mealMatchesWindowSession, resolveWindowKey } from '#shared/window-keys'
   import { normalizeWindowLabel } from '~/utils/nutrition-window-label'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('nutrition')
   const { formatLocalizedDate } = useLocalizedDate()
 
@@ -1173,7 +1175,7 @@
       console.error('Failed to update planned meal status:', error)
       toast.add({
         title: t.value('meal_update_failed'),
-        description: error?.data?.message || t.value('please_try_again'),
+        description: serverError(error) || t.value('please_try_again'),
         color: 'error'
       })
     }

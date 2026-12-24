@@ -842,5 +842,6 @@
   "comm_coming_soon": "Binnenkort",
   "comm_load_failed_title": "Je communicatievoorkeuren konden niet worden geladen",
   "comm_load_failed_desc": "We konden je opgeslagen voorkeuren niet laden, dus de schakelaars hieronder komen mogelijk niet overeen met je echte instellingen. Opslaan is uitgeschakeld tot ze geladen zijn, om overschrijven te voorkomen.",
-  "comm_retry": "Opnieuw proberen"
+  "comm_retry": "Opnieuw proberen",
+  "sports_sport_profile": "Sportprofiel"
 }

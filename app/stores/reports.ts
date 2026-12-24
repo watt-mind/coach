@@ -6,6 +6,7 @@ export const useReportStore = defineStore('report', () => {
   const generating = ref(false)
   const toast = useToast()
   const { t } = useAppTranslate('report')
+  const { serverError } = useAppServerMessage()
 
   // Cache for single reports
   const currentReport = ref<any>(null)
@@ -121,7 +122,7 @@ export const useReportStore = defineStore('report', () => {
 
       toast.add({
         title: t('store_failed'),
-        description: error.data?.message || error.message || t('store_start_failed_desc'),
+        description: serverError(error) || error.message || t('store_start_failed_desc'),
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })

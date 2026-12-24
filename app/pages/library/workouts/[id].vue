@@ -266,6 +266,8 @@
   import StrengthView from '~/components/workouts/planned/StrengthView.vue'
   import TriggerMonitorButton from '~/components/dashboard/TriggerMonitorButton.vue'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('library')
 
   definePageMeta({
@@ -331,7 +333,7 @@
       const statusCode = error?.statusCode || error?.status
       loadError.value = {
         statusCode,
-        message: error?.data?.message || error?.message || t.value('workout_load_template_failed')
+        message: serverError(error) || error?.message || t.value('workout_load_template_failed')
       }
       template.value = null
       console.error('Failed to fetch template', error)
@@ -393,7 +395,7 @@
       generating.value = false
       toast.add({
         title: t.value('workout_toast_generation_failed'),
-        description: error.data?.message || t.value('workout_toast_trigger_failed'),
+        description: serverError(error) || t.value('workout_toast_trigger_failed'),
         color: 'error'
       })
     }
@@ -477,7 +479,7 @@
       adjusting.value = false
       toast.add({
         title: t.value('workout_toast_adjust_failed'),
-        description: error.data?.message || t.value('workout_toast_submit_failed'),
+        description: serverError(error) || t.value('workout_toast_submit_failed'),
         color: 'error'
       })
     }

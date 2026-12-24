@@ -552,5 +552,7 @@
   "modal_tss_load": "TSS / Belastung",
   "modal_view_details": "Details ansehen",
   "modal_value_side": "{value}/Seite",
-  "view_more": "Weitere Aktionen"
+  "view_more": "Weitere Aktionen",
+  "steps_default_new": "Neuer Schritt",
+  "steps_default_interval": "Intervall"
 }

@@ -737,5 +737,12 @@
   "dashboard_weeks_count": "{count} 周",
   "dashboard_today_week": "今天：第 {week} 周（共 {total} 周）",
   "dashboard_countdown": "{name} · {days, plural, =0 {就是今天} other {还有 # 天}}",
-  "dashboard_goal_date": "目标日期"
+  "dashboard_goal_date": "目标日期",
+  "architect_default_workout": "新训练",
+  "architect_default_note": "新备注",
+  "architect_default_block": "新训练块 {number}",
+  "architect_default_untitled": "未命名训练",
+  "architect_default_copy": "{name}(副本)",
+  "architect_default_week_copy": "复制的周",
+  "architect_default_phase": "新阶段"
 }

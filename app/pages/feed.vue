@@ -171,6 +171,7 @@
   import { useTranslate } from '@tolgee/vue'
 
   const { t } = useTranslate('dashboard')
+  const { serverError } = useServerMessage()
 
   definePageMeta({
     middleware: 'auth'
@@ -219,10 +220,7 @@
   })) as any
 
   const fetchErrorMessage = computed(
-    () =>
-      (error.value as any)?.data?.message ||
-      (error.value as any)?.message ||
-      t.value('feed_error_generic')
+    () => serverError(error.value) || (error.value as any)?.message || t.value('feed_error_generic')
   )
 
   function retryFeed() {

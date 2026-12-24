@@ -963,6 +963,7 @@
   } from '~/utils/metrics'
 
   const { activityTypeLabel } = useEnumLabel()
+  const { serverError } = useServerMessage()
 
   const { t } = useTranslate('workout')
   const { t: tt } = useTranslate('workout-tooltips')
@@ -1847,7 +1848,7 @@
       void fetchIntervalAnalysis()
     } catch (e: any) {
       if (!isPageActive.value) return
-      error.value = e?.data?.message || e?.message || t.value('error_failed_to_load')
+      error.value = serverError(e) || e?.message || t.value('error_failed_to_load')
       console.error('Error fetching workout:', e)
     } finally {
       if (isPageActive.value) {
@@ -1881,7 +1882,7 @@
       console.error('Error updating workout tags:', e)
       toast.add({
         title: t.value('detail_tags_failed'),
-        description: e?.data?.message || e?.message || t.value('detail_tags_save_error'),
+        description: serverError(e) || e?.message || t.value('detail_tags_save_error'),
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })
@@ -1947,7 +1948,7 @@
 
       toast.add({
         title: t.value('analyzing_failed_title'),
-        description: e?.data?.message || e?.message || t.value('detail_start_analysis_failed'),
+        description: serverError(e) || e?.message || t.value('detail_start_analysis_failed'),
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })
@@ -1987,7 +1988,7 @@
 
       toast.add({
         title: t.value('analyzing_failed_title'),
-        description: e?.data?.message || e?.message || t.value('detail_start_adherence_failed'),
+        description: serverError(e) || e?.message || t.value('detail_start_adherence_failed'),
         color: 'error'
       })
     }
@@ -2014,7 +2015,7 @@
       console.error('Error unlinking workout from plan:', e)
       toast.add({
         title: t.value('detail_unlink_failed'),
-        description: e?.data?.message || e?.message || t.value('detail_unlink_from_plan_failed'),
+        description: serverError(e) || e?.message || t.value('detail_unlink_from_plan_failed'),
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })
@@ -2044,7 +2045,7 @@
       console.error('Error publishing workout summary:', e)
       toast.add({
         title: t.value('detail_publish_failed'),
-        description: e?.data?.message || e?.message || t.value('detail_publish_summary_failed'),
+        description: serverError(e) || e?.message || t.value('detail_publish_summary_failed'),
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })
@@ -2149,7 +2150,7 @@
       console.error('Failed to unlink duplicate workout:', e)
       toast.add({
         title: t.value('detail_unlink_workout_failed'),
-        description: e?.data?.message || e?.message || t.value('detail_remove_duplicate_failed'),
+        description: serverError(e) || e?.message || t.value('detail_remove_duplicate_failed'),
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })
@@ -2180,7 +2181,7 @@
       console.error('Failed to promote workout:', e)
       toast.add({
         title: t.value('detail_error'),
-        description: e.data?.message || t.value('detail_promote_failed'),
+        description: serverError(e) || t.value('detail_promote_failed'),
         color: 'error'
       })
     } finally {
@@ -2209,7 +2210,7 @@
       console.error('Failed to delete workout:', e)
       toast.add({
         title: t.value('detail_error'),
-        description: e.data?.message || t.value('detail_delete_failed'),
+        description: serverError(e) || t.value('detail_delete_failed'),
         color: 'error'
       })
     } finally {
@@ -2560,7 +2561,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('detail_save_failed'),
-        description: error.data?.message || t.value('detail_save_library_failed'),
+        description: serverError(error) || t.value('detail_save_library_failed'),
         color: 'error'
       })
     } finally {

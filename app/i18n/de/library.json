@@ -529,5 +529,7 @@
   "architect_draft_note_from_library": "Notiz aus der Bibliothek hinzugefügt",
   "architect_draft_saved": "Plan gespeichert",
   "architect_draft_save_failed": "Plan nicht gespeichert",
-  "architect_draft_save_failed_desc": "Bitte prüfe den Plan und versuche es erneut."
+  "architect_draft_save_failed_desc": "Bitte prüfe den Plan und versuche es erneut.",
+  "plans_default_blueprint_name": "Neue Trainingsvorlage",
+  "plans_default_blueprint_description": "Ein Trainingsaufbau auf Profiniveau."
 }

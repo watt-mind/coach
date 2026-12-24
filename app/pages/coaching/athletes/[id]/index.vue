@@ -716,6 +716,7 @@
   } from 'chart.js'
 
   const { activityTypeLabel } = useEnumLabel()
+  const { serverError } = useServerMessage()
 
   definePageMeta({
     middleware: 'auth'
@@ -1074,7 +1075,7 @@
       await router.push('/coaching/athletes')
     } catch (err: any) {
       toast.add({
-        title: err.data?.message || t.value('athlete_detail_toast_remove_failed'),
+        title: serverError(err) || t.value('athlete_detail_toast_remove_failed'),
         color: 'error'
       })
     } finally {
@@ -1095,7 +1096,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('athlete_detail_toast_workout_failed'),
-        description: error.data?.message || t.value('athlete_detail_toast_workout_failed_desc'),
+        description: serverError(error) || t.value('athlete_detail_toast_workout_failed_desc'),
         color: 'error'
       })
     }

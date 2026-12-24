@@ -52,6 +52,7 @@ export const useUserStore = defineStore('user', () => {
   const userLoading = ref(false)
   const toast = useToast()
   const { t } = useAppTranslate('dashboard')
+  const { serverError } = useAppServerMessage()
   const { refresh: refreshRuns } = useUserRuns()
   const { onTaskCompleted, onTaskFailed } = useUserRunsState()
 
@@ -353,7 +354,7 @@ export const useUserStore = defineStore('user', () => {
 
       toast.add({
         title: t('daily_checkin_generation_failed'),
-        description: error.data?.message || t('store_profile_failed_desc'),
+        description: serverError(error) || t('store_profile_failed_desc'),
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })
@@ -387,7 +388,7 @@ export const useUserStore = defineStore('user', () => {
     } catch (error: any) {
       toast.add({
         title: t('store_update_failed'),
-        description: error.data?.message || t('store_metrics_failed_desc'),
+        description: serverError(error) || t('store_metrics_failed_desc'),
         color: 'error'
       })
       return false

@@ -737,5 +737,12 @@
   "dashboard_weeks_count": "{count, plural, one {# semaine} other {# semaines}}",
   "dashboard_today_week": "Aujourd’hui : semaine {week} sur {total}",
   "dashboard_countdown": "{name} · {days, plural, =0 {aujourd’hui} one {dans # jour} other {dans # jours}}",
-  "dashboard_goal_date": "Date de l’objectif"
+  "dashboard_goal_date": "Date de l’objectif",
+  "architect_default_workout": "Nouvelle séance",
+  "architect_default_note": "Nouvelle note",
+  "architect_default_block": "Nouveau bloc {number}",
+  "architect_default_untitled": "Séance sans titre",
+  "architect_default_copy": "{name} (copie)",
+  "architect_default_week_copy": "Semaine dupliquée",
+  "architect_default_phase": "Nouvelle phase"
 }

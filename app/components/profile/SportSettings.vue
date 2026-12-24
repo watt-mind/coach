@@ -1952,8 +1952,8 @@
     // Ensure name exists
     if (!editForm.value.name)
       editForm.value.name = content.isDefault
-        ? 'Default Profile'
-        : content.types?.join(', ') || 'Sport Profile'
+        ? t.value('sports_default_profile')
+        : content.types?.join(', ') || t.value('sports_sport_profile')
 
     editThresholdPaceInput.value = formatThresholdPaceForInput(
       editForm.value.thresholdPace,

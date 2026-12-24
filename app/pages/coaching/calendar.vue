@@ -690,6 +690,8 @@
   import CoachCalendarPanel from '~/components/coaching/CoachCalendarPanel.vue'
   import { useCoachCalendar } from '~/composables/useCoachCalendar'
 
+  const { serverError } = useServerMessage()
+
   definePageMeta({
     middleware: 'auth'
   })
@@ -1050,7 +1052,7 @@
       toast.add({
         title: tr('calendar_failed_load_lane', 'Failed to load calendar'),
         description:
-          error.data?.message ||
+          serverError(error) ||
           tr('calendar_failed_load_lane_desc', 'Could not load this athlete calendar.'),
         color: 'error'
       })
@@ -1118,7 +1120,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('calendar_toast_schedule_failed'),
-        description: error.data?.message || t.value('calendar_toast_schedule_failed_desc'),
+        description: serverError(error) || t.value('calendar_toast_schedule_failed_desc'),
         color: 'error'
       })
     }
@@ -1172,7 +1174,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('calendar_toast_copy_failed'),
-        description: error.data?.message || t.value('calendar_toast_copy_failed_desc'),
+        description: serverError(error) || t.value('calendar_toast_copy_failed_desc'),
         color: 'error'
       })
     }
@@ -1200,7 +1202,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('calendar_toast_move_failed'),
-        description: error.data?.message || t.value('calendar_toast_move_failed_desc'),
+        description: serverError(error) || t.value('calendar_toast_move_failed_desc'),
         color: 'error'
       })
     }
@@ -1228,7 +1230,7 @@
       toast.add({
         title: tr('calendar_failed_load_activity', 'Failed to load activity'),
         description:
-          error.data?.message ||
+          serverError(error) ||
           tr(
             'calendar_failed_load_activity_desc',
             'This activity may have been deleted or is no longer available.'

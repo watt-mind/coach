@@ -9,6 +9,7 @@
   } from '~/utils/issue-constants'
 
   const { enumLabel } = useEnumLabel()
+  const { serverError } = useServerMessage()
 
   const { tr } = useResolvedTranslate('common')
 
@@ -55,13 +56,7 @@
   })
 
   function getApiErrorMessage(error: any, fallback: string) {
-    return (
-      error?.data?.statusMessage ||
-      error?.data?.message ||
-      error?.statusMessage ||
-      error?.message ||
-      fallback
-    )
+    return serverError(error) || error?.statusMessage || error?.message || fallback
   }
 
   function copyText(value: string, label: string) {

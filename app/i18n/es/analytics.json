@@ -758,5 +758,6 @@
   "series_starting_glycogen": "Glucógeno inicial",
   "series_ending_glycogen": "Glucógeno final",
   "series_starting_fluid_deficit": "Déficit de líquidos inicial",
-  "series_ending_fluid_deficit": "Déficit de líquidos final"
+  "series_ending_fluid_deficit": "Déficit de líquidos final",
+  "default_dashboard_name": "Panel principal"
 }

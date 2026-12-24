@@ -403,6 +403,8 @@
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
   import { cmToFtIn, ftInToCm, LBS_TO_KG } from '~/utils/metrics'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('profile')
   const tr = (key: string, fallback: string, params?: Record<string, any>) => {
     if (typeof t.value !== 'function') return fallback
@@ -662,7 +664,7 @@
     toast.add({
       title: tr('measurements_toast_load_failed_title', 'Load Failed'),
       description:
-        error.data?.statusMessage ||
+        serverError(error) ||
         error.message ||
         tr('measurements_toast_load_failed_desc', 'Could not load measurement history.'),
       color: 'error'
@@ -915,9 +917,7 @@
       toast.add({
         title: t.value('measurements_toast_save_failed_title'),
         description:
-          error.data?.statusMessage ||
-          error.message ||
-          t.value('measurements_toast_save_failed_desc'),
+          serverError(error) || error.message || t.value('measurements_toast_save_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -945,9 +945,7 @@
       toast.add({
         title: t.value('measurements_toast_delete_failed_title'),
         description:
-          error.data?.statusMessage ||
-          error.message ||
-          t.value('measurements_toast_delete_failed_desc'),
+          serverError(error) || error.message || t.value('measurements_toast_delete_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -1018,9 +1016,7 @@
       toast.add({
         title: t.value('measurements_toast_update_failed_title'),
         description:
-          error.data?.statusMessage ||
-          error.message ||
-          t.value('measurements_toast_update_failed_desc'),
+          serverError(error) || error.message || t.value('measurements_toast_update_failed_desc'),
         color: 'error'
       })
     } finally {

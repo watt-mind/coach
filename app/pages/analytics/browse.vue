@@ -301,7 +301,7 @@
         dashboard = await $fetch<any, string & {}>('/api/analytics/dashboards', {
           method: 'POST',
           body: {
-            name: 'Main Dashboard',
+            name: t.value('default_dashboard_name'),
             layout: [],
             scope: previewConfig.value?.scope || { target: 'self' }
           }

@@ -599,6 +599,8 @@
   import { useTranslate } from '@tolgee/vue'
   import 'vue-json-pretty/lib/styles.css'
 
+  const { serverError } = useServerMessage()
+
   definePageMeta({
     middleware: 'auth'
   })
@@ -715,7 +717,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('error'),
-        description: error.data?.message || t.value('fetch_logs_failed'),
+        description: serverError(error) || t.value('fetch_logs_failed'),
         color: 'error'
       })
     } finally {
@@ -740,7 +742,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('error'),
-        description: error.data?.message || t.value('update_failed'),
+        description: serverError(error) || t.value('update_failed'),
         color: 'error'
       })
     } finally {
@@ -764,7 +766,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('error'),
-        description: error.data?.message || t.value('secret_failed'),
+        description: serverError(error) || t.value('secret_failed'),
         color: 'error'
       })
     } finally {
@@ -792,7 +794,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('error'),
-        description: error.data?.message || t.value('webhook_failed'),
+        description: serverError(error) || t.value('webhook_failed'),
         color: 'error'
       })
     } finally {
@@ -811,7 +813,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('error'),
-        description: error.data?.message || t.value('delete_failed'),
+        description: serverError(error) || t.value('delete_failed'),
         color: 'error'
       })
     } finally {
@@ -849,7 +851,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('error'),
-        description: error.data?.message || t.value('logo_failed'),
+        description: serverError(error) || t.value('logo_failed'),
         color: 'error'
       })
     }

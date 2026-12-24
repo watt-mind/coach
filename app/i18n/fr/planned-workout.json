@@ -552,5 +552,7 @@
   "modal_tss_load": "TSS / charge",
   "modal_view_details": "Voir les détails",
   "modal_value_side": "{value}/côté",
-  "view_more": "Plus d’actions"
+  "view_more": "Plus d’actions",
+  "steps_default_new": "Nouvelle étape",
+  "steps_default_interval": "Intervalle"
 }

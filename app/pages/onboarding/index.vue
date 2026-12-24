@@ -112,6 +112,7 @@
   })
 
   const { t } = useTranslate('onboarding')
+  const { serverError } = useServerMessage()
   const tolgee = useTolgee(['language'])
   const localeCookie = useCookie(LOCALE_COOKIE_NAME, { maxAge: 60 * 60 * 24 * 365 })
   const route = useRoute()
@@ -229,13 +230,9 @@
       await navigateTo(postConsentDestination.value)
     } catch (error: unknown) {
       console.error('Failed to save consent:', error)
-      const message =
-        error && typeof error === 'object' && 'data' in error
-          ? (error as { data?: { message?: string } }).data?.message
-          : undefined
       toast.add({
         title: consentErrorTitle.value,
-        description: message || consentErrorDescription.value,
+        description: serverError(error) || consentErrorDescription.value,
         color: 'error'
       })
     } finally {

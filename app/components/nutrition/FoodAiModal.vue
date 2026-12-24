@@ -88,6 +88,8 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('nutrition')
   const props = defineProps<{
     nutritionId?: string
@@ -157,7 +159,7 @@
         error.value = res.message || t.value('ai_parse_error')
       }
     } catch (e: any) {
-      error.value = e.data?.message || t.value('ai_coach_error')
+      error.value = serverError(e) || t.value('ai_coach_error')
     } finally {
       loading.value = false
     }

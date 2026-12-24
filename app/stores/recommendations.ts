@@ -11,6 +11,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
   const currentRecommendationId = ref<string | null>(null)
   const toast = useToast()
   const { t } = useAppTranslate('dashboard')
+  const { serverError } = useAppServerMessage()
   const { refresh: refreshRuns } = useUserRuns()
   const { onTaskCompleted, onTaskFailed } = useUserRunsState()
 
@@ -90,7 +91,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
 
       toast.add({
         title: t('daily_checkin_generation_failed'),
-        description: error.data?.message || t('store_rec_failed_desc'),
+        description: serverError(error) || t('store_rec_failed_desc'),
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })
@@ -192,7 +193,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
     } catch (error: any) {
       toast.add({
         title: t('store_update_failed'),
-        description: error.data?.message || t('store_accept_failed_desc'),
+        description: serverError(error) || t('store_accept_failed_desc'),
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })

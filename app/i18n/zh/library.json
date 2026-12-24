@@ -529,5 +529,7 @@
   "architect_draft_note_from_library": "已从训练库添加备注",
   "architect_draft_saved": "计划已保存",
   "architect_draft_save_failed": "计划保存失败",
-  "architect_draft_save_failed_desc": "请检查计划后重试。"
+  "architect_draft_save_failed_desc": "请检查计划后重试。",
+  "plans_default_blueprint_name": "新训练计划蓝本",
+  "plans_default_blueprint_description": "专业级的训练进阶安排。"
 }

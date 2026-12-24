@@ -758,5 +758,6 @@
   "series_starting_glycogen": "Гликоген в начале",
   "series_ending_glycogen": "Гликоген в конце",
   "series_starting_fluid_deficit": "Дефицит жидкости в начале",
-  "series_ending_fluid_deficit": "Дефицит жидкости в конце"
+  "series_ending_fluid_deficit": "Дефицит жидкости в конце",
+  "default_dashboard_name": "Основная панель"
 }

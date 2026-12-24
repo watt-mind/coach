@@ -10,6 +10,7 @@ export function useResourceShare(
   const generatingShareLink = computed(() => pendingIds.value.has(resourceId.value || ''))
   const toast = useToast()
   const { t } = useTranslate('common')
+  const { serverError } = useServerMessage()
 
   watch(
     resourceId,
@@ -55,7 +56,7 @@ export function useResourceShare(
       if (resourceId.value !== id) return
       toast.add({
         title: t.value('quick_capture_error_title'),
-        description: error?.data?.message || t.value('share_link_failed'),
+        description: serverError(error) || t.value('share_link_failed'),
         color: 'error'
       })
       throw error

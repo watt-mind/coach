@@ -529,5 +529,7 @@
   "architect_draft_note_from_library": "Jegyzet hozzáadva a könyvtárból",
   "architect_draft_saved": "Terv elmentve",
   "architect_draft_save_failed": "A terv mentése sikertelen",
-  "architect_draft_save_failed_desc": "Ellenőrizd a tervet, és próbáld újra."
+  "architect_draft_save_failed_desc": "Ellenőrizd a tervet, és próbáld újra.",
+  "plans_default_blueprint_name": "Új edzésterv-sablon",
+  "plans_default_blueprint_description": "Profi szintű edzésfelépítés."
 }

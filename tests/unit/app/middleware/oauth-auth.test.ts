@@ -18,6 +18,7 @@ const { navigateTo, toastAdd, auth } = vi.hoisted(() => ({
 }))
 
 mockNuxtImport('navigateTo', () => navigateTo)
+mockNuxtImport('useAppTranslate', () => () => ({ t: (key: string) => key }))
 mockNuxtImport('useToast', () => () => ({ add: toastAdd }))
 mockNuxtImport('useAuth', () => () => auth)
 

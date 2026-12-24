@@ -552,5 +552,7 @@
   "modal_tss_load": "TSS / terhelés",
   "modal_view_details": "Részletek",
   "modal_value_side": "{value}/oldal",
-  "view_more": "További műveletek"
+  "view_more": "További műveletek",
+  "steps_default_new": "Új lépés",
+  "steps_default_interval": "Intervallum"
 }

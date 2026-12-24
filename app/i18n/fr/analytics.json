@@ -758,5 +758,6 @@
   "series_starting_glycogen": "Glycogène initial",
   "series_ending_glycogen": "Glycogène final",
   "series_starting_fluid_deficit": "Déficit hydrique initial",
-  "series_ending_fluid_deficit": "Déficit hydrique final"
+  "series_ending_fluid_deficit": "Déficit hydrique final",
+  "default_dashboard_name": "Tableau de bord principal"
 }

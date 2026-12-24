@@ -110,6 +110,8 @@
   import { useTranslate } from '@tolgee/vue'
   import QRCode from 'qrcode'
 
+  const { serverError } = useServerMessage()
+
   const open = defineModel<boolean>('open', { default: false })
 
   const { rewardEnabled = false, messageId = null } = defineProps<{
@@ -288,7 +290,7 @@
     } catch (error: any) {
       const statusCode = error?.statusCode || error?.data?.statusCode
       const description =
-        error?.data?.statusMessage ||
+        serverError(error) ||
         error?.statusMessage ||
         t.value('share_modal_reward_claim_failed_fallback')
       trackShareRewardClaimRejected(String(statusCode || 'unknown'))

@@ -1,17 +1,18 @@
 import { useTranslate } from '@tolgee/vue'
 
-/** Prefer server body message (e.g. store-subscriber 409) over ofetch's generic status text. */
-function stripeFetchErrorMessage(
-  error: { data?: { message?: string }; message?: string } | null | undefined,
-  fallback: string
-) {
-  return error?.data?.message || error?.message || fallback
-}
-
 export function useStripe() {
   const toast = useToast()
   const { t } = useTranslate('settings')
+  const { serverError } = useServerMessage()
   const fetchAny = useFetch as any
+
+  /** Prefer the server's reason (e.g. store-subscriber 409) over ofetch's generic status text. */
+  function stripeFetchErrorMessage(
+    error: { message?: string } | null | undefined,
+    fallback: string
+  ) {
+    return serverError(error) || error?.message || fallback
+  }
 
   /**
    * Create a checkout session and redirect to Stripe

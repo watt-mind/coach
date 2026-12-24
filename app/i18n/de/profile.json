@@ -842,5 +842,6 @@
   "comm_coming_soon": "Demnächst",
   "comm_load_failed_title": "Deine Benachrichtigungseinstellungen konnten nicht geladen werden",
   "comm_load_failed_desc": "Deine gespeicherten Einstellungen konnten nicht geladen werden, daher zeigen die Schalter unten möglicherweise nicht den tatsächlichen Stand. Das Speichern ist deaktiviert, bis sie geladen sind, damit nichts überschrieben wird.",
-  "comm_retry": "Erneut versuchen"
+  "comm_retry": "Erneut versuchen",
+  "sports_sport_profile": "Sportprofil"
 }

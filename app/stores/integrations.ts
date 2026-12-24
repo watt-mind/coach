@@ -28,6 +28,7 @@ export const useIntegrationStore = defineStore('integration', () => {
   const syncingData = ref(false)
   const toast = useToast()
   const { t } = useAppTranslate('dashboard')
+  const { serverError } = useAppServerMessage()
   const { onTaskCompleted, onTaskFailed } = useUserRunsState()
 
   onTaskCompleted('ingest-all', async () => {
@@ -117,7 +118,7 @@ export const useIntegrationStore = defineStore('integration', () => {
         error.data?.code === 'SYNC_IN_PROGRESS'
       const reason = error.data?.data?.reason || error.data?.reason
       const message =
-        error.data?.message ||
+        serverError(error) ||
         (conflict ? t('store_sync_running_desc') : t('store_sync_failed_desc'))
 
       if (conflict) {

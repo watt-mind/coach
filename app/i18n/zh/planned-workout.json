@@ -552,5 +552,7 @@
   "modal_tss_load": "TSS / 负荷",
   "modal_view_details": "查看详情",
   "modal_value_side": "{value}/侧",
-  "view_more": "更多操作"
+  "view_more": "更多操作",
+  "steps_default_new": "新步骤",
+  "steps_default_interval": "间歇"
 }

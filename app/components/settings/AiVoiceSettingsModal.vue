@@ -1,6 +1,8 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('settings')
   const toast = useToast()
   const open = defineModel<boolean>('open', { default: false })
@@ -207,8 +209,7 @@
       stopPreview()
       toast.add({
         title: t.value('voice_toast_preview_failed'),
-        description:
-          error?.data?.message || error?.message || t.value('voice_toast_generate_failed'),
+        description: serverError(error) || error?.message || t.value('voice_toast_generate_failed'),
         color: 'error'
       })
     } finally {

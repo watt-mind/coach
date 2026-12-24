@@ -647,6 +647,8 @@
   import { useTranslate } from '@tolgee/vue'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
+  const { serverError } = useServerMessage()
+
   const { formatRelative } = useCoachingRelativeTime()
   const { tr } = useCoachingI18n()
   const { t } = useTranslate('coaching')
@@ -868,7 +870,7 @@
     } catch (err: any) {
       toast.add({
         title: t.value('athletes_toast_connect_failed', {
-          message: err.data?.message || t.value('team_detail_toast_invalid_code')
+          message: serverError(err) || t.value('team_detail_toast_invalid_code')
         }),
         color: 'error'
       })
@@ -890,7 +892,7 @@
       await fetchData()
     } catch (err: any) {
       toast.add({
-        title: err.data?.message || t.value('athletes_toast_invite_failed'),
+        title: serverError(err) || t.value('athletes_toast_invite_failed'),
         color: 'error'
       })
     } finally {
@@ -908,7 +910,7 @@
       pendingInvites.value = pendingInvites.value.filter((invite) => invite.id !== inviteId)
     } catch (err: any) {
       toast.add({
-        title: err.data?.message || t.value('team_detail_toast_invite_revoke_failed'),
+        title: serverError(err) || t.value('team_detail_toast_invite_revoke_failed'),
         color: 'error'
       })
     } finally {
@@ -928,7 +930,7 @@
       await fetchData()
     } catch (err: any) {
       toast.add({
-        title: err.data?.message || t.value('athletes_toast_link_failed'),
+        title: serverError(err) || t.value('athletes_toast_link_failed'),
         color: 'error'
       })
     } finally {
@@ -957,7 +959,7 @@
       await fetchData()
     } catch (err: any) {
       toast.add({
-        title: err.data?.message || t.value('athletes_toast_approve_failed'),
+        title: serverError(err) || t.value('athletes_toast_approve_failed'),
         color: 'error'
       })
     } finally {
@@ -977,7 +979,7 @@
       pendingRequests.value = pendingRequests.value.filter((request) => request.id !== requestId)
     } catch (err: any) {
       toast.add({
-        title: err.data?.message || t.value('athletes_toast_decline_failed'),
+        title: serverError(err) || t.value('athletes_toast_decline_failed'),
         color: 'error'
       })
     } finally {

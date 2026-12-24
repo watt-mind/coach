@@ -174,6 +174,8 @@
 
   const { activityTypeLabel } = useEnumLabel()
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('workout')
 
   const props = defineProps<{
@@ -212,7 +214,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('table_save_failed'),
-        description: error.data?.message || t.value('table_save_failed_desc'),
+        description: serverError(error) || t.value('table_save_failed_desc'),
         color: 'error'
       })
     } finally {

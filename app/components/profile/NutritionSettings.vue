@@ -894,6 +894,8 @@
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
   import { ftInToCm, cmToFtIn, LBS_TO_KG } from '~/utils/metrics'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('profile')
 
   const props = defineProps<{
@@ -1383,7 +1385,7 @@
       localSettings.value.nutritionTrackingEnabled = previousNutritionTrackingEnabled
       toast.add({
         title: t.value('nutrition_toast_save_failed_title'),
-        description: err.data?.message || err.message,
+        description: serverError(err) || err.message,
         color: 'error'
       })
     } finally {

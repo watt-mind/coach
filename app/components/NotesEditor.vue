@@ -244,6 +244,8 @@
   import TurndownService from 'turndown'
   import { marked } from 'marked'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('workout')
 
   const { formatDateTime, timezone } = useFormat()
@@ -363,7 +365,7 @@
       console.error('Error saving notes:', e)
       toast.add({
         title: t.value('notes_save_failed_title'),
-        description: e.data?.message || e.message || t.value('notes_save_failed'),
+        description: serverError(e) || e.message || t.value('notes_save_failed'),
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })

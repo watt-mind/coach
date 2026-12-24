@@ -529,5 +529,7 @@
   "architect_draft_note_from_library": "ライブラリからメモを追加しました",
   "architect_draft_saved": "プランを保存しました",
   "architect_draft_save_failed": "プランを保存できませんでした",
-  "architect_draft_save_failed_desc": "プランの内容を確認して、もう一度お試しください。"
+  "architect_draft_save_failed_desc": "プランの内容を確認して、もう一度お試しください。",
+  "plans_default_blueprint_name": "新しいトレーニングプラン",
+  "plans_default_blueprint_description": "プロレベルのトレーニングの段階的な構成です。"
 }

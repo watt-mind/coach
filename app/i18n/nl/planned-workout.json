@@ -552,5 +552,7 @@
   "modal_tss_load": "TSS / belasting",
   "modal_view_details": "Details bekijken",
   "modal_value_side": "{value}/kant",
-  "view_more": "Meer acties"
+  "view_more": "Meer acties",
+  "steps_default_new": "Nieuwe stap",
+  "steps_default_interval": "Interval"
 }

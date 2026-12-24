@@ -861,6 +861,8 @@
   import { useTranslate } from '@tolgee/vue'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('coaching')
   const { formatRelative } = useCoachingRelativeTime()
 
@@ -1105,7 +1107,7 @@
     } catch (err: any) {
       toast.add({
         title: t.value('team_detail_toast_add_code_failed', 'Failed: {message}', {
-          message: err.data?.message || t.value('team_detail_toast_invalid_code', 'Invalid code')
+          message: serverError(err) || t.value('team_detail_toast_invalid_code', 'Invalid code')
         }),
         color: 'error'
       })
@@ -1251,7 +1253,7 @@
     } catch (err: any) {
       toast.add({
         title:
-          err.data?.message ||
+          serverError(err) ||
           t.value('team_detail_toast_invite_link_failed', 'Failed to generate invite link'),
         color: 'error'
       })
@@ -1319,7 +1321,7 @@
     } catch (err: any) {
       toast.add({
         title:
-          err.data?.message ||
+          serverError(err) ||
           t.value('team_detail_toast_member_remove_failed', 'Failed to remove member'),
         color: 'error'
       })
@@ -1355,7 +1357,7 @@
     } catch (err: any) {
       toast.add({
         title:
-          err.data?.message || t.value('team_detail_toast_leave_failed', 'Failed to leave team'),
+          serverError(err) || t.value('team_detail_toast_leave_failed', 'Failed to leave team'),
         color: 'error'
       })
     } finally {
@@ -1379,7 +1381,7 @@
     } catch (err: any) {
       toast.add({
         title:
-          err.data?.message ||
+          serverError(err) ||
           t.value('team_detail_toast_role_update_failed', 'Failed to update role'),
         color: 'error'
       })
@@ -1410,7 +1412,7 @@
     } catch (err: any) {
       toast.add({
         title:
-          err.data?.message ||
+          serverError(err) ||
           t.value('team_detail_toast_team_delete_failed', 'Failed to delete team'),
         color: 'error'
       })

@@ -4,10 +4,10 @@
  * language at call time, so this fits messages, not text that stays on screen.
  */
 export function useAppTranslate(namespace: string) {
-  const { $tolgee } = useNuxtApp()
+  const nuxtApp = useNuxtApp()
 
   const t = (key: string, params?: Record<string, string | number>): string =>
-    $tolgee.t({ key, ns: namespace, params })
+    nuxtApp.$tolgee.t({ key, ns: namespace, params })
 
   return { t }
 }

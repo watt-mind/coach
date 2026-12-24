@@ -552,5 +552,7 @@
   "modal_tss_load": "TSS / carga",
   "modal_view_details": "Ver detalles",
   "modal_value_side": "{value}/lado",
-  "view_more": "Más acciones"
+  "view_more": "Más acciones",
+  "steps_default_new": "Nuevo paso",
+  "steps_default_interval": "Intervalo"
 }

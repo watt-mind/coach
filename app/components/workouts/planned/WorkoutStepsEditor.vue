@@ -570,7 +570,7 @@
     }
   }
 
-  function createNewStep(name = 'New Step'): any {
+  function createNewStep(name = t.value('steps_default_new')): any {
     const baseStep = {
       uid: generateUid(),
       type: 'Active',
@@ -631,7 +631,7 @@
   function addNestedStep(parent: any) {
     if (!parent.steps) parent.steps = []
     if (!parent.reps) parent.reps = 2
-    const newStep = createNewStep('Interval')
+    const newStep = createNewStep(t.value('steps_default_interval'))
     newStep.durationSeconds = 60
     newStep.duration = 60
     newStep._durationMin = 1

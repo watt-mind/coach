@@ -1064,6 +1064,8 @@
   } from '~/utils/strengthWorkout'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
+  const { serverError } = useServerMessage()
+
   definePageMeta({
     middleware: ['auth']
   })
@@ -1717,7 +1719,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('exercises_toast_save_failed'),
-        description: error.data?.message || error.message || t.value('exercises_toast_save_desc'),
+        description: serverError(error) || error.message || t.value('exercises_toast_save_desc'),
         color: 'error'
       })
     } finally {
@@ -1744,7 +1746,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('exercises_toast_delete_failed'),
-        description: error.data?.message || t.value('exercises_toast_delete_desc'),
+        description: serverError(error) || t.value('exercises_toast_delete_desc'),
         color: 'error'
       })
     } finally {

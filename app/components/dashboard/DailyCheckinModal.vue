@@ -370,6 +370,8 @@
   import { useIntervalFn } from '@vueuse/core'
   import { useTranslate } from '@tolgee/vue'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('dashboard')
   const tr = (key: string, fallback: string, params?: Record<string, any>) => {
     if (typeof t.value !== 'function') return fallback
@@ -616,7 +618,7 @@
           reason: 'quota_exceeded'
         })
       } else {
-        error.value = e?.data?.message || e?.message || 'Failed to generate check-in'
+        error.value = serverError(e) || e?.message || 'Failed to generate check-in'
       }
     } finally {
       loading.value = false
@@ -652,7 +654,7 @@
     } catch (e: any) {
       toast.add({
         title: tr('daily_checkin_save_failed_toast', 'Unable to save check-in'),
-        description: e?.data?.message || e?.message || 'Please try again.',
+        description: serverError(e) || e?.message || 'Please try again.',
         color: 'error'
       })
     } finally {
@@ -714,7 +716,7 @@
     } catch (error: any) {
       toast.add({
         title: tr('daily_checkin_delete_failed_toast', 'Unable to delete check-in'),
-        description: error?.data?.message || error?.message || 'Please try again.',
+        description: serverError(error) || error?.message || 'Please try again.',
         color: 'error'
       })
     } finally {

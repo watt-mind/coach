@@ -138,6 +138,8 @@
   import { marked } from 'marked'
   import TurndownService from 'turndown'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('public-coach')
 
   const props = withDefaults(
@@ -231,7 +233,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('pp_image_upload_failed'),
-        description: error?.data?.message || error?.message || t.value('toast_upload_failed_desc'),
+        description: serverError(error) || error?.message || t.value('toast_upload_failed_desc'),
         color: 'error'
       })
     } finally {

@@ -362,6 +362,8 @@
     calculateOverallProgress
   } from '~/types/task-dependencies'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('dashboard')
 
   const toast = useToast()
@@ -767,14 +769,14 @@
         status: 'failed',
         startTime: taskStates.value[taskId]?.startTime,
         endTime: new Date(),
-        error: error.data?.message || error.message || t.value('task_graph_execution_failed')
+        error: serverError(error) || error.message || t.value('task_graph_execution_failed')
       }
 
       if (showToast) {
         toast.add({
           title: t.value('task_graph_toast_task_failed_title'),
           description:
-            error.data?.message ||
+            serverError(error) ||
             error.message ||
             t.value('task_graph_toast_task_failed_desc', { task: taskName(taskId) }),
           color: 'error',
@@ -824,7 +826,7 @@
     } catch (error: any) {
       console.error('Error starting full sync:', error)
       errorMessage.value =
-        error.data?.message || error.message || t.value('task_graph_sync_start_failed')
+        serverError(error) || error.message || t.value('task_graph_sync_start_failed')
       isRunning.value = false
 
       toast.add({

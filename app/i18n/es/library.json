@@ -529,5 +529,7 @@
   "architect_draft_note_from_library": "Nota añadida desde la biblioteca",
   "architect_draft_saved": "Plan guardado",
   "architect_draft_save_failed": "Plan no guardado",
-  "architect_draft_save_failed_desc": "Revisa el plan e inténtalo de nuevo."
+  "architect_draft_save_failed_desc": "Revisa el plan e inténtalo de nuevo.",
+  "plans_default_blueprint_name": "Nuevo plan modelo",
+  "plans_default_blueprint_description": "Una progresión de entrenamiento de nivel profesional."
 }

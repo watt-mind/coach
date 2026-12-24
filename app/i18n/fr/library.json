@@ -529,5 +529,7 @@
   "architect_draft_note_from_library": "Note ajoutée depuis la bibliothèque",
   "architect_draft_saved": "Plan enregistré",
   "architect_draft_save_failed": "Plan non enregistré",
-  "architect_draft_save_failed_desc": "Vérifiez le plan et réessayez."
+  "architect_draft_save_failed_desc": "Vérifiez le plan et réessayez.",
+  "plans_default_blueprint_name": "Nouveau modèle de plan",
+  "plans_default_blueprint_description": "Une progression d’entraînement de niveau professionnel."
 }

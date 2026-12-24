@@ -40,6 +40,7 @@ import enReport from '../i18n/en/report.json'
 import enAdminStats from '../i18n/en/admin-stats.json'
 import enQuotas from '../i18n/en/quotas.json'
 import enDeveloper from '../i18n/en/developer.json'
+import enServerErrors from '../i18n/en/server-errors.json'
 
 import enPublicCoach from '../i18n/en/public-coach.json'
 import enPlans from '../i18n/en/plans.json'
@@ -120,7 +121,8 @@ const ENGLISH_MESSAGES = {
   'en:report': enReport,
   'en:admin-stats': enAdminStats,
   'en:quotas': enQuotas,
-  'en:developer': enDeveloper
+  'en:developer': enDeveloper,
+  'en:server-errors': enServerErrors
 }
 
 /** Lets Tolgee wait for the messages of the current page before it switches language. */

@@ -26,6 +26,7 @@
   import { useTranslate } from '@tolgee/vue'
 
   const { t } = useTranslate('onboarding')
+  const { serverError } = useServerMessage()
 
   definePageMeta({
     layout: 'simple',
@@ -60,11 +61,7 @@
       await navigateTo('/dashboard', { replace: true })
     } catch (error: unknown) {
       console.error('Failed to restart onboarding:', error)
-      const message =
-        error && typeof error === 'object' && 'data' in error
-          ? (error as { data?: { message?: string } }).data?.message
-          : undefined
-      errorMessage.value = message || t.value('restart_failed')
+      errorMessage.value = serverError(error) || t.value('restart_failed')
     } finally {
       retrying.value = false
     }

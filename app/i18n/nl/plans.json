@@ -737,5 +737,12 @@
   "dashboard_weeks_count": "{count, plural, one {# week} other {# weken}}",
   "dashboard_today_week": "Vandaag: week {week} van {total}",
   "dashboard_countdown": "{name} · {days, plural, =0 {vandaag} one {over # dag} other {over # dagen}}",
-  "dashboard_goal_date": "Doeldatum"
+  "dashboard_goal_date": "Doeldatum",
+  "architect_default_workout": "Nieuwe workout",
+  "architect_default_note": "Nieuwe notitie",
+  "architect_default_block": "Nieuw blok {number}",
+  "architect_default_untitled": "Naamloze workout",
+  "architect_default_copy": "{name} (kopie)",
+  "architect_default_week_copy": "Gedupliceerde week",
+  "architect_default_phase": "Nieuwe fase"
 }

@@ -925,6 +925,8 @@
     type StrengthLibraryExercisePayload
   } from '~/utils/strengthExerciseLibrary'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('planned-workout')
 
   const props = defineProps<{
@@ -1389,7 +1391,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('editor_load_failed'),
-        description: error.data?.message || t.value('editor_load_failed_desc'),
+        description: serverError(error) || t.value('editor_load_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -1538,7 +1540,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('editor_create_failed'),
-        description: error.data?.message || error.message || t.value('editor_create_failed_desc'),
+        description: serverError(error) || error.message || t.value('editor_create_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -1766,7 +1768,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('editor_library_save_failed'),
-        description: error.data?.message || error.message || t.value('editor_save_failed_desc'),
+        description: serverError(error) || error.message || t.value('editor_save_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -1795,7 +1797,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('editor_delete_failed'),
-        description: error.data?.message || t.value('editor_delete_failed_desc'),
+        description: serverError(error) || t.value('editor_delete_failed_desc'),
         color: 'error'
       })
     } finally {

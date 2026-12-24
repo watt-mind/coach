@@ -4,6 +4,8 @@
   import { z } from 'zod'
   import type { FormErrorEvent, FormSubmitEvent } from '#ui/types'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('profile')
   const tr = (key: string, fallback: string, params?: Record<string, any>) =>
     typeof t.value === 'function' ? t.value(key, params) : fallback
@@ -158,7 +160,7 @@
       console.error('Failed to save preferences', error)
       toast.add({
         title: t.value('comm_toast_failed_title'),
-        description: error.data?.message || t.value('comm_toast_failed_desc'),
+        description: serverError(error) || t.value('comm_toast_failed_desc'),
         color: 'error'
       })
     } finally {

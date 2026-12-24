@@ -15,6 +15,7 @@
   import { workoutExplorerMetricUnits } from '#shared/workout-explorer-metrics'
 
   const { activityTypeLabel } = useEnumLabel()
+  const { serverError } = useServerMessage()
 
   const { t } = useTranslate('analytics')
   const { presetText, categoryText } = usePresetText()
@@ -334,7 +335,7 @@
         console.error('[WorkoutExplorer] workout:fetch:error', {
           requestId,
           workoutId: selectedWorkoutId.value,
-          message: error?.data?.statusMessage || error?.message || error
+          message: serverError(error) || error?.message || error
         })
       }
     } finally {
@@ -908,7 +909,7 @@
         dashboard = await $fetch<any, string & {}>('/api/analytics/dashboards', {
           method: 'POST',
           body: {
-            name: 'Main Dashboard',
+            name: t.value('default_dashboard_name'),
             layout: [],
             scope: { target: 'self' }
           }

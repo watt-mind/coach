@@ -758,5 +758,6 @@
   "series_starting_glycogen": "Glykogen zu Beginn",
   "series_ending_glycogen": "Glykogen am Ende",
   "series_starting_fluid_deficit": "Flüssigkeitsdefizit zu Beginn",
-  "series_ending_fluid_deficit": "Flüssigkeitsdefizit am Ende"
+  "series_ending_fluid_deficit": "Flüssigkeitsdefizit am Ende",
+  "default_dashboard_name": "Haupt-Dashboard"
 }

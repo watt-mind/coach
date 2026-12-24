@@ -143,6 +143,8 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('workout')
   const props = defineProps<{
     template?: any
@@ -256,7 +258,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('template_save_failed'),
-        description: error.data?.message || t.value('template_unknown_error'),
+        description: serverError(error) || t.value('template_unknown_error'),
         color: 'error'
       })
     } finally {

@@ -263,6 +263,8 @@
   import PerformanceScoreSection from '~/components/performance/PerformanceScoreSection.vue'
   import PerformanceBestsSummary from '~/components/performance/PerformanceBestsSummary.vue'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('performance')
 
   const userStore = useUserStore()
@@ -728,7 +730,7 @@
       generatingExplanations.value = false
       toast.add({
         title: t.value('generation_failed'),
-        description: error.data?.message || error.message || 'Failed to start generation',
+        description: serverError(error) || error.message || 'Failed to start generation',
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })
