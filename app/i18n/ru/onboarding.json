@@ -71,5 +71,10 @@
   "setup_progress_retry_sync": "Повторить синхронизацию",
   "setup_progress_connect_apps": "Подключить приложения",
   "setup_progress_data_summary": "На данный момент найдено тренировок: {workouts}, записей о самочувствии: {wellness}.",
-  "setup_progress_dismiss": "Скрыть ход настройки"
+  "setup_progress_dismiss": "Скрыть ход настройки",
+  "restart_working": "Перезапуск знакомства…",
+  "restart_retry": "Повторить",
+  "restart_dashboard": "На панель управления",
+  "restart_page_title": "Пройти знакомство заново",
+  "restart_failed": "Не удалось перезапустить знакомство. Повторите попытку."
 }

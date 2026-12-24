@@ -11,7 +11,7 @@
   "step_analysis_title": "KI-Analyse",
   "step_connect_data_desc": "Verknüpfe Intervals.icu, um zu starten",
   "step_connect_data_title": "Daten verbinden",
-  "step_report_desc": "Holen Sie sich Ihre Basis-Insights",
+  "step_report_desc": "Hol dir deine Basis-Insights",
   "step_report_title": "Erster Bericht",
   "strava_description": "Aktivitäten, Segmente und soziale Trainingsdaten importieren.",
   "strava_disabled": "Strava-Integration ist vorübergehend nicht verfügbar",
@@ -71,5 +71,10 @@
   "setup_progress_retry_sync": "Synchronisierung wiederholen",
   "setup_progress_connect_apps": "Apps verbinden",
   "setup_progress_data_summary": "Bisher wurden {workouts} Trainings und {wellness} Gesundheitsdatensätze gefunden.",
-  "setup_progress_dismiss": "Einrichtungsfortschritt ausblenden"
+  "setup_progress_dismiss": "Einrichtungsfortschritt ausblenden",
+  "restart_working": "Onboarding wird neu gestartet…",
+  "restart_retry": "Erneut versuchen",
+  "restart_dashboard": "Zum Dashboard",
+  "restart_page_title": "Onboarding neu starten",
+  "restart_failed": "Das Onboarding konnte nicht neu gestartet werden. Bitte versuche es erneut."
 }

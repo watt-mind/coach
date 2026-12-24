@@ -1,8 +1,8 @@
 <template>
   <UModal
     v-model:open="isOpen"
-    :title="note?.title || 'Note'"
-    description="View details of this calendar note, including categories, dates, and coach descriptions."
+    :title="note?.title || t('note_fallback_title')"
+    :description="t('note_description')"
   >
     <template #body>
       <div v-if="note" class="space-y-4">
@@ -16,9 +16,8 @@
               v-if="note.isWeeklyNote"
               class="text-xs text-primary-500 font-medium flex items-center gap-1"
             >
-              <UIcon name="i-heroicons-calendar-days" class="w-4 h-4" />
-              Weekly
-            </span>
+              <UIcon name="i-heroicons-calendar-days" class="w-4 h-4" />{{ t('note_weekly') }}</span
+            >
           </div>
           <div class="text-sm text-gray-500">
             {{ formatDateRange(note.startDate, note.endDate, note.displayEndDate) }}
@@ -29,15 +28,15 @@
         <div v-if="note.description" class="max-w-none border-t dark:border-gray-800 pt-4">
           <MDC :value="note.description" />
         </div>
-        <div v-else class="text-sm text-gray-400 italic py-4">No description provided.</div>
+        <div v-else class="text-sm text-gray-400 italic py-4">{{ t('note_no_description') }}</div>
       </div>
     </template>
 
     <template #footer>
       <div class="flex justify-between w-full">
         <div class="text-[10px] text-gray-400 flex flex-col">
-          <span>Source: {{ note?.source }}</span>
-          <span>External ID: {{ note?.externalId }}</span>
+          <span>{{ t('note_source', { value: note?.source }) }}</span>
+          <span>{{ t('note_external_id', { value: note?.externalId }) }}</span>
         </div>
         <UButton
           color="neutral"
@@ -47,7 +46,7 @@
               isOpen = false
             }
           "
-          >Close</UButton
+          >{{ t('note_close') }}</UButton
         >
       </div>
     </template>
@@ -55,6 +54,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('activities')
+
   const props = defineProps<{
     note: any
   }>()

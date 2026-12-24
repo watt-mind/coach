@@ -1,6 +1,9 @@
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { z } from 'zod'
   import type { FormSubmitEvent } from '#ui/types'
+
+  const { t } = useTranslate('common')
 
   const props = defineProps<{
     issue?: any
@@ -13,12 +16,14 @@
   const isOpen = defineModel<boolean>('open', { default: false })
   const isEditing = computed(() => !!props.issue)
 
-  const schema = z.object({
-    title: z.string().min(3, 'Title must be at least 3 characters').max(100),
-    description: z.string().min(10, 'Please provide more details (min 10 characters)').max(2000)
-  })
+  const schema = computed(() =>
+    z.object({
+      title: z.string().min(3, t.value('issues_form_title_min')).max(100),
+      description: z.string().min(10, t.value('issues_form_description_min')).max(2000)
+    })
+  )
 
-  type Schema = z.output<typeof schema>
+  type Schema = z.output<typeof schema.value>
 
   const state = reactive({
     title: props.issue?.title || '',
@@ -47,7 +52,7 @@
           method: updateMethod.value,
           body: event.data
         })
-        toast.add({ title: 'Issue updated', color: 'success' })
+        toast.add({ title: t.value('issues_form_updated'), color: 'success' })
       } else {
         // Collect some system context automatically
         const context = {
@@ -64,14 +69,14 @@
             systemContext: context
           }
         })
-        toast.add({ title: 'Issue reported successfully', color: 'success' })
+        toast.add({ title: t.value('issues_form_reported'), color: 'success' })
       }
       emit('success')
       isOpen.value = false
     } catch (error: any) {
       toast.add({
-        title: 'Error',
-        description: error.data?.message || 'Something went wrong',
+        title: t.value('issues_form_error'),
+        description: error.data?.message || t.value('issues_form_something_wrong'),
         color: 'error'
       })
     } finally {
@@ -83,8 +88,8 @@
 <template>
   <UModal
     v-model:open="isOpen"
-    title="Report Issue"
-    description="Fill out the form below to report a bug or request a feature."
+    :title="t('issues_form_report_issue')"
+    :description="t('issues_form_intro')"
   >
     <template #content>
       <div class="max-h-[85vh] overflow-y-auto">
@@ -92,7 +97,7 @@
           <template #header>
             <div class="flex items-center justify-between">
               <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
-                {{ isEditing ? 'Edit Issue' : 'Report an Issue' }}
+                {{ isEditing ? t('issues_form_edit_heading') : t('issues_form_new_heading') }}
               </h3>
               <UButton
                 :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
@@ -111,30 +116,30 @@
 
           <UForm :schema="schema" :state="state" class="space-y-4 p-4 sm:p-0" @submit="onSubmit">
             <UFormField
-              label="Title"
+              :label="t('issues_form_title_label')"
               name="title"
               required
-              help="Summarize the problem in a few words"
+              :help="t('issues_form_title_help')"
               class="w-full"
             >
               <UInput
                 v-model="state.title"
-                placeholder="e.g. Activity sync is failing"
+                :placeholder="t('issues_form_title_placeholder')"
                 autofocus
                 class="w-full"
               />
             </UFormField>
 
             <UFormField
-              label="Description"
+              :label="t('issues_form_description_label')"
               name="description"
               required
-              help="What happened? What did you expect to happen?"
+              :help="t('issues_form_description_help')"
               class="w-full"
             >
               <UTextarea
                 v-model="state.description"
-                placeholder="Provide as much detail as possible..."
+                :placeholder="t('issues_form_description_placeholder')"
                 :rows="6"
                 class="w-full max-h-[40vh] overflow-y-auto resize-y"
               />
@@ -142,7 +147,7 @@
 
             <div class="flex justify-end gap-3 pt-4">
               <UButton
-                label="Cancel"
+                :label="t('issues_form_cancel')"
                 color="neutral"
                 variant="ghost"
                 @click="
@@ -155,7 +160,7 @@
                 type="submit"
                 color="primary"
                 :loading="loading"
-                :label="isEditing ? 'Save Changes' : 'Submit Report'"
+                :label="isEditing ? t('issues_form_save') : t('issues_form_submit')"
               />
             </div>
           </UForm>

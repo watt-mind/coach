@@ -7,7 +7,7 @@
       <div
         class="px-2 py-0.5 rounded border border-white/10 bg-white/5 font-black uppercase tracking-widest text-[8px] text-zinc-400"
       >
-        {{ intervals.length }} Segments
+        {{ t('interval_segments', { count: intervals.length }) }}
       </div>
     </div>
 
@@ -19,37 +19,37 @@
               scope="col"
               class="px-6 py-4 text-left font-mono text-[9px] font-black text-zinc-500 uppercase tracking-[0.2em]"
             >
-              Metric
+              {{ t('interval_metric') }}
             </th>
             <th
               scope="col"
               class="px-6 py-4 text-left font-mono text-[9px] font-black text-zinc-500 uppercase tracking-[0.2em]"
             >
-              Start
+              {{ t('interval_start') }}
             </th>
             <th
               scope="col"
               class="px-6 py-4 text-left font-mono text-[9px] font-black text-zinc-500 uppercase tracking-[0.2em]"
             >
-              Duration
+              {{ t('interval_duration') }}
             </th>
             <th
               scope="col"
               class="px-6 py-4 text-left font-mono text-[9px] font-black text-zinc-500 uppercase tracking-[0.2em]"
             >
-              Avg Power
+              {{ t('interval_avg_power') }}
             </th>
             <th
               scope="col"
               class="px-6 py-4 text-left font-mono text-[9px] font-black text-zinc-500 uppercase tracking-[0.2em]"
             >
-              Avg HR
+              {{ t('interval_avg_hr') }}
             </th>
             <th
               scope="col"
               class="px-6 py-4 text-left font-mono text-[9px] font-black text-zinc-500 uppercase tracking-[0.2em]"
             >
-              {{ showSpeed ? 'Avg Speed' : 'Avg Pace' }}
+              {{ showSpeed ? t('interval_avg_speed') : t('interval_avg_pace') }}
             </th>
           </tr>
         </thead>
@@ -130,7 +130,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { formatPace as formatPaceShared, formatVelocity } from '~/utils/metrics'
+
+  const { t } = useTranslate('workout')
 
   const props = withDefaults(
     defineProps<{

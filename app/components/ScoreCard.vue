@@ -53,6 +53,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('performance')
+
   const props = defineProps<{
     title: string
     score?: number | null
@@ -130,11 +134,11 @@
   })
 
   const scoreLabel = computed(() => {
-    if (!props.score) return 'No data'
-    if (props.score >= 9) return 'Exceptional'
-    if (props.score >= 7) return 'Strong'
-    if (props.score >= 5) return 'Adequate'
-    if (props.score >= 3) return 'Needs Work'
-    return 'Poor'
+    if (!props.score) return t.value('score_no_data')
+    if (props.score >= 9) return t.value('score_exceptional')
+    if (props.score >= 7) return t.value('score_strong')
+    if (props.score >= 5) return t.value('score_adequate')
+    if (props.score >= 3) return t.value('score_needs_work')
+    return t.value('score_poor')
   })
 </script>

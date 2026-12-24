@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="ai-logs">
     <template #header>
-      <UDashboardNavbar title="AI Usage Logs">
+      <UDashboardNavbar :title="t('ai_logs_list_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -11,8 +11,8 @@
     <template #body>
       <div class="p-4 sm:p-6 space-y-6">
         <div>
-          <h2 class="text-2xl font-bold">AI Activity History</h2>
-          <p class="text-muted mt-1">Detailed log of all AI-powered operations and their costs.</p>
+          <h2 class="text-2xl font-bold">{{ t('ai_logs_list_heading') }}</h2>
+          <p class="text-muted mt-1">{{ t('ai_logs_list_subtitle') }}</p>
         </div>
 
         <ClientOnly>
@@ -24,16 +24,20 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('common')
+
   definePageMeta({
     middleware: 'auth'
   })
 
   useHead({
-    title: 'AI Usage Logs',
+    title: () => t.value('ai_logs_list_title'),
     meta: [
       {
         name: 'description',
-        content: 'View historical AI usage logs, performance metrics, and costs.'
+        content: () => t.value('ai_logs_list_description')
       }
     ]
   })

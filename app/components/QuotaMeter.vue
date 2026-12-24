@@ -40,6 +40,7 @@
 
   const { t } = useTranslate('quotas')
   const { formatRelativeTime } = useFormat()
+  const { formatQuotaWindow } = useQuotaWindow()
   const { quotaSummary, ensureQuotasLoaded, isQuotaExhausted, showQuotaPaywall } = useQuotaPaywall()
   const now = useNow({ interval: 30_000 })
 
@@ -90,7 +91,7 @@
     if (!quota.value?.nextTierLimit || !quota.value.nextTier) return ''
     const windowLabel =
       quota.value.window === 'calendar day' ? 'day' : quota.value.window.replace('calendar ', '')
-    const params = { limit: quota.value.nextTierLimit, window: windowLabel }
+    const params = { limit: quota.value.nextTierLimit, window: formatQuotaWindow(windowLabel) }
     return quota.value.nextTier === 'SUPPORTER'
       ? t.value('meter_next_tier_supporter', params)
       : t.value('meter_next_tier_pro', params)

@@ -1,5 +1,8 @@
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import ChatTicketPreview from '~/components/chat/ChatTicketPreview.vue'
+
+  const { t } = useTranslate('chat')
 
   interface ToolCall {
     name: string
@@ -123,29 +126,33 @@
 
   // Truncate response for preview
   const responsePreview = computed(() => {
-    if (isLoading.value) return 'Executing tool...'
+    if (isLoading.value) return t.value('tool_call_executing')
 
     if (isCancelled.value) {
       return (
-        props.toolCall.error || props.toolCall.response?.error || 'Action cancelled for refinement'
+        props.toolCall.error ||
+        props.toolCall.response?.error ||
+        t.value('tool_call_cancelled_refine')
       )
     }
 
     if (hasError.value) {
-      return props.toolCall.error || props.toolCall.response?.error || 'Failed to execute tool'
+      return props.toolCall.error || props.toolCall.response?.error || t.value('tool_call_failed')
     }
 
     const response = props.toolCall.response
     if (!response) {
-      if (props.toolCall.status === 'success') return 'Operation completed'
-      return 'Operation completed'
+      if (props.toolCall.status === 'success') return t.value('tool_call_completed')
+      return t.value('tool_call_completed')
     }
 
     if (isSupportTicketCall.value) {
       if (props.toolCall.name === 'ticket_comment') {
-        return response.success ? 'Ticket comment prepared' : 'Ticket comment update'
+        return response.success
+          ? t.value('tool_call_ticket_prepared')
+          : t.value('tool_call_ticket_update')
       }
-      if (response.success) return 'Ticket action completed'
+      if (response.success) return t.value('tool_call_ticket_completed')
       if (response.ticket?.title) return response.ticket.title
     }
 
@@ -156,13 +163,13 @@
     if (typeof response === 'object') {
       // Show a summary of the object
       if (response.count !== undefined) {
-        return `Found ${response.count} results`
+        return t.value('tool_call_found', { count: response.count })
       }
       if (response.message) {
         return response.message
       }
       if (response.success) {
-        return 'Operation successful'
+        return t.value('tool_call_success')
       }
 
       // Filter out _system_note for fields count
@@ -246,8 +253,7 @@
         <h4
           class="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-2 flex items-center gap-2"
         >
-          <UIcon name="i-heroicons-arrow-right-circle" class="w-4 h-4" />
-          Input Parameters
+          <UIcon name="i-heroicons-arrow-right-circle" class="w-4 h-4" />{{ t('tool_call_input') }}
         </h4>
         <div
           class="bg-white dark:bg-gray-950 rounded border border-gray-200 dark:border-gray-800 p-3"
@@ -282,7 +288,13 @@
             class="w-4 h-4"
             :class="hasError ? 'text-red-500' : isCancelled ? 'text-amber-500' : ''"
           />
-          {{ hasError ? 'Error' : isCancelled ? 'Cancelled' : 'Response' }}
+          {{
+            hasError
+              ? t('tool_call_error')
+              : isCancelled
+                ? t('tool_call_cancelled')
+                : t('tool_call_response')
+          }}
         </h4>
         <div
           class="rounded border p-3 max-h-96 overflow-y-auto"
@@ -311,7 +323,9 @@
             {{
               toolCall.error ||
               toolCall.response?.error ||
-              (isCancelled ? 'Action cancelled for refinement.' : 'Ticket action failed.')
+              (isCancelled
+                ? t.value('tool_call_cancelled_refine_full')
+                : t.value('tool_call_ticket_failed'))
             }}
           </p>
           <pre

@@ -1234,6 +1234,7 @@
       <template #default="{ collapsed }">
         <UDashboardSearchButton
           :collapsed="collapsed"
+          :label="navLabel('navigation_search_button', 'Search...')"
           :aria-label="
             isTReady && t('navigation_search_title') !== 'navigation_search_title'
               ? t('navigation_search_title')
@@ -1424,6 +1425,7 @@
       :key="tolgee.getLanguage()"
       :groups="groups"
       :title="navLabel('navigation_search_title', 'Search')"
+      :placeholder="navLabel('navigation_search_placeholder', 'Type a command or search...')"
       :description="
         navLabel('navigation_search_description', 'Search pages, workouts, and shortcuts')
       "

@@ -70,7 +70,7 @@
           >
             <span
               class="font-mono text-[10px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-wider"
-              >Distance</span
+              >{{ t('feed_card_distance') }}</span
             >
             <div class="flex items-baseline gap-1">
               <span
@@ -89,7 +89,7 @@
           <div class="flex flex-col items-start sm:items-center gap-1 shrink-0">
             <span
               class="font-mono text-[10px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-wider"
-              >Time</span
+              >{{ t('feed_card_time') }}</span
             >
             <span
               class="text-2xl sm:text-4xl font-black tabular-nums text-black dark:text-white drop-shadow-sm"
@@ -128,7 +128,7 @@
           <div v-if="workout.averageWatts" class="flex flex-col items-center min-w-0">
             <span
               class="font-mono text-[10px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-wider mb-2 truncate"
-              >Avg Power</span
+              >{{ t('feed_card_avg_power') }}</span
             >
             <div class="flex items-baseline gap-1 truncate">
               <span
@@ -146,7 +146,7 @@
           <div v-if="workout.maxWatts" class="flex flex-col items-center min-w-0">
             <span
               class="font-mono text-[10px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-wider mb-2 truncate"
-              >Max Power</span
+              >{{ t('feed_card_max_power') }}</span
             >
             <div class="flex items-baseline gap-1 truncate">
               <span
@@ -164,7 +164,7 @@
           <div v-if="workout.averageHr" class="flex flex-col items-center min-w-0">
             <span
               class="font-mono text-[10px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-wider mb-2 truncate"
-              >Heart Rate</span
+              >{{ t('feed_card_heart_rate') }}</span
             >
             <div class="flex items-baseline gap-1 truncate">
               <span
@@ -182,7 +182,7 @@
           <div v-if="workout.elevationGain" class="flex flex-col items-center min-w-0">
             <span
               class="font-mono text-[10px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-wider mb-2 truncate"
-              >Elev Gain</span
+              >{{ t('feed_card_elev_gain') }}</span
             >
             <div class="flex items-baseline gap-1 truncate">
               <span
@@ -200,7 +200,7 @@
           <div v-if="workout.averageCadence" class="flex flex-col items-center min-w-0">
             <span
               class="font-mono text-[10px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-wider mb-2 truncate"
-              >Cadence</span
+              >{{ t('feed_card_cadence') }}</span
             >
             <div class="flex items-baseline gap-1 truncate">
               <span
@@ -274,8 +274,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
   import { convertElevation, getElevationUnitLabel } from '~/utils/metrics'
+
+  const { t } = useTranslate('workout')
 
   const { distanceValue, distanceUnit } = useDistanceUnits()
 

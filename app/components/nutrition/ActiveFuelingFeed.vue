@@ -291,9 +291,9 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { absorptionNoteKey } from '~/utils/nutrition-absorption'
-  import { formatDistanceToNow } from 'date-fns'
 
   const { t } = useTranslate('nutrition')
+  const { formatRelative } = useCoachingRelativeTime()
 
   const props = defineProps<{
     feed: any
@@ -342,7 +342,7 @@
   function formatRelativeTime(date: string | Date) {
     const d = typeof date === 'string' ? new Date(date) : date
     if (!(d instanceof Date) || isNaN(d.getTime())) return ''
-    return formatDistanceToNow(d, { addSuffix: true })
+    return formatRelative(d)
   }
 
   function getMealIcon(type: string) {

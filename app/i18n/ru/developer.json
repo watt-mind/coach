@@ -107,5 +107,7 @@
   "webhook_secret": "Секрет вебхука",
   "webhook_secret_help": "Используется для подписи и проверки запросов. Передавайте его в заголовке «X-Webhook-Secret».",
   "webhook_url": "URL вебхука",
-  "webhook_url_help": "Ваш личный адрес для отправки данных."
+  "webhook_url_help": "Ваш личный адрес для отправки данных.",
+  "client_id_label": "ID клиента",
+  "client_secret_label": "Секрет клиента"
 }

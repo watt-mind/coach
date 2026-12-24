@@ -62,6 +62,7 @@
 
   const { t } = useTranslate('analytics')
   const { presetText } = usePresetText()
+  const { seriesText } = useSeriesText()
   const { t: tc } = useTranslate('common')
   const props = defineProps<{
     config: any
@@ -292,7 +293,7 @@
           borderWidth: 1.5,
           label: {
             display: true,
-            content: annotation.label,
+            content: seriesText(annotation.label),
             color: '#cbd5e1',
             backgroundColor: 'rgba(15, 23, 42, 0.85)',
             position: 'end'
@@ -467,7 +468,7 @@
           normalizeDataset(
             {
               ...dataset,
-              label: t.value('chart_prior', { series: dataset.label }),
+              label: t.value('chart_prior', { series: seriesText(dataset.label) }),
               type: 'line',
               pointRadius: 0,
               color: '#94a3b8',
@@ -715,9 +716,11 @@
         return
       }
 
-      const labels = response?.labels || []
+      const labels = (response?.labels || []).map((label: any) =>
+        typeof label === 'string' ? seriesText(label) : label
+      )
       const datasets = (response?.datasets || []).map((ds: WidgetDataset, index: number) =>
-        normalizeDataset(ds, index, labels.length)
+        normalizeDataset({ ...ds, label: seriesText(ds.label) }, index, labels.length)
       )
 
       const enhanced = enhanceDatasets(response, datasets, previousResponse)

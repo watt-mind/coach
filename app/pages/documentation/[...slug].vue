@@ -1,4 +1,8 @@
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('common')
+
   // We disable the automatic layout to use NuxtLayout component for multi-slot support
   definePageMeta({
     layout: false,
@@ -38,7 +42,7 @@
       <!-- Breadcrumbs -->
       <div class="mb-6">
         <UBreadcrumb
-          :items="[{ label: 'Documentation', to: '/documentation' }, { label: page.title }]"
+          :items="[{ label: t('docs_breadcrumb'), to: '/documentation' }, { label: page.title }]"
         />
       </div>
 
@@ -61,9 +65,9 @@
       <div
         class="mt-16 pt-8 border-t border-gray-200 dark:border-gray-800 flex justify-between items-center"
       >
-        <UButton to="/documentation" color="neutral" variant="ghost" icon="i-lucide-arrow-left">
-          Back to Index
-        </UButton>
+        <UButton to="/documentation" color="neutral" variant="ghost" icon="i-lucide-arrow-left">{{
+          t('docs_back_to_index')
+        }}</UButton>
 
         <UButton
           variant="link"
@@ -74,9 +78,8 @@
               void scrollToTop()
             }
           "
+          >{{ t('docs_back_to_top') }}</UButton
         >
-          Back to top
-        </UButton>
       </div>
     </div>
 

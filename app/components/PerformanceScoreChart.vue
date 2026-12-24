@@ -1,7 +1,7 @@
 <template>
   <div class="h-full">
     <div v-if="!hasScores" class="text-center py-8 text-gray-500 dark:text-gray-400">
-      <p class="text-sm">No performance scores available</p>
+      <p class="text-sm">{{ t('score_no_scores') }}</p>
     </div>
 
     <div v-else class="h-full">
@@ -11,6 +11,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { Bar } from 'vue-chartjs'
   import {
     Chart as ChartJS,
@@ -21,6 +22,8 @@
     Tooltip,
     Legend
   } from 'chart.js'
+
+  const { t } = useTranslate('performance')
 
   ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend)
 
@@ -42,23 +45,23 @@
     const labels = []
 
     if (props.scores.overall != null) {
-      labels.push('Overall')
+      labels.push(t.value('score_overall'))
       data.push(props.scores.overall)
     }
     if (props.scores.technical != null) {
-      labels.push('Technical')
+      labels.push(t.value('score_technical'))
       data.push(props.scores.technical)
     }
     if (props.scores.effort != null) {
-      labels.push('Effort')
+      labels.push(t.value('score_effort'))
       data.push(props.scores.effort)
     }
     if (props.scores.pacing != null) {
-      labels.push('Pacing')
+      labels.push(t.value('score_pacing'))
       data.push(props.scores.pacing)
     }
     if (props.scores.execution != null) {
-      labels.push('Execution')
+      labels.push(t.value('score_execution'))
       data.push(props.scores.execution)
     }
 
@@ -107,7 +110,7 @@
             return context[0].label
           },
           label: (context: any) => {
-            return `Score: ${context.parsed.y}/10`
+            return t.value('score_value', { value: context.parsed.y })
           }
         }
       }

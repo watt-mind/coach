@@ -1,4 +1,8 @@
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('common')
+
   interface TocLink {
     id: string
     text: string
@@ -40,7 +44,7 @@
   >
     <div class="mb-4">
       <h3 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">
-        On this page
+        {{ t('docs_toc_title') }}
       </h3>
     </div>
 

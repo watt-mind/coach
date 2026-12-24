@@ -107,5 +107,7 @@
   "webhook_secret": "Webhookgeheim",
   "webhook_secret_help": "Gebruikt om webhookverzoeken te ondertekenen of te controleren. Stuur het mee in de header ‘X-Webhook-Secret’.",
   "webhook_url": "Webhook-URL",
-  "webhook_url_help": "Je unieke eindpunt om gegevens te versturen."
+  "webhook_url_help": "Je unieke eindpunt om gegevens te versturen.",
+  "client_id_label": "Client-ID",
+  "client_secret_label": "Clientgeheim"
 }

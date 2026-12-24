@@ -119,7 +119,8 @@
                     {{
                       formatDateUTC(
                         nutrition?.date || (route.params.id as string),
-                        'EEEE, MMMM do yyyy'
+                        'EEEE, MMMM do yyyy',
+                        { locale: dateLocale() }
                       )
                     }}
                   </div>
@@ -612,6 +613,8 @@
   const userStore = useUserStore()
   const { formatDateUTC } = useFormat()
   const { t } = useTranslate('nutrition')
+  const { formatLocalizedDate } = useLocalizedDate()
+  const { dateLocale } = useDateFnsLocale()
   const { trackNutritionView, trackNutritionAnalyze, trackTabFilterChange } = useAnalytics()
   const energyViewIdx = ref('0')
 
@@ -1022,7 +1025,7 @@
   function formatDateLabel(date: string) {
     if (!date) return ''
     const d = new Date(date + 'T12:00:00') // Force noon to avoid TZ shift in label
-    return d.toLocaleDateString('en-US', {
+    return formatLocalizedDate(d, {
       weekday: 'long',
       month: 'long',
       day: 'numeric',
@@ -1033,7 +1036,7 @@
   function formatDatePrimary(date: string) {
     if (!date) return ''
     const d = new Date(date + 'T12:00:00') // Force noon to avoid TZ shift in label
-    return `${d.toLocaleDateString('en-US', {
+    return `${formatLocalizedDate(d, {
       month: 'long',
       day: 'numeric'
     })},`
@@ -1042,7 +1045,7 @@
   function formatDateWeekday(date: string) {
     if (!date) return ''
     const d = new Date(date + 'T12:00:00') // Force noon to avoid TZ shift in label
-    return d.toLocaleDateString('en-US', {
+    return formatLocalizedDate(d, {
       weekday: 'long'
     })
   }

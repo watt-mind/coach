@@ -762,6 +762,7 @@
   })
 
   const { t } = useTranslate('nutrition')
+  const { formatLocalizedDate } = useLocalizedDate()
   const { trackNutritionView, trackNutritionAnalyze, trackTabFilterChange } = useAnalytics()
 
   useHead({
@@ -981,7 +982,7 @@
         const month = parts[1]
         const day = parts[2]
         if (year !== undefined && month !== undefined && day !== undefined) {
-          return new Date(year, month - 1, day).toLocaleDateString('en-US', {
+          return formatLocalizedDate(new Date(year, month - 1, day), {
             year: 'numeric',
             month: 'short',
             day: 'numeric'
@@ -989,7 +990,7 @@
         }
       }
     }
-    return new Date(date).toLocaleDateString('en-US', {
+    return formatLocalizedDate(date, {
       year: 'numeric',
       month: 'short',
       day: 'numeric'

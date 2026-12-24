@@ -3,7 +3,7 @@
     class="bg-white dark:bg-gray-800 rounded-lg shadow border border-gray-200 dark:border-gray-700 p-4"
   >
     <h3 class="font-semibold text-sm text-gray-500 dark:text-gray-400 mb-4">
-      Weekly Zone Distribution
+      {{ t('zone_week_title') }}
     </h3>
 
     <div v-if="hasData" class="space-y-4">
@@ -50,7 +50,7 @@
     </div>
 
     <div v-else class="text-center py-10 space-y-4">
-      <p class="text-sm text-muted">Generate structured workouts to see zone distribution.</p>
+      <p class="text-sm text-muted">{{ t('zone_week_empty') }}</p>
       <UTooltip :text="buttonTooltip">
         <UButton
           size="sm"
@@ -64,16 +64,18 @@
               void $emit('generate')
             }
           "
+          >{{ t('zone_week_generate') }}</UButton
         >
-          Generate All Workouts for this Week
-        </UButton>
       </UTooltip>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { useZoneDistribution } from '~/composables/useZoneDistribution'
+
+  const { t } = useTranslate('activities')
 
   const props = defineProps<{
     workouts: any[]

@@ -512,5 +512,8 @@
   "exercises_weight_kg": "Poids (kg)",
   "exercises_weight_side_lb": "Poids / côté (lb)",
   "exercises_weight_side_kg": "Poids / côté (kg)",
-  "exercises_youtube_only": "Seules les URL YouTube valides sont acceptées pour les vidéos"
+  "exercises_youtube_only": "Seules les URL YouTube valides sont acceptées pour les vidéos",
+  "scope_modal_source": "Source de la bibliothèque",
+  "scope_modal_folder": "Portée des dossiers",
+  "scope_modal_close": "Fermer"
 }

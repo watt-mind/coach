@@ -87,5 +87,12 @@
     "maintenance_title": "Subscriptions Temporarily Unavailable",
     "maybe_later": "Maybe Later",
     "reassurance": "Unlock instant access. Cancel or downgrade anytime."
-  }
+  },
+  "plan_card_popular": "POPULAIRE",
+  "plan_card_current": "ACTUEL",
+  "plan_card_unavailable": "Indisponible",
+  "plan_card_current_plan": "Offre actuelle",
+  "plan_card_upgrade": "Passer à l'offre supérieure",
+  "page_meta_title": "Tarifs",
+  "page_meta_description": "Choisissez l'offre idéale pour votre entraînement d'endurance, du suivi gratuit au coaching IA professionnel."
 }

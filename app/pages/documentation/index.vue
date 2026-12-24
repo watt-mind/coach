@@ -1,4 +1,8 @@
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('common')
+
   definePageMeta({
     layout: 'docs',
     // The docs background is always dark. This forces the mode without changing the saved choice.
@@ -6,8 +10,8 @@
   })
 
   useSeoMeta({
-    title: 'Documentation Hub',
-    description: 'Welcome to the Coach Watts documentation center.'
+    title: () => t.value('docs_hub_title'),
+    description: () => t.value('docs_hub_description')
   })
 </script>
 
@@ -15,12 +19,9 @@
   <div class="max-w-4xl mx-auto">
     <header class="mb-12">
       <h1 class="text-4xl font-extrabold text-gray-900 dark:text-white mb-4 tracking-tight">
-        Coach Watts Documentation
+        {{ t('docs_index_heading') }}
       </h1>
-      <p class="text-xl text-gray-500 dark:text-gray-400">
-        Welcome to our documentation center. We have organized our resources into four main sections
-        to help you find exactly what you need.
-      </p>
+      <p class="text-xl text-gray-500 dark:text-gray-400">{{ t('docs_index_intro') }}</p>
     </header>
 
     <div class="grid grid-cols-1 gap-8 mt-8">
@@ -40,21 +41,19 @@
             >
               <UIcon name="i-lucide-users" class="size-6 text-primary-600 dark:text-primary-400" />
             </div>
-            <h2 class="font-bold text-lg">Athletes</h2>
+            <h2 class="font-bold text-lg">{{ t('docs_index_athletes') }}</h2>
           </div>
         </template>
 
         <p class="text-sm text-gray-600 dark:text-gray-400 leading-relaxed">
-          Learn how to set up your account, sync your devices (Strava, Garmin, Oura), connect AI
-          assistants via MCP, and interpret your training scores.
+          {{ t('docs_index_athletes_desc') }}
         </p>
 
         <template #footer>
           <div
             class="flex items-center text-primary-600 dark:text-primary-400 font-medium text-sm group-hover:gap-2 transition-all"
           >
-            Browse Athlete Docs
-            <UIcon name="i-lucide-arrow-right" class="ml-1" />
+            {{ t('docs_index_browse_athletes') }}<UIcon name="i-lucide-arrow-right" class="ml-1" />
           </div>
         </template>
       </UCard>
@@ -78,21 +77,19 @@
                 class="size-6 text-primary-600 dark:text-primary-400"
               />
             </div>
-            <h2 class="font-bold text-lg">Coaches</h2>
+            <h2 class="font-bold text-lg">{{ t('docs_index_coaches') }}</h2>
           </div>
         </template>
 
         <p class="text-sm text-gray-600 dark:text-gray-400 leading-relaxed">
-          Resources for human coaches: squad management, performance monitoring, and strategic
-          oversight.
+          {{ t('docs_index_coaches_desc') }}
         </p>
 
         <template #footer>
           <div
             class="flex items-center text-primary-600 dark:text-primary-400 font-medium text-sm group-hover:gap-2 transition-all"
           >
-            Browse Coach Docs
-            <UIcon name="i-lucide-arrow-right" class="ml-1" />
+            {{ t('docs_index_browse_coaches') }}<UIcon name="i-lucide-arrow-right" class="ml-1" />
           </div>
         </template>
       </UCard>
@@ -113,21 +110,20 @@
             >
               <UIcon name="i-lucide-code-2" class="size-6 text-primary-600 dark:text-primary-400" />
             </div>
-            <h2 class="font-bold text-lg">Developers</h2>
+            <h2 class="font-bold text-lg">{{ t('docs_index_developers') }}</h2>
           </div>
         </template>
 
         <p class="text-sm text-gray-600 dark:text-gray-400 leading-relaxed">
-          Integration guides, OAuth 2.0 PKCE authentication, MCP server, webhooks, and API
-          references for building on our platform.
+          {{ t('docs_index_developers_desc') }}
         </p>
 
         <template #footer>
           <div
             class="flex items-center text-primary-600 dark:text-primary-400 font-medium text-sm group-hover:gap-2 transition-all"
           >
-            Browse Developer Docs
-            <UIcon name="i-lucide-arrow-right" class="ml-1" />
+            {{ t('docs_index_browse_developers')
+            }}<UIcon name="i-lucide-arrow-right" class="ml-1" />
           </div>
         </template>
       </UCard>
@@ -151,69 +147,77 @@
                 class="size-6 text-primary-600 dark:text-primary-400"
               />
             </div>
-            <h2 class="font-bold text-lg">Help</h2>
+            <h2 class="font-bold text-lg">{{ t('docs_index_help') }}</h2>
           </div>
         </template>
 
         <p class="text-sm text-gray-600 dark:text-gray-400 leading-relaxed">
-          FAQ, glossary, account and billing info, data privacy, and troubleshooting for common
-          issues.
+          {{ t('docs_index_help_desc') }}
         </p>
 
         <template #footer>
           <div
             class="flex items-center text-primary-600 dark:text-primary-400 font-medium text-sm group-hover:gap-2 transition-all"
           >
-            Browse Help Docs
-            <UIcon name="i-lucide-arrow-right" class="ml-1" />
+            {{ t('docs_index_browse_help') }}<UIcon name="i-lucide-arrow-right" class="ml-1" />
           </div>
         </template>
       </UCard>
     </div>
 
     <div class="mt-16 pt-8 border-t border-gray-100 dark:border-gray-900">
-      <h3 class="text-sm font-bold uppercase tracking-wider text-gray-400 mb-6">Quick Links</h3>
+      <h3 class="text-sm font-bold uppercase tracking-wider text-gray-400 mb-6">
+        {{ t('docs_index_quick_links') }}
+      </h3>
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
         <UButton
           to="/documentation/athletes/getting-started"
           variant="ghost"
           color="neutral"
           class="justify-start"
-          >Getting Started</UButton
+          >{{ t('docs_index_getting_started') }}</UButton
         >
         <UButton
           to="/documentation/athletes/integrations"
           variant="ghost"
           color="neutral"
           class="justify-start"
-          >Integrations</UButton
+          >{{ t('docs_index_integrations') }}</UButton
         >
         <UButton
           to="/documentation/athletes/training-plans"
           variant="ghost"
           color="neutral"
           class="justify-start"
-          >Training Plans</UButton
+          >{{ t('docs_index_training_plans') }}</UButton
         >
         <UButton
           to="/documentation/athletes/mcp-server"
           variant="ghost"
           color="neutral"
           class="justify-start"
-          >AI Assistants (MCP)</UButton
+          >{{ t('docs_index_ai_assistants') }}</UButton
         >
-        <UButton to="/documentation/coaches" variant="ghost" color="neutral" class="justify-start"
-          >Coach Guides</UButton
+        <UButton
+          to="/documentation/coaches"
+          variant="ghost"
+          color="neutral"
+          class="justify-start"
+          >{{ t('docs_index_coach_guides') }}</UButton
         >
         <UButton
           to="/documentation/developers/api-reference"
           variant="ghost"
           color="neutral"
           class="justify-start"
-          >API Reference</UButton
+          >{{ t('docs_index_api_reference') }}</UButton
         >
-        <UButton to="/documentation/help/faq" variant="ghost" color="neutral" class="justify-start"
-          >FAQ</UButton
+        <UButton
+          to="/documentation/help/faq"
+          variant="ghost"
+          color="neutral"
+          class="justify-start"
+          >{{ t('docs_index_faq') }}</UButton
         >
         <UButton
           to="https://github.com/newpush/coach"
@@ -221,7 +225,7 @@
           variant="ghost"
           color="neutral"
           class="justify-start"
-          >GitHub Repo</UButton
+          >{{ t('docs_index_github') }}</UButton
         >
       </div>
     </div>

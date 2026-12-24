@@ -4,7 +4,7 @@
     <div v-if="rule" class="relative flex items-end">
       <img
         :src="rule.logoLight"
-        :alt="`Data from ${provider}`"
+        :alt="t('data_attribution_alt', { provider })"
         width="176"
         height="60"
         loading="lazy"
@@ -17,7 +17,7 @@
       />
       <img
         :src="rule.logoDark"
-        :alt="`Data from ${provider}`"
+        :alt="t('data_attribution_alt', { provider })"
         width="176"
         height="60"
         loading="lazy"
@@ -50,7 +50,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { getAttributionRule } from '~/utils/attribution-rules'
+
+  const { t } = useTranslate('common')
 
   const props = withDefaults(
     defineProps<{

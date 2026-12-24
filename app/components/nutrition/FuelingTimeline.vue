@@ -71,6 +71,7 @@
   import type { FuelingTimelineWindow } from '~/utils/nutrition-timeline'
 
   const { t } = useTranslate('nutrition')
+  const { dateLocale } = useDateFnsLocale()
 
   const props = defineProps<{
     windows: FuelingTimelineWindow[]
@@ -135,7 +136,7 @@
     const d = typeof date === 'string' ? new Date(date) : date
     if (!(d instanceof Date) || isNaN(d.getTime())) return ''
     const { formatDate } = useFormat()
-    return `${formatDate(d, 'EEE, MMM d')} • ${formatDate(d, 'HH:mm')}`
+    return `${formatDate(d, 'EEE, MMM d', { locale: dateLocale() })} • ${formatDate(d, 'HH:mm')}`
   }
 
   function formatTitle(window: FuelingTimelineWindow) {

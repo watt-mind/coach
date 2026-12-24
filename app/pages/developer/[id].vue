@@ -151,7 +151,7 @@
           </template>
 
           <div class="space-y-6">
-            <UFormField label="Client ID" :help="t('client_id_help')">
+            <UFormField :label="t('client_id_label')" :help="t('client_id_help')">
               <UInput
                 :model-value="app.clientId"
                 readonly
@@ -159,13 +159,13 @@
                 class="w-full font-mono"
                 @click="
                   () => {
-                    void copyToClipboard(app.clientId, 'Client ID')
+                    void copyToClipboard(app.clientId, t('client_id_label'))
                   }
                 "
               />
             </UFormField>
 
-            <UFormField label="Client Secret" :help="t('client_secret_help')">
+            <UFormField :label="t('client_secret_label')" :help="t('client_secret_help')">
               <div class="flex items-center gap-2">
                 <UInput
                   :model-value="generatedSecret || '••••••••••••••••••••••••••••••••'"
@@ -181,7 +181,7 @@
                   variant="ghost"
                   @click="
                     () => {
-                      void copyToClipboard(generatedSecret, 'Client Secret')
+                      void copyToClipboard(generatedSecret, t('client_secret_label'))
                     }
                   "
                 />
@@ -280,7 +280,7 @@
                 class="w-full font-mono"
                 @click="
                   () => {
-                    void copyToClipboard(webhookUrl, 'Webhook URL')
+                    void copyToClipboard(webhookUrl, t('webhook_url'))
                   }
                 "
               />
@@ -306,7 +306,7 @@
                   variant="ghost"
                   @click="
                     () => {
-                      void copyToClipboard(generatedWebhookSecret, 'Webhook Secret')
+                      void copyToClipboard(generatedWebhookSecret, t('webhook_secret'))
                     }
                   "
                 />

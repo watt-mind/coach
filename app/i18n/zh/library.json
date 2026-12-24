@@ -512,5 +512,8 @@
   "exercises_weight_kg": "重量 (kg)",
   "exercises_weight_side_lb": "单侧重量 (lb)",
   "exercises_weight_side_kg": "单侧重量 (kg)",
-  "exercises_youtube_only": "动作视频仅支持有效的 YouTube 链接"
+  "exercises_youtube_only": "动作视频仅支持有效的 YouTube 链接",
+  "scope_modal_source": "训练库来源",
+  "scope_modal_folder": "文件夹范围",
+  "scope_modal_close": "关闭"
 }

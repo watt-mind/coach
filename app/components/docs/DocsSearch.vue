@@ -1,4 +1,8 @@
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('common')
+
   const isOpen = ref(false)
   const query = ref('')
 
@@ -21,7 +25,7 @@
     return [
       {
         id: 'docs',
-        label: 'Documentation Results',
+        label: t.value('docs_search_results'),
         items: items.map((item) => ({
           id: item.id,
           label: item.title,
@@ -58,7 +62,7 @@
         }
       "
     >
-      <span class="hidden sm:inline-block">Search documentation...</span>
+      <span class="hidden sm:inline-block">{{ t('docs_search_placeholder') }}</span>
       <UKbd class="hidden sm:inline-flex ml-2">K</UKbd>
     </UButton>
 
@@ -66,7 +70,7 @@
       <template #content>
         <UCommandPalette
           v-model:search-query="query"
-          placeholder="Search documentation..."
+          :placeholder="t('docs_search_placeholder')"
           :groups="groups"
           :fuse="{}"
           class="h-[400px]"

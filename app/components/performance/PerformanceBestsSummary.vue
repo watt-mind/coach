@@ -20,8 +20,9 @@
       <div
         class="absolute top-4 right-4 flex flex-col items-end gap-1 opacity-0 translate-y-1 pointer-events-none group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300"
       >
-        <span class="text-[10px] font-black text-primary-500 uppercase tracking-widest text-right"
-          >Hall of Fame</span
+        <span
+          class="text-[10px] font-black text-primary-500 uppercase tracking-widest text-right"
+          >{{ t('bests_summary_hall') }}</span
         >
         <div
           class="w-7 h-7 rounded-full bg-primary-500 flex items-center justify-center text-white shadow-lg shadow-primary-500/20"
@@ -79,11 +80,11 @@
         <div
           class="text-[10px] font-black text-gray-500 dark:text-gray-600 uppercase tracking-[0.28em]"
         >
-          Explore
+          {{ t('bests_summary_explore') }}
         </div>
         <span
           class="block text-sm font-black text-gray-900 dark:text-white uppercase tracking-[0.2em]"
-          >Full Trophy Case</span
+          >{{ t('bests_summary_full_case') }}</span
         >
       </div>
       <UIcon
@@ -95,30 +96,25 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('performance')
+
   const { elevationUnit, elevationValue } = useDistanceUnits()
   const props = defineProps<{
     personalBests: any[]
   }>()
 
-  const categories = [
-    {
-      id: 'RUN',
-      label: 'Running'
-    },
-    {
-      id: 'CYCLE',
-      label: 'Cycling'
-    },
-    {
-      id: 'SWIM',
-      label: 'Swimming'
-    }
-  ]
+  const categories = computed(() => [
+    { id: 'RUN', label: t.value('bests_summary_running') },
+    { id: 'CYCLE', label: t.value('bests_summary_cycling') },
+    { id: 'SWIM', label: t.value('bests_summary_swimming') }
+  ])
 
   const summaryItems = computed(() => {
     if (!props.personalBests?.length) return []
 
-    return categories
+    return categories.value
       .map((cat) => {
         const pbs = props.personalBests.filter((pb) => pb.category === cat.id)
         if (!pbs.length) return null
@@ -165,7 +161,7 @@
     return type
       .replace(/_/g, ' ')
       .replace('RUN ', '')
-      .replace('POWER ', 'Peak ')
-      .replace('ELEVATION GAIN', 'Max Climb')
+      .replace(/POWER (.*)/, (_, value) => t.value('bests_summary_peak', { value }))
+      .replace('ELEVATION GAIN', t.value('bests_summary_max_climb'))
   }
 </script>

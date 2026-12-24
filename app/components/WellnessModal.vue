@@ -1173,17 +1173,17 @@
   }
 
   function getHRVInterpretation(hrv: number): string {
-    if (hrv >= 70) return 'Excellent recovery, ready for high-intensity training.'
-    if (hrv >= 50) return 'Good recovery, suitable for moderate to high intensity.'
-    if (hrv >= 30) return 'Moderate recovery, consider lighter training.'
-    return 'Low recovery, prioritize rest and recovery.'
+    if (hrv >= 70) return t.value('wellness_modal_hrv_excellent')
+    if (hrv >= 50) return t.value('wellness_modal_hrv_good')
+    if (hrv >= 30) return t.value('wellness_modal_hrv_moderate')
+    return t.value('wellness_modal_hrv_low')
   }
 
   function getSleepInterpretation(hours: number): string {
-    if (hours >= 8) return 'Excellent sleep duration for recovery.'
-    if (hours >= 7) return 'Good sleep duration, adequate for most athletes.'
-    if (hours >= 6) return 'Below optimal, consider prioritizing more sleep.'
-    return 'Insufficient sleep, recovery may be compromised.'
+    if (hours >= 8) return t.value('wellness_modal_sleep_excellent')
+    if (hours >= 7) return t.value('wellness_modal_sleep_good')
+    if (hours >= 6) return t.value('wellness_modal_sleep_below')
+    return t.value('wellness_modal_sleep_insufficient')
   }
 
   function getTrainingRecommendation(): string {

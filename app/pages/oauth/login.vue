@@ -3,7 +3,7 @@
     <UCard class="w-full max-w-md">
       <div v-if="loadingApp" class="py-12 flex flex-col items-center gap-4">
         <UIcon name="i-heroicons-arrow-path" class="w-10 h-10 animate-spin text-primary" />
-        <p class="text-sm text-gray-500 font-medium">Loading...</p>
+        <p class="text-sm text-gray-500 font-medium">{{ t('oauth_loading') }}</p>
       </div>
 
       <div v-else class="space-y-6">
@@ -14,16 +14,19 @@
             <UIcon name="i-heroicons-plus" class="text-gray-400 w-4 h-4" />
             <UAvatar
               :src="app?.logoUrl || undefined"
-              :alt="app?.name || 'App'"
+              :alt="app?.name || t('oauth_app_fallback')"
               size="lg"
               icon="i-heroicons-cube"
             />
           </div>
           <div>
-            <h1 class="text-xl font-bold text-gray-900 dark:text-white">Sign in to Coach Watts</h1>
+            <h1 class="text-xl font-bold text-gray-900 dark:text-white">
+              {{ t('oauth_login_heading') }}
+            </h1>
             <p v-if="app" class="text-sm text-gray-500 dark:text-gray-400 mt-1 font-medium">
-              to continue to
-              <span class="text-gray-900 dark:text-white font-bold">{{ app.name }}</span>
+              {{ continueTo[0]
+              }}<span class="text-gray-900 dark:text-white font-bold">{{ app.name }}</span
+              >{{ continueTo[1] }}
             </p>
           </div>
         </div>
@@ -42,7 +45,7 @@
             />
             <div>
               <p class="text-sm font-bold text-red-900 dark:text-red-100">
-                Sign-in could not be completed
+                {{ t('oauth_login_error_title') }}
               </p>
               <p class="mt-1 text-xs leading-relaxed text-red-700 dark:text-red-300">
                 {{ providerErrorMessage }}
@@ -59,7 +62,7 @@
             <p
               class="text-xs font-bold text-primary-600 dark:text-primary-400 uppercase tracking-wider mb-3"
             >
-              Currently signed in as:
+              {{ t('oauth_login_signed_in_as') }}
             </p>
             <div class="flex items-center gap-3">
               <UAvatar :src="user.image || undefined" :alt="user.name || undefined" size="md" />
@@ -74,7 +77,7 @@
 
           <div class="flex flex-col gap-3">
             <UButton
-              label="Continue with this account"
+              :label="t('oauth_login_continue_account')"
               color="primary"
               block
               size="lg"
@@ -86,7 +89,7 @@
               "
             />
             <p class="text-center text-xs text-gray-500 font-medium">
-              or sign in with another account below
+              {{ t('oauth_login_or_other') }}
             </p>
           </div>
         </div>
@@ -108,7 +111,7 @@
               }
             "
           >
-            Sign in with Apple
+            {{ t('oauth_login_apple') }}
           </UButton>
 
           <UButton
@@ -125,7 +128,7 @@
               }
             "
           >
-            Sign in with Google
+            {{ t('oauth_login_google') }}
           </UButton>
 
           <UButton
@@ -142,9 +145,13 @@
             "
           >
             <template #leading>
-              <img src="/images/logos/intervals.png" alt="Intervals.icu Logo" class="w-5 h-5" />
+              <img
+                src="/images/logos/intervals.png"
+                :alt="t('oauth_intervals_logo')"
+                class="w-5 h-5"
+              />
             </template>
-            Sign in with Intervals.icu
+            {{ t('oauth_login_intervals') }}
           </UButton>
         </div>
 
@@ -152,7 +159,7 @@
 
         <div class="text-center">
           <UButton
-            label="Cancel"
+            :label="t('oauth_cancel')"
             color="neutral"
             variant="ghost"
             size="sm"
@@ -168,8 +175,7 @@
         <p
           class="text-[10px] text-gray-400 dark:text-gray-500 text-center font-medium leading-relaxed"
         >
-          By continuing, you allow Coach Watts to share your identity with
-          {{ app?.name || 'this application' }}.
+          {{ t('oauth_login_consent', { app: app?.name || t('oauth_this_application') }) }}
         </p>
       </div>
     </UCard>
@@ -177,7 +183,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { sanitizeCallbackUrl } from '#shared/safe-callback-url'
+
+  const { t } = useTranslate('auth')
 
   const { status, data: authData, signIn } = useAuth()
   const route = useRoute()
@@ -191,6 +200,10 @@
   const runtimeConfig = useRuntimeConfig()
   const appleSignInEnabled = computed(() => Boolean(runtimeConfig.public.appleSignInEnabled))
 
+  const continueTo = computed(() =>
+    t.value('oauth_login_continue_to', { app: '\u0000' }).split('\u0000')
+  )
+
   const providerErrorCode = computed(() => {
     const value = Array.isArray(route.query.error) ? route.query.error[0] : route.query.error
     return typeof value === 'string' ? value : null
@@ -198,17 +211,15 @@
   const providerErrorMessage = computed(() => {
     switch (providerErrorCode.value) {
       case 'AccessDenied':
-        return 'The provider cancelled the request. Try again or choose another provider.'
+        return t.value('oauth_login_error_denied')
       case 'OAuthAccountNotLinked':
-        return 'This email already belongs to another sign-in method. Choose the provider you used before, or Google or Apple with the same email.'
+        return t.value('oauth_login_error_not_linked')
       case 'OAuthSignin':
       case 'OAuthCallback':
       case 'OAuthCreateAccount':
-        return 'The provider could not finish the request. Try again or choose another provider.'
+        return t.value('oauth_login_error_unfinished')
       default:
-        return providerErrorCode.value
-          ? 'The provider returned an unexpected response. Try again or choose another provider.'
-          : null
+        return providerErrorCode.value ? t.value('oauth_login_error_unexpected') : null
     }
   })
 
@@ -262,8 +273,8 @@
       })
     } catch (error: any) {
       toast.add({
-        title: 'Login Failed',
-        description: error.message || `Could not initiate ${provider} login.`,
+        title: t.value('oauth_login_failed_title'),
+        description: error.message || t.value('oauth_login_failed_desc', { provider }),
         color: 'error'
       })
       loadingApple.value = false
@@ -299,11 +310,11 @@
   })
 
   useHead({
-    title: 'Sign in - Coach Watts',
+    title: () => t.value('oauth_login_page_title'),
     meta: [
       {
         name: 'description',
-        content: 'Sign in to your Coach Watts account to authorize an application.'
+        content: () => t.value('oauth_login_page_description')
       }
     ]
   })

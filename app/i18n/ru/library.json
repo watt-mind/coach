@@ -512,5 +512,8 @@
   "exercises_weight_kg": "Вес (кг)",
   "exercises_weight_side_lb": "Вес / сторона (lb)",
   "exercises_weight_side_kg": "Вес / сторона (кг)",
-  "exercises_youtube_only": "Поддерживаются только корректные ссылки YouTube"
+  "exercises_youtube_only": "Поддерживаются только корректные ссылки YouTube",
+  "scope_modal_source": "Источник библиотеки",
+  "scope_modal_folder": "Область папок",
+  "scope_modal_close": "Закрыть"
 }

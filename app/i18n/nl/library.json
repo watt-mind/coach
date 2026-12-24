@@ -512,5 +512,8 @@
   "exercises_weight_kg": "Gewicht (kg)",
   "exercises_weight_side_lb": "Gewicht / kant (lb)",
   "exercises_weight_side_kg": "Gewicht / kant (kg)",
-  "exercises_youtube_only": "Alleen geldige YouTube-URL's worden ondersteund"
+  "exercises_youtube_only": "Alleen geldige YouTube-URL's worden ondersteund",
+  "scope_modal_source": "Bibliotheekbron",
+  "scope_modal_folder": "Mapbereik",
+  "scope_modal_close": "Sluiten"
 }

@@ -2,7 +2,7 @@
   <UModal
     v-model:open="isOpen"
     :title="title"
-    :description="`Score: ${displayScore}/10 - ${scoreLabel}`"
+    :description="t('score_value_label', { value: displayScore, label: scoreLabel })"
     scrollable
     :ui="{
       footer: 'justify-end'
@@ -19,7 +19,7 @@
               {{ displayScore }}
             </div>
             <div class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase mt-1">
-              Out of 10
+              {{ t('score_out_of_ten') }}
             </div>
           </div>
 
@@ -44,7 +44,7 @@
             <h4
               class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest"
             >
-              Executive Summary
+              {{ t('score_executive_summary') }}
             </h4>
             <p class="text-sm text-gray-700 dark:text-gray-300 leading-relaxed font-medium">
               {{ analysisData.executive_summary }}
@@ -56,7 +56,7 @@
             <h4
               class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest"
             >
-              Detailed Analysis
+              {{ t('score_detailed_analysis') }}
             </h4>
             <div class="grid gap-4">
               <div
@@ -101,7 +101,7 @@
             <h4
               class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest"
             >
-              Actionable Recommendations
+              {{ t('score_recommendations') }}
             </h4>
             <div class="grid gap-3">
               <div
@@ -131,7 +131,7 @@
         <!-- Fallback: Plain text explanation -->
         <div v-else-if="explanation" class="space-y-4">
           <h4 class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest">
-            Analysis Details
+            {{ t('score_analysis_details') }}
           </h4>
           <div class="prose prose-sm dark:prose-invert max-w-none">
             <p
@@ -145,7 +145,7 @@
         <!-- Improvement Actions (parsed from plain text explanation) -->
         <div v-if="!analysisData && improvementActions.length > 0" class="space-y-4">
           <h4 class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest">
-            Key Takeaways
+            {{ t('score_key_takeaways') }}
           </h4>
           <div class="grid gap-2">
             <div
@@ -175,15 +175,17 @@
             void close()
           }
         "
+        >{{ t('score_close') }}</UButton
       >
-        Close
-      </UButton>
     </template>
   </UModal>
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { getAnalysisStatusClass } from '~/utils/analysis-status'
+
+  const { t } = useTranslate('performance')
 
   interface AnalysisData {
     executive_summary?: string
@@ -241,17 +243,17 @@
   })
 
   const scoreLabel = computed(() => {
-    if (!props.score) return 'No data'
-    if (props.score >= 9) return 'Exceptional'
-    if (props.score >= 7) return 'Strong'
-    if (props.score >= 5) return 'Adequate'
-    if (props.score >= 3) return 'Needs Work'
-    return 'Poor'
+    if (!props.score) return t.value('score_no_data')
+    if (props.score >= 9) return t.value('score_exceptional')
+    if (props.score >= 7) return t.value('score_strong')
+    if (props.score >= 5) return t.value('score_adequate')
+    if (props.score >= 3) return t.value('score_needs_work')
+    return t.value('score_poor')
   })
 
   // Status helpers
   const getStatusLabel = (status: string) => {
-    if (!status) return 'Unknown'
+    if (!status) return t.value('score_unknown')
     return status
       .split('_')
       .map((w) => w.charAt(0).toUpperCase() + w.slice(1))

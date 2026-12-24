@@ -107,5 +107,7 @@
   "webhook_secret": "Webhook Secret",
   "webhook_secret_help": "Used to sign or validate your webhook requests. Include this in your 'X-Webhook-Secret' header.",
   "webhook_url": "Webhook URL",
-  "webhook_url_help": "Your unique endpoint for pushing data."
+  "webhook_url_help": "Your unique endpoint for pushing data.",
+  "client_id_label": "Client ID",
+  "client_secret_label": "Client Secret"
 }

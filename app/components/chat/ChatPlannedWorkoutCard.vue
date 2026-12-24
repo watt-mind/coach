@@ -10,7 +10,7 @@
     response: any
     args?: Record<string, any>
   }>()
-  const { formatDateUTC } = useFormat()
+  const { formatLocalizedDate } = useLocalizedDate()
   const { t } = useTranslate('chat')
 
   const ACTIVE_RUN_STATUSES = new Set([
@@ -306,7 +306,12 @@
   const displayDate = computed(() => {
     const date = plannedWorkout.value?.date
     if (!date) return null
-    return formatDateUTC(date, 'MMM d, yyyy')
+    return formatLocalizedDate(date, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC'
+    })
   })
 
   const displayStartTime = computed(() => {

@@ -107,5 +107,7 @@
   "webhook_secret": "Secret du webhook",
   "webhook_secret_help": "Sert à signer ou valider vos requêtes. Incluez-le dans l'en-tête « X-Webhook-Secret ».",
   "webhook_url": "URL du webhook",
-  "webhook_url_help": "Votre point de terminaison unique pour envoyer des données."
+  "webhook_url_help": "Votre point de terminaison unique pour envoyer des données.",
+  "client_id_label": "ID client",
+  "client_secret_label": "Secret client"
 }

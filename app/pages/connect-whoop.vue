@@ -29,7 +29,7 @@
               >
                 <img
                   src="/images/logos/whoop_square.svg"
-                  alt="WHOOP Logo"
+                  :alt="tr('connect_logo_alt', '{provider} Logo', { provider: 'WHOOP' })"
                   class="w-8 h-8 object-contain"
                 />
               </div>
@@ -55,13 +55,15 @@
             />
 
             <div class="bg-muted/50 p-4 rounded-lg">
-              <h3 class="font-medium mb-2">What you'll get:</h3>
+              <h3 class="font-medium mb-2">
+                {{ tr('connect_what_youll_get', `What you'll get:`) }}
+              </h3>
               <ul class="text-sm text-muted space-y-2">
-                <li>• Daily recovery scores and readiness metrics</li>
-                <li>• Heart rate variability (HRV) data</li>
-                <li>• Sleep quality and duration tracking</li>
-                <li>• Resting heart rate trends</li>
-                <li>• SpO2 measurements</li>
+                <li>• {{ p('get_recovery', 'Daily recovery scores and readiness metrics') }}</li>
+                <li>• {{ p('get_hrv', 'Heart rate variability (HRV) data') }}</li>
+                <li>• {{ p('get_sleep', 'Sleep quality and duration tracking') }}</li>
+                <li>• {{ p('get_rhr', 'Resting heart rate trends') }}</li>
+                <li>• {{ p('get_spo2', 'SpO2 measurements') }}</li>
               </ul>
             </div>
 
@@ -76,35 +78,42 @@
                     {{ secureOAuthTitle() }}
                   </p>
                   <p class="text-blue-700 dark:text-blue-300">
-                    You'll be redirected to WHOOP's secure login page. We never see your password.
-                    You can revoke access anytime from your WHOOP account settings.
+                    {{
+                      tr(
+                        'connect_redirect_secure',
+                        `You'll be redirected to {provider}'s secure login page. We never see your password. You can revoke access anytime from your {provider} account settings.`,
+                        { provider: 'WHOOP' }
+                      )
+                    }}
                   </p>
                 </div>
               </div>
             </div>
 
             <div class="space-y-3">
-              <h3 class="font-medium">Permissions we'll request:</h3>
+              <h3 class="font-medium">
+                {{ tr('connect_permissions_title', `Permissions we'll request:`) }}
+              </h3>
               <div class="space-y-2 text-sm text-muted">
                 <div class="flex items-center gap-2">
                   <UIcon name="i-heroicons-check-circle" class="w-4 h-4 text-green-600" />
-                  <span>Read recovery data</span>
+                  <span>{{ p('perm_recovery', 'Read recovery data') }}</span>
                 </div>
                 <div class="flex items-center gap-2">
                   <UIcon name="i-heroicons-check-circle" class="w-4 h-4 text-green-600" />
-                  <span>Read sleep data</span>
+                  <span>{{ p('perm_sleep', 'Read sleep data') }}</span>
                 </div>
                 <div class="flex items-center gap-2">
                   <UIcon name="i-heroicons-check-circle" class="w-4 h-4 text-green-600" />
-                  <span>Read workout data</span>
+                  <span>{{ p('perm_workout', 'Read workout data') }}</span>
                 </div>
                 <div class="flex items-center gap-2">
                   <UIcon name="i-heroicons-check-circle" class="w-4 h-4 text-green-600" />
-                  <span>Read profile information</span>
+                  <span>{{ p('perm_profile', 'Read profile information') }}</span>
                 </div>
                 <div class="flex items-center gap-2">
                   <UIcon name="i-heroicons-check-circle" class="w-4 h-4 text-green-600" />
-                  <span>Read body measurements</span>
+                  <span>{{ p('perm_body', 'Read body measurements') }}</span>
                 </div>
               </div>
             </div>
@@ -140,7 +149,7 @@
 <script setup lang="ts">
   const toast = useToast()
   const router = useRouter()
-  const { p, back, cancel, failedTitle, secureOAuthTitle } = useConnectI18n('whoop')
+  const { p, tr, back, cancel, failedTitle, secureOAuthTitle } = useConnectI18n('whoop')
 
   definePageMeta({
     middleware: 'auth'

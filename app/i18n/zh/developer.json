@@ -107,5 +107,7 @@
   "webhook_secret": "Webhook 密钥",
   "webhook_secret_help": "用于签名或校验 Webhook 请求。请放在“X-Webhook-Secret”请求头中。",
   "webhook_url": "Webhook 网址",
-  "webhook_url_help": "用于推送数据的专属端点。"
+  "webhook_url_help": "用于推送数据的专属端点。",
+  "client_id_label": "客户端 ID",
+  "client_secret_label": "客户端密钥"
 }

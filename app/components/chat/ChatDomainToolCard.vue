@@ -102,17 +102,14 @@
 
   const payload = computed(() => props.response || {})
 
-  const formatToolName = (name: string) =>
-    name
-      .split('_')
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(' ')
+  const { formatToolName } = useToolName()
+  const { formatLocalizedDate } = useLocalizedDate()
 
   const formatDateTime = (value: unknown) => {
     if (typeof value !== 'string' || !value.trim()) return undefined
     const parsed = new Date(value)
     if (Number.isNaN(parsed.getTime())) return value
-    return parsed.toLocaleString('en-US', {
+    return formatLocalizedDate(parsed, {
       month: 'short',
       day: 'numeric',
       hour: 'numeric',
@@ -125,7 +122,7 @@
     if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value
     const parsed = new Date(value)
     if (Number.isNaN(parsed.getTime())) return value
-    return parsed.toLocaleDateString('en-US', {
+    return formatLocalizedDate(parsed, {
       month: 'short',
       day: 'numeric'
     })

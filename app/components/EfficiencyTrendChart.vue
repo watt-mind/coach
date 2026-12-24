@@ -14,7 +14,7 @@
           class="w-8 h-8 mx-auto mb-3 text-gray-400 opacity-50"
         />
         <p class="text-gray-500 font-black uppercase tracking-widest text-[10px]">
-          No efficiency data available
+          {{ t('chart_no_efficiency') }}
         </p>
       </div>
     </div>
@@ -25,9 +25,9 @@
         <div
           class="flex items-center gap-2 px-3 py-1 rounded-full bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-700"
         >
-          <span class="text-[10px] font-black uppercase tracking-widest text-gray-400 italic"
-            >Trajectory:</span
-          >
+          <span class="text-[10px] font-black uppercase tracking-widest text-gray-400 italic">{{
+            t('chart_trajectory')
+          }}</span>
           <span
             class="text-[10px] font-black uppercase tracking-widest"
             :class="[
@@ -58,6 +58,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
   import ChartDataLabels from 'chartjs-plugin-datalabels'
   import {
@@ -73,6 +74,8 @@
     TimeScale
   } from 'chart.js'
   import 'chartjs-adapter-date-fns'
+
+  const { t } = useTranslate('performance')
 
   ChartJS.register(
     CategoryScale,
@@ -165,7 +168,7 @@
     return {
       datasets: [
         {
-          label: 'Efficiency Factor (NP/HR)',
+          label: t.value('chart_efficiency_factor'),
           data: trends.map((t: any) => ({
             x: t.timestamp || t.date,
             y: t.efficiencyFactor,
@@ -232,7 +235,7 @@
             return timestamp ? formatDateTime(timestamp, 'MMM d, yyyy h:mm a') : ''
           },
           label: function (context: any) {
-            return `Efficiency: ${context.parsed.y.toFixed(2)}`
+            return t.value('chart_efficiency_value', { value: context.parsed.y.toFixed(2) })
           }
         }
       }

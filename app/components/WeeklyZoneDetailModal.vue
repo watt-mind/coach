@@ -1,36 +1,35 @@
 <template>
-  <UModal
-    v-model:open="isOpen"
-    title="Weekly Training Zones"
-    description="Detailed breakdown of training zones and duration for the selected week."
-  >
+  <UModal v-model:open="isOpen" :title="t('week_zones_title')" :description="t('week_zones_desc')">
     <template #body>
       <div v-if="weekData" class="space-y-6">
         <!-- Week Info -->
         <div class="text-sm text-gray-600 dark:text-gray-400">
-          Week {{ weekData.weekNumber }} • {{ weekData.completedWorkouts }} completed workout{{
-            weekData.completedWorkouts !== 1 ? 's' : ''
+          {{
+            t('week_zones_summary', {
+              week: weekData.weekNumber,
+              count: weekData.completedWorkouts
+            })
           }}
         </div>
 
         <!-- Summary Stats -->
         <div class="grid grid-cols-3 gap-4 pt-4 border-b border-gray-200 dark:border-gray-700 pb-4">
           <div class="text-center">
-            <div class="text-xs text-gray-500 mb-1">Duration</div>
+            <div class="text-xs text-gray-500 mb-1">{{ t('week_zones_duration') }}</div>
             <div class="text-xl font-bold text-gray-900 dark:text-white">
               {{ formatTime(weekData.totalDuration) }}
             </div>
             <div class="text-xs text-gray-400">
-              Target: {{ formatTime(weekData.plannedDuration || 0) }}
+              {{ t('week_zones_target', { value: formatTime(weekData.plannedDuration || 0) }) }}
             </div>
           </div>
           <div class="text-center">
-            <div class="text-xs text-gray-500 mb-1">Distance</div>
+            <div class="text-xs text-gray-500 mb-1">{{ t('week_zones_distance') }}</div>
             <div class="text-xl font-bold text-gray-900 dark:text-white">
               {{ distanceText(weekData.totalDistance) }}
             </div>
             <div class="text-xs text-gray-400">
-              Target: {{ distanceText(weekData.plannedDistance) }}
+              {{ t('week_zones_target', { value: distanceText(weekData.plannedDistance) }) }}
             </div>
           </div>
           <div class="text-center">
@@ -39,7 +38,7 @@
               {{ Math.round(weekData.totalTSS) }}
             </div>
             <div class="text-xs text-gray-400">
-              Target: {{ Math.round(weekData.plannedTss || 0) }}
+              {{ t('week_zones_target', { value: Math.round(weekData.plannedTss || 0) }) }}
             </div>
           </div>
         </div>
@@ -47,7 +46,11 @@
         <!-- Zone Distribution Chart -->
         <div>
           <h3 class="text-lg font-semibold mb-3">
-            {{ zoneType === 'hr' ? 'Heart Rate' : 'Power' }} Zone Distribution
+            {{
+              zoneType === 'hr'
+                ? t('week_zones_hr_distribution')
+                : t('week_zones_power_distribution')
+            }}
           </h3>
           <div class="space-y-3">
             <div v-for="(zone, index) in zoneBreakdown" :key="index" class="space-y-1">
@@ -63,7 +66,7 @@
                 <!-- Planned Bar (Background) -->
                 <UTooltip
                   v-if="zone.plannedPerc > 0"
-                  :text="'Planned: ' + formatTime(zone.plannedTime)"
+                  :text="t('week_zones_planned', { time: formatTime(zone.plannedTime) })"
                   class="absolute top-0 left-0 h-full bg-gray-300 dark:bg-gray-600 transition-all opacity-50"
                   :style="{ width: zone.plannedPerc + '%' }"
                 >
@@ -72,7 +75,7 @@
                 <!-- Actual Bar (Foreground) -->
                 <UTooltip
                   v-if="zone.actualPerc > 0"
-                  :text="'Actual: ' + formatTime(zone.actualTime)"
+                  :text="t('week_zones_actual', { time: formatTime(zone.actualTime) })"
                   class="absolute top-0 left-0 h-full transition-all opacity-90"
                   :style="{
                     width: zone.actualPerc + '%',
@@ -89,7 +92,7 @@
 
         <!-- Workout Type Breakdown -->
         <div v-if="workoutTypeBreakdown.length > 0">
-          <h3 class="text-lg font-semibold mb-3">Time by Workout Type</h3>
+          <h3 class="text-lg font-semibold mb-3">{{ t('week_zones_by_type') }}</h3>
           <div class="space-y-2">
             <div
               v-for="type in workoutTypeBreakdown"
@@ -101,12 +104,14 @@
                   :name="getActivityIcon(type.type)"
                   class="w-5 h-5 text-gray-600 dark:text-gray-400"
                 />
-                <span class="font-medium">{{ type.type }}</span>
+                <span class="font-medium">{{
+                  type.type === 'Unknown' ? t('week_zones_unknown') : type.type
+                }}</span>
               </div>
               <div class="text-right">
                 <div class="font-semibold">{{ formatTime(type.duration) }}</div>
                 <div class="text-xs text-gray-500">
-                  {{ type.count }} workout{{ type.count !== 1 ? 's' : '' }}
+                  {{ t('week_zones_type_count', { count: type.count }) }}
                 </div>
               </div>
             </div>
@@ -125,17 +130,19 @@
               void closeModal()
             }
           "
+          >{{ t('week_zones_close') }}</UButton
         >
-          Close
-        </UButton>
       </div>
     </template>
   </UModal>
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { getSportSettingsForActivity, getPreferredMetric } from '~/utils/sportSettings'
   import { getZoneColor } from '~/utils/zone-colors'
+
+  const { t } = useTranslate('activities')
 
   const { distanceText } = useDistanceUnits()
 

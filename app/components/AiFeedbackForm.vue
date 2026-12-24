@@ -1,10 +1,10 @@
 <template>
   <div class="space-y-4">
     <div class="space-y-4">
-      <p class="text-sm text-gray-500">What went wrong with this response? (Optional)</p>
+      <p class="text-sm text-gray-500">{{ t('feedback_form_question') }}</p>
       <UTextarea
         v-model="feedbackText"
-        placeholder="The advice was generic..."
+        :placeholder="t('feedback_form_placeholder')"
         autofocus
         class="w-full"
       />
@@ -19,7 +19,7 @@
             void $emit('cancel')
           }
         "
-        >Skip</UButton
+        >{{ t('feedback_form_skip') }}</UButton
       >
       <UButton
         color="primary"
@@ -29,14 +29,17 @@
             void submitTextFeedback()
           }
         "
+        >{{ t('feedback_form_submit') }}</UButton
       >
-        Submit
-      </UButton>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('common')
+
   const props = defineProps<{
     llmUsageId?: string
     roomId?: string

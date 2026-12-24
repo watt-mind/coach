@@ -3,15 +3,17 @@
     <UCard class="w-full max-w-md">
       <div v-if="loading" class="py-12 flex flex-col items-center gap-4">
         <UIcon name="i-heroicons-arrow-path" class="w-10 h-10 animate-spin text-primary" />
-        <p class="text-sm text-gray-500 font-medium">Validating request...</p>
+        <p class="text-sm text-gray-500 font-medium">{{ t('oauth_validating') }}</p>
       </div>
 
       <div v-else-if="error" class="py-6 text-center">
         <UIcon name="i-heroicons-exclamation-circle" class="w-12 h-12 text-red-500 mx-auto mb-4" />
-        <h2 class="text-xl font-bold text-gray-900 dark:text-white">Authorization Error</h2>
+        <h2 class="text-xl font-bold text-gray-900 dark:text-white">
+          {{ t('oauth_error_title') }}
+        </h2>
         <p class="text-sm text-gray-600 dark:text-gray-400 mt-2 font-medium">{{ error }}</p>
         <UButton
-          label="Go Back"
+          :label="t('oauth_go_back')"
           variant="link"
           class="mt-6"
           @click="
@@ -36,10 +38,10 @@
           </div>
           <div>
             <h1 class="text-xl font-bold text-gray-900 dark:text-white">
-              Authorize {{ app.name }}
+              {{ t('oauth_authorize_app', { app: app.name }) }}
             </h1>
             <p class="text-sm text-gray-500 dark:text-gray-400 mt-1 font-medium">
-              would like to access your Coach Watts account.
+              {{ t('oauth_wants_access') }}
             </p>
           </div>
         </div>
@@ -61,7 +63,7 @@
             </div>
           </div>
           <UButton
-            label="Switch"
+            :label="t('oauth_switch')"
             variant="ghost"
             size="xs"
             color="neutral"
@@ -80,7 +82,9 @@
           v-if="query.resource"
           class="rounded-lg border border-gray-100 dark:border-gray-700 px-3 py-2"
         >
-          <p class="text-[10px] font-bold uppercase tracking-widest text-gray-500">Resource</p>
+          <p class="text-[10px] font-bold uppercase tracking-widest text-gray-500">
+            {{ t('oauth_resource') }}
+          </p>
           <p class="text-xs font-medium text-gray-700 dark:text-gray-300 break-all">
             {{ query.resource }}
           </p>
@@ -88,7 +92,7 @@
 
         <div class="space-y-3">
           <p class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest">
-            This app will be able to:
+            {{ t('oauth_will_be_able') }}
           </p>
           <ul class="space-y-3">
             <li v-for="scope in parsedScopes" :key="scope.id" class="flex items-start gap-3">
@@ -125,7 +129,7 @@
               name="i-heroicons-arrow-path"
               class="mr-2 h-4 w-4 animate-spin"
             />
-            <span>Authorize</span>
+            <span>{{ t('oauth_authorize') }}</span>
           </button>
           <button
             type="submit"
@@ -135,15 +139,14 @@
             :disabled="processing"
             class="inline-flex w-full items-center justify-center rounded-md px-4 py-3 text-sm font-bold text-gray-700 transition-opacity hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-70 dark:text-gray-200 dark:hover:bg-gray-800"
           >
-            <span>Cancel</span>
+            <span>{{ t('oauth_cancel') }}</span>
           </button>
         </form>
 
         <p
           class="text-[10px] text-gray-400 dark:text-gray-500 text-center font-medium leading-relaxed"
         >
-          By authorizing, you allow this app to access your data as described. You can revoke access
-          at any time in your Settings.
+          {{ t('oauth_footer') }}
         </p>
       </div>
     </UCard>
@@ -151,8 +154,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { useAppLogout } from '#imports'
   import { MCP_SCOPE_LABELS } from '#shared/oauth-scope-labels'
+
+  const { t } = useTranslate('auth')
 
   definePageMeta({
     layout: 'simple',
@@ -196,15 +202,19 @@
     const scopes = String(query.scope || 'profile:read')
       .split(/[\s,]+/)
       .filter(Boolean)
-    return scopes.map(
-      (s: string) =>
-        scopeMap[s] || {
+    return scopes.map((s: string) => {
+      const scope = scopeMap[s]
+      if (!scope) {
+        return {
           id: s,
           title: s,
-          description: `Access to ${s} resources.`,
+          description: t.value('oauth_scope_unknown', { scope: s }),
           icon: 'i-heroicons-key'
         }
-    )
+      }
+      const key = `oauth_scope_${s.replace(':', '_')}`
+      return { ...scope, title: t.value(`${key}_title`), description: t.value(`${key}_desc`) }
+    })
   })
 
   async function handleSwitchAccount() {
@@ -220,7 +230,7 @@
 
   async function fetchAppDetails() {
     if (!query.client_id) {
-      error.value = 'Missing client_id parameter.'
+      error.value = t.value('oauth_missing_client')
       loading.value = false
       return
     }
@@ -231,7 +241,7 @@
       })
       app.value = data
     } catch (err: any) {
-      error.value = err.data?.message || 'Failed to load application details.'
+      error.value = err.data?.message || t.value('oauth_load_failed')
     } finally {
       loading.value = false
     }
@@ -242,11 +252,11 @@
   })
 
   useHead({
-    title: 'Authorize Application',
+    title: () => t.value('oauth_page_title'),
     meta: [
       {
         name: 'description',
-        content: 'Authorize a third-party application to access your Coach Watts data.'
+        content: () => t.value('oauth_page_description')
       }
     ]
   })

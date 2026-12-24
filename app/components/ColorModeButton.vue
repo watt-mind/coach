@@ -4,7 +4,7 @@
       :icon="isDark ? 'i-lucide-moon' : 'i-lucide-sun'"
       color="neutral"
       variant="ghost"
-      :aria-label="isDark ? 'Switch to light theme' : 'Switch to dark theme'"
+      :aria-label="isDark ? t('theme_to_light') : t('theme_to_dark')"
       @click="
         () => {
           isDark = !isDark
@@ -18,6 +18,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('common')
+
   const colorMode = useColorMode()
 
   const isDark = computed({

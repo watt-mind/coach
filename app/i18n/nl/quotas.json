@@ -42,5 +42,11 @@
   "operation_chat_title_generation": "Chattitel genereren",
   "operation_chat_skill_router": "Chatroutering",
   "operation_chat_attempt": "Chatpoging",
-  "operation_analyze_plan_adherence": "Analyse van planopvolging"
+  "operation_analyze_plan_adherence": "Analyse van planopvolging",
+  "window_day": "dag",
+  "window_1_day": "1 dag",
+  "window_4_hours": "4 uur",
+  "window_24_hours": "24 uur",
+  "window_7_days": "7 dagen",
+  "window_30_days": "30 dagen"
 }

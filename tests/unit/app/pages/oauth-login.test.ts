@@ -16,6 +16,13 @@ const { navigateToMock, signInMock, routeQuery } = vi.hoisted(() => ({
 const callbackUrl =
   '/api/oauth/authorize?response_type=code&client_id=mobile-client&redirect_uri=coachwatts%3A%2F%2Foauth%2Fcallback'
 
+vi.mock('@tolgee/vue', async () => {
+  const en: Record<string, string> = (await import('../../../../app/i18n/en/auth.json')).default
+  // Templates call t(key); the script calls t.value(key).
+  const translate = (key: string) => en[key] ?? key
+  return { useTranslate: () => ({ t: Object.assign(translate, { value: translate }) }) }
+})
+
 mockNuxtImport('navigateTo', () => navigateToMock)
 mockNuxtImport('useAuth', () => () => ({
   status: ref('authenticated'),

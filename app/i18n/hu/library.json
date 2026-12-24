@@ -512,5 +512,8 @@
   "exercises_weight_kg": "Súly (kg)",
   "exercises_weight_side_lb": "Súly / oldal (lb)",
   "exercises_weight_side_kg": "Súly / oldal (kg)",
-  "exercises_youtube_only": "A gyakorlatvideókhoz csak érvényes YouTube-URL használható"
+  "exercises_youtube_only": "A gyakorlatvideókhoz csak érvényes YouTube-URL használható",
+  "scope_modal_source": "Könyvtár forrása",
+  "scope_modal_folder": "Mappák köre",
+  "scope_modal_close": "Bezárás"
 }

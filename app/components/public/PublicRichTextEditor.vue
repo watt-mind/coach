@@ -130,12 +130,15 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import Image from '@tiptap/extension-image'
   import { EditorContent, useEditor } from '@tiptap/vue-3'
   import Placeholder from '@tiptap/extension-placeholder'
   import StarterKit from '@tiptap/starter-kit'
   import { marked } from 'marked'
   import TurndownService from 'turndown'
+
+  const { t } = useTranslate('public-coach')
 
   const props = withDefaults(
     defineProps<{
@@ -144,7 +147,7 @@
     }>(),
     {
       modelValue: null,
-      placeholder: 'Write something compelling here...'
+      placeholder: undefined
     }
   )
 
@@ -169,7 +172,7 @@
         allowBase64: false
       }),
       Placeholder.configure({
-        placeholder: props.placeholder
+        placeholder: () => props.placeholder || t.value('pp_editor_placeholder')
       })
     ],
     content: '',
@@ -221,14 +224,14 @@
       })
       const url = (result as any)?.url
       if (!url) {
-        throw new Error('No image URL returned from upload.')
+        throw new Error(t.value('pp_no_image_url'))
       }
       const alt = file.name.replace(/\.[^.]+$/, '')
       editor.value.chain().focus().setImage({ src: url, alt }).run()
     } catch (error: any) {
       toast.add({
-        title: 'Image upload failed',
-        description: error?.data?.message || error?.message || 'Could not upload this image.',
+        title: t.value('pp_image_upload_failed'),
+        description: error?.data?.message || error?.message || t.value('toast_upload_failed_desc'),
         color: 'error'
       })
     } finally {

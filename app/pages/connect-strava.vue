@@ -29,7 +29,7 @@
               >
                 <img
                   src="/images/logos/strava.svg"
-                  alt="Strava Logo"
+                  :alt="tr('connect_logo_alt', '{provider} Logo', { provider: 'Strava' })"
                   class="w-8 h-8 object-contain"
                 />
               </div>
@@ -58,12 +58,16 @@
               class="mb-4"
             />
             <div class="bg-muted/50 p-4 rounded-lg">
-              <h3 class="font-medium mb-2">What will be imported?</h3>
+              <h3 class="font-medium mb-2">{{ p('import_title', 'What will be imported?') }}</h3>
               <ul class="text-sm text-muted space-y-2">
-                <li>✓ Your activities (rides, runs, swims, etc.)</li>
-                <li>✓ Activity metrics (distance, duration, elevation)</li>
-                <li>✓ Heart rate and power data</li>
-                <li>✓ Performance metrics and training load</li>
+                <li>
+                  ✓ {{ p('import_activities', 'Your activities (rides, runs, swims, etc.)') }}
+                </li>
+                <li>
+                  ✓ {{ p('import_metrics', 'Activity metrics (distance, duration, elevation)') }}
+                </li>
+                <li>✓ {{ p('import_hr_power', 'Heart rate and power data') }}</li>
+                <li>✓ {{ p('import_load', 'Performance metrics and training load') }}</li>
               </ul>
             </div>
 
@@ -76,8 +80,12 @@
                 <div class="text-sm text-blue-900 dark:text-blue-200">
                   <p class="font-medium mb-1">{{ oauthTitle() }}</p>
                   <p>
-                    You'll be redirected to Strava to authorize access to your activities. We only
-                    request read permissions.
+                    {{
+                      p(
+                        'redirect',
+                        `You'll be redirected to Strava to authorize access to your activities. We only request read permissions.`
+                      )
+                    }}
                   </p>
                 </div>
               </div>
@@ -119,7 +127,7 @@
 <script setup lang="ts">
   const toast = useToast()
   const router = useRouter()
-  const { p, back, cancel, failedTitle, oauthTitle } = useConnectI18n('strava')
+  const { p, tr, back, cancel, failedTitle, oauthTitle } = useConnectI18n('strava')
 
   const isStravaDisabled = computed(() => {
     const config = useRuntimeConfig()

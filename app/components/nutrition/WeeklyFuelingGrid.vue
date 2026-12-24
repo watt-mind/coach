@@ -133,6 +133,7 @@
   import { computed, ref } from 'vue'
 
   const { t } = useTranslate('nutrition')
+  const { dateLocale } = useDateFnsLocale()
 
   const props = defineProps<{
     days: Array<{
@@ -210,11 +211,11 @@
   }
 
   function formatDay(dateStr: string) {
-    return format(parseISO(dateStr), 'EEE')
+    return format(parseISO(dateStr), 'EEE', { locale: dateLocale() })
   }
 
   function formatDate(dateStr: string) {
-    return format(parseISO(dateStr), 'MMM d')
+    return format(parseISO(dateStr), 'MMM d', { locale: dateLocale() })
   }
 
   function isToday(dateStr: string) {

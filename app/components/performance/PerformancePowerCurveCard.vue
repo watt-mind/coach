@@ -10,7 +10,7 @@
         <button
           type="button"
           class="group text-left"
-          aria-label="Explain Power Duration Curve"
+          :aria-label="t('power_curve_explain_aria')"
           @click="
             () => {
               showExplanation = true
@@ -20,7 +20,7 @@
           <h2
             class="text-base font-black uppercase tracking-widest text-gray-400 group-hover:text-gray-500 transition-colors"
           >
-            Power Duration Curve
+            {{ t('power_curve_heading') }}
           </h2>
           <div class="mt-1 flex items-center gap-1.5">
             <span
@@ -73,8 +73,8 @@
     <UModal
       v-model:open="showExplanation"
       :ui="{ content: 'sm:max-w-lg' }"
-      title="Power duration curve"
-      description="Learn how the power duration curve tracks your best sustainable efforts and identifies stale data points."
+      :title="t('power_curve_modal_title')"
+      :description="t('power_curve_modal_desc')"
     >
       <template #content>
         <div class="p-6 space-y-4">
@@ -86,10 +86,10 @@
               <h3
                 class="text-base font-black uppercase tracking-widest text-gray-900 dark:text-white"
               >
-                Power Duration Curve
+                {{ t('power_curve_heading') }}
               </h3>
               <p class="text-[10px] text-gray-500 font-bold uppercase italic">
-                What this chart means
+                {{ t('power_curve_meaning') }}
               </p>
             </div>
           </div>
@@ -106,10 +106,10 @@
             class="p-4 bg-gray-50 dark:bg-gray-900/50 rounded-xl border border-gray-100 dark:border-gray-800"
           >
             <p class="text-sm leading-relaxed text-gray-700 dark:text-gray-300 font-medium">
-              Freshness indicates how recently each duration was validated by a near-best effort:
-              <span class="font-bold text-blue-500"> Fresh</span> (0-30d),
-              <span class="font-bold text-amber-500"> Aging</span> (31-90d),
-              <span class="font-bold text-red-500"> Stale</span> (90d+).
+              {{ t('power_curve_freshness_intro') }}
+              <span class="font-bold text-blue-500"> {{ t('power_curve_fresh') }}</span> (0-30d),
+              <span class="font-bold text-amber-500"> {{ t('power_curve_aging') }}</span> (31-90d),
+              <span class="font-bold text-red-500"> {{ t('power_curve_stale') }}</span> (90d+).
             </p>
           </div>
 
@@ -117,8 +117,7 @@
             class="p-4 bg-primary-50/50 dark:bg-primary-900/10 rounded-xl border border-primary-100 dark:border-primary-900/30"
           >
             <p class="text-xs text-gray-600 dark:text-gray-300 leading-relaxed italic">
-              Tip: If key durations are stale, add short validation efforts (for example strides,
-              1-5min hard efforts, or sustained threshold work) to keep this curve representative.
+              {{ t('power_curve_tip') }}
             </p>
           </div>
 
@@ -132,9 +131,8 @@
                   showExplanation = false
                 }
               "
+              >{{ t('power_curve_close') }}</UButton
             >
-              Close
-            </UButton>
           </div>
         </div>
       </template>

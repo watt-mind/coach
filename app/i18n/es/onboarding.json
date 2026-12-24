@@ -71,5 +71,10 @@
   "setup_progress_retry_sync": "Reintentar sincronización",
   "setup_progress_connect_apps": "Conectar aplicaciones",
   "setup_progress_data_summary": "Hasta ahora se encontraron {workouts} entrenamientos y {wellness} registros de bienestar.",
-  "setup_progress_dismiss": "Ocultar el progreso de configuración"
+  "setup_progress_dismiss": "Ocultar el progreso de configuración",
+  "restart_working": "Reiniciando la configuración inicial…",
+  "restart_retry": "Reintentar",
+  "restart_dashboard": "Ir al panel",
+  "restart_page_title": "Reiniciar la configuración inicial",
+  "restart_failed": "No se pudo reiniciar la configuración inicial. Inténtalo de nuevo."
 }

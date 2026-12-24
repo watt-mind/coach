@@ -87,5 +87,12 @@
     "maintenance_title": "Subscriptions Temporarily Unavailable",
     "maybe_later": "Maybe Later",
     "reassurance": "Unlock instant access. Cancel or downgrade anytime."
-  }
+  },
+  "plan_card_popular": "POPULAIR",
+  "plan_card_current": "HUIDIG",
+  "plan_card_unavailable": "Niet beschikbaar",
+  "plan_card_current_plan": "Huidig abonnement",
+  "plan_card_upgrade": "Upgraden",
+  "page_meta_title": "Prijzen",
+  "page_meta_description": "Kies het juiste abonnement voor je duurtraining, van gratis bijhouden tot professionele AI-coaching."
 }

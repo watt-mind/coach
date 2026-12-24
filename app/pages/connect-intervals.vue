@@ -29,7 +29,7 @@
               >
                 <img
                   src="/images/logos/intervals.png"
-                  alt="Intervals.icu Logo"
+                  :alt="tr('connect_logo_alt', '{provider} Logo', { provider: 'Intervals.icu' })"
                   class="w-8 h-8 object-contain"
                 />
               </div>
@@ -46,48 +46,58 @@
 
           <div class="space-y-6">
             <div class="bg-muted/50 p-4 rounded-lg">
-              <h3 class="font-medium mb-2">Instructions</h3>
+              <h3 class="font-medium mb-2">{{ tr('connect_instructions', 'Instructions') }}</h3>
               <ol class="text-sm text-muted space-y-2">
                 <li>
-                  1. Go to
-                  <a
+                  {{ goToStep[0]
+                  }}<a
                     href="https://intervals.icu/settings"
                     target="_blank"
                     class="text-primary hover:underline"
                     >intervals.icu/settings</a
-                  >
+                  >{{ goToStep[1] }}
                 </li>
-                <li>2. Note your Athlete ID shown at the top (e.g., "i12345")</li>
-                <li>3. Scroll to the "API Key" section and copy your API key</li>
-                <li>4. Paste both values below</li>
+                <li>
+                  {{
+                    p('step_athlete', '2. Note your Athlete ID shown at the top (e.g., "i12345")')
+                  }}
+                </li>
+                <li>
+                  {{ p('step_copy', '3. Scroll to the "API Key" section and copy your API key') }}
+                </li>
+                <li>{{ p('step_paste', '4. Paste both values below') }}</li>
               </ol>
             </div>
 
             <div class="space-y-4">
-              <UFormField label="Athlete ID" required>
+              <UFormField :label="p('athlete_id', 'Athlete ID')" required>
                 <UInput
                   id="intervals-athlete-id"
                   v-model="athleteId"
                   class="w-full"
-                  placeholder="e.g., i12345"
+                  :placeholder="p('athlete_placeholder', 'e.g., i12345')"
                   size="lg"
                   autocomplete="username"
                 />
-                <template #help>Shown at the top of intervals.icu/settings page</template>
+                <template #help>{{
+                  p('athlete_help', 'Shown at the top of intervals.icu/settings page')
+                }}</template>
               </UFormField>
 
-              <UFormField label="API Key" required>
+              <UFormField :label="tr('connect_api_key_label', 'API Key')" required>
                 <UInput
                   id="intervals-api-key"
                   v-model="apiKey"
                   class="w-full"
                   type="password"
-                  placeholder="Enter your API key"
+                  :placeholder="p('key_placeholder', 'Enter your API key')"
                   size="lg"
                   autocomplete="current-password"
                 />
                 <template #help>
-                  Find this in the "API Key" section at intervals.icu/settings
+                  {{
+                    p('key_help', 'Find this in the "API Key" section at intervals.icu/settings')
+                  }}
                 </template>
               </UFormField>
             </div>
@@ -118,7 +128,11 @@
 <script setup lang="ts">
   const toast = useToast()
   const router = useRouter()
-  const { p, back, cancel, failedTitle } = useConnectI18n('intervals')
+  const { p, tr, back, cancel, failedTitle } = useConnectI18n('intervals')
+
+  const goToStep = computed(() =>
+    p('step_go', '1. Go to {link}', { link: '\u0000' }).split('\u0000')
+  )
 
   definePageMeta({
     middleware: 'auth'
@@ -173,7 +187,9 @@
 
       toast.add({
         title: p('success_title', 'Connected!'),
-        description: `Successfully connected to Intervals.icu as ${result.athlete.name}`,
+        description: p('success_desc', 'Successfully connected to Intervals.icu as {name}', {
+          name: result.athlete.name
+        }),
         color: 'success'
       })
 

@@ -1,11 +1,11 @@
 <template>
-  <UModal v-model:open="isOpen" class="sm:max-w-4xl" title="Training Load & Form">
+  <UModal v-model:open="isOpen" class="sm:max-w-4xl" :title="t('training_load_title')">
     <template #header>
       <div class="flex w-full items-start justify-between gap-6">
         <div class="min-w-0">
-          <div>Training Load & Form</div>
+          <div>{{ t('training_load_title') }}</div>
           <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">
-            Track your Fitness (CTL), Fatigue (ATL), and Form (TSB) over the selected period.
+            {{ t('training_load_desc_period') }}
           </p>
         </div>
 
@@ -15,7 +15,7 @@
             color="neutral"
             variant="ghost"
             size="sm"
-            aria-label="Close"
+            :aria-label="t('training_load_close')"
             class="-mr-2"
             @click="
               () => {
@@ -27,9 +27,8 @@
           <div v-if="isGarminConnected" class="flex items-center gap-1.5 whitespace-nowrap">
             <span
               class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest"
+              >{{ t('training_load_includes') }}</span
             >
-              Includes data from
-            </span>
             <img
               src="/images/logos/Garmin-Tag-black-high-res.png"
               class="h-4 w-auto dark:hidden"
@@ -48,9 +47,7 @@
     <template #body>
       <div class="space-y-6">
         <div class="flex items-center justify-between">
-          <p class="text-sm text-gray-500 dark:text-gray-400">
-            Track your Fitness (CTL), Fatigue (ATL), and Form (TSB) over the last 90 days.
-          </p>
+          <p class="text-sm text-gray-500 dark:text-gray-400">{{ t('training_load_desc_90') }}</p>
           <USelect v-model="selectedPeriod" :items="periodOptions" size="xs" class="w-32 sm:w-36" />
         </div>
 
@@ -65,9 +62,8 @@
             variant="solid"
             icon="i-heroicons-chart-bar"
             trailing
+            >{{ t('training_load_view_full') }}</UButton
           >
-            View Full Performance Analytics
-          </UButton>
         </div>
       </div>
     </template>
@@ -75,6 +71,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('dashboard')
+
   const props = defineProps<{
     open: boolean
   }>()
@@ -97,11 +97,11 @@
   })
 
   const selectedPeriod = ref<number | string>(90)
-  const periodOptions = [
-    { label: '30 Days', value: 30 },
-    { label: '60 Days', value: 60 },
-    { label: '90 Days', value: 90 },
-    { label: '180 Days', value: 180 },
-    { label: 'Year to Date', value: 'YTD' }
-  ]
+  const periodOptions = computed(() => [
+    ...[30, 60, 90, 180].map((days) => ({
+      label: t.value('training_load_days', { count: days }),
+      value: days
+    })),
+    { label: t.value('training_load_ytd'), value: 'YTD' }
+  ])
 </script>

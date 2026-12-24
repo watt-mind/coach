@@ -71,5 +71,10 @@
   "setup_progress_retry_sync": "Riprova la sincronizzazione",
   "setup_progress_connect_apps": "Connetti app",
   "setup_progress_data_summary": "Finora sono stati trovati {workouts} allenamenti e {wellness} registrazioni sul benessere.",
-  "setup_progress_dismiss": "Nascondi avanzamento configurazione"
+  "setup_progress_dismiss": "Nascondi avanzamento configurazione",
+  "restart_working": "Riavvio della configurazione iniziale…",
+  "restart_retry": "Riprova",
+  "restart_dashboard": "Vai alla dashboard",
+  "restart_page_title": "Riavvia la configurazione iniziale",
+  "restart_failed": "Impossibile riavviare la configurazione iniziale. Riprova."
 }

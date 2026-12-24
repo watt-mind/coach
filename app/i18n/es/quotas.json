@@ -42,5 +42,11 @@
   "operation_chat_title_generation": "Generación de títulos de chat",
   "operation_chat_skill_router": "Enrutador del chat",
   "operation_chat_attempt": "Intento de chat",
-  "operation_analyze_plan_adherence": "Análisis de cumplimiento del plan"
+  "operation_analyze_plan_adherence": "Análisis de cumplimiento del plan",
+  "window_day": "día",
+  "window_1_day": "1 día",
+  "window_4_hours": "4 horas",
+  "window_24_hours": "24 horas",
+  "window_7_days": "7 días",
+  "window_30_days": "30 días"
 }
