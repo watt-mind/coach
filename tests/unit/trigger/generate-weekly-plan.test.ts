@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { runGenerateWeeklyPlan } from '../../../trigger/generate-weekly-plan'
 import { prisma } from '../../../server/utils/db'
 
@@ -253,7 +253,7 @@ describe('generateWeeklyPlan task', () => {
     )
 
     it.each([true, false])(
-      'retains standalone boundaries and discovers a calendar week: %s',
+      'plans from Monday and discovers a calendar week: %s',
       async (discover) => {
         const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
         vi.mocked(prisma.user.findUnique).mockResolvedValue({
@@ -264,13 +264,13 @@ describe('generateWeeklyPlan task', () => {
           discover
             ? ({
                 ...trainingWeek,
-                startDate: new Date('2026-11-08'),
-                endDate: new Date('2026-11-14')
+                startDate: new Date('2026-11-09'),
+                endDate: new Date('2026-11-15')
               } as any)
             : null
         )
         vi.mocked(generateStructuredAnalysis).mockResolvedValue({
-          days: [day('2026-11-08', 30), day('2026-11-14', 30)],
+          days: [day('2026-11-09', 30), day('2026-11-15', 30)],
           weekSummary: 'Standalone',
           totalTSS: 100
         } as any)
@@ -280,15 +280,15 @@ describe('generateWeeklyPlan task', () => {
           daysToPlan: 7
         })
         expect(result).toMatchObject({
-          weekStart: '2026-11-08T08:00:00.000Z',
-          weekEnd: '2026-11-15T07:59:59.999Z',
+          weekStart: '2026-11-09T08:00:00.000Z',
+          weekEnd: '2026-11-16T07:59:59.999Z',
           daysPlanned: 7
         })
         expect(prisma.trainingWeek.findFirst).toHaveBeenCalledWith(
           expect.objectContaining({
             where: expect.objectContaining({
-              startDate: { lte: new Date('2026-11-08') },
-              endDate: { gte: new Date('2026-11-14') }
+              startDate: { lte: new Date('2026-11-09') },
+              endDate: { gte: new Date('2026-11-15') }
             })
           })
         )
@@ -299,8 +299,8 @@ describe('generateWeeklyPlan task', () => {
               OR: [
                 {
                   date: {
-                    gte: new Date((result as any).weekStart),
-                    lte: new Date((result as any).weekEnd)
+                    gte: new Date('2026-11-09'),
+                    lte: new Date('2026-11-15')
                   }
                 }
               ],
@@ -314,6 +314,230 @@ describe('generateWeeklyPlan task', () => {
         ).toBe(true)
       }
     )
+
+    describe('standalone week boundaries (CW-1244)', () => {
+      afterEach(() => {
+        vi.useRealTimers()
+      })
+
+      const LA = 'America/Los_Angeles'
+      const AKL = 'Pacific/Auckland'
+      type Row = [string, string, string | undefined, string, number, string, string]
+
+      // timezone, now, startDate, expected Monday, days, first instant, last instant
+      it.each<Row>([
+        // No start date: the week of the athlete's today
+        [
+          LA,
+          '2026-01-12T08:30:00Z',
+          undefined,
+          '2026-01-12',
+          7,
+          '2026-01-12T08:00:00.000Z',
+          '2026-01-19T07:59:59.999Z'
+        ], // Monday 00:30
+        [
+          LA,
+          '2026-01-12T07:30:00Z',
+          undefined,
+          '2026-01-05',
+          7,
+          '2026-01-05T08:00:00.000Z',
+          '2026-01-12T07:59:59.999Z'
+        ], // Sunday 23:30
+        [
+          LA,
+          '2026-01-13T07:30:00Z',
+          undefined,
+          '2026-01-12',
+          7,
+          '2026-01-12T08:00:00.000Z',
+          '2026-01-19T07:59:59.999Z'
+        ], // Monday 23:30
+        [
+          'UTC',
+          '2026-01-12T00:30:00Z',
+          undefined,
+          '2026-01-12',
+          7,
+          '2026-01-12T00:00:00.000Z',
+          '2026-01-18T23:59:59.999Z'
+        ],
+        [
+          'UTC',
+          '2026-01-11T23:30:00Z',
+          undefined,
+          '2026-01-05',
+          7,
+          '2026-01-05T00:00:00.000Z',
+          '2026-01-11T23:59:59.999Z'
+        ],
+        [
+          AKL,
+          '2026-01-11T11:30:00Z',
+          undefined,
+          '2026-01-12',
+          7,
+          '2026-01-11T11:00:00.000Z',
+          '2026-01-18T10:59:59.999Z'
+        ], // Monday 00:30
+        [
+          AKL,
+          '2026-01-11T10:30:00Z',
+          undefined,
+          '2026-01-05',
+          7,
+          '2026-01-04T11:00:00.000Z',
+          '2026-01-11T10:59:59.999Z'
+        ], // Sunday 23:30
+        // A calendar day, as text or after the route turned it into a Date
+        [
+          LA,
+          '2026-01-01T12:00:00Z',
+          '2026-01-12',
+          '2026-01-12',
+          7,
+          '2026-01-12T08:00:00.000Z',
+          '2026-01-19T07:59:59.999Z'
+        ],
+        [
+          LA,
+          '2026-01-01T12:00:00Z',
+          '2026-01-18T00:00:00.000Z',
+          '2026-01-12',
+          7,
+          '2026-01-12T08:00:00.000Z',
+          '2026-01-19T07:59:59.999Z'
+        ],
+        [
+          AKL,
+          '2026-01-01T12:00:00Z',
+          '2026-01-12',
+          '2026-01-12',
+          7,
+          '2026-01-11T11:00:00.000Z',
+          '2026-01-18T10:59:59.999Z'
+        ],
+        // An instant, such as the route's default of now
+        [
+          LA,
+          '2026-01-01T12:00:00Z',
+          '2026-01-12T07:30:00.123Z',
+          '2026-01-05',
+          7,
+          '2026-01-05T08:00:00.000Z',
+          '2026-01-12T07:59:59.999Z'
+        ],
+        [
+          AKL,
+          '2026-01-01T12:00:00Z',
+          '2026-01-11T11:30:00.123Z',
+          '2026-01-12',
+          7,
+          '2026-01-11T11:00:00.000Z',
+          '2026-01-18T10:59:59.999Z'
+        ],
+        // Weeks with a clock change, and other lengths
+        [
+          LA,
+          '2026-03-02T12:00:00Z',
+          undefined,
+          '2026-03-02',
+          7,
+          '2026-03-02T08:00:00.000Z',
+          '2026-03-09T06:59:59.999Z'
+        ],
+        [
+          LA,
+          '2026-10-26T12:00:00Z',
+          undefined,
+          '2026-10-26',
+          14,
+          '2026-10-26T07:00:00.000Z',
+          '2026-11-09T07:59:59.999Z'
+        ],
+        [
+          AKL,
+          '2026-09-21T12:00:00Z',
+          undefined,
+          '2026-09-21',
+          7,
+          '2026-09-20T12:00:00.000Z',
+          '2026-09-27T10:59:59.999Z'
+        ],
+        [
+          LA,
+          '2026-01-12T12:00:00Z',
+          undefined,
+          '2026-01-12',
+          3,
+          '2026-01-12T08:00:00.000Z',
+          '2026-01-15T07:59:59.999Z'
+        ],
+        // An unknown stored timezone counts as UTC
+        [
+          'Europe/Berln',
+          '2026-01-12T12:00:00Z',
+          undefined,
+          '2026-01-12',
+          7,
+          '2026-01-12T00:00:00.000Z',
+          '2026-01-18T23:59:59.999Z'
+        ]
+      ])('%s at %s with start %s', async (timezone, now, startDate, monday, days, first, last) => {
+        vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) })
+        const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+        const { wellnessRepository } =
+          await import('../../../server/utils/repositories/wellnessRepository')
+        const { workoutRepository } =
+          await import('../../../server/utils/repositories/workoutRepository')
+        vi.mocked(prisma.user.findUnique).mockResolvedValue({ ...user, timezone } as any)
+        const dates = Array.from({ length: days + 2 }, (_, i) =>
+          new Date(Date.parse(monday) + (i - 1) * 86400000).toISOString().slice(0, 10)
+        )
+        const planned = dates.slice(1, -1)
+        // Also a day before and a day after the week, which must not be saved
+        vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+          days: dates.map((date) => day(date, 30)),
+          weekSummary: 's',
+          totalTSS: 100
+        } as any)
+
+        const result = await runGenerateWeeklyPlan({
+          userId: user.id,
+          startDate,
+          daysToPlan: days
+        })
+
+        expect(result).toMatchObject({ weekStart: first, weekEnd: last, daysPlanned: days })
+        const calendarStart = new Date(monday)
+        const calendarEnd = new Date(planned.at(-1)!)
+        const prompt = vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]
+        expect(prompt).toContain(`- Start: ${monday}`)
+        expect(prompt).toContain(`- End: ${planned.at(-1)}`)
+        const writes = vi.mocked(prisma.plannedWorkout.createMany).mock.calls[0]![0]!.data as any[]
+        expect(writes.map((w) => w.date.toISOString().slice(0, 10))).toEqual(planned)
+        // Calendar-day columns get calendar days, completed workouts an instant
+        const range = { date: { gte: calendarStart, lte: calendarEnd } }
+        expect(vi.mocked(prisma.plannedWorkout.findMany).mock.calls[0]![0]!.where!.OR).toEqual([
+          range
+        ])
+        expect(vi.mocked(prisma.plannedWorkout.deleteMany).mock.calls[0]![0]!.where!.OR).toEqual([
+          range
+        ])
+        expect(prisma.weeklyTrainingPlan.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({ weekStartDate: calendarStart, weekEndDate: calendarEnd })
+        })
+        expect(wellnessRepository.getForUser).toHaveBeenCalledWith(
+          user.id,
+          expect.objectContaining({ endDate: calendarStart })
+        )
+        expect(workoutRepository.getForUser).toHaveBeenCalledWith(
+          user.id,
+          expect.objectContaining({ endDate: new Date(first) })
+        )
+      })
+    })
 
     it('leaves one schedule when two runs for the same week overlap (CW-955)', async () => {
       const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
@@ -678,6 +902,30 @@ describe('generateWeeklyPlan task', () => {
       expect(prompt).not.toContain('210 - 220')
       const saved = vi.mocked(prisma.weeklyTrainingPlan.create).mock.calls[0]![0] as any
       expect(saved.data.totalTSS).toBe(100)
+    })
+
+    it('updates a plan that was saved with the day before as its start (CW-1244)', async () => {
+      const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+      vi.mocked(generateStructuredAnalysis).mockResolvedValue({ days: compliantDays } as any)
+
+      await runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1' })
+
+      const saved = vi.mocked(prisma.weeklyTrainingPlan.create).mock.calls[0]![0] as any
+      const start = saved.data.weekStartDate as Date
+      const lookups = vi.mocked(prisma.weeklyTrainingPlan.findFirst).mock.calls
+      expect(lookups.length).toBeGreaterThan(0)
+      for (const [args] of lookups as any[]) {
+        expect(args.where).toEqual({
+          userId: 'user-1',
+          OR: [
+            { weekStartDate: start },
+            {
+              weekStartDate: new Date(start.getTime() - 86400000),
+              weekEndDate: saved.data.weekEndDate
+            }
+          ]
+        })
+      }
     })
 
     it('scales a week whose TSS stays far over the target (CW-1196)', async () => {

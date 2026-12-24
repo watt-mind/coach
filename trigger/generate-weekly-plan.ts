@@ -21,12 +21,12 @@ import {
   getUserLocalDate,
   getStartOfDaysAgoUTC,
   formatUserDate,
-  getStartOfDayUTC,
   getEndOfDayUTC,
   getStartOfLocalDateUTC,
   getEndOfLocalDateUTC,
   formatDateUTC,
   formatStoredDay,
+  toStoredDay,
   calculateAge,
   daysUntilStoredDay
 } from '../server/utils/date'
@@ -250,74 +250,20 @@ export async function runGenerateWeeklyPlan(payload: {
     persona: aiSettings.aiPersona
   })
 
-  // Parse startDate. If string, treat as local day. If Date, treat as... well, Date.
-  // Assuming input is the start of the week user wants to plan for.
-  // If startDate is 2026-01-08 (Thursday), we might want to align to Monday or start from there.
-  // The original code adjusted to Monday. Let's keep that logic but using timezone helpers.
-  // Redis/BullMQ JSON payloads revive Dates as ISO strings; missing values default to today.
+  // startDate is a calendar day (YYYY-MM-DD or UTC midnight) or an instant, which is read as the
+  // athlete's local day. Without a valid one the week of the athlete's today is planned.
   const parsedStartDate = payload.startDate ? new Date(payload.startDate) : null
-  const inputDate =
+  const startDay =
     parsedStartDate && !Number.isNaN(parsedStartDate.getTime())
-      ? parsedStartDate
+      ? toStoredDay(parsedStartDate, timezone)
       : getUserLocalDate(timezone)
-  // Find the start of that day in UTC for the user's timezone
-  const startOfDayUTC = getStartOfDayUTC(timezone, inputDate)
 
-  // Calculate week boundaries (Monday aligned)
-  // We convert to zoned time to get the day of week in local time
-  // But since we have helper functions, maybe we can simplify.
-  // Let's stick to the existing logic but ensure boundaries are UTC.
-
-  // Original logic:
-  // const day = weekStart.getDay();
-  // const diff = weekStart.getDate() - day + (day === 0 ? -6 : 1);
-
-  // We need to do this adjustment in "Local Time" domain, then convert back to UTC.
-  // Or just use the inputDate if it's already aligned?
-  // Let's assume inputDate IS the start date requested.
-  // But the code says "Adjust to Monday".
-
-  // Safe approach: Use the existing logic but on the Date object derived from timezone.
-  // Actually, getStartOfDayUTC gives us a UTC timestamp that represents 00:00 Local.
-  // So `weekStart` (UTC) = 00:00 Local.
-
-  const weekStart = new Date(startOfDayUTC)
-  // Adjust to Monday relative to the DATE value (which is shifted in UTC)
-  // Wait, if I'm in UTC+9, 00:00 Local is 15:00 Prev Day UTC.
-  // `weekStart.getDay()` will return the day of week in LOCAL time? No, in browser/server local.
-  // Server is UTC. So `weekStart.getDay()` returns day in UTC.
-  // 15:00 Prev Day is likely the day before.
-  // This logic is tricky.
-
-  // Better approach: Use formatted string to get local day of week.
-  const localDateStr = formatUserDate(weekStart, timezone, 'yyyy-MM-dd')
-  const [y, m, d] = localDateStr.split('-').map(Number)
-  if (y === undefined || m === undefined || d === undefined) {
-    throw new Error(`Invalid local date: ${localDateStr}`)
-  }
-  const localDateObj = new Date(Date.UTC(y, m - 1, d)) // UTC midnight for calculation
-  const day = localDateObj.getUTCDay()
-  const diff = localDateObj.getUTCDate() - day + (day === 0 ? -6 : 1)
-  localDateObj.setUTCDate(diff)
-
-  // Now convert that back to UTC start of day
-  // Since localDateObj is already UTC-aligned to the date we want, and getStartOfDayUTC expects a date object...
-  // Actually getStartOfDayUTC takes "any time in that day".
-  // localDateObj is UTC midnight. If we pass it to getStartOfDayUTC(timezone), it interprets 00:00 UTC as the time.
-  // This is WRONG if we just want "The Start of This Calendar Date".
-  // We already have the calendar date in `localDateStr` logic.
-  // `alignedWeekStart` should be the UTC timestamp for 00:00 User Time on that date.
-  let alignedWeekStart = getStartOfDayUTC(timezone, localDateObj)
-  // Wait, getStartOfDayUTC(timezone, 2026-01-12T00:00:00Z)
-  // If user is UTC+9. 00:00 UTC is 09:00 User Time.
-  // Start of day is 00:00 User Time (15:00 prev day UTC).
-  // So getStartOfDayUTC is correct.
-
+  // The planned days as UTC-midnight calendar dates, from the Monday of that week.
+  let calendarStart = new Date(startDay)
+  calendarStart.setUTCDate(calendarStart.getUTCDate() - ((calendarStart.getUTCDay() + 6) % 7))
+  let calendarEnd = new Date(calendarStart)
+  calendarEnd.setUTCDate(calendarEnd.getUTCDate() + (daysToPlan - 1))
   let effectiveDaysToPlan = daysToPlan
-  const alignedWeekEnd = new Date(alignedWeekStart)
-  alignedWeekEnd.setUTCDate(alignedWeekEnd.getUTCDate() + (effectiveDaysToPlan - 1))
-  // Set to end of day in local time -> UTC
-  let alignedWeekEndUTC = getEndOfDayUTC(timezone, alignedWeekEnd)
 
   let hasPersistedWeek = false
   if (trainingWeekId) {
@@ -326,37 +272,38 @@ export async function runGenerateWeeklyPlan(payload: {
     })
     if (trainingWeek) {
       hasPersistedWeek = true
-      alignedWeekStart = getStartOfLocalDateUTC(
-        timezone,
-        trainingWeek.startDate.toISOString().slice(0, 10)
-      )
-      alignedWeekEndUTC = getEndOfLocalDateUTC(
-        timezone,
-        trainingWeek.endDate.toISOString().slice(0, 10)
-      )
-      // Stored boundaries are UTC-midnight calendar dates, not timezone instants.
+      calendarStart = new Date(formatDateUTC(trainingWeek.startDate))
+      calendarEnd = new Date(formatDateUTC(trainingWeek.endDate))
       effectiveDaysToPlan =
-        Math.round((trainingWeek.endDate.getTime() - trainingWeek.startDate.getTime()) / 86400000) +
-        1
+        Math.round((calendarEnd.getTime() - calendarStart.getTime()) / 86400000) + 1
     } else {
       logger.warn('The planned week no longer exists, skipping generation', { trainingWeekId })
       return PLAN_ENDED_RESULT
     }
   }
 
-  // PlannedWorkout.date and TrainingWeek boundaries use UTC calendar dates.
-  // Keep standalone generation's existing timestamp behavior unchanged.
-  const calendarStart = new Date(`${formatUserDate(alignedWeekStart, timezone)}T00:00:00Z`)
-  const calendarEnd = new Date(`${formatUserDate(alignedWeekEndUTC, timezone)}T00:00:00Z`)
-  const workoutRangeStart = hasPersistedWeek ? calendarStart : alignedWeekStart
-  const workoutRangeEnd = hasPersistedWeek ? calendarEnd : alignedWeekEndUTC
+  // PlannedWorkout, Wellness and WeeklyTrainingPlan dates are calendar days: compare them with
+  // calendarStart and calendarEnd. Completed workouts are instants: use the aligned boundaries.
+  const alignedWeekStart = getStartOfLocalDateUTC(timezone, formatDateUTC(calendarStart))
+  // Plans saved before CW-1244 can carry the day before as their start, with the right end.
+  const planOfThisWeek = {
+    userId,
+    OR: [
+      { weekStartDate: calendarStart },
+      {
+        weekStartDate: new Date(calendarStart.getTime() - 86400000),
+        weekEndDate: calendarEnd
+      }
+    ]
+  }
+  const alignedWeekEndUTC = getEndOfLocalDateUTC(timezone, formatDateUTC(calendarEnd))
 
   logger.log('Week boundaries calculated (Timezone Aware)', {
     timezone,
     weekStart: alignedWeekStart.toISOString(),
     weekEnd: alignedWeekEndUTC.toISOString(),
-    localStart: formatUserDate(alignedWeekStart, timezone),
-    localEnd: formatUserDate(alignedWeekEndUTC, timezone),
+    localStart: formatDateUTC(calendarStart),
+    localEnd: formatDateUTC(calendarEnd),
     daysToPlan: effectiveDaysToPlan
   })
 
@@ -399,15 +346,13 @@ export async function runGenerateWeeklyPlan(payload: {
     }),
     wellnessRepository.getForUser(userId, {
       startDate: getStartOfDaysAgoUTC(timezone, 7), // Last 7 days
-      endDate: alignedWeekStart,
+      endDate: calendarStart,
       limit: 7,
       orderBy: { date: 'desc' }
     }),
     prisma.weeklyTrainingPlan.findFirst({
-      where: {
-        userId,
-        weekStartDate: alignedWeekStart
-      }
+      where: planOfThisWeek,
+      orderBy: { weekStartDate: 'desc' }
     }),
 
     // Latest athlete profile
@@ -452,8 +397,8 @@ export async function runGenerateWeeklyPlan(payload: {
         OR: [
           {
             date: {
-              gte: workoutRangeStart,
-              lte: workoutRangeEnd
+              gte: calendarStart,
+              lte: calendarEnd
             }
           },
           ...(trainingWeekId ? [{ trainingWeekId }] : [])
@@ -485,7 +430,7 @@ export async function runGenerateWeeklyPlan(payload: {
   const activeGoals = filterGoalsForContext(
     sortGoalsByPriority(rawActiveGoals),
     timezone,
-    alignedWeekStart
+    calendarStart
   )
 
   // Calculate Age
@@ -803,8 +748,8 @@ RECENT RECOVERY (Last 7 days):
 - Latest resting HR: ${recentWellness[0]?.restingHr || 'N/A'} bpm
 
 PLANNING PERIOD:
-- Start: ${formatUserDate(alignedWeekStart, timezone)} (YYYY-MM-DD)
-- End: ${formatUserDate(alignedWeekEndUTC, timezone)} (YYYY-MM-DD)
+- Start: ${formatDateUTC(calendarStart)} (YYYY-MM-DD)
+- End: ${formatDateUTC(calendarEnd)} (YYYY-MM-DD)
 - Days to plan: ${effectiveDaysToPlan}
 - Calendar (use it to match weekday names to dates):
 ${calendar}
@@ -991,8 +936,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   // Save or update the plan
   const planData = {
     userId,
-    weekStartDate: alignedWeekStart,
-    weekEndDate: alignedWeekEndUTC,
+    weekStartDate: calendarStart,
+    weekEndDate: calendarEnd,
     daysPlanned: effectiveDaysToPlan,
     status: 'ACTIVE',
     generatedBy: 'AI',
@@ -1056,20 +1001,12 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         return null
       }
 
-      // Persisted weeks use exact calendar bounds; standalone generation retains
-      // its existing timestamp buffer.
-      const buffer = 12 * 60 * 60 * 1000
-      if (
-        hasPersistedWeek
-          ? workoutDate < calendarStart || workoutDate > calendarEnd
-          : workoutDate.getTime() < alignedWeekStart.getTime() - buffer ||
-            workoutDate.getTime() > alignedWeekEndUTC.getTime() + buffer
-      ) {
+      if (workoutDate < calendarStart || workoutDate > calendarEnd) {
         logger.error('Generated date out of range', {
           date: d.date,
           parsed: workoutDate.toISOString(),
-          weekStart: alignedWeekStart.toISOString(),
-          weekEnd: alignedWeekEndUTC.toISOString()
+          weekStart: formatDateUTC(calendarStart),
+          weekEnd: formatDateUTC(calendarEnd)
         })
         // Skipping is safer to avoid pollution
         return null
@@ -1207,8 +1144,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
 
   const scope = buildWorkoutCleanupQuery({
     userId,
-    startDate: workoutRangeStart,
-    endDate: workoutRangeEnd,
+    startDate: calendarStart,
+    endDate: calendarEnd,
     trainingWeekId,
     anchorWorkoutIds: [
       ...new Set([...(anchorWorkoutIds || []), ...anchoredWorkouts.map((w) => w.id)])
@@ -1233,7 +1170,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
 
     // Read again: the plan may have been deleted, or created by another run, in the meantime.
     const existingPlan = await tx.weeklyTrainingPlan.findFirst({
-      where: { userId, weekStartDate: alignedWeekStart },
+      where: planOfThisWeek,
+      orderBy: { weekStartDate: 'desc' },
       select: { id: true }
     })
     const savedPlan = existingPlan

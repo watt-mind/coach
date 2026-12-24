@@ -5,7 +5,9 @@
       variant="ghost"
       size="sm"
       icon="i-ph-queue-bold"
-      :aria-label="t('navbar_tasks')"
+      :aria-label="
+        activeRunCount > 0 ? `${t('navbar_tasks')}, ${activeRunCount}` : t('navbar_tasks')
+      "
       @click="
         () => {
           void toggle()

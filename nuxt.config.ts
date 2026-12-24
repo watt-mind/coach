@@ -308,7 +308,7 @@ export default defineNuxtConfig({
     }
   },
 
-  css: ['~/assets/css/main.css'],
+  css: ['~/assets/css/main.css', '~/assets/css/accessibility.css'],
 
   auth: {
     originEnvKey: 'AUTH_ORIGIN',

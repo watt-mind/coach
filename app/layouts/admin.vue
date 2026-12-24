@@ -290,6 +290,7 @@
 
 <template>
   <UDashboardGroup unit="rem">
+    <LayoutSkipLink />
     <UDashboardSidebar
       id="admin"
       v-model:open="isOpen"
@@ -461,7 +462,9 @@
       </template>
     </UDashboardSidebar>
 
-    <slot />
+    <main id="main-content" tabindex="-1" class="flex min-w-0 flex-1 outline-none">
+      <slot />
+    </main>
 
     <!-- ImpersonationBanner and CoachingBanner are mounted once in app/app.vue (CW-541) -->
   </UDashboardGroup>

@@ -605,6 +605,7 @@
     class="print:static print:inset-auto print:block print:overflow-visible print:pb-0"
     :class="hasBottomNav && 'max-sm:pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))]'"
   >
+    <LayoutSkipLink />
     <UDashboardSidebar
       id="default"
       :key="tolgee.getLanguage()"
@@ -621,30 +622,32 @@
       }"
     >
       <template #header="{ collapsed }">
-        <NuxtLink
-          to="/dashboard"
-          class="flex min-w-0 items-center"
-          :class="collapsed ? 'justify-center' : 'px-2.5'"
-        >
-          <BrandLettering v-if="!collapsed" on-dark size-class="h-3.5" />
-          <img
-            v-else
-            src="/media/logo.svg"
-            alt="Coach Watts"
-            width="537"
-            height="537"
-            loading="eager"
-            decoding="async"
-            class="size-10 object-contain"
-          />
-        </NuxtLink>
+        <div role="banner" class="contents">
+          <NuxtLink
+            to="/dashboard"
+            class="flex min-w-0 items-center"
+            :class="collapsed ? 'justify-center' : 'px-2.5'"
+          >
+            <BrandLettering v-if="!collapsed" on-dark size-class="h-3.5" />
+            <img
+              v-else
+              src="/media/logo.svg"
+              alt="Coach Watts"
+              width="537"
+              height="537"
+              loading="eager"
+              decoding="async"
+              class="size-10 object-contain"
+            />
+          </NuxtLink>
+        </div>
       </template>
 
       <template #default="{ collapsed }">
         <UDashboardSearchButton
           :collapsed="collapsed"
           :label="navLabel('navigation_search_button', 'Search...')"
-          :aria-label="navLabel('navigation_search_title', 'Search')"
+          :aria-label="collapsed ? navLabel('navigation_search_title', 'Search') : undefined"
           class="mb-2 shrink-0 bg-transparent ring-default"
         />
 
@@ -691,7 +694,10 @@
       "
     />
 
-    <slot />
+    <!-- tabindex: the target of the skip link. -->
+    <main id="main-content" tabindex="-1" class="flex min-w-0 flex-1 outline-none print:block">
+      <slot />
+    </main>
 
     <LayoutBottomNav
       v-if="hasBottomNav"

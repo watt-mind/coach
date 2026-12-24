@@ -158,6 +158,7 @@
             size="sm"
             color="neutral"
             :variant="!compareMode ? 'outline' : 'ghost'"
+            :aria-pressed="!compareMode"
             class="flex-1"
             @click="
               () => {
@@ -171,6 +172,7 @@
             size="sm"
             color="neutral"
             :variant="compareMode ? 'outline' : 'ghost'"
+            :aria-pressed="compareMode"
             class="flex-1"
             @click="
               () => {
@@ -186,11 +188,13 @@
           v-model="search"
           icon="i-ph-magnifying-glass-bold"
           :placeholder="t('search_athletes_ellipsis')"
+          :aria-label="t('search_athletes_ellipsis')"
           size="sm"
         />
 
         <button
           class="flex w-full items-center gap-3 rounded-xl border p-3 text-left transition hover:border-primary/50"
+          :aria-pressed="props.modelValue.target === 'self'"
           :class="
             props.modelValue.target === 'self'
               ? 'border-primary/60 bg-primary/5'
@@ -218,6 +222,7 @@
             v-for="relationship in filteredAthletes"
             :key="relationship.athleteId"
             class="flex w-full items-center gap-3 rounded-xl border p-3 text-left transition hover:border-primary/50"
+            :aria-pressed="selectedIds.includes(relationship.athleteId)"
             :class="
               selectedIds.includes(relationship.athleteId)
                 ? 'border-primary/60 bg-primary/5'

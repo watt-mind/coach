@@ -7,9 +7,9 @@
   >
     <template #header>
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h3 class="text-base font-semibold text-highlighted">
+        <h2 class="text-base font-semibold text-highlighted">
           {{ t('card_training_load_30d') }}
-        </h3>
+        </h2>
         <div class="flex items-center gap-2">
           <div
             class="rounded border border-default px-2 py-1 text-2xs font-semibold whitespace-nowrap text-toned"

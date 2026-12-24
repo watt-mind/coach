@@ -19,6 +19,7 @@
                 :aria-label="mode.label"
                 :color="selectedMode === mode.id ? 'primary' : 'neutral'"
                 :variant="selectedMode === mode.id ? 'soft' : 'ghost'"
+                :aria-pressed="selectedMode === mode.id"
                 :icon="mode.icon"
                 @click="
                   () => {
@@ -36,6 +37,7 @@
               size="xs"
               :color="showSplits ? 'primary' : 'neutral'"
               :variant="showSplits ? 'soft' : 'ghost'"
+              :aria-pressed="showSplits"
               :icon="showSplits ? 'i-ph-eye-bold' : 'i-ph-eye-slash-bold'"
               class="mt-2 w-full justify-center"
               @click="
@@ -359,7 +361,7 @@
     return L.value.divIcon({
       className: 'split-marker-icon',
       html: `<div style="transform: rotate(${rotation}deg); width: 12px; height: 12px; display: flex; items-center; justify-center;">
-               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" class="text-white drop-shadow-sm">
+               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" class="text-white drop-shadow-sm">
                  <polyline points="7 11 12 6 17 11"></polyline>
                  <polyline points="7 18 12 13 17 18"></polyline>
                </svg>

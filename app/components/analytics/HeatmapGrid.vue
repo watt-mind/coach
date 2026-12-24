@@ -80,6 +80,8 @@
         <div
           v-for="label in data.xLabels"
           :key="`${athlete}-${label}`"
+          role="img"
+          :aria-label="`${athlete}, ${label}: ${heatmapMatrix.get(`${athlete}::${label}`) ?? '—'}`"
           class="flex h-12 items-center justify-center rounded-xl border border-default text-xs font-semibold text-highlighted"
           :style="{
             backgroundColor: heatmapColor(heatmapMatrix.get(`${athlete}::${label}`) ?? null)

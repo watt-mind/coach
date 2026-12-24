@@ -155,7 +155,7 @@ export default defineEventHandler(async (event) => {
       title: true,
       date: true,
       type: true,
-      user: { select: { name: true, email: true } }
+      user: { select: { name: true } }
     }
   })
 
@@ -268,7 +268,7 @@ export default defineEventHandler(async (event) => {
   )
   const sampledXValues = sampledPrimaryPoints.map((point) => point.x)
 
-  const athleteLabel = workout.user?.name || workout.user?.email || 'Athlete'
+  const athleteLabel = workout.user?.name || 'Athlete'
   const isSingleField = fieldSeries.length === 1
   const primaryField = primarySeries?.field || analysis.field
 

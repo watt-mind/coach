@@ -22,6 +22,7 @@
         <button
           v-for="type in goalTypes"
           :key="type.id"
+          :aria-pressed="selectedType === type.id"
           class="p-4 rounded-lg border-2 text-left transition-all hover:border-primary hover:bg-primary/5 dark:hover:bg-primary/10"
           :class="selectedType === type.id ? 'border-primary bg-primary/5' : 'border-default'"
           @click="
@@ -105,6 +106,8 @@
           <div
             v-for="event in userEvents"
             :key="event.id"
+            v-press
+            :aria-pressed="form.eventIds.includes(event.id)"
             class="p-4 rounded-lg border cursor-pointer transition-all flex justify-between items-center group"
             :class="
               form.eventIds.includes(event.id)
@@ -219,6 +222,7 @@
             </template>
             <UInput
               v-model="form.title"
+              :aria-label="t('wizard_goal_title')"
               :placeholder="t('wizard_title_example')"
               size="xl"
               class="w-full"
@@ -236,7 +240,13 @@
                   {{ t('wizard_deadline') }}
                 </div>
               </template>
-              <UInput v-model="deadline" type="date" size="xl" class="w-full" />
+              <UInput
+                v-model="deadline"
+                :aria-label="t('wizard_deadline')"
+                type="date"
+                size="xl"
+                class="w-full"
+              />
             </UFormField>
 
             <UFormField>
@@ -246,7 +256,13 @@
                   {{ t('wizard_priority') }}
                 </div>
               </template>
-              <USelect v-model="form.priority" :items="priorityItems" size="xl" class="w-full" />
+              <USelect
+                v-model="form.priority"
+                :aria-label="t('wizard_priority')"
+                :items="priorityItems"
+                size="xl"
+                class="w-full"
+              />
             </UFormField>
           </div>
         </div>
@@ -263,6 +279,7 @@
               </template>
               <USelect
                 v-model="form.eventType"
+                :aria-label="t('wizard_event_type')"
                 :items="eventSubTypeItems"
                 size="xl"
                 class="w-full"
@@ -286,6 +303,7 @@
                 </template>
                 <UInputNumber
                   v-model="form.startValue"
+                  :aria-label="t('wizard_start_weight_kg')"
                   size="xl"
                   placeholder="90.0"
                   :step="0.1"
@@ -301,6 +319,7 @@
                 </template>
                 <UInputNumber
                   v-model="form.targetValue"
+                  :aria-label="t('wizard_target_weight_kg')"
                   size="xl"
                   placeholder="85.0"
                   :step="0.1"
@@ -318,7 +337,13 @@
                   {{ t('wizard_metric_improve') }}
                 </div>
               </template>
-              <USelect v-model="form.metric" :items="metricItems" size="xl" class="w-full" />
+              <USelect
+                v-model="form.metric"
+                :aria-label="t('wizard_metric_improve')"
+                :items="metricItems"
+                size="xl"
+                class="w-full"
+              />
             </UFormField>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
               <UFormField>
@@ -330,6 +355,7 @@
                 </template>
                 <UInputNumber
                   v-model="form.startValue"
+                  :aria-label="t('wizard_current_value')"
                   size="xl"
                   placeholder="250"
                   class="w-full"
@@ -344,6 +370,7 @@
                 </template>
                 <UInputNumber
                   v-model="form.targetValue"
+                  :aria-label="t('wizard_target_value')"
                   size="xl"
                   placeholder="275"
                   class="w-full"
@@ -363,6 +390,7 @@
                 </template>
                 <UInputNumber
                   v-model="form.targetValue"
+                  :aria-label="t('wizard_weekly_commitment')"
                   size="xl"
                   placeholder="10"
                   class="w-full"
@@ -404,6 +432,7 @@
             <div
               v-for="event in selectedEvents"
               :key="event.id"
+              v-press
               class="p-4 bg-muted hover:bg-muted rounded-xl border border-default relative overflow-hidden cursor-pointer transition-colors group/event"
               @click="
                 () => {
@@ -470,6 +499,7 @@
             </template>
             <UTextarea
               v-model="form.description"
+              :aria-label="t('wizard_notes')"
               :placeholder="t('wizard_notes_placeholder')"
               :rows="5"
               size="xl"

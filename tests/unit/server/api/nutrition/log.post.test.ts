@@ -5,6 +5,7 @@ import {
   CONCURRENT_UPDATE_CONFLICT,
   nutritionRepository
 } from '../../../../../server/utils/repositories/nutritionRepository'
+import { assertQuotaAllowed } from '../../../../../server/utils/quotas/http'
 import { generateStructuredAnalysis } from '../../../../../server/utils/gemini'
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
 import { nutritionPlanService } from '../../../../../server/utils/services/nutritionPlanService'
@@ -39,6 +40,8 @@ vi.mock('../../../../../server/utils/repositories/nutritionRepository', async (i
     }
   }
 })
+
+vi.mock('../../../../../server/utils/quotas/http', () => ({ assertQuotaAllowed: vi.fn() }))
 
 vi.mock('../../../../../server/utils/gemini', () => ({
   generateStructuredAnalysis: vi.fn()
@@ -90,6 +93,24 @@ describe('POST /api/nutrition/:id/log', () => {
         }
       ]
     } as any)
+  })
+
+  it('calls no AI when the allowance is used up or the entry is too long (CW-1242)', async () => {
+    const handler = await getHandler()
+    const log = (query: string) => handler({ params: { id: '2026-07-21' }, body: { query } } as any)
+
+    await expect(log('a'.repeat(2001))).rejects.toMatchObject({ statusCode: 400 })
+    expect(assertQuotaAllowed).not.toHaveBeenCalled()
+
+    vi.mocked(assertQuotaAllowed).mockRejectedValueOnce(
+      Object.assign(new Error('Quota exceeded'), { statusCode: 429 })
+    )
+    await expect(log('ate a banana')).rejects.toMatchObject({ statusCode: 429 })
+    expect(vi.mocked(assertQuotaAllowed).mock.calls[0]!.slice(0, 2)).toEqual([
+      'user-1',
+      'nutrition_log'
+    ])
+    expect(generateStructuredAnalysis).not.toHaveBeenCalled()
   })
 
   it('merges the meal-array change and recalculated totals into a single version-checked write', async () => {

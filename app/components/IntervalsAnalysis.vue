@@ -94,6 +94,7 @@
       <!-- Intervals Table -->
       <div class="space-y-6">
         <div
+          data-mouse-shortcut
           class="flex justify-between items-center group cursor-pointer"
           @click="
             () => {
@@ -103,7 +104,9 @@
         >
           <div class="flex items-center gap-3">
             <h3 class="text-base font-semibold text-highlighted">
-              {{ t('intervals_card_event_log') }}
+              <button type="button" class="text-left" :aria-expanded="showTable">
+                {{ t('intervals_card_event_log') }}
+              </button>
             </h3>
             <UIcon
               :name="showTable ? 'i-ph-caret-up-bold' : 'i-ph-caret-down-bold'"
@@ -182,7 +185,7 @@
                 >
                   <span v-if="interval.avg_power"
                     >{{ Math.round(interval.avg_power)
-                    }}<span class="text-xs ml-1 text-muted font-medium opacity-60">W</span></span
+                    }}<span class="text-xs ml-1 text-muted font-medium">W</span></span
                   >
                   <span v-else class="text-toned">-</span>
                 </td>
@@ -191,7 +194,7 @@
                 >
                   <span v-if="interval.avg_heartrate"
                     >{{ Math.round(interval.avg_heartrate) }}
-                    <span class="text-xs ml-1 text-muted font-medium opacity-60">bpm</span></span
+                    <span class="text-xs ml-1 text-muted font-medium">bpm</span></span
                   >
                   <span v-else class="text-toned">-</span>
                 </td>

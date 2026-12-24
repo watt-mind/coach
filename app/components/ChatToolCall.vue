@@ -185,6 +185,7 @@
   <div class="my-3 rounded-lg border border-default bg-muted overflow-hidden">
     <!-- Tool Call Header -->
     <button
+      :aria-expanded="isExpanded"
       class="w-full px-4 py-3 flex items-start gap-3 hover:bg-elevated transition-colors"
       :class="{ 'border-b border-default': isExpanded && !isLoading }"
       @click="

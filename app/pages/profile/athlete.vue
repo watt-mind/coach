@@ -17,9 +17,9 @@
             size="sm"
           />
           <USeparator orientation="vertical" class="h-4" />
-          <span class="text-sm sm:text-base font-semibold truncate max-w-[100px] sm:max-w-none">{{
-            t('athlete_title')
-          }}</span>
+          <h1 class="text-sm sm:text-base font-semibold truncate max-w-[100px] sm:max-w-none">
+            {{ t('athlete_title') }}
+          </h1>
         </template>
         <template #right>
           <div class="flex items-center gap-1 sm:gap-2">

@@ -1072,6 +1072,10 @@
         color: 'success'
       })
     } catch (error: any) {
+      if ((error?.statusCode ?? error?.status) === 429) {
+        void handleChatQuotaExceeded()
+        return
+      }
       toast.add({
         title: t.value('toast_edit_failed'),
         description: error?.data?.message || t.value('toast_edit_failed_desc'),
@@ -1158,6 +1162,8 @@
     chatWs.onopen = async () => {
       try {
         const { token } = await ($fetch as any)('/api/websocket-token')
+        // Left the page meanwhile: a ping timer started now would never be cleared
+        if (!chatPageActive) return
         chatWs?.send(JSON.stringify({ type: 'authenticate', token }))
 
         if (chatWsPingTimer) {
@@ -2408,6 +2414,7 @@
           <div class="flex flex-wrap items-center gap-2">
             <div class="flex items-center gap-2">
               <UButton
+                :aria-pressed="memoryTab === 'global'"
                 :variant="memoryTab === 'global' ? 'solid' : 'outline'"
                 color="neutral"
                 size="sm"
@@ -2420,6 +2427,7 @@
                 {{ t('memory_across_chats') }}
               </UButton>
               <UButton
+                :aria-pressed="memoryTab === 'room'"
                 :variant="memoryTab === 'room' ? 'solid' : 'outline'"
                 color="neutral"
                 size="sm"
@@ -2449,6 +2457,7 @@
           <div class="mt-4 flex flex-wrap items-center gap-3">
             <UInput
               v-model="memorySearch"
+              :aria-label="t('memory_search')"
               icon="i-ph-magnifying-glass-bold"
               :placeholder="t('memory_search')"
               class="min-w-0 flex-1 [&_input]:text-base"
@@ -2508,6 +2517,8 @@
                 <div
                   v-for="memory in currentVisibleMemories"
                   :key="memory.id"
+                  v-press
+                  :aria-pressed="selectedMemoryId === memory.id"
                   class="cursor-pointer rounded-xl border p-4 transition-colors"
                   :class="
                     selectedMemoryId === memory.id
@@ -2568,6 +2579,7 @@
                   <div class="space-y-4">
                     <UTextarea
                       v-model="editingMemory.content"
+                      :aria-label="$t({ key: 'memory_content', ns: 'a11y' })"
                       :rows="4"
                       autoresize
                       class="w-full [&_textarea]:text-sm [&_textarea]:leading-6"
@@ -2575,11 +2587,13 @@
                     <div class="grid gap-3 sm:grid-cols-2">
                       <USelect
                         v-model="editingMemory.category"
+                        :aria-label="$t({ key: 'category', ns: 'a11y' })"
                         :items="memoryCategories"
                         class="w-full"
                       />
                       <USelect
                         v-model="editingMemory.scope"
+                        :aria-label="$t({ key: 'scope', ns: 'a11y' })"
                         :items="memoryScopeItems"
                         class="w-full"
                       />
@@ -2758,6 +2772,7 @@
                   <div class="space-y-4">
                     <UTextarea
                       v-model="memoryDraft.content"
+                      :aria-label="$t({ key: 'memory_content', ns: 'a11y' })"
                       :rows="5"
                       autoresize
                       class="w-full [&_textarea]:text-sm [&_textarea]:leading-6"
@@ -2766,11 +2781,13 @@
                     <div class="grid gap-3 sm:grid-cols-2">
                       <USelect
                         v-model="memoryDraft.scope"
+                        :aria-label="$t({ key: 'scope', ns: 'a11y' })"
                         :items="memoryScopeItems"
                         class="w-full"
                       />
                       <USelect
                         v-model="memoryDraft.category"
+                        :aria-label="$t({ key: 'category', ns: 'a11y' })"
                         :items="memoryCategories"
                         class="w-full"
                       />

@@ -13,6 +13,7 @@
       <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
         <!-- 1. Aerobic Decoupling (Drift) & EF Decay -->
         <div
+          data-mouse-shortcut
           class="rounded-lg p-3 cursor-pointer group hover:bg-muted transition-colors"
           @click="
             () => {
@@ -28,11 +29,20 @@
         >
           <div class="flex items-center justify-between mb-6">
             <h3 class="text-base font-semibold text-highlighted">
-              {{ t('advanced_decoupling') }}
+              <button type="button" class="text-left" :disabled="data.advanced.decoupling === null">
+                {{ t('advanced_decoupling') }}
+              </button>
             </h3>
             <div class="flex items-center gap-2">
               <UPopover mode="hover">
-                <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
+                <button
+                  type="button"
+                  class="flex"
+                  :aria-label="t('advanced_decoupling_info')"
+                  @click.stop
+                >
+                  <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
+                </button>
                 <template #content>
                   <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
                     {{ t('advanced_decoupling_info') }}
@@ -78,6 +88,7 @@
 
         <!-- 2. W' Balance (Anaerobic Battery) -->
         <div
+          data-mouse-shortcut
           class="rounded-lg p-3 cursor-pointer group hover:bg-muted transition-colors"
           @click="
             () => {
@@ -93,7 +104,7 @@
           <div class="flex items-center justify-between mb-6">
             <div class="flex flex-col">
               <h3 class="text-base font-semibold text-highlighted">
-                {{ t('advanced_wprime_title') }}
+                <button type="button" class="text-left">{{ t('advanced_wprime_title') }}</button>
               </h3>
               <div v-if="data.advanced.ftpUsed" class="text-2xs text-muted font-semibold mt-0.5">
                 {{ t('advanced_wprime_model', { ftp: data.advanced.ftpUsed }) }}
@@ -101,7 +112,14 @@
             </div>
             <div class="flex items-center gap-2">
               <UPopover mode="hover">
-                <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
+                <button
+                  type="button"
+                  class="flex"
+                  :aria-label="t('advanced_wprime_info')"
+                  @click.stop
+                >
+                  <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
+                </button>
                 <template #content>
                   <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
                     {{ t('advanced_wprime_info') }}
@@ -145,6 +163,7 @@
 
         <!-- 3. Quadrant Analysis (Pedaling Style) -->
         <div
+          data-mouse-shortcut
           class="rounded-lg p-3 cursor-pointer group hover:bg-muted transition-colors"
           @click="
             () => {
@@ -158,11 +177,18 @@
         >
           <div class="flex items-center justify-between mb-6">
             <h3 class="text-base font-semibold text-highlighted">
-              {{ t('advanced_quadrant_title') }}
+              <button type="button" class="text-left">{{ t('advanced_quadrant_title') }}</button>
             </h3>
             <div class="flex items-center gap-2">
               <UPopover mode="hover">
-                <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
+                <button
+                  type="button"
+                  class="flex"
+                  :aria-label="t('advanced_quadrant_info')"
+                  @click.stop
+                >
+                  <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
+                </button>
                 <template #content>
                   <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
                     {{ t('advanced_quadrant_info') }}
@@ -243,6 +269,7 @@
 
         <!-- 4. Coasting Analysis -->
         <div
+          data-mouse-shortcut
           class="rounded-lg p-3 cursor-pointer group hover:bg-muted transition-colors"
           @click="
             () => {
@@ -259,11 +286,18 @@
         >
           <div class="flex items-center justify-between mb-6">
             <h3 class="text-base font-semibold text-highlighted">
-              {{ t('advanced_coasting_title') }}
+              <button type="button" class="text-left">{{ t('advanced_coasting_title') }}</button>
             </h3>
             <div class="flex items-center gap-2">
               <UPopover mode="hover">
-                <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
+                <button
+                  type="button"
+                  class="flex"
+                  :aria-label="t('advanced_coasting_info')"
+                  @click.stop
+                >
+                  <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
+                </button>
                 <template #content>
                   <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
                     {{ t('advanced_coasting_info') }}
@@ -305,6 +339,7 @@
 
         <!-- 5. Matches Burnt -->
         <div
+          data-mouse-shortcut
           class="rounded-lg p-3 cursor-pointer group hover:bg-muted transition-colors"
           @click="
             () => {
@@ -318,11 +353,18 @@
         >
           <div class="flex items-center justify-between mb-6">
             <h3 class="text-base font-semibold text-highlighted">
-              {{ t('advanced_surges_title') }}
+              <button type="button" class="text-left">{{ t('advanced_surges_title') }}</button>
             </h3>
             <div class="flex items-center gap-2">
               <UPopover mode="hover">
-                <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
+                <button
+                  type="button"
+                  class="flex"
+                  :aria-label="t('advanced_surges_info')"
+                  @click.stop
+                >
+                  <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
+                </button>
                 <template #content>
                   <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
                     {{ t('advanced_surges_info') }}
@@ -365,6 +407,7 @@
 
         <!-- 6. Fatigue Sensitivity (Late Fade) -->
         <div
+          data-mouse-shortcut
           class="rounded-lg p-3 cursor-pointer group hover:bg-muted transition-colors"
           @click="
             () => {
@@ -381,11 +424,18 @@
         >
           <div class="flex items-center justify-between mb-6">
             <h3 class="text-base font-semibold text-highlighted">
-              {{ t('advanced_fade_title') }}
+              <button type="button" class="text-left">{{ t('advanced_fade_title') }}</button>
             </h3>
             <div class="flex items-center gap-2">
               <UPopover mode="hover">
-                <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
+                <button
+                  type="button"
+                  class="flex"
+                  :aria-label="t('advanced_fade_info')"
+                  @click.stop
+                >
+                  <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
+                </button>
                 <template #content>
                   <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
                     {{ t('advanced_fade_info') }}
@@ -427,7 +477,14 @@
               {{ t('advanced_stability_title') }}
             </h3>
             <UPopover mode="hover">
-              <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
+              <button
+                type="button"
+                class="flex"
+                :aria-label="t('advanced_stability_info')"
+                @click.stop
+              >
+                <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
+              </button>
               <template #content>
                 <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
                   {{ t('advanced_stability_info') }}
@@ -486,7 +543,14 @@
               {{ t('advanced_recovery_title') }}
             </h3>
             <UPopover mode="hover">
-              <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
+              <button
+                type="button"
+                class="flex"
+                :aria-label="t('advanced_recovery_info')"
+                @click.stop
+              >
+                <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
+              </button>
               <template #content>
                 <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
                   {{ t('advanced_recovery_info') }}
@@ -510,6 +574,7 @@
       <!-- Detailed Match Analysis Table -->
       <div v-if="data.advanced.surges && data.advanced.surges.length > 0" class="space-y-4">
         <div
+          data-mouse-shortcut
           class="flex justify-between items-center group cursor-pointer"
           @click="
             () => {
@@ -519,7 +584,9 @@
         >
           <div class="flex items-center gap-2">
             <h3 class="text-base font-semibold text-highlighted">
-              {{ t('advanced_ledger_title') }}
+              <button type="button" class="text-left" :aria-expanded="showMatches">
+                {{ t('advanced_ledger_title') }}
+              </button>
             </h3>
             <UIcon
               :name="showMatches ? 'i-ph-caret-up-bold' : 'i-ph-caret-down-bold'"
@@ -561,23 +628,24 @@
                 <td
                   class="px-5 py-4 whitespace-nowrap text-xs font-semibold text-highlighted tabular-nums"
                 >
-                  {{ surge.duration }}<span class="text-xs ml-0.5 opacity-50 font-semibold">s</span>
+                  {{ surge.duration
+                  }}<span class="text-xs ml-0.5 text-dimmed font-semibold">s</span>
                 </td>
                 <td
                   class="px-5 py-4 whitespace-nowrap text-xs text-warning font-semibold tabular-nums"
                 >
                   {{ surge.avg_power
-                  }}<span class="text-xs ml-0.5 opacity-50 font-semibold">W</span>
+                  }}<span class="text-xs ml-0.5 text-dimmed font-semibold">W</span>
                 </td>
                 <td
                   class="px-5 py-4 whitespace-nowrap text-xs text-highlighted font-semibold tabular-nums"
                 >
                   {{ surge.max_power
-                  }}<span class="text-xs ml-0.5 opacity-50 font-semibold">W</span>
+                  }}<span class="text-xs ml-0.5 text-dimmed font-semibold">W</span>
                 </td>
                 <td class="px-5 py-4 whitespace-nowrap text-xs text-muted font-medium tabular-nums">
                   {{ surge.cost_avg_power
-                  }}<span class="text-xs ml-0.5 opacity-50 font-semibold">W</span>
+                  }}<span class="text-xs ml-0.5 text-dimmed font-semibold">W</span>
                   {{ t('advanced_ledger_avg') }}
                 </td>
               </tr>

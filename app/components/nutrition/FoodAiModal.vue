@@ -36,15 +36,24 @@
 
         <UTextarea
           v-model="query"
+          :aria-label="t('ai_logger_placeholder')"
           :placeholder="t('ai_logger_placeholder')"
           :rows="4"
+          :maxlength="2000"
           class="w-full"
           autofocus
         />
 
         <div class="flex items-center gap-2">
           <span class="text-xs font-medium text-muted">{{ t('target_meal') }}</span>
-          <USelect v-model="mealType" :items="mealTypes" size="xs" color="neutral" variant="soft" />
+          <USelect
+            v-model="mealType"
+            :aria-label="t('target_meal')"
+            :items="mealTypes"
+            size="xs"
+            color="neutral"
+            variant="soft"
+          />
         </div>
 
         <div v-if="error" class="p-3 bg-error/5 rounded-lg">
@@ -89,6 +98,7 @@
   import { useTranslate } from '@tolgee/vue'
 
   const { t } = useTranslate('nutrition')
+  const { showQuotaPaywall } = useQuotaPaywall()
   const props = defineProps<{
     nutritionId?: string
     date: string
@@ -157,6 +167,10 @@
         error.value = res.message || t.value('ai_parse_error')
       }
     } catch (e: any) {
+      if ((e?.statusCode ?? e?.status) === 429) {
+        await showQuotaPaywall({ operation: 'nutrition_log', reason: 'quota_exceeded' })
+        return
+      }
       error.value = e.data?.message || t.value('ai_coach_error')
     } finally {
       loading.value = false

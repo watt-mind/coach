@@ -1,5 +1,5 @@
 <template>
-  <USlideover v-model:open="isOpen" side="right" :ui="{ content: 'sm:max-w-2xl' }">
+  <USlideover v-model:open="isOpen" :title="title" side="right" :ui="{ content: 'sm:max-w-2xl' }">
     <template #content>
       <div class="flex h-full flex-col bg-default">
         <div class="border-b border-default bg-muted px-5 py-5">
@@ -83,6 +83,7 @@
                     v-for="option in journeyEventOptions"
                     :key="option.id"
                     type="button"
+                    :aria-pressed="isJourneyOptionActive(option)"
                     :class="[
                       'rounded-xl border px-4 py-4 text-left transition',
                       isJourneyOptionActive(option)
@@ -142,6 +143,7 @@
                     v-for="level in severityOptions"
                     :key="level.id"
                     type="button"
+                    :aria-pressed="selectedSeverityId === level.id"
                     :class="[
                       'rounded-xl border px-4 py-4 text-left transition',
                       selectedSeverityId === level.id
@@ -189,6 +191,7 @@
                     :key="preset.id"
                     color="neutral"
                     :variant="selectedTimePreset === preset.id ? 'solid' : 'outline'"
+                    :aria-pressed="selectedTimePreset === preset.id"
                     size="xs"
                     @click="
                       () => {
@@ -199,7 +202,12 @@
                     {{ preset.label }}
                   </UButton>
                 </div>
-                <UInput v-model="journeyForm.timestamp" type="datetime-local" class="w-full" />
+                <UInput
+                  v-model="journeyForm.timestamp"
+                  :aria-label="t('recovery_context_when')"
+                  type="datetime-local"
+                  class="w-full"
+                />
               </div>
 
               <div>
@@ -214,6 +222,7 @@
                 </label>
                 <UTextarea
                   v-model="journeyForm.description"
+                  :aria-label="t('recovery_context_tell_more')"
                   :rows="6"
                   class="w-full"
                   :placeholder="t('recovery_context_description_placeholder')"
@@ -236,6 +245,7 @@
                 <div class="mt-3">
                   <URadioGroup
                     v-model="question.answer"
+                    :aria-label="question.text"
                     :items="[
                       { label: t('recovery_context_answer_yes'), value: 'YES' },
                       { label: t('recovery_context_answer_no'), value: 'NO' }
@@ -250,6 +260,7 @@
                 </label>
                 <UTextarea
                   v-model="checkinForm.userNotes"
+                  :aria-label="t('recovery_context_notes')"
                   :rows="5"
                   class="w-full"
                   :placeholder="t('recovery_context_notes_placeholder')"

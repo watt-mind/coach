@@ -1,5 +1,6 @@
 <template>
   <UCard
+    data-mouse-shortcut
     class="flex flex-col h-full transition-all overflow-hidden group"
     :class="{
       'hover:ring-2 hover:ring-primary cursor-pointer': canInteract,
@@ -17,12 +18,12 @@
         <div class="flex items-center gap-3 min-w-0">
           <UAvatar :src="athlete.image" :alt="athlete.name" size="lg" class="ring-2 ring-default" />
           <div class="min-w-0">
-            <h4
+            <h2
               class="text-sm font-semibold text-highlighted truncate transition-colors"
               :class="{ 'group-hover:text-primary': canInteract }"
             >
               {{ athlete.name }}
-            </h4>
+            </h2>
             <p v-if="!athlete.isMasked" class="text-xs text-muted truncate">
               {{ athlete.email }}
             </p>
@@ -113,6 +114,10 @@
         <div
           v-if="isOvertrained || isSlacking"
           class="absolute top-0 right-0 w-2 h-2 rounded-full bg-error animate-ping"
+          role="img"
+          :aria-label="
+            isOvertrained ? t('athlete_card_fatigue_alert') : t('athlete_card_compliance_alert')
+          "
           :title="
             isOvertrained ? t('athlete_card_fatigue_alert') : t('athlete_card_compliance_alert')
           "

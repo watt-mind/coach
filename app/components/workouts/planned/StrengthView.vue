@@ -78,6 +78,7 @@
           <div
             v-for="(step, stepIndex) in block.steps"
             :key="step.id"
+            data-mouse-shortcut
             class="rounded-none bg-muted px-3 py-4 transition-colors sm:rounded-xl sm:p-4"
             :class="allowEdit ? 'cursor-pointer hover:bg-elevated' : ''"
             @click="
@@ -96,7 +97,13 @@
                   </div>
                   <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-2">
-                      <div class="font-medium text-highlighted">{{ step.name }}</div>
+                      <component
+                        :is="allowEdit ? 'button' : 'div'"
+                        :type="allowEdit ? 'button' : undefined"
+                        class="text-left font-medium text-highlighted"
+                      >
+                        {{ step.name }}
+                      </component>
                       <UButton
                         v-if="step.name"
                         :to="getYouTubeSearchUrl(step.name)"

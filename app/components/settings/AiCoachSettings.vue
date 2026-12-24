@@ -17,6 +17,7 @@
         <div class="flex flex-wrap items-center gap-3">
           <USelect
             v-model="localSettings.aiPersona"
+            :aria-label="t('coach_section_personality')"
             :items="personaOptions"
             size="lg"
             class="min-w-44 flex-1"
@@ -44,6 +45,8 @@
           <div
             v-for="model in modelOptions"
             :key="model.value"
+            v-press="!isModelAvailable(model)"
+            data-mouse-shortcut
             class="flex items-start gap-3 p-4 border rounded-lg cursor-pointer hover:border-primary transition-colors relative"
             :class="{
               'border-primary bg-primary/5': localSettings.aiModelPreference === model.value,
@@ -56,6 +59,7 @@
             "
           >
             <input
+              :aria-label="model.label"
               type="radio"
               :checked="localSettings.aiModelPreference === model.value"
               :disabled="!isModelAvailable(model)"

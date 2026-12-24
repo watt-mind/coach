@@ -1,11 +1,23 @@
 import { Chart as ChartJS, Legend, Tooltip, defaults } from 'chart.js'
+import { chartDescriptionPlugin } from '~/utils/chart-description'
 import { ensureChartJsAnnotationDefaults } from '~/utils/chartjs-annotation'
 
-export default defineNuxtPlugin(() => {
+export default defineNuxtPlugin((nuxtApp) => {
   ensureChartJsAnnotationDefaults()
 
   // Canvas text does not inherit the page's font, so charts need it set here.
   ChartJS.register(Legend, Tooltip)
+
+  // Read when a chart is drawn: the plugin that brings the translations starts after this one.
+  const tolgee = () => nuxtApp.$tolgee
+  ChartJS.register(
+    chartDescriptionPlugin(
+      (key, params) => tolgee().t({ key, ns: 'a11y', params }),
+      () => tolgee().getLanguage() ?? 'en'
+    )
+  )
+
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) defaults.animation = false
 
   defaults.font.family = "'Inter Variable', system-ui, sans-serif"
   defaults.font.size = 12

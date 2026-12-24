@@ -105,9 +105,9 @@
             :ui="{ body: 'p-2 sm:p-4 overflow-hidden' }"
           >
             <template #header>
-              <h3 class="text-base font-semibold text-highlighted">
+              <h2 class="text-base font-semibold text-highlighted">
                 {{ t('intervals_telemetry') }}
-              </h3>
+              </h2>
             </template>
 
             <div class="h-64 sm:h-80 w-full relative">
