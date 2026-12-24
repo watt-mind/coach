@@ -3,6 +3,7 @@ import * as Sentry from '@sentry/nuxt'
 import { prisma } from '../db'
 import { expandStoredChatMessages, truncateMessages } from '../chat/history'
 import { shouldExcludeAssistantMessageFromHistory } from '../chat/message-state'
+import { resolveSavedChange } from '../chat/uncertain-changes'
 import { getJsonObject, toPrismaInputJsonValue } from '../prisma-json'
 import {
   CHAT_TURN_EVENT_TYPE,
@@ -11,7 +12,6 @@ import {
   CHAT_TURN_STATUS,
   type ChatTurnStatus,
   isActiveChatTurnStatus,
-  isMutatingChatTool,
   shouldResumeTurn
 } from '../chat/turns'
 
@@ -38,14 +38,6 @@ function getDeploymentIdentity() {
     process.env.HOSTNAME ||
     'unknown'
   )
-}
-
-function buildRecoveredMutationConfirmation(execution: any) {
-  const result = execution?.result
-  if (typeof result?.message === 'string' && result.message.trim()) {
-    return result.message.trim()
-  }
-  return `Completed ${String(execution?.toolName || 'the requested action').replaceAll('_', ' ')}.`
 }
 
 class ChatTurnService {
@@ -652,23 +644,22 @@ class ChatTurnService {
 
     const metadata = this.getTurnMetadata(turn)
     const recoveryAttempts = Number(metadata.recoveryAttempts || 0)
-    const hasUncertainMutation = (turn.toolExecutions || []).some(
-      (execution: any) => execution.status === 'STARTED' && isMutatingChatTool(execution.toolName)
-    )
-    const completedMutation = [...(turn.toolExecutions || [])]
-      .reverse()
-      .find(
-        (execution: any) =>
-          execution.status === 'COMPLETED' && isMutatingChatTool(execution.toolName)
-      )
-    const shouldCompleteFromMutation = !!completedMutation && !hasUncertainMutation
+    const {
+      confirmation: savedChangeConfirmation,
+      hasUncertainMutation,
+      hasSavedChange
+    } = resolveSavedChange(turn.toolExecutions || [])
+    const shouldCompleteFromMutation = savedChangeConfirmation !== null
     const shouldRequeue =
       !shouldCompleteFromMutation &&
       !hasUncertainMutation &&
+      !hasSavedChange &&
       recoveryAttempts < this.maxRecoveryAttempts
     const interruptionReason = hasUncertainMutation
       ? 'Turn interrupted because a mutating tool may have completed during worker restart.'
-      : 'Turn interrupted after recovery attempts were exhausted.'
+      : hasSavedChange
+        ? 'Turn interrupted after some of its changes were saved.'
+        : 'Turn interrupted after recovery attempts were exhausted.'
     const activeStatuses = [
       CHAT_TURN_STATUS.RECEIVED,
       CHAT_TURN_STATUS.RUNNING,
@@ -740,11 +731,12 @@ class ChatTurnService {
       const draft = turn.messages?.[0]
       if (draft) {
         const draftMetadata = ((draft.metadata as any) || {}) as Record<string, any>
-        const terminalMessage = shouldCompleteFromMutation
-          ? buildRecoveredMutationConfirmation(completedMutation)
-          : typeof draft.content === 'string' && draft.content.trim()
-            ? draft.content
-            : "I couldn't finish this response after reconnecting. No completed changes were retried; please try the request again."
+        const terminalMessage =
+          savedChangeConfirmation !== null
+            ? savedChangeConfirmation
+            : typeof draft.content === 'string' && draft.content.trim()
+              ? draft.content
+              : "I couldn't finish this response after reconnecting. No completed changes were retried; please try the request again."
         await tx.chatMessage.update({
           where: { id: draft.id },
           data: {
@@ -893,7 +885,7 @@ class ChatTurnService {
           take: 1
         },
         toolExecutions: {
-          where: { status: { in: ['STARTED', 'COMPLETED'] } },
+          where: { status: { in: ['STARTED', 'COMPLETED', 'FAILED'] } },
           orderBy: { createdAt: 'asc' },
           select: { status: true, toolName: true, result: true }
         }

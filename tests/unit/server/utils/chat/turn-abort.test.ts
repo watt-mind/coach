@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MockLanguageModelV4 } from 'ai/test'
+import { z } from 'zod'
 
 const h = vi.hoisted(() => {
   process.env.CHAT_TURN_EXECUTION_TIMEOUT_MS = '150'
@@ -9,6 +10,11 @@ const h = vi.hoisted(() => {
     owned: true,
     failedCompletions: 0,
     statuses: [] as Array<{ status: string; extra: any }>,
+    drafts: [] as Array<{ content: string; metadata: any }>,
+    executions: [] as Array<{ status: string; toolName: string; result?: any }>,
+    usage: [] as any[],
+    earlyUsage: [] as any[],
+    tools: {} as Record<string, any>,
     summary: vi.fn()
   }
 })
@@ -26,7 +32,11 @@ vi.mock('../../../../../server/utils/db', () => ({
       }),
       updateMany: async () => ({ count: 0 })
     },
-    llmUsage: { create: async () => ({}), update: async () => ({}) }
+    chatTurnToolExecution: { findMany: async () => h.executions },
+    llmUsage: {
+      create: async ({ data }: any) => h.usage.push(data),
+      update: async ({ data }: any) => h.earlyUsage.push(data)
+    }
   }
 }))
 vi.mock('../../../../../server/utils/services/chatTurnService', () => {
@@ -50,12 +60,11 @@ vi.mock('../../../../../server/utils/services/chatTurnService', () => {
         createdAt: new Date(),
         metadata: {}
       }),
-      updateAssistantDraft: async ({ content, metadata }: any) => ({
-        id: 'draft-1',
-        content,
-        createdAt: new Date(),
-        metadata
-      }),
+      upsertToolResultMessage: async () => ({}),
+      updateAssistantDraft: async ({ content, metadata }: any) => {
+        h.drafts.push({ content, metadata })
+        return { id: 'draft-1', content, createdAt: new Date(), metadata }
+      },
       updateStatusIfOwned: async (_id: string, _run: string, status: string, extra: any) => {
         if (status === 'COMPLETED' && h.failedCompletions-- > 0) throw new Error('db down')
         if (h.owned) h.statuses.push({ status, extra })
@@ -73,7 +82,10 @@ vi.mock('../../../../../server/utils/ai-operation-settings', () => ({
 vi.mock('../../../../../server/utils/ai-user-settings', () => ({
   getUserAiSettings: async () => ({ aiModelPreference: 'flash', aiMemoryEnabled: false })
 }))
-vi.mock('../../../../../server/utils/ai-tools', () => ({ getToolsWithContext: () => ({}) }))
+vi.mock('../../../../../server/utils/ai-tools', async (importOriginal) => ({
+  ...(await importOriginal<any>()),
+  getToolsWithContext: () => h.tools
+}))
 vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
   ...(await importOriginal<any>()),
   getUserTimezone: async () => 'UTC'
@@ -95,9 +107,9 @@ vi.mock('../../../../../server/utils/chat/approval-continuation', () => ({
 vi.mock('../../../../../server/utils/chat/skills', async (importOriginal) => ({
   ...(await importOriginal<any>()),
   classifyChatSkills: async () => ({
-    skillIds: ['general_chat'],
+    skillIds: Object.keys(h.tools).length ? ['planning_write'] : ['general_chat'],
     confidence: 1,
-    useTools: false
+    useTools: Object.keys(h.tools).length > 0
   })
 }))
 
@@ -206,5 +218,221 @@ describe('a chat turn that does not get its whole answer (CW-1171)', () => {
 
     await expect(executeChatTurn('turn-1', 'run-1')).resolves.toMatchObject({ success: true })
     expect(h.statuses.at(-1)!.status).toBe('COMPLETED')
+  })
+})
+
+describe('a chat turn that stops after a tool step (CW-1173)', () => {
+  const finish = (reason: string) => ({
+    type: 'finish',
+    finishReason: { unified: reason, raw: reason },
+    usage
+  })
+  const callTool = (toolName: string) => [
+    { type: 'tool-call', toolCallId: `call-${toolName}`, toolName, input: '{}' },
+    finish('tool-calls')
+  ]
+  const say = (text: string) => [
+    { type: 'text-start', id: '1' },
+    { type: 'text-delta', id: '1', delta: text }
+  ]
+  const failure = { type: 'error', error: new Error('provider unavailable') }
+  const answer = (text: string) => [...say(text), { type: 'text-end', id: '1' }, finish('stop')]
+
+  /** Plays one list of parts per request. `Error` refuses the request, `'hang'` waits for the abort. */
+  function scriptedModel(...steps: Array<any[] | Error>) {
+    let index = 0
+    return new MockLanguageModelV4({
+      doStream: async ({ abortSignal }: any) => {
+        const step = steps[index++] ?? new Error('unexpected request')
+        if (step instanceof Error) throw step
+        return {
+          stream: new ReadableStream({
+            start(controller) {
+              controller.enqueue({ type: 'stream-start', warnings: [] })
+              for (const part of step) if (part !== 'hang') controller.enqueue(part)
+              if (!step.includes('hang')) return controller.close()
+              abortSignal.addEventListener('abort', () =>
+                controller.error(new DOMException('aborted', 'AbortError'))
+              )
+            }
+          })
+        }
+      }
+    } as any)
+  }
+
+  const addTool = (toolName: string, options: Record<string, any> = {}, status = 'COMPLETED') => {
+    h.tools[toolName] = {
+      description: toolName,
+      inputSchema: z.object({}),
+      execute: async () => {
+        const result = { success: true, message: `${toolName} done.` }
+        h.executions.push({ status, toolName, result })
+        return result
+      },
+      ...options
+    }
+  }
+  const chatUsage = () => h.usage.filter((row) => row.operation === 'chat')
+  const refusal = new Error('provider unavailable')
+
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    h.summary.mockReset().mockResolvedValue({})
+    h.owned = true
+    h.failedCompletions = 0
+    h.statuses = []
+    h.drafts = []
+    h.executions = []
+    h.usage = []
+    h.earlyUsage = []
+    h.tools = {}
+    addTool('get_planned_workouts')
+    addTool('update_planned_workout')
+  })
+
+  it('fails when the provider keeps failing after a read-only tool', async () => {
+    h.model = scriptedModel(callTool('get_planned_workouts'), refusal, refusal)
+
+    await expect(executeChatTurn('turn-1', 'run-1')).rejects.toThrow('provider unavailable')
+
+    expect(h.model.doStreamCalls).toHaveLength(3)
+    expect(h.statuses.at(-1)!.status).toBe('FAILED')
+    expect(h.statuses.map((s) => s.status)).not.toContain('COMPLETED')
+    expect(chatUsage()).toEqual([])
+  })
+
+  it('fails when the retry reaches the provider but its answer breaks after a tool step', async () => {
+    h.model = scriptedModel(
+      callTool('get_planned_workouts'),
+      refusal,
+      callTool('get_planned_workouts'),
+      refusal
+    )
+
+    await expect(executeChatTurn('turn-1', 'run-1')).rejects.toThrow('provider unavailable')
+
+    expect(h.statuses.at(-1)!.status).toBe('FAILED')
+    expect(chatUsage()).toEqual([])
+    expect(h.usage.map((row) => row.errorType)).toEqual(['EMPTY_RESPONSE_RETRY', 'PROVIDER_ERROR'])
+  })
+
+  it('completes when the retry after a read-only tool gets an answer', async () => {
+    h.model = scriptedModel(callTool('get_planned_workouts'), refusal, answer('Rest today.'))
+
+    await expect(executeChatTurn('turn-1', 'run-1')).resolves.toMatchObject({ success: true })
+
+    expect(h.statuses.at(-1)!.status).toBe('COMPLETED')
+    expect(h.drafts.at(-1)!.content).toBe('Rest today.')
+  })
+
+  it('keeps partial text but marks the answer as failed', async () => {
+    h.model = scriptedModel(callTool('get_planned_workouts'), [...say('Your next ride'), failure])
+
+    await expect(executeChatTurn('turn-1', 'run-1')).rejects.toThrow('provider unavailable')
+
+    expect(h.model.doStreamCalls).toHaveLength(2)
+    expect(h.statuses.at(-1)!.status).toBe('FAILED')
+    expect(h.drafts.at(-1)).toMatchObject({
+      content: 'Your next ride',
+      metadata: { turnStatus: 'FAILED' }
+    })
+    expect(chatUsage()).toEqual([])
+  })
+
+  it('completes when the model goes on and answers after a step with an error', async () => {
+    h.model = scriptedModel([failure, ...callTool('get_planned_workouts')], answer('Rest today.'))
+
+    await expect(executeChatTurn('turn-1', 'run-1')).resolves.toMatchObject({ success: true })
+    expect(h.drafts.at(-1)!.content).toBe('Rest today.')
+  })
+
+  it.each([
+    ['the provider fails', refusal],
+    ['the provider fails in the middle of the text', [...say('I moved'), failure]],
+    ['the time limit passes', ['hang']]
+  ])('confirms a saved change when %s', async (_name, lastStep) => {
+    h.model = scriptedModel(callTool('update_planned_workout'), lastStep as any)
+
+    await expect(executeChatTurn('turn-1', 'run-1')).resolves.toMatchObject({ success: true })
+
+    expect(h.model.doStreamCalls).toHaveLength(2)
+    expect(h.statuses.at(-1)).toMatchObject({
+      status: 'COMPLETED',
+      extra: { failureReason: null }
+    })
+    expect(h.drafts.at(-1)).toMatchObject({
+      content:
+        'update_planned_workout done.\n\nThe answer stopped early, so check that everything you asked for was saved.',
+      metadata: { turnStatus: 'COMPLETED', isDraft: false, failureReason: null }
+    })
+    expect(chatUsage()).toEqual([])
+    expect(h.earlyUsage.at(-1)).toMatchObject({ errorType: 'RECOVERED_COMPLETED_MUTATION' })
+  })
+
+  it('does not count a read-only tool as a saved change on the time limit', async () => {
+    h.model = scriptedModel(callTool('get_planned_workouts'), ['hang'])
+
+    await expect(executeChatTurn('turn-1', 'run-1')).rejects.toThrow()
+    expect(h.statuses.at(-1)!.status).toBe('FAILED')
+  })
+
+  it('does not count a data sync as a saved change', async () => {
+    addTool('sync_data')
+    h.model = scriptedModel(callTool('sync_data'), ['hang'])
+
+    await expect(executeChatTurn('turn-1', 'run-1')).rejects.toThrow()
+    expect(h.statuses.at(-1)!.status).toBe('FAILED')
+  })
+
+  it('does not confirm an earlier change when the last one failed', async () => {
+    addTool('delete_planned_workout', {}, 'FAILED')
+    h.model = scriptedModel(
+      callTool('update_planned_workout'),
+      callTool('delete_planned_workout'),
+      refusal
+    )
+
+    await expect(executeChatTurn('turn-1', 'run-1')).rejects.toThrow()
+    expect(h.statuses.at(-1)).toMatchObject({
+      status: 'FAILED',
+      extra: { failureReason: expect.stringContaining('may already be saved') }
+    })
+  })
+
+  it('does not count a change that waits for approval as saved', async () => {
+    addTool('update_planned_workout', { needsApproval: true })
+    const [call] = callTool('update_planned_workout')
+    h.model = scriptedModel([call, failure])
+
+    await expect(executeChatTurn('turn-1', 'run-1')).rejects.toThrow('provider unavailable')
+
+    expect(h.executions).toEqual([])
+    expect(h.statuses.at(-1)!.status).toBe('FAILED')
+  })
+
+  it('says that a change may be saved when it was still running', async () => {
+    addTool('update_planned_workout', {}, 'STARTED')
+    h.model = scriptedModel(callTool('update_planned_workout'), ['hang'])
+
+    await expect(executeChatTurn('turn-1', 'run-1')).rejects.toThrow()
+    expect(h.statuses.at(-1)).toMatchObject({
+      status: 'FAILED',
+      extra: { failureReason: expect.stringContaining('may already be saved') }
+    })
+  })
+
+  it('writes nothing after another run took the turn over', async () => {
+    h.model = scriptedModel(callTool('update_planned_workout'), ['hang'])
+    const turn = executeChatTurn('turn-1', 'run-1')
+    turn.catch(() => {})
+    await vi.waitFor(() => expect(h.model.doStreamCalls).toHaveLength(2))
+    h.owned = false
+    const draftCount = h.drafts.length
+
+    await expect(turn).rejects.toThrow()
+    expect(h.drafts).toHaveLength(draftCount)
+    expect(h.statuses.map((s) => s.status)).not.toContain('COMPLETED')
   })
 })

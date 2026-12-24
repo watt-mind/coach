@@ -38,6 +38,7 @@ import { normalizeCoreMessagesForGemini } from './core-message-normalizer'
 import { extractMemoryCandidatesFromConversation } from './memory-extraction'
 import { findToolNameRepair } from './tool-call-repair'
 import { getToolResultError } from './tool-execution'
+import { findSavedChange, UNCERTAIN_CHANGE_MESSAGE } from './uncertain-changes'
 import {
   classifyChatSkills,
   composeSkillInstructions,
@@ -1679,8 +1680,11 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
               )
             }
           },
-          onStepEnd: async ({ toolCalls, toolResults, usage }) => {
+          onStepEnd: async ({ toolCalls, toolResults, usage, finishReason }) => {
             latestUsage = usage
+            // The SDK can go on after a step that failed. Only an error with no good step after it
+            // leaves the answer unfinished.
+            if (finishReason !== 'error') providerError = undefined
             if (toolCalls) {
               toolCalls.forEach((tc) => {
                 historyToolCalls.set(tc.toolCallId, tc)
@@ -1772,6 +1776,22 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
                       error: formatErrorForLog(error)
                     })
                   })
+                return
+              }
+
+              // The SDK also ends the response when the provider fails after a tool step. The attempt
+              // is thrown as failed below; text that already reached the athlete stays.
+              if (providerError !== undefined) {
+                await logAttemptUsage({
+                  attemptIndex,
+                  usage,
+                  success: false,
+                  errorType: 'PROVIDER_ERROR',
+                  errorMessage: 'The provider failed before the answer was complete.',
+                  responsePreview: assistantText,
+                  durationMs: Math.max(0, Date.now() - startedAt.getTime()),
+                  repairPromptUsed
+                })
                 return
               }
 
@@ -2063,6 +2083,9 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         if (endError && !turnCompleted) {
           throw endError
         }
+        if (providerError !== undefined && !turnCompleted && !shouldRetryEmptyResponse) {
+          throw providerError
+        }
 
         return shouldRetryEmptyResponse
       }
@@ -2088,14 +2111,32 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         const isExplicitTimeout =
           terminalTimeoutReason === CHAT_TURN_TIMEOUT_REASON.FIRST_OUTPUT_TIMEOUT ||
           terminalTimeoutReason === CHAT_TURN_TIMEOUT_REASON.EXECUTION_TIMEOUT
-        const terminalStatus = isExplicitTimeout
-          ? CHAT_TURN_STATUS.FAILED
-          : error?.name === 'AbortError'
+        const isInterrupted = !isExplicitTimeout && error?.name === 'AbortError'
+        // Like stale turn recovery: a change that was saved is confirmed, not offered for a retry.
+        const savedChange = isInterrupted
+          ? null
+          : await findSavedChange(turn.id).catch((lookupError) => {
+              console.error('[ChatTurn] Looking up saved changes failed:', {
+                turnId: activeTurn.id,
+                error: formatErrorForLog(lookupError)
+              })
+              return null
+            })
+        const completedFromMutation = !!savedChange?.confirmation
+        const terminalStatus = completedFromMutation
+          ? CHAT_TURN_STATUS.COMPLETED
+          : isInterrupted
             ? CHAT_TURN_STATUS.INTERRUPTED
             : CHAT_TURN_STATUS.FAILED
-        const reason =
-          terminalFailureReason ||
-          (error?.name === 'AbortError' ? 'Turn aborted.' : TURN_FAILED_MESSAGE)
+        const reason = completedFromMutation
+          ? null
+          : savedChange?.hasUncertainMutation || savedChange?.hasSavedChange
+            ? UNCERTAIN_CHANGE_MESSAGE
+            : terminalFailureReason ||
+              (error?.name === 'AbortError' ? 'Turn aborted.' : TURN_FAILED_MESSAGE)
+        if (savedChange?.confirmation) {
+          assistantText = savedChange.confirmation
+        }
         const finishedAt = new Date()
         const executionDurationMs = Math.max(0, finishedAt.getTime() - startedAt.getTime())
         const hiddenBecauseEmptyFailure = !hasVisibleAssistantArtifacts({
@@ -2104,7 +2145,11 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           toolResults: allToolResults
         })
 
-        currentPhase = isExplicitTimeout ? currentPhase : 'failed'
+        if (completedFromMutation) {
+          currentPhase = 'recovered_from_completed_mutation'
+        } else if (!isExplicitTimeout) {
+          currentPhase = 'failed'
+        }
 
         await persistDraft(terminalStatus, true, {
           interrupted: terminalStatus === CHAT_TURN_STATUS.INTERRUPTED,
@@ -2156,11 +2201,14 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         ).catch(() => null)
         await chatTurnService.recordEvent(
           turn.id,
-          terminalStatus === CHAT_TURN_STATUS.INTERRUPTED
-            ? CHAT_TURN_EVENT_TYPE.TURN_INTERRUPTED
-            : CHAT_TURN_EVENT_TYPE.TURN_FAILED,
+          completedFromMutation
+            ? CHAT_TURN_EVENT_TYPE.TURN_COMPLETED
+            : terminalStatus === CHAT_TURN_STATUS.INTERRUPTED
+              ? CHAT_TURN_EVENT_TYPE.TURN_INTERRUPTED
+              : CHAT_TURN_EVENT_TYPE.TURN_FAILED,
           {
             reason:
+              (completedFromMutation ? 'recovered_from_completed_mutation' : null) ||
               terminalTimeoutReason ||
               (terminalStatus === CHAT_TURN_STATUS.INTERRUPTED ? 'interrupted' : 'failed'),
             failureReason: reason,
@@ -2170,7 +2218,11 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           } as any
         )
         await broadcastTurnStatus(
-          terminalStatus === CHAT_TURN_STATUS.INTERRUPTED ? 'turn_interrupted' : 'turn_failed',
+          completedFromMutation
+            ? 'turn_completed'
+            : terminalStatus === CHAT_TURN_STATUS.INTERRUPTED
+              ? 'turn_interrupted'
+              : 'turn_failed',
           {
             status: terminalStatus,
             assistantMessageId: draft.id,
@@ -2184,8 +2236,9 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
             where: { id: earlyUsage.id },
             data: {
               model: modelName,
-              success: false,
+              success: completedFromMutation,
               errorType:
+                (completedFromMutation ? 'RECOVERED_COMPLETED_MUTATION' : '') ||
                 (terminalTimeoutReason ? String(terminalTimeoutReason).toUpperCase() : '') ||
                 (terminalStatus === CHAT_TURN_STATUS.INTERRUPTED ? 'INTERRUPTED' : 'FAILED'),
               errorMessage: terminalFailureReason || error?.message || reason,
@@ -2194,6 +2247,16 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
             }
           })
           .catch(() => null)
+        if (completedFromMutation) {
+          console.warn('[ChatTurn] Turn stopped early after saving a change:', {
+            turnId: activeTurn.id,
+            error: formatErrorForLog(error)
+          })
+          return {
+            success: true,
+            assistantMessageId: draft.id
+          }
+        }
         throw error
       }
     } catch (error: any) {

@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import ChatDomainToolCard from '../../../app/components/chat/ChatDomainToolCard.vue'
+
+vi.mock('@tolgee/vue', () => import('../mocks/tolgee-en'))
 
 describe('ChatDomainToolCard', () => {
   it('treats patch_nutrition_items as a nutrition tool', () => {

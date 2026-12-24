@@ -9,6 +9,7 @@
   import WidgetSettingsModal from '~/components/analytics/WidgetSettingsModal.vue'
 
   const { t } = useTranslate('analytics')
+  const { presetText, categoryText } = usePresetText()
   definePageMeta({
     middleware: 'auth'
   })
@@ -106,6 +107,8 @@
       return [
         widget.name,
         widget.description,
+        presetText(widget.name),
+        presetText(widget.description),
         widget.source,
         widget.category,
         widget.audience
@@ -128,10 +131,11 @@
     const search = widgetSearch.value.trim().toLowerCase()
     return customLibraryWidgets.value.filter((widget) => {
       if (!search) return true
-      return [widget.name, widget.description, widget.source].some((value) =>
-        String(value || '')
-          .toLowerCase()
-          .includes(search)
+      return [widget.name, presetText(widget.name), widget.description, widget.source].some(
+        (value) =>
+          String(value || '')
+            .toLowerCase()
+            .includes(search)
       )
     })
   })
@@ -152,11 +156,12 @@
       selectedWidget.value.recommendedScope !== 'self' &&
       selectedAthleteIds.value.length === 0
   )
-  const selectedCategoryLabel = computed(
-    () =>
-      ANALYTICS_PRESET_CATEGORIES.find((entry) => entry.value === selectedWidget.value?.category)
-        ?.label || t.value('custom')
-  )
+  const selectedCategoryLabel = computed(() => {
+    const category = ANALYTICS_PRESET_CATEGORIES.find(
+      (entry) => entry.value === selectedWidget.value?.category
+    )
+    return category ? categoryText(category) : t.value('custom')
+  })
   const overlayOptions = computed<AnalyticsOverlayOption[]>(
     () => selectedWidget.value?.availableOverlays || []
   )
@@ -168,8 +173,9 @@
     if (selectedOverlayIds.value.length === 0) return t.value('off')
     if (selectedOverlayIds.value.length === 1) {
       return (
-        overlayOptions.value.find((overlay) => overlay.id === selectedOverlayIds.value[0])?.label ||
-        t.value('browse_overlays_active', { count: 1 })
+        presetText(
+          overlayOptions.value.find((overlay) => overlay.id === selectedOverlayIds.value[0])?.label
+        ) || t.value('browse_overlays_active', { count: 1 })
       )
     }
     return t.value('browse_overlays_active', { count: selectedOverlayIds.value.length })
@@ -273,7 +279,7 @@
   function widgetDescription(widget: any) {
     return widget.isCustom && widget.description === 'Custom visualization'
       ? t.value('custom_visualization')
-      : widget.description
+      : presetText(widget.description)
   }
 
   async function pinToDashboard() {
@@ -544,7 +550,7 @@
                   <h2
                     class="text-2xl font-black uppercase tracking-tight text-gray-900 dark:text-white sm:text-4xl"
                   >
-                    {{ selectedWidget.name }}
+                    {{ presetText(selectedWidget.name) }}
                   </h2>
                   <div class="flex flex-wrap gap-1">
                     <UBadge v-if="selectedWidget.flagship" color="warning" variant="soft" size="xs">
@@ -782,9 +788,11 @@
                                 </div>
                                 <div class="min-w-0 flex-1">
                                   <div class="text-sm font-bold text-highlighted">
-                                    {{ overlay.label }}
+                                    {{ presetText(overlay.label) }}
                                   </div>
-                                  <p class="text-xs text-muted">{{ overlay.description }}</p>
+                                  <p class="text-xs text-muted">
+                                    {{ presetText(overlay.description) }}
+                                  </p>
                                 </div>
                               </button>
                             </div>

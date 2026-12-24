@@ -10,6 +10,9 @@ const read = (locale: string, ns: string): Record<string, string> =>
 const AREAS = [
   ['analytics', ''],
   ['coaching', ''],
+  ['chat', ''],
+  ['quotas', ''],
+  ['developer', ''],
   ['fitness', ''],
   ['dashboard', 'recovery_context_'],
   ['dashboard', 'monthly_comparison_'],

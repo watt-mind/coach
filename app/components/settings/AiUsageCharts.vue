@@ -89,7 +89,7 @@
                   :style="{ backgroundColor: getColor(index) }"
                 />
                 <div class="flex-1 min-w-0">
-                  <div class="text-sm truncate">{{ formatOperation(item.operation) }}</div>
+                  <div class="text-sm truncate">{{ operationName(item.operation) }}</div>
                 </div>
               </div>
               <div class="flex items-center gap-2">
@@ -122,6 +122,7 @@
   import { useTranslate } from '@tolgee/vue'
 
   const { t } = useTranslate('settings')
+  const { operationName } = useOperationName()
   const loading = ref(true)
   const { formatDateUTC, getUserLocalDate } = useFormat()
   const chartContainer = ref<HTMLElement | null>(null)
@@ -234,7 +235,7 @@
       segments.push({
         path,
         color: getColor(index),
-        label: item.operation,
+        label: operationName(item.operation),
         value: item.calls,
         percentage: item.percentage
       })
@@ -255,13 +256,6 @@
       '#f97316' // orange
     ]
     return colors[index % colors.length] || '#3b82f6'
-  }
-
-  function formatOperation(op: string): string {
-    return op
-      .split('_')
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(' ')
   }
 
   function formatDateLabel(dateStr: string): string {

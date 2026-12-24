@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { computed } from 'vue'
+  import { useTranslate } from '@tolgee/vue'
   import ChatMdcContent from '~/components/chat/ChatMdcContent.vue'
   import ChatToolCall from '~/components/ChatToolCall.vue'
   import ChatChart from '~/components/ChatChart.vue'
@@ -9,6 +10,7 @@
   import ChatTicketToolCard from '~/components/chat/ChatTicketToolCard.vue'
   import { hasRenderableStructure } from '~/utils/workout-structure'
 
+  const { t } = useTranslate('chat')
   const props = withDefaults(
     defineProps<{
       message: any
@@ -78,7 +80,7 @@
 
   const getApprovalCardResult = (approvalId: string) =>
     getApprovalResult(approvalId) ??
-    (isDraftCancelled.value ? 'Cancelled by a later message.' : null)
+    (isDraftCancelled.value ? t.value('message_cancelled_later') : null)
 
   // Extract charts from both metadata (persisted) and tool parts (immediate)
   const charts = computed(() => {
@@ -252,7 +254,7 @@
           v-if="isUserMessage && message.metadata?.editedAt"
           class="mt-2 text-[11px] text-gray-500"
         >
-          Edited
+          {{ t('message_edited') }}
         </div>
       </div>
 
@@ -266,7 +268,7 @@
         >
           <img
             :src="part.url"
-            :alt="part.filename || 'Uploaded image'"
+            :alt="part.filename || t('message_uploaded_image')"
             class="max-h-80 w-full object-cover"
           />
         </a>
@@ -305,7 +307,7 @@
             "
             class="h-4 w-4"
           />
-          <span>{{ part.filename || 'Open attachment' }}</span>
+          <span>{{ part.filename || t('message_open_attachment') }}</span>
         </a>
       </div>
 
