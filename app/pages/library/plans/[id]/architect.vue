@@ -21,7 +21,7 @@
 
         <template #title>
           <ClientOnly>
-            <span v-if="draftPlan">{{ draftPlan.name }}</span>
+            <span>{{ draftPlan?.name || t('architect_title') }}</span>
             <template #fallback>
               <span>{{ t('architect_title') }}</span>
             </template>
@@ -181,76 +181,24 @@
                       class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center lg:justify-end"
                     >
                       <!-- Chart metric toggle -->
-                      <div
-                        class="inline-flex w-full items-center rounded-xl border border-default bg-muted p-1 sm:w-auto"
-                      >
-                        <UButton
-                          :aria-pressed="chartMetric === 'tss'"
-                          :color="chartMetric === 'tss' ? 'primary' : 'neutral'"
-                          :variant="chartMetric === 'tss' ? 'soft' : 'ghost'"
-                          size="sm"
-                          class="flex-1 sm:flex-none"
-                          @click="
-                            () => {
-                              chartMetric = 'tss'
-                            }
-                          "
-                          >TSS</UButton
-                        >
-                        <UButton
-                          :aria-pressed="chartMetric === 'minutes'"
-                          :color="chartMetric === 'minutes' ? 'primary' : 'neutral'"
-                          :variant="chartMetric === 'minutes' ? 'soft' : 'ghost'"
-                          size="sm"
-                          class="flex-1 sm:flex-none"
-                          @click="
-                            () => {
-                              chartMetric = 'minutes'
-                            }
-                          "
-                          >{{ t('architect_minutes') }}</UButton
-                        >
-                      </div>
+                      <UTabs
+                        v-model="chartMetric"
+                        :items="chartMetrics"
+                        :content="false"
+                        size="sm"
+                        class="w-full sm:w-auto"
+                      />
 
                       <div class="mx-1 hidden h-6 w-px bg-default sm:block" />
 
                       <!-- View switcher -->
-                      <div
-                        class="inline-flex w-full items-center rounded-xl border border-default bg-muted p-1 sm:w-auto"
-                      >
-                        <UButton
-                          :aria-pressed="viewMode === 'board'"
-                          :color="viewMode === 'board' ? 'primary' : 'neutral'"
-                          :variant="viewMode === 'board' ? 'soft' : 'ghost'"
-                          size="sm"
-                          icon="i-ph-calendar-dots-bold"
-                          class="flex-1 sm:flex-none"
-                          @click="
-                            () => {
-                              viewMode = 'board'
-                            }
-                          "
-                        >
-                          <span class="sm:hidden">{{ t('architect_board') }}</span>
-                          <span class="hidden sm:inline">{{ t('architect_weekly_board') }}</span>
-                        </UButton>
-                        <UButton
-                          :aria-pressed="viewMode === 'table'"
-                          :color="viewMode === 'table' ? 'primary' : 'neutral'"
-                          :variant="viewMode === 'table' ? 'soft' : 'ghost'"
-                          size="sm"
-                          icon="i-ph-table-bold"
-                          class="flex-1 sm:flex-none"
-                          @click="
-                            () => {
-                              viewMode = 'table'
-                            }
-                          "
-                        >
-                          <span class="sm:hidden">{{ t('architect_table') }}</span>
-                          <span class="hidden sm:inline">{{ t('architect_plan_table') }}</span>
-                        </UButton>
-                      </div>
+                      <UTabs
+                        v-model="viewMode"
+                        :items="viewModes"
+                        :content="false"
+                        size="sm"
+                        class="w-full sm:w-auto"
+                      />
                     </div>
                   </div>
                 </div>
@@ -814,6 +762,14 @@
   const { serverError } = useServerMessage()
 
   const { t } = useTranslate('library')
+  const chartMetrics = computed(() => [
+    { label: 'TSS', value: 'tss' },
+    { label: t.value('architect_minutes'), value: 'minutes' }
+  ])
+  const viewModes = computed(() => [
+    { label: t.value('architect_weekly_board'), value: 'board', icon: 'i-ph-calendar-dots-bold' },
+    { label: t.value('architect_plan_table'), value: 'table', icon: 'i-ph-table-bold' }
+  ])
 
   const route = useRoute()
   const planId = route.params.id as string

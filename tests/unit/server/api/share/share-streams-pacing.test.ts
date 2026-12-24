@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 /**
  * CW-441: the public share endpoint must gate the split-strategy verdict the same way the
@@ -308,6 +308,9 @@ describe('GET /api/share/workouts/[token]/streams pacing verdict gate (CW-441)',
     })
 
     it('returns no owner fields and no owner id on the splits fallback path', async () => {
+      // The response holds the time, whose milliseconds could be the number looked for below.
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-01T00:00:00Z') })
+      onTestFinished(() => void vi.useRealTimers())
       findByWorkoutId.mockResolvedValue(null)
       workoutFindUnique.mockResolvedValue(makeRawSplitsWorkout())
 

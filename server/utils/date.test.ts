@@ -33,6 +33,15 @@ describe('date utilities', () => {
     }
   })
 
+  it.each([
+    ['day after tomorrow', '2026-03-03'],
+    ['the day before yesterday', '2026-02-27']
+  ])('resolves "%s"', (reference, date) => {
+    const result = resolveRelativeDateReference(reference, 'Europe/Budapest', '2026-03-01')
+
+    expect(result.success && result.resolvedDateString).toBe(date)
+  })
+
   it('resolves last night to yesterday with an evening hint', () => {
     const result = resolveRelativeDateReference('last night', 'Europe/Budapest', '2026-03-01')
 

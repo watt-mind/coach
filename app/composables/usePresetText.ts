@@ -1,4 +1,5 @@
 import { useTranslate } from '@tolgee/vue'
+import { chartTypeLabel } from '~/utils/enum-label'
 import { presetTextKey } from '~/utils/preset-text'
 
 export function usePresetText() {
@@ -20,5 +21,9 @@ export function usePresetText() {
   const categoryText = (category: { value: string; label: string }) =>
     translate(`preset_category_${category.value}`, category.label)
 
-  return { presetText, categoryText }
+  /** Shown name of a chart type such as `stackedBar`. */
+  const chartTypeText = (type?: string | null) =>
+    type ? translate(`chart_type_${type}`, chartTypeLabel(type)) : ''
+
+  return { presetText, categoryText, chartTypeText }
 }

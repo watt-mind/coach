@@ -1,0 +1,13 @@
+{
+  "accept": "Accept",
+  "change": "Change",
+  "close": "Close",
+  "current_accepted": "You accepted usage statistics and recordings.",
+  "current_rejected": "You rejected usage statistics and recordings.",
+  "policy_link": "Cookie Policy",
+  "reject": "Reject",
+  "settings": "Cookie settings",
+  "settings_description": "Choose whether Coach Watts may collect usage statistics and record sessions in this browser.",
+  "text": "May we count visits with Google Analytics and record some sessions to find errors? The site works the same without. The cookies it needs to run are always on.",
+  "title": "Cookies"
+}

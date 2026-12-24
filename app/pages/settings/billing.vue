@@ -487,7 +487,7 @@
 
 <template>
   <div class="space-y-6">
-    <header v-if="isPremium || showSuccessMessage" class="px-1 sm:px-0">
+    <header class="px-1 sm:px-0">
       <div class="flex items-center justify-between">
         <div>
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
@@ -497,7 +497,10 @@
             {{ t('billing_description') }}
           </p>
         </div>
-        <div v-if="userStore.user?.subscriptionStatus" class="hidden sm:block">
+        <div
+          v-if="(isPremium || showSuccessMessage) && userStore.user?.subscriptionStatus"
+          class="hidden sm:block"
+        >
           <UBadge
             :color="getStatusColor(userStore.user?.subscriptionStatus) as any"
             variant="subtle"
@@ -934,7 +937,7 @@
         <!-- Entitlements Summary -->
         <UCard :ui="{ ...profileSettingsCardUi, body: 'p-4 sm:p-6' }">
           <template #header>
-            <h2 class="text-base font-semibold text-highlighted text-center">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('billing_entitlements_title') }}
             </h2>
           </template>
@@ -1012,10 +1015,7 @@
 
       <!-- 1. Pricing & Comparison -->
       <!-- Show ONLY if NOT premium (or in modal) -->
-      <div
-        v-if="!isPremium && !showSuccessMessage"
-        class="space-y-4 order-1 lg:order-1 pt-8 lg:pt-0 border-t lg:border-t-0 border-default"
-      >
+      <div v-if="!isPremium && !showSuccessMessage" class="space-y-4 order-1">
         <div class="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1">
           <h2 class="text-base font-semibold text-highlighted">
             {{ t('billing_plans_title') }}

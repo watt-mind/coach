@@ -16,6 +16,10 @@ const presets = [
 for (const preset of presets) {
   PRESET_TEXT_KEYS.set(preset.name, `preset_${preset.id}_name`)
   PRESET_TEXT_KEYS.set(preset.description, `preset_${preset.id}_desc`)
+  // Some presets share one explanation; the first one carries its translation.
+  if (preset.insightCopy && !PRESET_TEXT_KEYS.has(preset.insightCopy)) {
+    PRESET_TEXT_KEYS.set(preset.insightCopy, `preset_${preset.id}_why`)
+  }
 }
 for (const preset of ANALYTICS_SYSTEM_PRESETS) {
   for (const overlay of preset.availableOverlays || []) {

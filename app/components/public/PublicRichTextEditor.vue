@@ -7,6 +7,7 @@
         size="xs"
         color="neutral"
         variant="ghost"
+        :aria-pressed="!!editor?.isActive('paragraph')"
         :active="editor?.isActive('paragraph')"
         active-color="primary"
         active-variant="soft"
@@ -22,6 +23,7 @@
         size="xs"
         color="neutral"
         variant="ghost"
+        :aria-pressed="!!editor?.isActive('heading', { level: 2 })"
         :active="editor?.isActive('heading', { level: 2 })"
         active-color="primary"
         active-variant="soft"
@@ -38,6 +40,7 @@
         size="xs"
         color="neutral"
         variant="ghost"
+        :aria-pressed="!!editor?.isActive('bold')"
         :active="editor?.isActive('bold')"
         active-color="primary"
         active-variant="soft"
@@ -53,6 +56,7 @@
         size="xs"
         color="neutral"
         variant="ghost"
+        :aria-pressed="!!editor?.isActive('italic')"
         :active="editor?.isActive('italic')"
         active-color="primary"
         active-variant="soft"
@@ -69,6 +73,7 @@
         size="xs"
         color="neutral"
         variant="ghost"
+        :aria-pressed="!!editor?.isActive('bulletList')"
         :active="editor?.isActive('bulletList')"
         active-color="primary"
         active-variant="soft"
@@ -84,6 +89,7 @@
         size="xs"
         color="neutral"
         variant="ghost"
+        :aria-pressed="!!editor?.isActive('orderedList')"
         :active="editor?.isActive('orderedList')"
         active-color="primary"
         active-variant="soft"
@@ -155,10 +161,13 @@
     defineProps<{
       modelValue?: string | null
       placeholder?: string
+      /** What the text is for, read by screen readers. */
+      label?: string
     }>(),
     {
       modelValue: null,
-      placeholder: undefined
+      placeholder: undefined,
+      label: undefined
     }
   )
 
@@ -189,10 +198,12 @@
     content: '',
     editable: true,
     editorProps: {
-      attributes: {
+      attributes: () => ({
+        'aria-label': props.label || props.placeholder || t.value('pp_editor_placeholder'),
+        'aria-multiline': 'true',
         class:
           'prose prose-sm max-w-none focus:outline-none min-h-40 text-highlighted dark:prose-invert prose-img:rounded-lg'
-      }
+      })
     },
     onUpdate: ({ editor }) => {
       let content: string | null = null

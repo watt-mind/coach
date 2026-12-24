@@ -117,6 +117,20 @@ const authBypassUser =
     : ''
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
+// The visitor agrees to usage statistics, not to advertising.
+const GTAG_INIT_COMMANDS: ['consent', 'default', Record<string, 'granted' | 'denied'>][] = [
+  [
+    'consent',
+    'default',
+    {
+      analytics_storage: 'granted',
+      ad_storage: 'denied',
+      ad_user_data: 'denied',
+      ad_personalization: 'denied'
+    }
+  ]
+]
+
 export default defineNuxtConfig({
   hooks: {
     // The same page under each language prefix: /de/pricing next to /pricing.
@@ -226,11 +240,15 @@ export default defineNuxtConfig({
   // `enabled` on the build-time env installed mocks forever and killed tracking.
   gtag: {
     enabled: true,
+    initCommands: GTAG_INIT_COMMANDS,
+    // Nothing loads before the visitor agrees: app/plugins/cookie-consent.client.ts starts it.
+    initMode: 'manual',
     id: process.env.NUXT_PUBLIC_GTAG_ID || '',
     tags: [
-      ...(process.env.NUXT_PUBLIC_GA_MEASUREMENT_ID
-        ? [process.env.NUXT_PUBLIC_GA_MEASUREMENT_ID]
-        : ['G-M3CJW4RW5S'])
+      {
+        id: process.env.NUXT_PUBLIC_GA_MEASUREMENT_ID || 'G-M3CJW4RW5S',
+        initCommands: GTAG_INIT_COMMANDS
+      }
     ]
   },
 

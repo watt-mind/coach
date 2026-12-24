@@ -3,7 +3,7 @@
     <USkeleton v-if="loading" class="h-44 w-full" />
 
     <template v-else-if="latest">
-      <div class="flex items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h2 class="text-base font-semibold text-highlighted">
           <NuxtLink v-if="compact" to="/fitness" class="hover:text-primary">{{ heading }}</NuxtLink>
           <template v-else>{{ heading }}</template>
@@ -14,7 +14,7 @@
           variant="subtle"
           size="xs"
           trailing-icon="i-ph-info-bold"
-          class="font-semibold"
+          class="shrink-0 whitespace-nowrap font-semibold"
           @click="showStatusModal = true"
         >
           {{ statusLabel }}

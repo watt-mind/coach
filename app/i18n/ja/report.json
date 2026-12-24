@@ -64,7 +64,6 @@
   "confidence": "信頼度：{value}%",
   "model": "モデル：{version}",
   "print_pdf": "印刷 / PDFで保存",
-  "share_coming_soon": "共有（近日公開）",
   "type_weekly_analysis": "週間トレーニング分析",
   "type_last_3_workouts": "直近3回のワークアウト分析",
   "type_last_3_nutrition": "直近3日間の栄養分析",

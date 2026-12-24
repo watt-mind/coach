@@ -124,6 +124,18 @@
           />
 
           <ProfileCommunicationSettings v-if="activeTab === 'communication'" />
+
+          <UCard v-if="activeTab === 'communication'" :ui="profileSettingsCardUi">
+            <div class="flex flex-wrap items-center justify-between gap-4">
+              <div class="min-w-0 flex-1 basis-60">
+                <h2 class="text-base font-semibold text-highlighted">{{ tCookies('settings') }}</h2>
+                <p class="mt-1 text-sm text-muted">{{ tCookies('settings_description') }}</p>
+              </div>
+              <UButton color="neutral" variant="outline" @click="reopenCookieSettings">
+                {{ tCookies('change') }}
+              </UButton>
+            </div>
+          </UCard>
         </div>
       </div>
     </template>
@@ -217,6 +229,8 @@
   const { serverError, errorText } = useServerMessage()
 
   const { t } = useTranslate('profile')
+  const { t: tCookies } = useTranslate('cookies')
+  const { reopen: reopenCookieSettings } = useCookieConsent()
   const { t: authT } = useTranslate('auth')
   const { data } = useAuth()
   const user = computed(() => data.value?.user)

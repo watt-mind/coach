@@ -1,4 +1,22 @@
+import { useTranslate } from '@tolgee/vue'
 import type { RecoveryContextItem } from '~/types/recovery-context'
+
+/** The server names daily check-ins in English; athletes see their own language. */
+export function useRecoveryContextLabels() {
+  const { t } = useTranslate('fitness')
+  return (items: RecoveryContextItem[]) =>
+    items.map((item) =>
+      item.kind === 'daily_checkin'
+        ? {
+            ...item,
+            label: t.value('recovery_source_daily_checkin'),
+            // Without answers or a note the description only repeats the label.
+            description: item.description === item.origin ? null : item.description,
+            origin: ''
+          }
+        : item
+    )
+}
 
 export function useRecoveryContext(period: Ref<string | number> | ComputedRef<string | number>) {
   const normalizedPeriod = computed(() => unref(period))
@@ -11,7 +29,8 @@ export function useRecoveryContext(period: Ref<string | number> | ComputedRef<st
     default: () => []
   }) as any
 
-  const items = computed(() => data.value || [])
+  const withLabels = useRecoveryContextLabels()
+  const items = computed(() => withLabels(data.value || []))
 
   const activeToday = computed(() => {
     const today = getUserLocalDate().toISOString().slice(0, 10)

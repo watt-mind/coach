@@ -676,5 +676,6 @@
   "stripe_plan_changed_desc": "Il tuo piano è stato modificato. Il credito verrà applicato alla prossima fattura.",
   "stripe_upgrade_failed": "Upgrade non riuscito",
   "stripe_downgrade_failed": "Cambio di piano non riuscito",
-  "stripe_change_failed_desc": "Impossibile modificare il tuo piano. Riprova dalla pagina di fatturazione."
+  "stripe_change_failed_desc": "Impossibile modificare il tuo piano. Riprova dalla pagina di fatturazione.",
+  "coach_card_title": "Come lavora il tuo coach"
 }

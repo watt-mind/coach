@@ -362,6 +362,10 @@ export async function buildAthleteContext(
     if (settings.length > 0) {
       athleteContext += `- **Preferences**: ${settings.join(' | ')}\n`
     }
+    if (!intervalsIntegration) {
+      athleteContext +=
+        '- **Intervals.icu**: not connected. Do not offer to publish or sync workouts there.\n'
+    }
 
     if (hrv4tBaseline) {
       athleteContext += `- **HRV4Training Baseline (Last 30 days)**: Min=${hrv4tBaseline.min}, Max=${hrv4tBaseline.max} (based on ${hrv4tBaseline.count} entries). *Note: Readiness scores below are normalized to 1-100% based on this individual range.*\n`

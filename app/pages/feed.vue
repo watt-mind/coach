@@ -33,7 +33,7 @@
               color="primary"
               variant="solid"
               size="sm"
-              class="font-semibold text-xs"
+              class="max-sm:hidden font-semibold text-xs"
               :aria-label="t('header_chat')"
             >
               <span class="hidden sm:inline">{{ t('header_chat') }}</span>

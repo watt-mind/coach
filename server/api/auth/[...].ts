@@ -5,8 +5,9 @@ import StravaProvider from 'next-auth/providers/strava'
 import { PrismaAdapter } from '@next-auth/prisma-adapter'
 import { prisma } from '../../utils/db'
 import { dispatchTask } from '../../utils/task-dispatcher'
-import { deleteCookie, eventHandler, isMethod, setCookie } from 'h3'
+import { deleteCookie, eventHandler, getCookie, isMethod, setCookie } from 'h3'
 import { logAction } from '../../utils/audit'
+import { COOKIE_CONSENT_NAME } from '../../../shared/cookie-consent'
 import { DEFAULT_TRIAL_DAYS } from '../../../shared/trial-config'
 import {
   triggerInitialProviderIngest,
@@ -442,7 +443,10 @@ const authHandler = NuxtAuthHandler({
 
       if (accountCount === 1) {
         try {
-          await recordAccountCreated(user.id, account.provider)
+          const event = await currentEvent()
+          await recordAccountCreated(user.id, account.provider, {
+            statisticsAllowed: event ? getCookie(event, COOKIE_CONSENT_NAME) === 'all' : false
+          })
         } catch (error) {
           console.error('[Auth] Failed to record account_created analytics:', error)
         }

@@ -115,6 +115,7 @@
           <div
             v-for="network in networks"
             :key="network"
+            data-mouse-shortcut
             @click="
               () => {
                 void emitNetworkClick(network)

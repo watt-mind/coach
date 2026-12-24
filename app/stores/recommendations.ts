@@ -6,6 +6,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
   const todayWorkouts = ref<any[]>([])
   const loading = ref(false)
   const loadingWorkout = ref(false)
+  const workoutsLoaded = ref(false)
   const generating = ref(false)
   const generatingAdHoc = ref(false)
   const currentRecommendationId = ref<string | null>(null)
@@ -35,6 +36,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
       todayWorkouts.value = []
     } finally {
       loadingWorkout.value = false
+      workoutsLoaded.value = true
     }
   }
 
@@ -206,6 +208,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
     todayWorkouts,
     loading,
     loadingWorkout,
+    workoutsLoaded,
     generating,
     generatingAdHoc,
     fetchTodayRecommendation,

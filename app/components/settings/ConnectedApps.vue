@@ -1,8 +1,8 @@
 <template>
   <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
     <!-- Intervals.icu -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <div
           class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
@@ -18,8 +18,8 @@
         </div>
       </div>
 
-      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
-        <div v-if="!intervalsConnected" class="flex flex-col items-end gap-2">
+      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
+        <div v-if="!intervalsConnected" class="flex flex-col items-end gap-1">
           <UButton
             color="neutral"
             variant="outline"
@@ -73,7 +73,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-ph-dots-three-vertical-bold"
+              icon="i-ph-dots-three-bold"
             />
           </UDropdownMenu>
         </div>
@@ -81,8 +81,8 @@
     </UCard>
 
     <!-- WHOOP -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <div
           class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
@@ -98,7 +98,7 @@
         </div>
       </div>
 
-      <div class="flex flex-col gap-2 pt-4 border-t border-default mt-auto">
+      <div class="ml-auto flex shrink-0 flex-col gap-2">
         <div class="flex items-center justify-end gap-2">
           <div v-if="!whoopConnected">
             <UTooltip
@@ -145,7 +145,7 @@
                 color="neutral"
                 variant="outline"
                 size="sm"
-                icon="i-ph-dots-three-vertical-bold"
+                icon="i-ph-dots-three-bold"
               />
             </UDropdownMenu>
           </div>
@@ -154,8 +154,8 @@
     </UCard>
 
     <!-- Oura -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <div
           class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
@@ -171,7 +171,7 @@
         </div>
       </div>
 
-      <div class="flex flex-col gap-2 pt-4 border-t border-default mt-auto">
+      <div class="ml-auto flex shrink-0 flex-col gap-2">
         <div class="flex items-center justify-end gap-2">
           <div v-if="!ouraConnected">
             <UButton
@@ -209,7 +209,7 @@
                 color="neutral"
                 variant="outline"
                 size="sm"
-                icon="i-ph-dots-three-vertical-bold"
+                icon="i-ph-dots-three-bold"
               />
             </UDropdownMenu>
           </div>
@@ -218,8 +218,8 @@
     </UCard>
 
     <!-- Withings -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <div
           class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
@@ -235,7 +235,7 @@
         </div>
       </div>
 
-      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
+      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
         <div v-if="!withingsConnected">
           <UButton
             color="neutral"
@@ -272,7 +272,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-ph-dots-three-vertical-bold"
+              icon="i-ph-dots-three-bold"
             />
           </UDropdownMenu>
         </div>
@@ -280,8 +280,8 @@
     </UCard>
 
     <!-- Yazio -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <div
           class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
@@ -297,7 +297,7 @@
         </div>
       </div>
 
-      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
+      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
         <div v-if="!yazioConnected">
           <UButton
             color="neutral"
@@ -334,7 +334,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-ph-dots-three-vertical-bold"
+              icon="i-ph-dots-three-bold"
             />
           </UDropdownMenu>
         </div>
@@ -342,8 +342,8 @@
     </UCard>
 
     <!-- Fitbit -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <div
           class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
@@ -359,7 +359,7 @@
         </div>
       </div>
 
-      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
+      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
         <div v-if="!fitbitConnected">
           <UButton
             color="neutral"
@@ -396,7 +396,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-ph-dots-three-vertical-bold"
+              icon="i-ph-dots-three-bold"
             />
           </UDropdownMenu>
         </div>
@@ -404,8 +404,8 @@
     </UCard>
 
     <!-- Hevy -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <div
           class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
@@ -421,7 +421,7 @@
         </div>
       </div>
 
-      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
+      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
         <div v-if="!hevyConnected">
           <UButton
             color="neutral"
@@ -458,7 +458,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-ph-dots-three-vertical-bold"
+              icon="i-ph-dots-three-bold"
             />
           </UDropdownMenu>
         </div>
@@ -466,8 +466,8 @@
     </UCard>
 
     <!-- Liftosaur -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <div class="w-12 h-12 flex items-center justify-center shrink-0 overflow-hidden rounded-lg">
           <img
             src="/images/logos/liftosaur.svg"
@@ -481,7 +481,7 @@
         </div>
       </div>
 
-      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
+      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
         <div v-if="!liftosaurConnected">
           <UButton
             color="neutral"
@@ -518,7 +518,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-ph-dots-three-vertical-bold"
+              icon="i-ph-dots-three-bold"
             />
           </UDropdownMenu>
         </div>
@@ -526,8 +526,8 @@
     </UCard>
 
     <!-- Garmin -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <div class="w-12 h-12 flex items-center justify-center shrink-0 overflow-hidden">
           <img
             src="/images/logos/Garmin_Connect_app_1024x1024.png"
@@ -551,7 +551,7 @@
         :description="garminErrorMessage"
       />
 
-      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
+      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
         <div v-if="!garminConnected">
           <UButton
             color="neutral"
@@ -588,7 +588,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-ph-dots-three-vertical-bold"
+              icon="i-ph-dots-three-bold"
             />
           </UDropdownMenu>
         </div>
@@ -596,8 +596,8 @@
     </UCard>
 
     <!-- Wahoo -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <div
           class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
@@ -613,7 +613,7 @@
         </div>
       </div>
 
-      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
+      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
         <div v-if="!wahooConnected">
           <UButton
             color="neutral"
@@ -650,7 +650,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-ph-dots-three-vertical-bold"
+              icon="i-ph-dots-three-bold"
             />
           </UDropdownMenu>
         </div>
@@ -658,8 +658,8 @@
     </UCard>
 
     <!-- Polar -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <div
           class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
@@ -675,7 +675,7 @@
         </div>
       </div>
 
-      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
+      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
         <div v-if="!polarConnected">
           <UButton
             color="neutral"
@@ -712,7 +712,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-ph-dots-three-vertical-bold"
+              icon="i-ph-dots-three-bold"
             />
           </UDropdownMenu>
         </div>
@@ -720,8 +720,8 @@
     </UCard>
 
     <!-- Strava -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <div
           class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
@@ -737,7 +737,7 @@
         </div>
       </div>
 
-      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
+      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
         <div v-if="!stravaConnected">
           <UTooltip
             :text="
@@ -783,7 +783,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-ph-dots-three-vertical-bold"
+              icon="i-ph-dots-three-bold"
             />
           </UDropdownMenu>
         </div>
@@ -791,8 +791,8 @@
     </UCard>
 
     <!-- ROUVY -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <div class="w-12 h-12 flex items-center justify-center shrink-0 overflow-hidden">
           <img
             src="/images/logos/rouvy-symbol-rgb.svg"
@@ -806,7 +806,7 @@
         </div>
       </div>
 
-      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
+      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
         <div v-if="!rouvyConnected">
           <UButton
             color="neutral"
@@ -843,7 +843,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-ph-dots-three-vertical-bold"
+              icon="i-ph-dots-three-bold"
             />
           </UDropdownMenu>
         </div>
@@ -851,8 +851,8 @@
     </UCard>
 
     <!-- Ultrahuman -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <div
           class="w-12 h-12 flex items-center justify-center shrink-0 overflow-hidden rounded-lg bg-black p-1.5"
         >
@@ -868,7 +868,7 @@
         </div>
       </div>
 
-      <div class="flex flex-col gap-2 pt-4 border-t border-default mt-auto">
+      <div class="ml-auto flex shrink-0 flex-col gap-2">
         <div class="flex items-center justify-end gap-2">
           <div v-if="!ultrahumanConnected">
             <UButton
@@ -906,7 +906,7 @@
                 color="neutral"
                 variant="outline"
                 size="sm"
-                icon="i-ph-dots-three-vertical-bold"
+                icon="i-ph-dots-three-bold"
               />
             </UDropdownMenu>
           </div>
@@ -915,8 +915,8 @@
     </UCard>
 
     <!-- Telegram -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <div
           class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
@@ -928,7 +928,7 @@
         </div>
       </div>
 
-      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
+      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
         <div v-if="!telegramConnected">
           <UButton
             color="neutral"
@@ -961,7 +961,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-ph-dots-three-vertical-bold"
+              icon="i-ph-dots-three-bold"
             />
           </UDropdownMenu>
         </div>

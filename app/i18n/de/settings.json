@@ -676,5 +676,6 @@
   "stripe_plan_changed_desc": "Dein Tarif wurde geändert. Guthaben wird mit deiner nächsten Rechnung verrechnet.",
   "stripe_upgrade_failed": "Upgrade fehlgeschlagen",
   "stripe_downgrade_failed": "Tarifwechsel fehlgeschlagen",
-  "stripe_change_failed_desc": "Dein Tarif konnte nicht geändert werden. Versuche es über die Abrechnungsseite."
+  "stripe_change_failed_desc": "Dein Tarif konnte nicht geändert werden. Versuche es über die Abrechnungsseite.",
+  "coach_card_title": "So arbeitet dein Coach"
 }

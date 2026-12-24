@@ -1,6 +1,7 @@
 <script setup lang="ts">
   import type { NuxtError } from '#app'
   import { useTranslate } from '@tolgee/vue'
+  import CookieConsent from '~/components/CookieConsent.vue'
   import PublicFooter from '~/components/layout/PublicFooter.vue'
   import PublicHeader from '~/components/layout/PublicHeader.vue'
   import PublicPageMissing from '~/components/public/PublicPageMissing.vue'
@@ -52,5 +53,6 @@
       </main>
       <PublicFooter />
     </div>
+    <CookieConsent />
   </UApp>
 </template>

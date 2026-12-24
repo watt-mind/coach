@@ -953,7 +953,7 @@
                       :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
                       color="neutral"
                       variant="ghost"
-                      icon="i-ph-dots-three-vertical-bold"
+                      icon="i-ph-dots-three-bold"
                       size="xs"
                       class="shrink-0 opacity-0 transition group-hover:opacity-100"
                       @click.stop
@@ -1072,7 +1072,7 @@
                             :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
                             color="neutral"
                             variant="ghost"
-                            icon="i-ph-dots-three-vertical-bold"
+                            icon="i-ph-dots-three-bold"
                             size="xs"
                           />
                         </UDropdownMenu>

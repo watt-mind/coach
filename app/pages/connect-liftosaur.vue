@@ -11,7 +11,7 @@
     </template>
 
     <template #body>
-      <div class="max-w-2xl mx-auto">
+      <div class="w-full max-w-2xl mx-auto">
         <UCard>
           <template #header>
             <div class="flex items-center gap-4">

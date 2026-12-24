@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="settings">
     <template #header>
-      <UDashboardNavbar :title="t('navigation_settings_title')">
+      <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="t('navigation_settings_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -18,7 +18,7 @@
     </template>
 
     <template #body>
-      <div class="w-full p-0 sm:p-6" :class="isFullWidth ? 'max-w-full' : 'max-w-4xl mx-auto'">
+      <div class="w-full pt-2 sm:p-6" :class="isFullWidth ? 'max-w-full' : 'max-w-4xl mx-auto'">
         <div class="px-1 sm:px-0">
           <NuxtPage />
         </div>

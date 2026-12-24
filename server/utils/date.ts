@@ -327,8 +327,10 @@ export function resolveRelativeDateReference(
   else if (normalized === 'yesterday' || normalized === 'last night') {
     resolvedDate = shiftUtcCalendarDate(baseDate, -1)
     if (normalized === 'last night') assumedTimeOfDay = 'evening'
-  } else if (normalized === 'day before yesterday') {
+  } else if (/^(the )?day before yesterday$/.test(normalized)) {
     resolvedDate = shiftUtcCalendarDate(baseDate, -2)
+  } else if (/^(the )?day after tomorrow$/.test(normalized)) {
+    resolvedDate = shiftUtcCalendarDate(baseDate, 2)
   } else if (normalized === 'tonight') {
     resolvedDate = baseDate
     assumedTimeOfDay = 'evening'

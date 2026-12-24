@@ -13,6 +13,8 @@ type TrackOptions = {
 
 function isAnalyticsEnabled() {
   if (import.meta.server) return false
+  // An event from before the consent must not be sent after it either.
+  if (useState('cookie-consent').value !== 'all') return false
 
   const config = useRuntimeConfig()
   return Boolean(config.public.gtag?.enabled || config.public.gtag?.id)

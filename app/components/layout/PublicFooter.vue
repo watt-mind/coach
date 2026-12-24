@@ -2,7 +2,9 @@
   import { useTranslate } from '@tolgee/vue'
 
   const { t } = useTranslate('common')
+  const { t: tCookies } = useTranslate('cookies')
   const localePath = useLocalePath()
+  const { reopen } = useCookieConsent()
 
   const links = computed(() => [
     { label: t.value('footer.pricing'), to: localePath('/pricing') },
@@ -41,6 +43,13 @@
           class="inline-flex min-h-11 items-center text-toned underline-offset-4 hover:underline"
           >{{ link.label }}</NuxtLink
         >
+        <button
+          type="button"
+          class="inline-flex min-h-11 cursor-pointer items-center whitespace-nowrap text-toned underline-offset-4 hover:underline"
+          @click="reopen"
+        >
+          {{ tCookies('settings') }}
+        </button>
       </nav>
     </div>
   </footer>

@@ -17,6 +17,10 @@
   }>()
 
   const { t } = useTranslate('analytics')
+  const scopeModes = computed(() => [
+    { label: t.value('single'), value: 'single' },
+    { label: t.value('compare'), value: 'compare' }
+  ])
   const attrs = useAttrs()
   const athletes = ref<any[]>([])
   const loading = ref(false)
@@ -153,36 +157,14 @@
 
     <template #content>
       <div class="w-[320px] space-y-3 p-3">
-        <div class="inline-flex w-full items-center rounded-xl border border-default bg-muted p-1">
-          <UButton
-            size="sm"
-            color="neutral"
-            :variant="!compareMode ? 'outline' : 'ghost'"
-            :aria-pressed="!compareMode"
-            class="flex-1"
-            @click="
-              () => {
-                compareMode = false
-              }
-            "
-          >
-            {{ t('single') }}
-          </UButton>
-          <UButton
-            size="sm"
-            color="neutral"
-            :variant="compareMode ? 'outline' : 'ghost'"
-            :aria-pressed="compareMode"
-            class="flex-1"
-            @click="
-              () => {
-                compareMode = true
-              }
-            "
-          >
-            {{ t('compare') }}
-          </UButton>
-        </div>
+        <UTabs
+          :model-value="compareMode ? 'compare' : 'single'"
+          :items="scopeModes"
+          :content="false"
+          size="sm"
+          class="w-full"
+          @update:model-value="compareMode = $event === 'compare'"
+        />
 
         <UInput
           v-model="search"

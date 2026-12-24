@@ -7,6 +7,14 @@
   } from '~/utils/analytics-presets'
 
   const { t } = useTranslate('analytics')
+  const railTabs = computed(() => [
+    { label: t.value('roster'), value: 'roster' },
+    { label: t.value('library'), value: 'library' }
+  ])
+  const rosterModes = computed(() => [
+    { label: t.value('single'), value: 'single', icon: 'i-ph-user-bold' },
+    { label: t.value('compare'), value: 'compare', icon: 'i-ph-users-bold' }
+  ])
   const { presetText, categoryText } = usePresetText()
   const props = defineProps<{
     leftRailTab: 'roster' | 'library'
@@ -15,6 +23,7 @@
     activeCategory: 'all' | AnalyticsPresetCategory
     rosterMode: 'single' | 'compare'
     loadingAthletes: boolean
+    hasAthletes: boolean
     filteredAthletes: any[]
     selectedAthleteIds: string[]
     groupedSystemWidgets: any[]
@@ -67,83 +76,38 @@
 
 <template>
   <div class="space-y-3 p-3">
-    <div class="inline-flex w-full items-center rounded-xl border border-default bg-muted p-1">
-      <UButton
-        size="sm"
-        color="neutral"
-        :variant="leftRailTab === 'roster' ? 'outline' : 'ghost'"
-        :aria-pressed="leftRailTab === 'roster'"
-        class="flex-1"
-        @click="
-          () => {
-            void emit('update:leftRailTab', 'roster')
-          }
-        "
-      >
-        {{ t('roster') }}
-      </UButton>
-      <UButton
-        size="sm"
-        color="neutral"
-        :variant="leftRailTab === 'library' ? 'outline' : 'ghost'"
-        :aria-pressed="leftRailTab === 'library'"
-        class="flex-1"
-        @click="
-          () => {
-            void emit('update:leftRailTab', 'library')
-          }
-        "
-      >
-        {{ t('library') }}
-      </UButton>
-    </div>
+    <UTabs
+      v-if="hasAthletes"
+      :model-value="leftRailTab"
+      :items="railTabs"
+      :content="false"
+      size="sm"
+      class="w-full"
+      @update:model-value="emit('update:leftRailTab', $event as 'roster' | 'library')"
+    />
 
     <div v-if="leftRailTab === 'roster'" class="space-y-2">
       <div class="text-xs font-medium text-muted">
         {{ t('athlete_roster') }}
       </div>
-      <div class="flex items-center gap-2">
+      <div class="space-y-2">
         <UInput
           :model-value="athleteSearch"
           icon="i-ph-magnifying-glass-bold"
           :placeholder="t('search_athletes')"
           :aria-label="t('search_athletes')"
           size="sm"
-          class="flex-1"
+          class="w-full"
           @update:model-value="emit('update:athleteSearch', $event)"
         />
-        <div class="inline-flex items-center gap-1 rounded-full border border-default bg-muted p-1">
-          <UButton
-            size="xs"
-            color="neutral"
-            :variant="rosterMode === 'single' ? 'soft' : 'ghost'"
-            :aria-pressed="rosterMode === 'single'"
-            class="rounded-full px-3"
-            icon="i-ph-user-bold"
-            @click="
-              () => {
-                void emit('update:rosterMode', 'single')
-              }
-            "
-          >
-            {{ t('single') }}
-          </UButton>
-          <UButton
-            size="xs"
-            color="neutral"
-            :variant="rosterMode === 'compare' ? 'soft' : 'ghost'"
-            :aria-pressed="rosterMode === 'compare'"
-            class="rounded-full px-3"
-            icon="i-ph-users-bold"
-            @click="
-              () => {
-                void emit('update:rosterMode', 'compare')
-              }
-            "
-          >
-            {{ t('compare') }}
-          </UButton>
-        </div>
+        <UTabs
+          :model-value="rosterMode"
+          :items="rosterModes"
+          :content="false"
+          size="sm"
+          class="w-full"
+          @update:model-value="emit('update:rosterMode', $event as 'single' | 'compare')"
+        />
       </div>
     </div>
 

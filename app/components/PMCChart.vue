@@ -157,6 +157,8 @@
     Filler
   } from 'chart.js'
 
+  import type { RecoveryContextItem } from '~/types/recovery-context'
+
   const { enumLabel } = useEnumLabel()
   const { errorText } = useServerMessage()
 
@@ -184,7 +186,9 @@
   const loading = ref(true)
   const error = ref<string | null>(null)
   const pmcData = ref<any>(null)
-  const wellnessEvents = ref<WellnessOverlayEvent[]>([])
+  const rawWellnessEvents = ref<RecoveryContextItem[]>([])
+  const withLabels = useRecoveryContextLabels()
+  const wellnessEvents = computed<WellnessOverlayEvent[]>(() => withLabels(rawWellnessEvents.value))
   const trainingLoadDisplayMode = computed(
     () => userStore.user?.dashboardSettings?.trainingLoad?.displayMode || 'adjusted'
   )
@@ -338,7 +342,7 @@
         })
       ])
       pmcData.value = data
-      wellnessEvents.value = (eventData as WellnessOverlayEvent[]) || []
+      rawWellnessEvents.value = eventData || []
     } catch (e: any) {
       console.error('Error fetching PMC data:', e)
       error.value = errorText(e) || t.value('pmc_load_error')

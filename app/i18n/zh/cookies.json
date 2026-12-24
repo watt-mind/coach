@@ -1,0 +1,13 @@
+{
+  "accept": "同意",
+  "change": "更改",
+  "close": "关闭",
+  "current_accepted": "你已同意使用统计和会话录制。",
+  "current_rejected": "你已拒绝使用统计和会话录制。",
+  "policy_link": "Cookie 政策",
+  "reject": "拒绝",
+  "settings": "Cookie 设置",
+  "settings_description": "选择是否允许 Coach Watts 在此浏览器中收集使用统计并录制会话。",
+  "text": "我们可以使用 Google Analytics 统计访问量，并录制部分会话以查找错误吗？不同意也不影响网站使用。网站运行所需的 Cookie 始终启用。",
+  "title": "Cookie"
+}

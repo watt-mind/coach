@@ -3,7 +3,7 @@
     <template #header>
       <div class="flex items-center gap-2">
         <UIcon name="i-ph-sparkle-bold" class="w-5 h-5 text-primary" />
-        <h2 class="text-lg font-semibold text-highlighted">{{ t('ai_coach_header') }}</h2>
+        <h2 class="text-lg font-semibold text-highlighted">{{ t('coach_card_title') }}</h2>
       </div>
     </template>
 
@@ -63,7 +63,7 @@
               type="radio"
               :checked="localSettings.aiModelPreference === model.value"
               :disabled="!isModelAvailable(model)"
-              class="mt-1"
+              class="mt-1 accent-primary"
             />
             <div class="flex-1">
               <div class="flex items-center gap-2">

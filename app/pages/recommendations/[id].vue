@@ -49,7 +49,7 @@
     </template>
 
     <template #body>
-      <div class="space-y-6 sm:space-y-10">
+      <div class="mx-auto w-full max-w-4xl">
         <div v-if="pending" class="flex justify-center py-12">
           <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
         </div>
@@ -60,18 +60,20 @@
           </h1>
 
           <!-- Main Content Section -->
-          <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 lg:gap-6">
-            <!-- Left: Main Detail (2/3) -->
-            <div class="lg:col-span-2 space-y-4 sm:space-y-6">
+          <div>
+            <div class="space-y-4 sm:space-y-6">
               <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }">
                 <template #header>
-                  <div class="flex items-center justify-between">
-                    <div class="flex items-center gap-2">
+                  <div class="flex items-start justify-between gap-3">
+                    <div class="flex flex-wrap items-center gap-2">
                       <UBadge :color="priorityColor" variant="subtle">
-                        {{ upperFirst(formatPriority(rec.priority)) }}
+                        {{ formatPriority(rec.priority) }}
                       </UBadge>
                       <UBadge color="neutral" variant="soft">
                         {{ enumLabel(rec.sourceType) }} / {{ metricLabel(rec.metric) }}
+                      </UBadge>
+                      <UBadge v-if="rec.period" color="neutral" variant="soft">
+                        {{ t('detail_days', { count: rec.period }) }}
                       </UBadge>
                     </div>
                     <div class="text-xs text-muted">
@@ -88,30 +90,20 @@
                 </div>
 
                 <template #footer>
-                  <div class="flex flex-wrap items-center justify-between w-full gap-3">
-                    <div
-                      class="flex flex-wrap items-center gap-3 w-full sm:w-auto justify-center sm:justify-start"
-                    >
+                  <div class="flex flex-wrap items-center gap-2">
+                    <template v-if="rec.status === 'ACTIVE'">
                       <UButton
-                        v-if="!rec.implementationGuide"
-                        icon="i-ph-sparkle-bold"
-                        color="neutral"
-                        variant="outline"
-                        :loading="generatingGuide"
+                        color="primary"
+                        icon="i-ph-check-bold"
                         @click="
                           () => {
-                            void generateGuide()
+                            void updateStatus('COMPLETED')
                           }
                         "
                       >
-                        {{ t('detail_generate_plan') }}
+                        {{ t('detail_mark_complete') }}
                       </UButton>
-                      <AiFeedback v-if="rec.llmUsageId" :llm-usage-id="rec.llmUsageId" />
-                    </div>
-
-                    <div class="flex items-center justify-end gap-3 w-full sm:w-auto">
                       <UButton
-                        v-if="rec.status === 'ACTIVE'"
                         color="neutral"
                         variant="ghost"
                         @click="
@@ -122,24 +114,29 @@
                       >
                         {{ t('detail_dismiss') }}
                       </UButton>
-                      <UButton
-                        v-if="rec.status === 'ACTIVE'"
-                        color="neutral"
-                        variant="outline"
-                        icon="i-ph-check-bold"
-                        class="font-semibold"
-                        @click="
-                          () => {
-                            void updateStatus('COMPLETED')
-                          }
-                        "
-                      >
-                        {{ t('detail_mark_complete') }}
-                      </UButton>
-                      <UBadge v-else color="neutral" variant="solid" class="font-semibold">
-                        {{ formatStatus(rec.status) }}
-                      </UBadge>
-                    </div>
+                    </template>
+                    <UBadge v-else color="neutral" variant="soft">
+                      {{ formatStatus(rec.status) }}
+                    </UBadge>
+                    <UButton
+                      v-if="!rec.implementationGuide"
+                      icon="i-ph-sparkle-bold"
+                      color="neutral"
+                      variant="outline"
+                      :loading="generatingGuide"
+                      @click="
+                        () => {
+                          void generateGuide()
+                        }
+                      "
+                    >
+                      {{ t('detail_generate_plan') }}
+                    </UButton>
+                    <AiFeedback
+                      v-if="rec.llmUsageId"
+                      :llm-usage-id="rec.llmUsageId"
+                      class="ml-auto"
+                    />
                   </div>
                 </template>
               </UCard>
@@ -305,47 +302,6 @@
                 </div>
               </div>
             </div>
-
-            <!-- Right: Meta Info (1/3) -->
-            <div class="space-y-4 sm:space-y-6">
-              <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }">
-                <template #header>
-                  <h2 class="text-base font-semibold text-highlighted">
-                    {{ t('detail_meta_details') }}
-                  </h2>
-                </template>
-                <div class="space-y-4">
-                  <div>
-                    <div class="text-xs font-medium text-muted mb-1">
-                      {{ t('detail_priority') }}
-                    </div>
-                    <UBadge :color="priorityColor" variant="subtle" class="font-semibold">
-                      {{ upperFirst(formatPriority(rec.priority)) }}
-                    </UBadge>
-                  </div>
-                  <div>
-                    <div class="text-xs font-medium text-muted mb-1">
-                      {{ t('detail_metric') }}
-                    </div>
-                    <div class="font-medium text-sm">{{ metricLabel(rec.metric) }}</div>
-                  </div>
-                  <div>
-                    <div class="text-xs font-medium text-muted mb-1">
-                      {{ t('detail_source') }}
-                    </div>
-                    <div class="font-medium text-sm">{{ enumLabel(rec.sourceType) }}</div>
-                  </div>
-                  <div v-if="rec.period">
-                    <div class="text-xs font-medium text-muted mb-1">
-                      {{ t('detail_period') }}
-                    </div>
-                    <div class="font-medium text-sm">
-                      {{ t('detail_days', { count: rec.period }) }}
-                    </div>
-                  </div>
-                </div>
-              </UCard>
-            </div>
           </div>
         </div>
 
@@ -366,6 +322,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
   const { t } = useTranslate('recommendations')
+  const { t: tGoals } = useTranslate('goals')
   const route = useRoute()
   const recId = route.params.id as string
   const toast = useToast()
@@ -384,7 +341,9 @@
   useHead({ title: () => rec.value?.title || t.value('detail_page_title') })
 
   const formatPriority = (priority: string) =>
-    ['high', 'medium', 'low'].includes(priority) ? t.value(`detail_priority_${priority}`) : priority
+    ['high', 'medium', 'low'].includes(priority)
+      ? tGoals.value(`card_priority_${priority}`)
+      : priority
 
   const formatStatus = (status: string) =>
     ['ACTIVE', 'COMPLETED', 'DISMISSED'].includes(status)

@@ -111,14 +111,20 @@
                     {{ sourceLabel(item.sourceType) }}
                   </UBadge>
                 </div>
-                <p class="mt-1 text-sm leading-relaxed text-toned">
+                <p
+                  v-if="item.description || item.origin"
+                  class="mt-1 text-sm leading-relaxed text-toned"
+                >
                   {{ item.description || item.origin }}
                 </p>
               </div>
             </div>
 
             <div class="shrink-0 text-right">
-              <p class="text-xs font-medium text-muted">
+              <p
+                v-if="item.isRange || item.kind !== 'daily_checkin'"
+                class="text-xs font-medium text-muted"
+              >
                 {{
                   item.isRange
                     ? formatLocalizedDate(item.endAt, {

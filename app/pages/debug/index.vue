@@ -24,7 +24,7 @@
     </template>
 
     <template #body>
-      <div class="p-8 max-w-6xl mx-auto space-y-8">
+      <div class="w-full p-8 max-w-6xl mx-auto space-y-8">
         <!-- Timezone & Date Logic -->
         <div class="space-y-4">
           <h2 class="text-xl font-semibold flex items-center gap-2">
