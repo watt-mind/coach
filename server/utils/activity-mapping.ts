@@ -140,7 +140,9 @@ export function normalizeSnowSport(name: string): string | null {
   const key = name.toUpperCase().replace(/[^A-Z]/g, '')
   // Water and jet skiing are other sports, and "skipping" has no snow in it.
   if (/WATER|JET/.test(key)) return null
-  if (!/SKIING|SKI(WS)?$/.test(key)) return key.includes('SNOWBOARD') ? 'Snowboard' : null
+  if (!key.includes('SKIING') && !/SKI(WS)?$/.test(key)) {
+    return key.includes('SNOWBOARD') ? 'Snowboard' : null
+  }
 
   if (key.includes('ROLLER')) return 'RollerSki'
   if (/VIRTUAL|INDOOR/.test(key)) return 'VirtualSki'
