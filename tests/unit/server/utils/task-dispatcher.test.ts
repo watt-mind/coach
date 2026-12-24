@@ -7,6 +7,7 @@ import {
   getTaskDriver,
   getTaskStatus,
   isTaskRunningForUser,
+  listRecentTaskRuns,
   listTaskRunsForUser,
   parseTaskRunId
 } from '../../../../server/utils/task-dispatcher'
@@ -286,7 +287,7 @@ describe('Task Dispatcher Framework', () => {
   describe('Redis run management', () => {
     it('lists tagged jobs across BullMQ states and filters out other users', async () => {
       process.env.TASK_QUEUE_DRIVER = 'redis'
-      delete process.env.TRIGGER_SECRET_KEY
+      process.env.TRIGGER_SECRET_KEY = 'tr_prod_secret_123'
       const ownedJob = redisJob()
       const foreignJob = redisJob({
         id: 'foreign-job',
@@ -306,6 +307,16 @@ describe('Task Dispatcher Framework', () => {
         status: 'EXECUTING',
         tags: ['user:u1']
       })
+      expect(runs.list).not.toHaveBeenCalled()
+    })
+
+    it('lists recent Redis runs without asking Trigger.dev', async () => {
+      process.env.TASK_QUEUE_DRIVER = 'redis'
+      process.env.TRIGGER_SECRET_KEY = 'tr_prod_secret_123'
+      vi.mocked(mainTaskQueue.getJobs).mockResolvedValue([redisJob()] as any)
+
+      await expect(listRecentTaskRuns()).resolves.toMatchObject([{ id: 'redis:redis_job_888' }])
+      expect(runs.list).not.toHaveBeenCalled()
     })
 
     it('cancels a queued Redis job but refuses an active one', async () => {
