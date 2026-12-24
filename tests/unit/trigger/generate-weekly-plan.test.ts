@@ -487,6 +487,21 @@ describe('generateWeeklyPlan task', () => {
       expect(createArg.data[0].startTime).toBe('06:15')
     })
 
+    it('records the week the generation was for, so activating the draft is not counted again', async () => {
+      const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+      vi.mocked(generateStructuredAnalysis).mockResolvedValue({ days: compliantDays } as any)
+
+      await runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1' })
+
+      expect(vi.mocked(generateStructuredAnalysis).mock.calls[0]).toContainEqual(
+        expect.objectContaining({
+          operation: 'weekly_plan_generation',
+          entityType: 'WeeklyTrainingPlan',
+          entityId: 'week-1'
+        })
+      )
+    })
+
     it.each([
       ['ended', [{ status: 'ABANDONED' }]],
       ['was archived', [{ status: 'ARCHIVED' }]],

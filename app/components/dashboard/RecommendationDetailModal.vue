@@ -7,7 +7,7 @@
     <template #body>
       <div v-if="recommendation" class="space-y-4">
         <!-- Recommendation Badge -->
-        <div class="text-center">
+        <div v-if="recommendation.status === 'COMPLETED'" class="text-center">
           <UBadge
             :color="getRecommendationColor(recommendation.recommendation)"
             size="lg"

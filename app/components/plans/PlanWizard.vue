@@ -1551,7 +1551,7 @@
         method: 'POST',
         body: {
           goalId: selectedGoal.value.id,
-          startDate: new Date(startDate.value + 'T00:00:00').toISOString(),
+          startDate: startDate.value,
           endDate: finalEndDate ? new Date(finalEndDate).toISOString() : undefined,
           volumePreference: volumeBucket,
           volumeHours: volumeHours.value,
