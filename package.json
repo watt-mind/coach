@@ -56,7 +56,7 @@
     "dotenv": "^18.0.10",
     "fit-file-parser": "^7.1.0",
     "geoip-lite": "^2.0.3",
-    "ioredis": "^5.11.1",
+    "ioredis": "^6.2.0",
     "jimp": "2.3.1",
     "leaflet": "^1.9.4",
     "marked": "^18.4.4",
