@@ -145,6 +145,7 @@ import huFitness from '../i18n/hu/fitness.json'
 import huSettings from '../i18n/hu/settings.json'
 import huIntegrations from '../i18n/hu/integrations.json'
 import huCoaching from '../i18n/hu/coaching.json'
+import huReport from '../i18n/hu/report.json'
 
 import deCommon from '../i18n/de/common.json'
 import deDashboard from '../i18n/de/dashboard.json'
@@ -177,6 +178,7 @@ import deTestDynamic from '../i18n/de/test-dynamic.json'
 import deWorksWith from '../i18n/de/works-with.json'
 import deIntegrations from '../i18n/de/integrations.json'
 import deCoaching from '../i18n/de/coaching.json'
+import deReport from '../i18n/de/report.json'
 
 import frCommon from '../i18n/fr/common.json'
 import frDashboard from '../i18n/fr/dashboard.json'
@@ -209,6 +211,7 @@ import frTestDynamic from '../i18n/fr/test-dynamic.json'
 import frWorksWith from '../i18n/fr/works-with.json'
 import frIntegrations from '../i18n/fr/integrations.json'
 import frCoaching from '../i18n/fr/coaching.json'
+import frReport from '../i18n/fr/report.json'
 
 import itCommon from '../i18n/it/common.json'
 import itDashboard from '../i18n/it/dashboard.json'
@@ -241,6 +244,7 @@ import itTestDynamic from '../i18n/it/test-dynamic.json'
 import itWorksWith from '../i18n/it/works-with.json'
 import itIntegrations from '../i18n/it/integrations.json'
 import itCoaching from '../i18n/it/coaching.json'
+import itReport from '../i18n/it/report.json'
 
 import nlCommon from '../i18n/nl/common.json'
 import nlDashboard from '../i18n/nl/dashboard.json'
@@ -273,6 +277,7 @@ import nlTestDynamic from '../i18n/nl/test-dynamic.json'
 import nlWorksWith from '../i18n/nl/works-with.json'
 import nlIntegrations from '../i18n/nl/integrations.json'
 import nlCoaching from '../i18n/nl/coaching.json'
+import nlReport from '../i18n/nl/report.json'
 
 import ruCommon from '../i18n/ru/common.json'
 import ruDashboard from '../i18n/ru/dashboard.json'
@@ -305,6 +310,7 @@ import ruTestDynamic from '../i18n/ru/test-dynamic.json'
 import ruWorksWith from '../i18n/ru/works-with.json'
 import ruIntegrations from '../i18n/ru/integrations.json'
 import ruCoaching from '../i18n/ru/coaching.json'
+import ruReport from '../i18n/ru/report.json'
 
 import jaCommon from '../i18n/ja/common.json'
 import jaDashboard from '../i18n/ja/dashboard.json'
@@ -337,6 +343,7 @@ import jaTestDynamic from '../i18n/ja/test-dynamic.json'
 import jaWorksWith from '../i18n/ja/works-with.json'
 import jaIntegrations from '../i18n/ja/integrations.json'
 import jaCoaching from '../i18n/ja/coaching.json'
+import jaReport from '../i18n/ja/report.json'
 
 import zhCommon from '../i18n/zh/common.json'
 import zhDashboard from '../i18n/zh/dashboard.json'
@@ -369,6 +376,7 @@ import zhTestDynamic from '../i18n/zh/test-dynamic.json'
 import zhWorksWith from '../i18n/zh/works-with.json'
 import zhIntegrations from '../i18n/zh/integrations.json'
 import zhCoaching from '../i18n/zh/coaching.json'
+import zhReport from '../i18n/zh/report.json'
 import {
   AI_LANGUAGE_TO_UI_LOCALE,
   detectBrowserUiLocale,
@@ -599,6 +607,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'hu:settings': huSettings,
       'hu:integrations': huIntegrations,
       'hu:coaching': huCoaching,
+      'hu:report': huReport,
 
       'de:common': deCommon,
       'de:public-coach': dePublicCoach,
@@ -636,6 +645,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'de:workout-tooltips': deWorkoutTooltips,
       'de:integrations': deIntegrations,
       'de:coaching': deCoaching,
+      'de:report': deReport,
 
       'fr:common': frCommon,
       'fr:public-coach': frPublicCoach,
@@ -673,6 +683,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'fr:workout-tooltips': frWorkoutTooltips,
       'fr:integrations': frIntegrations,
       'fr:coaching': frCoaching,
+      'fr:report': frReport,
 
       'it:common': itCommon,
       'it:public-coach': itPublicCoach,
@@ -710,6 +721,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'it:performance': itPerformance,
       'it:integrations': itIntegrations,
       'it:coaching': itCoaching,
+      'it:report': itReport,
 
       'nl:common': nlCommon,
       'nl:public-coach': nlPublicCoach,
@@ -747,6 +759,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'nl:performance': nlPerformance,
       'nl:integrations': nlIntegrations,
       'nl:coaching': nlCoaching,
+      'nl:report': nlReport,
 
       'ru:common': ruCommon,
       'ru:public-coach': ruPublicCoach,
@@ -784,6 +797,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'ru:performance': ruPerformance,
       'ru:integrations': ruIntegrations,
       'ru:coaching': ruCoaching,
+      'ru:report': ruReport,
 
       'ja:common': jaCommon,
       'ja:public-coach': jaPublicCoach,
@@ -821,6 +835,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'ja:performance': jaPerformance,
       'ja:integrations': jaIntegrations,
       'ja:coaching': jaCoaching,
+      'ja:report': jaReport,
 
       'zh:common': zhCommon,
       'zh:public-coach': zhPublicCoach,
@@ -857,7 +872,8 @@ export default defineNuxtPlugin((nuxtApp) => {
       'zh:onboarding': zhOnboarding,
       'zh:performance': zhPerformance,
       'zh:integrations': zhIntegrations,
-      'zh:coaching': zhCoaching
+      'zh:coaching': zhCoaching,
+      'zh:report': zhReport
     },
     ...(canUseDevTools ? { apiUrl, apiKey } : {})
   })

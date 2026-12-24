@@ -1553,7 +1553,7 @@
   }
 
   function formatDatePrimary(date: string) {
-    return new Date(date).toLocaleDateString('en-US', {
+    return formatLocalizedDate(date, {
       month: 'short',
       day: 'numeric',
       year: 'numeric'

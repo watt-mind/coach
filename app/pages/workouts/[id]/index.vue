@@ -2919,7 +2919,7 @@
               >
                 <div class="flex items-center gap-2">
                   <UTooltip
-                    v-if="metricTooltipKeys[metric.metricKey ?? '']"
+                    v-if="metricTooltipKeys[metric.metricKey ?? metric.label]"
                     :popper="{ placement: 'top' }"
                     :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
                     arrow
@@ -2930,7 +2930,7 @@
                     >
                     <template #content>
                       <div class="text-left text-sm">
-                        {{ tt(metricTooltipKeys[metric.metricKey ?? '']!) }}
+                        {{ tt(metricTooltipKeys[metric.metricKey ?? metric.label]!) }}
                       </div>
                     </template>
                   </UTooltip>

@@ -759,10 +759,10 @@
   // Filter options
   const activityTypeOptions = computed(() => [
     { label: t.value('index_all_sports'), value: undefined },
-    { label: t.value('index_sport_run'), value: t.value('index_sport_run') },
-    { label: t.value('index_sport_ride'), value: t.value('index_sport_ride') },
-    { label: t.value('index_sport_swim'), value: t.value('index_sport_swim') },
-    { label: t.value('index_other'), value: t.value('index_other') }
+    { label: t.value('index_sport_run'), value: 'Run' },
+    { label: t.value('index_sport_ride'), value: 'Ride' },
+    { label: t.value('index_sport_swim'), value: 'Swim' },
+    { label: t.value('index_other'), value: 'Other' }
   ])
 
   const analysisStatusOptions = computed(() => [
