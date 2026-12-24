@@ -2054,6 +2054,71 @@ describe('rep-scoped durability and stability signals', () => {
     })
   })
 
+  describe('cadence with gaps and coasting (CW-535)', () => {
+    // 92 rpm reps with natural variation, plus whatever `change` does to a sample
+    function factsFor(change: (rpm: number, secondsIntoRep: number | null) => number | null) {
+      const workout: any = buildThresholdWorkout()
+      const reps = [600, 1080, 1560]
+      workout.streams.cadence = workout.streams.cadence.map((rpm: number, index: number) => {
+        const start = reps.find((rep) => index >= rep && index < rep + 240)
+        const varied = Math.round(rpm + 2 * Math.sin(index / 7) + ((index * 7) % 5) - 2)
+        return change(varied, start === undefined ? null : index - start)
+      })
+      return buildWorkoutAnalysisFactsV2({
+        workout,
+        plannedWorkout: thresholdPlan,
+        sportSettings: { ftp: THRESHOLD_FIXTURE_FTP }
+      }).performanceSignals
+    }
+    const undisturbed = factsFor((rpm) => rpm).sportSpecific.cadenceStabilityScore!
+
+    it('does not count coasting inside a rep as unsteady cadence', () => {
+      expect(undisturbed).toBeGreaterThan(85)
+      expect(undisturbed).toBeLessThan(95)
+      const coasting = factsFor((rpm, second) =>
+        second !== null && second >= 100 && second < 105 ? 0 : rpm
+      )
+
+      // 26 before
+      expect(coasting.sportSpecific.cadenceStabilityScore).toBeCloseTo(undisturbed, 0)
+    })
+
+    it('keeps the reps in place after a gap earlier in the ride', () => {
+      let sample = 0
+      // Dropping these 100 samples would measure each rep 100 s late, partly on the recovery
+      const gap = factsFor((rpm) => (sample++ < 100 ? null : rpm))
+
+      expect(gap.sportSpecific.cadenceStabilityScore).toBe(undisturbed)
+    })
+
+    it.each([0, null])('withholds the score of a sensor that only sent %s', (value) => {
+      const signals = factsFor(() => value)
+
+      expect(signals.sportSpecific.cadenceStabilityScore).toBeNull()
+      expect(signals.applicability.cadenceStability).toEqual({
+        applicable: false,
+        reason:
+          'Cadence stability is unavailable because cadence telemetry is missing or too sparse.'
+      })
+    })
+
+    it('withholds the scores of a steady ride whose sensors only sent zeros', () => {
+      const zeros = new Array(3600).fill(0)
+      const { performanceSignals } = buildWorkoutAnalysisFactsV2({
+        workout: makeWorkout({
+          durationSec: 3600,
+          variabilityIndex: 1.02,
+          streams: { time: zeros.map((_, index) => index), watts: zeros, cadence: zeros }
+        })
+      })
+
+      expect(performanceSignals.sportSpecific.cadenceStabilityScore).toBeNull()
+      expect(performanceSignals.applicability.cadenceStability.applicable).toBe(false)
+      expect(performanceSignals.durability.executionStabilityScore).toBeNull()
+      expect(performanceSignals.applicability.executionStability.applicable).toBe(false)
+    })
+  })
+
   it('withholds cadence stability with a reason when the reps cannot be scoped (CW-427)', () => {
     // Same premise as the mixed-ride case below: an intervalled session whose
     // work efforts are not repetitions of one another. A session-wide cadence

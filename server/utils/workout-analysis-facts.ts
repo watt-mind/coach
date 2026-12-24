@@ -265,23 +265,23 @@ function round(value: number | null | undefined, decimals = 1): number | null {
   return Math.round(value * factor) / factor
 }
 
+/**
+ * A gap becomes 0, as in stored streams (`sanitizeIntStreamArray`). Leaving it out would
+ * move every later sample away from its time and from the interval it belongs to.
+ */
 function asNumberArray(value: unknown): number[] {
   if (!Array.isArray(value)) return []
-  return value
-    .map((entry) => {
-      if (typeof entry === 'number') return entry
-      if (typeof entry === 'string') {
-        const parsed = Number(entry)
-        return Number.isFinite(parsed) ? parsed : null
-      }
-      if (entry && typeof entry === 'object') {
-        const candidate = (entry as any).value ?? (entry as any).y ?? (entry as any).v
-        const parsed = Number(candidate)
-        return Number.isFinite(parsed) ? parsed : null
-      }
-      return null
-    })
-    .filter((entry): entry is number => entry !== null)
+  const samples = value.map((entry) => {
+    const candidate =
+      entry && typeof entry === 'object'
+        ? ((entry as any).value ?? (entry as any).y ?? (entry as any).v)
+        : entry
+    return typeof candidate === 'number' || typeof candidate === 'string'
+      ? Number(candidate)
+      : Number.NaN
+  })
+  if (!samples.some(Number.isFinite)) return []
+  return samples.map((sample) => (Number.isFinite(sample) ? sample : 0))
 }
 
 function getWorkoutFamily(workoutType: string | null | undefined) {
@@ -3700,7 +3700,11 @@ function resolveRepScope(params: {
  * read `overallCoV`, which is what makes the session-wide number meaningless
  * for an interval session.
  */
-function repScopedStabilityCoV(reps: ActualInterval[], stream: number[]): number | null {
+function repScopedStabilityCoV(
+  reps: ActualInterval[],
+  stream: number[],
+  options?: Parameters<typeof calculateStabilityMetrics>[2]
+): number | null {
   if (stream.length === 0) return null
   const bounded = reps
     .filter(
@@ -3717,7 +3721,7 @@ function repScopedStabilityCoV(reps: ActualInterval[], stream: number[]): number
     }))
   if (bounded.length === 0) return null
 
-  const stability = calculateStabilityMetrics(stream, bounded)
+  const stability = calculateStabilityMetrics(stream, bounded, options)
   if (!stability || stability.intervalStability.length === 0) return null
   return computeAverage(stability.intervalStability.map((entry) => entry.cov))
 }
@@ -3848,6 +3852,10 @@ function deriveDurabilitySignals(params: {
   // speed for a run. Anything else has no primary pacing stream here.
   const stabilityStream = family === 'ride' ? power : family === 'run' ? speed : []
   const stabilityWeight = family === 'run' ? 8 : 6
+  const stabilityOptions = family === 'run' ? { activeAbove: MOVING_SPEED } : undefined
+  const hasStabilitySignal =
+    stabilityStream.length >= 120 &&
+    calculateStabilityMetrics(stabilityStream, [], stabilityOptions) !== null
 
   let executionStabilityScore: number | null = null
   if (repScope.active) {
@@ -3855,18 +3863,18 @@ function deriveDurabilitySignals(params: {
     // difference between warmup, reps and recovery jogs, which for an interval
     // session is the prescribed shape of the workout rather than a flaw in how
     // it was ridden.
-    const repCoV =
-      stabilityStream.length >= 120 ? repScopedStabilityCoV(repScope.reps, stabilityStream) : null
+    const repCoV = hasStabilitySignal
+      ? repScopedStabilityCoV(repScope.reps, stabilityStream, stabilityOptions)
+      : null
     if (repCoV !== null) {
       executionStabilityScore = round(clamp(100 - repCoV * stabilityWeight, 0, 100), 1)
     } else {
       gates.executionStability = {
         applicable: false,
-        reason:
-          stabilityStream.length < 120
-            ? 'Execution stability is unavailable because the primary pacing signal is missing or too sparse.'
-            : (repScope.reason ??
-              'Execution stability is measured within each work rep for this session shape, and the rep boundaries could not be located in the sample stream.')
+        reason: !hasStabilitySignal
+          ? 'Execution stability is unavailable because the primary pacing signal is missing or too sparse.'
+          : (repScope.reason ??
+            'Execution stability is measured within each work rep for this session shape, and the rep boundaries could not be located in the sample stream.')
       }
     }
   } else if (family === 'ride' && power.length >= 120) {
@@ -3969,23 +3977,27 @@ function deriveSportSpecificSignals(params: {
   // gap between rep cadence and recovery-jog cadence — which is the prescribed
   // shape of the session, not a flaw in how it was ridden. A steady session has
   // no rep structure to scope to, so it keeps the session-wide CoV.
+  //
+  // Both leave out coasting (0 rpm). The score is about how evenly the athlete pedals;
+  // five seconds of coasting in a 4-minute rep used to cost more than 60 points.
+  const sessionCadence = cadence.length >= 120 ? calculateStabilityMetrics(cadence, []) : null
   if (repScope.active) {
-    const repCoV = cadence.length >= 120 ? repScopedStabilityCoV(repScope.reps, cadence) : null
+    const repCoV = sessionCadence
+      ? repScopedStabilityCoV(repScope.reps, cadence, { skipInactiveInIntervals: true })
+      : null
     if (repCoV !== null) {
       cadenceStabilityScore = round(clamp(100 - repCoV * 5, 0, 100), 1)
     } else {
       cadenceStabilityGate = {
         applicable: false,
-        reason:
-          cadence.length < 120
-            ? 'Cadence stability is unavailable because cadence telemetry is missing or too sparse.'
-            : (repScope.reason ??
-              'Cadence stability is measured within each work rep for this session shape, and the rep boundaries could not be located in the cadence stream.')
+        reason: !sessionCadence
+          ? 'Cadence stability is unavailable because cadence telemetry is missing or too sparse.'
+          : (repScope.reason ??
+            'Cadence stability is measured within each work rep for this session shape, and the rep boundaries could not be located in the cadence stream.')
       }
     }
-  } else if (cadence.length >= 120) {
-    const stability = calculateStabilityMetrics(cadence, [])
-    if (stability) cadenceStabilityScore = round(clamp(100 - stability.overallCoV * 5, 0, 100), 1)
+  } else if (sessionCadence) {
+    cadenceStabilityScore = round(clamp(100 - sessionCadence.overallCoV * 5, 0, 100), 1)
   }
 
   const paceDriftApplicable =

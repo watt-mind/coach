@@ -114,37 +114,42 @@ export const MOVING_SPEED = 0.5
  * Calculate Stability Metrics (Consistency)
  * Uses Coefficient of Variation (StdDev / Mean)
  *
- * `overallCoV` leaves out samples of `activeAbove` or less: coasting and stops.
+ * `overallCoV` leaves out samples of `activeAbove` or less: coasting and stops. Set
+ * `skipInactiveInIntervals` to leave them out of the intervals too. Returns null when
+ * nothing is left, for example for a sensor that only sent zeros.
  */
 export function calculateStabilityMetrics(
   stream: number[],
   intervals: StabilityInterval[] = [],
-  { activeAbove = 10 }: { activeAbove?: number } = {}
+  {
+    activeAbove = 10,
+    skipInactiveInIntervals = false
+  }: { activeAbove?: number; skipInactiveInIntervals?: boolean } = {}
 ): StabilityMetrics | null {
   if (!stream || stream.length === 0) return null
 
   const getCoV = (data: number[]) => {
-    if (data.length < 2) return 0
+    if (data.length < 2) return null
     const mean = data.reduce((a, b) => a + b, 0) / data.length
-    if (mean === 0) return 0
+    if (mean === 0) return null
     const variance = data.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / data.length
     return (Math.sqrt(variance) / mean) * 100
   }
 
-  const overallCoV = getCoV(stream.filter((v) => v > activeAbove))
+  const active = (samples: number[]) => samples.filter((v) => v > activeAbove)
+
+  const overallCoV = getCoV(active(stream))
+  if (overallCoV === null) return null
 
   const intervalStability = intervals
     // STEADY is the whole-session block emitted for a continuous ride/run
     // (CW-383). Its coefficient of variation is exactly the number a steady
     // session cares about, so it belongs here alongside WORK reps.
     .filter((interval) => interval.type === 'WORK' || interval.type === 'STEADY')
-    .map((interval, idx) => {
+    .flatMap((interval, idx) => {
       const segment = stream.slice(interval.start_index, interval.end_index + 1)
-      return {
-        index: idx,
-        cov: getCoV(segment),
-        label: `Interval ${idx + 1}`
-      }
+      const cov = getCoV(skipInactiveInIntervals ? active(segment) : segment)
+      return cov === null ? [] : [{ index: idx, cov, label: `Interval ${idx + 1}` }]
     })
 
   return {

@@ -73,6 +73,23 @@ describe('Performance Metrics Utils', () => {
       expect(result!.overallCoV).toBeCloseTo(8.16, 2)
     })
 
+    it('should return null for a sensor that only sent zeros (CW-535)', () => {
+      expect(
+        calculateStabilityMetrics([0, 0, 0, 0], [{ type: 'WORK', start_index: 0, end_index: 3 }])
+      ).toBeNull()
+    })
+
+    it('should count zeros inside an interval unless asked to skip them (CW-535)', () => {
+      const stream = [90, 92, 0, 0, 91, 89]
+      const intervals: StabilityInterval[] = [{ type: 'WORK', start_index: 0, end_index: 5 }]
+      const covOf = (skipInactiveInIntervals: boolean) =>
+        calculateStabilityMetrics(stream, intervals, { skipInactiveInIntervals })!
+          .intervalStability[0]!.cov
+
+      expect(covOf(false)).toBeGreaterThan(50)
+      expect(covOf(true)).toBeLessThan(2)
+    })
+
     it('should calculate interval stability', () => {
       const stream = [100, 100, 100, 100, 100] // Perfect stability
       const intervals: StabilityInterval[] = [
