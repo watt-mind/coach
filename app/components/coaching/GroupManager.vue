@@ -25,7 +25,7 @@
       <UButton
         color="neutral"
         variant="outline"
-        icon="i-heroicons-cog-6-tooth"
+        icon="i-ph-gear-six-bold"
         size="sm"
         class="self-start sm:self-auto"
         :label="t('group_manage_button', 'Manage Groups')"
@@ -58,15 +58,13 @@
             <div
               v-for="group in groups"
               :key="group.id"
-              class="flex items-center justify-between p-3 bg-muted/50 rounded-lg border border-default"
+              class="flex items-center justify-between p-3 bg-muted rounded-lg border border-default"
             >
               <div>
                 <p class="font-semibold text-sm">{{ group.name }}</p>
                 <p class="text-xs text-muted font-medium">
                   {{ athleteCountLabel(group._count?.members || 0) }}
-                  <span v-if="group.team" class="ml-2 text-primary-500"
-                    >• {{ group.team.name }}</span
-                  >
+                  <span v-if="group.team" class="ml-2 text-primary">• {{ group.team.name }}</span>
                 </p>
               </div>
               <div class="flex items-center gap-1">
@@ -74,7 +72,7 @@
                   <UButton
                     color="neutral"
                     variant="ghost"
-                    icon="i-heroicons-user-group"
+                    icon="i-ph-users-bold"
                     size="xs"
                     :aria-label="t('group_manage_members', 'Manage Members')"
                     @click="
@@ -88,7 +86,7 @@
                   <UButton
                     color="error"
                     variant="ghost"
-                    icon="i-heroicons-trash"
+                    icon="i-ph-trash-bold"
                     size="xs"
                     :aria-label="t('group_delete', 'Delete Group')"
                     @click="
@@ -104,10 +102,10 @@
 
           <UButton
             block
-            color="primary"
-            variant="soft"
+            color="neutral"
+            variant="outline"
             :label="t('group_create_cta', 'Create New Group')"
-            icon="i-heroicons-plus"
+            icon="i-ph-plus-bold"
             @click="
               () => {
                 isCreateModalOpen = true
@@ -165,7 +163,7 @@
         <UButton
           :label="t('group_cancel', 'Cancel')"
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isCreateModalOpen = false
@@ -214,7 +212,7 @@
               <UButton
                 :aria-label="$t({ key: 'a11y_add', ns: 'common' })"
                 color="primary"
-                icon="i-heroicons-plus"
+                icon="i-ph-plus-bold"
                 :disabled="!selectedAthleteId"
                 :loading="addingMember"
                 @click="
@@ -243,7 +241,7 @@
               <div
                 v-for="member in currentMembers"
                 :key="member.athleteId"
-                class="flex items-center justify-between p-2 bg-muted/50 rounded-lg border border-default"
+                class="flex items-center justify-between p-2 bg-muted rounded-lg border border-default"
               >
                 <div class="flex items-center gap-2">
                   <UAvatar :src="member.athlete.image" :alt="member.athlete.name" size="xs" />
@@ -252,7 +250,7 @@
                 <UButton
                   color="error"
                   variant="ghost"
-                  icon="i-heroicons-x-mark"
+                  icon="i-ph-x-bold"
                   size="xs"
                   :aria-label="t('group_remove_member', 'Remove from group')"
                   @click="

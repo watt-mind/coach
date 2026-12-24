@@ -106,6 +106,35 @@ describe('GET /api/performance/pmc', () => {
     expect(result.summary.currentTSB).toBe(-14)
   })
 
+  const lastPointFor = async (summary: Record<string, unknown>) => {
+    const handler = await getHandler()
+    const { calculatePMCForDateRange, getInitialPMCValues } =
+      await import('../../../../../server/utils/training-stress')
+    vi.mocked(getCurrentFitnessSummary).mockResolvedValue({ formStatus: {}, ...summary } as any)
+    vi.mocked(getInitialPMCValues).mockResolvedValue({ ctl: 40, atl: 45 } as any)
+    vi.mocked(calculatePMCForDateRange).mockResolvedValue([
+      { date: new Date('2026-03-09T00:00:00Z'), ctl: 57, atl: 62, tsb: -5, tss: 0 }
+    ] as any)
+
+    const result = await handler({ query: { days: '7' } } as any)
+    return result.data.at(-1)
+  }
+
+  it("ends the chart on today's summary", async () => {
+    const summary = { ctl: 58, atl: 72, tsb: -14, lastUpdated: new Date('2026-03-09T00:00:00Z') }
+    expect(await lastPointFor(summary)).toMatchObject({ ctl: 58, atl: 72, tsb: -14 })
+  })
+
+  it.each([
+    ['nothing is stored', { ctl: 0, atl: 0, tsb: 0, lastUpdated: null }],
+    [
+      'the last record is four days old',
+      { ctl: 70, atl: 90, tsb: -20, lastUpdated: new Date('2026-03-05T00:00:00Z') }
+    ]
+  ])('keeps the calculated last point when %s', async (_case, summary) => {
+    expect(await lastPointFor(summary)).toMatchObject({ ctl: 57, atl: 62, tsb: -5 })
+  })
+
   const requestedStartDate = async (query: Record<string, unknown>) => {
     const handler = await getHandler()
     const { calculatePMCForDateRange, getInitialPMCValues } =

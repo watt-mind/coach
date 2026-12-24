@@ -5,9 +5,6 @@
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
-        <template #title>
-          <CoachingNavbarLinks />
-        </template>
         <template #right>
           <div class="flex items-center gap-2">
             <ClientOnly>
@@ -19,23 +16,20 @@
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 space-y-8">
-        <div class="px-4 sm:px-0">
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+      <div class="space-y-8">
+        <div class="px-1 sm:px-0">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ tr('team_title', 'My Coaches & Teams') }}
           </h1>
-          <p class="mt-1 text-sm text-muted">
-            {{ tr('team_subtitle', 'Your Personal Coaching & Mentorship Network') }}
-          </p>
         </div>
 
         <!-- 1. My Coaches List -->
         <div>
-          <h2 class="text-lg font-semibold text-highlighted mb-4 px-4 sm:px-0">
+          <h2 class="text-lg font-semibold text-highlighted mb-4 px-1 sm:px-0">
             {{ t('team_my_coaches') }}
           </h2>
 
-          <div v-if="loading" class="space-y-0 sm:space-y-4">
+          <div v-if="loading" class="space-y-3 sm:space-y-4">
             <UCard v-for="i in 2" :key="i" :ui="mobileListCardUi">
               <div class="flex items-center gap-3">
                 <USkeleton class="h-10 w-10 rounded-full" />
@@ -46,15 +40,13 @@
 
           <div
             v-else-if="coaches.length === 0"
-            class="text-center py-12 bg-muted/30 rounded-none sm:rounded-lg border-y sm:border border-default px-4"
+            class="text-center py-12 bg-muted rounded-xl border border-default px-4"
           >
-            <div class="bg-elevated p-3 rounded-full mb-3 inline-block">
-              <UIcon name="i-heroicons-academic-cap" class="w-6 h-6 text-dimmed" />
-            </div>
+            <UIcon name="i-ph-graduation-cap-bold" class="size-5 shrink-0 text-muted mb-3" />
             <p class="text-muted text-sm">{{ t('team_no_coaches') }}</p>
           </div>
 
-          <div v-else class="space-y-0 sm:space-y-3">
+          <div v-else class="space-y-3 sm:space-y-3">
             <UCard
               v-for="rel in coaches"
               :key="rel.id"
@@ -78,7 +70,7 @@
                   color="error"
                   variant="ghost"
                   size="xs"
-                  icon="i-heroicons-trash"
+                  icon="i-ph-trash-bold"
                   :label="t('team_remove')"
                   @click="
                     () => {
@@ -92,10 +84,7 @@
         </div>
 
         <!-- 2. Invite Section -->
-        <UCard
-          class="overflow-hidden border-2 border-primary-500/20 bg-primary-50/30 dark:bg-primary-950/10"
-          :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }"
-        >
+        <UCard class="overflow-hidden" :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }">
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div class="space-y-1">
               <h3 class="text-base font-semibold text-highlighted">
@@ -117,14 +106,14 @@
               </div>
               <div
                 v-else-if="loadingInvite"
-                class="h-14 w-48 bg-gray-200 animate-pulse rounded-lg"
+                class="h-14 w-48 bg-accented animate-pulse rounded-lg"
               />
 
               <UButton
                 v-if="!invite.code"
                 color="primary"
                 :label="t('team_generate_code')"
-                icon="i-heroicons-plus"
+                icon="i-ph-plus-bold"
                 :loading="generatingInvite"
                 @click="
                   () => {
@@ -137,7 +126,7 @@
                   color="neutral"
                   variant="outline"
                   :label="t('team_regenerate')"
-                  icon="i-heroicons-arrow-path"
+                  icon="i-ph-arrows-clockwise-bold"
                   size="xs"
                   class="font-semibold"
                   :loading="generatingInvite"
@@ -157,7 +146,7 @@
 
         <!-- 3. My Teams Section (For Coaches) -->
         <div>
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-4 px-4 sm:px-0">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4 px-1 sm:px-0">
             <h2 class="text-lg font-semibold text-highlighted">
               {{ t('team_professional_teams') }}
             </h2>
@@ -166,7 +155,7 @@
                 color="neutral"
                 variant="outline"
                 :label="t('join_title_team')"
-                icon="i-heroicons-ticket"
+                icon="i-ph-ticket-bold"
                 size="xs"
                 class="font-semibold"
                 @click="
@@ -179,7 +168,7 @@
                 color="neutral"
                 variant="outline"
                 :label="t('team_create')"
-                icon="i-heroicons-plus"
+                icon="i-ph-plus-bold"
                 size="xs"
                 class="font-semibold"
                 @click="
@@ -191,17 +180,15 @@
             </div>
           </div>
 
-          <div v-if="loadingTeams" class="grid grid-cols-1 md:grid-cols-2 gap-0 md:gap-4">
-            <USkeleton v-for="i in 2" :key="i" class="h-32 w-full rounded-none sm:rounded-xl" />
+          <div v-if="loadingTeams" class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
+            <USkeleton v-for="i in 2" :key="i" class="h-32 w-full rounded-xl" />
           </div>
 
           <div
             v-else-if="teams.length === 0"
-            class="text-center py-12 bg-muted/30 rounded-none sm:rounded-xl border-y sm:border-2 border-dashed border-default px-4"
+            class="text-center py-12 bg-muted rounded-xl border border-dashed border-default px-4"
           >
-            <div class="bg-elevated p-3 rounded-full mb-3 inline-block">
-              <UIcon name="i-heroicons-shield-check" class="w-6 h-6 text-dimmed" />
-            </div>
+            <UIcon name="i-ph-shield-check-bold" class="size-5 shrink-0 text-muted mb-3" />
             <p class="text-muted text-sm">{{ t('team_no_teams') }}</p>
             <div class="flex items-center justify-center gap-2 mt-4">
               <UButton
@@ -228,12 +215,12 @@
             </div>
           </div>
 
-          <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-0 md:gap-4">
+          <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
             <UCard
               v-for="membership in teams"
               :key="membership.id"
               :ui="mobileListCardUi"
-              class="hover:ring-2 hover:ring-primary-500 transition-all cursor-pointer group"
+              class="hover:ring-2 hover:ring-primary transition-all cursor-pointer group"
               @click="
                 () => {
                   void viewTeam(membership.team.id)
@@ -243,7 +230,7 @@
               <div class="flex items-start justify-between">
                 <div class="space-y-1">
                   <h3
-                    class="text-base font-semibold text-highlighted group-hover:text-primary-600 transition-colors"
+                    class="text-base font-semibold text-highlighted group-hover:text-primary transition-colors"
                   >
                     {{ membership.team.name }}
                   </h3>
@@ -258,11 +245,11 @@
 
               <div class="mt-4 flex items-center gap-4 text-xs font-medium text-muted">
                 <div class="flex items-center gap-1">
-                  <UIcon name="i-heroicons-users" />
+                  <UIcon name="i-ph-users-bold" />
                   {{ t('team_member_count', { count: membership.team._count?.members || 0 }) }}
                 </div>
                 <div class="flex items-center gap-1">
-                  <UIcon name="i-heroicons-rectangle-group" />
+                  <UIcon name="i-ph-squares-four-bold" />
                   {{ t('team_group_count', { count: membership.team._count?.groups || 0 }) }}
                 </div>
               </div>
@@ -283,7 +270,7 @@
       <UButton
         :label="t('team_action_cancel')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isRemoveModalOpen = false
@@ -327,7 +314,7 @@
       <UButton
         :label="t('team_action_cancel')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isCreateTeamModalOpen = false
@@ -377,7 +364,7 @@
       <UButton
         :label="t('team_action_cancel')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isJoinTeamModalOpen = false

@@ -31,7 +31,7 @@
       <UButton
         color="neutral"
         variant="outline"
-        icon="i-heroicons-calendar-days"
+        icon="i-ph-calendar-dots-bold"
         :loading="loadingAvailability"
         :aria-expanded="!!availability"
         @click="
@@ -72,7 +72,7 @@
       <UButton
         v-if="canRegenerate"
         color="primary"
-        icon="i-heroicons-sparkles"
+        icon="i-ph-sparkle-bold"
         :disabled="!isValid"
         :loading="saving"
         @click="

@@ -75,8 +75,8 @@
   })
 
   const triggerIcon = computed(() => {
-    if (selectedAthletes.value.length > 1) return 'i-lucide-users'
-    return 'i-lucide-user'
+    if (selectedAthletes.value.length > 1) return 'i-ph-users-bold'
+    return 'i-ph-user-bold'
   })
 
   function selectSelf() {
@@ -147,19 +147,17 @@
     >
       <span class="min-w-0 truncate">{{ triggerLabel }}</span>
       <template #trailing>
-        <UIcon name="i-lucide-chevron-down" class="h-4 w-4 opacity-50" />
+        <UIcon name="i-ph-caret-down-bold" class="h-4 w-4 opacity-50" />
       </template>
     </UButton>
 
     <template #content>
       <div class="w-[320px] space-y-3 p-3">
-        <div
-          class="inline-flex w-full items-center rounded-xl border border-default bg-muted/20 p-1"
-        >
+        <div class="inline-flex w-full items-center rounded-xl border border-default bg-muted p-1">
           <UButton
             size="sm"
-            :color="!compareMode ? 'primary' : 'neutral'"
-            :variant="!compareMode ? 'soft' : 'ghost'"
+            color="neutral"
+            :variant="!compareMode ? 'outline' : 'ghost'"
             class="flex-1"
             @click="
               () => {
@@ -171,8 +169,8 @@
           </UButton>
           <UButton
             size="sm"
-            :color="compareMode ? 'primary' : 'neutral'"
-            :variant="compareMode ? 'soft' : 'ghost'"
+            color="neutral"
+            :variant="compareMode ? 'outline' : 'ghost'"
             class="flex-1"
             @click="
               () => {
@@ -186,7 +184,7 @@
 
         <UInput
           v-model="search"
-          icon="i-heroicons-magnifying-glass"
+          icon="i-ph-magnifying-glass-bold"
           :placeholder="t('search_athletes_ellipsis')"
           size="sm"
         />
@@ -196,7 +194,7 @@
           :class="
             props.modelValue.target === 'self'
               ? 'border-primary/60 bg-primary/5'
-              : 'border-default/70 bg-default'
+              : 'border-default bg-default'
           "
           @click="
             () => {
@@ -204,7 +202,7 @@
             }
           "
         >
-          <UAvatar icon="i-lucide-user" size="md" />
+          <UAvatar icon="i-ph-user-bold" size="md" />
           <div class="min-w-0 flex-1">
             <div class="truncate font-semibold text-highlighted">{{ t('my_data') }}</div>
             <div class="text-xs text-muted">{{ t('scope_self_hint') }}</div>
@@ -223,7 +221,7 @@
             :class="
               selectedIds.includes(relationship.athleteId)
                 ? 'border-primary/60 bg-primary/5'
-                : 'border-default/70 bg-default'
+                : 'border-default bg-default'
             "
             @click="
               () => {
@@ -242,7 +240,7 @@
             </div>
             <UIcon
               v-if="compareMode && selectedIds.includes(relationship.athleteId)"
-              name="i-lucide-check"
+              name="i-ph-check-bold"
               class="h-4 w-4 text-primary"
             />
           </button>
@@ -250,7 +248,7 @@
 
         <div
           v-if="compareMode"
-          class="rounded-xl border border-default/70 bg-default p-3 text-xs text-muted"
+          class="rounded-xl border border-default bg-default p-3 text-xs text-muted"
         >
           {{ t('scope_compare_hint') }}
         </div>

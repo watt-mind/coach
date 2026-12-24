@@ -11,10 +11,7 @@
     <!-- Error State -->
     <div v-else-if="error" class="text-center py-12">
       <div class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-8 max-w-md mx-auto">
-        <UIcon
-          name="i-heroicons-exclamation-triangle"
-          class="w-12 h-12 text-red-500 mx-auto mb-4"
-        />
+        <UIcon name="i-ph-warning-bold" class="w-12 h-12 text-red-500 mx-auto mb-4" />
         <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-2">
           {{ t('common_unavailable') }}
         </h3>
@@ -53,15 +50,15 @@
             </h1>
             <div class="flex flex-wrap gap-3 text-sm text-gray-600 dark:text-gray-400">
               <div v-if="plan.goal?.title" class="flex items-center gap-1">
-                <UIcon name="i-heroicons-trophy" class="w-4 h-4 text-amber-500" />
+                <UIcon name="i-ph-trophy-bold" class="w-4 h-4 text-amber-500" />
                 {{ t('plan_goal', { goal: plan.goal.title }) }}
               </div>
               <div v-if="plan.startDate" class="flex items-center gap-1">
-                <UIcon name="i-heroicons-calendar" class="w-4 h-4" />
+                <UIcon name="i-ph-calendar-blank-bold" class="w-4 h-4" />
                 {{ t('plan_starts', { date: formatDate(plan.startDate) }) }}
               </div>
               <div v-if="plan.blocks?.length" class="flex items-center gap-1">
-                <UIcon name="i-heroicons-squares-2x2" class="w-4 h-4" />
+                <UIcon name="i-ph-squares-four-bold" class="w-4 h-4" />
                 {{ t('plan_blocks', { count: plan.blocks.length }) }}
               </div>
             </div>
@@ -86,7 +83,7 @@
       <div v-for="block in plan.blocks" :key="block.id" class="space-y-4">
         <div class="flex items-center justify-between">
           <h2 class="text-xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
-            <UIcon name="i-heroicons-cube-transparent" class="w-6 h-6 text-primary-500" />
+            <UIcon name="i-ph-package-bold" class="w-6 h-6 text-primary-500" />
             {{ block.name }}
           </h2>
           <UBadge color="neutral" variant="soft">{{
@@ -149,18 +146,18 @@
                     </div>
                     <div class="flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
                       <span class="flex items-center gap-1">
-                        <UIcon name="i-heroicons-calendar" class="w-3 h-3" />
+                        <UIcon name="i-ph-calendar-blank-bold" class="w-3 h-3" />
                         {{ formatDay(workout.date) }}
                       </span>
                       <span v-if="workout.durationSec" class="flex items-center gap-1">
-                        <UIcon name="i-heroicons-clock" class="w-3 h-3" />
+                        <UIcon name="i-ph-clock-bold" class="w-3 h-3" />
                         {{ formatDuration(workout.durationSec) }}
                       </span>
                       <span
                         v-if="workout.tss"
                         class="flex items-center gap-1 text-amber-600 dark:text-amber-500"
                       >
-                        <UIcon name="i-heroicons-bolt" class="w-3 h-3" />
+                        <UIcon name="i-ph-gauge-bold" class="w-3 h-3" />
                         {{ Math.round(workout.tss) }} TSS
                       </span>
                     </div>
@@ -173,7 +170,7 @@
 
                 <UIcon
                   v-if="workout.shareToken?.token"
-                  name="i-heroicons-arrow-top-right-on-square"
+                  name="i-ph-arrow-square-out-bold"
                   class="w-4 h-4 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity absolute top-3 right-3"
                 />
               </NuxtLink>

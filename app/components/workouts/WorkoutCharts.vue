@@ -1,7 +1,7 @@
 <template>
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
     <!-- Activity Type Distribution -->
-    <UCard class="bg-muted/50">
+    <UCard>
       <template #header>
         <h3 class="text-base font-semibold text-highlighted px-1">
           {{ t('charts_activity_distribution') }}
@@ -18,7 +18,7 @@
     </UCard>
 
     <!-- Workout Scores Trend -->
-    <UCard class="bg-muted/50">
+    <UCard>
       <template #header>
         <h3 class="text-base font-semibold text-highlighted px-1">
           {{ t('charts_scores_30d') }}
@@ -35,7 +35,7 @@
     </UCard>
 
     <!-- Training Load Trend -->
-    <UCard class="bg-muted/50">
+    <UCard>
       <template #header>
         <h3 class="text-base font-semibold text-highlighted px-1">
           {{ t('charts_load_30d') }}
@@ -52,7 +52,7 @@
     </UCard>
 
     <!-- Weekly Training Volume -->
-    <UCard class="bg-muted/50">
+    <UCard>
       <template #header>
         <h3 class="text-base font-semibold text-highlighted px-1">
           {{ t('charts_volume_8w') }}

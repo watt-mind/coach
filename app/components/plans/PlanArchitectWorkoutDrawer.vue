@@ -18,12 +18,12 @@
         :aria-label="t('architect_resize_drawer')"
         @pointerdown.stop.prevent="startResize"
       >
-        <div class="h-1.5 w-16 rounded-full bg-default/80" />
+        <div class="h-1.5 w-16 rounded-full bg-default" />
       </div>
 
       <button
         v-if="isBottomSurface"
-        class="hidden w-full items-center justify-between gap-3 border-b border-default/70 px-4 py-3 text-left sm:flex sm:py-3.5"
+        class="hidden w-full items-center justify-between gap-3 border-b border-default px-4 py-3 text-left sm:flex sm:py-3.5"
         @click="
           () => {
             void $emit('toggle')
@@ -31,11 +31,7 @@
         "
       >
         <div class="flex min-w-0 items-center gap-3">
-          <div
-            class="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary sm:h-8 sm:w-8 sm:rounded-xl"
-          >
-            <UIcon name="i-heroicons-rectangle-stack" class="h-4 w-4" />
-          </div>
+          <UIcon name="i-ph-stack-bold" class="size-5 shrink-0 text-muted" />
           <div class="hidden min-w-0 sm:block">
             <div class="text-xs font-semibold text-primary/80">
               {{ t('architect_workouts_drawer') }}
@@ -52,7 +48,7 @@
           }}</span>
           <span class="text-xs text-muted sm:hidden">{{ normalizedTemplates.length }}</span>
           <UIcon
-            :name="open ? 'i-heroicons-chevron-down' : 'i-heroicons-chevron-up'"
+            :name="open ? 'i-ph-caret-down-bold' : 'i-ph-caret-up-bold'"
             class="hidden h-4 w-4 text-muted sm:block"
           />
         </div>
@@ -66,7 +62,7 @@
                 v-model="localSearch"
                 :placeholder="t('architect_search_items')"
                 size="sm"
-                icon="i-heroicons-magnifying-glass"
+                icon="i-ph-magnifying-glass-bold"
                 class="min-w-0 flex-1"
               />
 
@@ -75,7 +71,7 @@
                   size="sm"
                   color="neutral"
                   variant="ghost"
-                  icon="i-heroicons-ellipsis-horizontal"
+                  icon="i-ph-dots-three-bold"
                   class="h-9 w-9 shrink-0 justify-center rounded-xl p-0"
                   :title="t('architect_workout_actions')"
                   :aria-label="t('architect_workout_actions')"
@@ -87,8 +83,8 @@
               <UButton
                 size="sm"
                 color="neutral"
-                variant="soft"
-                icon="i-heroicons-folder-open"
+                variant="outline"
+                icon="i-ph-folder-open-bold"
                 class="h-9 min-w-0 flex-1 justify-start rounded-xl px-3"
                 @click="
                   () => {
@@ -103,8 +99,8 @@
                 <UButton
                   size="sm"
                   color="neutral"
-                  variant="soft"
-                  icon="i-heroicons-funnel"
+                  variant="outline"
+                  icon="i-ph-funnel-bold"
                   class="h-9 shrink-0 rounded-xl px-3"
                 >
                   {{ filtersButtonLabel }}
@@ -201,7 +197,7 @@
               size="xs"
               :color="selectedScope === 'all' ? 'primary' : 'neutral'"
               :variant="selectedScope === 'all' ? 'solid' : 'ghost'"
-              icon="i-heroicons-squares-2x2"
+              icon="i-ph-squares-four-bold"
               class="h-8 shrink-0 justify-start rounded-xl px-3"
               :disabled="librarySource === 'all'"
               @click="
@@ -216,8 +212,8 @@
             <UButton
               size="xs"
               color="neutral"
-              variant="soft"
-              icon="i-heroicons-folder-open"
+              variant="outline"
+              icon="i-ph-folder-open-bold"
               class="min-w-0 max-w-[220px] shrink-0 justify-start rounded-xl px-3 h-8"
               :disabled="librarySource === 'all'"
               @click="
@@ -229,7 +225,7 @@
               <span class="truncate">{{ selectedFolderLabel }}</span>
             </UButton>
 
-            <div class="mx-1 h-6 w-px shrink-0 bg-default/70" />
+            <div class="mx-1 h-6 w-px shrink-0 bg-default" />
 
             <div class="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto no-scrollbar">
               <UTooltip :text="t('architect_all_types')">
@@ -238,7 +234,7 @@
                   size="xs"
                   :color="selectedType === 'all' ? 'primary' : 'neutral'"
                   :variant="selectedType === 'all' ? 'solid' : 'ghost'"
-                  icon="i-heroicons-squares-2x2"
+                  icon="i-ph-squares-four-bold"
                   class="h-8 shrink-0 rounded-xl px-2.5"
                   @click="
                     () => {
@@ -263,7 +259,7 @@
                 />
               </UTooltip>
 
-              <div class="mx-1 h-6 w-px shrink-0 bg-default/70" />
+              <div class="mx-1 h-6 w-px shrink-0 bg-default" />
 
               <UButton
                 v-for="range in durationRanges"
@@ -287,7 +283,7 @@
                 size="xs"
                 color="neutral"
                 variant="ghost"
-                icon="i-heroicons-plus"
+                icon="i-ph-plus-bold"
                 class="h-8 w-8 shrink-0 justify-center rounded-xl p-0"
                 :title="t('architect_create_item')"
                 @click="
@@ -301,7 +297,7 @@
                 size="xs"
                 color="neutral"
                 variant="ghost"
-                :icon="open ? 'i-heroicons-chevron-down' : 'i-heroicons-chevron-up'"
+                :icon="open ? 'i-ph-caret-down-bold' : 'i-ph-caret-up-bold'"
                 class="h-8 w-8 shrink-0 justify-center rounded-xl p-0"
                 @click="
                   () => {
@@ -316,11 +312,7 @@
           <div class="flex flex-col gap-3 sm:hidden">
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2">
-                <div
-                  class="flex h-8 w-8 items-center justify-center rounded-xl bg-primary/10 text-primary"
-                >
-                  <UIcon name="i-heroicons-rectangle-stack" class="h-4 w-4" />
-                </div>
+                <UIcon name="i-ph-stack-bold" class="size-5 shrink-0 text-muted" />
                 <div class="text-sm font-semibold text-highlighted">{{ t('wizard_workouts') }}</div>
               </div>
 
@@ -330,7 +322,7 @@
                   size="sm"
                   color="neutral"
                   variant="ghost"
-                  icon="i-heroicons-magnifying-glass"
+                  icon="i-ph-magnifying-glass-bold"
                   class="h-9 w-9 rounded-xl p-0"
                   @click="
                     () => {
@@ -343,7 +335,7 @@
                   size="sm"
                   color="neutral"
                   variant="ghost"
-                  icon="i-heroicons-folder-open"
+                  icon="i-ph-folder-open-bold"
                   class="h-9 w-9 rounded-xl p-0"
                   @click="
                     () => {
@@ -357,7 +349,7 @@
                     size="sm"
                     color="neutral"
                     variant="ghost"
-                    icon="i-heroicons-ellipsis-horizontal"
+                    icon="i-ph-dots-three-bold"
                     class="h-9 w-9 rounded-xl p-0"
                   />
                 </UDropdownMenu>
@@ -365,7 +357,7 @@
                   size="sm"
                   color="neutral"
                   variant="ghost"
-                  :icon="open ? 'i-heroicons-chevron-down' : 'i-heroicons-chevron-up'"
+                  :icon="open ? 'i-ph-caret-down-bold' : 'i-ph-caret-up-bold'"
                   class="h-9 w-9 rounded-xl p-0"
                   :aria-label="open ? t('architect_collapse_drawer') : t('architect_expand_drawer')"
                   @click.stop="$emit('toggle')"
@@ -378,7 +370,7 @@
               v-model="localSearch"
               :placeholder="t('architect_search_items')"
               size="sm"
-              icon="i-heroicons-magnifying-glass"
+              icon="i-ph-magnifying-glass-bold"
               class="w-full"
             />
 
@@ -389,7 +381,7 @@
                   size="xs"
                   :color="selectedType === 'all' ? 'primary' : 'neutral'"
                   :variant="selectedType === 'all' ? 'solid' : 'ghost'"
-                  icon="i-heroicons-squares-2x2"
+                  icon="i-ph-squares-four-bold"
                   class="h-9 shrink-0 rounded-xl px-2.5"
                   @click="
                     () => {
@@ -414,7 +406,7 @@
                 />
               </UTooltip>
 
-              <div class="mx-1 h-6 w-px shrink-0 bg-default/70" />
+              <div class="mx-1 h-6 w-px shrink-0 bg-default" />
 
               <UButton
                 v-for="range in durationRanges"
@@ -450,7 +442,7 @@
 
           <div
             v-else-if="filteredTemplates.length === 0"
-            class="rounded-xl border border-dashed border-default/80 px-4 py-8 text-center text-sm text-muted"
+            class="rounded-xl border border-dashed border-default px-4 py-8 text-center text-sm text-muted"
           >
             {{ t('architect_no_matching') }}
           </div>
@@ -460,7 +452,7 @@
               v-for="template in filteredTemplates"
               :key="template.id"
               draggable="true"
-              class="group/card relative flex h-[12.5rem] cursor-grab flex-col rounded-xl border border-default/80 bg-muted/10 p-3.5 transition hover:border-primary/40 hover:bg-muted/20 active:cursor-grabbing sm:h-[11.5rem] sm:rounded-xl sm:p-4"
+              class="group/card relative flex h-[12.5rem] cursor-grab flex-col rounded-xl border border-default bg-muted p-3.5 transition hover:border-primary/40 hover:bg-muted active:cursor-grabbing sm:h-[11.5rem] sm:rounded-xl sm:p-4"
               @dragstart="onTemplateDragStart($event, template)"
               @dragend="onTemplateDragEnd"
               @click="
@@ -499,9 +491,9 @@
                   <UDropdownMenu :items="scheduleMenuItems(template)" :content="{ align: 'end' }">
                     <UButton
                       size="xs"
-                      color="primary"
-                      variant="soft"
-                      icon="i-heroicons-plus"
+                      color="neutral"
+                      variant="outline"
+                      icon="i-ph-plus-bold"
                       class="h-8 w-8 rounded-xl p-0 opacity-0 transition-opacity group-hover/card:opacity-100 sm:h-7 sm:w-7"
                       :title="t('architect_add_to_calendar')"
                       @click.stop
@@ -519,10 +511,7 @@
                 </div>
               </div>
 
-              <div
-                v-if="template.structuredWorkout?.steps"
-                class="mt-auto overflow-hidden rounded-xl border border-default/60 bg-default pt-3.5 sm:pt-3"
-              >
+              <div v-if="template.structuredWorkout?.steps" class="mt-auto overflow-hidden">
                 <MiniWorkoutChart
                   :steps="template.structuredWorkout.steps"
                   class="h-14 w-full sm:h-12"
@@ -573,7 +562,7 @@
     :title="createMode === 'note' ? t('architect_create_note') : t('architect_create_workout')"
   >
     <template #body>
-      <div class="space-y-4 p-4">
+      <div class="space-y-4">
         <UFormField
           :label="createMode === 'note' ? t('architect_note_title') : t('architect_workout_title')"
         >
@@ -609,7 +598,7 @@
       <div class="flex justify-end gap-2 p-4 pt-0">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isCreateModalOpen = false
@@ -641,7 +630,6 @@
   import WorkoutFolderSelector from '~/components/workouts/library/WorkoutFolderSelector.vue'
   import WorkoutTemplatePreviewModal from '~/components/workouts/WorkoutTemplatePreviewModal.vue'
   import WorkoutTechnicalViewModal from '~/components/workouts/WorkoutTechnicalViewModal.vue'
-  import { getWorkoutIcon } from '~/utils/activity-types'
 
   const { t } = useTranslate('plans')
 
@@ -686,13 +674,13 @@
   )
   const shellClass = computed(() =>
     isBottomSurface.value
-      ? 'overflow-hidden rounded-t-xl border-x-0 border-t border-default/80 bg-default/95 shadow-sm backdrop-blur sm:rounded-xl sm:border'
-      : 'flex h-full flex-col overflow-hidden rounded-xl border border-default/80 bg-default shadow-sm'
+      ? 'overflow-hidden rounded-t-xl border-x-0 border-t border-default bg-default shadow-sm backdrop-blur rounded-xl sm:border'
+      : 'flex h-full flex-col overflow-hidden rounded-xl border border-default bg-default shadow-sm'
   )
   const toolbarClass = computed(() =>
     isBottomSurface.value
-      ? 'sticky top-0 z-10 border-t border-default/70 bg-default/95 px-4 py-2.5 backdrop-blur-sm sm:border-t-0 sm:border-b sm:bg-default/60 sm:py-3'
-      : 'border-b border-default/70 bg-default px-3 py-3'
+      ? 'sticky top-0 z-10 border-t border-default bg-default px-4 py-2.5 backdrop-blur-sm sm:border-t-0 sm:border-b sm:bg-default sm:py-3'
+      : 'border-b border-default bg-default px-3 py-3'
   )
   const surfaceBodyStyle = computed(() =>
     isBottomSurface.value ? { height: `${drawerHeight.value}px` } : undefined
@@ -701,7 +689,7 @@
     isRailSurface.value ? 'grid grid-cols-1 gap-3' : 'grid gap-3 md:grid-cols-2 xl:grid-cols-4'
   )
   const railCompactSelectUi = {
-    base: 'h-9 rounded-xl border-default/80 bg-muted/10 px-3 text-sm font-semibold text-highlighted',
+    base: 'h-9 rounded-xl border-default bg-muted px-3 text-sm font-semibold text-highlighted',
     content: 'min-w-[12rem]'
   }
   const toast = useToast()
@@ -824,7 +812,7 @@
   function scheduleMenuItems(template: any) {
     const items = (props.scheduleTargets || []).map((target) => ({
       label: target.label,
-      icon: 'i-heroicons-calendar-days',
+      icon: 'i-ph-calendar-dots-bold',
       onSelect: () =>
         emit('schedule-template', {
           template,
@@ -836,7 +824,7 @@
     if (props.allowCalendarTarget) {
       items.push({
         label: t.value('architect_choose_from_calendar'),
-        icon: 'i-heroicons-calendar',
+        icon: 'i-ph-calendar-blank-bold',
         onSelect: () => emit('open-calendar-picker', { template })
       })
     }
@@ -845,11 +833,11 @@
   }
 
   const workoutTypes = computed(() => [
-    { label: t.value('activity_ride'), value: 'Ride', icon: 'i-tabler-bike' },
-    { label: t.value('activity_run'), value: 'Run', icon: 'i-tabler-run' },
-    { label: t.value('activity_swim'), value: 'Swim', icon: 'i-tabler-swimming' },
-    { label: t.value('activity_gym'), value: 'WeightTraining', icon: 'i-tabler-barbell' },
-    { label: t.value('activity_notes'), value: 'Note', icon: 'i-heroicons-document-text' }
+    { label: t.value('activity_ride'), value: 'Ride', icon: 'i-ph-person-simple-bike-bold' },
+    { label: t.value('activity_run'), value: 'Run', icon: 'i-ph-person-simple-run-bold' },
+    { label: t.value('activity_swim'), value: 'Swim', icon: 'i-ph-person-simple-swim-bold' },
+    { label: t.value('activity_gym'), value: 'WeightTraining', icon: 'i-ph-barbell-bold' },
+    { label: t.value('activity_notes'), value: 'Note', icon: 'i-ph-file-text-bold' }
   ])
 
   const durationRanges = computed(() => [
@@ -927,19 +915,19 @@
     [
       {
         label: t.value('architect_new_workout'),
-        icon: 'i-heroicons-plus',
+        icon: 'i-ph-plus-bold',
         onSelect: () => openCreateModal('workout')
       },
       {
         label: t.value('architect_new_note'),
-        icon: 'i-heroicons-document-text',
+        icon: 'i-ph-file-text-bold',
         onSelect: () => openCreateModal('note')
       }
     ],
     [
       {
         label: t.value('architect_open_workout_library'),
-        icon: 'i-heroicons-arrow-top-right-on-square',
+        icon: 'i-ph-arrow-square-out-bold',
         onSelect: () => navigateTo('/library/workouts')
       },
       ...(librarySource.value === 'all'
@@ -947,7 +935,7 @@
         : [
             {
               label: t.value('architect_choose_folder'),
-              icon: 'i-heroicons-folder-open',
+              icon: 'i-ph-folder-open-bold',
               onSelect: () => {
                 showFolderPicker.value = true
               }
@@ -960,7 +948,7 @@
     [
       {
         label: t.value('architect_new_note'),
-        icon: 'i-heroicons-document-text',
+        icon: 'i-ph-file-text-bold',
         onSelect: () => openCreateModal('note')
       },
       ...(props.librarySource === 'all'
@@ -968,7 +956,7 @@
         : [
             {
               label: t.value('architect_choose_folder'),
-              icon: 'i-heroicons-folder-open',
+              icon: 'i-ph-folder-open-bold',
               onSelect: () => {
                 showFolderPicker.value = true
               }
@@ -978,7 +966,7 @@
     [
       {
         label: t.value('architect_open_library'),
-        icon: 'i-heroicons-arrow-top-right-on-square',
+        icon: 'i-ph-arrow-square-out-bold',
         onSelect: () => navigateTo('/library/workouts')
       }
     ]

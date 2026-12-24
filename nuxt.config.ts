@@ -1,6 +1,7 @@
 import pkg from './package.json'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
+import { WORKOUT_ICONS } from './app/utils/activity-types'
 
 const TERMS = [
   'negative-split',
@@ -122,6 +123,15 @@ export default defineNuxtConfig({
   ignore: ['examples/**', 'coverage/**', 'backups/**'],
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
+
+  icon: {
+    clientBundle: {
+      // The sport tiles would otherwise stand empty until their figure arrives.
+      icons: [...new Set(Object.values(WORKOUT_ICONS))].map((name) =>
+        name.replace(/^i-material-symbols-/, 'material-symbols:')
+      )
+    }
+  },
 
   app: {
     head: {

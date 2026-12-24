@@ -11,6 +11,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartAlpha } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Bar } from 'vue-chartjs'
   import {
@@ -38,7 +39,7 @@
   }
 
   const props = defineProps<Props>()
-  const colorMode = useColorMode()
+  const theme = useTheme()
 
   const scoreData = computed(() => {
     const data = []
@@ -70,9 +71,7 @@
 
   // One neutral hue: the bars show magnitude. Green, amber and red mean severity in
   // the status pills beside this chart, so the bars use none of them.
-  const barColor = computed(() =>
-    colorMode.value === 'dark' ? 'rgb(161, 161, 170)' : 'rgb(82, 82, 91)'
-  )
+  const barColor = computed(() => chartAlpha('gray', 1))
 
   const hasScores = computed(() => {
     return Object.values(props.scores).some((score) => score != null && score !== undefined)
@@ -98,12 +97,7 @@
         display: false
       },
       tooltip: {
-        backgroundColor: colorMode.value === 'dark' ? 'rgb(31, 41, 55)' : 'rgb(255, 255, 255)',
-        titleColor: colorMode.value === 'dark' ? 'rgb(229, 231, 235)' : 'rgb(17, 24, 39)',
-        bodyColor: colorMode.value === 'dark' ? 'rgb(209, 213, 219)' : 'rgb(55, 65, 81)',
-        borderColor: colorMode.value === 'dark' ? 'rgb(75, 85, 99)' : 'rgb(229, 231, 235)',
-        borderWidth: 1,
-        padding: 12,
+        ...theme.colors.value.chartTooltip,
         displayColors: false,
         callbacks: {
           title: (context: any) => {
@@ -121,9 +115,8 @@
           display: false
         },
         ticks: {
-          color: colorMode.value === 'dark' ? 'rgb(156, 163, 175)' : 'rgb(107, 114, 128)',
           font: {
-            size: 11,
+            size: 12,
             weight: 500
           }
         },
@@ -136,14 +129,11 @@
         max: 10,
         ticks: {
           stepSize: 2,
-          color: colorMode.value === 'dark' ? 'rgb(156, 163, 175)' : 'rgb(107, 114, 128)',
           font: {
-            size: 11
+            size: 12
           }
         },
-        grid: {
-          color: colorMode.value === 'dark' ? 'rgba(75, 85, 99, 0.2)' : 'rgba(229, 231, 235, 0.5)'
-        },
+        grid: {},
         border: {
           display: false
         }

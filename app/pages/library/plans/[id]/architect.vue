@@ -1,5 +1,5 @@
 <template>
-  <UDashboardPanel id="plan-architect">
+  <UDashboardPanel id="plan-architect" :ui="{ body: 'p-0 sm:p-0 lg:p-0' }">
     <template #header>
       <UDashboardNavbar>
         <template #leading>
@@ -9,7 +9,7 @@
               :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
               color="neutral"
               variant="ghost"
-              icon="i-heroicons-chevron-left"
+              icon="i-ph-caret-left-bold"
               @click="
                 () => {
                   void navigateTo('/library/plans')
@@ -35,14 +35,14 @@
                 color="neutral"
                 variant="outline"
                 size="sm"
-                icon="i-heroicons-squares-2x2"
+                icon="i-ph-squares-four-bold"
+                :aria-label="t('architect_utility_panel')"
                 @click="
                   () => {
                     isUtilityPanelOpen = true
                   }
                 "
               >
-                <span class="sm:hidden">{{ t('architect_tools') }}</span>
                 <span class="hidden sm:inline">{{ t('architect_utility_panel') }}</span>
               </UButton>
               <UBadge v-if="hasUnsavedChanges" color="warning" variant="soft" size="sm">{{
@@ -52,20 +52,20 @@
                 color="neutral"
                 variant="outline"
                 size="sm"
-                icon="i-heroicons-pencil-square"
+                icon="i-ph-note-pencil-bold"
+                :aria-label="t('architect_edit_details')"
                 @click="
                   () => {
                     isPlanEditorOpen = true
                   }
                 "
               >
-                <span class="sm:hidden">{{ t('architect_edit') }}</span>
                 <span class="hidden sm:inline">{{ t('architect_edit_details') }}</span>
               </UButton>
               <UButton
                 color="primary"
                 size="sm"
-                icon="i-heroicons-cloud-arrow-up"
+                icon="i-ph-upload-simple-bold"
                 :loading="saving"
                 :disabled="!hasUnsavedChanges"
                 @click="
@@ -84,9 +84,9 @@
     </template>
 
     <template #body>
-      <div class="min-h-full bg-default">
+      <div class="min-h-full">
         <ClientOnly>
-          <div class="px-0 py-4 sm:p-6">
+          <div class="px-3 py-4 sm:p-6 lg:px-10">
             <div v-if="loading" class="space-y-4">
               <UCard v-for="i in 4" :key="i" :ui="{ body: 'p-5' }">
                 <USkeleton class="h-28 w-full" />
@@ -104,7 +104,7 @@
                 <div class="flex flex-wrap gap-3">
                   <UButton
                     color="primary"
-                    icon="i-heroicons-plus"
+                    icon="i-ph-plus-bold"
                     :loading="isImportingPlan"
                     @click="
                       () => {
@@ -131,12 +131,10 @@
 
             <div v-else class="space-y-6 pb-32">
               <!-- Unified Header & Analytics Section -->
-              <section
-                class="rounded-none border-y border-default/80 bg-default/95 px-4 py-5 shadow-sm sm:rounded-xl sm:border sm:p-6"
-              >
+              <section class="rounded-xl border border-default bg-default px-4 py-5 sm:p-6">
                 <!-- Top Row: Title & Stats -->
                 <div
-                  class="flex flex-col gap-5 border-b border-default/60 pb-5 lg:flex-row lg:items-start lg:justify-between"
+                  class="flex flex-col gap-5 border-b border-default pb-5 lg:flex-row lg:items-start lg:justify-between"
                 >
                   <div class="min-w-0 space-y-1.5">
                     <h2 class="text-lg font-semibold text-highlighted sm:truncate">
@@ -147,11 +145,7 @@
                   <div class="flex w-full flex-col gap-4 lg:w-auto lg:gap-5">
                     <!-- Headline metrics -->
                     <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:hidden xl:grid-cols-4">
-                      <div
-                        v-for="metric in headlineMetrics"
-                        :key="metric.label"
-                        class="rounded-xl border border-default/70 bg-muted/20 px-3 py-2.5"
-                      >
+                      <div v-for="metric in headlineMetrics" :key="metric.label" class="">
                         <div class="min-w-0">
                           <div class="text-xs font-medium text-muted">
                             {{ metric.label }}
@@ -171,7 +165,7 @@
                         :key="`desktop-${metric.label}`"
                         class="flex items-center gap-5"
                       >
-                        <div v-if="i > 0" class="h-6 w-px bg-default/60" />
+                        <div v-if="i > 0" class="h-6 w-px bg-default" />
                         <div class="min-w-0">
                           <div class="text-xs font-medium text-muted">
                             {{ metric.label }}
@@ -188,7 +182,7 @@
                     >
                       <!-- Chart metric toggle -->
                       <div
-                        class="inline-flex w-full items-center rounded-xl border border-default bg-muted/30 p-1 sm:w-auto"
+                        class="inline-flex w-full items-center rounded-xl border border-default bg-muted p-1 sm:w-auto"
                       >
                         <UButton
                           :color="chartMetric === 'tss' ? 'primary' : 'neutral'"
@@ -216,17 +210,17 @@
                         >
                       </div>
 
-                      <div class="mx-1 hidden h-6 w-px bg-default/60 sm:block" />
+                      <div class="mx-1 hidden h-6 w-px bg-default sm:block" />
 
                       <!-- View switcher -->
                       <div
-                        class="inline-flex w-full items-center rounded-xl border border-default bg-muted/30 p-1 sm:w-auto"
+                        class="inline-flex w-full items-center rounded-xl border border-default bg-muted p-1 sm:w-auto"
                       >
                         <UButton
                           :color="viewMode === 'board' ? 'primary' : 'neutral'"
                           :variant="viewMode === 'board' ? 'soft' : 'ghost'"
                           size="sm"
-                          icon="i-heroicons-calendar-days"
+                          icon="i-ph-calendar-dots-bold"
                           class="flex-1 sm:flex-none"
                           @click="
                             () => {
@@ -241,7 +235,7 @@
                           :color="viewMode === 'table' ? 'primary' : 'neutral'"
                           :variant="viewMode === 'table' ? 'soft' : 'ghost'"
                           size="sm"
-                          icon="i-heroicons-table-cells"
+                          icon="i-ph-table-bold"
                           class="flex-1 sm:flex-none"
                           @click="
                             () => {
@@ -289,9 +283,7 @@
                   />
 
                   <!-- Selected Week Summary Card -->
-                  <div
-                    class="rounded-none border-y border-default/70 bg-muted/10 px-4 py-5 sm:rounded-xl sm:border sm:p-5"
-                  >
+                  <div class="rounded-xl border border-default bg-muted px-4 py-5 sm:p-5">
                     <div v-if="selectedWeekAnalytics" class="h-full flex flex-col">
                       <div class="flex items-start justify-between gap-3">
                         <div class="min-w-0">
@@ -299,7 +291,7 @@
                             {{ t('architect_selected_week') }}
                           </div>
                           <div
-                            class="mt-2 text-xl font-bold tracking-tight text-highlighted line-clamp-2"
+                            class="mt-2 text-xl font-semibold tracking-tight text-highlighted line-clamp-2"
                           >
                             {{ selectedWeekAnalytics.focus || selectedWeekAnalytics.weekFocus }}
                           </div>
@@ -316,7 +308,7 @@
                           color="neutral"
                           variant="ghost"
                           size="sm"
-                          icon="i-heroicons-arrow-right"
+                          icon="i-ph-arrow-right-bold"
                           class="shrink-0"
                           @click="
                             () => {
@@ -330,7 +322,7 @@
                       </div>
 
                       <div class="mt-6 grid grid-cols-2 gap-3">
-                        <div class="rounded-xl border border-default/60 bg-default p-3">
+                        <div class="">
                           <div class="text-xs font-medium text-muted">
                             {{ t('architect_minutes') }}
                           </div>
@@ -339,7 +331,7 @@
                             {{ formatMinutes(selectedWeekAnalytics.targetMinutes) }}
                           </div>
                         </div>
-                        <div class="rounded-xl border border-default/60 bg-default p-3">
+                        <div class="">
                           <div class="text-xs font-medium text-muted">TSS</div>
                           <div class="mt-1 text-sm font-semibold text-highlighted">
                             {{ selectedWeekAnalytics.scheduledTss }} /
@@ -386,7 +378,7 @@
                       v-else
                       class="h-full flex flex-col items-center justify-center text-center p-8"
                     >
-                      <UIcon name="i-heroicons-calendar" class="w-8 h-8 text-muted/40 mb-3" />
+                      <UIcon name="i-ph-calendar-blank-bold" class="w-8 h-8 text-muted/40 mb-3" />
                       <div class="text-xs font-medium text-muted">
                         {{ t('architect_no_week') }}
                       </div>
@@ -468,7 +460,7 @@
           </section>
 
           <!-- Strategy & Methodology Section -->
-          <section class="space-y-4 pt-4 border-t border-default/60">
+          <section class="space-y-4 pt-4 border-t border-default">
             <div class="text-xs font-medium text-muted">
               {{ t('architect_methodology') }}
             </div>
@@ -496,10 +488,10 @@
           />
         </div>
 
-        <div class="p-6 border-t border-default/60 bg-muted/5 flex justify-end gap-3">
+        <div class="p-6 border-t border-default bg-muted flex justify-end gap-3">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isPlanEditorOpen = false
@@ -592,15 +584,15 @@
     <template #body>
       <div v-if="editingWorkout" class="space-y-6">
         <div
-          class="-mx-4 flex items-start gap-3 rounded-none border-y border-default/70 bg-muted/15 px-4 py-4 sm:mx-0 sm:rounded-xl sm:border sm:p-4"
-          :class="isEditingNote ? 'border-amber-500/20 bg-amber-500/5' : ''"
+          class="flex items-start gap-3 rounded-xl border border-default bg-muted px-4 py-4 sm:p-4"
+          :class="isEditingNote ? ' bg-warning/10' : ''"
         >
           <div
             class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-            :class="isEditingNote ? 'bg-amber-500/10 text-amber-300' : 'bg-primary/10 text-primary'"
+            :class="isEditingNote ? 'bg-warning/10 text-warning' : 'bg-primary/10 text-primary'"
           >
             <UIcon
-              :name="isEditingNote ? 'i-heroicons-document-text' : 'i-tabler-bike'"
+              :name="isEditingNote ? 'i-ph-file-text-bold' : 'i-ph-person-simple-bike-bold'"
               class="h-5 w-5"
             />
           </div>
@@ -616,7 +608,7 @@
 
         <div
           v-if="isEditingNote"
-          class="-mx-4 space-y-4 rounded-none border-y border-default/70 bg-default/70 px-4 py-4 sm:mx-0 sm:rounded-xl sm:border sm:bg-default sm:p-4"
+          class="space-y-4 rounded-xl border border-default bg-default px-4 py-4 sm:bg-default sm:p-4"
         >
           <UFormField :label="t('architect_field_title')" :help="t('architect_title_help')">
             <UInput
@@ -636,7 +628,7 @@
 
         <div v-else class="space-y-5">
           <section
-            class="-mx-4 space-y-4 rounded-none border-y border-default/70 bg-default/70 px-4 py-4 sm:mx-0 sm:rounded-xl sm:border sm:bg-default sm:p-4"
+            class="space-y-4 rounded-xl border border-default bg-default px-4 py-4 sm:bg-default sm:p-4"
           >
             <div class="text-xs font-medium text-muted">
               {{ t('architect_identity') }}
@@ -661,7 +653,7 @@
           </section>
 
           <section
-            class="-mx-4 space-y-4 rounded-none border-y border-default/70 bg-default/70 px-4 py-4 sm:mx-0 sm:rounded-xl sm:border sm:bg-default sm:p-4"
+            class="space-y-4 rounded-xl border border-default bg-default px-4 py-4 sm:bg-default sm:p-4"
           >
             <div class="text-xs font-medium text-muted">
               {{ t('architect_metadata') }}
@@ -680,7 +672,7 @@
           </section>
 
           <section
-            class="-mx-4 space-y-4 rounded-none border-y border-default/70 bg-default/70 px-4 py-4 sm:mx-0 sm:rounded-xl sm:border sm:bg-default sm:p-4"
+            class="space-y-4 rounded-xl border border-default bg-default px-4 py-4 sm:bg-default sm:p-4"
           >
             <div class="text-xs font-medium text-muted">
               {{ t('architect_load') }}
@@ -713,7 +705,7 @@
           v-if="workoutEditorMode === 'edit'"
           color="error"
           variant="ghost"
-          icon="i-heroicons-trash"
+          icon="i-ph-trash-bold"
           @click="
             () => {
               void handleRemoveWorkout()
@@ -727,7 +719,7 @@
         <div class="flex flex-col gap-2 sm:flex-row">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isWorkoutEditorOpen = false
@@ -752,7 +744,7 @@
           </UButton>
           <UButton
             color="primary"
-            icon="i-heroicons-check"
+            icon="i-ph-check-bold"
             @click="
               () => {
                 void applyWorkoutEditor()

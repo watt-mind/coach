@@ -37,7 +37,9 @@ const EVENT_TYPE_KEYS: Record<string, string> = {
 
 /** Translates a known event type with an `events` namespace `t`; other values show as stored. */
 export function eventTypeLabel(t: (key: string) => string, value: string) {
-  const key = Object.hasOwn(EVENT_TYPE_KEYS, value) ? EVENT_TYPE_KEYS[value] : undefined
-  if (key) return t(key)
+  // Imported events store some types in snake case: `gran_fondo` is `Gran Fondo`.
+  const spelled = value?.toLowerCase().replaceAll('_', ' ')
+  const known = Object.keys(EVENT_TYPE_KEYS).find((type) => type.toLowerCase() === spelled)
+  if (known) return t(EVENT_TYPE_KEYS[known]!)
   return value?.includes('_') ? enumLabel(value) : value
 }

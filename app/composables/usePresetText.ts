@@ -1,5 +1,5 @@
 import { useTranslate } from '@tolgee/vue'
-import { PRESET_TEXT_KEYS } from '~/utils/preset-text'
+import { presetTextKey } from '~/utils/preset-text'
 
 export function usePresetText() {
   const { t } = useTranslate('analytics')
@@ -12,7 +12,7 @@ export function usePresetText() {
   /** Shown text of a preset name, description or overlay label. Other texts are returned as is. */
   const presetText = (english?: string) => {
     if (!english) return english || ''
-    const key = PRESET_TEXT_KEYS.get(english)
+    const key = presetTextKey(english)
     return key ? translate(key, english) : english
   }
 

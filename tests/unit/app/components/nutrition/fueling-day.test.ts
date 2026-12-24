@@ -1,0 +1,143 @@
+// @vitest-environment nuxt
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { describe, expect, it, vi } from 'vitest'
+import DayIntake from '../../../../../app/components/nutrition/DayIntake.vue'
+import FuelingTimeline from '../../../../../app/components/nutrition/FuelingTimeline.vue'
+import NextFueling from '../../../../../app/components/nutrition/NextFueling.vue'
+import { mapNutritionToTimeline } from '../../../../../app/utils/nutrition-timeline'
+
+vi.mock('@tolgee/vue', async (importOriginal) => {
+  const en: Record<string, any> = (await import('~/i18n/en/nutrition.json')).default
+  const translate = (key: string, params?: Record<string, unknown>) =>
+    String(en[key] ?? key).replace(/\{(\w+)\}/g, (match, name) => String(params?.[name] ?? match))
+  return {
+    ...(await importOriginal<typeof import('@tolgee/vue')>()),
+    useTranslate: () => ({ t: Object.assign(translate, { value: translate }) })
+  }
+})
+mockNuxtImport('useFormat', () => () => ({
+  timezone: { value: 'UTC' },
+  formatDate: (date: string | Date) => new Date(date).toISOString().slice(11, 16)
+}))
+
+const text = (wrapper: { text: () => string }) => wrapper.text().replace(/\s+/g, ' ')
+const inMinutes = (minutes: number) => new Date(Date.now() + minutes * 60000).toISOString()
+
+const dinner = (overrides = {}) => ({
+  type: 'DAILY_BASE',
+  slotName: 'Dinner',
+  windowKey: 'DAILY_BASE:dinner',
+  startTime: inMinutes(-10),
+  endTime: inMinutes(50),
+  targetCarbs: 72,
+  requiredCarbs: 72,
+  carryoverCredit: 0,
+  ...overrides
+})
+
+describe('NextFueling', () => {
+  const mount = (feed: any) => mountSuspended(NextFueling, { props: { feed } })
+
+  it('presents the suggested amount as the first portion of the window target', async () => {
+    const wrapper = await mount({
+      nextWindow: dinner(),
+      suggestedIntake: { carbs: 30, absorptionType: 'RAPID' },
+      dailyCarbStatus: { reached: false }
+    })
+
+    expect(text(wrapper)).toContain('72 g carbs')
+    expect(text(wrapper)).toContain('· Dinner')
+    expect(text(wrapper)).toContain('Start with 30 g now and eat the rest by')
+  })
+
+  it('asks only for what is still missing and names what already counts', async () => {
+    const wrapper = await mount({
+      nextWindow: dinner({ requiredCarbs: 40 }),
+      suggestedIntake: { carbs: 40, absorptionType: 'BALANCED' },
+      dailyCarbStatus: { reached: false }
+    })
+
+    expect(text(wrapper)).toContain('40 g carbs')
+    expect(text(wrapper)).toContain('32 of 72 g already covered')
+    expect(text(wrapper)).not.toContain('Start with')
+  })
+
+  it('asks for meal ideas for the whole amount', async () => {
+    const wrapper = await mount({
+      nextWindow: dinner(),
+      suggestedIntake: { carbs: 30, absorptionType: 'RAPID' }
+    })
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('Get meal ideas'))!
+      .trigger('click')
+
+    expect(wrapper.emitted('ideas')![0]![0]).toMatchObject({
+      type: 'DAILY_BASE',
+      windowKey: 'DAILY_BASE:dinner',
+      targetCarbs: 72
+    })
+  })
+})
+
+describe('DayIntake', () => {
+  it('does not show missing entries as zero', async () => {
+    const wrapper = await mountSuspended(DayIntake, {
+      props: { nutrition: { calories: 0, carbs: 0, carbsGoal: 403, waterMl: 0 }, fuelState: 1 }
+    })
+
+    expect(text(wrapper)).toContain('Nothing logged yet')
+    expect(text(wrapper)).toContain('403 g planned')
+    expect(text(wrapper)).not.toMatch(/\b0 \/ 403/)
+  })
+
+  it('shows logged of planned once something is logged', async () => {
+    const wrapper = await mountSuspended(DayIntake, {
+      props: { nutrition: { calories: 900, carbs: 120, carbsGoal: 403 }, fuelState: 1 }
+    })
+
+    expect(text(wrapper)).toContain('120 / 403 g')
+    expect(text(wrapper)).toContain('2.0 L planned')
+  })
+})
+
+describe('FuelingTimeline', () => {
+  const window = {
+    type: 'DAILY_BASE',
+    slotName: 'Dinner',
+    startTime: '2020-01-01T19:00:00Z',
+    endTime: '2020-01-01T20:00:00Z',
+    targetCarbs: 72,
+    targetProtein: 20,
+    targetFat: 10
+  }
+  const mount = (record: any) =>
+    mountSuspended(FuelingTimeline, {
+      props: {
+        windows: mapNutritionToTimeline(
+          { date: '2020-01-01', fuelingPlan: { windows: [window] }, ...record },
+          [],
+          { timezone: 'UTC' } as any
+        )
+      }
+    })
+
+  it('shows a planned window by its meal and not as eaten', async () => {
+    const wrapper = await mount({})
+
+    expect(text(wrapper)).toContain('Dinner')
+    expect(text(wrapper)).toContain('19:00 to 20:00 · Not logged')
+    expect(text(wrapper)).toContain('72 g')
+    expect(text(wrapper)).not.toMatch(/Synthetic|DAILY_BASE|72 \/ 72/)
+  })
+
+  it('marks a window as logged once its food is there', async () => {
+    const wrapper = await mount({
+      dinner: [{ id: 'a', name: 'Pasta', carbs: 70, logged_at: '2020-01-01T19:10:00Z' }]
+    })
+
+    expect(text(wrapper)).toContain('· Logged')
+    expect(text(wrapper)).toContain('70 / 72 g')
+    expect(text(wrapper)).toContain('Pasta')
+  })
+})

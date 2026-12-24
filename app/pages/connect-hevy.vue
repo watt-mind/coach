@@ -4,7 +4,7 @@
       <UDashboardNavbar :title="p('title', 'Connect Hevy')">
         <template #leading>
           <UButton
-            icon="i-heroicons-arrow-left"
+            icon="i-ph-arrow-left-bold"
             variant="ghost"
             color="neutral"
             @click="
@@ -20,7 +20,7 @@
     </template>
 
     <template #body>
-      <div class="p-6 max-w-2xl mx-auto">
+      <div class="max-w-2xl mx-auto">
         <UCard>
           <template #header>
             <div class="flex items-center gap-4">
@@ -45,7 +45,7 @@
           </template>
 
           <div class="space-y-6">
-            <div class="bg-muted/50 p-4 rounded-lg">
+            <div>
               <h3 class="text-base font-semibold text-highlighted mb-2">
                 {{ tr('connect_instructions', 'Instructions') }}
               </h3>

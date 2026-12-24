@@ -1,5 +1,5 @@
 <template>
-  <div class="bg-default rounded-lg shadow p-6">
+  <div class="bg-default rounded-lg p-6">
     <div class="mb-6">
       <div class="flex items-center justify-between mb-4">
         <div>
@@ -15,7 +15,7 @@
           <p class="text-xs text-toned">{{ t('task_graph_hint') }}</p>
           <button
             :disabled="isRunning"
-            class="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 text-white font-semibold rounded-lg transition-colors flex items-center gap-2"
+            class="px-4 py-2 bg-primary hover:bg-primary/90 disabled:bg-accented text-inverted font-semibold rounded-lg transition-colors flex items-center gap-2"
             @click="
               () => {
                 void syncAllCategories()
@@ -57,23 +57,16 @@
         </div>
         <div class="w-full bg-accented rounded-full h-2">
           <div
-            class="bg-blue-600 h-2 rounded-full transition-all duration-500"
+            class="bg-primary h-2 rounded-full transition-all duration-500"
             :style="{ width: overallProgress + '%' }"
           />
         </div>
       </div>
 
       <!-- Error Display -->
-      <div
-        v-if="errorMessage"
-        class="mb-4 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg"
-      >
+      <div v-if="errorMessage" class="mb-4 p-4 bg-error/5 rounded-lg">
         <div class="flex items-start gap-2">
-          <svg
-            class="w-5 h-5 text-red-600 dark:text-red-400 mt-0.5"
-            fill="currentColor"
-            viewBox="0 0 20 20"
-          >
+          <svg class="w-5 h-5 text-error mt-0.5" fill="currentColor" viewBox="0 0 20 20">
             <path
               fill-rule="evenodd"
               d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z"
@@ -81,21 +74,21 @@
             />
           </svg>
           <div class="flex-1">
-            <p class="text-sm font-medium text-red-800 dark:text-red-200">
+            <p class="text-sm font-medium text-error">
               {{ t('task_graph_error_heading') }}
             </p>
-            <p class="text-sm text-red-700 dark:text-red-300 mt-1">{{ errorMessage }}</p>
+            <p class="text-sm text-error mt-1">{{ errorMessage }}</p>
           </div>
         </div>
       </div>
     </div>
 
     <!-- Task Groups by Category -->
-    <div class="space-y-6">
+    <div class="divide-y divide-default">
       <div
         v-for="category in categories"
         :key="category.id"
-        class="border border-default rounded-lg overflow-hidden"
+        class="overflow-hidden py-3 first:pt-0 last:pb-0"
       >
         <div class="bg-muted px-4 py-3 border-b border-default">
           <div class="flex items-center justify-between">
@@ -139,24 +132,20 @@
           </div>
         </div>
 
-        <div class="p-4 space-y-3">
+        <div class="p-4 divide-y divide-default">
           <div
             v-for="task in getTasksByCategory(category.id)"
             :key="task.id"
-            class="border border-default rounded-lg p-3 hover:border-accented transition-colors"
+            class="transition-colors py-3 first:pt-0 last:pb-0"
           >
             <div class="flex items-start gap-3">
               <!-- Status Icon (Clickable for pending tasks) -->
               <div class="flex-shrink-0 mt-1">
                 <div
                   v-if="getTaskState(task.id)?.status === 'completed'"
-                  class="w-6 h-6 rounded-full bg-green-100 dark:bg-green-900 flex items-center justify-center"
+                  class="w-6 h-6 rounded-full bg-success/10 flex items-center justify-center"
                 >
-                  <svg
-                    class="w-4 h-4 text-green-600 dark:text-green-400"
-                    fill="currentColor"
-                    viewBox="0 0 20 20"
-                  >
+                  <svg class="w-4 h-4 text-success" fill="currentColor" viewBox="0 0 20 20">
                     <path
                       fill-rule="evenodd"
                       d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
@@ -166,13 +155,9 @@
                 </div>
                 <div
                   v-else-if="getTaskState(task.id)?.status === 'running'"
-                  class="w-6 h-6 rounded-full bg-blue-100 dark:bg-blue-900 flex items-center justify-center"
+                  class="w-6 h-6 rounded-full bg-elevated flex items-center justify-center"
                 >
-                  <svg
-                    class="animate-spin w-4 h-4 text-blue-600 dark:text-blue-400"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                  >
+                  <svg class="animate-spin w-4 h-4 text-info" fill="none" viewBox="0 0 24 24">
                     <circle
                       class="opacity-25"
                       cx="12"
@@ -190,13 +175,9 @@
                 </div>
                 <div
                   v-else-if="getTaskState(task.id)?.status === 'failed'"
-                  class="w-6 h-6 rounded-full bg-red-100 dark:bg-red-900 flex items-center justify-center"
+                  class="w-6 h-6 rounded-full bg-error/10 flex items-center justify-center"
                 >
-                  <svg
-                    class="w-4 h-4 text-red-600 dark:text-red-400"
-                    fill="currentColor"
-                    viewBox="0 0 20 20"
-                  >
+                  <svg class="w-4 h-4 text-error" fill="currentColor" viewBox="0 0 20 20">
                     <path
                       fill-rule="evenodd"
                       d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
@@ -207,7 +188,7 @@
                 <button
                   v-else
                   :disabled="isRunning"
-                  class="w-6 h-6 rounded-full bg-elevated hover:bg-blue-100 dark:hover:bg-blue-900 flex items-center justify-center transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+                  class="w-6 h-6 rounded-full bg-elevated hover:bg-accented flex items-center justify-center transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
                   :title="t('task_graph_run_task', { task: taskName(task.id) })"
                   @click="
                     () => {
@@ -215,7 +196,7 @@
                     }
                   "
                 >
-                  <div class="w-3 h-3 rounded-full border-2 border-gray-400 dark:border-gray-500" />
+                  <div class="w-3 h-3 rounded-full border-2 border-accented" />
                 </button>
               </div>
 
@@ -261,7 +242,7 @@
                         task.id === 'deduplicate-workouts' &&
                         getTaskMetadata(task.id)!.duplicateCount !== undefined
                       "
-                      class="text-xs bg-orange-100 dark:bg-orange-900/30 text-orange-800 dark:text-orange-200 px-2 py-0.5 rounded"
+                      class="text-xs bg-warning/10 text-warning px-2 py-0.5 rounded"
                     >
                       {{
                         t('task_graph_duplicates', {
@@ -274,8 +255,8 @@
                       v-else-if="getTaskMetadata(task.id)!.pendingCount !== undefined"
                       :class="[
                         getTaskMetadata(task.id)!.pendingCount! > 0
-                          ? 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-200'
-                          : 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-200',
+                          ? 'bg-warning/10 text-warning'
+                          : 'bg-success/10 text-success',
                         'text-xs px-2 py-0.5 rounded'
                       ]"
                     >
@@ -287,7 +268,7 @@
                     </span>
                     <span
                       v-if="getTaskMetadata(task.id)!.lastSync"
-                      class="text-xs bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-200 px-2 py-0.5 rounded"
+                      class="text-xs bg-elevated text-default px-2 py-0.5 rounded"
                     >
                       {{
                         t('task_graph_last', {
@@ -334,17 +315,14 @@
                   </div>
                   <div class="w-full bg-accented rounded-full h-1.5">
                     <div
-                      class="bg-blue-600 h-1.5 rounded-full transition-all duration-300"
+                      class="bg-primary h-1.5 rounded-full transition-all duration-300"
                       :style="{ width: (getTaskState(task.id)?.progress || 0) + '%' }"
                     />
                   </div>
                 </div>
 
                 <!-- Error Message -->
-                <div
-                  v-if="getTaskState(task.id)?.error"
-                  class="mt-2 text-xs text-red-600 dark:text-red-400"
-                >
+                <div v-if="getTaskState(task.id)?.error" class="mt-2 text-xs text-error">
                   {{ t('task_graph_error', { message: getTaskState(task.id)?.error }) }}
                 </div>
 
@@ -526,13 +504,13 @@
     if (state) {
       switch (state.status) {
         case 'completed':
-          return `${baseClass} bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200`
+          return `${baseClass} bg-success/10 text-success`
         case 'running':
-          return `${baseClass} bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200`
+          return `${baseClass} bg-info/10 text-info`
         case 'failed':
-          return `${baseClass} bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200`
+          return `${baseClass} bg-error/10 text-error`
         case 'skipped':
-          return `${baseClass} bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200`
+          return `${baseClass} bg-warning/10 text-warning`
         default:
           break
       }
@@ -540,16 +518,16 @@
 
     // Check if task is up to date - show as completed (green)
     if (metadata?.isUpToDate) {
-      return `${baseClass} bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200`
+      return `${baseClass} bg-success/10 text-success`
     }
 
     // Check for outdated status - show as warning (orange)
     if (metadata?.lastSync) {
-      return `${baseClass} bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200`
+      return `${baseClass} bg-warning/10 text-warning`
     }
 
     // Default pending state
-    return `${baseClass} bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300`
+    return `${baseClass} bg-muted text-muted`
   }
 
   function getCategoryProgress(categoryId: string): string {
@@ -599,15 +577,15 @@
 
     switch (status) {
       case 'Complete':
-        return `${baseClass} bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200`
+        return `${baseClass} bg-success/10 text-success`
       case 'Running':
-        return `${baseClass} bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200`
+        return `${baseClass} bg-info/10 text-info`
       case 'Failed':
-        return `${baseClass} bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200`
+        return `${baseClass} bg-error/10 text-error`
       case 'Outdated':
-        return `${baseClass} bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200`
+        return `${baseClass} bg-warning/10 text-warning`
       default:
-        return `${baseClass} bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300`
+        return `${baseClass} bg-muted text-muted`
     }
   }
 
@@ -655,7 +633,7 @@
         title: t.value('task_graph_toast_none_title'),
         description: t.value('task_graph_toast_none_desc'),
         color: 'info',
-        icon: 'i-heroicons-information-circle'
+        icon: 'i-ph-info-bold'
       })
       return
     }
@@ -666,7 +644,7 @@
       title: t.value('task_graph_toast_category_title'),
       description: t.value('task_graph_toast_category_desc', { count: pendingTasks.length }),
       color: 'info',
-      icon: 'i-heroicons-play'
+      icon: 'i-ph-play-bold'
     })
 
     // Run all pending tasks in parallel
@@ -679,7 +657,7 @@
       title: t.value('task_graph_toast_category_done_title'),
       description: t.value('task_graph_toast_category_done_desc', { count: pendingTasks.length }),
       color: 'success',
-      icon: 'i-heroicons-check-badge'
+      icon: 'i-ph-seal-check-bold'
     })
   }
 
@@ -693,7 +671,7 @@
       title: t.value('task_graph_toast_full_title'),
       description: t.value('task_graph_toast_full_desc'),
       color: 'info',
-      icon: 'i-heroicons-play'
+      icon: 'i-ph-play-bold'
     })
 
     // Run categories in order
@@ -707,7 +685,7 @@
       title: t.value('task_graph_toast_full_done_title'),
       description: t.value('task_graph_toast_full_done_desc'),
       color: 'success',
-      icon: 'i-heroicons-check-badge'
+      icon: 'i-ph-seal-check-bold'
     })
   }
 
@@ -732,7 +710,7 @@
           title: t.value('task_graph_toast_start_title'),
           description: t.value('task_graph_running_names', { names: taskName(taskId) }),
           color: 'info',
-          icon: 'i-heroicons-play'
+          icon: 'i-ph-play-bold'
         })
       }
 
@@ -775,7 +753,7 @@
           title: t.value('task_graph_toast_done_title'),
           description: t.value('task_graph_toast_done_desc', { task: taskName(taskId) }),
           color: 'success',
-          icon: 'i-heroicons-check-badge'
+          icon: 'i-ph-seal-check-bold'
         })
       }
 
@@ -800,7 +778,7 @@
             error.message ||
             t.value('task_graph_toast_task_failed_desc', { task: taskName(taskId) }),
           color: 'error',
-          icon: 'i-heroicons-exclamation-circle'
+          icon: 'i-ph-warning-circle-bold'
         })
       }
     }
@@ -829,7 +807,7 @@
         title: t.value('task_graph_toast_data_title'),
         description: t.value('task_graph_toast_data_desc'),
         color: 'info',
-        icon: 'i-heroicons-information-circle'
+        icon: 'i-ph-info-bold'
       })
 
       // Connect to SSE endpoint for real-time updates
@@ -853,7 +831,7 @@
         title: t.value('task_graph_toast_sync_failed_title'),
         description: errorMessage.value,
         color: 'error',
-        icon: 'i-heroicons-exclamation-circle'
+        icon: 'i-ph-warning-circle-bold'
       })
     }
   }
@@ -887,7 +865,7 @@
             title: t.value('task_graph_toast_sync_done_title'),
             description: t.value('task_graph_toast_sync_done_desc'),
             color: 'success',
-            icon: 'i-heroicons-check-badge'
+            icon: 'i-ph-seal-check-bold'
           })
 
           disconnectProgressStream()
@@ -899,7 +877,7 @@
             title: t.value('task_graph_toast_sync_error_title'),
             description: data.error,
             color: 'error',
-            icon: 'i-heroicons-exclamation-circle'
+            icon: 'i-ph-warning-circle-bold'
           })
 
           disconnectProgressStream()

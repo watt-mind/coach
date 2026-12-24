@@ -27,7 +27,6 @@
   "plans_new": "Nouveau plan",
   "plans_new_folder": "Nouveau dossier",
   "plans_no_description": "Aucune description.",
-  "plans_subtitle": "Le plan d'architecte de votre saison",
   "plans_search": "Rechercher des plans...",
   "plans_selected": "{count, plural, one {# plan sélectionné} other {# plans sélectionnés}}",
   "plans_select": "Sélectionner le plan",
@@ -299,7 +298,6 @@
   "workouts_sort_updated": "Récemment modifiées",
   "workouts_sort_title": "Titre",
   "workouts_sort_duration": "Durée",
-  "workouts_subtitle": "Votre collection de séances structurées réutilisables",
   "workouts_toast_folder_save_failed": "Échec de l'enregistrement du dossier",
   "workouts_toast_folder_save_desc": "Impossible d'enregistrer le dossier.",
   "workouts_toast_folder_delete_failed": "Échec de la suppression du dossier",
@@ -407,7 +405,6 @@
   "exercises_sort_title": "Titre",
   "exercises_sort_updated": "Récemment modifiés",
   "exercises_sort_pattern": "Schéma moteur",
-  "exercises_subtitle": "Votre bibliothèque d'exercices de musculation réutilisables",
   "exercises_search": "Rechercher des exercices...",
   "exercises_select_muscles": "Choisissez les muscles ciblés",
   "exercises_set_count": "{count, plural, one {# série} other {# séries}}",
@@ -515,5 +512,6 @@
   "exercises_youtube_only": "Seules les URL YouTube valides sont acceptées pour les vidéos",
   "scope_modal_source": "Source de la bibliothèque",
   "scope_modal_folder": "Portée des dossiers",
-  "scope_modal_close": "Fermer"
+  "scope_modal_close": "Fermer",
+  "overview_block_weeks": "{count, plural, one {# semaine} other {# semaines}}"
 }

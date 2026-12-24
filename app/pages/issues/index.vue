@@ -1,8 +1,12 @@
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
+
   import { useDebounce } from '@vueuse/core'
   import { useTranslate } from '@tolgee/vue'
   import IssueFormModal from '~/components/issues/IssueFormModal.vue'
-  import { mobileListCardUi, mobileStatCardUi } from '~/utils/mobile-surface-ui'
+  import { mobileListCardUi } from '~/utils/mobile-surface-ui'
+
+  const { enumLabel } = useEnumLabel()
 
   const { t } = useTranslate('common')
   const tr = (key: string, fallback: string) => {
@@ -122,7 +126,7 @@
 <template>
   <UDashboardPanel id="user-issues">
     <template #header>
-      <UDashboardNavbar :title="tr('issues_header', 'Issues')">
+      <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="tr('issues_header', 'Issues')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -134,7 +138,7 @@
           <UButton
             color="primary"
             variant="solid"
-            icon="i-heroicons-plus"
+            icon="i-ph-plus-bold"
             size="sm"
             class="font-semibold"
             @click="
@@ -151,70 +155,29 @@
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 space-y-6 pb-24">
+      <div class="space-y-6">
         <!-- Branding Header -->
-        <div class="px-4 sm:px-0">
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+        <div class="px-1 sm:px-0">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ tr('issues_header', 'Issues') }}
           </h1>
-          <p class="mt-1 text-sm text-muted">
-            {{ tr('issues_description', 'Bug Tracking & Resolution Integrity') }}
-          </p>
         </div>
 
         <!-- Summary Stats -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-0 sm:gap-4">
-          <UCard :ui="mobileStatCardUi">
-            <div class="flex items-center gap-3">
-              <div class="p-2 bg-elevated rounded-lg">
-                <UIcon name="i-heroicons-ticket" class="size-5 text-muted" />
-              </div>
-              <div>
-                <p class="text-xs font-medium text-muted">
-                  {{ tr('issues_total_label', 'Total Issues') }}
-                </p>
-                <p class="text-xl font-bold">{{ stats.total }}</p>
-              </div>
-            </div>
-          </UCard>
-          <UCard :ui="mobileStatCardUi">
-            <div class="flex items-center gap-3">
-              <div class="p-2 bg-warning-50 dark:bg-warning-900/20 rounded-lg">
-                <UIcon name="i-heroicons-clock" class="size-5 text-warning-500" />
-              </div>
-              <div>
-                <p class="text-xs font-medium text-muted">
-                  {{ tr('issues_active_label', 'Active Issues') }}
-                </p>
-                <p class="text-xl font-bold">{{ stats.active }}</p>
-              </div>
-            </div>
-          </UCard>
-          <UCard :ui="mobileStatCardUi">
-            <div class="flex items-center gap-3">
-              <div class="p-2 bg-success-50 dark:bg-success-900/20 rounded-lg">
-                <UIcon name="i-heroicons-check-circle" class="size-5 text-success-500" />
-              </div>
-              <div>
-                <p class="text-xs font-medium text-muted">
-                  {{ tr('issues_resolved_label', 'Resolved') }}
-                </p>
-                <p class="text-xl font-bold text-success-600 dark:text-success-400">
-                  {{ stats.resolved }}
-                </p>
-              </div>
-            </div>
-          </UCard>
+        <div class="grid grid-cols-3 gap-3 sm:gap-4">
+          <UiStatCard :label="tr('issues_total_label', 'Total Issues')" :value="stats.total" />
+          <UiStatCard :label="tr('issues_active_label', 'Active Issues')" :value="stats.active" />
+          <UiStatCard :label="tr('issues_resolved_label', 'Resolved')" :value="stats.resolved" />
         </div>
 
         <!-- Toolbar -->
-        <UDashboardToolbar class="p-0 border-none px-4 sm:px-0">
+        <UDashboardToolbar class="p-0 border-none px-1 sm:px-0">
           <template #left>
             <USelect
               v-model="filterStatus"
               :items="statusOptions"
               size="sm"
-              class="w-40"
+              class="w-32 sm:w-40"
               color="neutral"
               variant="outline"
               :aria-label="tr('issues_filter_status', 'Filter issues by status')"
@@ -223,16 +186,16 @@
           <template #right>
             <UInput
               v-model="searchQuery"
-              icon="i-heroicons-magnifying-glass"
+              icon="i-ph-magnifying-glass-bold"
               :placeholder="tr('issues_search_placeholder', 'Search issues...')"
               size="sm"
-              class="w-64"
+              class="w-44 sm:w-64"
             >
               <template v-if="searchQuery" #trailing>
                 <UButton
                   color="neutral"
                   variant="ghost"
-                  icon="i-heroicons-x-mark"
+                  icon="i-ph-x-bold"
                   size="xs"
                   :aria-label="tr('issues_clear_search', 'Clear search')"
                   @click="
@@ -248,33 +211,24 @@
 
         <!-- Tickets Grid -->
         <div v-if="pending">
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-0 sm:gap-6">
-            <USkeleton v-for="i in 4" :key="i" class="h-48 w-full rounded-none sm:rounded-xl" />
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-6">
+            <USkeleton v-for="i in 4" :key="i" class="h-48 w-full rounded-xl" />
           </div>
         </div>
 
-        <div
+        <UiEmptyState
           v-else-if="!filteredReports.length"
-          class="py-24 text-center bg-default rounded-none sm:rounded-xl border-y sm:border border-dashed border-default"
-        >
-          <UIcon
-            name="i-heroicons-ticket"
-            class="w-12 h-12 text-gray-200 dark:text-gray-800 mx-auto mb-4"
-          />
-          <h2 class="text-lg font-semibold text-highlighted">
-            {{ tr('issues_empty_title', 'No issues found') }}
-          </h2>
-          <p class="text-muted mt-2">
-            {{ tr('issues_empty_desc', 'Adjust your filters or report a new issue.') }}
-          </p>
-        </div>
+          icon="i-ph-ticket-bold"
+          :title="tr('issues_empty_title', 'No issues found')"
+          :description="tr('issues_empty_desc', 'Adjust your filters or report a new issue.')"
+        />
 
         <div v-else class="space-y-6">
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-0 sm:gap-6">
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-6">
             <UCard
               v-for="report in filteredReports"
               :key="report.id"
-              class="flex flex-col relative group hover:ring-2 hover:ring-primary-500/50 transition-all cursor-pointer"
+              class="flex flex-col relative group hover:ring-2 hover:ring-primary/25 transition-all cursor-pointer"
               :ui="{
                 ...mobileListCardUi,
                 body: 'flex-1 flex flex-col p-4 sm:p-5',
@@ -305,7 +259,7 @@
                   </p>
                 </div>
                 <h3
-                  class="text-base font-semibold text-highlighted group-hover:text-primary-500 transition-colors line-clamp-2"
+                  class="text-base font-semibold text-highlighted group-hover:text-primary transition-colors line-clamp-2"
                   :title="report.title"
                 >
                   {{ report.title }}
@@ -322,7 +276,7 @@
                 <div class="flex items-center justify-between">
                   <div class="flex items-center gap-4 text-xs font-medium text-muted">
                     <span class="flex items-center gap-1.5">
-                      <UIcon name="i-heroicons-calendar" class="size-3.5" />
+                      <UIcon name="i-ph-calendar-blank-bold" class="size-3.5" />
                       {{ formatDate(report.createdAt, 'MMM d, yyyy') }}
                     </span>
                   </div>
@@ -336,9 +290,7 @@
                       >
                         <UIcon
                           :name="
-                            report.comments[0].isAdmin
-                              ? 'i-heroicons-user-circle'
-                              : 'i-heroicons-chat-bubble-left'
+                            report.comments[0].isAdmin ? 'i-ph-user-circle-bold' : 'i-ph-chat-bold'
                           "
                         />
                         {{
@@ -365,7 +317,7 @@
           <!-- Pagination -->
           <div
             v-if="reportsData && reportsData.totalPages > 1"
-            class="flex justify-center mt-8 px-4 sm:px-0"
+            class="flex justify-center mt-8 px-1 sm:px-0"
           >
             <UPagination v-model:page="page" :items-per-page="limit" :total="reportsData.total" />
           </div>

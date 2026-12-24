@@ -1,7 +1,7 @@
 <template>
   <UModal v-model:open="isOpen" :title="title" :description="description">
     <template #body>
-      <div class="space-y-4 p-4">
+      <div class="space-y-4">
         <div v-if="isCoachingMode" class="space-y-1">
           <div class="text-xs font-medium text-muted">
             {{ t('scope_modal_source') }}
@@ -43,7 +43,7 @@
       <div class="flex w-full justify-end">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isOpen = false

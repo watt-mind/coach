@@ -28,7 +28,7 @@
             color="neutral"
             variant="ghost"
             size="xs"
-            icon="i-heroicons-arrow-path"
+            icon="i-ph-arrows-clockwise-bold"
             class="font-semibold text-xs"
             @click="
               () => {
@@ -63,10 +63,10 @@
           {{ t('steps_structure') }}
         </h4>
         <UButton
-          color="primary"
-          variant="soft"
+          color="neutral"
+          variant="outline"
           size="xs"
-          icon="i-heroicons-plus"
+          icon="i-ph-plus-bold"
           class="font-semibold text-xs"
           @click="
             () => {
@@ -81,7 +81,7 @@
       <UAlert
         v-if="targetPolicyChangeNotice"
         color="warning"
-        icon="i-heroicons-exclamation-triangle"
+        icon="i-ph-warning-bold"
         :description="targetPolicyChangeNotice"
         class="mb-3"
       />
@@ -93,7 +93,7 @@
           <div class="flex justify-end gap-2">
             <UButton
               color="neutral"
-              variant="ghost"
+              variant="outline"
               size="sm"
               @click="
                 () => {
@@ -145,7 +145,7 @@
     <div class="flex justify-end gap-3 pt-4 border-t border-default">
       <UButton
         color="neutral"
-        variant="ghost"
+        variant="outline"
         size="sm"
         class="font-semibold text-xs"
         @click="

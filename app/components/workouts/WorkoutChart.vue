@@ -1,9 +1,6 @@
 <template>
   <div class="workout-chart-container">
-    <div
-      v-if="normalizedSteps.length === 0"
-      class="rounded-xl border border-default/70 bg-muted/10 p-5"
-    >
+    <div v-if="normalizedSteps.length === 0" class="rounded-xl border border-default bg-muted p-5">
       <div class="text-sm font-semibold text-highlighted">{{ t('chart_no_steps_title') }}</div>
       <p class="mt-2 text-sm text-muted">
         {{ structureDescription || t('chart_no_steps_desc') }}
@@ -12,9 +9,9 @@
 
     <div v-else class="space-y-4">
       <!-- Legend -->
-      <div class="flex items-center gap-4 text-xs">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
         <div class="flex items-center gap-2">
-          <div class="w-3 h-3 rounded-xs bg-amber-500" />
+          <div class="w-3 h-3 rounded-xs bg-data-amber" />
           <span class="text-xs text-muted">{{
             t('chart_planned_intensity', {
               unit:
@@ -27,12 +24,8 @@
           }}</span>
         </div>
         <div class="flex items-center gap-1.5">
-          <div class="w-3 h-1 bg-blue-300 border border-blue-300 border-dashed" />
-          <span class="text-muted">{{ t('chart_cadence_inferred') }}</span>
-        </div>
-        <div class="flex items-center gap-1.5">
-          <div class="w-3 h-1 bg-white" />
-          <span class="text-muted">{{ t('chart_cadence_explicit') }}</span>
+          <div class="w-3 h-1 bg-data-blue/50 border border-default border-dashed" />
+          <span class="text-muted">{{ t('detail_cadence') }}</span>
         </div>
       </div>
 
@@ -129,7 +122,7 @@
               <path
                 :d="cadencePaths.merged"
                 fill="none"
-                stroke="#93c5fd"
+                stroke="var(--color-data-blue)"
                 stroke-width="2"
                 stroke-dasharray="4,2"
                 class="drop-shadow-sm opacity-90"
@@ -152,12 +145,12 @@
         </div>
 
         <!-- X-axis (time) -->
-        <div class="flex mt-2 ml-12 mr-12">
-          <div class="flex-1 flex justify-between text-xs text-muted">
+        <div class="mx-8 mt-2 flex sm:mx-12">
+          <div class="flex flex-1 justify-between whitespace-nowrap text-xs text-muted">
             <span>0:00</span>
-            <span>{{ formatDuration(totalDuration / 4) }}</span>
+            <span class="max-sm:hidden">{{ formatDuration(totalDuration / 4) }}</span>
             <span>{{ formatDuration(totalDuration / 2) }}</span>
-            <span>{{ formatDuration((totalDuration * 3) / 4) }}</span>
+            <span class="max-sm:hidden">{{ formatDuration((totalDuration * 3) / 4) }}</span>
             <span>{{ formatDuration(totalDuration) }}</span>
           </div>
         </div>
@@ -171,8 +164,8 @@
             v-if="allowEdit"
             v-model="activeStepsTab"
             :items="[
-              { label: t('chart_view'), value: 'view', icon: 'i-heroicons-list-bullet' },
-              { label: t('chart_edit'), value: 'edit', icon: 'i-heroicons-pencil-square' }
+              { label: t('chart_view'), value: 'view', icon: 'i-ph-list-bullets-bold' },
+              { label: t('chart_edit'), value: 'edit', icon: 'i-ph-note-pencil-bold' }
             ]"
             size="xs"
             :ui="{ list: 'w-auto' }"
@@ -203,7 +196,7 @@
               </div>
 
               <div class="flex items-center justify-between text-xs pl-5">
-                <div class="text-muted">{{ step.type }}</div>
+                <div class="text-muted">{{ enumLabel(step.type) }}</div>
 
                 <div class="flex items-center text-right">
                   <!-- Zone -->
@@ -221,9 +214,9 @@
                   <!-- Cadence -->
                   <div class="w-16 flex-shrink-0">
                     <span
-                      class="text-blue-500"
+                      class="text-info"
                       :class="{
-                        'text-blue-300 dark:text-blue-400': getStepCadenceMeta(step).inferred
+                        'text-default': getStepCadenceMeta(step).inferred
                       }"
                     >
                       {{ Math.round(getStepCadenceMeta(step).value) }} rpm
@@ -258,7 +251,7 @@
               />
               <div class="min-w-0" :style="getStepIndentStyle(step)">
                 <div class="text-sm font-medium truncate">{{ getStepName(step) }}</div>
-                <div class="text-xs text-muted">{{ step.type }}</div>
+                <div class="text-xs text-muted">{{ enumLabel(step.type) }}</div>
               </div>
               <div class="text-center text-sm font-semibold text-muted">
                 {{
@@ -269,9 +262,9 @@
                 }}
               </div>
               <div
-                class="text-sm text-blue-500 font-semibold text-center whitespace-nowrap"
+                class="text-sm text-info font-semibold text-center whitespace-nowrap"
                 :class="{
-                  'text-blue-300 dark:text-blue-400': getStepCadenceMeta(step).inferred
+                  'text-default': getStepCadenceMeta(step).inferred
                 }"
               >
                 <span>{{ Math.round(getStepCadenceMeta(step).value) }} rpm</span>
@@ -336,7 +329,7 @@
           <div
             v-for="zone in zoneDistribution"
             :key="zone.name"
-            class="flex flex-col p-1.5 bg-muted rounded border border-default"
+            class="flex flex-col p-1.5 bg-muted rounded-lg"
           >
             <div class="flex items-center gap-1.5 mb-1">
               <div
@@ -396,6 +389,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { formatCompactDuration } from '~/utils/duration'
   import { ZONE_COLORS } from '~/utils/zone-colors'
@@ -406,6 +401,8 @@
   } from '~/utils/workoutChartContext'
   import { resolveStepChartIntensity, type ChartMetric } from '#shared/workout-render-model'
   import WorkoutStepsEditor from './planned/WorkoutStepsEditor.vue'
+
+  const { enumLabel } = useEnumLabel()
 
   const { t } = useTranslate('workout')
 
@@ -705,7 +702,7 @@
     ]
 
     // Use sport specific Power zones if available
-    if (effectiveSportSettings.value?.powerZones && effectiveSportSettings.value.ftp) {
+    if (effectiveSportSettings.value?.powerZones?.length && effectiveSportSettings.value.ftp) {
       const ftp = effectiveSportSettings.value.ftp
       distribution = effectiveSportSettings.value.powerZones.map((z: any, i: number) => ({
         name: `Z${i + 1}`,
@@ -713,7 +710,7 @@
         min: z.min / ftp,
         max: z.max / ftp,
         duration: 0,
-        color: ZONE_COLORS[i] || '#9ca3af'
+        color: ZONE_COLORS[i] || chartColors.gray
       }))
     }
 
@@ -1044,7 +1041,7 @@
       height: `${height}%`,
       bottom: `${bottom}%`,
       backgroundColor: getStepColor(step),
-      opacity: 0.2 // Default opacity for ranges
+      opacity: 0.3 // Default opacity for ranges
     }
   }
 
@@ -1138,7 +1135,7 @@
     const zone =
       zoneDistribution.value.find((z) => val <= z.max) ||
       zoneDistribution.value[zoneDistribution.value.length - 1]
-    return zone ? zone.color : '#9ca3af'
+    return zone ? zone.color : chartColors.gray
   }
 
   function formatPowerTarget(step: any): string {

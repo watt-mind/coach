@@ -12,7 +12,7 @@
           {{ t('trial_ended_body') }}
         </p>
 
-        <div v-if="summary?.usage?.length" class="rounded-lg border border-default bg-muted/40 p-4">
+        <div v-if="summary?.usage?.length" class="rounded-lg border border-default bg-muted p-4">
           <p class="text-xs font-medium text-muted mb-2">
             {{ t('trial_ended_usage_header') }}
           </p>
@@ -33,7 +33,7 @@
 
     <template #footer>
       <div class="flex justify-between w-full gap-3">
-        <UButton color="neutral" variant="ghost" @click="dismiss">{{
+        <UButton color="neutral" variant="outline" @click="dismiss">{{
           t('trial_ended_dismiss')
         }}</UButton>
         <UButton color="primary" to="/settings/billing" @click="dismiss">

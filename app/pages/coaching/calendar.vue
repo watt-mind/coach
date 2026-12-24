@@ -1,17 +1,15 @@
 <template>
-  <UDashboardPanel id="coaching-calendar">
+  <UDashboardPanel id="coaching-calendar" :ui="{ body: 'p-0 sm:p-0 lg:p-0' }">
     <template #header>
       <UDashboardNavbar>
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
-        <template #title>
-          <CoachingNavbarLinks />
-        </template>
+        <template #title>{{ $t({ key: 'navigation_coaching_calendar', ns: 'common' }) }}</template>
         <template #right>
           <LayoutPageNavbarActions :overflow-items="calendarOverflowItems">
             <UButton
-              icon="i-heroicons-rectangle-group"
+              icon="i-ph-squares-four-bold"
               color="neutral"
               variant="outline"
               size="sm"
@@ -29,7 +27,7 @@
               }}
             </UButton>
             <UButton
-              icon="i-heroicons-rectangle-group"
+              icon="i-ph-squares-four-bold"
               color="neutral"
               variant="outline"
               size="sm"
@@ -47,7 +45,7 @@
               }}
             </UButton>
             <UButton
-              icon="i-heroicons-rectangle-stack"
+              icon="i-ph-stack-bold"
               color="neutral"
               variant="outline"
               size="sm"
@@ -67,7 +65,7 @@
 
             <template #mobile>
               <LayoutNavbarIconButton
-                icon="i-heroicons-users"
+                icon="i-ph-users-bold"
                 :label="tr('calendar_roster', 'Roster')"
                 @click="
                   () => {
@@ -84,13 +82,13 @@
     <template #body>
       <div class="flex h-full min-h-0">
         <aside
-          class="hidden overflow-hidden border-r border-default bg-default/80 transition-all duration-200 lg:block"
+          class="hidden overflow-hidden border-r border-default bg-default transition-all duration-200 lg:block"
           :class="railCollapsed ? 'w-0 border-r-0 opacity-0' : 'w-80 opacity-100'"
         >
           <div class="p-3 space-y-3 h-full flex flex-col overflow-hidden">
             <div
               v-if="isLibraryDockedLeft"
-              class="inline-flex w-full items-center rounded-xl border border-default bg-muted/20 p-1 shrink-0"
+              class="inline-flex w-full items-center rounded-xl border border-default bg-muted p-1 shrink-0"
             >
               <UButton
                 size="sm"
@@ -139,7 +137,7 @@
               </div>
               <UInput
                 v-model="athleteSearch"
-                icon="i-heroicons-magnifying-glass"
+                icon="i-ph-magnifying-glass-bold"
                 :placeholder="t('calendar_search_athletes')"
                 size="sm"
               />
@@ -152,12 +150,12 @@
               <button
                 v-for="rel in filteredAthletes"
                 :key="rel.athleteId"
-                class="w-full rounded-xl border p-3 text-left transition hover:border-primary/50"
+                class="w-full rounded-lg p-3 text-left transition-colors"
                 :class="
                   (primaryAthleteId && primaryAthleteId === rel.athleteId) ||
                   (secondaryAthleteId && secondaryAthleteId === rel.athleteId)
-                    ? 'border-primary/60 bg-primary/5'
-                    : 'border-default/70 bg-default'
+                    ? 'bg-primary/10'
+                    : 'hover:bg-muted'
                 "
                 @click="
                   () => {
@@ -230,13 +228,13 @@
         </aside>
 
         <div class="flex min-h-0 flex-1 flex-col">
-          <div class="border-b border-default/70 px-3 py-3 sm:px-4">
+          <div class="border-b border-default px-3 py-3 sm:px-4">
             <div class="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
               <div class="flex w-full min-w-0 items-center gap-1 sm:w-auto sm:flex-1 sm:gap-2">
                 <UButton
-                  icon="i-heroicons-chevron-left"
+                  icon="i-ph-caret-left-bold"
                   color="neutral"
-                  variant="soft"
+                  variant="outline"
                   class="size-11 min-h-11 min-w-11 shrink-0"
                   :aria-label="tr('calendar_previous', 'Previous')"
                   @click="
@@ -246,9 +244,9 @@
                   "
                 />
                 <UButton
-                  icon="i-heroicons-chevron-right"
+                  icon="i-ph-caret-right-bold"
                   color="neutral"
-                  variant="soft"
+                  variant="outline"
                   class="size-11 min-h-11 min-w-11 shrink-0"
                   :aria-label="tr('calendar_next', 'Next')"
                   @click="
@@ -285,13 +283,13 @@
                 />
 
                 <div
-                  class="hidden items-center rounded-xl border border-default bg-muted/30 p-1 lg:inline-flex"
+                  class="hidden items-center rounded-xl border border-default bg-muted p-1 lg:inline-flex"
                 >
                   <UButton
                     size="sm"
                     :color="viewMode === 'week-board' ? 'primary' : 'neutral'"
                     :variant="viewMode === 'week-board' ? 'soft' : 'ghost'"
-                    icon="i-heroicons-calendar-days"
+                    icon="i-ph-calendar-dots-bold"
                     @click="
                       () => {
                         viewMode = 'week-board'
@@ -304,7 +302,7 @@
                     size="sm"
                     :color="viewMode === 'month-grid' ? 'primary' : 'neutral'"
                     :variant="viewMode === 'month-grid' ? 'soft' : 'ghost'"
-                    icon="i-heroicons-squares-2x2"
+                    icon="i-ph-squares-four-bold"
                     @click="
                       () => {
                         viewMode = 'month-grid'
@@ -316,9 +314,7 @@
                 </div>
 
                 <UButton
-                  :icon="
-                    isSplitView ? 'i-heroicons-rectangle-group' : 'i-heroicons-rectangle-stack'
-                  "
+                  :icon="isSplitView ? 'i-ph-squares-four-bold' : 'i-ph-stack-bold'"
                   color="neutral"
                   variant="outline"
                   size="sm"
@@ -334,7 +330,7 @@
 
                 <UButton
                   v-if="isSplitView"
-                  :icon="isNavigationSynced ? 'i-heroicons-link' : 'i-heroicons-link-slash'"
+                  :icon="isNavigationSynced ? 'i-ph-link-bold' : 'i-ph-link-break-bold'"
                   color="neutral"
                   variant="outline"
                   size="sm"
@@ -350,7 +346,7 @@
 
                 <UButton
                   v-if="isSplitView"
-                  icon="i-heroicons-arrows-right-left"
+                  icon="i-ph-arrows-left-right-bold"
                   color="neutral"
                   variant="ghost"
                   size="sm"
@@ -412,7 +408,7 @@
 
             <div v-if="showAddLaneButton" class="mt-6 flex justify-center">
               <UButton
-                icon="i-heroicons-plus"
+                icon="i-ph-plus-bold"
                 color="neutral"
                 variant="outline"
                 size="sm"
@@ -455,7 +451,7 @@
         :description="t('calendar_schedule_desc')"
       >
         <template #body>
-          <div class="space-y-4 p-4">
+          <div class="space-y-4">
             <USelectMenu
               v-model="calendarPickerAthleteId"
               value-key="value"
@@ -471,7 +467,7 @@
           <div class="flex w-full justify-end gap-2">
             <UButton
               color="neutral"
-              variant="ghost"
+              variant="outline"
               @click="
                 () => {
                   showTemplateCalendarPicker = false
@@ -512,7 +508,7 @@
         :description="t('preview_description')"
       >
         <template #body>
-          <div v-if="selectedWorkout" class="space-y-4 p-2">
+          <div v-if="selectedWorkout" class="space-y-4">
             <div>
               <div class="text-lg font-semibold">{{ selectedWorkout.title }}</div>
               <div class="text-xs text-muted">
@@ -521,7 +517,7 @@
               </div>
             </div>
             <div class="grid grid-cols-2 gap-3">
-              <div class="rounded-xl border border-default/70 p-3">
+              <div class="rounded-xl border border-default p-3">
                 <div class="text-xs font-medium text-muted">
                   {{ t('preview_duration') }}
                 </div>
@@ -529,13 +525,13 @@
                   {{ formatDuration(selectedWorkout.durationSec) }}
                 </div>
               </div>
-              <div class="rounded-xl border border-default/70 p-3">
+              <div class="rounded-xl border border-default p-3">
                 <div class="text-xs font-medium text-muted">TSS</div>
                 <div class="mt-1 text-base font-semibold">
                   {{ Math.round(selectedWorkout.tss || 0) }}
                 </div>
               </div>
-              <div class="rounded-xl border border-default/70 p-3">
+              <div class="rounded-xl border border-default p-3">
                 <div class="text-xs font-medium text-muted">
                   {{ t('preview_avg_hr') }}
                 </div>
@@ -543,7 +539,7 @@
                   {{ selectedWorkout.averageHr || '--' }}
                 </div>
               </div>
-              <div class="rounded-xl border border-default/70 p-3">
+              <div class="rounded-xl border border-default p-3">
                 <div class="text-xs font-medium text-muted">CTL / ATL</div>
                 <div class="mt-1 text-base font-semibold">
                   {{ selectedWorkout.ctl ?? '--' }} / {{ selectedWorkout.atl ?? '--' }}
@@ -565,7 +561,7 @@
         <template #content>
           <div class="flex h-full min-h-0 flex-col overflow-hidden p-3">
             <div
-              class="mb-3 inline-flex w-full shrink-0 items-center rounded-xl border border-default bg-muted/20 p-1"
+              class="mb-3 inline-flex w-full shrink-0 items-center rounded-xl border border-default bg-muted p-1"
             >
               <UButton
                 size="sm"
@@ -614,7 +610,7 @@
             >
               <UInput
                 v-model="athleteSearch"
-                icon="i-heroicons-magnifying-glass"
+                icon="i-ph-magnifying-glass-bold"
                 :placeholder="t('calendar_search_athletes')"
                 size="sm"
               />
@@ -622,12 +618,12 @@
                 <button
                   v-for="rel in filteredAthletes"
                   :key="rel.athleteId"
-                  class="w-full rounded-xl border p-3 text-left transition hover:border-primary/50"
+                  class="w-full rounded-lg p-3 text-left transition-colors"
                   :class="
                     (primaryAthleteId && primaryAthleteId === rel.athleteId) ||
                     (secondaryAthleteId && secondaryAthleteId === rel.athleteId)
-                      ? 'border-primary/60 bg-primary/5'
-                      : 'border-default/70 bg-default'
+                      ? 'bg-primary/10'
+                      : 'hover:bg-muted'
                   "
                   @click="
                     () => {
@@ -886,24 +882,24 @@
     [
       {
         label: tr('calendar_roster', 'Roster'),
-        icon: 'i-heroicons-users',
+        icon: 'i-ph-users-bold',
         onSelect: () => openMobilePanel('roster')
       },
       {
         label: tr('calendar_workouts', 'Workouts'),
-        icon: 'i-heroicons-rectangle-group',
+        icon: 'i-ph-squares-four-bold',
         onSelect: () => openMobilePanel('library')
       },
       {
         label: tr('calendar_plans', 'Plans'),
-        icon: 'i-heroicons-scroll-text',
+        icon: 'i-ph-scroll-bold',
         onSelect: () => openMobilePanel('plans')
       },
       {
         label: isWorkoutDrawerVisible.value
           ? tr('calendar_hide_drawer', 'Hide drawer')
           : tr('calendar_show_drawer', 'Show drawer'),
-        icon: 'i-heroicons-rectangle-stack',
+        icon: 'i-ph-stack-bold',
         onSelect: () => toggleDrawer()
       }
     ]

@@ -1,31 +1,20 @@
 <template>
-  <UCard
-    v-if="status"
-    :ui="{
-      root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
-      body: 'p-4 sm:p-5'
-    }"
-    class="border-y sm:border border-primary-500/30 bg-primary-50/40 dark:bg-primary-950/20"
-  >
-    <div class="flex flex-col gap-3 sm:gap-4 sm:flex-row sm:items-start sm:justify-between">
-      <div class="space-y-2 min-w-0 flex-1">
+  <div v-if="status" class="border border-default bg-default px-4 py-3 rounded-xl sm:pl-5">
+    <div class="flex flex-col gap-3 sm:gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div class="min-w-0 flex-1 space-y-0.5">
         <div class="flex items-start gap-2">
           <UIcon
             v-if="status.importState === 'importing'"
-            name="i-heroicons-arrow-path"
-            class="w-5 h-5 text-primary-500 animate-spin shrink-0 mt-0.5"
+            name="i-ph-circle-notch-bold"
+            class="size-5 text-primary animate-spin shrink-0"
           />
           <UIcon
             v-else-if="status.importState === 'failed'"
-            name="i-heroicons-exclamation-triangle"
-            class="w-5 h-5 text-red-500 shrink-0 mt-0.5"
+            name="i-ph-warning-bold"
+            class="w-5 h-5 text-error shrink-0 mt-0.5"
           />
-          <UIcon
-            v-else
-            name="i-heroicons-sparkles"
-            class="w-5 h-5 text-primary-500 shrink-0 mt-0.5"
-          />
-          <h2 class="text-lg font-semibold text-highlighted flex-1 min-w-0">
+          <UIcon v-else name="i-ph-sparkle-bold" class="size-5 text-primary shrink-0" />
+          <h2 class="text-sm font-semibold text-highlighted flex-1 min-w-0">
             {{ headline }}
           </h2>
           <UButton
@@ -33,14 +22,17 @@
             color="neutral"
             variant="ghost"
             size="sm"
-            icon="i-heroicons-x-mark"
+            icon="i-ph-x-bold"
             class="shrink-0 -mt-1 -mr-1 sm:hidden"
             :aria-label="t('setup_progress_dismiss')"
             @click="emit('dismiss')"
           />
         </div>
-        <p class="text-sm text-toned">{{ description }}</p>
-        <p v-if="status.workoutCount > 0 || status.wellnessCount > 0" class="text-xs text-muted">
+        <p class="pl-7 text-sm text-muted">{{ description }}</p>
+        <p
+          v-if="status.workoutCount > 0 || status.wellnessCount > 0"
+          class="pl-7 text-xs text-muted"
+        >
           {{
             t('setup_progress_data_summary', {
               workouts: status.workoutCount,
@@ -57,7 +49,7 @@
           variant="solid"
           size="sm"
           block
-          icon="i-heroicons-arrow-path"
+          icon="i-ph-arrows-clockwise-bold"
           class="sm:w-auto"
           @click="emit('sync')"
         >
@@ -90,14 +82,14 @@
           color="neutral"
           variant="ghost"
           size="sm"
-          icon="i-heroicons-x-mark"
+          icon="i-ph-x-bold"
           class="hidden sm:inline-flex"
           :aria-label="t('setup_progress_dismiss')"
           @click="emit('dismiss')"
         />
       </div>
     </div>
-  </UCard>
+  </div>
 </template>
 
 <script setup lang="ts">

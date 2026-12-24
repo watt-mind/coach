@@ -1,12 +1,12 @@
 <template>
   <UCard
     :ui="{
-      root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
+      root: 'rounded-xl ',
       body: 'p-4 sm:p-6'
     }"
   >
     <template #header>
-      <div class="flex items-start justify-between gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <h3 class="text-base font-semibold text-highlighted">
           {{ t('card_weekly_volume_trend') }}
         </h3>
@@ -23,7 +23,7 @@
           </div>
           <UButton
             :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
-            icon="i-heroicons-cog-6-tooth"
+            icon="i-ph-gear-six-bold"
             color="neutral"
             variant="ghost"
             size="xs"

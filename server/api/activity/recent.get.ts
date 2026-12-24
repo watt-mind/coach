@@ -119,7 +119,7 @@ export default defineEventHandler(async (event) => {
         details.push({
           label: 'Duration',
           value: `${durationMin}m`,
-          icon: 'i-tabler-clock',
+          icon: 'i-ph-clock-bold',
           color: 'text-gray-500 dark:text-gray-400'
         })
       }
@@ -128,7 +128,7 @@ export default defineEventHandler(async (event) => {
         details.push({
           label: 'TSS',
           value: `${Math.round(workout.tss)}`,
-          icon: 'i-tabler-bolt',
+          icon: 'i-ph-lightning-bold',
           color: 'text-yellow-500'
         })
       }
@@ -137,7 +137,7 @@ export default defineEventHandler(async (event) => {
         details.push({
           label: 'Avg Power',
           value: `${Math.round(workout.averageWatts)}W`,
-          icon: 'i-tabler-bolt',
+          icon: 'i-ph-lightning-bold',
           color: 'text-primary-500'
         })
       }
@@ -146,7 +146,7 @@ export default defineEventHandler(async (event) => {
         details.push({
           label: 'Avg HR',
           value: `${Math.round(workout.averageHr)} bpm`,
-          icon: 'i-tabler-heartbeat',
+          icon: 'i-ph-heartbeat-bold',
           color: 'text-rose-500'
         })
       }
@@ -203,7 +203,7 @@ export default defineEventHandler(async (event) => {
         details.push({
           label: 'Calories',
           value: `${Math.round(totalCalories)}`,
-          icon: 'i-tabler-flame',
+          icon: 'i-ph-fire-bold',
           color: 'text-orange-500'
         })
       }
@@ -212,7 +212,7 @@ export default defineEventHandler(async (event) => {
         details.push({
           label: 'Protein',
           value: `${Math.round(totalProtein)}g`,
-          icon: 'i-tabler-egg',
+          icon: 'i-ph-egg-bold',
           color: 'text-blue-500'
         })
       }
@@ -221,7 +221,7 @@ export default defineEventHandler(async (event) => {
         details.push({
           label: 'Carbs',
           value: `${Math.round(totalCarbs)}g`,
-          icon: 'i-tabler-bread',
+          icon: 'i-ph-bread-bold',
           color: 'text-yellow-500'
         })
       }
@@ -229,7 +229,7 @@ export default defineEventHandler(async (event) => {
         details.push({
           label: 'Fat',
           value: `${Math.round(totalFat)}g`,
-          icon: 'i-tabler-droplet',
+          icon: 'i-ph-drop-bold',
           color: 'text-green-500'
         })
       }
@@ -244,7 +244,7 @@ export default defineEventHandler(async (event) => {
           source: 'yazio',
           sourceName: 'Yazio',
           date: firstEntry.date,
-          icon: 'i-tabler-tools-kitchen-2',
+          icon: 'i-ph-fork-knife-bold',
           color: 'green',
           title: `Nutrition (${entries.length} ${entries.length === 1 ? 'meal' : 'meals'})`,
           description: description.join(' • '),
@@ -264,7 +264,7 @@ export default defineEventHandler(async (event) => {
         details.push({
           label: 'HRV',
           value: `${Math.round(entry.hrv)} ms`,
-          icon: 'i-tabler-heart-rate-monitor',
+          icon: 'i-ph-heartbeat-bold',
           color: 'text-indigo-500'
         })
       }
@@ -273,7 +273,7 @@ export default defineEventHandler(async (event) => {
         details.push({
           label: 'RHR',
           value: `${Math.round(entry.restingHr)} bpm`,
-          icon: 'i-tabler-heartbeat',
+          icon: 'i-ph-heartbeat-bold',
           color: 'text-rose-500'
         })
       }
@@ -284,7 +284,7 @@ export default defineEventHandler(async (event) => {
         details.push({
           label: 'Sleep',
           value: `${entry.sleepHours.toFixed(1)}h`,
-          icon: 'i-tabler-moon',
+          icon: 'i-ph-moon-bold',
           color: 'text-purple-500'
         })
       }
@@ -294,7 +294,7 @@ export default defineEventHandler(async (event) => {
         details.push({
           label: 'Stress',
           value: `${stress}/10`,
-          icon: 'i-tabler-scale',
+          icon: 'i-ph-scales-bold',
           color: 'text-orange-500'
         })
       }
@@ -303,7 +303,7 @@ export default defineEventHandler(async (event) => {
         details.push({
           label: 'Fatigue',
           value: `${entry.fatigue}/10`,
-          icon: 'i-tabler-battery',
+          icon: 'i-ph-battery-full-bold',
           color: 'text-amber-500'
         })
       }
@@ -311,7 +311,7 @@ export default defineEventHandler(async (event) => {
         details.push({
           label: 'Mood',
           value: `${entry.mood}/10`,
-          icon: 'i-tabler-mood-smile',
+          icon: 'i-ph-smiley-bold',
           color: 'text-sky-500'
         })
       }
@@ -319,7 +319,7 @@ export default defineEventHandler(async (event) => {
         details.push({
           label: 'Recovery',
           value: `${entry.recoveryScore}%`,
-          icon: 'i-tabler-battery-automotive',
+          icon: 'i-ph-car-battery-bold',
           color: 'text-green-500'
         })
       }
@@ -332,7 +332,7 @@ export default defineEventHandler(async (event) => {
           source: entry.lastSource,
           sourceName: 'Health',
           date: entry.date,
-          icon: 'i-tabler-heart-search',
+          icon: 'i-ph-heartbeat-bold',
           color: 'red',
           title: 'Wellness Check',
           description: description.join(' • '),

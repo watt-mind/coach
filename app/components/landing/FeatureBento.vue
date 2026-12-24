@@ -14,7 +14,7 @@
           class="floating-card-base group relative min-h-[420px] overflow-hidden rounded-2xl p-8 sm:p-10 lg:col-span-4 lg:row-span-2"
         >
           <div class="relative z-10 flex h-full flex-col">
-            <UIcon name="i-heroicons-calendar-days-solid" class="mb-6 h-7 w-7 text-primary-400" />
+            <UIcon name="i-ph-calendar-dots-bold" class="mb-6 h-7 w-7 text-primary-400" />
             <h3 class="font-athletic text-3xl font-bold uppercase leading-tight text-white">
               {{ t('feat1_title') }}
             </h3>
@@ -57,10 +57,7 @@
           class="floating-card-base relative overflow-hidden rounded-2xl p-8 sm:p-10 lg:col-span-2"
         >
           <div class="relative z-10 flex h-full flex-col">
-            <UIcon
-              name="i-heroicons-adjustments-horizontal-solid"
-              class="mb-6 h-7 w-7 text-primary-400"
-            />
+            <UIcon name="i-ph-sliders-horizontal-bold" class="mb-6 h-7 w-7 text-primary-400" />
             <div class="lg:flex lg:items-start lg:gap-10">
               <div class="lg:flex-1">
                 <h3 class="font-athletic text-3xl font-bold uppercase leading-tight text-white">
@@ -71,7 +68,7 @@
                 </p>
               </div>
               <div class="mt-6 flex items-center justify-start lg:mt-0 lg:justify-center">
-                <UIcon name="i-heroicons-check-badge-solid" class="h-16 w-16 text-primary-400" />
+                <UIcon name="i-ph-seal-check-bold" class="h-16 w-16 text-primary-400" />
               </div>
             </div>
           </div>
@@ -79,7 +76,7 @@
 
         <div class="floating-card-base relative overflow-hidden rounded-2xl p-7 lg:col-span-2">
           <div class="relative z-10 flex h-full flex-col">
-            <UIcon name="i-heroicons-battery-100-solid" class="mb-5 h-6 w-6 text-primary-400" />
+            <UIcon name="i-ph-battery-charging-bold" class="mb-5 h-6 w-6 text-primary-400" />
             <h3 class="font-athletic text-2xl font-bold uppercase leading-tight text-white">
               {{ t('feat3_title') }}
             </h3>
@@ -91,10 +88,7 @@
 
         <div class="floating-card-base relative overflow-hidden rounded-2xl p-7 lg:col-span-1">
           <div class="relative z-10 flex h-full flex-col">
-            <UIcon
-              name="i-heroicons-chat-bubble-left-right-solid"
-              class="mb-5 h-6 w-6 text-primary-400"
-            />
+            <UIcon name="i-ph-chat-circle-dots-bold" class="mb-5 h-6 w-6 text-primary-400" />
             <h3
               class="font-athletic text-xl font-bold uppercase leading-[1.1] tracking-tight text-white lg:text-[1.05rem]"
             >

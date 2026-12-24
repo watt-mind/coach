@@ -13,7 +13,7 @@
             </ClientOnly>
             <DashboardReleaseNotification />
             <UButton
-              icon="i-heroicons-funnel"
+              icon="i-ph-funnel-bold"
               color="neutral"
               variant="outline"
               size="sm"
@@ -29,7 +29,7 @@
             </UButton>
             <UButton
               to="/chat"
-              icon="i-heroicons-chat-bubble-left-right"
+              icon="i-ph-chat-circle-dots-bold"
               color="primary"
               variant="solid"
               size="sm"
@@ -44,14 +44,10 @@
     </template>
 
     <template #body>
-      <div class="max-w-3xl mx-auto py-0 sm:py-6 space-y-0 px-0 overflow-x-hidden max-w-full">
+      <div class="mx-auto w-full max-w-3xl px-3 py-3 sm:py-6">
         <!-- Optional Filters Row -->
-        <div class="px-4 sm:px-6 mb-6">
-          <UCard
-            v-if="showFilters"
-            :ui="{ body: 'p-4' }"
-            class="border-primary-100 dark:border-primary-900/30 bg-primary-50/10 dark:bg-primary-900/5 mt-4 sm:mt-0"
-          >
+        <div v-if="showFilters" class="mb-4">
+          <UCard :ui="{ body: 'p-4' }">
             <div class="flex flex-wrap items-center gap-4">
               <USelectMenu
                 v-model="selectedSport"
@@ -83,7 +79,7 @@
                 color="neutral"
                 variant="ghost"
                 size="sm"
-                icon="i-heroicons-x-mark"
+                icon="i-ph-x-bold"
                 @click="
                   () => {
                     void resetFilters()
@@ -97,17 +93,14 @@
         </div>
 
         <!-- Feed List -->
-        <div v-if="status === 'pending' && workouts.length === 0" class="space-y-0">
-          <div v-for="i in 3" :key="i" class="border-b border-default">
-            <USkeleton class="h-80 w-full rounded-none" />
+        <div v-if="status === 'pending' && workouts.length === 0" class="space-y-3">
+          <div v-for="i in 3" :key="i">
+            <USkeleton class="h-80 w-full rounded-xl" />
           </div>
         </div>
 
         <div v-else-if="status === 'error'" class="text-center py-24 px-4">
-          <UIcon
-            name="i-heroicons-exclamation-triangle"
-            class="w-16 h-16 text-red-400 dark:text-red-500 mx-auto mb-4"
-          />
+          <UIcon name="i-ph-warning-bold" class="w-16 h-16 text-error mx-auto mb-4" />
           <h3 class="text-base font-semibold text-highlighted">
             {{ t('feed_error_title') }}
           </h3>
@@ -115,7 +108,7 @@
             {{ fetchErrorMessage }}
           </p>
           <UButton
-            color="primary"
+            color="neutral"
             variant="outline"
             class="mt-4"
             @click="
@@ -128,23 +121,18 @@
           </UButton>
         </div>
 
-        <div v-else-if="filteredWorkouts.length === 0" class="text-center py-24">
-          <UIcon
-            name="i-heroicons-archive-box"
-            class="w-16 h-16 text-gray-300 dark:text-gray-700 mx-auto mb-4"
-          />
-          <h3 class="text-base font-semibold text-highlighted">
-            {{ t('feed_empty_title') }}
-          </h3>
-          <p class="text-sm text-muted mt-2">
-            {{ t('feed_empty_description') }}
-          </p>
-          <UButton to="/dashboard" color="primary" variant="link" class="mt-4">
+        <UiEmptyState
+          v-else-if="filteredWorkouts.length === 0"
+          icon="i-ph-archive-bold"
+          :title="t('feed_empty_title')"
+          :description="t('feed_empty_description')"
+        >
+          <UButton to="/dashboard">
             {{ t('feed_back_to_dashboard') }}
           </UButton>
-        </div>
+        </UiEmptyState>
 
-        <div v-else class="space-y-6 pb-24">
+        <div v-else class="space-y-4 pb-24">
           <ActivityFeedCard
             v-for="workout in filteredWorkouts"
             :key="workout.id"
@@ -162,7 +150,7 @@
               :loading="status === 'pending'"
               color="neutral"
               variant="outline"
-              icon="i-heroicons-arrow-path"
+              icon="i-ph-arrows-clockwise-bold"
               class="font-semibold text-xs px-8 py-3"
               @click="
                 () => {

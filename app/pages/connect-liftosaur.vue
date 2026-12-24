@@ -3,7 +3,7 @@
     <template #header>
       <UDashboardNavbar :title="p('title', 'Connect Liftosaur')">
         <template #leading>
-          <UButton icon="i-heroicons-arrow-left" variant="ghost" color="neutral" @click="goBack">
+          <UButton icon="i-ph-arrow-left-bold" variant="ghost" color="neutral" @click="goBack">
             {{ back() }}
           </UButton>
         </template>
@@ -11,12 +11,12 @@
     </template>
 
     <template #body>
-      <div class="p-6 max-w-2xl mx-auto">
+      <div class="max-w-2xl mx-auto">
         <UCard>
           <template #header>
             <div class="flex items-center gap-4">
               <div
-                class="w-12 h-12 flex items-center justify-center shrink-0 overflow-hidden rounded-lg bg-default/10 ring-1 ring-white/20"
+                class="w-12 h-12 flex items-center justify-center shrink-0 overflow-hidden rounded-lg bg-default ring-1 ring-white/20"
               >
                 <img
                   src="/images/logos/liftosaur.svg"
@@ -44,7 +44,7 @@
             <UAlert
               color="info"
               variant="soft"
-              icon="i-heroicons-information-circle"
+              icon="i-ph-info-bold"
               :title="p('premium_title', 'Liftosaur Premium required')"
               :description="
                 p(
@@ -54,7 +54,7 @@
               "
             />
 
-            <div class="bg-muted/50 p-4 rounded-lg">
+            <div>
               <h3 class="text-base font-semibold text-highlighted mb-2">
                 {{ p('create_title', 'Create an API key') }}
               </h3>
@@ -72,7 +72,7 @@
                 size="sm"
                 to="https://www.liftosaur.com/doc/api"
                 target="_blank"
-                trailing-icon="i-heroicons-arrow-top-right-on-square"
+                trailing-icon="i-ph-arrow-square-out-bold"
               >
                 {{ p('docs', 'Liftosaur API documentation') }}
               </UButton>

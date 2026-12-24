@@ -1,5 +1,5 @@
 <template>
-  <div class="bg-default rounded-lg shadow border border-default p-4">
+  <div class="border-t border-default p-4">
     <h3 class="text-base font-semibold text-highlighted mb-4">
       {{ t('zone_week_title') }}
     </h3>
@@ -19,9 +19,9 @@
           <!-- Tooltip (On Hover) -->
           <div
             v-if="zone.duration > 0"
-            class="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 bg-gray-900 text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-10 pointer-events-none"
+            class="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 bg-inverted text-inverted text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-10 pointer-events-none"
           >
-            {{ zone.name }}: {{ formatDuration(zone.duration) }} ({{
+            {{ activityTypeLabel(zone.name) }}: {{ formatDuration(zone.duration) }} ({{
               Math.round((zone.duration / totalDuration) * 100)
             }}%)
           </div>
@@ -31,16 +31,16 @@
       <!-- Legend/Stats -->
       <div class="grid grid-cols-3 sm:grid-cols-7 gap-2 text-xs">
         <div
-          v-for="zone in zones"
+          v-for="zone in zones.filter((z) => z.duration > 0)"
           :key="zone.name"
-          class="flex flex-col p-1.5 bg-muted rounded border border-default"
+          class="flex flex-col px-1 py-0.5"
         >
           <div class="flex items-center gap-1.5 mb-1">
             <div
               class="w-2 h-2 rounded-full flex-shrink-0"
               :style="{ backgroundColor: zone.color }"
             />
-            <span class="font-medium text-muted">{{ zone.name }}</span>
+            <span class="font-medium text-muted">{{ activityTypeLabel(zone.name) }}</span>
           </div>
           <span class="font-semibold pl-3.5">{{ formatDuration(zone.duration) }}</span>
         </div>
@@ -52,9 +52,9 @@
       <UTooltip :text="buttonTooltip">
         <UButton
           size="sm"
-          color="primary"
-          variant="soft"
-          icon="i-heroicons-sparkles"
+          color="neutral"
+          variant="outline"
+          icon="i-ph-sparkle-bold"
           :loading="loading"
           :disabled="isRestricted"
           @click="
@@ -70,8 +70,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import { useZoneDistribution } from '~/composables/useZoneDistribution'
+
+  const { activityTypeLabel } = useEnumLabel()
 
   const { t } = useTranslate('activities')
 

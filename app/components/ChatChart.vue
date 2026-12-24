@@ -31,6 +31,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { Line, Bar, Doughnut, Radar, Scatter, Bubble } from 'vue-chartjs'
   import {
     Chart as ChartJS,
@@ -88,7 +89,7 @@
     chartData: ChartDataProp
   }>()
 
-  const colorMode = useColorMode()
+  const theme = useTheme()
 
   const chartType = computed(() => props.chartData.type)
   const isScatterLike = computed(
@@ -101,37 +102,37 @@
   const chartData = computed(() => {
     // Vibrant, distinct color palette with good contrast
     const defaultColors = [
-      'rgb(59, 130, 246)', // blue
-      'rgb(239, 68, 68)', // red
-      'rgb(34, 197, 94)', // green
-      'rgb(245, 158, 11)', // amber
-      'rgb(168, 85, 247)', // purple
-      'rgb(236, 72, 153)', // pink
-      'rgb(14, 165, 233)', // sky
-      'rgb(251, 146, 60)', // orange
-      'rgb(20, 184, 166)', // teal
-      'rgb(217, 70, 239)', // fuchsia
-      'rgb(132, 204, 22)', // lime
-      'rgb(244, 63, 94)' // rose
+      chartColors.blue, // blue
+      chartColors.red, // red
+      chartColors.green, // green
+      chartColors.amber, // amber
+      chartColors.purple, // purple
+      chartColors.pink, // pink
+      chartColors.cyan, // sky
+      chartColors.orange, // orange
+      chartColors.cyan, // teal
+      chartColors.indigo,
+      chartColors.gray,
+      chartColors.red // rose
     ]
 
     return {
       labels: props.chartData.labels || [],
       datasets: props.chartData.datasets.map((dataset, index) => {
         const color =
-          dataset.color || defaultColors[index % defaultColors.length] || 'rgb(59, 130, 246)'
+          dataset.color || defaultColors[index % defaultColors.length] || chartColors.blue
         const defaultBorderColor =
           props.chartData.type === 'doughnut'
-            ? colorMode.value === 'dark'
-              ? 'rgb(17, 24, 39)'
-              : 'rgb(255, 255, 255)'
+            ? theme.colors.value.chartTooltip.backgroundColor
             : color
 
         // For doughnut charts, use different colors for each segment
         const defaultBackgroundColor =
           props.chartData.type === 'doughnut'
             ? dataset.data.map((_, i) => defaultColors[i % defaultColors.length])
-            : color.replace('rgb', 'rgba').replace(')', ', 0.2)')
+            : isArea.value && color.startsWith('#')
+              ? `${color}33`
+              : color
 
         return {
           label: dataset.label,
@@ -163,7 +164,6 @@
         display: true,
         position: 'top' as const,
         labels: {
-          color: colorMode.value === 'dark' ? 'rgb(209, 213, 219)' : 'rgb(55, 65, 81)',
           padding: 15,
           font: {
             size: 12
@@ -173,22 +173,17 @@
       title: {
         display: true,
         text: props.chartData.title,
-        color: colorMode.value === 'dark' ? 'rgb(229, 231, 235)' : 'rgb(17, 24, 39)',
+        color: theme.colors.value.chartTooltip.titleColor,
         font: {
           size: 14,
-          weight: 'bold' as const
+          weight: 600
         },
         padding: {
           bottom: 15
         }
       },
       tooltip: {
-        backgroundColor: colorMode.value === 'dark' ? 'rgb(31, 41, 55)' : 'rgb(255, 255, 255)',
-        titleColor: colorMode.value === 'dark' ? 'rgb(229, 231, 235)' : 'rgb(17, 24, 39)',
-        bodyColor: colorMode.value === 'dark' ? 'rgb(209, 213, 219)' : 'rgb(55, 65, 81)',
-        borderColor: colorMode.value === 'dark' ? 'rgb(75, 85, 99)' : 'rgb(229, 231, 235)',
-        borderWidth: 1,
-        padding: 12
+        ...theme.colors.value.chartTooltip
       }
     },
     scales:
@@ -199,37 +194,21 @@
               position: isScatterLike.value ? ('bottom' as const) : undefined,
               stacked: isStackedBar.value,
               grid: {
-                color:
-                  colorMode.value === 'dark' ? 'rgba(75, 85, 99, 0.2)' : 'rgba(229, 231, 235, 0.5)',
                 display: props.chartData.type !== 'bar' && props.chartData.type !== 'stackedBar'
               },
               ticks: {
-                color: colorMode.value === 'dark' ? 'rgb(156, 163, 175)' : 'rgb(107, 114, 128)',
                 font: {
-                  size: 11
+                  size: 12
                 }
-              },
-              border: {
-                color:
-                  colorMode.value === 'dark' ? 'rgba(75, 85, 99, 0.3)' : 'rgba(229, 231, 235, 0.8)'
               }
             },
             y: {
               type: isScatterLike.value ? ('linear' as const) : undefined,
               stacked: isStackedBar.value,
               ticks: {
-                color: colorMode.value === 'dark' ? 'rgb(156, 163, 175)' : 'rgb(107, 114, 128)',
                 font: {
-                  size: 11
+                  size: 12
                 }
-              },
-              grid: {
-                color:
-                  colorMode.value === 'dark' ? 'rgba(75, 85, 99, 0.2)' : 'rgba(229, 231, 235, 0.5)'
-              },
-              border: {
-                color:
-                  colorMode.value === 'dark' ? 'rgba(75, 85, 99, 0.3)' : 'rgba(229, 231, 235, 0.8)'
               }
             }
           }

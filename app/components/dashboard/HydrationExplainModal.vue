@@ -9,20 +9,22 @@
       <div class="p-6 space-y-6">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <UIcon name="i-tabler-droplet" class="w-6 h-6 text-blue-500" />
+            <UIcon name="i-ph-drop-bold" class="w-6 h-6 text-muted" />
             <h3 class="text-base font-semibold text-highlighted">
               {{ t('hydration_modal_title') }}
             </h3>
           </div>
           <div class="text-right">
-            <div class="text-2xl font-bold text-blue-500">{{ actualLiters.toFixed(1) }}L</div>
+            <div class="text-2xl font-semibold text-highlighted">
+              {{ actualLiters.toFixed(1) }}L
+            </div>
             <div class="text-xs font-medium text-muted">
               {{ t('hydration_modal_logged') }}
             </div>
           </div>
         </div>
 
-        <div class="bg-muted/50 p-4 rounded-xl border border-default">
+        <div class="bg-muted p-4 rounded-xl border border-default">
           <div class="flex justify-between items-center mb-1">
             <span class="text-xs font-medium text-muted">{{
               t('hydration_modal_daily_target')
@@ -33,7 +35,7 @@
           </div>
           <div class="h-1.5 w-full bg-accented rounded-full overflow-hidden mt-2">
             <div
-              class="h-full bg-blue-500 rounded-full"
+              class="h-full bg-data-blue rounded-full"
               :style="{ width: `${Math.min(progressPercent, 100)}%` }"
             />
           </div>
@@ -41,7 +43,7 @@
 
         <div class="space-y-4">
           <h4 class="text-sm font-semibold text-highlighted flex items-center gap-1">
-            <UIcon name="i-heroicons-cpu-chip" class="w-3.5 h-3.5" />
+            <UIcon name="i-ph-calculator-bold" class="w-3.5 h-3.5" />
             {{ t('hydration_modal_logic') }}
           </h4>
 
@@ -62,23 +64,19 @@
           </div>
         </div>
 
-        <div
-          class="bg-primary-50 dark:bg-primary-950/20 p-4 rounded-xl border border-primary-100 dark:border-primary-900"
-        >
-          <p
-            class="text-sm font-semibold text-primary-700 dark:text-primary-300 flex items-center gap-2"
-          >
-            <UIcon name="i-heroicons-light-bulb" class="w-4 h-4" />
+        <div class="bg-muted p-4 rounded-xl">
+          <p class="text-sm font-semibold text-primary flex items-center gap-2">
+            <UIcon name="i-ph-lightbulb-bold" class="w-4 h-4" />
             {{ t('hydration_modal_insight') }}
           </p>
-          <p class="text-xs text-primary-600 dark:text-primary-400 mt-1 leading-relaxed">
+          <p class="text-xs text-primary mt-1 leading-relaxed">
             {{ coachTip }}
           </p>
         </div>
 
         <UButton
           color="neutral"
-          variant="soft"
+          variant="outline"
           block
           class="font-semibold text-xs"
           @click="

@@ -10,28 +10,28 @@
         :key="index"
         class="overflow-hidden transition-all duration-200"
         :class="{
-          'bg-red-50 dark:bg-red-900/20 ring-red-500/20': rec.priority === 'high',
-          'bg-amber-50 dark:bg-amber-900/20 ring-amber-500/20': rec.priority === 'medium',
-          'bg-blue-50 dark:bg-blue-900/20 ring-blue-500/20': rec.priority === 'low'
+          'bg-error/10 ring-error/25': rec.priority === 'high',
+          'bg-warning/10 ring-warning/25': rec.priority === 'medium',
+          'bg-elevated ring-default': rec.priority === 'low'
         }"
       >
         <div class="flex items-start gap-4">
           <div class="flex-shrink-0">
             <div
-              class="flex items-center justify-center w-8 h-8 rounded-lg shadow-sm ring-1 ring-inset"
+              class="flex items-center justify-center w-8 h-8 rounded-lg ring-1 ring-inset"
               :class="{
-                'bg-red-600 text-white ring-red-700': rec.priority === 'high',
-                'bg-amber-500 text-white ring-amber-600': rec.priority === 'medium',
-                'bg-blue-500 text-white ring-blue-600': rec.priority === 'low'
+                'bg-error/10 text-error ring-error/30': rec.priority === 'high',
+                'bg-warning/10 text-warning ring-warning/30': rec.priority === 'medium',
+                'bg-elevated text-toned': rec.priority === 'low'
               }"
             >
               <UIcon
                 :name="
                   rec.priority === 'high'
-                    ? 'i-heroicons-exclamation-triangle'
+                    ? 'i-ph-warning-bold'
                     : rec.priority === 'medium'
-                      ? 'i-heroicons-information-circle'
-                      : 'i-heroicons-light-bulb'
+                      ? 'i-ph-info-bold'
+                      : 'i-ph-lightbulb-bold'
                 "
                 class="w-5 h-5"
               />
@@ -41,9 +41,9 @@
             <h4
               class="text-sm font-semibold"
               :class="{
-                'text-red-900 dark:text-red-100': rec.priority === 'high',
-                'text-amber-900 dark:text-amber-100': rec.priority === 'medium',
-                'text-blue-900 dark:text-blue-100': rec.priority === 'low'
+                'text-error': rec.priority === 'high',
+                'text-warning': rec.priority === 'medium',
+                'text-default': rec.priority === 'low'
               }"
             >
               {{ rec.title }}
@@ -51,9 +51,9 @@
             <p
               class="text-sm leading-relaxed"
               :class="{
-                'text-red-800/80 dark:text-red-200/80': rec.priority === 'high',
-                'text-amber-800/80 dark:text-amber-200/80': rec.priority === 'medium',
-                'text-blue-800/80 dark:text-blue-200/80': rec.priority === 'low'
+                'text-error': rec.priority === 'high',
+                'text-warning': rec.priority === 'medium',
+                'text-default': rec.priority === 'low'
               }"
             >
               {{ rec.description }}
@@ -61,18 +61,18 @@
             <div
               class="pt-2 border-t flex justify-between items-center"
               :class="{
-                'border-red-200/50 dark:border-red-800/50': rec.priority === 'high',
-                'border-amber-200/50 dark:border-amber-800/50': rec.priority === 'medium',
-                'border-blue-200/50 dark:border-blue-800/50': rec.priority === 'low'
+                'border-error/25': rec.priority === 'high',
+                'border-warning/25': rec.priority === 'medium',
+                'border-default': rec.priority === 'low'
               }"
             >
               <span class="text-xs font-semibold opacity-60">{{ metricLabel(rec.metric) }}</span>
               <span
                 class="text-xs font-semibold text-right"
                 :class="{
-                  'text-red-600 dark:text-red-400': rec.priority === 'high',
-                  'text-amber-600 dark:text-amber-400': rec.priority === 'medium',
-                  'text-blue-600 dark:text-blue-400': rec.priority === 'low'
+                  'text-error': rec.priority === 'high',
+                  'text-warning': rec.priority === 'medium',
+                  'text-info': rec.priority === 'low'
                 }"
                 >{{
                   ['high', 'medium', 'low'].includes(rec.priority)

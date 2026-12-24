@@ -13,10 +13,10 @@
           </div>
           <div class="flex gap-2 shrink-0">
             <UButton
-              icon="i-heroicons-arrow-path"
+              icon="i-ph-arrows-clockwise-bold"
               size="sm"
-              variant="soft"
-              color="primary"
+              variant="outline"
+              color="neutral"
               :loading="autodetecting"
               :label="t('sports_autodetect')"
               class="flex-1 sm:flex-none justify-center"
@@ -27,10 +27,10 @@
               "
             />
             <UButton
-              icon="i-lucide-plus"
+              icon="i-ph-plus-bold"
               size="sm"
-              variant="soft"
-              color="primary"
+              variant="outline"
+              color="neutral"
               :label="t('sports_add_sport')"
               class="flex-1 sm:flex-none justify-center"
               @click="
@@ -46,12 +46,12 @@
       <!-- Empty State -->
       <div
         v-if="!settings || settings.length === 0"
-        class="text-center py-12 bg-muted/50 rounded-b-lg border-t border-default"
+        class="text-center py-12 bg-muted rounded-b-lg border-t border-default"
       >
         <div
           class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-elevated mb-4"
         >
-          <UIcon name="i-lucide-award" class="w-8 h-8 text-dimmed" />
+          <UIcon name="i-ph-medal-bold" class="w-8 h-8 text-dimmed" />
         </div>
         <h3 class="text-base font-semibold text-highlighted">
           {{ t('sports_empty_title') }}
@@ -60,7 +60,7 @@
           {{ t('sports_empty_desc') }}
         </p>
         <UButton
-          icon="i-lucide-plus"
+          icon="i-ph-plus-bold"
           size="md"
           color="primary"
           @click="
@@ -87,7 +87,7 @@
                 v-if="editingIndex !== index && isImplausibleThresholdPace(item.content)"
                 color="warning"
                 variant="subtle"
-                icon="i-lucide-triangle-alert"
+                icon="i-ph-warning-bold"
                 :title="t('sports_pace_warning_title')"
                 :description="t('sports_pace_warning_desc')"
                 :actions="[
@@ -134,7 +134,7 @@
                   <template v-if="editingIndex !== index">
                     <UButton
                       v-if="!item.content.isDefault"
-                      icon="i-lucide-trash-2"
+                      icon="i-ph-trash-bold"
                       size="xs"
                       variant="ghost"
                       color="error"
@@ -152,14 +152,14 @@
                       :items="getCopyOptions(index)"
                       :content="{ align: 'end' }"
                     >
-                      <UButton icon="i-lucide-copy" size="xs" variant="ghost" color="neutral">
+                      <UButton icon="i-ph-copy-bold" size="xs" variant="ghost" color="neutral">
                         {{ t('sports_button_copy') }}
                       </UButton>
                     </UDropdownMenu>
 
                     <UButton
                       v-if="item.content.id"
-                      icon="i-lucide-activity"
+                      icon="i-ph-pulse-bold"
                       size="xs"
                       variant="ghost"
                       color="neutral"
@@ -174,7 +174,7 @@
                     </UButton>
 
                     <UButton
-                      icon="i-lucide-pencil"
+                      icon="i-ph-pencil-simple-bold"
                       size="xs"
                       variant="ghost"
                       color="primary"
@@ -189,7 +189,7 @@
                   </template>
                   <div v-else class="flex gap-2">
                     <UButton
-                      icon="i-lucide-x"
+                      icon="i-ph-x-bold"
                       size="xs"
                       variant="ghost"
                       color="neutral"
@@ -202,7 +202,7 @@
                       {{ t('sports_cancel') }}
                     </UButton>
                     <UButton
-                      icon="i-lucide-check"
+                      icon="i-ph-check-bold"
                       size="xs"
                       variant="solid"
                       color="primary"
@@ -234,14 +234,12 @@
 
               <!-- General Settings -->
               <section class="space-y-4">
-                <h4
-                  class="text-sm font-semibold text-highlighted border-b pb-2 dark:border-gray-800"
-                >
+                <h4 class="text-sm font-semibold text-highlighted border-b pb-2">
                   {{ t('sports_section_general') }}
                 </h4>
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   <!-- Warmup -->
-                  <div class="p-3 bg-muted/50 rounded-lg">
+                  <div>
                     <template v-if="editingIndex === index">
                       <UFormField
                         :label="t('sports_form_warmup')"
@@ -270,7 +268,7 @@
                   </div>
 
                   <!-- Cooldown -->
-                  <div class="p-3 bg-muted/50 rounded-lg">
+                  <div>
                     <template v-if="editingIndex === index">
                       <UFormField
                         :label="t('sports_form_cooldown')"
@@ -299,7 +297,7 @@
                   </div>
 
                   <!-- Load Priority -->
-                  <div class="p-3 bg-muted/50 rounded-lg">
+                  <div>
                     <template v-if="editingIndex === index">
                       <UFormField
                         :label="t('sports_form_load_priority')"
@@ -328,7 +326,7 @@
                   </div>
 
                   <!-- Target Policy -->
-                  <div class="p-3 bg-muted/50 rounded-lg md:col-span-3">
+                  <div class="md:col-span-3">
                     <template v-if="editingIndex === index">
                       <div class="space-y-3">
                         <UFormField
@@ -517,14 +515,14 @@
                 :class="sectionHighlightClass('sport-power')"
               >
                 <h4
-                  class="text-sm font-semibold text-highlighted border-b pb-2 dark:border-gray-800 flex items-center gap-2"
+                  class="text-sm font-semibold text-highlighted border-b pb-2 flex items-center gap-2"
                 >
-                  <UIcon name="i-lucide-zap" class="w-4 h-4 text-yellow-500" />
+                  <UIcon name="i-ph-lightning-bold" class="w-4 h-4 text-primary" />
                   {{ t('sports_section_power') }}
                 </h4>
                 <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
                   <!-- FTP -->
-                  <div class="p-3 bg-muted/50 rounded-lg">
+                  <div>
                     <template v-if="editingIndex === index">
                       <UFormField :label="t('sports_form_ftp')" :help="t('sports_form_ftp_help')">
                         <UInput
@@ -551,7 +549,7 @@
                   </div>
 
                   <!-- eFTP -->
-                  <div class="p-3 bg-muted/50 rounded-lg">
+                  <div>
                     <template v-if="editingIndex === index">
                       <UFormField :label="t('sports_form_eftp')" :help="t('sports_form_eftp_help')">
                         <UInput
@@ -577,7 +575,7 @@
                   </div>
 
                   <!-- Indoor FTP -->
-                  <div class="p-3 bg-muted/50 rounded-lg">
+                  <div>
                     <template v-if="editingIndex === index">
                       <UFormField
                         :label="t('sports_form_indoor_ftp')"
@@ -606,7 +604,7 @@
                   </div>
 
                   <!-- W' -->
-                  <div class="p-3 bg-muted/50 rounded-lg">
+                  <div>
                     <template v-if="editingIndex === index">
                       <UFormField
                         :label="t('sports_form_wprime')"
@@ -633,10 +631,7 @@
                   </div>
 
                   <!-- Pmax -->
-                  <div
-                    v-if="editingIndex === index || item.content.pMax"
-                    class="p-3 bg-muted/50 rounded-lg"
-                  >
+                  <div v-if="editingIndex === index || item.content.pMax">
                     <template v-if="editingIndex === index">
                       <UFormField :label="t('sports_form_pmax')" :help="t('sports_form_pmax_help')">
                         <UInput
@@ -662,10 +657,7 @@
                   </div>
 
                   <!-- Power Spikes -->
-                  <div
-                    v-if="editingIndex === index || item.content.powerSpikeThreshold"
-                    class="p-3 bg-muted/50 rounded-lg"
-                  >
+                  <div v-if="editingIndex === index || item.content.powerSpikeThreshold">
                     <template v-if="editingIndex === index">
                       <UFormField
                         :label="t('sports_form_spikes')"
@@ -702,13 +694,14 @@
                     v-model="editForm.powerZones"
                     :title="t('zones_title_power')"
                     units="W"
-                    icon="i-lucide-zap"
-                    icon-color="text-yellow-500"
+                    icon="i-ph-lightning-bold"
+                    icon-color="text-data-amber"
                   >
                     <template #actions>
                       <UButton
+                        color="neutral"
                         size="xs"
-                        variant="soft"
+                        variant="outline"
                         @click="
                           () => {
                             void recalculateZones('power', 'edit')
@@ -719,15 +712,15 @@
                     </template>
                   </ProfileZoneEditor>
                 </div>
-                <div v-else-if="item.content.powerZones?.length" class="p-4 bg-muted/50 rounded-xl">
+                <div v-else-if="item.content.powerZones?.length">
                   <div class="text-xs font-medium text-muted mb-3">
                     {{ t('zones_title_power') }}
                   </div>
-                  <div class="space-y-2">
+                  <div class="divide-y divide-default">
                     <div
                       v-for="(zone, zIdx) in item.content.powerZones"
                       :key="zIdx"
-                      class="p-2 border dark:border-gray-800 rounded text-xs flex justify-between bg-default"
+                      class="text-xs flex justify-between py-3 first:pt-0 last:pb-0"
                     >
                       <span class="text-muted truncate mr-1">{{ zone.name }}</span>
                       <span class="tabular-nums font-semibold"
@@ -746,14 +739,14 @@
                 :class="sectionHighlightClass('sport-hr')"
               >
                 <h4
-                  class="text-sm font-semibold text-highlighted border-b pb-2 dark:border-gray-800 flex items-center gap-2"
+                  class="text-sm font-semibold text-highlighted border-b pb-2 flex items-center gap-2"
                 >
-                  <UIcon name="i-lucide-heart" class="w-4 h-4 text-red-500" />
+                  <UIcon name="i-ph-heart-bold" class="w-4 h-4 text-primary" />
                   {{ t('sports_section_hr') }}
                 </h4>
                 <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
                   <!-- LTHR -->
-                  <div class="p-3 bg-muted/50 rounded-lg">
+                  <div>
                     <template v-if="editingIndex === index">
                       <UFormField :label="t('sports_form_lthr')" :help="t('sports_form_lthr_help')">
                         <UInput
@@ -780,7 +773,7 @@
                   </div>
 
                   <!-- Max HR -->
-                  <div class="p-3 bg-muted/50 rounded-lg">
+                  <div>
                     <template v-if="editingIndex === index">
                       <UFormField
                         :label="t('sports_form_max_hr')"
@@ -810,10 +803,7 @@
                   </div>
 
                   <!-- Resting HR -->
-                  <div
-                    v-if="editingIndex === index || item.content.restingHr"
-                    class="p-3 bg-muted/50 rounded-lg"
-                  >
+                  <div v-if="editingIndex === index || item.content.restingHr">
                     <template v-if="editingIndex === index">
                       <UFormField
                         :label="t('sports_form_resting_hr')"
@@ -842,7 +832,7 @@
                   </div>
 
                   <!-- HR Load Type -->
-                  <div class="p-3 bg-muted/50 rounded-lg">
+                  <div>
                     <template v-if="editingIndex === index">
                       <UFormField
                         :label="t('sports_form_hr_load_type')"
@@ -881,13 +871,14 @@
                     v-model="editForm.hrZones"
                     :title="t('zones_title_hr')"
                     units="bpm"
-                    icon="i-lucide-heart"
-                    icon-color="text-red-500"
+                    icon="i-ph-heart-bold"
+                    icon-color="text-data-red"
                   >
                     <template #actions>
                       <UButton
+                        color="neutral"
                         size="xs"
-                        variant="soft"
+                        variant="outline"
                         @click="
                           () => {
                             void recalculateZones('hr', 'edit')
@@ -897,15 +888,15 @@
                       >
                     </template>
                   </ProfileZoneEditor>
-                  <div v-else-if="item.content.hrZones?.length" class="p-4 bg-muted/50 rounded-xl">
+                  <div v-else-if="item.content.hrZones?.length">
                     <div class="text-xs font-medium text-muted mb-3">
                       {{ t('zones_title_hr') }}
                     </div>
-                    <div class="space-y-2">
+                    <div class="divide-y divide-default">
                       <div
                         v-for="(zone, zIdx) in item.content.hrZones"
                         :key="zIdx"
-                        class="p-2 border dark:border-gray-800 rounded text-xs flex justify-between bg-default"
+                        class="text-xs flex justify-between py-3 first:pt-0 last:pb-0"
                       >
                         <span class="text-muted truncate mr-1">{{ zone.name }}</span>
                         <span class="tabular-nums font-semibold"
@@ -915,10 +906,7 @@
                       </div>
                     </div>
                   </div>
-                  <div
-                    v-else
-                    class="rounded-xl border border-dashed border-accented p-4 text-sm text-muted"
-                  >
+                  <div v-else class="text-sm text-muted">
                     {{ t('zones_empty') }}
                   </div>
                 </div>
@@ -926,13 +914,11 @@
 
               <!-- Pace Settings -->
               <section :id="sectionDomId('sport-pace', index)" class="space-y-4">
-                <h4
-                  class="text-sm font-semibold text-highlighted border-b pb-2 dark:border-gray-800"
-                >
+                <h4 class="text-sm font-semibold text-highlighted border-b pb-2">
                   {{ t('sports_form_threshold_pace') }}
                 </h4>
                 <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-                  <div class="p-3 bg-muted/50 rounded-lg">
+                  <div>
                     <template v-if="editingIndex === index">
                       <UFormField
                         :label="t('sports_form_threshold_pace')"
@@ -978,8 +964,8 @@
                     :title="t('sports_pace_zones')"
                     units="m/s"
                     :display-units="formatPaceUnitSuffix(getPaceUnitForForm(editForm))"
-                    icon="i-lucide-gauge"
-                    icon-color="text-emerald-500"
+                    icon="i-ph-gauge-bold"
+                    icon-color="text-data-green"
                     :format-value="
                       (value) => formatThresholdPaceForInput(value, getPaceUnitForForm(editForm))
                     "
@@ -1000,8 +986,9 @@
                         "
                       />
                       <UButton
+                        color="neutral"
                         size="xs"
-                        variant="soft"
+                        variant="outline"
                         @click="
                           () => {
                             void recalculateZones('pace', 'edit')
@@ -1013,18 +1000,18 @@
                     </template>
                   </ProfileZoneEditor>
                 </div>
-                <div v-else-if="item.content.paceZones?.length" class="p-4 bg-muted/50 rounded-xl">
+                <div v-else-if="item.content.paceZones?.length">
                   <div class="text-xs font-medium text-muted mb-3">
                     {{ t('sports_pace_zones') }}
                     <span class="normal-case tracking-normal">
                       ({{ formatPaceUnitSuffix(getPaceUnitForForm(item.content)) }})
                     </span>
                   </div>
-                  <div class="space-y-2">
+                  <div class="divide-y divide-default">
                     <div
                       v-for="(zone, zIdx) in item.content.paceZones"
                       :key="zIdx"
-                      class="p-2 border dark:border-gray-800 rounded text-xs flex justify-between bg-default"
+                      class="text-xs flex justify-between py-3 first:pt-0 last:pb-0"
                     >
                       <span class="text-muted truncate mr-1">{{ zone.name }}</span>
                       <span class="tabular-nums font-semibold">{{
@@ -1052,7 +1039,7 @@
             <li
               v-for="(sport, idx) in pendingDiffs.sportSettings"
               :key="idx"
-              class="p-3 text-sm hover:bg-muted/50"
+              class="p-3 text-sm hover:bg-muted"
             >
               <div class="flex items-center gap-2 mb-2">
                 <UIcon :name="getIconForTypes(sport.types)" class="w-4 h-4 text-primary" />
@@ -1104,7 +1091,7 @@
         <div class="flex justify-end gap-2">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 showConfirmModal = false
@@ -1200,7 +1187,7 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t pt-3 dark:border-gray-800">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t pt-3">
             <UCheckbox
               v-model="workoutDetectApply.recalculatePowerZones"
               :label="t('sports_recalculate_power')"
@@ -1216,7 +1203,7 @@
         <div class="flex justify-end gap-2">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 showWorkoutDetectModal = false
@@ -1249,7 +1236,7 @@
           <UForm :state="addForm" class="space-y-8" @submit="addSport">
             <!-- Activity Types -->
             <section class="space-y-4">
-              <h4 class="text-sm font-semibold text-highlighted border-b pb-2 dark:border-gray-800">
+              <h4 class="text-sm font-semibold text-highlighted border-b pb-2">
                 {{ t('sports_section_general') }}
               </h4>
               <UFormField
@@ -1281,9 +1268,9 @@
 
             <!-- Power Settings -->
             <section class="space-y-4">
-              <div class="flex items-center justify-between border-b pb-2 dark:border-gray-800">
+              <div class="flex items-center justify-between border-b pb-2">
                 <h4 class="text-sm font-semibold text-highlighted flex items-center gap-2">
-                  <UIcon name="i-lucide-zap" class="w-4 h-4 text-yellow-500" />
+                  <UIcon name="i-ph-lightning-bold" class="w-4 h-4 text-primary" />
                   {{ t('sports_section_power') }}
                 </h4>
               </div>
@@ -1315,13 +1302,14 @@
                   v-model="addForm.powerZones"
                   :title="t('zones_title_power')"
                   units="W"
-                  icon="i-lucide-zap"
-                  icon-color="text-yellow-500"
+                  icon="i-ph-lightning-bold"
+                  icon-color="text-data-amber"
                 >
                   <template #actions>
                     <UButton
+                      color="neutral"
                       size="xs"
-                      variant="soft"
+                      variant="outline"
                       @click="
                         () => {
                           void recalculateZones('power', 'add')
@@ -1336,9 +1324,9 @@
 
             <!-- Heart Rate Settings -->
             <section class="space-y-4">
-              <div class="flex items-center justify-between border-b pb-2 dark:border-gray-800">
+              <div class="flex items-center justify-between border-b pb-2">
                 <h4 class="text-sm font-semibold text-highlighted flex items-center gap-2">
-                  <UIcon name="i-lucide-heart" class="w-4 h-4 text-red-500" />
+                  <UIcon name="i-ph-heart-bold" class="w-4 h-4 text-primary" />
                   {{ t('sports_section_hr') }}
                 </h4>
               </div>
@@ -1375,13 +1363,14 @@
                   v-model="addForm.hrZones"
                   :title="t('zones_title_hr')"
                   units="bpm"
-                  icon="i-lucide-heart"
-                  icon-color="text-red-500"
+                  icon="i-ph-heart-bold"
+                  icon-color="text-data-red"
                 >
                   <template #actions>
                     <UButton
+                      color="neutral"
                       size="xs"
-                      variant="soft"
+                      variant="outline"
                       @click="
                         () => {
                           void recalculateZones('hr', 'add')
@@ -1400,7 +1389,7 @@
                 {
                   label: t('sports_section_advanced'),
                   slot: 'advanced',
-                  icon: 'i-lucide-settings-2'
+                  icon: 'i-ph-sliders-horizontal-bold'
                 }
               ]"
               size="sm"
@@ -1607,8 +1596,8 @@
                     :title="t('sports_pace_zones')"
                     units="m/s"
                     :display-units="formatPaceUnitSuffix(getPaceUnitForForm(addForm))"
-                    icon="i-lucide-gauge"
-                    icon-color="text-emerald-500"
+                    icon="i-ph-gauge-bold"
+                    icon-color="text-data-green"
                     :format-value="
                       (value) => formatThresholdPaceForInput(value, getPaceUnitForForm(addForm))
                     "
@@ -1627,8 +1616,9 @@
                         "
                       />
                       <UButton
+                        color="neutral"
                         size="xs"
-                        variant="soft"
+                        variant="outline"
                         @click="
                           () => {
                             void recalculateZones('pace', 'add')
@@ -1643,12 +1633,10 @@
               </template>
             </UAccordion>
 
-            <div
-              class="pt-6 flex justify-end gap-3 border-t dark:border-gray-800 sticky bottom-0 bg-default pb-2 z-10"
-            >
+            <div class="pt-6 flex justify-end gap-3 border-t sticky bottom-0 bg-default pb-2 z-10">
               <UButton
                 color="neutral"
-                variant="ghost"
+                variant="outline"
                 @click="
                   () => {
                     showAddModal = false
@@ -1670,7 +1658,7 @@
   import { buildHrZonesFromThreshold, buildPowerZonesFromFtp } from '#shared/sport-zones'
   import { useTranslate } from '@tolgee/vue'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
-  import { WORKOUT_ICONS } from '~/utils/activity-types'
+  import { getWorkoutIcon, WORKOUT_ICONS } from '~/utils/activity-types'
 
   const { t } = useTranslate('profile')
 
@@ -1763,9 +1751,9 @@
     return sorted.map((s, i) => ({
       label: s.name || (s.isDefault ? t.value('sports_default_profile') : s.types.join(', ')),
       icon: isImplausibleThresholdPace(s)
-        ? 'i-lucide-triangle-alert'
+        ? 'i-ph-warning-bold'
         : s.isDefault
-          ? 'i-lucide-globe'
+          ? 'i-ph-globe-bold'
           : getIconForTypes(s.types),
       content: s,
       value: String(i),
@@ -1775,7 +1763,7 @@
 
   function sectionHighlightClass(sectionId: string) {
     return props.highlightSections?.includes(sectionId)
-      ? 'ring-2 ring-amber-400 dark:ring-amber-500 ring-offset-2 ring-offset-white dark:ring-offset-gray-950 rounded-xl transition-shadow'
+      ? 'ring-2 ring-warning/25 ring-offset-2 ring-offset-white dark:ring-offset-gray-950 rounded-xl transition-shadow'
       : ''
   }
 
@@ -2094,9 +2082,9 @@
       otherSports.map((s) => ({
         label: s.name || (s.isDefault ? t.value('sports_default_profile') : s.types.join(', ')),
         icon: isImplausibleThresholdPace(s)
-          ? 'i-lucide-triangle-alert'
+          ? 'i-ph-warning-bold'
           : s.isDefault
-            ? 'i-lucide-globe'
+            ? 'i-ph-globe-bold'
             : getIconForTypes(s.types),
         onSelect: () => copySettings(index, s)
       }))
@@ -2300,14 +2288,7 @@
   }
 
   function getIconForTypes(types: string[]) {
-    if (types.includes('Run') || types.includes('VirtualRun')) return 'i-lucide-footprints'
-    if (types.includes('Ride') || types.includes('VirtualRide')) return 'i-lucide-bike'
-    if (types.includes('Swim')) return 'i-lucide-waves'
-
-    if (types.some((t) => t.toLowerCase().includes('run'))) return 'i-lucide-footprints'
-    if (types.some((t) => t.toLowerCase().includes('ride'))) return 'i-lucide-bike'
-    if (types.some((t) => t.toLowerCase().includes('swim'))) return 'i-lucide-waves'
-    return 'i-lucide-settings-2'
+    return types[0] ? getWorkoutIcon(types[0]) : 'i-ph-sliders-horizontal-bold'
   }
 
   function derivePrimaryMetric(loadPreference?: string): string {

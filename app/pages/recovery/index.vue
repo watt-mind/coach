@@ -1,7 +1,10 @@
 <template>
   <UDashboardPanel id="recovery-history">
     <template #header>
-      <UDashboardNavbar :title="tr('recovery_page_title', 'Recovery History')">
+      <UDashboardNavbar
+        :ui="{ title: 'hidden!' }"
+        :title="tr('recovery_page_title', 'Recovery History')"
+      >
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -12,7 +15,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-lucide-plus"
+              icon="i-ph-plus-bold"
               @click="
                 () => {
                   void openCreateRecoveryEvent()
@@ -27,9 +30,9 @@
     </template>
 
     <template #body>
-      <div class="space-y-4 p-0 sm:p-6">
-        <div class="px-4 sm:px-0">
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+      <div class="space-y-4">
+        <div class="px-1 sm:px-0">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ tr('recovery_page_title', 'Recovery History') }}
           </h1>
           <p class="mt-1 text-sm text-muted">
@@ -40,9 +43,10 @@
               )
             }}
           </p>
+          <UiGarminCredit />
         </div>
 
-        <div v-if="pending" class="space-y-4 px-4 sm:px-0">
+        <div v-if="pending" class="space-y-4 px-1 sm:px-0">
           <USkeleton class="h-24 w-full rounded-lg" />
           <USkeleton class="h-48 w-full rounded-lg" />
           <USkeleton class="h-64 w-full rounded-lg" />
@@ -52,7 +56,7 @@
           v-else-if="error"
           color="error"
           variant="soft"
-          icon="i-heroicons-exclamation-circle"
+          icon="i-ph-warning-circle-bold"
           :title="tr('recovery_load_error_title', 'Failed to load recovery history')"
           :description="
             error.message || tr('recovery_load_error_desc', 'Recovery context could not be loaded.')
@@ -64,7 +68,7 @@
               color="error"
               variant="soft"
               size="xs"
-              icon="i-heroicons-arrow-path"
+              icon="i-ph-arrows-clockwise-bold"
               @click="
                 () => {
                   void refresh()
@@ -77,70 +81,31 @@
         </UAlert>
 
         <template v-else>
-          <RecoveryContextStrip :items="activeToday" @select="openRecoveryItem" />
-
-          <div class="px-4 sm:px-0">
-            <div class="space-y-3 border-y border-default py-4 sm:hidden">
-              <div class="grid grid-cols-2 gap-3">
-                <div>
-                  <label class="mb-1 block text-xs font-medium text-muted">
-                    {{ tr('recovery_filter_source', 'Source') }}
-                  </label>
-                  <USelect v-model="sourceFilter" :items="sourceOptions" class="w-full" />
-                </div>
-                <div>
-                  <label class="mb-1 block text-xs font-medium text-muted">
-                    {{ tr('recovery_filter_type', 'Type') }}
-                  </label>
-                  <USelect v-model="kindFilter" :items="kindOptions" class="w-full" />
-                </div>
-              </div>
-              <UButton
-                color="neutral"
-                variant="ghost"
-                size="sm"
-                class="min-h-11 w-full justify-center"
-                @click="
-                  () => {
-                    void resetFilters()
-                  }
-                "
-              >
-                {{ tr('recovery_reset_filters', 'Reset filters') }}
-              </UButton>
+          <div class="flex flex-wrap items-end gap-3 px-1 sm:px-0">
+            <div class="min-w-0 flex-1 sm:w-52 sm:flex-none">
+              <label class="mb-1 block text-xs font-medium text-muted">
+                {{ tr('recovery_filter_source', 'Source') }}
+              </label>
+              <USelect v-model="sourceFilter" :items="sourceOptions" class="w-full" />
             </div>
-
-            <UCard class="hidden sm:block" :ui="{ root: 'rounded-lg shadow', body: 'p-4' }">
-              <div class="grid gap-4 md:grid-cols-3">
-                <div>
-                  <label class="mb-1 block text-xs font-medium text-muted">
-                    {{ tr('recovery_filter_source', 'Source') }}
-                  </label>
-                  <USelect v-model="sourceFilter" :items="sourceOptions" />
-                </div>
-                <div>
-                  <label class="mb-1 block text-xs font-medium text-muted">
-                    {{ tr('recovery_filter_type', 'Type') }}
-                  </label>
-                  <USelect v-model="kindFilter" :items="kindOptions" />
-                </div>
-                <div class="flex items-end">
-                  <UButton
-                    color="neutral"
-                    variant="ghost"
-                    size="sm"
-                    @click="
-                      () => {
-                        void resetFilters()
-                      }
-                    "
-                  >
-                    {{ tr('recovery_reset_filters', 'Reset filters') }}
-                  </UButton>
-                </div>
-              </div>
-            </UCard>
+            <div class="min-w-0 flex-1 sm:w-52 sm:flex-none">
+              <label class="mb-1 block text-xs font-medium text-muted">
+                {{ tr('recovery_filter_type', 'Type') }}
+              </label>
+              <USelect v-model="kindFilter" :items="kindOptions" class="w-full" />
+            </div>
+            <UButton
+              v-if="sourceFilter !== 'all' || kindFilter !== 'all'"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              @click="resetFilters"
+            >
+              {{ tr('recovery_reset_filters', 'Reset filters') }}
+            </UButton>
           </div>
+
+          <RecoveryContextStrip :items="activeToday" @select="openRecoveryItem" />
 
           <RecoveryContextTimeline
             :items="filteredItems"

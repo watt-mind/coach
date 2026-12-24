@@ -55,7 +55,7 @@
         <UCard>
           <template #header>
             <div class="flex items-center gap-2">
-              <UIcon name="i-heroicons-globe-alt" class="w-5 h-5 text-gray-500" />
+              <UIcon name="i-ph-globe-bold" class="w-5 h-5 text-gray-500" />
               <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
                 Server-Side Request
               </h3>
@@ -74,7 +74,7 @@
               <UInput
                 v-model="url"
                 placeholder="https://api.example.com/health"
-                icon="i-heroicons-link"
+                icon="i-ph-link-bold"
                 class="w-full"
               />
             </UFormField>
@@ -84,7 +84,7 @@
               label="Ping"
               color="primary"
               :loading="loading"
-              icon="i-heroicons-paper-airplane"
+              icon="i-ph-paper-plane-tilt-bold"
               class="w-full sm:w-auto"
             />
           </form>
@@ -120,7 +120,7 @@
           <div v-if="result.headers" class="border-b border-gray-200 dark:border-gray-800">
             <UAccordion
               :items="[
-                { label: 'Response Headers', slot: 'headers', icon: 'i-heroicons-list-bullet' }
+                { label: 'Response Headers', slot: 'headers', icon: 'i-ph-list-bullets-bold' }
               ]"
             >
               <template #headers>

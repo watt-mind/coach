@@ -27,7 +27,6 @@
   "plans_new": "新建计划",
   "plans_new_folder": "新建文件夹",
   "plans_no_description": "暂无描述。",
-  "plans_subtitle": "你赛季的蓝图",
   "plans_search": "搜索计划...",
   "plans_selected": "{count, plural, other {# 个计划已选中}}",
   "plans_select": "选择计划",
@@ -299,7 +298,6 @@
   "workouts_sort_updated": "最近更新",
   "workouts_sort_title": "标题",
   "workouts_sort_duration": "时长",
-  "workouts_subtitle": "可复用结构化训练合集",
   "workouts_toast_folder_save_failed": "文件夹保存失败",
   "workouts_toast_folder_save_desc": "无法保存文件夹。",
   "workouts_toast_folder_delete_failed": "文件夹删除失败",
@@ -407,7 +405,6 @@
   "exercises_sort_title": "标题",
   "exercises_sort_updated": "最近更新",
   "exercises_sort_pattern": "动作模式",
-  "exercises_subtitle": "可复用力量动作库",
   "exercises_search": "搜索动作...",
   "exercises_select_muscles": "选择目标肌群",
   "exercises_set_count": "{count, plural, other {# 组}}",
@@ -515,5 +512,6 @@
   "exercises_youtube_only": "动作视频仅支持有效的 YouTube 链接",
   "scope_modal_source": "训练库来源",
   "scope_modal_folder": "文件夹范围",
-  "scope_modal_close": "关闭"
+  "scope_modal_close": "关闭",
+  "overview_block_weeks": "{count, plural, other {# 周}}"
 }

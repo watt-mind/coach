@@ -1,10 +1,14 @@
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
+
   import IssueFormModal from '~/components/issues/IssueFormModal.vue'
   import {
     ISSUE_COMMENT_MAX_LENGTH,
     ISSUE_COMMENT_MAX_LENGTH_LABEL,
     ISSUE_COMMENT_WARNING_LENGTH
   } from '~/utils/issue-constants'
+
+  const { enumLabel } = useEnumLabel()
 
   const { tr } = useResolvedTranslate('common')
 
@@ -276,10 +280,13 @@
 <template>
   <UDashboardPanel id="user-bug-report">
     <template #header>
-      <UDashboardNavbar :title="report?.title || tr('issues_detail_title', 'Issue Details')">
+      <UDashboardNavbar
+        :ui="{ title: 'hidden!' }"
+        :title="report?.title || tr('issues_detail_title', 'Issue Details')"
+      >
         <template #leading>
           <UButton
-            icon="i-heroicons-arrow-left"
+            icon="i-ph-arrow-left-bold"
             color="neutral"
             variant="ghost"
             to="/issues"
@@ -290,7 +297,7 @@
           <div class="flex items-center gap-2">
             <UButton
               v-if="report"
-              icon="i-heroicons-pencil-square"
+              icon="i-ph-note-pencil-bold"
               color="neutral"
               variant="outline"
               size="sm"
@@ -306,7 +313,7 @@
             </UButton>
             <UButton
               v-if="report"
-              icon="i-heroicons-trash"
+              icon="i-ph-trash-bold"
               color="error"
               variant="ghost"
               size="sm"
@@ -330,13 +337,10 @@
     </template>
 
     <template #body>
-      <div class="max-w-4xl mx-auto w-full p-0 sm:p-6 pb-24">
+      <div class="max-w-4xl mx-auto w-full">
         <div v-if="loading" class="flex items-center justify-center py-24">
           <div class="text-center">
-            <UIcon
-              name="i-heroicons-arrow-path"
-              class="size-8 animate-spin text-primary-500 mx-auto"
-            />
+            <UIcon name="i-ph-circle-notch-bold" class="size-8 animate-spin text-muted mx-auto" />
             <p class="mt-4 text-xs font-medium text-muted">
               {{ tr('issues_detail_loading', 'Loading Issue...') }}
             </p>
@@ -345,10 +349,10 @@
 
         <div v-else-if="report" class="space-y-6">
           <!-- 0. Hero Header Card -->
-          <UCard class="border-primary-100 dark:border-primary-900 shadow-sm overflow-hidden">
+          <UCard class="overflow-hidden">
             <div class="flex flex-col gap-1">
               <div class="flex items-center gap-2 flex-wrap">
-                <h1 class="text-2xl font-bold tracking-tight text-highlighted break-words">
+                <h1 class="text-2xl font-semibold tracking-tight text-highlighted break-words">
                   {{ report.title }}
                 </h1>
                 <UBadge :color="getStatusColor(report.status)" variant="subtle" size="sm">
@@ -367,7 +371,7 @@
                   {{ report.id }}
                 </span>
                 <UButton
-                  icon="i-heroicons-clipboard-document"
+                  icon="i-ph-clipboard-bold"
                   color="neutral"
                   variant="ghost"
                   size="xs"
@@ -392,7 +396,7 @@
                       {{ tr('issues_detail_initial_description', 'Initial Description') }}
                     </h3>
                     <UButton
-                      icon="i-heroicons-clipboard-document"
+                      icon="i-ph-clipboard-bold"
                       color="neutral"
                       variant="ghost"
                       size="xs"
@@ -435,7 +439,7 @@
                   <UPopover v-model:open="isIssueReactionPopoverOpen">
                     <template #default>
                       <UButton
-                        icon="i-heroicons-face-smile-20-solid"
+                        icon="i-ph-smiley-bold"
                         variant="ghost"
                         color="neutral"
                         size="xs"
@@ -469,7 +473,7 @@
               <!-- Communication Thread -->
               <div class="space-y-4">
                 <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-                  <UIcon name="i-heroicons-chat-bubble-left-right" />{{
+                  <UIcon name="i-ph-chat-circle-dots-bold" />{{
                     tr('issues_detail_activity_history', 'Activity History')
                   }}
                 </h3>
@@ -479,14 +483,7 @@
                 >
                   <!-- Auto-generated: Reported Event -->
                   <div class="flex gap-4 relative">
-                    <div
-                      class="size-8 rounded-full bg-primary-100 dark:bg-primary-900 flex items-center justify-center shrink-0 ring-4 ring-white dark:ring-gray-950 z-10"
-                    >
-                      <UIcon
-                        name="i-heroicons-flag"
-                        class="size-4 text-primary-600 dark:text-primary-400"
-                      />
-                    </div>
+                    <UIcon name="i-ph-flag-bold" class="size-5 shrink-0 text-muted" />
                     <div class="pt-1">
                       <p class="text-xs font-semibold">
                         {{ tr('issues_detail_reported_event', 'Issue Reported') }}
@@ -511,7 +508,7 @@
                       :src="comment.user.image || undefined"
                       :alt="comment.user.name || tr('issues_detail_user', 'User')"
                       size="sm"
-                      class="shrink-0 ring-4 ring-white dark:ring-gray-950 z-10"
+                      class="shrink-0 ring-4 ring-(--ui-canvas) z-10"
                     />
                     <div
                       class="flex flex-col max-w-[85%]"
@@ -529,7 +526,7 @@
                           {{ formatShort(comment.createdAt) }}
                         </span>
                         <UButton
-                          icon="i-heroicons-clipboard-document"
+                          icon="i-ph-clipboard-bold"
                           color="neutral"
                           variant="ghost"
                           size="xs"
@@ -542,7 +539,7 @@
                         />
                         <UButton
                           v-if="!comment.isAdmin"
-                          icon="i-heroicons-pencil-square"
+                          icon="i-ph-note-pencil-bold"
                           color="neutral"
                           variant="ghost"
                           size="xs"
@@ -555,7 +552,7 @@
                         />
                         <UButton
                           v-if="!comment.isAdmin"
-                          icon="i-heroicons-trash"
+                          icon="i-ph-trash-bold"
                           color="error"
                           variant="ghost"
                           size="xs"
@@ -569,11 +566,11 @@
                         />
                       </div>
                       <div
-                        class="px-4 py-2 rounded-xl text-sm shadow-sm"
+                        class="px-4 py-2 rounded-xl text-sm"
                         :class="
                           comment.isAdmin
                             ? 'bg-elevated text-highlighted rounded-tl-none border border-default'
-                            : 'bg-primary-600 text-white rounded-tr-none'
+                            : 'bg-primary text-inverted rounded-tr-none'
                         "
                       >
                         <MDC :value="comment.content" class="max-w-none" />
@@ -581,7 +578,7 @@
                       <div class="mt-1 flex items-center justify-between">
                         <div v-if="comment.isAdmin">
                           <div v-if="comment.acknowledgedAt" class="flex items-center gap-1">
-                            <UIcon name="i-heroicons-check-circle" class="size-3 text-success" />
+                            <UIcon name="i-ph-check-circle-bold" class="size-3 text-success" />
                             <span class="text-2xs text-muted">
                               {{
                                 tr('issues_detail_viewed_at', 'Viewed {date}', {
@@ -638,7 +635,7 @@
                             <template #default>
                               <UButton
                                 :aria-label="$t({ key: 'a11y_react', ns: 'common' })"
-                                icon="i-heroicons-face-smile-20-solid"
+                                icon="i-ph-smiley-bold"
                                 variant="ghost"
                                 color="neutral"
                                 size="xs"
@@ -673,10 +670,7 @@
               </div>
 
               <!-- Reply Area -->
-              <UCard
-                v-if="report.status !== 'CLOSED'"
-                class="bg-primary-50/20 dark:bg-primary-950/10 border-primary-100 dark:border-primary-900/50"
-              >
+              <UCard v-if="report.status !== 'CLOSED'">
                 <div class="flex gap-3">
                   <UTextarea
                     v-model="newComment"
@@ -694,7 +688,7 @@
                   />
                   <div class="flex flex-col justify-end">
                     <UButton
-                      icon="i-heroicons-paper-airplane"
+                      icon="i-ph-paper-plane-tilt-bold"
                       color="primary"
                       :loading="sendingComment"
                       :disabled="!newComment.trim()"
@@ -716,7 +710,7 @@
                     class="text-2xs text-right"
                     :class="
                       newCommentLength >= ISSUE_COMMENT_WARNING_LENGTH
-                        ? 'font-semibold text-error-500'
+                        ? 'font-semibold text-error'
                         : 'text-muted'
                     "
                   >
@@ -748,7 +742,7 @@
                       :color="getStatusColor(report.status)"
                       variant="soft"
                       size="md"
-                      class="w-full justify-center font-semibold"
+                      class="font-semibold"
                     >
                       {{ enumLabel(report.status) }}
                     </UBadge>
@@ -763,14 +757,14 @@
                       color="neutral"
                       size="xs"
                       block
-                      icon="i-heroicons-chat-bubble-bottom-center-text"
+                      icon="i-ph-chat-text-bold"
                       >{{ tr('issues_detail_view_chat', 'View Original Chat') }}</UButton
                     >
                   </div>
                 </div>
               </UCard>
 
-              <UCard v-if="report.context" class="bg-muted/50">
+              <UCard v-if="report.context" class="bg-muted">
                 <template #header>
                   <h3 class="text-base font-semibold text-highlighted">
                     {{ tr('issues_detail_system_context', 'System Context') }}
@@ -821,7 +815,7 @@
             <div class="flex justify-end gap-2">
               <UButton
                 color="neutral"
-                variant="ghost"
+                variant="outline"
                 @click="
                   () => {
                     showDeleteIssueModal = false
@@ -863,7 +857,7 @@
               class="text-2xs text-right"
               :class="
                 editingCommentLength >= ISSUE_COMMENT_WARNING_LENGTH
-                  ? 'font-semibold text-error-500'
+                  ? 'font-semibold text-error'
                   : 'text-muted'
               "
             >
@@ -877,7 +871,7 @@
             <div class="flex justify-end gap-2">
               <UButton
                 color="neutral"
-                variant="ghost"
+                variant="outline"
                 @click="
                   () => {
                     void closeEditCommentModal()

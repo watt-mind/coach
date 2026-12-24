@@ -1,14 +1,14 @@
 <template>
   <div
-    class="fixed left-1/2 -translate-x-1/2 z-40 transition-[width,opacity,transform,bottom,border-radius] ease-[cubic-bezier(0.4,0,0.2,1)] flex flex-col items-center max-w-2xl"
+    class="fixed z-40 max-sm:hidden transition-[width,opacity,transform,bottom,border-radius] ease-[cubic-bezier(0.4,0,0.2,1)] flex flex-col items-end max-w-2xl"
     :class="[
       !isVisible ? 'opacity-0 translate-y-10 pointer-events-none' : 'opacity-100 translate-y-0',
       shouldBeWide
         ? 'w-[calc(100%-2rem)] sm:w-full duration-700 delay-0'
-        : 'w-52 duration-700 delay-300',
+        : 'w-11 duration-700 delay-300',
       isMobile && (isExpanded || isFocused)
-        ? 'bottom-0 w-full max-w-full px-0'
-        : 'bottom-[max(1.5rem,env(safe-area-inset-bottom,0px))]'
+        ? 'bottom-0 right-0 w-full max-w-full px-0'
+        : 'right-2 bottom-4'
     ]"
     @mouseenter="onMouseEnter"
     @mouseleave="onMouseLeave"
@@ -24,16 +24,16 @@
     >
       <div
         v-if="isExpanded"
-        class="w-full mb-4 bg-default border border-default shadow-sm overflow-hidden flex flex-col ring-1 ring-black/5 dark:ring-white/10 origin-bottom transition-[max-height,border-radius] duration-500"
-        :class="[isMobile ? 'mb-0 rounded-t-2xl border-b-0' : 'rounded-xl']"
+        class="w-full mb-4 bg-default border border-default overflow-hidden flex flex-col ring-1 ring-black/5 dark:ring-white/10 origin-bottom transition-[max-height,border-radius] duration-500"
+        :class="[isMobile ? 'mb-0 rounded-t-xl border-b-0' : 'rounded-xl']"
         :style="{ maxHeight: chatMaxHeight }"
       >
         <!-- Header -->
         <div
-          class="px-4 py-2 border-b border-default flex items-center justify-between bg-muted/50 shrink-0"
+          class="px-4 py-2 border-b border-default flex items-center justify-between bg-muted shrink-0"
         >
           <div class="flex items-center gap-2">
-            <UIcon name="i-heroicons-sparkles" class="w-4 h-4 text-primary-500" />
+            <UIcon name="i-ph-sparkle-bold" class="w-4 h-4 text-muted" />
             <span class="text-xs font-medium text-muted">{{
               t('quick_capture_preview_header')
             }}</span>
@@ -42,7 +42,7 @@
             <UButton
               to="/chat"
               :label="t('quick_capture_full_chat')"
-              icon="i-heroicons-arrows-pointing-out"
+              icon="i-ph-arrows-out-bold"
               color="neutral"
               variant="ghost"
               size="xs"
@@ -50,7 +50,7 @@
             />
             <UButton
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-              icon="i-heroicons-x-mark"
+              icon="i-ph-x-bold"
               color="neutral"
               variant="ghost"
               size="xs"
@@ -66,7 +66,7 @@
         <!-- Message List -->
         <div ref="scrollContainer" class="flex-1 overflow-y-auto p-4 space-y-4 scroll-smooth">
           <div v-if="loadingMessages" class="flex justify-center py-12">
-            <UIcon name="i-heroicons-arrow-path" class="w-6 h-6 animate-spin text-primary-500" />
+            <UIcon name="i-ph-circle-notch-bold" class="w-6 h-6 animate-spin text-muted" />
           </div>
 
           <template v-else>
@@ -82,7 +82,7 @@
                 :class="[
                   'max-w-[85%] rounded-xl px-4 py-2 text-sm',
                   message.role === 'user'
-                    ? 'bg-primary-500 text-white font-medium shadow-sm'
+                    ? 'bg-primary text-inverted font-medium shadow-sm'
                     : 'bg-elevated text-highlighted border border-default'
                 ]"
               >
@@ -100,7 +100,7 @@
               v-if="chatStatus === 'streaming'"
               class="flex items-center gap-2 text-xs text-muted font-medium px-2"
             >
-              <UIcon name="i-heroicons-ellipsis-horizontal" class="w-4 h-4 animate-pulse" />
+              <UIcon name="i-ph-dots-three-bold" class="w-4 h-4 animate-pulse" />
               {{ t('quick_capture_thinking') }}
             </div>
           </template>
@@ -110,10 +110,12 @@
 
     <!-- Animated Pill / Input Container -->
     <div
-      class="w-full bg-default/95 backdrop-blur-xl border border-default p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.2)] ring-1 ring-black/5 dark:ring-white/10 transition-all duration-700 ease-[cubic-bezier(0.4,0,0.2,1)] relative group overflow-hidden h-12"
+      class="w-full bg-default backdrop-blur-xl border border-default p-1.5 shadow-lg transition-all duration-700 ease-[cubic-bezier(0.4,0,0.2,1)] relative group overflow-hidden h-11"
       :class="[
         shouldBeWide ? '' : 'cursor-pointer hover:bg-default',
-        isMobile && (isExpanded || isFocused) ? 'rounded-none border-x-0 border-b-0' : 'rounded-xl'
+        isMobile && (isExpanded || isFocused)
+          ? 'rounded-none border-x-0 border-b-0'
+          : 'rounded-full'
       ]"
     >
       <!-- Expanded Input View -->
@@ -137,9 +139,7 @@
           :ui="{
             base: 'pe-16 sm:pe-20',
             leading:
-              chatMessages.length > 0
-                ? 'cursor-pointer hover:text-primary-500 transition-colors'
-                : ''
+              chatMessages.length > 0 ? 'cursor-pointer hover:text-primary transition-colors' : ''
           }"
           @keyup.enter="handleSubmit"
           @focus="isFocused = true"
@@ -147,9 +147,9 @@
         >
           <template #leading>
             <UIcon
-              name="i-heroicons-sparkles"
+              name="i-ph-sparkle-bold"
               class="w-5 h-5 transition-colors"
-              :class="[shouldBeWide ? 'animate-pulse text-primary-500' : 'text-dimmed']"
+              :class="[shouldBeWide ? 'animate-pulse text-primary' : 'text-dimmed']"
               @click="
                 () => {
                   void toggleExpand()
@@ -172,7 +172,7 @@
                     ? $t({ key: 'a11y_send', ns: 'common' })
                     : $t({ key: 'a11y_open', ns: 'common' })
                 "
-                :icon="isExpanded ? 'i-heroicons-paper-airplane' : 'i-heroicons-arrow-up-right'"
+                :icon="isExpanded ? 'i-ph-paper-plane-tilt-bold' : 'i-ph-arrow-up-right-bold'"
                 color="primary"
                 variant="solid"
                 size="sm"
@@ -191,17 +191,15 @@
 
       <!-- Minimized Pill View -->
       <div
-        class="absolute inset-0 flex items-center justify-center gap-2 px-4 transition-opacity"
+        class="absolute inset-0 flex items-center justify-center bg-primary text-inverted transition-opacity"
         :class="
           shouldBeWide
             ? 'opacity-0 pointer-events-none duration-200 delay-0'
             : 'opacity-100 duration-500 delay-300'
         "
       >
-        <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary-500" />
-        <span class="text-xs font-medium text-muted truncate">{{
-          t('quick_capture_ask_coach')
-        }}</span>
+        <UIcon name="i-ph-chat-circle-dots-bold" class="size-5" />
+        <span class="sr-only">{{ t('quick_capture_ask_coach') }}</span>
       </div>
     </div>
   </div>

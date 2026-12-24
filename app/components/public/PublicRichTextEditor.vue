@@ -6,7 +6,7 @@
     >
       <UButton
         :aria-label="$t({ key: 'a11y_paragraph', ns: 'common' })"
-        icon="i-lucide-type"
+        icon="i-ph-text-t-bold"
         size="xs"
         color="neutral"
         variant="ghost"
@@ -19,7 +19,7 @@
       />
       <UButton
         :aria-label="$t({ key: 'a11y_heading', ns: 'common' })"
-        icon="i-lucide-heading-2"
+        icon="i-ph-text-h-two-bold"
         size="xs"
         color="neutral"
         variant="ghost"
@@ -33,7 +33,7 @@
       <div class="mx-1 h-5 w-px bg-default/70" />
       <UButton
         :aria-label="$t({ key: 'a11y_bold', ns: 'common' })"
-        icon="i-lucide-bold"
+        icon="i-ph-text-b-bold"
         size="xs"
         color="neutral"
         variant="ghost"
@@ -46,7 +46,7 @@
       />
       <UButton
         :aria-label="$t({ key: 'a11y_italic', ns: 'common' })"
-        icon="i-lucide-italic"
+        icon="i-ph-text-italic-bold"
         size="xs"
         color="neutral"
         variant="ghost"
@@ -60,7 +60,7 @@
       <div class="mx-1 h-5 w-px bg-default/70" />
       <UButton
         :aria-label="$t({ key: 'a11y_bullet_list', ns: 'common' })"
-        icon="i-lucide-list"
+        icon="i-ph-list-bullets-bold"
         size="xs"
         color="neutral"
         variant="ghost"
@@ -73,7 +73,7 @@
       />
       <UButton
         :aria-label="$t({ key: 'a11y_numbered_list', ns: 'common' })"
-        icon="i-lucide-list-ordered"
+        icon="i-ph-list-numbers-bold"
         size="xs"
         color="neutral"
         variant="ghost"
@@ -87,7 +87,7 @@
       <div class="mx-1 h-5 w-px bg-default/70" />
       <UButton
         :aria-label="$t({ key: 'a11y_undo', ns: 'common' })"
-        icon="i-lucide-undo"
+        icon="i-ph-arrow-counter-clockwise-bold"
         size="xs"
         color="neutral"
         variant="ghost"
@@ -110,7 +110,7 @@
         <span class="inline-flex">
           <UButton
             :aria-label="$t({ key: 'a11y_insert_image', ns: 'common' })"
-            icon="i-lucide-image-plus"
+            icon="i-ph-image-bold"
             size="xs"
             color="neutral"
             variant="ghost"

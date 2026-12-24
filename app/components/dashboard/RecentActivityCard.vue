@@ -1,35 +1,28 @@
 <template>
   <UCard
     v-if="isOnboarded"
-    class="lg:col-span-2 overflow-hidden flex flex-col h-full"
-    :ui="{
-      root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
-      body: 'px-4 py-4 sm:px-6 sm:py-6'
-    }"
+    class="lg:col-span-2 overflow-hidden flex flex-col"
+    :ui="{ root: 'rounded-xl' }"
   >
     <template #header>
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-2">
-          <UIcon name="i-heroicons-clock" class="w-5 h-5 text-primary-500" />
           <h3 class="text-base font-semibold text-highlighted">
             {{ t('recent_activity_header') }}
           </h3>
         </div>
-        <UBadge
+        <span
           v-if="activityStore.recentActivity && activityStore.recentActivity.items.length > 0"
-          color="neutral"
-          variant="subtle"
-          size="xs"
-          class="font-semibold"
+          class="text-xs text-muted"
         >
           {{ t('recent_activity_last_days', { count: 5 }) }}
-        </UBadge>
+        </span>
       </div>
     </template>
 
     <!-- Loading state -->
     <div v-if="activityStore.loading" class="text-center py-8">
-      <UIcon name="i-heroicons-arrow-path" class="w-6 h-6 animate-spin inline text-primary" />
+      <UIcon name="i-ph-circle-notch-bold" class="w-6 h-6 animate-spin inline text-primary" />
       <p class="text-sm text-muted mt-2">{{ t('recent_activity_loading') }}</p>
     </div>
 
@@ -38,12 +31,12 @@
       v-else-if="!activityStore.recentActivity || activityStore.recentActivity.items.length === 0"
       class="text-center py-8"
     >
-      <UIcon name="i-heroicons-calendar" class="w-12 h-12 mx-auto text-muted mb-3" />
+      <UIcon name="i-ph-calendar-blank-bold" class="w-12 h-12 mx-auto text-muted mb-3" />
       <p class="text-sm text-muted">{{ t('recent_activity_empty') }}</p>
     </div>
 
     <!-- New Layout -->
-    <div v-else class="space-y-5">
+    <div v-else class="divide-y divide-default">
       <!-- Hero Card (Latest Wellness) -->
       <DashboardActivityCardHero
         v-if="heroItem"
@@ -57,14 +50,7 @@
       />
 
       <!-- Activity List -->
-      <div v-if="listItems.length > 0" class="space-y-1">
-        <div class="flex items-center gap-2 mb-2 px-1">
-          <div class="h-px bg-elevated flex-1"></div>
-          <span class="text-xs font-medium text-muted">{{
-            t('recent_activity_history_divider')
-          }}</span>
-          <div class="h-px bg-elevated flex-1"></div>
-        </div>
+      <div v-if="listItems.length > 0" class="divide-y divide-default">
         <DashboardActivityRowCompact
           v-for="item in listItems"
           :key="item.id"
@@ -153,7 +139,7 @@
   const listItems = computed(() => {
     if (!activityStore.recentActivity?.items) return []
     const heroId = heroItem.value?.id
-    // Return all items except the hero item
-    return activityStore.recentActivity.items.filter((i: any) => i.id !== heroId)
+    // The newest ones; the calendar has the rest.
+    return activityStore.recentActivity.items.filter((i: any) => i.id !== heroId).slice(0, 6)
   })
 </script>

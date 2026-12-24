@@ -13,28 +13,24 @@
             <div
               class="w-3 h-3 rounded-full"
               :class="{
-                'bg-green-500': state === 1,
-                'bg-orange-500': state === 2,
-                'bg-red-500': state === 3
+                'bg-success': state === 1,
+                'bg-warning': state === 2,
+                'bg-error': state === 3
               }"
             />
             <h3 class="text-base font-semibold text-highlighted">
               {{ t('glycogen_modal_title') }}
             </h3>
           </div>
-          <div class="text-2xl font-bold" :class="tankColorClass">{{ percentage }}%</div>
+          <div class="text-2xl font-semibold" :class="tankColorClass">{{ percentage }}%</div>
         </div>
 
-        <div
-          class="bg-primary-50 dark:bg-primary-950/20 p-4 rounded-xl border border-primary-100 dark:border-primary-900"
-        >
-          <p
-            class="text-sm font-semibold text-primary-700 dark:text-primary-300 flex items-center gap-2"
-          >
-            <UIcon name="i-heroicons-light-bulb" class="w-4 h-4" />
+        <div class="bg-muted p-4 rounded-xl">
+          <p class="text-sm font-semibold text-primary flex items-center gap-2">
+            <UIcon name="i-ph-lightbulb-bold" class="w-4 h-4" />
             {{ t('glycogen_modal_coach_tip') }}
           </p>
-          <p class="text-xs text-primary-600 dark:text-primary-400 mt-1 leading-relaxed">
+          <p class="text-xs text-primary mt-1 leading-relaxed">
             {{ actionableTip }}
           </p>
         </div>
@@ -44,7 +40,7 @@
           <!-- Baseline -->
           <div class="flex items-center justify-between py-2 border-b border-default">
             <div class="flex items-center gap-2 text-sm font-medium">
-              <UIcon name="i-heroicons-moon" class="w-4 h-4 text-indigo-500" />
+              <UIcon name="i-ph-moon-bold" class="w-4 h-4 text-muted" />
               <div class="flex flex-col">
                 <span>{{ t('glycogen_modal_midnight') }}</span>
                 <span class="text-xs text-muted font-medium">{{
@@ -63,7 +59,7 @@
             class="flex items-center justify-between py-2 border-b border-default"
           >
             <div class="flex items-center gap-2 text-sm font-medium">
-              <UIcon name="i-heroicons-clock" class="w-4 h-4 text-dimmed" />
+              <UIcon name="i-ph-clock-bold" class="w-4 h-4 text-dimmed" />
               <div class="flex flex-col">
                 <span>{{ t('glycogen_modal_resting') }}</span>
                 <span class="text-xs text-muted font-medium">{{
@@ -71,16 +67,14 @@
                 }}</span>
               </div>
             </div>
-            <div class="text-sm font-semibold text-red-400">
-              -{{ breakdown.restingMetabolism }}%
-            </div>
+            <div class="text-sm font-semibold text-error">-{{ breakdown.restingMetabolism }}%</div>
           </div>
 
           <!-- Replenishment -->
           <div class="space-y-2 py-2 border-b border-default">
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2 text-sm font-medium">
-                <UIcon name="i-tabler-bread" class="w-4 h-4 text-yellow-500" />
+                <UIcon name="i-ph-bread-bold" class="w-4 h-4 text-muted" />
                 <div class="flex flex-col">
                   <span>{{ t('glycogen_modal_replenishment') }}</span>
                   <span class="text-xs text-muted font-medium">{{
@@ -88,7 +82,7 @@
                   }}</span>
                 </div>
               </div>
-              <div class="text-sm font-semibold text-green-500">
+              <div class="text-sm font-semibold text-success">
                 +{{ breakdown.replenishment.value }}%
               </div>
             </div>
@@ -107,7 +101,7 @@
           <div class="space-y-2 py-2">
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2 text-sm font-medium">
-                <UIcon name="i-tabler-bolt" class="w-4 h-4 text-orange-500" />
+                <UIcon name="i-ph-lightning-bold" class="w-4 h-4 text-muted" />
                 <div class="flex flex-col">
                   <span>{{ t('glycogen_modal_depletion') }}</span>
                   <span class="text-xs text-muted font-medium">{{
@@ -115,7 +109,7 @@
                   }}</span>
                 </div>
               </div>
-              <div class="text-sm font-semibold text-red-500">-{{ totalDepletion }}%</div>
+              <div class="text-sm font-semibold text-error">-{{ totalDepletion }}%</div>
             </div>
 
             <div v-if="breakdown.depletion.length === 0" class="pl-6 text-2xs text-muted">
@@ -138,16 +132,16 @@
                     })
                   }}</span>
                 </div>
-                <div class="text-red-400 font-semibold">-{{ event.value }}%</div>
+                <div class="text-error font-semibold">-{{ event.value }}%</div>
               </div>
             </div>
           </div>
         </div>
 
         <!-- Logic Footer -->
-        <div class="bg-muted/50 p-3 rounded-xl border border-default">
+        <div class="bg-muted p-3 rounded-xl border border-default">
           <h4 class="text-sm font-semibold text-highlighted mb-1 flex items-center gap-1">
-            <UIcon name="i-heroicons-information-circle" class="w-3 h-3" />
+            <UIcon name="i-ph-info-bold" class="w-3 h-3" />
             {{ t('glycogen_modal_logic') }}
           </h4>
           <p class="text-2xs leading-relaxed text-muted">
@@ -160,7 +154,7 @@
 
         <UButton
           color="neutral"
-          variant="soft"
+          variant="outline"
           block
           class="font-semibold text-xs"
           @click="
@@ -213,9 +207,9 @@
   })
 
   const tankColorClass = computed(() => {
-    if (props.percentage > 70) return 'text-green-500'
-    if (props.percentage > 30) return 'text-orange-500'
-    return 'text-red-500'
+    if (props.percentage > 70) return 'text-success'
+    if (props.percentage > 30) return 'text-warning'
+    return 'text-error'
   })
 
   const actionableTip = computed(() => {

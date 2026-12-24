@@ -13,7 +13,7 @@
             <span class="text-xs font-medium text-muted mb-1">
               {{ t('metric_modal_current_value') }}
             </span>
-            <div class="text-3xl font-bold text-highlighted tabular-nums tracking-tight">
+            <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
               {{ displayValue
               }}<span v-if="displayUnit" class="text-lg ml-1 text-muted">{{ displayUnit }}</span>
             </div>
@@ -21,7 +21,7 @@
               v-if="hasComparisonStats"
               class="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2"
             >
-              <div class="rounded-lg border border-default px-3 py-2 bg-muted/70">
+              <div class="rounded-lg border border-default px-3 py-2 bg-muted">
                 <div class="text-xs font-medium text-muted">
                   {{ t('metric_modal_avg_7d') }}
                 </div>
@@ -32,13 +32,13 @@
                   <span
                     v-if="delta7d !== null"
                     class="text-xs font-semibold"
-                    :class="delta7d >= 0 ? 'text-emerald-500' : 'text-rose-500'"
+                    :class="delta7d >= 0 ? 'text-success' : 'text-error'"
                   >
                     {{ delta7d >= 0 ? '↑' : '↓' }} {{ formatPercent(delta7d) }}
                   </span>
                 </div>
               </div>
-              <div class="rounded-lg border border-default px-3 py-2 bg-muted/70">
+              <div class="rounded-lg border border-default px-3 py-2 bg-muted">
                 <div class="text-xs font-medium text-muted">
                   {{ t('metric_modal_avg_45d') }}
                 </div>
@@ -49,13 +49,13 @@
                   <span
                     v-if="delta45d !== null"
                     class="text-xs font-semibold"
-                    :class="delta45d >= 0 ? 'text-emerald-500' : 'text-rose-500'"
+                    :class="delta45d >= 0 ? 'text-success' : 'text-error'"
                   >
                     {{ delta45d >= 0 ? '↑' : '↓' }} {{ formatPercent(delta45d) }}
                   </span>
                 </div>
               </div>
-              <div class="rounded-lg border border-default px-3 py-2 bg-muted/70">
+              <div class="rounded-lg border border-default px-3 py-2 bg-muted">
                 <div class="text-xs font-medium text-muted">
                   {{ t('metric_modal_min_45d') }}
                 </div>
@@ -65,7 +65,7 @@
                   </span>
                 </div>
               </div>
-              <div class="rounded-lg border border-default px-3 py-2 bg-muted/70">
+              <div class="rounded-lg border border-default px-3 py-2 bg-muted">
                 <div class="text-xs font-medium text-muted">
                   {{ t('metric_modal_max_45d') }}
                 </div>
@@ -94,8 +94,8 @@
 
         <!-- Metric Explanation -->
         <div class="bg-muted rounded-xl p-5 border border-default">
-          <h4 class="text-sm font-semibold text-primary-500 mb-3 flex items-center gap-2">
-            <UIcon name="i-heroicons-information-circle" class="w-4 h-4" />
+          <h4 class="text-sm font-semibold text-primary mb-3 flex items-center gap-2">
+            <UIcon name="i-ph-info-bold" class="w-4 h-4" />
             {{ t('metric_modal_understanding') }}
           </h4>
           <p class="text-sm font-medium text-default leading-relaxed">
@@ -112,7 +112,7 @@
         <!-- Dynamic Visualization (Chart) -->
         <div v-if="hasStreamData && streamData.length > 0" class="space-y-4">
           <h4 class="text-sm font-semibold text-highlighted flex items-center gap-2">
-            <UIcon name="i-heroicons-chart-bar" class="w-4 h-4" />
+            <UIcon name="i-ph-chart-bar-bold" class="w-4 h-4" />
             {{ t('metric_modal_timeline') }}
           </h4>
           <div class="h-[280px] w-full bg-default rounded-xl border border-default p-4">
@@ -136,7 +136,7 @@
         <!-- Historical Comparison -->
         <div v-if="history.points.length > 0" class="space-y-4">
           <h4 class="text-sm font-semibold text-highlighted flex items-center gap-2">
-            <UIcon name="i-heroicons-clock" class="w-4 h-4" />
+            <UIcon name="i-ph-clock-bold" class="w-4 h-4" />
             {{
               history.activityType
                 ? t('metric_modal_previous', { type: history.activityType })
@@ -164,7 +164,7 @@
                 v-for="point in history.points"
                 :key="point.workoutId"
                 :to="`/workouts/${point.workoutId}`"
-                class="px-4 py-3 flex items-center justify-between hover:bg-elevated/70 transition-colors"
+                class="px-4 py-3 flex items-center justify-between hover:bg-muted transition-colors"
               >
                 <div class="min-w-0">
                   <div class="text-sm font-semibold text-highlighted truncate">
@@ -178,7 +178,7 @@
                   <div class="text-base font-semibold text-highlighted tabular-nums">
                     {{ formatHistoryValue(point.value) }}
                   </div>
-                  <div class="text-xs text-primary-500 font-semibold">
+                  <div class="text-xs text-primary font-semibold">
                     {{ t('metric_modal_open') }}
                   </div>
                 </div>
@@ -192,7 +192,7 @@
       <UButton
         :label="t('metric_modal_close')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         class="font-semibold text-xs"
         @click="
           () => {
@@ -205,6 +205,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import {
     convertVelocity,
@@ -387,11 +388,11 @@
   })
 
   const chartColor = computed(() => {
-    if (isPowerHrRatioMetric.value) return '#f97316' // orange
-    if (streamKey.value === 'heartrate') return '#ef4444' // pink/red
-    if (streamKey.value === 'watts') return '#8b5cf6' // purple
-    if (streamKey.value === 'velocity') return '#3b82f6' // blue
-    return '#3b82f6'
+    if (isPowerHrRatioMetric.value) return chartColors.orange // orange
+    if (streamKey.value === 'heartrate') return chartColors.red // pink/red
+    if (streamKey.value === 'watts') return chartColors.purple // purple
+    if (streamKey.value === 'velocity') return chartColors.blue // blue
+    return chartColors.blue
   })
 
   type HistoryPoint = {

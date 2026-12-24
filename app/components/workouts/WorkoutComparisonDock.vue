@@ -24,7 +24,7 @@
 <template>
   <div
     v-if="comparisonStore.count > 0"
-    class="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-xl border border-default/70 bg-default/95 p-2 shadow-2xl backdrop-blur"
+    class="fixed bottom-[calc(1.25rem+var(--tab-bar,0px))] right-5 z-40 sm:right-16 flex items-center gap-2 rounded-xl border border-default bg-default p-2 shadow-2xl backdrop-blur"
   >
     <div class="hidden min-w-0 px-2 sm:block">
       <div class="text-xs font-medium text-muted">
@@ -39,7 +39,7 @@
       color="neutral"
       variant="ghost"
       size="sm"
-      icon="i-lucide-trash"
+      icon="i-ph-trash-bold"
       :aria-label="t('compare_clear')"
       @click="
         () => {
@@ -53,7 +53,7 @@
         color="primary"
         :variant="canCompare ? 'solid' : 'outline'"
         size="sm"
-        icon="i-lucide-git-compare-arrows"
+        icon="i-ph-git-diff-bold"
         :disabled="!canCompare"
         @click="
           () => {
@@ -77,14 +77,14 @@
 
           <div class="space-y-2">
             <button
-              class="flex w-full items-start gap-3 rounded-xl border border-default/70 bg-default p-3 text-left transition hover:border-primary/50"
+              class="flex w-full items-start gap-3 rounded-xl border border-default bg-default p-3 text-left transition hover:border-primary/50"
               @click="
                 () => {
                   void openComparison('summary')
                 }
               "
             >
-              <UIcon name="i-lucide-bar-chart-3" class="mt-0.5 h-4 w-4 text-primary-500" />
+              <UIcon name="i-ph-chart-bar-bold" class="mt-0.5 h-4 w-4 text-muted" />
               <div>
                 <div class="font-semibold text-highlighted">{{ t('compare_summary') }}</div>
                 <p class="text-sm text-muted">
@@ -94,14 +94,14 @@
             </button>
 
             <button
-              class="flex w-full items-start gap-3 rounded-xl border border-default/70 bg-default p-3 text-left transition hover:border-primary/50"
+              class="flex w-full items-start gap-3 rounded-xl border border-default bg-default p-3 text-left transition hover:border-primary/50"
               @click="
                 () => {
                   void openComparison('stream')
                 }
               "
             >
-              <UIcon name="i-lucide-waveform" class="mt-0.5 h-4 w-4 text-primary-500" />
+              <UIcon name="i-ph-waveform-bold" class="mt-0.5 h-4 w-4 text-muted" />
               <div>
                 <div class="font-semibold text-highlighted">{{ t('compare_stream') }}</div>
                 <p class="text-sm text-muted">
@@ -111,14 +111,14 @@
             </button>
 
             <button
-              class="flex w-full items-start gap-3 rounded-xl border border-default/70 bg-default p-3 text-left transition hover:border-primary/50"
+              class="flex w-full items-start gap-3 rounded-xl border border-default bg-default p-3 text-left transition hover:border-primary/50"
               @click="
                 () => {
                   void openComparison('interval')
                 }
               "
             >
-              <UIcon name="i-lucide-split" class="mt-0.5 h-4 w-4 text-primary-500" />
+              <UIcon name="i-ph-arrows-split-bold" class="mt-0.5 h-4 w-4 text-muted" />
               <div>
                 <div class="font-semibold text-highlighted">{{ t('compare_interval') }}</div>
                 <p class="text-sm text-muted">
@@ -128,15 +128,15 @@
             </button>
           </div>
 
-          <div class="rounded-xl border border-default/60 bg-muted/20 p-3">
+          <div class="rounded-xl border border-default bg-muted p-3">
             <div class="text-xs font-medium text-muted">
               {{ t('compare_selected') }}
             </div>
-            <div class="mt-2 space-y-2">
+            <div class="mt-2 divide-y divide-default">
               <div
                 v-for="workout in comparisonStore.selectedWorkouts"
                 :key="workout.id"
-                class="flex items-center justify-between gap-2 rounded-xl border border-default/60 bg-default px-3 py-2"
+                class="flex items-center justify-between gap-2 py-3 first:pt-0 last:pb-0"
               >
                 <div class="min-w-0">
                   <div class="truncate text-sm font-semibold text-highlighted">
@@ -151,7 +151,7 @@
                   color="neutral"
                   variant="ghost"
                   size="xs"
-                  icon="i-lucide-x"
+                  icon="i-ph-x-bold"
                   @click="
                     () => {
                       void comparisonStore.removeWorkout(workout.id)

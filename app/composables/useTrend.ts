@@ -38,32 +38,32 @@ export function useTrend() {
     }
 
     // Determine styling based on type
-    let icon = 'i-heroicons-minus'
-    let color = 'text-gray-500 dark:text-gray-400'
+    let icon = 'i-ph-minus-bold'
+    let color = 'text-muted'
     let label = 'Stable'
 
     if (direction === 'up') {
-      icon = 'i-heroicons-arrow-trending-up'
+      icon = 'i-ph-trend-up-bold'
       if (type === 'higher-is-better') {
-        color = 'text-green-600 dark:text-green-400'
+        color = 'text-success'
         label = 'Improving'
       } else if (type === 'lower-is-better') {
-        color = 'text-red-600 dark:text-red-400'
+        color = 'text-error'
         label = 'Increasing' // Negative context
       } else {
-        color = 'text-blue-600 dark:text-blue-400'
+        color = 'text-info'
         label = 'Increasing'
       }
     } else if (direction === 'down') {
-      icon = 'i-heroicons-arrow-trending-down'
+      icon = 'i-ph-trend-down-bold'
       if (type === 'higher-is-better') {
-        color = 'text-red-600 dark:text-red-400'
+        color = 'text-error'
         label = 'Declining'
       } else if (type === 'lower-is-better') {
-        color = 'text-green-600 dark:text-green-400'
+        color = 'text-success'
         label = 'Improving'
       } else {
-        color = 'text-blue-600 dark:text-blue-400'
+        color = 'text-info'
         label = 'Decreasing'
       }
     }

@@ -266,7 +266,7 @@
           <UButton
             aria-label="Back"
             to="/admin/users"
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             color="neutral"
             variant="ghost"
           />
@@ -277,7 +277,7 @@
               v-if="isDeactivated"
               color="warning"
               variant="soft"
-              icon="i-lucide-user-check"
+              icon="i-ph-user-check-bold"
               label="Reactivate"
               :loading="togglingDeactivation"
               @click="
@@ -290,7 +290,7 @@
               v-else
               color="warning"
               variant="soft"
-              icon="i-lucide-user-x"
+              icon="i-ph-user-minus-bold"
               label="Deactivate"
               :disabled="isOwnAdminAccount"
               :loading="togglingDeactivation"
@@ -303,7 +303,7 @@
             <UButton
               color="neutral"
               variant="soft"
-              icon="i-lucide-user-cog"
+              icon="i-ph-user-gear-bold"
               label="Impersonate"
               :disabled="isOwnAdminAccount"
               :loading="impersonating"
@@ -317,14 +317,14 @@
               aria-label="Refresh"
               color="neutral"
               variant="ghost"
-              icon="i-lucide-refresh-cw"
+              icon="i-ph-arrows-clockwise-bold"
               :loading="pending"
               @click="() => refresh()"
             />
             <UButton
               color="error"
               variant="soft"
-              icon="i-lucide-trash-2"
+              icon="i-ph-trash-bold"
               label="Delete Account"
               :disabled="isOwnAdminAccount"
               @click="
@@ -341,14 +341,14 @@
     <template #body>
       <div class="p-6 space-y-6">
         <div v-if="pending" class="flex items-center justify-center p-12">
-          <UIcon name="i-lucide-loader-2" class="animate-spin h-8 w-8 text-gray-400" />
+          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-gray-400" />
         </div>
 
         <UAlert
           v-else-if="error"
           color="error"
           variant="soft"
-          icon="i-heroicons-exclamation-circle"
+          icon="i-ph-warning-circle-bold"
           title="Failed to load user"
           :description="error.message || 'This user could not be loaded.'"
           class="max-w-lg mx-auto"
@@ -358,7 +358,7 @@
               color="error"
               variant="soft"
               size="xs"
-              icon="i-heroicons-arrow-path"
+              icon="i-ph-arrows-clockwise-bold"
               @click="
                 () => {
                   void refresh()
@@ -663,7 +663,7 @@
                   v-if="!isLifetimeSubscriber"
                   color="primary"
                   variant="soft"
-                  icon="i-lucide-infinity"
+                  icon="i-ph-infinity-bold"
                   label="Grant Lifetime Pro"
                   :loading="togglingLifetimeSubscription"
                   @click="
@@ -677,7 +677,7 @@
                   v-else
                   color="warning"
                   variant="soft"
-                  icon="i-lucide-infinity"
+                  icon="i-ph-infinity-bold"
                   label="Revoke Lifetime Access"
                   :loading="togglingLifetimeSubscription"
                   @click="
@@ -742,7 +742,7 @@
                     color="neutral"
                     variant="ghost"
                     size="xs"
-                    icon="i-lucide-external-link"
+                    icon="i-ph-arrow-square-out-bold"
                     label="Open Email Admin"
                   />
                 </div>
@@ -784,7 +784,7 @@
                           aria-label="Send"
                           color="primary"
                           variant="ghost"
-                          icon="i-heroicons-paper-airplane"
+                          icon="i-ph-paper-plane-tilt-bold"
                           size="xs"
                           :loading="isSendingEmail(delivery.id)"
                           @click="
@@ -798,7 +798,7 @@
                           :to="`/admin/emails?userId=${data.profile.id}`"
                           color="neutral"
                           variant="ghost"
-                          icon="i-lucide-eye"
+                          icon="i-ph-eye-bold"
                           size="xs"
                         />
                       </div>
@@ -851,7 +851,7 @@
                     </td>
                     <td class="py-2 text-center">
                       <UIcon
-                        :name="log.success ? 'i-lucide-check-circle' : 'i-lucide-x-circle'"
+                        :name="log.success ? 'i-ph-check-circle-bold' : 'i-ph-x-circle-bold'"
                         :class="log.success ? 'text-green-500' : 'text-red-500'"
                         class="w-4 h-4"
                       />
@@ -862,7 +862,7 @@
                         :to="`/admin/llm/logs/${log.id}`"
                         color="neutral"
                         variant="ghost"
-                        icon="i-lucide-eye"
+                        icon="i-ph-eye-bold"
                         size="xs"
                       />
                     </td>

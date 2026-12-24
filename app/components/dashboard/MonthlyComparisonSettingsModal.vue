@@ -13,7 +13,7 @@
             </h3>
             <UButton
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-              icon="i-heroicons-x-mark"
+              icon="i-ph-x-bold"
               color="neutral"
               variant="ghost"
               @click="
@@ -95,7 +95,7 @@
             <h4 class="text-sm font-semibold text-highlighted">
               {{ t('monthly_comparison_targets') }}
             </h4>
-            <div class="space-y-4 border rounded-lg p-4 bg-muted/20 border-default">
+            <div class="space-y-4">
               <UFormField :label="t('monthly_comparison_target_tss')">
                 <UInput
                   v-model.number="settings.targets.tss"
