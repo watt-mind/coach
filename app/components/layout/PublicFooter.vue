@@ -32,13 +32,13 @@
       </div>
       <nav
         :aria-label="t('nav.more_pages')"
-        class="flex flex-wrap gap-x-6 lg:ms-auto lg:justify-end"
+        class="grid grid-cols-2 gap-x-6 min-[360px]:grid-cols-3 lg:ms-auto lg:grid-cols-6 lg:gap-x-8"
       >
         <NuxtLink
           v-for="link in links"
           :key="link.to"
           :to="link.to"
-          class="inline-flex min-h-11 items-center whitespace-nowrap text-toned underline-offset-4 hover:underline"
+          class="inline-flex min-h-11 items-center text-toned underline-offset-4 hover:underline"
           >{{ link.label }}</NuxtLink
         >
       </nav>

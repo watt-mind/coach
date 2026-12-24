@@ -22,7 +22,7 @@
         <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <div
             class="rounded-xl border border-default bg-default p-4 sm:p-6 space-y-4"
-            :class="hasScores ? 'lg:col-span-2' : 'lg:col-span-3'"
+            :class="scoreRows.length ? 'lg:col-span-2' : 'lg:col-span-3'"
           >
             <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
               <UiDataAttribution
@@ -73,21 +73,30 @@
             </p>
           </div>
 
-          <div v-if="hasScores" class="rounded-xl border border-default bg-default p-4 sm:p-6">
+          <div
+            v-if="scoreRows.length"
+            class="rounded-xl border border-default bg-default p-4 sm:p-6"
+          >
             <h2 class="text-lg font-semibold text-highlighted mb-4">
               {{ t('workout_performance_scores') }}
             </h2>
-            <div class="h-[200px]">
-              <PerformanceScoreChart
-                :scores="{
-                  overall: workout.overallScore,
-                  technical: workout.technicalScore,
-                  effort: workout.effortScore,
-                  pacing: workout.pacingScore,
-                  execution: workout.executionScore
-                }"
-              />
-            </div>
+            <dl class="space-y-3">
+              <div v-for="row in scoreRows" :key="row.label" class="flex items-center gap-4">
+                <dt class="w-28 shrink-0 text-sm text-muted">{{ row.label }}</dt>
+                <dd class="flex flex-1 items-center gap-4">
+                  <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-elevated">
+                    <div
+                      class="h-full rounded-full bg-primary"
+                      :style="{ width: `${row.value * 10}%` }"
+                    />
+                  </div>
+                  <span
+                    class="w-6 text-right text-sm font-semibold tabular-nums text-highlighted"
+                    >{{ row.value }}</span
+                  >
+                </dd>
+              </div>
+            </dl>
           </div>
         </div>
 
@@ -202,97 +211,90 @@
           </div>
         </div>
 
-        <section v-if="shouldShowPowerCurve(workout)">
-          <h2 class="text-lg font-semibold text-highlighted mb-3">
-            {{ t('workout_power_curve') }}
-          </h2>
-          <div class="rounded-xl border border-default bg-default p-4 sm:p-6">
+        <!-- Everything after the answer opens on demand, as on the workout page in the app. -->
+        <div class="space-y-3">
+          <UiFold v-if="shouldShowPowerCurve(workout)" :title="t('workout_power_curve')" open>
             <PowerCurveChart :workout-id="workout.id" :public-token="token" />
-          </div>
-        </section>
-
-        <template v-if="shouldShowPacing(workout)">
-          <section>
-            <h2 class="text-lg font-semibold text-highlighted mb-3">
-              {{ t('workout_intervals') }}
-            </h2>
-            <IntervalsAnalysis :workout-id="workout.id" :public-token="token" />
-          </section>
-          <section>
-            <h2 class="text-lg font-semibold text-highlighted mb-3">
-              {{ t('workout_advanced_analytics') }}
-            </h2>
-            <AdvancedWorkoutMetrics :workout-id="workout.id" :public-token="token" />
-          </section>
-          <section>
-            <h2 class="text-lg font-semibold text-highlighted mb-3">{{ t('workout_pacing') }}</h2>
-            <PacingAnalysis :workout-id="workout.id" :public-token="token" />
-          </section>
-          <section>
-            <h2 class="text-lg font-semibold text-highlighted mb-3">{{ t('workout_timeline') }}</h2>
-            <WorkoutTimeline :workout-id="workout.id" :public-token="token" />
-          </section>
-          <section>
-            <h2 class="text-lg font-semibold text-highlighted mb-3">{{ t('workout_zones') }}</h2>
-            <ZoneChart
-              :workout-id="workout.id"
-              :public-token="token"
-              :activity-type="workout.type"
-              :stream-data="workout.streams"
+          </UiFold>
+          <template v-if="workout.streams">
+            <UiFold :title="t('workout_timeline')" open="desktop">
+              <WorkoutTimeline
+                :workout-id="workout.id"
+                :public-token="token"
+                class="border-0! p-0!"
+              />
+            </UiFold>
+            <UiFold :title="t('workout_intervals')">
+              <IntervalsAnalysis
+                :workout-id="workout.id"
+                :public-token="token"
+                class="border-0! p-0!"
+              />
+            </UiFold>
+            <UiFold :title="t('workout_advanced_analytics')">
+              <AdvancedWorkoutMetrics
+                :workout-id="workout.id"
+                :public-token="token"
+                class="border-0! p-0!"
+              />
+            </UiFold>
+            <UiFold v-if="hasSpeed" :title="t('workout_pacing')">
+              <PacingAnalysis
+                :workout-id="workout.id"
+                :public-token="token"
+                class="border-0! p-0!"
+              />
+            </UiFold>
+          </template>
+          <UiFold v-if="hasEfficiencyMetrics(workout)" :title="te('efficiency_title')">
+            <EfficiencyMetricsCard
+              hide-title
+              :metrics="{
+                variabilityIndex: workout.variabilityIndex,
+                efficiencyFactor: workout.efficiencyFactor,
+                decoupling: workout.decoupling,
+                powerHrRatio: workout.powerHrRatio,
+                polarizationIndex: workout.polarizationIndex,
+                lrBalance: workout.lrBalance
+              }"
+              class="border-0! p-0!"
             />
-          </section>
-        </template>
-
-        <EfficiencyMetricsCard
-          v-if="hasEfficiencyMetrics(workout)"
-          :metrics="{
-            variabilityIndex: workout.variabilityIndex,
-            efficiencyFactor: workout.efficiencyFactor,
-            decoupling: workout.decoupling,
-            powerHrRatio: workout.powerHrRatio,
-            polarizationIndex: workout.polarizationIndex,
-            lrBalance: workout.lrBalance
-          }"
-        />
-
-        <div
-          v-if="availableMetrics.length > 0"
-          class="rounded-xl border border-default bg-default p-4 sm:p-6"
-        >
-          <h2 class="text-lg font-semibold text-highlighted mb-4">
-            {{ t('workout_detailed_metrics') }}
-          </h2>
-          <dl class="grid grid-cols-1 gap-x-8 md:grid-cols-2 lg:grid-cols-3">
-            <div
-              v-for="metric in availableMetrics"
-              :key="metric.key"
-              class="flex items-baseline justify-between gap-4 border-b border-default py-2"
-            >
-              <dt>
-                <UTooltip
-                  :content="{ side: 'top' }"
-                  :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
-                  arrow
-                >
-                  <span
-                    class="cursor-help border-b border-dashed border-accented text-sm text-muted"
+          </UiFold>
+          <UiFold v-if="availableMetrics.length > 0" :title="t('workout_detailed_metrics')">
+            <dl class="grid grid-cols-1 gap-x-8 md:grid-cols-2 lg:grid-cols-3">
+              <div
+                v-for="metric in availableMetrics"
+                :key="metric.key"
+                class="flex items-baseline justify-between gap-4 border-b border-default py-2"
+              >
+                <dt>
+                  <UTooltip
+                    :content="{ side: 'top' }"
+                    :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
+                    arrow
                   >
-                    {{ t(`workout_metric_${metric.key}`) }}
-                  </span>
-                  <template #content>
-                    <div class="text-left text-sm">
-                      {{
-                        metricTooltipKeys[metric.label] ? tt(metricTooltipKeys[metric.label]!) : ''
-                      }}
-                    </div>
-                  </template>
-                </UTooltip>
-              </dt>
-              <dd class="text-sm font-semibold tabular-nums text-highlighted">
-                {{ metric.value }}
-              </dd>
-            </div>
-          </dl>
+                    <span
+                      class="cursor-help border-b border-dashed border-accented text-sm text-muted"
+                    >
+                      {{ t(`workout_metric_${metric.key}`) }}
+                    </span>
+                    <template #content>
+                      <div class="text-left text-sm">
+                        {{
+                          metricTooltipKeys[metric.label]
+                            ? tt(metricTooltipKeys[metric.label]!)
+                            : ''
+                        }}
+                      </div>
+                    </template>
+                  </UTooltip>
+                </dt>
+                <dd class="text-sm font-semibold tabular-nums text-highlighted">
+                  {{ metric.value }}
+                </dd>
+              </div>
+            </dl>
+          </UiFold>
         </div>
       </div>
     </template>
@@ -310,6 +312,8 @@
   const { serverError } = useServerMessage()
 
   const { t } = useTranslate('share')
+  const { t: tp } = useTranslate('performance')
+  const { t: te } = useTranslate('workout')
   const { t: tt } = useTranslate('workout-tooltips')
   const { formatLocalizedDate } = useLocalizedDate()
 
@@ -432,12 +436,6 @@
     return w.streams && (w.averageWatts || w.maxWatts)
   }
 
-  function shouldShowPacing(w: any) {
-    if (!w) return false
-    // Show timeline and pacing if workout has stream data
-    return w.streams
-  }
-
   function hasEfficiencyMetrics(w: any) {
     if (!w) return false
     return (
@@ -467,11 +465,20 @@
     return form >= -30 ? 'text-warning' : 'text-error'
   }
 
-  const hasScores = computed(() => {
+  const hasSpeed = computed(() =>
+    Boolean(workout.value?.averageSpeed || workout.value?.streams?.velocity)
+  )
+
+  const scoreRows = computed(() => {
     const w = workout.value
-    return Boolean(
-      w?.overallScore || w?.technicalScore || w?.effortScore || w?.pacingScore || w?.executionScore
-    )
+    if (!w) return []
+    return [
+      { label: tp.value('score_overall'), value: w.overallScore },
+      { label: tp.value('score_technical'), value: w.technicalScore },
+      { label: tp.value('score_effort'), value: w.effortScore },
+      { label: tp.value('score_pacing'), value: w.pacingScore },
+      { label: tp.value('score_execution'), value: w.executionScore }
+    ].filter((row) => row.value)
   })
 
   const keyStats = computed(() => {

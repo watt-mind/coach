@@ -201,7 +201,7 @@
           <div
             v-for="text in texts"
             :key="text.title"
-            class="grid gap-x-12 gap-y-3 border-t border-accented py-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"
+            class="grid gap-x-12 gap-y-3 border-t border-accented py-8 first:border-t-0 first:pt-0 last:pb-0 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"
           >
             <h2 class="text-xl font-semibold text-highlighted">{{ text.title }}</h2>
             <div>
@@ -212,7 +212,7 @@
 
           <div
             v-if="hasAuthorDetails"
-            class="grid gap-x-12 gap-y-3 border-t border-accented py-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"
+            class="grid gap-x-12 gap-y-3 border-t border-accented py-8 first:border-t-0 first:pt-0 last:pb-0 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"
           >
             <h2 class="text-xl font-semibold text-highlighted">{{ t('public_about_author') }}</h2>
             <div>
@@ -223,9 +223,7 @@
                     .join(' · ')
                 }}
               </p>
-              <p v-if="plan.author.bio" class="mt-2 max-w-[70ch] whitespace-pre-wrap">
-                {{ plan.author.bio }}
-              </p>
+              <PublicRichText v-if="plan.author.bio" :text="plan.author.bio" class="mt-2" />
               <div class="mt-2 flex flex-wrap gap-x-6">
                 <NuxtLink v-if="coachPath" :to="coachPath" :class="linkClass">{{
                   t('public_view_profile')
@@ -257,6 +255,7 @@
     buildPublicPlanPath,
     buildTrainingPlansBrowsePath
   } from '#shared/public-plans'
+  import PublicRichText from '~/components/public/PublicRichText.vue'
   import PlanArchitectTimelineChart from './PlanArchitectTimelineChart.vue'
   import PublicBreadcrumbs from './PublicBreadcrumbs.vue'
   import PublicFacts from './PublicFacts.vue'
@@ -279,7 +278,6 @@
     /\/$/,
     ''
   )
-  const { formatLocalizedDateRange } = useLocalizedDate()
 
   const label = (group: string, value?: string | null) =>
     publicPlanLabel((key) => t.value(key), group, value)
@@ -595,10 +593,7 @@
   }
 
   function weekSummary(week: any) {
-    return [weekDateRange(week), week.tssTarget && `${week.tssTarget} TSS`]
-      .filter(Boolean)
-      .map((part) => ` · ${part}`)
-      .join('')
+    return week.tssTarget ? ` · ${week.tssTarget} TSS` : ''
   }
 
   watchEffect(() => {
@@ -654,14 +649,5 @@
     const translated = label('level', value)
     if (translated !== value) return translated
     return enumLabel(value)
-  }
-
-  function weekDateRange(week: any) {
-    if (!week?.startDate || !week?.endDate) return ''
-    return formatLocalizedDateRange(week.startDate, week.endDate, {
-      month: 'short',
-      day: 'numeric',
-      timeZone: 'UTC'
-    })
   }
 </script>
