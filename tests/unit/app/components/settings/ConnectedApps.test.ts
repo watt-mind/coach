@@ -3,7 +3,7 @@
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
 import { nextTick } from 'vue'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import ConnectedApps from '../../../../../app/components/settings/ConnectedApps.vue'
 
@@ -145,5 +145,26 @@ describe('ConnectedApps ultrahuman preferred sync time (CW-681)', () => {
         { ingestWellness: true, autoSync: false, preferredSyncTime: '08:00' }
       ]
     ])
+  })
+})
+
+describe('ConnectedApps Intervals.icu connection (CW-1195)', () => {
+  afterEach(() => {
+    useRuntimeConfig().public.intervalsOauthEnabled = true
+  })
+
+  async function intervalsButtons(oauthEnabled: boolean) {
+    useRuntimeConfig().public.intervalsOauthEnabled = oauthEnabled
+    const wrapper = await mountSuspended(ConnectedApps, {
+      props: { ...BASE_PROPS, intervalsConnected: false },
+      global: { renderStubDefaultSlot: true, stubs: STUBS }
+    })
+    const card = wrapper.findAll('h3').find((h) => h.text() === 'Intervals.icu')!
+    return card.element.closest('.flex.items-start')!.parentElement!.querySelectorAll('button')
+  }
+
+  it('offers sign-in and the API key, or only the API key without an OAuth app', async () => {
+    expect(await intervalsButtons(true)).toHaveLength(2)
+    expect(await intervalsButtons(false)).toHaveLength(1)
   })
 })

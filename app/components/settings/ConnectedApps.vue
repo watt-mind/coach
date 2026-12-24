@@ -28,13 +28,14 @@
             @click="
               () => {
                 trackIntegrationConnectStart('intervals')
-                signIn('intervals')
+                intervalsOauthEnabled ? signIn('intervals') : navigateTo('/connect-intervals')
               }
             "
           >
             {{ t('apps_button_connect') }}
           </UButton>
           <UButton
+            v-if="intervalsOauthEnabled"
             color="neutral"
             variant="link"
             size="xs"
@@ -1332,6 +1333,8 @@
     description: string
     options: ProviderSettingOption[]
   }
+
+  const intervalsOauthEnabled = useRuntimeConfig().public.intervalsOauthEnabled !== false
 
   const props = defineProps<{
     intervalsConnected: boolean

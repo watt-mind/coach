@@ -368,19 +368,27 @@
     void connect()
   }
 
+  const intervalsOauthEnabled = useRuntimeConfig().public.intervalsOauthEnabled !== false
+
+  function connectIntervals() {
+    connectFromSetupHub('intervals', () =>
+      intervalsOauthEnabled ? signIn('intervals') : navigateTo('/connect-intervals')
+    )
+  }
+
   function connectPrimaryProvider() {
     const provider = props.status.primaryProvider ?? 'intervals'
     if (provider === 'strava') {
       connectFromSetupHub('strava', () => navigateTo('/connect-strava'))
       return
     }
-    connectFromSetupHub('intervals', () => signIn('intervals'))
+    connectIntervals()
   }
 
   function connectSecondaryProvider(provider: SecondaryProvider) {
     if (provider.disabled) return
     if (provider.oauth === 'intervals') {
-      connectFromSetupHub('intervals', () => signIn('intervals'))
+      connectIntervals()
       return
     }
     if (provider.path) {
