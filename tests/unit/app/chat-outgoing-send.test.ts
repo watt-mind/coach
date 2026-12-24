@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { Chat } from '@ai-sdk/vue'
+import { DefaultChatTransport } from 'ai'
 import {
   createChatSendAttemptTracker,
-  dispatchChatOutgoing
+  dispatchChatOutgoing,
+  getChatRetryDelay,
+  isChatQuotaError,
+  isRefusedChatSend
 } from '../../../app/utils/chat-outgoing-queue'
 
 describe('SDK outgoing send outcomes', () => {
@@ -124,7 +129,7 @@ describe.each(['direct', 'queued'])('%s durable dispatch', (path) => {
       expect(inFlight).toBe(false)
       // Simulate a same-tab reload of the durable record.
       queue = JSON.parse(storage.get(message.roomId)!)
-      expect(queue).toEqual([{ ...message, failed: true }])
+      expect(queue).toEqual([{ ...message, failed: true, attempts: 1 }])
       await dispatch(false)
       expect(queue).toEqual([])
       expect(ids).toEqual(['client-id', 'client-id'])
@@ -270,7 +275,7 @@ it.each([false, true])(
       failed: () => {}
     })
     expect(currentRoom).toBe('room-b')
-    expect(rooms['room-a']).toEqual([{ ...message, failed: true }])
+    expect(rooms['room-a']).toEqual([{ ...message, failed: true, attempts: 1 }])
     expect(rooms['room-b']).toEqual([other])
   }
 )
@@ -342,7 +347,7 @@ it.each([false, true])(
     await startedB.promise
     await second
     expect(awaiting).toBe(true)
-    expect(rooms.a).toEqual([{ ...a, failed: true }])
+    expect(rooms.a).toEqual([{ ...a, failed: true, attempts: 1 }])
     expect(rooms.b).toEqual([])
     expect(calls.filter((call) => call.endsWith(':a'))).toEqual(['failed:a'])
     expect(calls.filter((call) => call.endsWith(':b'))).toEqual(['sent:b'])
@@ -416,10 +421,72 @@ it.each(['a', 'b'])(
     gates.b.resolve(undefined)
     gates.a.resolve(undefined)
     await Promise.all([first, second])
-    expect(rooms[failedRoom]).toEqual([{ ...(failedRoom === 'a' ? a : b), failed: true }])
+    expect(rooms[failedRoom]).toEqual([
+      { ...(failedRoom === 'a' ? a : b), failed: true, attempts: 1 }
+    ])
     expect(rooms[failedRoom === 'a' ? 'b' : 'a']).toEqual([])
     expect(callbacks).toContain('error:' + failedRoom)
     expect(callbacks).toContain('finish:' + (failedRoom === 'a' ? 'b' : 'a'))
     expect(tracker.roomId).toBeUndefined()
   }
 )
+
+describe('a message the server refuses (CW-1270)', () => {
+  async function sendThroughSdk(status: number) {
+    const tracker = createChatSendAttemptTracker()
+    const finished: boolean[] = []
+    const chat = new Chat({
+      transport: new DefaultChatTransport({
+        api: 'http://localhost/api/chat/messages',
+        fetch: async () => Response.json({ statusCode: status, message: 'No.' }, { status })
+      }),
+      onError: (error) => tracker.onError(error),
+      onFinish: ({ isError }) => void finished.push(isError)
+    })
+    const error = await tracker
+      .send('room-a', () => chat.sendMessage({ text: 'Hello' }))
+      .then(
+        () => undefined,
+        (reason) => reason
+      )
+    return { error, finished }
+  }
+
+  it.each([
+    [429, true, true],
+    [400, true, false],
+    [401, false, false],
+    [503, false, false]
+  ])('knows status %i from the SDK error', async (status, refused, quota) => {
+    const { error, finished } = await sendThroughSdk(status)
+    expect(isRefusedChatSend(error)).toBe(refused)
+    expect(isChatQuotaError(error)).toBe(quota)
+    expect(finished).toEqual([true])
+  })
+
+  it('leaves the queue, so it is not sent again', async () => {
+    let queue: any[] = [{ id: 'other', roomId: 'room-a' }]
+    await dispatchChatOutgoing(
+      { id: 'refused', roomId: 'room-a' },
+      {
+        queued: false,
+        getQueued: () => queue,
+        setQueued: (_room, messages) => void (queue = messages),
+        send: () => Promise.reject(Object.assign(new Error('Limit'), { statusCode: 429 })),
+        isRefused: isRefusedChatSend,
+        sent: () => {},
+        failed: () => {}
+      }
+    )
+    expect(queue.map(({ id }) => id)).toEqual(['other'])
+  })
+
+  it('tries a message that did not arrive a few times only', () => {
+    expect([1, 2, 3, 4].map((attempts) => getChatRetryDelay({ attempts }))).toEqual([
+      5000,
+      10000,
+      20000,
+      null
+    ])
+  })
+})

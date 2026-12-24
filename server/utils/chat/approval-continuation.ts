@@ -58,39 +58,9 @@ export async function resolveApprovalOriginLineageId(
   const approvalId = extractApprovalIdFromToolMessage(latestMessage)
   if (!approvalId) return null
 
-  for (let index = messages.length - 2; index >= 0; index -= 1) {
-    const message = messages[index]
-    if (message?.role !== 'assistant') continue
-
-    const matchingPart = getMessageParts(message).find((part: any) => {
-      if (!part?.type?.startsWith('tool-')) return false
-      const partApprovalId = part?.approval?.id || part?.approvalId || part?.toolCallId
-      return partApprovalId === approvalId
-    })
-
-    if (!matchingPart || typeof message?.id !== 'string') continue
-
-    const assistantMessage = await prisma.chatMessage.findFirst({
-      where: {
-        id: message.id,
-        roomId
-      },
-      select: {
-        turnId: true
-      }
-    })
-
-    if (!assistantMessage?.turnId) continue
-
-    const originTurn = await prisma.chatTurn.findUnique({
-      where: { id: assistantMessage.turnId },
-      select: { lineageId: true }
-    })
-
-    if (originTurn?.lineageId) {
-      return originTurn.lineageId
-    }
-  }
+  // Looked up in the database, because a client can send the approval without the history.
+  const draft = await findPendingApprovalMessage(roomId, approvalId)
+  if (draft?.turn?.lineageId) return draft.turn.lineageId
 
   const waitingTurn = await prisma.chatTurn.findFirst({
     where: {
@@ -146,7 +116,7 @@ async function findPendingApprovalMessage(roomId: string, approvalId: string) {
       id: true,
       createdAt: true,
       metadata: true,
-      turn: { select: { finishedAt: true } }
+      turn: { select: { finishedAt: true, lineageId: true } }
     }
   })
 

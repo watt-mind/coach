@@ -483,7 +483,6 @@ describe('meal-plan SDK approval boundary (CW-848)', () => {
       aiRequireToolApproval: required
     } as any)
     const names = await resolveApprovalToolNamesForSelection(tools, {
-      aiRequireToolApproval: required,
       useTools: true
     })
     expect(names.includes('lock_meal_to_plan')).toBe(required)

@@ -5,6 +5,24 @@ export function clearChatOutgoingQueue() {
   sessionStorage.removeItem(CHAT_OUTGOING_QUEUE_STORAGE_KEY)
 }
 
+const MAX_AUTOMATIC_RETRIES = 3
+
+/** A refused message fails the same way every time, unlike one that never reached the server. */
+export function isRefusedChatSend(error: any) {
+  const status = Number(error?.statusCode ?? error?.status)
+  return status >= 400 && status < 500 && ![401, 408].includes(status)
+}
+
+export const isChatQuotaError = (error: any) =>
+  Number(error?.statusCode ?? error?.status) === 429 ||
+  /quota exceeded/i.test(String(error?.message || ''))
+
+/** Wait before the next automatic attempt, or null when the athlete has to start it. */
+export function getChatRetryDelay(message: { attempts?: number }) {
+  const attempts = message.attempts || 0
+  return attempts <= MAX_AUTOMATIC_RETRIES ? 5000 * 2 ** Math.max(0, attempts - 1) : null
+}
+
 // The SDK reports transport failures through onError, but resolves sendMessage.
 // Serialize invocations across rooms: SDK callbacks carry no request identity.
 // A previous chat.error is not an outcome for the next invocation.
@@ -43,7 +61,7 @@ export function createChatSendAttemptTracker() {
 
 // Both direct and queued sends must use the same completion contract.
 export async function dispatchChatOutgoing<
-  T extends { id: string; roomId: string; failed?: boolean }
+  T extends { id: string; roomId: string; failed?: boolean; attempts?: number }
 >(
   message: T,
   callbacks: {
@@ -52,6 +70,8 @@ export async function dispatchChatOutgoing<
     setQueued: (roomId: string, messages: T[]) => void
     send: () => Promise<unknown>
     sent: () => void
+    /** True when sending the message again is pointless, so it must not stay in the queue. */
+    isRefused?: (error: any) => boolean
     failed: (error: any) => void
     settled?: () => void
   }
@@ -65,12 +85,16 @@ export async function dispatchChatOutgoing<
     callbacks.sent()
   } catch (error) {
     const queue = callbacks.getQueued(message.roomId)
+    const others = queue.filter((item) => item.id !== message.id)
+    const failedMessage = { ...message, failed: true, attempts: (message.attempts || 0) + 1 }
     // A queued record may already have been reconciled against persisted history.
     callbacks.setQueued(
       message.roomId,
-      callbacks.queued
-        ? queue.map((item) => (item.id === message.id ? { ...item, failed: true } : item))
-        : [...queue.filter((item) => item.id !== message.id), { ...message, failed: true }]
+      callbacks.isRefused?.(error)
+        ? others
+        : callbacks.queued
+          ? queue.map((item) => (item.id === message.id ? failedMessage : item))
+          : [...others, failedMessage]
     )
     callbacks.failed(error)
   } finally {
