@@ -43,6 +43,12 @@ vi.mock('@trigger.dev/sdk/v3', async (importOriginal) => {
   }
 })
 
+const { calculateWorkoutStress } = vi.hoisted(() => ({ calculateWorkoutStress: vi.fn() }))
+vi.mock('../../../../../server/utils/calculate-workout-stress', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  calculateWorkoutStress
+}))
+
 const garminRow = (overrides = {}) => ({
   id: 'int-1',
   userId: 'user-1',
@@ -1035,7 +1041,7 @@ describe('GarminService activity push stream & file ingestion', () => {
     prismaMock.user.findUnique.mockResolvedValue({ dashboardSettings: {} })
     prismaMock.fitFile = { findUnique: vi.fn().mockResolvedValue(null) } as any
     prismaMock.workout = {
-      findUnique: vi.fn().mockResolvedValue({ rawJson: {} }),
+      findUnique: vi.fn().mockResolvedValue({ rawJson: {}, durationSec: 0, user: {} }),
       update: vi.fn().mockResolvedValue({})
     } as any
 
@@ -1577,7 +1583,7 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
     Object.assign(prismaMock, {
       workout: {
         findFirst: vi.fn(async () => row),
-        findUnique: vi.fn(async () => row),
+        findUnique: vi.fn(async () => row && { ...row, user: { maxHr: 200 } }),
         update: vi.fn(async ({ data }: any) => Object.assign(row!, data))
       },
       fitFile: {
@@ -1625,6 +1631,48 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
     expect(streamUpsert).toHaveBeenCalledTimes(1)
     // The parsed file is released once it has been stored.
     expect(fit.sessions).toHaveLength(0)
+  })
+
+  describe('training load (CW-1212)', () => {
+    // 1800 s without a heart rate are estimated at 18.
+    const load = (streamLoad: number) =>
+      calculateWorkoutStress.mockImplementation(async () => {
+        if (!row!.tss) row!.tss = streamUpsert.mock.calls.length > 0 ? streamLoad : 18
+      })
+    afterEach(() => calculateWorkoutStress.mockReset())
+
+    it.each([
+      [['summary', 'fit', 'summary']],
+      [['fit', 'summary']],
+      [['summary', 'summary', 'fit']]
+    ] as (keyof typeof steps)[][][])('ends with the one of the streams for %s', async (order) => {
+      load(42)
+      for (const step of order) await steps[step]()
+      expect(row).toMatchObject({ tss: 42 })
+    })
+
+    it('estimates one while there is only a summary', async () => {
+      load(42)
+      await steps.summary()
+      expect(row).toMatchObject({ tss: 18 })
+    })
+
+    it('prefers the one of the device to an estimate', async () => {
+      load(42)
+      fit.sessions[0].training_stress_score = 55
+      await steps.summary()
+      await steps.fit()
+      expect(row).toMatchObject({ tss: 55 })
+    })
+
+    it('keeps one that came from elsewhere', async () => {
+      load(42)
+      await steps.summary()
+      row!.tss = 70
+      await steps.fit()
+      await steps.summary()
+      expect(row).toMatchObject({ tss: 70 })
+    })
   })
 
   describe('with all sessions of a triathlon in the file (CW-1178)', () => {

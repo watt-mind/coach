@@ -97,7 +97,7 @@ async function calculateHRSSFromHRStream(
  * Estimate TSS from duration and average heart rate
  * Less accurate but better than nothing
  */
-function estimateTSSFromDuration(
+export function estimateTSSFromDuration(
   durationSeconds: number,
   avgHR: number | null,
   maxHR: number | null
