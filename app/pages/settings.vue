@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="settings">
     <template #header>
-      <UDashboardNavbar title="Settings">
+      <UDashboardNavbar :title="t('navigation_settings_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -11,7 +11,7 @@
         <LayoutMobileToolbarTabs
           :items="settingsTabs"
           :active-id="activeSettingsTab"
-          select-label="Settings sections"
+          :select-label="t('navigation_settings_title')"
           @select="navigateToSettingsTab"
         />
       </UDashboardToolbar>
@@ -28,22 +28,46 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('common')
+  const { t: tSettings } = useTranslate('settings')
   const route = useRoute()
 
-  const settingsTabs = [
-    { id: '/settings/apps', label: 'Connected Apps', icon: 'i-lucide-plug' },
-    { id: '/settings/ai', label: 'AI Coach', icon: 'i-heroicons-sparkles' },
-    { id: '/settings/billing', label: 'Billing', icon: 'i-heroicons-credit-card' },
-    { id: '/settings/developer', label: 'Developer', icon: 'i-heroicons-code-bracket' },
-    { id: '/settings/danger', label: 'Danger Zone', icon: 'i-lucide-alert-triangle' }
-  ]
+  const settingsTabs = computed(() => [
+    {
+      id: '/settings/apps',
+      label: tSettings.value('apps_header'),
+      icon: 'i-lucide-plug'
+    },
+    {
+      id: '/settings/ai',
+      label: t.value('navigation_settings_ai_coach'),
+      icon: 'i-heroicons-sparkles'
+    },
+    {
+      id: '/settings/billing',
+      label: t.value('navigation_settings_billing'),
+      icon: 'i-heroicons-credit-card'
+    },
+    {
+      id: '/settings/developer',
+      label: t.value('navigation_settings_developer'),
+      icon: 'i-heroicons-code-bracket'
+    },
+    {
+      id: '/settings/danger',
+      label: t.value('navigation_settings_danger_zone'),
+      icon: 'i-lucide-alert-triangle'
+    }
+  ])
 
   const activeSettingsTab = computed(() => {
     // Reached from the Developer page, and not a tab of their own.
     if (['/settings/changelog', '/settings/release-notes'].includes(route.path)) {
       return '/settings/developer'
     }
-    const match = settingsTabs.find((tab) => isActive(tab.id))
+    const match = settingsTabs.value.find((tab) => isActive(tab.id))
     return match?.id || '/settings/apps'
   })
 
@@ -56,11 +80,11 @@
   })
 
   useHead({
-    title: 'Settings',
+    title: () => t.value('navigation_settings_title'),
     meta: [
       {
         name: 'description',
-        content: 'Manage your Coach Watts account, connected apps, and AI preferences.'
+        content: () => tSettings.value('settings_meta_description')
       }
     ]
   })

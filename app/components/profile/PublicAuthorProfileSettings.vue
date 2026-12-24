@@ -5,10 +5,10 @@
         <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">
-              Public Profile
+              {{ t('public_author_title') }}
             </h3>
             <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              Control how your coaching identity appears on public training plan pages.
+              {{ t('public_author_desc') }}
             </p>
           </div>
 
@@ -21,15 +21,15 @@
             :disabled="!publicProfileUrl"
             target="_blank"
           >
-            View public profile
+            {{ t('public_author_view') }}
           </UButton>
         </div>
       </template>
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <UFormField
-          label="Public display name"
-          help="Shown on public plan pages and your author profile."
+          :label="t('public_author_display_name')"
+          :help="t('public_author_display_name_help')"
         >
           <UInput
             v-model="localProfile.publicDisplayName"
@@ -38,7 +38,7 @@
           />
         </UFormField>
 
-        <UFormField label="Author slug" help="Used in your public author URL.">
+        <UFormField :label="t('public_author_slug')" :help="t('public_author_slug_help')">
           <UInput
             v-model="localProfile.publicAuthorSlug"
             placeholder="coach-jane-doe"
@@ -46,7 +46,7 @@
           />
         </UFormField>
 
-        <UFormField label="Coaching brand">
+        <UFormField :label="t('public_author_brand')">
           <UInput
             v-model="localProfile.publicCoachingBrand"
             placeholder="Summit Endurance"
@@ -54,7 +54,7 @@
           />
         </UFormField>
 
-        <UFormField label="Location">
+        <UFormField :label="t('public_author_location')">
           <UInput
             v-model="localProfile.publicLocation"
             placeholder="Budapest, Hungary"
@@ -62,7 +62,7 @@
           />
         </UFormField>
 
-        <UFormField label="Website" class="md:col-span-2">
+        <UFormField :label="t('public_author_website')" class="md:col-span-2">
           <UInput
             v-model="localProfile.publicWebsiteUrl"
             placeholder="https://example.com"
@@ -75,9 +75,11 @@
     <UCard>
       <template #header>
         <div>
-          <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">Privacy</h3>
+          <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">
+            {{ t('public_author_privacy') }}
+          </h3>
           <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            Keep your public profile settings aligned with your overall profile visibility.
+            {{ t('public_author_privacy_desc') }}
           </p>
         </div>
       </template>
@@ -87,17 +89,18 @@
           color="neutral"
           variant="soft"
           icon="i-heroicons-shield-check"
-          title="Public coach page visibility"
-          description="If your profile visibility is set to Private, visitors may not be able to discover or access your public-facing presence as expected."
+          :title="t('public_author_visibility_alert_title')"
+          :description="t('public_author_visibility_alert_desc')"
         />
 
         <UFormField
-          label="Profile visibility"
-          help="Same setting as Privacy & Location. Update it here if you want your public profile preferences in one place."
+          :label="t('public_author_visibility_label')"
+          :help="t('public_author_visibility_help')"
         >
           <USelectMenu
             v-model="localProfile.visibility"
-            :items="['Private', 'Public', 'Followers Only']"
+            :items="visibilityOptions"
+            value-key="value"
             class="w-full"
             :ui="{ content: 'w-full min-w-[var(--reka-popper-anchor-width)]' }"
           />
@@ -109,19 +112,19 @@
       <template #header>
         <div>
           <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">
-            Bio & positioning
+            {{ t('public_author_bio_title') }}
           </h3>
           <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            Introduce your background, coaching philosophy, and the athletes you help best.
+            {{ t('public_author_bio_desc') }}
           </p>
         </div>
       </template>
 
-      <UFormField label="Bio">
+      <UFormField :label="t('public_author_bio')">
         <UTextarea
           v-model="localProfile.publicBio"
           :rows="6"
-          placeholder="Introduce your coaching background, philosophy, and who you help best."
+          :placeholder="t('public_author_bio_placeholder')"
           class="w-full"
         />
       </UFormField>
@@ -132,10 +135,10 @@
         <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
           <div>
             <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">
-              Social links
+              {{ t('public_author_social') }}
             </h3>
             <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              Add up to 6 links for your public author page.
+              {{ t('public_author_social_desc') }}
             </p>
           </div>
           <UButton
@@ -149,7 +152,7 @@
               }
             "
           >
-            Add link
+            {{ t('public_author_add_link') }}
           </UButton>
         </div>
       </template>
@@ -160,7 +163,7 @@
           :key="index"
           class="grid grid-cols-1 md:grid-cols-[minmax(0,220px)_minmax(0,1fr)_auto] gap-4"
         >
-          <UFormField label="Label">
+          <UFormField :label="t('public_author_link_label')">
             <UInput v-model="link.label" placeholder="Instagram" class="w-full" />
           </UFormField>
 
@@ -188,7 +191,7 @@
           v-if="!socialLinks.length"
           class="rounded-lg border border-dashed border-gray-200 p-4 text-sm text-gray-500 dark:border-gray-800 dark:text-gray-400"
         >
-          No public links added yet.
+          {{ t('public_author_no_links') }}
         </div>
       </div>
     </UCard>
@@ -202,14 +205,22 @@
             void save()
           }
         "
-        >Save Public Profile</UButton
+        >{{ t('public_author_save') }}</UButton
       >
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { computed, reactive, watch } from 'vue'
+
+  const { t } = useTranslate('profile')
+  const visibilityOptions = computed(() => [
+    { label: t.value('basic_visibility_private'), value: 'Private' },
+    { label: t.value('basic_visibility_public'), value: 'Public' },
+    { label: t.value('basic_visibility_followers'), value: 'Followers Only' }
+  ])
 
   const props = defineProps<{
     modelValue: any

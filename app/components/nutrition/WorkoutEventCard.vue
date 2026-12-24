@@ -89,7 +89,7 @@
               <div
                 class="text-[8px] font-black text-gray-400 dark:text-gray-500 uppercase leading-none mb-1"
               >
-                Start
+                {{ t('start_label') }}
               </div>
               <div
                 class="text-[10px] font-bold text-gray-900 dark:text-white uppercase leading-none"
@@ -104,7 +104,7 @@
               <div
                 class="text-[8px] font-black text-gray-400 dark:text-gray-500 uppercase leading-none mb-1"
               >
-                Status
+                {{ t('status_label') }}
               </div>
               <div
                 :class="[
@@ -125,10 +125,13 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import MiniZoneChart from '~/components/MiniZoneChart.vue'
   import { getSportSettingsForActivity } from '~/utils/sportSettings'
   import { getWorkoutChartPreference } from '~/utils/workoutChartContext'
+
+  const { t } = useTranslate('nutrition')
 
   const userStore = useUserStore()
 
@@ -188,9 +191,9 @@
   }
 
   const strategyLabel = computed(() => {
-    if (props.fuelState === 3) return 'Gut Training: Active'
-    if (props.fuelState === 2) return 'Steady Fueling'
-    if (props.fuelState === 1) return 'Low Intensity'
+    if (props.fuelState === 3) return t.value('gut_training_active')
+    if (props.fuelState === 2) return t.value('steady_fueling')
+    if (props.fuelState === 1) return t.value('low_intensity')
     return null
   })
 
@@ -218,9 +221,10 @@
       workout.status === 'completed_plan' ||
       workout.completionStatus === 'COMPLETED'
     )
-      return 'Completed'
-    if (workout.status === 'missed' || workout.completionStatus === 'SKIPPED') return 'Skipped'
-    return 'Planned'
+      return t.value('status_completed')
+    if (workout.status === 'missed' || workout.completionStatus === 'SKIPPED')
+      return t.value('status_skipped')
+    return t.value('status_planned')
   }
 
   function isCompleted(workout: any) {

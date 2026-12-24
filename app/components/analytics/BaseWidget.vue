@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { chartUnitForField } from '~/utils/display-units'
   import { useAnalyticsOverlays } from '~/composables/useAnalyticsOverlays'
   import type { AnalyticsOverlayOption, AnalyticsOverlayType } from '~/utils/analytics-presets'
@@ -59,6 +60,8 @@
     unsupportedReason?: string
   }
 
+  const { t } = useTranslate('analytics')
+  const { t: tc } = useTranslate('common')
   const props = defineProps<{
     config: any
   }>()
@@ -393,7 +396,7 @@
       extraDatasets.push(
         normalizeDataset(
           {
-            label: `${primaryDatasets[0].label} Range Upper`,
+            label: t.value('chart_range_upper', { series: primaryDatasets[0].label }),
             data: band.upper,
             color: 'rgba(148, 163, 184, 0)',
             backgroundColor: theme.isDark.value
@@ -412,7 +415,7 @@
         ),
         normalizeDataset(
           {
-            label: 'Baseline Band',
+            label: t.value('chart_baseline_band'),
             data: band.lower,
             color: 'rgba(148, 163, 184, 0)',
             backgroundColor: theme.isDark.value
@@ -463,7 +466,7 @@
           normalizeDataset(
             {
               ...dataset,
-              label: `${dataset.label} · Prior`,
+              label: t.value('chart_prior', { series: dataset.label }),
               type: 'line',
               pointRadius: 0,
               color: '#94a3b8',
@@ -493,7 +496,7 @@
         extraDatasets.push(
           normalizeDataset(
             {
-              label: 'Squad Average',
+              label: t.value('chart_squad_average'),
               data: average,
               type: 'line',
               pointRadius: 0,
@@ -517,7 +520,7 @@
       extraDatasets.push(
         normalizeDataset(
           {
-            label: 'Difference (A-B)',
+            label: t.value('chart_difference'),
             data: delta,
             type: 'bar',
             backgroundColor: 'rgba(148, 163, 184, 0.4)',
@@ -547,7 +550,7 @@
           extraDatasets.push(
             normalizeDataset(
               {
-                label: `${dataset.label} Trendline`,
+                label: t.value('chart_trendline', { series: dataset.label }),
                 data: regression,
                 type: 'line',
                 pointRadius: 0,
@@ -575,7 +578,7 @@
         extraDatasets.push(
           normalizeDataset(
             {
-              label: `${dataset.label} Trend`,
+              label: t.value('chart_trend', { series: dataset.label }),
               data: labelsFromRegression(response.labels || [], regression),
               type: 'line',
               pointRadius: 0,
@@ -743,7 +746,7 @@
           message: e?.data?.statusMessage || e?.message || e
         })
       }
-      error.value = e.data?.statusMessage || e.message || 'Failed to load chart data'
+      error.value = e.data?.statusMessage || e.message || t.value('chart_load_failed')
       wellnessEvents.value = []
     } finally {
       if (requestId === activeRequestId.value) {
@@ -753,6 +756,14 @@
   }
 
   watch(() => props.config, fetchData, { deep: true })
+  // Series labels are built when the data arrives, so a new language needs a new build
+  watch(
+    () => t.value('chart_squad_average'),
+    () => {
+      lastFetchedConfig.value = null
+      void fetchData()
+    }
+  )
   onMounted(fetchData)
 </script>
 
@@ -778,7 +789,7 @@
             void fetchData()
           }
         "
-        >Retry</UButton
+        >{{ tc('retry') }}</UButton
       >
     </div>
 

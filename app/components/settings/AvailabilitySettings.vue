@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { WORKOUT_ICONS } from '~/utils/activity-types'
 
   const props = defineProps<{
@@ -6,9 +7,14 @@
     loading?: boolean
   }>()
 
+  const { t } = useTranslate('settings')
   const emit = defineEmits(['save'])
 
-  const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+  const days = computed(() =>
+    ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'].map((day) =>
+      t.value(`availability_day_${day}`)
+    )
+  )
 
   const displayOrder = [1, 2, 3, 4, 5, 6, 0]
 
@@ -125,10 +131,11 @@
 
   const templateGroups = [
     {
-      label: 'Endurance',
+      labelKey: 'availability_group_endurance',
       items: [
         {
           name: 'Morning Run',
+          labelKey: 'availability_template_morning_run',
           startTime: '07:00',
           duration: 45,
           activityTypes: ['Run', 'TrailRun'],
@@ -136,6 +143,7 @@
         },
         {
           name: 'Evening Ride',
+          labelKey: 'availability_template_evening_ride',
           startTime: '18:00',
           duration: 90,
           activityTypes: ['Ride', 'VirtualRide'],
@@ -143,6 +151,7 @@
         },
         {
           name: 'Swim Session',
+          labelKey: 'availability_template_swim',
           startTime: '06:30',
           duration: 60,
           activityTypes: ['Swim'],
@@ -150,6 +159,7 @@
         },
         {
           name: 'Long Weekend Session',
+          labelKey: 'availability_template_long_weekend',
           startTime: '09:00',
           duration: 180,
           activityTypes: ['Ride', 'Run', 'GravelRide'],
@@ -158,10 +168,11 @@
       ]
     },
     {
-      label: 'Strength & Power',
+      labelKey: 'availability_group_strength',
       items: [
         {
           name: 'Gym Workout',
+          labelKey: 'availability_template_gym',
           startTime: '17:00',
           duration: 60,
           activityTypes: ['Gym', 'WeightTraining'],
@@ -169,6 +180,7 @@
         },
         {
           name: 'HIIT / Crossfit',
+          labelKey: 'availability_template_hiit',
           startTime: '12:00',
           duration: 45,
           activityTypes: ['HIIT', 'Crossfit'],
@@ -177,10 +189,11 @@
       ]
     },
     {
-      label: 'Recovery & Mobility',
+      labelKey: 'availability_group_recovery',
       items: [
         {
           name: 'Yoga / Mobility',
+          labelKey: 'availability_template_yoga',
           startTime: '20:00',
           duration: 30,
           activityTypes: ['Yoga', 'Pilates'],
@@ -188,6 +201,7 @@
         },
         {
           name: 'Recovery Walk',
+          labelKey: 'availability_template_walk',
           startTime: '12:00',
           duration: 30,
           activityTypes: ['Walk', 'Active Recovery'],
@@ -196,10 +210,11 @@
       ]
     },
     {
-      label: 'Lifestyle',
+      labelKey: 'availability_group_lifestyle',
       items: [
         {
           name: 'Commute',
+          labelKey: 'availability_template_commute',
           startTime: '08:00',
           duration: 30,
           activityTypes: ['Ride', 'Walk', 'Commute'],
@@ -237,8 +252,10 @@
               >
                 {{ day.slots.length }}
               </UBadge>
-              <span v-else class="text-[10px] font-bold text-neutral-400 uppercase tracking-widest"
-                >Rest Day</span
+              <span
+                v-else
+                class="text-[10px] font-bold text-neutral-400 uppercase tracking-widest"
+                >{{ t('availability_rest_day') }}</span
               >
             </div>
           </div>
@@ -249,12 +266,12 @@
               :items="[
                 [
                   {
-                    label: 'Copy to Weekdays',
+                    label: t('availability_copy_weekdays'),
                     icon: 'i-heroicons-document-duplicate',
                     onSelect: () => copyToWeekdays(day)
                   },
                   {
-                    label: 'Clear Day',
+                    label: t('availability_clear_day'),
                     icon: 'i-heroicons-trash',
                     color: 'error',
                     onSelect: () => clearDay(day)
@@ -279,16 +296,18 @@
           <UDropdownMenu
             :items="[
               ...templateGroups.map((group) => [
-                { label: group.label, type: 'label' as const },
-                ...group.items.map((t) => ({
-                  label: t.name,
-                  icon: t.activityTypes[0] ? WORKOUT_ICONS[t.activityTypes[0]] : 'i-heroicons-plus',
-                  onSelect: () => addSlot(day, t)
+                { label: t(group.labelKey), type: 'label' as const },
+                ...group.items.map(({ labelKey, ...template }) => ({
+                  label: t(labelKey),
+                  icon: template.activityTypes[0]
+                    ? WORKOUT_ICONS[template.activityTypes[0]]
+                    : 'i-heroicons-plus',
+                  onSelect: () => addSlot(day, template)
                 }))
               ]),
               [
                 {
-                  label: 'Custom Session',
+                  label: t('availability_custom_session'),
                   icon: 'i-heroicons-sparkles',
                   onSelect: () => addSlot(day)
                 }
@@ -303,7 +322,7 @@
               icon="i-heroicons-plus"
               size="sm"
               class="w-full sm:w-auto justify-center sm:justify-start"
-              label="Add Session"
+              :label="t('availability_add_session')"
             />
           </UDropdownMenu>
 
@@ -313,12 +332,12 @@
               :items="[
                 [
                   {
-                    label: 'Copy to Weekdays',
+                    label: t('availability_copy_weekdays'),
                     icon: 'i-heroicons-document-duplicate',
                     onSelect: () => copyToWeekdays(day)
                   },
                   {
-                    label: 'Clear Day',
+                    label: t('availability_clear_day'),
                     icon: 'i-heroicons-trash',
                     color: 'error',
                     onSelect: () => clearDay(day)
@@ -347,7 +366,7 @@
         >
           <div class="flex items-center gap-3 text-neutral-400 dark:text-neutral-500">
             <UIcon name="i-lucide-moon" class="size-4" />
-            <span class="text-xs font-medium italic">Recovery focused. No sessions planned.</span>
+            <span class="text-xs font-medium italic">{{ t('availability_no_sessions') }}</span>
           </div>
         </div>
 
@@ -366,7 +385,7 @@
                     size="sm"
                     variant="none"
                     class="font-bold text-neutral-900 dark:text-white p-0 h-auto text-base flex-1"
-                    placeholder="Session Name"
+                    :placeholder="t('availability_session_name')"
                   />
                 </div>
                 <UButton
@@ -385,10 +404,10 @@
               </div>
 
               <div class="flex flex-row items-start gap-4">
-                <UFormField label="Start Time" class="flex-1">
+                <UFormField :label="t('availability_start_time')" class="flex-1">
                   <UInput v-model="slot.startTime" type="time" size="sm" class="w-full" />
                 </UFormField>
-                <UFormField label="Duration" class="flex-1">
+                <UFormField :label="t('availability_duration')" class="flex-1">
                   <UInput v-model="slot.duration" type="number" size="sm" class="w-full">
                     <template #trailing>
                       <span class="text-gray-500 dark:text-gray-400 text-xs">min</span>
@@ -402,7 +421,7 @@
                 multiple
                 :items="activityTypes"
                 size="sm"
-                placeholder="All Sports"
+                :placeholder="t('availability_all_sports')"
                 class="w-full"
                 value-key="value"
                 variant="outline"
@@ -418,13 +437,13 @@
                 class="flex items-center justify-between pt-2 border-t border-neutral-100 dark:border-neutral-800"
               >
                 <div class="flex items-center gap-1">
-                  <UTooltip text="Force Indoor (Treadmill/Trainer)">
+                  <UTooltip :text="t('availability_force_indoor')">
                     <UButton
                       :color="slot.indoorOnly ? 'primary' : 'neutral'"
                       :variant="slot.indoorOnly ? 'subtle' : 'ghost'"
                       icon="i-lucide-home"
                       size="xs"
-                      label="Indoor Only"
+                      :label="t('availability_indoor_only')"
                       @click="
                         () => {
                           slot.indoorOnly = !slot.indoorOnly
@@ -462,10 +481,10 @@
           </div>
           <div class="hidden md:block">
             <p class="text-xs font-bold text-neutral-900 dark:text-white uppercase tracking-tight">
-              Daily Rhythm Saved Automatically
+              {{ t('availability_saved_automatically') }}
             </p>
             <p class="text-[10px] text-neutral-500">
-              Your AI Coach adapts the plan as your schedule evolves.
+              {{ t('availability_adapts') }}
             </p>
           </div>
         </div>
@@ -473,7 +492,7 @@
         <UButton
           color="primary"
           size="lg"
-          label="Save Weekly Schedule"
+          :label="t('availability_save_week')"
           icon="i-heroicons-check-badge"
           :loading="loading"
           class="min-w-[200px] shadow-lg shadow-primary-500/20 font-bold"

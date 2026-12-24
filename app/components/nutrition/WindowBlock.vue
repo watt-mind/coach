@@ -61,7 +61,7 @@
             type="button"
             class="flex items-center gap-1.5 px-2 py-1 rounded-lg border transition-colors"
             :class="carbChipClass"
-            title="Explain this carb target"
+            :title="t('explain_carb_target')"
             @click="
               () => {
                 showCarbExplainModal = true
@@ -139,7 +139,7 @@
 
               <span
                 class="text-[10px] font-black uppercase text-amber-600 dark:text-amber-400 tracking-widest"
-                >Intra-Workout Script</span
+                >{{ t('intra_script') }}</span
               >
             </div>
 
@@ -156,9 +156,13 @@
           </div>
 
           <p class="text-xs font-bold text-amber-800 dark:text-amber-200">
-            Target:
-            {{ Math.round(targetCarbs / (Math.abs(end.getTime() - start.getTime()) / 3600000)) }}g
-            carbs per hour.
+            {{
+              t('carbs_per_hour', {
+                grams: Math.round(
+                  targetCarbs / (Math.abs(end.getTime() - start.getTime()) / 3600000)
+                )
+              })
+            }}
 
             <span class="font-normal opacity-80">({{ getGelCountLabel(targetCarbs) }})</span>
           </p>
@@ -197,9 +201,9 @@
           <div class="flex items-center gap-2 mb-3">
             <UIcon name="i-heroicons-beaker" class="w-4 h-4 text-blue-500" />
 
-            <span class="text-[10px] font-black uppercase text-blue-600 tracking-widest"
-              >Hydration & Electrolytes</span
-            >
+            <span class="text-[10px] font-black uppercase text-blue-600 tracking-widest">{{
+              t('hydration_electrolytes')
+            }}</span>
           </div>
 
           <div class="grid grid-cols-2 gap-4">
@@ -211,7 +215,9 @@
               </div>
 
               <div>
-                <div class="text-[10px] font-bold text-gray-400 uppercase">Fluid Target</div>
+                <div class="text-[10px] font-bold text-gray-400 uppercase">
+                  {{ t('fluid_target') }}
+                </div>
 
                 <div class="text-sm font-black text-gray-900 dark:text-white">
                   {{ (targetFluid || 0) / 1000 }}L
@@ -227,7 +233,9 @@
               </div>
 
               <div>
-                <div class="text-[10px] font-bold text-gray-400 uppercase">Sodium Target</div>
+                <div class="text-[10px] font-bold text-gray-400 uppercase">
+                  {{ t('sodium_target') }}
+                </div>
 
                 <div class="text-sm font-black text-gray-900 dark:text-white">
                   {{ targetSodium }}mg
@@ -251,9 +259,9 @@
       >
         <div class="flex items-center gap-2 mb-2">
           <UIcon name="i-heroicons-sparkles" class="w-4 h-4 text-primary-500" />
-          <span class="text-[10px] font-bold uppercase text-gray-500 tracking-wider"
-            >Coach Suggests</span
-          >
+          <span class="text-[10px] font-bold uppercase text-gray-500 tracking-wider">{{
+            t('coach_suggests')
+          }}</span>
         </div>
         <p class="text-xs text-gray-600 dark:text-gray-400 italic leading-relaxed">
           {{ recommendationText }}
@@ -366,8 +374,8 @@
       content: 'sm:max-w-md z-[9999]',
       overlay: 'z-[9998]'
     }"
-    title="Carbohydrate Target Details"
-    description="Explanation of your carbohydrate targets and current compliance status for this fueling window."
+    :title="t('carb_details_title')"
+    :description="t('carb_details_desc')"
   >
     <template #content>
       <div class="p-6 space-y-5">
@@ -375,7 +383,7 @@
           <div class="flex items-center gap-2">
             <UIcon name="i-tabler-bread" class="w-5 h-5 text-yellow-500" />
             <h3 class="text-base font-black uppercase tracking-tight text-gray-900 dark:text-white">
-              Carb Target Breakdown
+              {{ t('carb_breakdown') }}
             </h3>
           </div>
           <span class="text-lg font-black text-yellow-600 dark:text-yellow-400">
@@ -387,25 +395,25 @@
           class="bg-gray-50 dark:bg-gray-900/50 p-4 rounded-xl border border-gray-100 dark:border-gray-800 space-y-2"
         >
           <div class="flex items-center justify-between text-sm">
-            <span class="text-gray-500">Window target</span>
+            <span class="text-gray-500">{{ t('window_target') }}</span>
             <span class="font-black text-gray-900 dark:text-white"
               >{{ Math.round(targetCarbs) }}g</span
             >
           </div>
           <div class="flex items-center justify-between text-sm">
-            <span class="text-gray-500">Logged in this window</span>
+            <span class="text-gray-500">{{ t('logged_window') }}</span>
             <span class="font-black text-gray-900 dark:text-white"
               >{{ Math.round(actualCarbs) }}g</span
             >
           </div>
           <div class="flex items-center justify-between text-sm">
-            <span class="text-gray-500">Remaining for this window</span>
+            <span class="text-gray-500">{{ t('remaining_window') }}</span>
             <span class="font-black text-gray-900 dark:text-white"
               >{{ Math.round(windowRemainingCarbs) }}g</span
             >
           </div>
           <div class="flex items-center justify-between text-sm">
-            <span class="text-gray-500">Status</span>
+            <span class="text-gray-500">{{ t('status_label') }}</span>
             <span
               class="font-black uppercase text-xs"
               :class="
@@ -416,7 +424,7 @@
                     : 'text-gray-500'
               "
             >
-              {{ compliance }}
+              {{ t(`compliance_${compliance}`) }}
             </span>
           </div>
         </div>
@@ -428,21 +436,21 @@
           <p
             class="text-xs font-bold uppercase tracking-widest text-primary-700 dark:text-primary-300 mb-1"
           >
-            Why this number
+            {{ t('why_number') }}
           </p>
           <p class="text-sm text-primary-700 dark:text-primary-300 leading-relaxed">
-            This intra target is set from workout duration and intensity to keep energy stable
-            during the session.
+            {{ t('why_number_desc') }}
           </p>
         </div>
 
         <div
           class="bg-gray-50 dark:bg-gray-900/50 p-4 rounded-xl border border-gray-100 dark:border-gray-800"
         >
-          <p class="text-xs font-bold uppercase tracking-widest text-gray-400 mb-1">Important</p>
+          <p class="text-xs font-bold uppercase tracking-widest text-gray-400 mb-1">
+            {{ t('important') }}
+          </p>
           <p class="text-sm text-gray-700 dark:text-gray-300 leading-relaxed">
-            Window targets are timing goals. Daily macro totals are tracked separately on the day
-            summary.
+            {{ t('important_desc') }}
           </p>
         </div>
 
@@ -456,7 +464,7 @@
             }
           "
         >
-          Close
+          {{ $t({ key: 'a11y_close', ns: 'common' }) }}
         </UButton>
       </div>
     </template>
@@ -464,9 +472,12 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { computed, ref, useAttrs } from 'vue'
   import { fuelingSuggestionText } from '~/utils/nutrition-suggestions'
   import { groupWindowItemsByMeal } from '~/utils/nutrition-meal-groups'
+
+  const { t } = useTranslate('nutrition')
 
   defineOptions({
     inheritAttrs: false
@@ -563,11 +574,11 @@
 
   const strategyLabel = computed(() => {
     if (props.type !== 'INTRA_WORKOUT') return null
-    if (props.fuelState === 3) return 'Gut Training: Active'
-    if (props.fuelState === 2) return 'Steady Fueling'
-    if (props.fuelState === 1) return 'Low Intensity'
+    if (props.fuelState === 3) return t.value('gut_training_active')
+    if (props.fuelState === 2) return t.value('steady_fueling')
+    if (props.fuelState === 1) return t.value('low_intensity')
     // Fallback based on carbs if prop not passed
-    if (props.targetCarbs >= 80) return 'Gut Training: Active'
+    if (props.targetCarbs >= 80) return t.value('gut_training_active')
     return null
   })
 
@@ -581,13 +592,13 @@
 
     // Heuristic: If we have a target >= 80g (Gut Training), we use the requested script pattern
     if (totalCarbs >= 80 && durationHours >= 1.5) {
-      items.push({ time: '0:45', label: '1 Gel (30g Carbs)' })
-      items.push({ time: '1:30', label: '500ml Mix (60g Carbs)' })
+      items.push({ time: '0:45', label: t.value('gel_30') })
+      items.push({ time: '1:30', label: t.value('mix_60') })
     } else if (totalCarbs >= 60 && durationHours >= 1) {
-      items.push({ time: '0:30', label: '1 Gel (30g Carbs)' })
-      items.push({ time: '1:00', label: '1 Gel (30g Carbs)' })
+      items.push({ time: '0:30', label: t.value('gel_30') })
+      items.push({ time: '1:00', label: t.value('gel_30') })
     } else if (totalCarbs >= 30) {
-      items.push({ time: '0:45', label: '1 Gel (30g Carbs)' })
+      items.push({ time: '0:45', label: t.value('gel_30') })
     }
 
     return items
@@ -661,11 +672,9 @@
   function getGelCountLabel(carbs: number) {
     const count = Math.round(carbs / 30)
 
-    if (count <= 0) return 'Water/Electrolytes only'
+    if (count <= 0) return t.value('water_only')
 
-    if (count === 1) return 'Take ~1 gel'
-
-    return `Take ~${count} gels`
+    return t.value('take_gels', { count })
   }
 
   function getItemTime(item: any) {

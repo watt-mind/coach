@@ -12,7 +12,8 @@
     "monthly": "Maandelijks",
     "per_month": "/ maand",
     "per_year": "/ jaar",
-    "save_pct": "Bespaar {pct}%"
+    "save_pct": "Bespaar {pct}%",
+    "price_per_mo": "{price}/mnd"
   },
   "btn": {
     "choose_supporter": "Kies Supporter",

@@ -23,7 +23,7 @@
                 <h3
                   class="text-xs font-black uppercase tracking-widest text-gray-900 dark:text-white"
                 >
-                  Physical Effort: {{ w.title }}
+                  {{ t('physical_effort', { title: w.title }) }}
                 </h3>
                 <p class="text-[10px] font-bold text-gray-400 uppercase tracking-tighter">
                   {{ formatDateTime(w.startTime || w.date) }}
@@ -67,7 +67,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import type { FuelingTimelineWindow } from '~/utils/nutrition-timeline'
+
+  const { t } = useTranslate('nutrition')
 
   const props = defineProps<{
     windows: FuelingTimelineWindow[]
@@ -136,16 +139,19 @@
   }
 
   function formatTitle(window: FuelingTimelineWindow) {
-    if (window.type === 'TRANSITION') return 'Transition Fueling'
+    if (window.type === 'TRANSITION') return t.value('window_transition')
     if (window.type === 'DAILY_BASE') {
-      return window.description !== 'Daily baseline' ? window.description : 'Daily Base'
+      return window.description !== 'Daily baseline'
+        ? window.description
+        : t.value('window_daily_base')
     }
-    if (window.type === 'WORKOUT_EVENT') return window.workout?.title || 'Workout'
+    if (window.type === 'WORKOUT_EVENT')
+      return window.workout?.title || t.value('horizon_legend_workout')
 
     const typeMap: Record<string, string> = {
-      PRE_WORKOUT: 'Pre-Workout',
-      INTRA_WORKOUT: 'Intra-Workout Fueling',
-      POST_WORKOUT: 'Post-Workout Recovery'
+      PRE_WORKOUT: t.value('window_pre'),
+      INTRA_WORKOUT: t.value('window_intra'),
+      POST_WORKOUT: t.value('window_post')
     }
 
     const typeStr = typeMap[window.type] || window.type

@@ -5,7 +5,7 @@
         class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-tight flex items-center gap-2"
       >
         <UIcon name="i-lucide-calendar-clock" class="size-4 text-primary-500" />
-        Upcoming Plan
+        {{ t('upcoming_plan') }}
       </h3>
       <UButton
         size="xs"
@@ -18,14 +18,14 @@
           }
         "
       >
-        <span class="hidden sm:inline">Export to Grocery List</span>
-        <span class="sm:hidden">Export</span>
+        <span class="hidden sm:inline">{{ t('export_grocery') }}</span>
+        <span class="sm:hidden">{{ t('export_short') }}</span>
       </UButton>
     </div>
 
     <div v-if="!windows.length" class="py-12 text-center text-gray-500">
       <UIcon name="i-lucide-calendar-x" class="size-8 mx-auto mb-2 opacity-20" />
-      <p class="text-sm italic">No upcoming targets found for the selected period.</p>
+      <p class="text-sm italic">{{ t('upcoming_empty') }}</p>
     </div>
 
     <div v-for="day in groupedDays" :key="day.dateKey" class="space-y-2">
@@ -60,11 +60,20 @@
               </div>
               <div class="flex items-center gap-3 text-[10px] font-bold uppercase">
                 <span class="text-primary-600 dark:text-primary-400">
-                  {{ window.isLocked ? window.lockedMeal.totals.carbs : window.targetCarbs }}g carbs
+                  {{
+                    t('grams_carbs', {
+                      grams: window.isLocked ? window.lockedMeal.totals.carbs : window.targetCarbs
+                    })
+                  }}
                 </span>
                 <span class="text-gray-600 dark:text-gray-300">
-                  {{ window.isLocked ? window.lockedMeal.totals.protein : window.targetProtein }}g
-                  prot
+                  {{
+                    t('grams_prot', {
+                      grams: window.isLocked
+                        ? window.lockedMeal.totals.protein
+                        : window.targetProtein
+                    })
+                  }}
                 </span>
               </div>
               <p v-if="window.workoutTitle" class="text-[10px] font-medium text-gray-500 truncate">
@@ -111,20 +120,21 @@
           class="rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/80 dark:bg-gray-800/40 p-3"
         >
           <div class="text-[10px] font-black uppercase tracking-wide text-gray-600">
-            Daily Total
+            {{ t('daily_total') }}
           </div>
           <div class="mt-1 flex items-center gap-2">
-            <span class="text-xs font-black text-primary-700 dark:text-primary-300"
-              >{{ day.totalCarbs }}g carbs</span
-            >
+            <span class="text-xs font-black text-primary-700 dark:text-primary-300">{{
+              t('grams_carbs', { grams: day.totalCarbs })
+            }}</span>
             <span class="text-[10px] text-gray-400">•</span>
-            <span class="text-xs font-bold text-gray-700 dark:text-gray-300"
-              >{{ day.totalProtein }}g protein</span
-            >
+            <span class="text-xs font-bold text-gray-700 dark:text-gray-300">{{
+              t('grams_protein', { grams: day.totalProtein })
+            }}</span>
           </div>
           <div class="mt-1 text-[10px] text-gray-500">
-            {{ day.windows.length }} windows • {{ day.plannedCarbs }}g planned •
-            {{ Math.max(0, day.totalCarbs - day.plannedCarbs) }}g remaining
+            {{ t('n_windows', { count: day.windows.length }) }} •
+            {{ t('grams_planned', { grams: day.plannedCarbs }) }} •
+            {{ t('grams_remaining', { grams: Math.max(0, day.totalCarbs - day.plannedCarbs) }) }}
           </div>
         </div>
       </div>
@@ -139,25 +149,25 @@
                 scope="col"
                 class="px-4 py-3 text-left text-[10px] font-black uppercase text-gray-500 tracking-widest"
               >
-                Time
+                {{ t('col_time') }}
               </th>
               <th
                 scope="col"
                 class="px-4 py-3 text-left text-[10px] font-black uppercase text-gray-500 tracking-widest"
               >
-                Window
+                {{ t('col_window') }}
               </th>
               <th
                 scope="col"
                 class="px-4 py-3 text-left text-[10px] font-black uppercase text-gray-500 tracking-widest text-center"
               >
-                Target
+                {{ t('col_target') }}
               </th>
               <th
                 scope="col"
                 class="px-4 py-3 text-left text-[10px] font-black uppercase text-gray-500 tracking-widest"
               >
-                AI Coach Advice
+                {{ t('col_advice') }}
               </th>
               <th scope="col" class="px-4 py-3 text-right"></th>
             </tr>
@@ -190,7 +200,7 @@
                       variant="subtle"
                       class="text-[8px] px-1 py-0 uppercase"
                       icon="i-lucide-lock"
-                      >Locked</UBadge
+                      >{{ t('badge_locked') }}</UBadge
                     >
                     <UBadge
                       v-else-if="window.isSynthetic"
@@ -198,7 +208,7 @@
                       color="neutral"
                       variant="subtle"
                       class="text-[8px] px-1 py-0 uppercase"
-                      >Target</UBadge
+                      >{{ t('col_target') }}</UBadge
                     >
                   </div>
                   <span
@@ -230,7 +240,9 @@
                         window.isLocked ? window.lockedMeal.totals.carbs : window.targetCarbs
                       }}g</span
                     >
-                    <span class="text-[8px] text-gray-400 uppercase font-bold">Carbs</span>
+                    <span class="text-[8px] text-gray-400 uppercase font-bold">{{
+                      t('history_table_carbs')
+                    }}</span>
                   </div>
                   <div class="mx-auto h-4 w-px bg-gray-200 dark:bg-gray-700" />
                   <div class="flex flex-col items-start">
@@ -239,7 +251,9 @@
                         window.isLocked ? window.lockedMeal.totals.protein : window.targetProtein
                       }}g</span
                     >
-                    <span class="text-[8px] text-gray-400 uppercase font-bold">Prot</span>
+                    <span class="text-[8px] text-gray-400 uppercase font-bold">{{
+                      t('word_prot')
+                    }}</span>
                   </div>
                 </div>
               </td>
@@ -278,25 +292,30 @@
                 class="px-4 py-3 text-[10px] font-black uppercase tracking-wide text-gray-600"
                 colspan="2"
               >
-                Daily Total
+                {{ t('daily_total') }}
               </td>
               <td class="px-4 py-3">
                 <div class="mx-auto grid w-[168px] grid-cols-[72px_24px_72px] items-center">
-                  <span class="text-right text-xs font-black text-primary-700 dark:text-primary-300"
-                    >{{ day.totalCarbs }}g carbs</span
+                  <span
+                    class="text-right text-xs font-black text-primary-700 dark:text-primary-300"
+                    >{{ t('grams_carbs', { grams: day.totalCarbs }) }}</span
                   >
                   <span class="text-center text-[10px] text-gray-400">•</span>
-                  <span class="text-left text-xs font-bold text-gray-700 dark:text-gray-300"
-                    >{{ day.totalProtein }}g protein</span
-                  >
+                  <span class="text-left text-xs font-bold text-gray-700 dark:text-gray-300">{{
+                    t('grams_protein', { grams: day.totalProtein })
+                  }}</span>
                 </div>
               </td>
               <td class="px-4 py-3 text-[10px] text-gray-500">
                 <div class="flex flex-col gap-0.5">
-                  <span>{{ day.windows.length }} windows</span>
+                  <span>{{ t('n_windows', { count: day.windows.length }) }}</span>
                   <span class="text-[9px] uppercase tracking-wider">
-                    {{ day.plannedCarbs }}g planned •
-                    {{ Math.max(0, day.totalCarbs - day.plannedCarbs) }}g remaining
+                    {{ t('grams_planned', { grams: day.plannedCarbs }) }} •
+                    {{
+                      t('grams_remaining', {
+                        grams: Math.max(0, day.totalCarbs - day.plannedCarbs)
+                      })
+                    }}
                   </span>
                 </div>
               </td>
@@ -310,8 +329,12 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+  import { absorptionNoteKey } from '~/utils/nutrition-absorption'
   import { format, parseISO } from 'date-fns'
   import { resolveWindowKey } from '#shared/window-keys'
+
+  const { t } = useTranslate('nutrition')
 
   const props = defineProps<{
     windows: any[]
@@ -400,8 +423,8 @@
     const absorptionType = String(window.lockedMeal?.absorptionType || '').trim()
     const prepMinutes = Number(window.lockedMeal?.prepMinutes || 0)
 
-    if (absorptionType) parts.push(`${absorptionType} absorption`)
-    if (prepMinutes > 0) parts.push(`${prepMinutes}m prep`)
+    if (absorptionType) parts.push(t.value(absorptionNoteKey(absorptionType)))
+    if (prepMinutes > 0) parts.push(t.value('prep_minutes', { minutes: prepMinutes }))
 
     return parts.join(' • ')
   }

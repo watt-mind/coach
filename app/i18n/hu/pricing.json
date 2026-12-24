@@ -12,7 +12,8 @@
     "monthly": "Havi",
     "per_month": "/ hó",
     "per_year": "/ év",
-    "save_pct": "Spórolj {pct}%"
+    "save_pct": "Spórolj {pct}%",
+    "price_per_mo": "{price}/hó"
   },
   "btn": {
     "choose_supporter": "Támogató választása",

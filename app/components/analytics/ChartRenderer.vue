@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { Bar, Line, Scatter, Radar } from 'vue-chartjs'
   import { ensureChartJsAnnotationDefaults } from '~/utils/chartjs-annotation'
   import {
@@ -99,6 +100,7 @@
   })
   const isMobile = breakpoints.smaller('sm')
 
+  const { t } = useTranslate('analytics')
   const { onScrub } = useAnalyticsBus()
 
   // Sync crosshair across pinned charts via the scrub bus
@@ -514,7 +516,7 @@
       :destroy-delay="0"
     />
     <div v-else class="flex h-full items-center justify-center text-xs italic text-neutral-400">
-      Unsupported chart type: {{ visualType }}
+      {{ t('chart_unsupported', { type: visualType }) }}
     </div>
   </div>
 </template>

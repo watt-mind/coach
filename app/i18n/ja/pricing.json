@@ -12,7 +12,8 @@
     "monthly": "毎月",
     "per_month": "/ 月",
     "per_year": "/ 年",
-    "save_pct": "{pct}% 節約"
+    "save_pct": "{pct}% 節約",
+    "price_per_mo": "{price}/月"
   },
   "btn": {
     "choose_supporter": "サポーターを選択",

@@ -360,5 +360,9 @@ describe('runDeleteUserAccount and AI usage', () => {
 it('tells the athlete to cancel store subscriptions in the store', () => {
   const source = readFileSync('app/components/settings/DangerZone.vue', 'utf8')
   const modal = source.slice(source.indexOf('isDeleteAccountModalOpen"'))
-  expect(modal).toMatch(/App Store or Google Play subscriptions: cancel those in the store/)
+  expect(modal).toContain("t('danger_modal_delete_account_billing')")
+  const texts = JSON.parse(readFileSync('app/i18n/en/settings.json', 'utf8'))
+  expect(texts.danger_modal_delete_account_billing).toMatch(
+    /App Store or Google Play subscriptions: cancel those in the store/
+  )
 })

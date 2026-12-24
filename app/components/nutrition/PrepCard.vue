@@ -12,10 +12,10 @@
           <h3
             class="font-semibold text-lg text-orange-900 dark:text-orange-100 uppercase tracking-tight"
           >
-            Nutrition & Fueling Prep
+            {{ t('prep_title') }}
           </h3>
           <div class="text-xs text-orange-700 dark:text-orange-300 font-medium">
-            {{ fuelingPlan.notes?.[0] || 'Strategic fueling for metabolic efficiency' }}
+            {{ fuelingPlan.notes?.[0] || t('prep_default_note') }}
           </div>
         </div>
       </div>
@@ -47,7 +47,7 @@
             }
           "
         >
-          Why Fuel State {{ fuelState }}?
+          {{ t('why_fuel_state', { state: fuelState }) }}
         </UButton>
 
         <!-- Gut Training Badge -->
@@ -57,7 +57,7 @@
           variant="solid"
           class="animate-pulse font-black text-[10px] uppercase"
         >
-          Gut Training Session
+          {{ t('gut_session') }}
         </UBadge>
       </div>
     </div>
@@ -70,7 +70,7 @@
         <div
           class="text-[10px] uppercase font-black text-orange-600 dark:text-orange-400 tracking-widest mb-1"
         >
-          Target Fluid
+          {{ t('target_fluid') }}
         </div>
         <div class="text-xl font-black text-orange-900 dark:text-orange-100">
           {{ (intraWindow?.targetFluid / 1000).toFixed(1) }} L
@@ -82,7 +82,7 @@
         <div
           class="text-[10px] uppercase font-black text-orange-600 dark:text-orange-400 tracking-widest mb-1"
         >
-          Target Sodium
+          {{ t('target_sodium') }}
         </div>
         <div class="text-xl font-black text-orange-900 dark:text-orange-100">
           {{ intraWindow?.targetSodium }} mg
@@ -100,7 +100,7 @@
           class="text-xs font-bold text-orange-700 dark:text-orange-300 uppercase tracking-wider flex items-center gap-1"
         >
           <UIcon name="i-heroicons-list-bullet" class="w-4 h-4" />
-          Intra-Workout Script (Total {{ intraWindow.targetCarbs }}g Carbs)
+          {{ t('intra_script_total', { grams: intraWindow.targetCarbs }) }}
         </div>
         <UBadge
           v-if="strategyLabel"
@@ -142,7 +142,7 @@
           class="text-[10px] font-black uppercase text-orange-600 dark:text-orange-400 tracking-widest flex items-center gap-1"
         >
           <UIcon name="i-heroicons-sun" class="w-3.5 h-3.5" />
-          Pre-Workout Target
+          {{ t('pre_target') }}
         </div>
         <div class="flex items-center gap-4">
           <div
@@ -166,7 +166,7 @@
           class="text-[10px] font-black uppercase text-orange-600 dark:text-orange-400 tracking-widest flex items-center gap-1"
         >
           <UIcon name="i-heroicons-sparkles" class="w-3.5 h-3.5" />
-          Post-Workout Recovery
+          {{ t('window_post') }}
         </div>
         <div class="flex items-center gap-4">
           <div
@@ -192,18 +192,18 @@
       content: 'sm:max-w-lg z-[9999]',
       overlay: 'z-[9998]'
     }"
-    title="Fuel State Breakdown"
-    description="Technical details on how your fueling state was calculated based on workout intensity and triggers."
+    :title="t('breakdown_title')"
+    :description="t('breakdown_desc')"
   >
     <template #content>
       <div class="p-6 space-y-5">
         <div class="flex items-start justify-between gap-3">
           <div>
             <h3 class="text-lg font-black uppercase tracking-tight text-gray-900 dark:text-white">
-              Fuel State {{ fuelState }} Breakdown
+              {{ t('breakdown_heading', { state: fuelState }) }}
             </h3>
             <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
-              How this workout was classified for fueling.
+              {{ t('breakdown_how') }}
             </p>
           </div>
           <UBadge color="primary" variant="soft" class="font-black uppercase text-[10px]">
@@ -216,9 +216,11 @@
             class="flex items-start justify-between gap-3 py-2 border-b border-gray-100 dark:border-gray-800"
           >
             <div>
-              <p class="text-sm font-bold text-gray-700 dark:text-gray-200">Workout Intensity</p>
+              <p class="text-sm font-bold text-gray-700 dark:text-gray-200">
+                {{ t('workout_intensity') }}
+              </p>
               <p class="text-[11px] text-gray-500 dark:text-gray-400">
-                Intensity factor used to pick the fuel state.
+                {{ t('intensity_desc') }}
               </p>
             </div>
             <p class="text-sm font-black text-gray-900 dark:text-white">
@@ -230,9 +232,11 @@
             class="flex items-start justify-between gap-3 py-2 border-b border-gray-100 dark:border-gray-800"
           >
             <div>
-              <p class="text-sm font-bold text-gray-700 dark:text-gray-200">Your Thresholds</p>
+              <p class="text-sm font-bold text-gray-700 dark:text-gray-200">
+                {{ t('your_thresholds') }}
+              </p>
               <p class="text-[11px] text-gray-500 dark:text-gray-400">
-                State 2 starts above State 1 trigger; State 3 starts above State 2 trigger.
+                {{ t('thresholds_desc') }}
               </p>
             </div>
             <p class="text-sm font-black text-gray-900 dark:text-white whitespace-pre-line">
@@ -244,9 +248,11 @@
             class="flex items-start justify-between gap-3 py-2 border-b border-gray-100 dark:border-gray-800"
           >
             <div>
-              <p class="text-sm font-bold text-gray-700 dark:text-gray-200">Selected Rule</p>
+              <p class="text-sm font-bold text-gray-700 dark:text-gray-200">
+                {{ t('selected_rule') }}
+              </p>
               <p class="text-[11px] text-gray-500 dark:text-gray-400">
-                Applied directly from your Fuel State trigger settings.
+                {{ t('selected_rule_desc') }}
               </p>
             </div>
             <p
@@ -260,9 +266,11 @@
             class="flex items-start justify-between gap-3 py-2 border-b border-gray-100 dark:border-gray-800"
           >
             <div>
-              <p class="text-sm font-bold text-gray-700 dark:text-gray-200">Workout Context</p>
+              <p class="text-sm font-bold text-gray-700 dark:text-gray-200">
+                {{ t('workout_context') }}
+              </p>
               <p class="text-[11px] text-gray-500 dark:text-gray-400">
-                Session duration and strategy affect script details.
+                {{ t('workout_context_desc') }}
               </p>
             </div>
             <p class="text-sm font-black text-gray-900 dark:text-white text-right">
@@ -274,9 +282,11 @@
             class="flex items-start justify-between gap-3 py-2 border-b border-gray-100 dark:border-gray-800"
           >
             <div>
-              <p class="text-sm font-bold text-gray-700 dark:text-gray-200">Intra-Workout Target</p>
+              <p class="text-sm font-bold text-gray-700 dark:text-gray-200">
+                {{ t('intra_target') }}
+              </p>
               <p class="text-[11px] text-gray-500 dark:text-gray-400">
-                Final carbs/fluid/sodium from this classification.
+                {{ t('intra_target_desc') }}
               </p>
             </div>
             <p class="text-sm font-black text-gray-900 dark:text-white text-right">
@@ -291,11 +301,10 @@
           <p
             class="text-xs font-bold text-primary-700 dark:text-primary-300 uppercase tracking-wider"
           >
-            What to change if this looks off
+            {{ t('what_to_change') }}
           </p>
           <p class="text-xs text-primary-600 dark:text-primary-400 mt-1 leading-relaxed">
-            Adjust Intensity Factor in the workout structure or update Fuel State triggers in
-            Nutrition Settings.
+            {{ t('what_to_change_desc') }}
           </p>
         </div>
 
@@ -310,7 +319,7 @@
             }
           "
         >
-          Close
+          {{ $t({ key: 'a11y_close', ns: 'common' }) }}
         </UButton>
       </div>
     </template>
@@ -318,6 +327,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('nutrition')
   defineOptions({
     inheritAttrs: false
   })
@@ -342,11 +354,11 @@
 
   const showFuelStateModal = ref(false)
 
-  const fuelingStrategies = [
-    { label: 'Standard', value: 'STANDARD' },
-    { label: 'Train Low', value: 'TRAIN_LOW' },
-    { label: 'High Carb', value: 'HIGH_CARB' }
-  ]
+  const fuelingStrategies = computed(() => [
+    { label: t.value('strategy_standard'), value: 'STANDARD' },
+    { label: t.value('strategy_train_low'), value: 'TRAIN_LOW' },
+    { label: t.value('strategy_high_carb'), value: 'HIGH_CARB' }
+  ])
 
   const selectedStrategy = computed(() => props.strategyOverride || 'STANDARD')
 
@@ -372,16 +384,16 @@
   )
 
   const strategyLabel = computed(() => {
-    if (props.fuelState === 3) return 'Gut Training: Active'
-    if (props.fuelState === 2) return 'Steady Fueling'
-    if (props.fuelState === 1) return 'Low Intensity'
+    if (props.fuelState === 3) return t.value('gut_training_active')
+    if (props.fuelState === 2) return t.value('steady_fueling')
+    if (props.fuelState === 1) return t.value('low_intensity')
     return null
   })
 
   const stateLabel = computed(() => {
-    if (props.fuelState === 3) return 'Performance'
-    if (props.fuelState === 2) return 'Steady'
-    return 'Eco'
+    if (props.fuelState === 3) return t.value('state_performance')
+    if (props.fuelState === 2) return t.value('state_steady')
+    return t.value('state_eco')
   })
 
   const resolvedSettings = computed(() => ({
@@ -414,10 +426,15 @@
     const intensity = resolvedIntensity.value
     const s1 = resolvedSettings.value.fuelState1Trigger
     const s2 = resolvedSettings.value.fuelState2Trigger
-    if (intensity > s2) return `IF ${intensity.toFixed(2)} > ${s2.toFixed(2)}\n→ Fuel State 3`
+    if (intensity > s2)
+      return t.value('rule_state3', { intensity: intensity.toFixed(2), s2: s2.toFixed(2) })
     if (intensity > s1)
-      return `IF ${intensity.toFixed(2)} > ${s1.toFixed(2)} and <= ${s2.toFixed(2)}\n→ Fuel State 2`
-    return `IF ${intensity.toFixed(2)} <= ${s1.toFixed(2)}\n→ Fuel State 1`
+      return t.value('rule_state2', {
+        intensity: intensity.toFixed(2),
+        s1: s1.toFixed(2),
+        s2: s2.toFixed(2)
+      })
+    return t.value('rule_state1', { intensity: intensity.toFixed(2), s1: s1.toFixed(2) })
   })
 
   const workoutContextDisplay = computed(() => {

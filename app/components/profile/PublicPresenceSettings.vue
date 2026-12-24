@@ -5,13 +5,15 @@
         <template #header>
           <div class="flex items-start justify-between gap-4">
             <div>
-              <h3 class="text-lg font-semibold text-highlighted">Coach Profile</h3>
+              <h3 class="text-lg font-semibold text-highlighted">
+                {{ t('public_coach_profile_title') }}
+              </h3>
               <p class="mt-1 text-sm text-muted">
-                Create a public coach minisite with a strong CTA and curated sections.
+                {{ t('public_coach_profile_desc') }}
               </p>
             </div>
             <UBadge :color="coachProfile.settings.enabled ? 'success' : 'neutral'" variant="soft">
-              {{ coachProfile.settings.enabled ? 'Enabled' : 'Disabled' }}
+              {{ coachProfile.settings.enabled ? t('public_enabled') : t('public_disabled') }}
             </UBadge>
           </div>
         </template>
@@ -39,11 +41,11 @@
             ]"
           />
 
-          <UFormField label="Enable coach page">
+          <UFormField :label="t('public_coach_enable')">
             <USwitch v-model="coachProfile.settings.enabled" />
           </UFormField>
 
-          <UFormField label="Coach slug">
+          <UFormField :label="t('public_coach_slug')">
             <UInput
               :model-value="coachProfile.settings.slug ?? undefined"
               placeholder="coach-jane"
@@ -52,7 +54,7 @@
             />
           </UFormField>
 
-          <UFormField label="Display name">
+          <UFormField :label="t('public_display_name')">
             <UInput
               :model-value="coachProfile.settings.displayName ?? undefined"
               placeholder="Coach Jane Doe"
@@ -61,16 +63,16 @@
             />
           </UFormField>
 
-          <UFormField label="Headline">
+          <UFormField :label="t('public_headline')">
             <UInput
               :model-value="coachProfile.settings.headline ?? undefined"
-              placeholder="Helping busy athletes train with clarity."
+              :placeholder="t('public_headline_placeholder')"
               class="w-full"
               @update:model-value="coachProfile.settings.headline = $event ?? null"
             />
           </UFormField>
 
-          <UFormField label="Brand">
+          <UFormField :label="t('public_brand')">
             <UInput
               :model-value="coachProfile.settings.coachingBrand ?? undefined"
               placeholder="Summit Endurance"
@@ -80,8 +82,8 @@
           </UFormField>
 
           <UFormField
-            label="Primary CTA URL"
-            help="Optional. Leave empty to hide the button for now."
+            :label="t('public_cta_url')"
+            :help="t('public_cta_url_help')"
             :error="coachErrors['settings.ctaUrl']"
           >
             <UInput
@@ -92,7 +94,7 @@
             />
           </UFormField>
 
-          <UFormField label="SEO title">
+          <UFormField :label="t('public_seo_title')">
             <UInput
               :model-value="coachProfile.settings.seoTitle ?? undefined"
               placeholder="Coach Jane | Endurance Coaching"
@@ -101,7 +103,7 @@
             />
           </UFormField>
 
-          <UFormField label="SEO description">
+          <UFormField :label="t('public_seo_description')">
             <UTextarea
               :model-value="coachProfile.settings.seoDescription ?? undefined"
               :rows="3"
@@ -112,7 +114,7 @@
 
           <div class="flex flex-col gap-3">
             <div class="text-xs text-muted">
-              {{ coachPreviewUrl || 'Set a slug to generate the public URL.' }}
+              {{ coachPreviewUrl || t('public_url_hint') }}
             </div>
             <div class="flex flex-col gap-2 sm:flex-row sm:justify-between">
               <div class="flex gap-2">
@@ -124,7 +126,7 @@
                   :disabled="!coachPreviewUrl"
                   target="_blank"
                 >
-                  Preview
+                  {{ t('public_preview') }}
                 </UButton>
                 <UButton
                   :to="coachEditUrl"
@@ -132,7 +134,7 @@
                   class="w-full sm:w-auto justify-center"
                   :disabled="!coachPreviewUrl"
                 >
-                  Edit Page
+                  {{ t('public_edit_page') }}
                 </UButton>
               </div>
               <UButton
@@ -145,7 +147,7 @@
                   }
                 "
               >
-                Save Coach Settings
+                {{ t('public_save_coach') }}
               </UButton>
             </div>
           </div>
@@ -156,25 +158,24 @@
         <template #header>
           <div class="flex items-start justify-between gap-4">
             <div>
-              <h3 class="text-lg font-semibold text-highlighted">Coach Start Page</h3>
+              <h3 class="text-lg font-semibold text-highlighted">{{ t('public_start_title') }}</h3>
               <p class="mt-1 text-sm text-muted">
-                Configure the public start funnel where athletes request coaching before they sign
-                up or log in.
+                {{ t('public_start_desc') }}
               </p>
             </div>
             <UBadge :color="coachStartPage.enabled ? 'success' : 'neutral'" variant="soft">
-              {{ coachStartPage.enabled ? 'Enabled' : 'Disabled' }}
+              {{ coachStartPage.enabled ? t('public_enabled') : t('public_disabled') }}
             </UBadge>
           </div>
         </template>
 
         <div class="space-y-4">
-          <UFormField label="Enable coach start page">
+          <UFormField :label="t('public_start_enable')">
             <USwitch v-model="coachStartPage.enabled" />
           </UFormField>
 
           <div class="text-xs text-muted">
-            {{ coachStartPreviewUrl || 'Set a coach slug to generate the public start URL.' }}
+            {{ coachStartPreviewUrl || t('public_start_url_hint') }}
           </div>
 
           <div class="flex flex-col gap-2 sm:flex-row sm:justify-between">
@@ -187,7 +188,7 @@
                 :disabled="!coachStartPreviewUrl"
                 target="_blank"
               >
-                Preview Start Page
+                {{ t('public_start_preview') }}
               </UButton>
               <UButton
                 :to="coachStartEditUrl"
@@ -195,7 +196,7 @@
                 class="w-full sm:w-auto justify-center"
                 :disabled="!coachStartPreviewUrl"
               >
-                Edit Start Page
+                {{ t('public_start_edit') }}
               </UButton>
             </div>
             <UButton
@@ -208,7 +209,7 @@
                 }
               "
             >
-              Save Start Page
+              {{ t('public_start_save') }}
             </UButton>
           </div>
         </div>
@@ -218,112 +219,116 @@
         <template #header>
           <div class="flex items-start justify-between gap-4">
             <div>
-              <h3 class="text-lg font-semibold text-highlighted">Direct Invite Page</h3>
+              <h3 class="text-lg font-semibold text-highlighted">{{ t('public_join_title') }}</h3>
               <p class="mt-1 text-sm text-muted">
-                Customize the branded page used for raw `/join/:code` coach-generated invite links.
+                {{ t('public_join_desc') }}
               </p>
             </div>
             <UBadge :color="coachJoinPage.enabled ? 'success' : 'neutral'" variant="soft">
-              {{ coachJoinPage.enabled ? 'Enabled' : 'Disabled' }}
+              {{ coachJoinPage.enabled ? t('public_enabled') : t('public_disabled') }}
             </UBadge>
           </div>
         </template>
 
         <div class="space-y-4">
-          <UFormField label="Enable branded direct invite page">
+          <UFormField :label="t('public_join_enable')">
             <USwitch v-model="coachJoinPage.enabled" />
           </UFormField>
 
-          <UFormField label="Join headline">
+          <UFormField :label="t('public_join_headline')">
             <UInput
               :model-value="coachJoinPage.headline ?? undefined"
-              placeholder="Join Coach Jane inside Coach Watts"
+              :placeholder="t('public_join_headline_placeholder')"
               class="w-full"
               @update:model-value="coachJoinPage.headline = $event ?? null"
             />
           </UFormField>
 
-          <UFormField label="Join intro">
+          <UFormField :label="t('public_join_intro')">
             <UTextarea
               :model-value="coachJoinPage.intro ?? undefined"
               :rows="3"
               class="w-full"
-              placeholder="Explain what athletes are about to do and why this is the right next step."
+              :placeholder="t('public_join_intro_placeholder')"
               @update:model-value="coachJoinPage.intro = $event ?? null"
             />
           </UFormField>
 
-          <UFormField label="CTA label">
+          <UFormField :label="t('public_join_cta_label')">
             <UInput
               :model-value="coachJoinPage.ctaLabel ?? undefined"
-              placeholder="Join this coach"
+              :placeholder="t('public_join_cta_placeholder')"
               class="w-full"
               @update:model-value="coachJoinPage.ctaLabel = $event ?? null"
             />
           </UFormField>
 
-          <UFormField label="Welcome title">
+          <UFormField :label="t('public_join_welcome_title')">
             <UInput
               :model-value="coachJoinPage.welcomeTitle ?? undefined"
-              placeholder="What joining means"
+              :placeholder="t('public_join_welcome_title_placeholder')"
               class="w-full"
               @update:model-value="coachJoinPage.welcomeTitle = $event ?? null"
             />
           </UFormField>
 
-          <UFormField label="Welcome copy">
+          <UFormField :label="t('public_join_welcome_copy')">
             <PublicRichTextEditor
               v-model="coachJoinPage.welcomeBody"
-              placeholder="Explain how athletes will work with you after they join."
+              :placeholder="t('public_join_welcome_copy_placeholder')"
             />
           </UFormField>
 
           <div class="grid gap-4 lg:grid-cols-2">
-            <UFormField label="Trust section title">
+            <UFormField :label="t('public_join_trust_title')">
               <UInput
                 :model-value="coachJoinPage.trustTitle ?? undefined"
-                placeholder="Why join with confidence"
+                :placeholder="t('public_join_trust_title_placeholder')"
                 class="w-full"
                 @update:model-value="coachJoinPage.trustTitle = $event ?? null"
               />
             </UFormField>
-            <UFormField label="Trust note">
+            <UFormField :label="t('public_join_trust_note')">
               <UTextarea
                 :model-value="coachJoinPage.trustNote ?? undefined"
                 :rows="3"
                 class="w-full"
-                placeholder="Clarify what joining under this coach means inside Coach Watts."
+                :placeholder="t('public_join_trust_note_placeholder')"
                 @update:model-value="coachJoinPage.trustNote = $event ?? null"
               />
             </UFormField>
           </div>
 
-          <UFormField label="No active invite fallback note">
+          <UFormField :label="t('public_join_fallback_note')">
             <UTextarea
               :model-value="coachJoinPage.unavailableMessage ?? undefined"
               :rows="3"
               class="w-full"
-              placeholder="Shown when you preview the page without an active public invite."
+              :placeholder="t('public_join_fallback_note_placeholder')"
               @update:model-value="coachJoinPage.unavailableMessage = $event ?? null"
             />
           </UFormField>
 
           <div class="space-y-3">
-            <div class="text-sm font-semibold text-highlighted">Join steps</div>
+            <div class="text-sm font-semibold text-highlighted">{{ t('public_join_steps') }}</div>
             <div
               v-for="(step, index) in coachJoinPage.steps"
               :key="step.id"
               class="rounded-2xl border border-default/70 p-4"
             >
               <div class="text-xs font-black uppercase tracking-[0.18em] text-primary">
-                Step {{ index + 1 }}
+                {{ t('public_join_step_number', { number: index + 1 }) }}
               </div>
               <div class="mt-3 grid gap-3">
-                <UInput v-model="step.title" placeholder="Step title" class="w-full" />
+                <UInput
+                  v-model="step.title"
+                  :placeholder="t('public_join_step_title')"
+                  class="w-full"
+                />
                 <UTextarea
                   v-model="step.description"
                   :rows="2"
-                  placeholder="Step description"
+                  :placeholder="t('public_join_step_desc')"
                   class="w-full"
                 />
               </div>
@@ -333,9 +338,9 @@
           <div class="space-y-3">
             <div class="flex items-center justify-between gap-3">
               <div>
-                <div class="text-sm font-semibold text-highlighted">Join FAQ</div>
+                <div class="text-sm font-semibold text-highlighted">{{ t('public_join_faq') }}</div>
                 <div class="text-xs text-muted">
-                  Reassure athletes before they create an account or connect under you.
+                  {{ t('public_join_faq_desc') }}
                 </div>
               </div>
               <UButton
@@ -348,7 +353,7 @@
                   }
                 "
               >
-                Add question
+                {{ t('public_join_add_question') }}
               </UButton>
             </div>
             <div
@@ -356,10 +361,14 @@
               :key="item.id"
               class="space-y-3 rounded-2xl border border-default/70 p-4"
             >
-              <UInput v-model="item.question" placeholder="Question" class="w-full" />
+              <UInput
+                v-model="item.question"
+                :placeholder="t('public_join_question')"
+                class="w-full"
+              />
               <PublicRichTextEditor
                 v-model="item.answer"
-                placeholder="Answer this question clearly and directly."
+                :placeholder="t('public_join_answer_placeholder')"
               />
               <div class="flex justify-end">
                 <UButton
@@ -372,7 +381,7 @@
                     }
                   "
                 >
-                  Remove
+                  {{ t('public_remove') }}
                 </UButton>
               </div>
             </div>
@@ -380,7 +389,7 @@
 
           <div class="flex flex-col gap-3">
             <div class="text-xs text-muted">
-              {{ coachJoinPreviewUrl || 'Set a coach slug to generate the public join URL.' }}
+              {{ coachJoinPreviewUrl || t('public_join_url_hint') }}
             </div>
             <div class="flex flex-col gap-2 sm:flex-row sm:justify-between">
               <UButton
@@ -391,7 +400,7 @@
                 :disabled="!coachJoinPreviewUrl"
                 target="_blank"
               >
-                Preview Join Page
+                {{ t('public_join_preview') }}
               </UButton>
               <UButton
                 color="primary"
@@ -403,7 +412,7 @@
                   }
                 "
               >
-                Save Join Page
+                {{ t('public_join_save') }}
               </UButton>
             </div>
           </div>
@@ -414,13 +423,15 @@
         <template #header>
           <div class="flex items-start justify-between gap-4">
             <div>
-              <h3 class="text-lg font-semibold text-highlighted">Athlete Profile</h3>
+              <h3 class="text-lg font-semibold text-highlighted">
+                {{ t('public_athlete_title') }}
+              </h3>
               <p class="mt-1 text-sm text-muted">
-                Create a separate athlete page focused on story, highlights, and achievements.
+                {{ t('public_athlete_desc') }}
               </p>
             </div>
             <UBadge :color="athleteProfile.settings.enabled ? 'success' : 'neutral'" variant="soft">
-              {{ athleteProfile.settings.enabled ? 'Enabled' : 'Disabled' }}
+              {{ athleteProfile.settings.enabled ? t('public_enabled') : t('public_disabled') }}
             </UBadge>
           </div>
         </template>
@@ -448,11 +459,11 @@
             ]"
           />
 
-          <UFormField label="Enable athlete page">
+          <UFormField :label="t('public_athlete_enable')">
             <USwitch v-model="athleteProfile.settings.enabled" />
           </UFormField>
 
-          <UFormField label="Athlete slug">
+          <UFormField :label="t('public_athlete_slug')">
             <UInput
               :model-value="athleteProfile.settings.slug ?? undefined"
               placeholder="athlete-jane"
@@ -461,7 +472,7 @@
             />
           </UFormField>
 
-          <UFormField label="Display name">
+          <UFormField :label="t('public_display_name')">
             <UInput
               :model-value="athleteProfile.settings.displayName ?? undefined"
               placeholder="Jane Doe"
@@ -470,16 +481,16 @@
             />
           </UFormField>
 
-          <UFormField label="Headline">
+          <UFormField :label="t('public_headline')">
             <UInput
               :model-value="athleteProfile.settings.headline ?? undefined"
-              placeholder="Marathoner, mountain lover, and consistency nerd."
+              :placeholder="t('public_athlete_headline_placeholder')"
               class="w-full"
               @update:model-value="athleteProfile.settings.headline = $event ?? null"
             />
           </UFormField>
 
-          <UFormField label="SEO title">
+          <UFormField :label="t('public_seo_title')">
             <UInput
               :model-value="athleteProfile.settings.seoTitle ?? undefined"
               placeholder="Jane Doe | Athlete"
@@ -488,7 +499,7 @@
             />
           </UFormField>
 
-          <UFormField label="SEO description">
+          <UFormField :label="t('public_seo_description')">
             <UTextarea
               :model-value="athleteProfile.settings.seoDescription ?? undefined"
               :rows="3"
@@ -499,7 +510,7 @@
 
           <div class="flex flex-col gap-3">
             <div class="text-xs text-muted">
-              {{ athletePreviewUrl || 'Set a slug to generate the public URL.' }}
+              {{ athletePreviewUrl || t('public_url_hint') }}
             </div>
             <div class="flex flex-col gap-2 sm:flex-row sm:justify-between">
               <UButton
@@ -510,7 +521,7 @@
                 :disabled="!athletePreviewUrl"
                 target="_blank"
               >
-                Preview
+                {{ t('public_preview') }}
               </UButton>
               <UButton
                 :to="athleteEditUrl"
@@ -518,7 +529,7 @@
                 class="w-full sm:w-auto justify-center"
                 :disabled="!athletePreviewUrl"
               >
-                Edit Page
+                {{ t('public_edit_page') }}
               </UButton>
               <UButton
                 color="primary"
@@ -530,7 +541,7 @@
                   }
                 "
               >
-                Save Athlete Settings
+                {{ t('public_save_athlete') }}
               </UButton>
             </div>
           </div>
@@ -541,31 +552,36 @@
     <UCard :ui="profileSettingsCardUi">
       <template #header>
         <div>
-          <h3 class="text-lg font-semibold text-highlighted">How it works</h3>
+          <h3 class="text-lg font-semibold text-highlighted">{{ t('public_how_title') }}</h3>
           <p class="mt-1 text-sm text-muted">
-            Settings decide whether each page is live. Edit mode lets you reorder sections, hide
-            blocks, manage media, and shape the page visually.
+            {{ t('public_how_desc') }}
           </p>
         </div>
       </template>
 
       <div class="grid gap-4 md:grid-cols-3">
         <div class="rounded-2xl border border-default/70 bg-muted/10 p-4">
-          <div class="text-xs font-black uppercase tracking-[0.2em] text-primary">1. Enable</div>
+          <div class="text-xs font-black uppercase tracking-[0.2em] text-primary">
+            {{ t('public_how_step1') }}
+          </div>
           <p class="mt-2 text-sm text-muted">
-            Turn on the coach and/or athlete presence you actually want to publish.
+            {{ t('public_how_step1_desc') }}
           </p>
         </div>
         <div class="rounded-2xl border border-default/70 bg-muted/10 p-4">
-          <div class="text-xs font-black uppercase tracking-[0.2em] text-primary">2. Edit</div>
+          <div class="text-xs font-black uppercase tracking-[0.2em] text-primary">
+            {{ t('public_how_step2') }}
+          </div>
           <p class="mt-2 text-sm text-muted">
-            Open the public page in edit mode to rearrange sections and update content.
+            {{ t('public_how_step2_desc') }}
           </p>
         </div>
         <div class="rounded-2xl border border-default/70 bg-muted/10 p-4">
-          <div class="text-xs font-black uppercase tracking-[0.2em] text-primary">3. Share</div>
+          <div class="text-xs font-black uppercase tracking-[0.2em] text-primary">
+            {{ t('public_how_step3') }}
+          </div>
           <p class="mt-2 text-sm text-muted">
-            Use the public route directly once the page is ready to go live.
+            {{ t('public_how_step3_desc') }}
           </p>
         </div>
       </div>
@@ -779,7 +795,7 @@
     attemptedCoachSave.value = true
     if (Object.keys(coachErrors.value).length) {
       toast.add({
-        title: 'Check the form',
+        title: t.value('public_toast_check_form'),
         description: getFirstValidationMessage(coachErrors.value),
         color: 'warning'
       })
@@ -796,14 +812,14 @@
       applyCoachProfileFromServer()
       attemptedCoachSave.value = false
       toast.add({
-        title: 'Coach profile saved',
-        description: 'Coach public presence settings are updated.',
+        title: t.value('public_toast_coach_saved'),
+        description: t.value('public_toast_coach_saved_desc'),
         color: 'success'
       })
     } catch (error: any) {
       toast.add({
-        title: 'Save failed',
-        description: formatPublicPresenceApiError(error, 'Could not save the coach profile.'),
+        title: t.value('public_toast_save_failed'),
+        description: formatPublicPresenceApiError(error, t.value('public_toast_coach_failed_desc')),
         color: 'error'
       })
     } finally {
@@ -815,7 +831,7 @@
     attemptedAthleteSave.value = true
     if (Object.keys(athleteErrors.value).length) {
       toast.add({
-        title: 'Check the form',
+        title: t.value('public_toast_check_form'),
         description: getFirstValidationMessage(athleteErrors.value),
         color: 'warning'
       })
@@ -832,14 +848,17 @@
       applyAthleteProfileFromServer()
       attemptedAthleteSave.value = false
       toast.add({
-        title: 'Athlete profile saved',
-        description: 'Athlete public presence settings are updated.',
+        title: t.value('public_toast_athlete_saved'),
+        description: t.value('public_toast_athlete_saved_desc'),
         color: 'success'
       })
     } catch (error: any) {
       toast.add({
-        title: 'Save failed',
-        description: formatPublicPresenceApiError(error, 'Could not save the athlete profile.'),
+        title: t.value('public_toast_save_failed'),
+        description: formatPublicPresenceApiError(
+          error,
+          t.value('public_toast_athlete_failed_desc')
+        ),
         color: 'error'
       })
     } finally {
@@ -858,14 +877,14 @@
       applyCoachJoinFromServer()
       applyCoachProfileFromServer()
       toast.add({
-        title: 'Coach join page saved',
-        description: 'Your branded coach join flow is updated.',
+        title: t.value('public_toast_join_saved'),
+        description: t.value('public_toast_join_saved_desc'),
         color: 'success'
       })
     } catch (error: any) {
       toast.add({
-        title: 'Save failed',
-        description: formatPublicPresenceApiError(error, 'Could not save the coach join page.'),
+        title: t.value('public_toast_save_failed'),
+        description: formatPublicPresenceApiError(error, t.value('public_toast_join_failed_desc')),
         color: 'error'
       })
     } finally {
@@ -884,14 +903,14 @@
       applyCoachStartFromServer()
       applyCoachProfileFromServer()
       toast.add({
-        title: 'Coach start page saved',
-        description: 'Your request-based coach start page is updated.',
+        title: t.value('public_toast_start_saved'),
+        description: t.value('public_toast_start_saved_desc'),
         color: 'success'
       })
     } catch (error: any) {
       toast.add({
-        title: 'Save failed',
-        description: formatPublicPresenceApiError(error, 'Could not save the coach start page.'),
+        title: t.value('public_toast_save_failed'),
+        description: formatPublicPresenceApiError(error, t.value('public_toast_start_failed_desc')),
         color: 'error'
       })
     } finally {

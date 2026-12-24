@@ -43,6 +43,7 @@ import enPublicCoach from '../i18n/en/public-coach.json'
 import enPlans from '../i18n/en/plans.json'
 import enShare from '../i18n/en/share.json'
 import enRecommendations from '../i18n/en/recommendations.json'
+import enAnalytics from '../i18n/en/analytics.json'
 
 import {
   AI_LANGUAGE_TO_UI_LOCALE,
@@ -82,6 +83,7 @@ const ENGLISH_MESSAGES = {
   'en:plans': enPlans,
   'en:share': enShare,
   'en:recommendations': enRecommendations,
+  'en:analytics': enAnalytics,
   'en:dashboard': enDashboard,
   'en:activities': enActivities,
   'en:library': enLibrary,

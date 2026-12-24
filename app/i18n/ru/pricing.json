@@ -12,7 +12,8 @@
     "monthly": "Ежемесячно",
     "per_month": "/ месяц",
     "per_year": "/ год",
-    "save_pct": "Сэкономьте {pct}%"
+    "save_pct": "Сэкономьте {pct}%",
+    "price_per_mo": "{price}/мес."
   },
   "btn": {
     "choose_supporter": "Выберите сторонника",

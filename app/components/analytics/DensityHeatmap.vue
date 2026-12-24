@@ -2,16 +2,16 @@
   <div class="relative h-full w-full p-2 sm:p-4 flex flex-col gap-2 overflow-hidden">
     <div class="flex items-center justify-between px-2">
       <div class="text-[10px] font-black uppercase tracking-widest text-muted">
-        {{ config.name || 'Density Analysis' }}
+        {{ config.name || t('density_title') }}
       </div>
       <div class="flex items-center gap-4 text-[10px] font-bold text-muted">
         <div class="flex items-center gap-1.5">
           <div class="h-2 w-2 rounded-full bg-blue-500/20" />
-          Low
+          {{ t('density_low') }}
         </div>
         <div class="flex items-center gap-1.5">
           <div class="h-2 w-2 rounded-full bg-red-500" />
-          High
+          {{ t('density_high') }}
         </div>
       </div>
     </div>
@@ -46,11 +46,14 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
   const props = defineProps<{
     data: any
     config: any
   }>()
 
+  const { t } = useTranslate('analytics')
   const containerRef = ref<HTMLElement | null>(null)
   const canvasRef = ref<HTMLCanvasElement | null>(null)
   const theme = useTheme()
@@ -142,16 +145,20 @@
 
     const quadrants = isGrade
       ? [
-          { x: midX / 2, y: midY / 2, label: 'Low Grade · High Power' },
-          { x: midX + midX / 2, y: midY / 2, label: 'High Grade · High Power' },
-          { x: midX / 2, y: midY + midY / 2, label: 'Low Grade · Low Power' },
-          { x: midX + midX / 2, y: midY + midY / 2, label: 'High Grade · Low Power' }
+          { x: midX / 2, y: midY / 2, label: t.value('density_low_grade_high_power') },
+          { x: midX + midX / 2, y: midY / 2, label: t.value('density_high_grade_high_power') },
+          { x: midX / 2, y: midY + midY / 2, label: t.value('density_low_grade_low_power') },
+          { x: midX + midX / 2, y: midY + midY / 2, label: t.value('density_high_grade_low_power') }
         ]
       : [
-          { x: midX / 2, y: midY / 2, label: 'High Torque · Low Cadence' },
-          { x: midX + midX / 2, y: midY / 2, label: 'High Torque · High Cadence' },
-          { x: midX / 2, y: midY + midY / 2, label: 'Low Torque · Low Cadence' },
-          { x: midX + midX / 2, y: midY + midY / 2, label: 'Low Torque · High Cadence' }
+          { x: midX / 2, y: midY / 2, label: t.value('density_high_torque_low_cadence') },
+          { x: midX + midX / 2, y: midY / 2, label: t.value('density_high_torque_high_cadence') },
+          { x: midX / 2, y: midY + midY / 2, label: t.value('density_low_torque_low_cadence') },
+          {
+            x: midX + midX / 2,
+            y: midY + midY / 2,
+            label: t.value('density_low_torque_high_cadence')
+          }
         ]
 
     quadrants.forEach(({ x, y, label }) => {
@@ -171,4 +178,6 @@
   })
 
   watch(() => props.data, renderHeatmap, { deep: true })
+  // The canvas labels have to be drawn again when the language changes
+  watch(t, renderHeatmap)
 </script>

@@ -448,12 +448,12 @@
     middleware: 'auth'
   })
 
-  useHead({
-    title: 'Developer Settings',
-    meta: [
-      { name: 'description', content: 'Manage your API keys and access developer documentation.' }
-    ]
-  })
+  useHead(
+    computed(() => ({
+      title: t.value('dev_meta_title'),
+      meta: [{ name: 'description', content: t.value('dev_description') }]
+    }))
+  )
 
   const loading = ref(true)
   const apiKeys = ref<any[]>([])
@@ -472,7 +472,11 @@
       apiKeys.value = await ($fetch as any)('/api/settings/api-keys')
     } catch (error) {
       console.error('Failed to fetch keys:', error)
-      toast.add({ title: 'Error', description: 'Failed to load API keys', color: 'error' })
+      toast.add({
+        title: t.value('dev_toast_error_title'),
+        description: t.value('dev_toast_load_failed'),
+        color: 'error'
+      })
     } finally {
       loading.value = false
     }
@@ -496,7 +500,11 @@
       })
     } catch (error) {
       console.error('Failed to create key:', error)
-      toast.add({ title: 'Error', description: 'Failed to create API key', color: 'error' })
+      toast.add({
+        title: t.value('dev_toast_error_title'),
+        description: t.value('dev_toast_create_failed'),
+        color: 'error'
+      })
     } finally {
       creating.value = false
     }
@@ -524,7 +532,11 @@
       })
     } catch (error) {
       console.error('Failed to delete key:', error)
-      toast.add({ title: 'Error', description: 'Failed to revoke API key', color: 'error' })
+      toast.add({
+        title: t.value('dev_toast_error_title'),
+        description: t.value('dev_toast_revoke_failed'),
+        color: 'error'
+      })
     } finally {
       deleting.value = false
     }
@@ -532,7 +544,11 @@
 
   function copyKey() {
     navigator.clipboard.writeText(generatedKey.value)
-    toast.add({ title: 'Copied', description: 'API key copied to clipboard', color: 'success' })
+    toast.add({
+      title: t.value('dev_toast_copied_title'),
+      description: t.value('dev_toast_copied_desc'),
+      color: 'success'
+    })
   }
 
   function closeCreateModal() {

@@ -1,22 +1,22 @@
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { ANALYTICS_SYSTEM_PRESETS } from '~/utils/analytics-presets'
   import draggable from 'vuedraggable'
   import { useDebounceFn } from '@vueuse/core'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
+  const { t } = useTranslate('analytics')
+
   definePageMeta({
     middleware: 'auth'
   })
 
-  useHead({
-    title: 'Analytics | Coach Watts',
-    meta: [
-      {
-        name: 'description',
-        content: 'Advanced performance analytics and custom dashboards.'
-      }
-    ]
-  })
+  useHead(
+    computed(() => ({
+      title: t.value('hub_meta_title'),
+      meta: [{ name: 'description', content: t.value('hub_meta_description') }]
+    }))
+  )
 
   const router = useRouter()
   const route = useRoute()
@@ -172,7 +172,7 @@
         }
       }
     } catch (e) {
-      toast.add({ title: 'Failed to save tab order', color: 'error' })
+      toast.add({ title: t.value('hub_toast_tab_order_failed'), color: 'error' })
     }
   }
 
@@ -216,9 +216,8 @@
     onError: (error) => {
       console.error('Failed to save dashboard:', error)
       toast.add({
-        title: 'Failed to save dashboard',
-        description:
-          (error as any)?.data?.message || 'Your changes could not be saved. Please try again.',
+        title: t.value('hub_toast_save_failed'),
+        description: (error as any)?.data?.message || t.value('hub_toast_save_failed_description'),
         color: 'error'
       })
     }
@@ -340,9 +339,9 @@
       activeDashboardId.value = (dashboard as any).id
       isNewDashboardModalOpen.value = false
       newDashboardName.value = ''
-      toast.add({ title: 'Dashboard created', color: 'success' })
+      toast.add({ title: t.value('hub_toast_created'), color: 'success' })
     } catch (e) {
-      toast.add({ title: 'Failed to create dashboard', color: 'error' })
+      toast.add({ title: t.value('hub_toast_create_failed'), color: 'error' })
     } finally {
       creatingDashboard.value = false
     }
@@ -418,12 +417,12 @@
     }
     dashboardWidgets.value.push(newWidget)
     isWidgetLibraryOpen.value = false
-    toast.add({ title: 'Widget added to dashboard', color: 'success' })
+    toast.add({ title: t.value('hub_toast_widget_added'), color: 'success' })
   }
 
   function removeWidget(instanceId: string) {
     dashboardWidgets.value = dashboardWidgets.value.filter((w) => w.instanceId !== instanceId)
-    toast.add({ title: 'Widget removed', color: 'neutral' })
+    toast.add({ title: t.value('hub_toast_widget_removed'), color: 'neutral' })
   }
 
   function openRenameWidget(widget: any) {
@@ -445,7 +444,7 @@
     )
 
     isRenameWidgetModalOpen.value = false
-    toast.add({ title: 'Widget renamed', color: 'success' })
+    toast.add({ title: t.value('hub_toast_widget_renamed'), color: 'success' })
   }
 
   function openRenameDashboard(dashboardId: string) {
@@ -467,10 +466,10 @@
     try {
       await saveQueue.rename(dashboard.id, renameDashboardName.value.trim())
       isRenameDashboardModalOpen.value = false
-      toast.add({ title: 'Dashboard renamed', color: 'success' })
+      toast.add({ title: t.value('hub_toast_renamed'), color: 'success' })
     } catch (error) {
       console.error(error)
-      toast.add({ title: 'Failed to rename dashboard', color: 'error' })
+      toast.add({ title: t.value('hub_toast_rename_failed'), color: 'error' })
     }
   }
 
@@ -492,7 +491,7 @@
     if (widget.id) {
       router.push(`/analytics/builder?id=${widget.id}`)
     } else {
-      toast.add({ title: 'System presets cannot be edited', color: 'warning' })
+      toast.add({ title: t.value('toast_preset_readonly'), color: 'warning' })
     }
   }
 
@@ -602,7 +601,7 @@
           }
         : widget
     )
-    toast.add({ title: 'Widget now uses its own scope', color: 'success' })
+    toast.add({ title: t.value('hub_toast_own_scope'), color: 'success' })
   }
 
   function resetWidgetScope(instanceId: string) {
@@ -614,34 +613,34 @@
           }
         : widget
     )
-    toast.add({ title: 'Widget now follows the tab scope', color: 'neutral' })
+    toast.add({ title: t.value('hub_toast_tab_scope'), color: 'neutral' })
   }
 
   function widgetMenuItems(widget: any) {
     return [
       {
-        label: 'Rename',
+        label: t.value('rename'),
         icon: 'i-lucide-pencil-line',
         onSelect: () => openRenameWidget(widget)
       },
       {
-        label: 'Edit',
+        label: t.value('edit'),
         icon: 'i-lucide-edit',
         onSelect: () => editWidget(widget)
       },
       widget.scopeMode === 'override'
         ? {
-            label: 'Use Tab Scope',
+            label: t.value('hub_use_tab_scope'),
             icon: 'i-lucide-layers-3',
             onSelect: () => resetWidgetScope(widget.instanceId)
           }
         : {
-            label: 'Pin Current Scope',
+            label: t.value('hub_pin_scope'),
             icon: 'i-lucide-pin',
             onSelect: () => pinCurrentScopeToWidget(widget.instanceId)
           },
       {
-        label: 'Remove',
+        label: t.value('remove'),
         icon: 'i-lucide-trash',
         color: 'error' as const,
         onSelect: () => removeWidget(widget.instanceId)
@@ -652,7 +651,7 @@
   function tabMenuItems(dashboardId: string) {
     return [
       {
-        label: 'Rename Tab',
+        label: t.value('hub_rename_tab'),
         icon: 'i-lucide-pencil-line',
         onSelect: () => openRenameDashboard(dashboardId)
       }
@@ -760,12 +759,12 @@
         <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 px-4 sm:px-0">
           <div>
             <h1 class="text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tight">
-              Performance Intelligence
+              {{ t('hub_title') }}
             </h1>
             <p
               class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-[0.2em] mt-1 italic"
             >
-              {{ activeDashboard?.name || 'Custom Insights & Multi-Athlete Analytics' }}
+              {{ activeDashboard?.name || t('hub_subtitle') }}
             </p>
           </div>
 
@@ -788,11 +787,10 @@
                 <div class="w-[320px] space-y-4 p-3">
                   <div class="space-y-1">
                     <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
-                      Tab Date Range
+                      {{ t('hub_tab_date_range') }}
                     </div>
                     <p class="text-xs text-muted">
-                      Widgets inherit this range unless they were pinned with their own explicit
-                      date range.
+                      {{ t('hub_tab_date_hint') }}
                     </p>
                   </div>
 
@@ -850,15 +848,15 @@
                           void activateCustomRange()
                         }
                       "
-                      >Custom</UButton
+                      >{{ t('custom') }}</UButton
                     >
                   </div>
 
                   <div v-if="selectedRangeKey === 'custom'" class="grid grid-cols-2 gap-2">
-                    <UFormField label="Start">
+                    <UFormField :label="t('start')">
                       <UInput v-model="customStartDate" type="date" size="sm" />
                     </UFormField>
-                    <UFormField label="End">
+                    <UFormField :label="t('end')">
                       <UInput v-model="customEndDate" type="date" size="sm" />
                     </UFormField>
                   </div>
@@ -874,7 +872,7 @@
                         }
                       "
                     >
-                      Apply
+                      {{ t('apply') }}
                     </UButton>
                   </div>
                 </div>
@@ -889,9 +887,9 @@
                 name="i-heroicons-arrow-path"
                 class="h-3.5 w-3.5 animate-spin text-neutral-400"
               />
-              <span class="text-[10px] font-bold uppercase tracking-widest text-neutral-400"
-                >Saving...</span
-              >
+              <span class="text-[10px] font-bold uppercase tracking-widest text-neutral-400">{{
+                t('saving')
+              }}</span>
             </div>
           </div>
         </div>
@@ -961,7 +959,7 @@
               color="neutral"
               variant="outline"
               icon="i-lucide-settings"
-              label="Manage Metrics"
+              :label="t('hub_manage_metrics')"
               size="sm"
               class="font-bold hidden sm:flex"
               @click="
@@ -975,7 +973,7 @@
               color="neutral"
               variant="outline"
               icon="i-lucide-plus"
-              label="Add Widget"
+              :label="t('hub_add_widget')"
               size="sm"
               class="font-bold"
               @click="
@@ -989,7 +987,7 @@
               color="neutral"
               variant="outline"
               icon="i-lucide-monitor-play"
-              label="Chart Explorer"
+              :label="t('chart_explorer')"
               size="sm"
               class="font-bold"
               to="/analytics/browse"
@@ -999,7 +997,7 @@
               color="neutral"
               variant="outline"
               icon="i-lucide-activity"
-              label="Workout Explorer"
+              :label="t('workout_explorer')"
               size="sm"
               class="font-bold"
               to="/analytics/workout-explorer"
@@ -1009,7 +1007,7 @@
               color="neutral"
               variant="outline"
               icon="i-lucide-git-compare-arrows"
-              label="Workout Compare"
+              :label="t('hub_workout_compare')"
               size="sm"
               class="font-bold"
               to="/analytics/workout-comparison"
@@ -1019,7 +1017,7 @@
               color="primary"
               variant="solid"
               icon="i-lucide-gavel"
-              label="Chart Builder"
+              :label="t('chart_builder')"
               size="sm"
               class="font-bold"
               to="/analytics/builder"
@@ -1060,7 +1058,7 @@
                           variant="soft"
                           size="xs"
                         >
-                          Scoped
+                          {{ t('hub_scoped') }}
                         </UBadge>
                       </div>
                       <div class="flex items-center gap-1">
@@ -1111,16 +1109,16 @@
             <div class="bg-neutral-100 dark:bg-neutral-800 p-6 rounded-full inline-block mb-4">
               <UIcon name="i-lucide-bar-chart-3" class="w-12 h-12 text-neutral-400" />
             </div>
-            <h3 class="text-xl font-bold uppercase tracking-tight">Your Dashboard is Empty</h3>
+            <h3 class="text-xl font-bold uppercase tracking-tight">{{ t('hub_empty_title') }}</h3>
             <p class="text-neutral-500 max-w-sm mx-auto mb-6 italic text-sm">
-              Start by adding a system chart or build your own custom visualization.
+              {{ t('hub_empty_description') }}
             </p>
             <div class="flex items-center justify-center gap-3">
               <UButton
                 color="neutral"
                 variant="outline"
                 size="lg"
-                label="Add System Chart"
+                :label="t('hub_add_system_chart')"
                 icon="i-lucide-plus"
                 @click="
                   () => {
@@ -1132,7 +1130,7 @@
                 color="primary"
                 variant="solid"
                 size="lg"
-                label="Create Custom Chart"
+                :label="t('hub_create_custom_chart')"
                 icon="i-lucide-gavel"
                 to="/analytics/builder"
               />
@@ -1147,17 +1145,18 @@
           <div class="bg-neutral-100 dark:bg-neutral-800 p-8 rounded-full inline-block mb-6">
             <UIcon name="i-lucide-layout" class="w-16 h-16 text-neutral-400" />
           </div>
-          <h2 class="text-3xl font-black uppercase tracking-tight mb-2">No Dashboards Yet</h2>
+          <h2 class="text-3xl font-black uppercase tracking-tight mb-2">
+            {{ t('hub_no_dashboards') }}
+          </h2>
           <p class="text-neutral-500 max-w-md mx-auto mb-8 italic">
-            Dashboards allow you to organize your performance insights. Create your first one to get
-            started.
+            {{ t('hub_no_dashboards_description') }}
           </p>
           <UButton
             color="primary"
             variant="solid"
             size="xl"
             icon="i-lucide-plus"
-            label="Create First Dashboard"
+            :label="t('hub_create_first')"
             class="font-black uppercase tracking-widest px-8"
             @click="
               () => {
@@ -1173,14 +1172,14 @@
   <!-- Create Dashboard Modal -->
   <UModal
     v-model:open="isNewDashboardModalOpen"
-    title="New Dashboard"
-    description="Give your dashboard a name to get started."
+    :title="t('hub_new_dashboard')"
+    :description="t('hub_new_dashboard_description')"
   >
     <template #body>
-      <UFormField label="Dashboard Name" help="e.g., Seasonal Peaks, Recovery Hub, Team Overview">
+      <UFormField :label="t('hub_dashboard_name')" :help="t('hub_dashboard_name_help')">
         <UInput
           v-model="newDashboardName"
-          placeholder="Enter name..."
+          :placeholder="t('hub_name_placeholder')"
           class="w-full"
           autofocus
           @keyup.enter="createDashboard"
@@ -1189,7 +1188,7 @@
     </template>
     <template #footer>
       <UButton
-        label="Cancel"
+        :label="t('cancel')"
         color="neutral"
         variant="ghost"
         @click="
@@ -1199,7 +1198,7 @@
         "
       />
       <UButton
-        label="Create Dashboard"
+        :label="t('hub_create_dashboard')"
         color="primary"
         variant="solid"
         :loading="creatingDashboard"
@@ -1214,14 +1213,14 @@
 
   <UModal
     v-model:open="isRenameDashboardModalOpen"
-    title="Rename Tab"
-    description="Update the name of this dashboard tab."
+    :title="t('hub_rename_tab')"
+    :description="t('hub_rename_tab_description')"
   >
     <template #body>
-      <UFormField label="Tab Name">
+      <UFormField :label="t('hub_tab_name')">
         <UInput
           v-model="renameDashboardName"
-          placeholder="Enter tab name..."
+          :placeholder="t('hub_tab_name_placeholder')"
           class="w-full"
           autofocus
           @keyup.enter="saveDashboardRename"
@@ -1230,7 +1229,7 @@
     </template>
     <template #footer>
       <UButton
-        label="Cancel"
+        :label="t('cancel')"
         color="neutral"
         variant="ghost"
         @click="
@@ -1240,7 +1239,7 @@
         "
       />
       <UButton
-        label="Save"
+        :label="t('save')"
         color="primary"
         variant="solid"
         @click="
@@ -1254,14 +1253,14 @@
 
   <UModal
     v-model:open="isRenameWidgetModalOpen"
-    title="Rename Widget"
-    description="Give this chart a clearer title on the dashboard."
+    :title="t('hub_rename_widget')"
+    :description="t('hub_rename_widget_description')"
   >
     <template #body>
-      <UFormField label="Widget Name">
+      <UFormField :label="t('hub_widget_name')">
         <UInput
           v-model="renameWidgetName"
-          placeholder="Enter widget name..."
+          :placeholder="t('hub_widget_name_placeholder')"
           class="w-full"
           autofocus
           @keyup.enter="saveWidgetRename"
@@ -1270,7 +1269,7 @@
     </template>
     <template #footer>
       <UButton
-        label="Cancel"
+        :label="t('cancel')"
         color="neutral"
         variant="ghost"
         @click="
@@ -1280,7 +1279,7 @@
         "
       />
       <UButton
-        label="Save"
+        :label="t('save')"
         color="primary"
         variant="solid"
         @click="
@@ -1295,8 +1294,8 @@
   <!-- Custom Field Manager Modal -->
   <UModal
     v-model:open="isFieldManagerOpen"
-    title="Metric Definitions"
-    description="Manage the custom metrics you track alongside system data."
+    :title="t('hub_metric_definitions')"
+    :description="t('hub_metric_definitions_description')"
     :ui="{ content: 'sm:max-w-2xl' }"
   >
     <template #body>
@@ -1304,7 +1303,7 @@
     </template>
     <template #footer>
       <UButton
-        label="Close"
+        :label="t('close')"
         color="neutral"
         variant="ghost"
         @click="
@@ -1319,8 +1318,8 @@
   <!-- Widget Library Modal -->
   <UModal
     v-model:open="isWidgetLibraryOpen"
-    title="Widget Library"
-    description="Choose a pre-configured system chart or one of your custom visualizations."
+    :title="t('hub_widget_library')"
+    :description="t('hub_widget_library_description')"
     :ui="{ content: 'sm:max-w-xl' }"
   >
     <template #body>
@@ -1342,10 +1341,10 @@
           </div>
           <div class="flex-1 min-w-0">
             <p class="text-sm font-bold text-gray-900 dark:text-white transition-colors truncate">
-              Go to Chart Explorer
+              {{ t('hub_go_explorer') }}
             </p>
             <p class="text-[10px] text-neutral-500 font-medium">
-              Browse, preview, and configure performance charts before pinning.
+              {{ t('hub_go_explorer_hint') }}
             </p>
           </div>
           <UIcon name="i-lucide-arrow-right" class="w-4 h-4 text-primary-400 self-center" />
@@ -1370,10 +1369,10 @@
           </div>
           <div class="flex-1 min-w-0">
             <p class="text-sm font-bold text-gray-900 dark:text-white transition-colors truncate">
-              Open Workout Explorer
+              {{ t('hub_open_workout_explorer') }}
             </p>
             <p class="text-[10px] text-neutral-500 font-medium">
-              Analyze a single workout with summary, stream, and interval views.
+              {{ t('hub_open_workout_explorer_hint') }}
             </p>
           </div>
           <UIcon name="i-lucide-arrow-right" class="w-4 h-4 text-neutral-400 self-center" />
@@ -1384,7 +1383,7 @@
             <UInput
               v-model="widgetSearch"
               icon="i-heroicons-magnifying-glass"
-              placeholder="Search charts..."
+              :placeholder="t('search_charts_ellipsis')"
               size="sm"
               class="flex-1"
             />
@@ -1402,7 +1401,7 @@
                 }
               "
             >
-              All
+              {{ t('all') }}
             </UButton>
             <UButton
               v-for="category in ANALYTICS_PRESET_CATEGORIES"
@@ -1430,7 +1429,7 @@
                 }
               "
             >
-              My Visuals
+              {{ t('hub_my_visuals') }}
             </UButton>
           </div>
         </div>
@@ -1441,7 +1440,7 @@
             <h4
               class="text-[10px] font-black uppercase text-neutral-400 tracking-widest italic text-primary-500"
             >
-              My Visualizations
+              {{ t('hub_my_visualizations') }}
             </h4>
             <div class="grid grid-cols-1 gap-3">
               <UButton
@@ -1476,7 +1475,7 @@
 
           <div v-if="filteredSystemWidgets?.length" class="space-y-2">
             <h4 class="text-[10px] font-black uppercase text-neutral-400 tracking-widest italic">
-              System Presets
+              {{ t('hub_system_presets') }}
             </h4>
             <div class="grid grid-cols-1 gap-3">
               <UButton
@@ -1518,11 +1517,11 @@
             v-if="!filteredCustomWidgets?.length && !filteredSystemWidgets?.length"
             class="py-12 text-center border-2 border-dashed border-neutral-100 dark:border-neutral-800 rounded-2xl"
           >
-            <p class="text-sm text-neutral-400">No charts match your filters.</p>
+            <p class="text-sm text-neutral-400">{{ t('hub_no_matches') }}</p>
             <UButton
               color="neutral"
               variant="link"
-              label="Clear filters"
+              :label="t('hub_clear_filters')"
               size="xs"
               @click="
                 () => {
@@ -1537,7 +1536,7 @@
     </template>
     <template #footer>
       <UButton
-        label="Close"
+        :label="t('close')"
         color="neutral"
         variant="ghost"
         @click="
@@ -1551,8 +1550,12 @@
 
   <UModal
     v-model:open="isExpandedWidgetOpen"
-    :title="expandedWidget?.name || 'Expanded Chart'"
-    :description="expandedWidget?.description || 'Detailed widget preview.'"
+    :title="expandedWidget?.name || t('hub_expanded_chart')"
+    :description="
+      expandedWidget?.description === 'Custom visualization'
+        ? t('custom_visualization')
+        : expandedWidget?.description || t('hub_expanded_description')
+    "
     :ui="{ content: 'sm:max-w-5xl' }"
   >
     <template #body>
@@ -1568,7 +1571,7 @@
     </template>
     <template #footer>
       <UButton
-        label="Close"
+        :label="t('close')"
         color="neutral"
         variant="ghost"
         @click="

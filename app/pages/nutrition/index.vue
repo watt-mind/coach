@@ -186,7 +186,9 @@
                           :title="intakeConfidenceNote"
                         >
                           {{
-                            intakeConfidence?.level === 'inferred' ? 'Assumed' : 'Partly assumed'
+                            intakeConfidence?.level === 'inferred'
+                              ? t('assumed')
+                              : t('partly_assumed')
                           }}
                         </UBadge>
                         <UButton
@@ -329,7 +331,7 @@
                       <div class="flex items-center gap-2">
                         <UIcon name="i-lucide-heart-handshake" class="size-5 text-rose-500" />
                         <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
-                          Recovery Context
+                          {{ t('recovery_context') }}
                         </h3>
                       </div>
                       <UButton
@@ -343,7 +345,7 @@
                           }
                         "
                       >
-                        Log event
+                        {{ t('log_event') }}
                       </UButton>
                     </div>
                   </template>
@@ -379,7 +381,7 @@
                     v-else
                     class="rounded-xl border border-dashed border-gray-200 px-4 py-5 text-sm text-gray-500 dark:border-gray-800 dark:text-gray-400"
                   >
-                    No manually logged recovery events in this metabolic horizon yet.
+                    {{ t('recovery_empty') }}
                   </div>
                 </UCard>
 
@@ -535,13 +537,13 @@
                   <span class="text-3xl font-black text-primary-700 dark:text-primary-300">
                     {{ groceryData.totals.ingredients }}
                   </span>
-                  <span class="text-sm text-primary-600/70">ingredients</span>
+                  <span class="text-sm text-primary-600/70">{{ t('ingredients_count') }}</span>
                   <span class="text-xs text-primary-600/60">
-                    from {{ groceryData.totals.meals }} planned meals
+                    {{ t('from_meals', { count: groceryData.totals.meals }) }}
                   </span>
                 </div>
                 <p class="text-[10px] text-primary-600/60 mt-1 italic">
-                  Built from selected planned meals in the chosen range.
+                  {{ t('grocery_built') }}
                 </p>
               </div>
 
@@ -550,12 +552,12 @@
               </div>
 
               <div v-else-if="!groceryData.items.length" class="py-8 text-center text-gray-500">
-                <p>No planned meal ingredients found for this range yet.</p>
+                <p>{{ t('grocery_none') }}</p>
                 <p class="mt-1 text-xs">
                   {{
                     groceryRange === 'week'
-                      ? `The Week range covers the plan week you are viewing (${weekStartDate} – ${weekEndDate}).`
-                      : 'The 24h/48h/7d ranges look forward from today — switch to Week to cover the plan week you are viewing.'
+                      ? t('grocery_week_hint', { start: weekStartDate, end: weekEndDate })
+                      : t('grocery_forward_hint')
                   }}
                 </p>
               </div>
@@ -582,8 +584,7 @@
               <div
                 class="p-3 bg-primary-50 dark:bg-primary-900/20 rounded-lg text-xs text-primary-700 dark:text-primary-300"
               >
-                <strong>{{ t('grocery_tip_title') }}</strong> Grocery rows only include ingredients
-                from planned meals, not loose targets or recommendation candidates.
+                <strong>{{ t('grocery_tip_title') }}</strong> {{ t('grocery_rows_note') }}
               </div>
             </div>
           </template>
@@ -649,11 +650,11 @@
   })
 
   useHead({
-    title: 'Metabolic Strategy',
+    title: computed(() => t.value('page_title')),
     meta: [
       {
         name: 'description',
-        content: 'View your 7-day metabolic horizon, fueling periodization, and fluid balance.'
+        content: computed(() => t.value('meta_description'))
       }
     ]
   })
@@ -694,11 +695,11 @@
     const c = intakeConfidence.value
     if (!c || c.totalDays === 0 || c.level === 'measured') return null
 
-    const logged = `${c.measuredDays} of ${c.totalDays} days`
+    const days = { measured: c.measuredDays, total: c.totalDays }
     if (c.level === 'inferred') {
-      return `Assumes you followed your plan — food logged on ${logged}.`
+      return t.value('intake_inferred', days)
     }
-    return `Partly assumed — food logged on ${logged}.`
+    return t.value('intake_partial', days)
   })
   const journeyEvents = ref<any[]>([])
   const waveWorkouts = ref<any[]>([])
@@ -799,7 +800,7 @@
         to: '/nutrition/history'
       },
       {
-        label: 'Tasks',
+        label: t.value('tasks'),
         icon: 'i-heroicons-cpu-chip',
         onSelect: () => toggleTriggerMonitor()
       }
@@ -812,8 +813,8 @@
       sourceRecordId: event.id,
       kind: 'journey_event',
       sourceType: 'manual_event',
-      label: `${String(event.category || 'Event').replace(/_/g, ' ')} ${event.severity}/10`,
-      description: event.description || 'Logged manually',
+      label: `${String(event.category || t.value('event_fallback')).replace(/_/g, ' ')} ${event.severity}/10`,
+      description: event.description || t.value('logged_manually'),
       severity: event.severity || null,
       startAt: new Date(event.timestamp).toISOString(),
       endAt: new Date(event.timestamp).toISOString(),
@@ -823,7 +824,7 @@
       color: 'rgba(249, 115, 22, 0.18)',
       icon: 'i-lucide-heart-pulse',
       overlayStyle: 'marker',
-      origin: 'Logged manually',
+      origin: t.value('logged_manually'),
       category: event.category || null,
       metadata: {
         eventType: event.eventType,
@@ -1085,12 +1086,12 @@
     }
   }
 
-  const groceryRangeOptions = [
-    { value: 'week', label: 'Week' },
-    { value: '24h', label: '24h' },
-    { value: '48h', label: '48h' },
-    { value: '7d', label: '7d' }
-  ] as const
+  const groceryRangeOptions = computed(() => [
+    { value: 'week' as const, label: t.value('range_week') },
+    { value: '24h' as const, label: '24h' },
+    { value: '48h' as const, label: '48h' },
+    { value: '7d' as const, label: '7d' }
+  ])
 
   function getGroceryRangeDates() {
     // 'week' covers the plan week currently shown in the dashboard; the hour-based

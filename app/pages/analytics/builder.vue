@@ -1,21 +1,21 @@
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
   definePageMeta({
     middleware: 'auth'
   })
 
-  useHead({
-    title: 'Chart Builder | Analytics',
-    meta: [
-      {
-        name: 'description',
-        content: 'Create custom performance visualizations.'
-      }
-    ]
-  })
-
+  const { t } = useTranslate('analytics')
   const router = useRouter()
   const route = useRoute()
   const toast = useToast()
+
+  useHead(
+    computed(() => ({
+      title: t.value('builder_meta_title'),
+      meta: [{ name: 'description', content: t.value('builder_meta_description') }]
+    }))
+  )
   const widgetId = computed(() => (typeof route.query.id === 'string' ? route.query.id : null))
   const loadingWidget = ref(false)
 
@@ -31,36 +31,36 @@
 
   const { data: fieldsData, pending: loadingFields } = await useFetch('/api/analytics/fields')
 
-  const sourceOptions = [
-    { label: 'Workouts', value: 'workouts' },
-    { label: 'Wellness', value: 'wellness' }
-  ]
+  const sourceOptions = computed(() => [
+    { label: t.value('workouts'), value: 'workouts' },
+    { label: t.value('wellness'), value: 'wellness' }
+  ])
 
-  const typeOptions = [
-    { label: 'Line Chart', value: 'line', icon: 'i-lucide-line-chart' },
-    { label: 'Bar Chart', value: 'bar', icon: 'i-lucide-bar-chart' }
-  ]
+  const typeOptions = computed(() => [
+    { label: t.value('line_chart'), value: 'line', icon: 'i-lucide-line-chart' },
+    { label: t.value('bar_chart'), value: 'bar', icon: 'i-lucide-bar-chart' }
+  ])
 
-  const timeRangeOptions = [
-    { label: 'Last 7 Days', value: '7d' },
-    { label: 'Last 30 Days', value: '30d' },
-    { label: 'Last 90 Days', value: '90d' },
-    { label: 'Year to Date', value: 'ytd' }
-  ]
+  const timeRangeOptions = computed(() => [
+    { label: t.value('range_last_7'), value: '7d' },
+    { label: t.value('range_last_30'), value: '30d' },
+    { label: t.value('range_last_90'), value: '90d' },
+    { label: t.value('range_ytd'), value: 'ytd' }
+  ])
 
-  const groupingOptions = [
-    { label: 'Daily', value: 'daily' },
-    { label: 'Weekly', value: 'weekly' },
-    { label: 'Monthly', value: 'monthly' }
-  ]
+  const groupingOptions = computed(() => [
+    { label: t.value('daily'), value: 'daily' },
+    { label: t.value('weekly'), value: 'weekly' },
+    { label: t.value('monthly'), value: 'monthly' }
+  ])
 
-  const aggregationOptions = [
-    { label: 'Sum', value: 'sum' },
-    { label: 'Average', value: 'avg' },
-    { label: 'Maximum', value: 'max' },
-    { label: 'Minimum', value: 'min' },
-    { label: 'Count', value: 'count' }
-  ]
+  const aggregationOptions = computed(() => [
+    { label: t.value('agg_sum'), value: 'sum' },
+    { label: t.value('agg_avg'), value: 'avg' },
+    { label: t.value('agg_max'), value: 'max' },
+    { label: t.value('agg_min'), value: 'min' },
+    { label: t.value('agg_count'), value: 'count' }
+  ])
 
   const availableFields = computed(() => {
     if (!fieldsData.value) return []
@@ -69,7 +69,7 @@
 
   function addMetric() {
     if (availableFields.value.length === 0) {
-      toast.add({ title: 'No chartable fields available for this source yet', color: 'warning' })
+      toast.add({ title: t.value('builder_toast_no_fields'), color: 'warning' })
       return
     }
 
@@ -128,7 +128,7 @@
       }
     } catch (e: any) {
       toast.add({
-        title: 'Failed to load visualization',
+        title: t.value('builder_toast_load_failed'),
         description: e.data?.statusMessage,
         color: 'error'
       })
@@ -142,11 +142,11 @@
 
   async function saveChart() {
     if (!state.value.name) {
-      toast.add({ title: 'Please enter a name for your chart', color: 'error' })
+      toast.add({ title: t.value('builder_toast_name_required'), color: 'error' })
       return
     }
     if (state.value.metrics.length === 0) {
-      toast.add({ title: 'Please add at least one metric', color: 'error' })
+      toast.add({ title: t.value('builder_toast_metric_required'), color: 'error' })
       return
     }
 
@@ -161,12 +161,12 @@
         }
       })
       toast.add({
-        title: widgetId.value ? 'Visualization updated' : 'Visualization saved to library',
+        title: widgetId.value ? t.value('builder_toast_updated') : t.value('builder_toast_saved'),
         color: 'success'
       })
       router.push('/analytics')
     } catch (e) {
-      toast.add({ title: 'Failed to save chart', color: 'error' })
+      toast.add({ title: t.value('builder_toast_save_failed'), color: 'error' })
     } finally {
       saving.value = false
     }
@@ -201,7 +201,7 @@
             <UButton
               color="neutral"
               variant="outline"
-              label="Cancel"
+              :label="t('cancel')"
               size="sm"
               @click="
                 () => {
@@ -212,7 +212,7 @@
             <UButton
               color="primary"
               variant="solid"
-              :label="widgetId ? 'Update Visualization' : 'Save to Library'"
+              :label="widgetId ? t('builder_update') : t('builder_save')"
               icon="i-lucide-save"
               size="sm"
               class="font-bold"
@@ -237,12 +237,10 @@
           <div class="space-y-6">
             <div class="space-y-4">
               <h3 class="text-[10px] font-black uppercase tracking-widest text-neutral-400 italic">
-                Data Scope
+                {{ t('builder_data_scope') }}
               </h3>
               <p class="text-xs text-neutral-500 italic leading-relaxed">
-                Select an athlete to use their data for building this chart. The visualization
-                itself is not tied to the selected athlete and can be used across your entire
-                roster.
+                {{ t('builder_scope_hint') }}
               </p>
               <AnalyticsScopeSelector v-model="state.scope" class="w-full" />
             </div>
@@ -253,22 +251,22 @@
               <h3
                 class="text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-4 italic"
               >
-                Core Definition
+                {{ t('builder_core_definition') }}
               </h3>
               <div class="space-y-4">
-                <UFormField label="Visualization Name" help="Identify this chart in your library.">
+                <UFormField :label="t('builder_name')" :help="t('builder_name_help')">
                   <UInput
                     v-model="state.name"
-                    placeholder="e.g., Weekly TSS Trend"
+                    :placeholder="t('builder_name_placeholder')"
                     class="w-full"
                   />
                 </UFormField>
 
-                <UFormField label="Data Source" help="Select the primary data set.">
+                <UFormField :label="t('builder_source')" :help="t('builder_source_help')">
                   <USelect v-model="state.source" :items="sourceOptions" class="w-full" />
                 </UFormField>
 
-                <UFormField label="Chart Type" help="Choose how to visualize the data.">
+                <UFormField :label="t('chart_type')" :help="t('builder_type_help')">
                   <USelect v-model="state.type" :items="typeOptions" class="w-full" />
                 </UFormField>
               </div>
@@ -280,10 +278,10 @@
               <h3
                 class="text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-4 italic"
               >
-                Time & Aggregation
+                {{ t('builder_time_aggregation') }}
               </h3>
               <div class="space-y-4">
-                <UFormField label="Time Range" help="Rolling window of data.">
+                <UFormField :label="t('builder_time_range')" :help="t('builder_time_range_help')">
                   <USelect
                     v-model="state.timeRange.value"
                     :items="timeRangeOptions"
@@ -291,7 +289,7 @@
                   />
                 </UFormField>
 
-                <UFormField label="Grouping" help="X-Axis interval.">
+                <UFormField :label="t('builder_grouping')" :help="t('builder_grouping_help')">
                   <USelect v-model="state.grouping" :items="groupingOptions" class="w-full" />
                 </UFormField>
               </div>
@@ -304,14 +302,14 @@
                 <h3
                   class="text-[10px] font-black uppercase tracking-widest text-neutral-400 italic"
                 >
-                  Metrics (Y-Axes)
+                  {{ t('builder_metrics') }}
                 </h3>
                 <UButton
                   color="primary"
                   variant="soft"
                   icon="i-lucide-plus"
                   size="xs"
-                  label="Add Metric"
+                  :label="t('builder_add_metric')"
                   @click="
                     () => {
                       void addMetric()
@@ -324,9 +322,9 @@
                 v-if="state.metrics.length === 0"
                 class="p-4 border-2 border-dashed border-gray-100 dark:border-gray-800 rounded-xl text-center"
               >
-                <span class="text-[10px] font-bold text-neutral-400 uppercase tracking-tight"
-                  >No metrics added yet.</span
-                >
+                <span class="text-[10px] font-bold text-neutral-400 uppercase tracking-tight">{{
+                  t('builder_no_metrics')
+                }}</span>
               </div>
 
               <div v-else class="space-y-3">
@@ -349,7 +347,7 @@
                     "
                   />
 
-                  <UFormField label="Field" size="xs">
+                  <UFormField :label="t('builder_field')" size="xs">
                     <USelect
                       v-model="metric.field"
                       :items="availableFields"
@@ -359,7 +357,7 @@
                     />
                   </UFormField>
 
-                  <UFormField label="Aggregation" size="xs">
+                  <UFormField :label="t('builder_aggregation')" size="xs">
                     <USelect
                       v-model="metric.aggregation"
                       :items="aggregationOptions"
@@ -380,7 +378,7 @@
                 <h2
                   class="text-3xl font-black text-gray-900 dark:text-white uppercase tracking-tight"
                 >
-                  {{ state.name || 'Untitled Visualization' }}
+                  {{ state.name || t('builder_untitled') }}
                 </h2>
                 <div class="flex items-center gap-2 mt-1">
                   <UBadge
@@ -404,7 +402,7 @@
               <p
                 class="text-[10px] text-neutral-400 italic uppercase font-black tracking-widest mb-1"
               >
-                Live Preview
+                {{ t('builder_live_preview') }}
               </p>
             </div>
 
@@ -424,7 +422,7 @@
                   <UIcon name="i-lucide-plus" class="w-8 h-8 text-neutral-300" />
                 </div>
                 <p class="text-sm font-bold text-neutral-500 uppercase tracking-tight">
-                  Add a metric to generate the preview.
+                  {{ t('builder_preview_empty') }}
                 </p>
               </div>
               <AnalyticsBaseWidget v-else :config="previewConfig" />

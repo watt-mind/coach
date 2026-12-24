@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import {
     WORKOUT_EXPLORER_CATEGORIES,
     WORKOUT_EXPLORER_PRESETS,
@@ -11,6 +12,7 @@
   import { formatElevation } from '~/utils/metrics'
   import { workoutExplorerMetricUnits } from '#shared/workout-explorer-metrics'
 
+  const { t } = useTranslate('analytics')
   const { distanceText } = useDistanceUnits()
 
   type ExplorerSummaryChartType = 'bar' | 'line' | 'combo' | 'radar' | 'scatter'
@@ -39,16 +41,12 @@
     middleware: 'auth'
   })
 
-  useHead({
-    title: 'Workout Explorer | Coach Watts',
-    meta: [
-      {
-        name: 'description',
-        content:
-          'Browse single-workout analysis charts, inspect one session, and pin it to dashboards.'
-      }
-    ]
-  })
+  useHead(
+    computed(() => ({
+      title: t.value('explorer_meta_title'),
+      meta: [{ name: 'description', content: t.value('explorer_meta_description') }]
+    }))
+  )
 
   const route = useRoute()
   const router = useRouter()
@@ -159,22 +157,28 @@
     distance: 'm'
   }
 
-  const streamFieldOptions = [
-    { label: 'Power', value: 'watts' },
-    { label: 'Heart Rate', value: 'heartrate' },
-    { label: 'Cadence', value: 'cadence' },
-    { label: 'Velocity', value: 'velocity' },
-    { label: 'Altitude', value: 'altitude' },
-    { label: 'Grade', value: 'grade' },
-    { label: 'Torque', value: 'torque' },
-    { label: 'VAM', value: 'vam' },
-    { label: "W' Balance", value: 'w_balance' },
-    { label: 'Efficiency Ratio', value: 'power_hr_ratio' }
-  ] satisfies Array<{ label: string; value: ExplorerStreamField }>
+  const streamFieldOptions = computed(
+    () =>
+      [
+        { label: t.value('power'), value: 'watts' },
+        { label: t.value('heart_rate'), value: 'heartrate' },
+        { label: t.value('cadence'), value: 'cadence' },
+        { label: t.value('velocity'), value: 'velocity' },
+        { label: t.value('altitude'), value: 'altitude' },
+        { label: t.value('grade'), value: 'grade' },
+        { label: t.value('torque'), value: 'torque' },
+        { label: 'VAM', value: 'vam' },
+        { label: t.value('w_balance'), value: 'w_balance' },
+        { label: t.value('efficiency_ratio'), value: 'power_hr_ratio' }
+      ] satisfies Array<{ label: string; value: ExplorerStreamField }>
+  )
 
-  const streamFieldOptionMap = Object.fromEntries(
-    streamFieldOptions.map((option) => [option.value, option.label])
-  ) as Record<ExplorerStreamField, string>
+  const streamFieldOptionMap = computed(
+    () =>
+      Object.fromEntries(
+        streamFieldOptions.value.map((option) => [option.value, option.label])
+      ) as Record<ExplorerStreamField, string>
+  )
 
   function applyPreset(preset: WorkoutExplorerPreset) {
     selectedPreset.value = preset
@@ -341,7 +345,7 @@
     const athletes = (browserData.value as any)?.athletes || []
 
     return [
-      { label: 'All athletes', value: 'all' },
+      { label: t.value('all_athletes'), value: 'all' },
       ...athletes.map((athlete: any) => ({
         label: athlete.name,
         value: athlete.id
@@ -354,7 +358,7 @@
     const types = Array.from(new Set(workouts.map((workout) => workout.type).filter(Boolean)))
 
     return [
-      { label: 'All workout types', value: 'all' },
+      { label: t.value('all_workout_types'), value: 'all' },
       ...types.map((type) => ({
         label: type,
         value: type
@@ -367,7 +371,7 @@
     const sources = Array.from(new Set(workouts.map((workout) => workout.source).filter(Boolean)))
 
     return [
-      { label: 'All sources', value: 'all' },
+      { label: t.value('all_sources'), value: 'all' },
       ...sources.map((source) => ({
         label: source,
         value: source
@@ -404,14 +408,14 @@
   const selectedCategoryLabel = computed(
     () =>
       WORKOUT_EXPLORER_CATEGORIES.find((entry) => entry.value === selectedPreset.value.category)
-        ?.label || 'Workout Analysis'
+        ?.label || t.value('explorer_analysis')
   )
 
   const selectedModeLabel = computed(() => {
-    if (selectedPreset.value.mode === 'stream') return 'Streams'
-    if (selectedPreset.value.mode === 'interval') return 'Intervals'
-    if (selectedPreset.value.mode === 'density') return 'Density'
-    return 'Summary'
+    if (selectedPreset.value.mode === 'stream') return t.value('mode_streams')
+    if (selectedPreset.value.mode === 'interval') return t.value('mode_intervals')
+    if (selectedPreset.value.mode === 'density') return t.value('mode_density')
+    return t.value('mode_summary')
   })
 
   const selectedWorkoutSourceLabel = computed(() => selectedPreset.value.sourceLabel)
@@ -494,7 +498,7 @@
 
     return [
       {
-        label: isRange ? 'Segment Time' : 'Elapsed',
+        label: isRange ? t.value('explorer_stat_segment_time') : t.value('explorer_stat_elapsed'),
         value:
           isRange && rangeMap['Duration'] !== undefined
             ? formatDuration(rangeMap['Duration'])
@@ -502,7 +506,7 @@
         icon: 'i-lucide-clock-3'
       },
       {
-        label: isRange ? 'Segment Gain' : 'Elevation',
+        label: isRange ? t.value('explorer_stat_segment_gain') : t.value('elevation'),
         value: formatMeters(
           isRange
             ? (rangeMap['Elevation Gain'] ?? (workout as any).elevationGain)
@@ -511,22 +515,22 @@
         icon: 'i-lucide-mountain'
       },
       {
-        label: isRange ? 'Segment Avg' : 'Avg Power',
+        label: isRange ? t.value('explorer_stat_segment_avg') : t.value('explorer_stat_avg_power'),
         value: getVal('averageWatts', 'Average Power', 'W'),
         icon: 'i-lucide-zap'
       },
       {
-        label: isRange ? 'Segment NP' : 'NP',
+        label: isRange ? t.value('explorer_stat_segment_np') : 'NP',
         value: getVal('normalizedPower', 'Normalized Power', 'W'),
         icon: 'i-lucide-rocket'
       },
       {
-        label: isRange ? 'Segment HR' : 'Avg HR',
+        label: isRange ? t.value('explorer_stat_segment_hr') : t.value('explorer_stat_avg_hr'),
         value: getVal('averageHr', 'Average HR', 'bpm'),
         icon: 'i-lucide-heart-pulse'
       },
       {
-        label: isRange ? 'Segment Cad' : 'Cadence',
+        label: isRange ? t.value('explorer_stat_segment_cadence') : t.value('cadence'),
         value: getVal('averageCadence', 'Average Cadence', 'rpm'),
         icon: 'i-lucide-gauge'
       }
@@ -747,9 +751,9 @@
     return formatElevation(meters, userStore.profile?.distanceUnits || 'Kilometers')
   }
 
-  function formatLoad(value: number | null | undefined, suffix = 'load') {
+  function formatLoad(value: number | null | undefined) {
     if (value === null || value === undefined) return '—'
-    return `${Math.round(value)} ${suffix}`
+    return t.value('load_value', { value: Math.round(value) })
   }
 
   function formatNumberWithUnit(value: number | null | undefined, unit = '') {
@@ -800,8 +804,8 @@
   function pinCurrentChartToExplorer() {
     if (!selectedWorkoutId.value) {
       toast.add({
-        title: 'Select a workout first',
-        description: 'Choose a workout before pinning explorer charts.',
+        title: t.value('explorer_toast_select_first'),
+        description: t.value('explorer_toast_select_first_description'),
         color: 'warning'
       })
       leftRailTab.value = 'workout'
@@ -818,8 +822,8 @@
     })
 
     toast.add({
-      title: 'Chart pinned to explorer',
-      description: 'Stack more charts underneath to build a deeper read on this workout.',
+      title: t.value('explorer_toast_pinned'),
+      description: t.value('explorer_toast_pinned_description'),
       color: 'success'
     })
   }
@@ -868,15 +872,15 @@
   watch(selectedWorkoutError, (error) => {
     if (!error || !selectedWorkoutId.value) return
     toast.add({
-      title: 'Workout unavailable',
-      description: 'The selected workout could not be loaded. Choose another workout to continue.',
+      title: t.value('explorer_toast_unavailable'),
+      description: t.value('explorer_toast_unavailable_description'),
       color: 'warning'
     })
   })
 
   async function pinToDashboard() {
     if (!selectedWorkoutId.value || !previewConfig.value) {
-      toast.add({ title: 'Select a workout to analyze', color: 'warning' })
+      toast.add({ title: t.value('explorer_toast_select'), color: 'warning' })
       leftRailTab.value = 'workout'
       return
     }
@@ -917,10 +921,10 @@
         }
       })
 
-      toast.add({ title: 'Workout analysis pinned to dashboard', color: 'success' })
+      toast.add({ title: t.value('explorer_toast_dashboard'), color: 'success' })
     } catch (error) {
       console.error(error)
-      toast.add({ title: 'Failed to pin workout analysis', color: 'error' })
+      toast.add({ title: t.value('explorer_toast_dashboard_failed'), color: 'error' })
     } finally {
       saving.value = false
     }
@@ -946,10 +950,10 @@
               size="sm"
               class="font-bold"
               to="/analytics"
-              aria-label="Back to Analytics"
-              title="Back to Analytics"
+              :aria-label="t('back_to_analytics')"
+              :title="t('back_to_analytics')"
             >
-              <span class="hidden min-[1800px]:inline">Back to Analytics</span>
+              <span class="hidden min-[1800px]:inline">{{ t('back_to_analytics') }}</span>
             </UButton>
             <UButton
               color="neutral"
@@ -958,10 +962,10 @@
               size="sm"
               class="font-bold"
               to="/analytics/workout-comparison"
-              aria-label="Comparison Mode"
-              title="Comparison Mode"
+              :aria-label="t('explorer_comparison_mode')"
+              :title="t('explorer_comparison_mode')"
             >
-              <span class="hidden min-[1800px]:inline">Comparison Mode</span>
+              <span class="hidden min-[1800px]:inline">{{ t('explorer_comparison_mode') }}</span>
             </UButton>
             <UButton
               color="primary"
@@ -971,15 +975,15 @@
               class="font-bold"
               :loading="saving"
               :disabled="!selectedWorkoutId"
-              aria-label="Pin to Dashboard"
-              title="Pin to Dashboard"
+              :aria-label="t('pin_to_dashboard')"
+              :title="t('pin_to_dashboard')"
               @click="
                 () => {
                   void pinToDashboard()
                 }
               "
             >
-              <span class="hidden min-[1800px]:inline">Pin to Dashboard</span>
+              <span class="hidden min-[1800px]:inline">{{ t('pin_to_dashboard') }}</span>
             </UButton>
           </div>
         </template>
@@ -1006,7 +1010,7 @@
                   }
                 "
               >
-                Workout
+                {{ t('workout') }}
               </UButton>
               <UButton
                 size="sm"
@@ -1019,21 +1023,21 @@
                   }
                 "
               >
-                Library
+                {{ t('library') }}
               </UButton>
             </div>
 
             <template v-if="leftRailTab === 'workout'">
               <div class="space-y-3">
                 <div class="text-[10px] font-black uppercase tracking-[0.24em] text-muted">
-                  Workout browser
+                  {{ t('workout_browser') }}
                 </div>
 
                 <UInput
                   v-model="workoutSearch"
                   class="w-full"
                   icon="i-heroicons-magnifying-glass"
-                  placeholder="Search workouts"
+                  :placeholder="t('explorer_search_workouts')"
                   size="sm"
                 />
 
@@ -1059,7 +1063,7 @@
                       }
                     "
                   >
-                    {{ showAdvanced ? 'Hide Filters' : 'More Filters' }}
+                    {{ showAdvanced ? t('explorer_hide_filters') : t('explorer_more_filters') }}
                   </UButton>
                   <UButton
                     size="xs"
@@ -1071,7 +1075,7 @@
                       }
                     "
                   >
-                    Reset
+                    {{ t('reset') }}
                   </UButton>
                 </div>
               </div>
@@ -1098,13 +1102,13 @@
                           {{ workout.title }}
                         </div>
                         <div class="text-xs text-muted">
-                          {{ workout.user?.name || workout.user?.email || 'Athlete' }} ·
+                          {{ workout.user?.name || workout.user?.email || t('athlete') }} ·
                           {{ formatDateLabel(workout.date) }}
                         </div>
                         <div
                           class="mt-1 flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-wide text-muted"
                         >
-                          <span>{{ formatActivityType(workout.type) || 'Workout' }}</span>
+                          <span>{{ formatActivityType(workout.type) || t('workout') }}</span>
                           <span>{{ formatDuration(workout.durationSec) }}</span>
                           <span>{{ formatDistance(workout.distanceMeters) }}</span>
                           <span>{{ formatLoad(workout.trainingLoad || workout.tss) }}</span>
@@ -1132,7 +1136,7 @@
                   v-else-if="browserWorkouts.length === 0"
                   class="rounded-2xl border border-dashed border-default/70 bg-default p-4 text-sm text-muted"
                 >
-                  No workouts match the current search.
+                  {{ t('explorer_no_workouts') }}
                 </div>
               </div>
             </template>
@@ -1140,14 +1144,14 @@
             <template v-else>
               <div class="space-y-3">
                 <div class="text-[10px] font-black uppercase tracking-[0.24em] text-muted">
-                  Workout analysis library
+                  {{ t('explorer_library') }}
                 </div>
 
                 <UInput
                   v-model="librarySearch"
                   class="w-full"
                   icon="i-heroicons-magnifying-glass"
-                  placeholder="Search workout analysis charts"
+                  :placeholder="t('explorer_search_charts')"
                   size="sm"
                 />
 
@@ -1163,7 +1167,7 @@
                       }
                     "
                   >
-                    All
+                    {{ t('all') }}
                   </UButton>
                   <UButton
                     v-for="category in WORKOUT_EXPLORER_CATEGORIES"
@@ -1212,7 +1216,7 @@
                         <div class="flex items-center gap-2">
                           <div class="truncate font-bold text-highlighted">{{ preset.name }}</div>
                           <UBadge v-if="preset.flagship" size="xs" color="primary" variant="soft">
-                            Featured
+                            {{ t('explorer_featured') }}
                           </UBadge>
                         </div>
                         <p class="mt-1 text-xs text-muted">{{ preset.description }}</p>
@@ -1225,7 +1229,7 @@
                   v-if="groupedPresets.length === 0"
                   class="rounded-2xl border border-dashed border-default/70 bg-default p-4 text-sm text-muted"
                 >
-                  No workout analysis presets match the current search.
+                  {{ t('explorer_no_presets') }}
                 </div>
               </div>
             </template>
@@ -1238,7 +1242,9 @@
               <div class="flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between">
                 <div class="space-y-3">
                   <div class="flex items-center gap-2">
-                    <UBadge color="primary" variant="soft" size="sm">Workout Explorer</UBadge>
+                    <UBadge color="primary" variant="soft" size="sm">{{
+                      t('workout_explorer')
+                    }}</UBadge>
                     <UBadge color="neutral" variant="outline" size="sm">{{
                       selectedCategoryLabel
                     }}</UBadge>
@@ -1263,8 +1269,8 @@
                     >
                       {{
                         comparisonStore.isSelected(selectedWorkoutId!)
-                          ? 'In Comparison'
-                          : 'Add to Compare'
+                          ? t('explorer_in_comparison')
+                          : t('explorer_add_compare')
                       }}
                     </UButton>
                   </div>
@@ -1282,21 +1288,21 @@
                     >
                       <div class="flex items-center gap-1.5">
                         <UIcon :name="workoutTypeIcon(selectedWorkout.type)" class="h-3.5 w-3.5" />
-                        Type:
+                        {{ t('type') }}
                         <span class="text-neutral-600 dark:text-neutral-200">
-                          {{ selectedWorkout.type || 'Workout' }}
+                          {{ selectedWorkout.type || t('workout') }}
                         </span>
                       </div>
                       <div class="flex items-center gap-1.5">
                         <UIcon name="i-lucide-database" class="h-3.5 w-3.5" />
-                        Source:
+                        {{ t('source') }}
                         <span class="text-neutral-600 dark:text-neutral-200">
-                          {{ selectedWorkout.source || 'Unknown' }}
+                          {{ selectedWorkout.source || t('unknown') }}
                         </span>
                       </div>
                       <div class="flex items-center gap-1.5">
                         <UIcon name="i-lucide-timer" class="h-3.5 w-3.5" />
-                        Duration:
+                        {{ t('duration_label') }}
                         <span class="text-neutral-600 dark:text-neutral-200">
                           {{
                             formatDuration(
@@ -1307,7 +1313,7 @@
                       </div>
                       <div class="flex items-center gap-1.5">
                         <UIcon name="i-lucide-route" class="h-3.5 w-3.5" />
-                        Distance:
+                        {{ t('distance_label') }}
                         <span class="text-neutral-600 dark:text-neutral-200">
                           {{ formatDistance(selectedWorkout.distanceMeters) }}
                         </span>
@@ -1320,21 +1326,21 @@
                         class="flex items-center gap-1.5"
                       >
                         <UIcon name="i-lucide-mountain" class="h-3.5 w-3.5" />
-                        Elevation:
+                        {{ t('elevation_label') }}
                         <span class="text-neutral-600 dark:text-neutral-200">
                           {{ formatMeters(selectedWorkout.elevationGain) }}
                         </span>
                       </div>
                       <div class="flex items-center gap-1.5">
                         <UIcon name="i-lucide-flame" class="h-3.5 w-3.5" />
-                        Load:
+                        {{ t('load_label') }}
                         <span class="text-neutral-600 dark:text-neutral-200">
                           {{ formatLoad(selectedWorkout.trainingLoad || selectedWorkout.tss) }}
                         </span>
                       </div>
                       <div class="flex items-center gap-1.5">
                         <UIcon name="i-lucide-chart-column" class="h-3.5 w-3.5" />
-                        View:
+                        {{ t('view') }}
                         <span class="text-neutral-600 dark:text-neutral-200">
                           {{ selectedWorkoutSourceLabel }}
                         </span>
@@ -1364,28 +1370,26 @@
 
                   <div v-else-if="selectedWorkoutUnavailable" class="space-y-2">
                     <h1 class="text-2xl font-black tracking-tight text-highlighted">
-                      Workout Unavailable
+                      {{ t('explorer_unavailable_title') }}
                     </h1>
                     <p class="max-w-2xl text-sm text-muted">
-                      The selected workout could not be loaded or is no longer accessible. Choose a
-                      different workout from the browser to continue.
+                      {{ t('explorer_unavailable_description') }}
                     </p>
                   </div>
 
                   <div v-else class="space-y-2">
                     <h1 class="text-2xl font-black tracking-tight text-highlighted">
-                      Choose a Workout to Explore
+                      {{ t('explorer_choose_title') }}
                     </h1>
                     <p class="max-w-2xl text-sm text-muted">
-                      Pick a single workout from the browser, then use the preset library to inspect
-                      its summary, zones, streams, terrain, and intervals.
+                      {{ t('explorer_choose_description') }}
                     </p>
                   </div>
                 </div>
 
                 <div class="max-w-sm rounded-2xl border border-default/70 bg-muted/20 p-4">
                   <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
-                    Current Preset
+                    {{ t('explorer_current_preset') }}
                   </div>
                   <div class="mt-2 text-base font-bold text-highlighted">
                     {{ selectedPreset.name }}
@@ -1410,7 +1414,7 @@
                   }
                 "
               >
-                Bar
+                {{ t('bar') }}
               </UButton>
               <UButton
                 size="xs"
@@ -1422,7 +1426,7 @@
                   }
                 "
               >
-                Line
+                {{ t('line') }}
               </UButton>
             </div>
 
@@ -1451,9 +1455,9 @@
               <USelect
                 v-model="streamAlignment"
                 :items="[
-                  { label: 'Elapsed Time', value: 'elapsed_time' },
-                  { label: 'Distance', value: 'distance' },
-                  { label: 'Percent Complete', value: 'percent_complete' }
+                  { label: t('elapsed_time'), value: 'elapsed_time' },
+                  { label: t('distance'), value: 'distance' },
+                  { label: t('percent_complete'), value: 'percent_complete' }
                 ]"
                 size="sm"
                 class="w-44"
@@ -1462,7 +1466,7 @@
                 v-if="selectedPreset.visualType === 'combo'"
                 class="text-[10px] font-bold uppercase tracking-[0.16em] text-muted"
               >
-                Dual-axis linked view
+                {{ t('explorer_dual_axis') }}
               </div>
               <UButton
                 v-if="activeRange"
@@ -1476,7 +1480,7 @@
                   }
                 "
               >
-                Clear Selection
+                {{ t('explorer_clear_selection') }}
               </UButton>
             </div>
 
@@ -1487,10 +1491,10 @@
               <USelect
                 v-model="intervalField"
                 :items="[
-                  { label: 'Average Power', value: 'avgPower' },
-                  { label: 'Average Heart Rate', value: 'avgHr' },
-                  { label: 'Duration', value: 'duration' },
-                  { label: 'Distance', value: 'distance' }
+                  { label: t('average_power'), value: 'avgPower' },
+                  { label: t('average_heart_rate'), value: 'avgHr' },
+                  { label: t('duration'), value: 'duration' },
+                  { label: t('distance'), value: 'distance' }
                 ]"
                 size="sm"
                 class="w-52"
@@ -1520,7 +1524,7 @@
                       }
                     "
                   >
-                    Pin to Explorer
+                    {{ t('explorer_pin') }}
                   </UButton>
                 </div>
               </template>
@@ -1530,13 +1534,13 @@
                   v-if="!selectedWorkoutId"
                   class="flex h-full items-center justify-center p-6 text-center text-sm text-muted"
                 >
-                  Select a workout from the browser to start exploring its charts.
+                  {{ t('explorer_select_hint') }}
                 </div>
                 <div
                   v-else-if="selectedWorkoutUnavailable"
                   class="flex h-full items-center justify-center p-6 text-center text-sm text-muted"
                 >
-                  This workout is unavailable. Choose another one from the browser to continue.
+                  {{ t('explorer_unavailable_chart') }}
                 </div>
                 <AnalyticsBaseWidget
                   v-else-if="previewConfig"
@@ -1551,15 +1555,15 @@
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <div class="text-xs font-black uppercase tracking-widest text-neutral-500">
-                      Pinned Charts
+                      {{ t('explorer_pinned_charts') }}
                     </div>
                     <div class="mt-1 text-sm text-muted">
-                      Stack supporting charts here to build a deeper read on this workout.
+                      {{ t('explorer_pinned_hint') }}
                     </div>
                   </div>
                   <div class="flex items-center gap-2">
                     <UBadge color="neutral" variant="outline" size="sm">
-                      {{ pinnedChartConfigs.length }} pinned
+                      {{ t('explorer_pinned_count', { count: pinnedChartConfigs.length }) }}
                     </UBadge>
                     <UButton
                       v-if="pinnedChartConfigs.length"
@@ -1572,7 +1576,7 @@
                         }
                       "
                     >
-                      Clear
+                      {{ t('clear') }}
                     </UButton>
                   </div>
                 </div>
@@ -1607,7 +1611,7 @@
                             }
                           "
                         >
-                          Up
+                          {{ t('up') }}
                         </UButton>
                         <UButton
                           size="xs"
@@ -1621,7 +1625,7 @@
                             }
                           "
                         >
-                          Down
+                          {{ t('down') }}
                         </UButton>
                         <UButton
                           size="xs"
@@ -1634,7 +1638,7 @@
                             }
                           "
                         >
-                          Remove
+                          {{ t('remove') }}
                         </UButton>
                       </div>
                     </div>
@@ -1653,8 +1657,7 @@
                 v-else
                 class="rounded-2xl border border-dashed border-default/70 bg-muted/10 p-6 text-sm text-muted"
               >
-                Pin charts from the main preview to stack them here for deeper single-workout
-                analysis.
+                {{ t('explorer_pinned_empty') }}
               </div>
             </UCard>
           </div>

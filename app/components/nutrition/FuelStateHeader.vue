@@ -25,9 +25,9 @@
                     : 'text-blue-600 dark:text-blue-400'
               ]"
             >
-              Fuel State {{ fuelState }}: {{ stateLabel }}
+              {{ t('fuel_state_banner', { state: fuelState, label: stateLabel }) }}
             </h2>
-            <UTooltip v-if="isLocked" text="Manual Lock Enabled: AI recommendations are static">
+            <UTooltip v-if="isLocked" :text="t('manual_lock_tooltip')">
               <UIcon name="i-heroicons-lock-closed" class="w-5 h-5 text-gray-400" />
             </UTooltip>
           </div>
@@ -39,7 +39,7 @@
         <!-- Goal Profile Offset -->
         <div v-if="goalAdjustment !== 0" class="text-right">
           <div class="text-[10px] font-bold uppercase text-gray-400 tracking-wider mb-1">
-            Goal Offset
+            {{ t('goal_offset') }}
           </div>
           <UBadge
             variant="soft"
@@ -68,7 +68,7 @@
           <div class="flex items-center gap-1.5 sm:gap-2">
             <UIcon :name="macro.icon" class="w-4 h-4 sm:w-5 sm:h-5" :class="macro.iconColor" />
             <span class="text-[10px] sm:text-xs font-bold uppercase text-gray-500 tracking-wider">{{
-              macro.label
+              t(`history_table_${macro.label.toLowerCase()}`)
             }}</span>
           </div>
           <span class="text-[9px] sm:text-[10px] font-bold" :class="macro.statusColor"
@@ -117,6 +117,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('nutrition')
   const props = withDefaults(
     defineProps<{
       fuelState: number
@@ -157,22 +160,22 @@
   const stateLabel = computed(() => {
     switch (props.fuelState) {
       case 3:
-        return 'Performance'
+        return t.value('state_performance')
       case 2:
-        return 'Steady'
+        return t.value('state_steady')
       default:
-        return 'Eco'
+        return t.value('state_eco')
     }
   })
 
   const stateDescription = computed(() => {
     switch (props.fuelState) {
       case 3:
-        return 'High intensity day. Prioritize carbohydrates for peak output and recovery.'
+        return t.value('header_desc_3')
       case 2:
-        return 'Endurance/Tempo day. Balanced fueling to support consistent energy.'
+        return t.value('header_desc_2')
       default:
-        return 'Recovery/Easy day. Focus on fat oxidation and high-quality protein.'
+        return t.value('header_desc_1')
     }
   })
 
