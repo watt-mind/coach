@@ -71,8 +71,8 @@
                 <div class="text-xs text-muted mt-1">
                   {{
                     t('ai_logs_token_split', {
-                      input: data.promptTokens ?? 0,
-                      output: data.completionTokens ?? 0
+                      input: formatNumber(data.promptTokens ?? 0),
+                      output: formatNumber(data.completionTokens ?? 0)
                     })
                   }}
                 </div>
@@ -248,6 +248,9 @@
     }
   })
 
+  const { formatDateTime } = useFormat()
+  const formatDate = (date: string) => formatDateTime(date, 'PPpp')
+
   function formatNumber(num: number | null | undefined): string {
     if (!num || num === 0) return '0'
     if (num >= 1000000) {
@@ -263,18 +266,6 @@
       .split('_')
       .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
       .join(' ')
-  }
-
-  function formatDate(date: string): string {
-    const d = new Date(date)
-    return d.toLocaleString('en-US', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit'
-    })
   }
 
   useHead(() => {

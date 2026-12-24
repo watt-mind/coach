@@ -97,8 +97,6 @@
   "user_count": "ユーザー {count} 人",
   "view_logs": "最近のログを表示",
   "visibility": "公開範囲",
-  "visibility_admin_help": "公開アプリは公開OAuthアプリ一覧に表示されます。",
-  "visibility_locked_help": "アプリの公開設定を変更できるのは管理者のみです。",
   "webhook_confirm_desc": "Webhook署名シークレットの生成または再生成を確認してください。",
   "webhook_failed": "Webhookシークレットを生成できませんでした",
   "webhook_generated": "Webhookシークレットを生成しました",

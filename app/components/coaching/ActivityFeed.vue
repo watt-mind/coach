@@ -62,7 +62,7 @@
                   </p>
                 </div>
                 <p class="text-xs text-muted mt-0.5 pl-6">
-                  {{ item.description }}
+                  {{ describe(item) }}
                 </p>
               </NuxtLink>
             </div>
@@ -85,6 +85,7 @@
   const { formatDate, getUserLocalDate, timezone } = useFormat()
   const { formatLocalizedDate } = useLocalizedDate()
   const { t } = useTranslate('coaching')
+  const { activityTypeLabel } = useEnumLabel()
 
   const groupedFeed = computed(() => {
     const groups: Record<string, any[]> = {}
@@ -102,6 +103,12 @@
       items
     }))
   })
+
+  // The server writes the sport's stored name into the description, such as "90 min • Ride".
+  function describe(item: { description: string; activityType?: string | null }) {
+    if (!item.activityType) return item.description
+    return item.description.replace(item.activityType, activityTypeLabel(item.activityType))
+  }
 
   function formatTime(date: string) {
     return formatDate(new Date(date), 'HH:mm')

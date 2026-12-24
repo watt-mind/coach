@@ -15,7 +15,7 @@
   "card_event_date": "赛事：{date}",
   "card_event_completed": "赛事已完成！",
   "card_edit": "编辑目标",
-  "card_target_weight": "目标：{value}kg",
+  "card_progress": "当前 {current}，目标 {target}",
   "description": "无论是登上领奖台、达到功率目标还是减肥，Coach Watts 都能通过个性化的适应性指导，帮助你保持正轨。",
   "event_badge": "截止日期：10月12日",
   "event_example": "Gran Fondo New York",

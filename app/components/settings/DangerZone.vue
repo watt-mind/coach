@@ -1,5 +1,40 @@
 <template>
   <div class="space-y-6">
+    <!-- Data Portability -->
+    <UCard :ui="profileSettingsCardUi">
+      <template #header>
+        <div class="flex items-center gap-2">
+          <UIcon name="i-ph-download-simple-bold" class="w-5 h-5 text-primary" />
+          <h2 class="text-lg font-semibold text-highlighted">{{ t('danger_export_header') }}</h2>
+        </div>
+      </template>
+
+      <div class="space-y-4">
+        <div>
+          <h3 class="text-base font-semibold text-highlighted mb-1">
+            {{ t('danger_export_title') }}
+          </h3>
+          <p class="text-sm text-muted mb-3">
+            {{ t('danger_export_desc') }}
+          </p>
+          <UButton
+            color="neutral"
+            variant="outline"
+            icon="i-ph-download-simple-bold"
+            :loading="exportingData"
+            :disabled="coachingStore.isCoachingMode"
+            @click="
+              () => {
+                void executeExportData()
+              }
+            "
+          >
+            {{ t('danger_button_export') }}
+          </UButton>
+        </div>
+      </div>
+    </UCard>
+
     <!-- Training Data Management -->
     <UCard :ui="profileSettingsCardUi">
       <template #header>
@@ -241,41 +276,6 @@
         >
           {{ t('danger_button_delete_account') }}
         </UButton>
-      </div>
-    </UCard>
-
-    <!-- Data Portability -->
-    <UCard :ui="profileSettingsCardUi">
-      <template #header>
-        <div class="flex items-center gap-2">
-          <UIcon name="i-ph-download-simple-bold" class="w-5 h-5 text-primary" />
-          <h2 class="text-lg font-semibold text-highlighted">{{ t('danger_export_header') }}</h2>
-        </div>
-      </template>
-
-      <div class="space-y-4">
-        <div>
-          <h3 class="text-base font-semibold text-highlighted mb-1">
-            {{ t('danger_export_title') }}
-          </h3>
-          <p class="text-sm text-muted mb-3">
-            {{ t('danger_export_desc') }}
-          </p>
-          <UButton
-            color="neutral"
-            variant="outline"
-            icon="i-ph-download-simple-bold"
-            :loading="exportingData"
-            :disabled="coachingStore.isCoachingMode"
-            @click="
-              () => {
-                void executeExportData()
-              }
-            "
-          >
-            {{ t('danger_button_export') }}
-          </UButton>
-        </div>
       </div>
     </UCard>
 

@@ -30,8 +30,8 @@
             <UBadge v-if="goal.priority" :color="priorityColor" variant="subtle" size="xs">
               {{ priorityLabel }}
             </UBadge>
-            <UBadge v-if="goal.targetDate" color="neutral" variant="subtle" size="xs">
-              {{ t('card_due', { date: formatStoredDate(goal.targetDate) }) }}
+            <UBadge v-if="dueDate" color="neutral" variant="subtle" size="xs">
+              {{ t('card_due', { date: dueDate }) }}
             </UBadge>
             <UBadge v-if="effectiveEventDate" color="neutral" variant="subtle" size="xs">
               {{ t('card_event_date', { date: formatDay(effectiveEventDate) }) }}
@@ -52,21 +52,19 @@
       </UDropdownMenu>
     </div>
 
-    <div v-if="hasDetails" class="mt-4">
-      <div v-if="goal.metric === 'weight_kg'" class="space-y-2">
-        <div class="flex justify-between text-xs font-medium">
-          <span class="text-default">{{ goal.currentValue }} kg</span>
-          <span class="text-muted">{{ t('card_target_weight', { value: goal.targetValue }) }}</span>
-        </div>
+    <div v-if="hasDetails" class="mt-4 space-y-3">
+      <div v-if="progress" class="space-y-2">
+        <p class="text-xs font-medium text-default tabular-nums">{{ progress.text }}</p>
         <UProgress
+          v-if="progress.percent !== null"
           :aria-label="goal.title"
-          :model-value="calculateGoalProgress(goal.startValue, goal.currentValue, goal.targetValue)"
+          :model-value="progress.percent"
           size="sm"
           color="primary"
         />
       </div>
 
-      <div v-else-if="goal.type === 'EVENT'" class="text-xs font-medium space-y-3">
+      <div v-if="goal.type === 'EVENT'" class="text-xs font-medium space-y-3">
         <template v-if="goal.events && goal.events.length > 0">
           <div
             v-for="event in sortedEvents"
@@ -100,7 +98,7 @@
         </div>
       </div>
 
-      <div v-else class="text-sm text-toned leading-relaxed">
+      <div v-else-if="goal.description" class="text-sm text-toned leading-relaxed">
         {{ goal.description }}
       </div>
     </div>
@@ -111,9 +109,13 @@
   import { useTranslate } from '@tolgee/vue'
   import { isMultiDayEventRunning } from '#shared/event-dates'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
+  import { currentDateLocale } from '~/utils/date-locale'
+  import { calculateGoalProgress } from '~/utils/goal-progress'
+  import { LBS_TO_KG } from '~/utils/metrics'
 
   const { formatDateUTC, getUserLocalDate, timezone } = useFormat()
   const { t } = useTranslate('goals')
+  const userStore = useUserStore()
   const { formatLocalizedDate } = useLocalizedDate()
 
   // `date` is a calendar day or UTC midnight.
@@ -190,6 +192,41 @@
     return null
   })
 
+  // Left out when the event badge already names the same day.
+  const dueDate = computed(() => {
+    if (!props.goal.targetDate) return null
+    const due = formatStoredDate(props.goal.targetDate)
+    const event = effectiveEventDate.value
+    return event && formatDay(event) === due ? null : due
+  })
+
+  // Weights are stored in kilograms; other metrics keep the unit of their name.
+  const progress = computed(() => {
+    const { metric, startValue, currentValue, targetValue } = props.goal
+    if (currentValue == null || targetValue == null || startValue === targetValue) return null
+
+    const isWeight = metric === 'weight_kg'
+    const factor = isWeight && userStore.profile?.weightUnits === 'Pounds' ? 1 / LBS_TO_KG : 1
+    const unit = isWeight
+      ? userStore.weightUnitLabel
+      : metric?.startsWith('FTP')
+        ? 'W'
+        : metric === 'Max Heart Rate'
+          ? 'bpm'
+          : ''
+    const format = (value: number) =>
+      `${(value * factor).toLocaleString(currentDateLocale().code, { maximumFractionDigits: 1 })} ${unit}`.trim()
+
+    return {
+      text: t.value('card_progress', {
+        current: format(currentValue),
+        target: format(targetValue)
+      }),
+      percent:
+        startValue == null ? null : calculateGoalProgress(startValue, currentValue, targetValue)
+    }
+  })
+
   const isRunning = (event: any) =>
     isMultiDayEventRunning(event, getUserLocalDate().toISOString().slice(0, 10))
 
@@ -203,7 +240,7 @@
   // A goal without progress, races or a description ends after its badges.
   const hasDetails = computed(() => {
     const { goal } = props
-    if (goal.metric === 'weight_kg') return true
+    if (progress.value) return true
     if (goal.type === 'EVENT') return Boolean(goal.events?.length || effectiveEventDate.value)
     return Boolean(goal.description)
   })

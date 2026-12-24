@@ -1,8 +1,8 @@
 <template>
   <div class="space-y-6 animate-fade-in">
-    <UCard :ui="{ ...profileSettingsCardUi, body: 'p-0 sm:p-0' }">
+    <UCard :ui="{ ...profileSettingsCardUi, header: 'pb-4 sm:pb-4', body: 'p-0 sm:p-0' }">
       <template #header>
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <h2 class="text-base font-semibold text-highlighted">
               {{ t('sports_header') }}
@@ -11,7 +11,7 @@
               {{ t('sports_description') }}
             </p>
           </div>
-          <div class="flex gap-2 shrink-0">
+          <div class="flex flex-wrap gap-2 lg:shrink-0">
             <UButton
               icon="i-ph-arrows-clockwise-bold"
               size="sm"
@@ -19,7 +19,7 @@
               color="neutral"
               :loading="autodetecting"
               :label="t('sports_autodetect')"
-              class="flex-1 sm:flex-none justify-center"
+              class="flex-auto sm:flex-none justify-center"
               @click="
                 () => {
                   void autodetectProfile()
@@ -32,7 +32,7 @@
               variant="outline"
               color="neutral"
               :label="t('sports_add_sport')"
-              class="flex-1 sm:flex-none justify-center"
+              class="flex-auto sm:flex-none justify-center"
               @click="
                 () => {
                   void openAddModal()
@@ -120,7 +120,7 @@
                     v-if="item.content.name"
                     class="text-sm font-semibold text-highlighted flex items-center gap-2"
                   >
-                    {{ item.content.name }}
+                    {{ profileLabel(item.content) }}
                     <UBadge
                       v-if="item.content.isDefault"
                       color="primary"
@@ -223,7 +223,8 @@
                 <UFormField :label="t('sports_form_assign_types')" name="types" required>
                   <USelectMenu
                     v-model="editForm.types"
-                    :items="availableSports"
+                    :items="sportOptions"
+                    value-key="value"
                     multiple
                     :placeholder="t('sports_form_assign_types_placeholder')"
                     class="w-full"
@@ -1044,9 +1045,7 @@
             >
               <div class="flex items-center gap-2 mb-2">
                 <UIcon :name="getIconForTypes(sport.types)" class="w-4 h-4 text-primary" />
-                <span class="font-semibold text-highlighted">{{
-                  sport.name || sport.types.join(', ')
-                }}</span>
+                <span class="font-semibold text-highlighted">{{ profileLabel(sport) }}</span>
                 <UBadge v-if="!sport.id" color="success" variant="subtle" size="xs" class="ml-auto">
                   {{ t('sports_badge_new_profile') }}
                 </UBadge>
@@ -1264,7 +1263,8 @@
             >
               <USelectMenu
                 v-model="addForm.types"
-                :items="availableSports"
+                :items="sportOptions"
+                value-key="value"
                 multiple
                 :placeholder="t('sports_form_assign_types_placeholder')"
                 class="w-full"
@@ -1669,6 +1669,7 @@
   import { getWorkoutIcon, WORKOUT_ICONS } from '~/utils/activity-types'
 
   const { t } = useTranslate('profile')
+  const { activityTypeLabel } = useEnumLabel()
 
   const props = defineProps<{
     settings: any[]
@@ -1747,7 +1748,19 @@
     recalculateHrZones: true
   })
 
-  const availableSports = Object.keys(WORKOUT_ICONS).sort()
+  const sportOptions = computed(() =>
+    Object.keys(WORKOUT_ICONS)
+      .sort()
+      .map((value) => ({ value, label: activityTypeLabel(value) }))
+  )
+
+  /** Profiles without a name of their own are stored as their sport types. */
+  function profileLabel(sport: any) {
+    if (sport.isDefault) return t.value('sports_default_profile')
+    const types: string[] = sport.types || []
+    if (sport.name && sport.name !== types.join(', ')) return sport.name
+    return types.map(activityTypeLabel).join(', ')
+  }
 
   const accordionItems = computed(() => {
     // Sort: Default first, then others
@@ -1758,7 +1771,7 @@
     })
 
     return sorted.map((s, i) => ({
-      label: s.name || (s.isDefault ? t.value('sports_default_profile') : s.types.join(', ')),
+      label: profileLabel(s),
       icon: isImplausibleThresholdPace(s)
         ? 'i-ph-warning-bold'
         : s.isDefault
@@ -2070,8 +2083,7 @@
     toast.add({
       title: t.value('sports_toast_settings_copied_title'),
       description: t.value('sports_toast_settings_copied_desc', {
-        name:
-          sourceProfile.name || sourceProfile.types?.join(', ') || t.value('sports_another_profile')
+        name: profileLabel(sourceProfile) || t.value('sports_another_profile')
       }),
       color: 'primary'
     })
@@ -2089,7 +2101,7 @@
 
     return [
       otherSports.map((s) => ({
-        label: s.name || (s.isDefault ? t.value('sports_default_profile') : s.types.join(', ')),
+        label: profileLabel(s),
         icon: isImplausibleThresholdPace(s)
           ? 'i-ph-warning-bold'
           : s.isDefault

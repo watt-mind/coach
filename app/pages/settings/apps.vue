@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-6">
     <header class="px-1 sm:px-0">
-      <div class="flex items-start justify-between gap-4">
+      <div class="flex flex-col items-start gap-3 sm:flex-row sm:justify-between sm:gap-4">
         <div>
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('apps_header') }}
@@ -25,7 +25,7 @@
       </div>
     </header>
     <UAlert
-      v-if="intervalsConnected && !intervalsStravaWarningDismissed"
+      v-if="intervalsConnected && !stravaConnected && !intervalsStravaWarningDismissed"
       :title="t('apps_strava_sync_title')"
       icon="i-ph-warning-bold"
       color="warning"
@@ -81,6 +81,7 @@
       :ultrahuman-ingest-workouts="ultrahumanIngestWorkouts"
       :telegram-connected="telegramConnected"
       :syncing-providers="syncingProviders"
+      :integrations="integrations"
       :integration-settings="integrationSettings"
       @disconnect="disconnectIntegration"
       @sync="syncIntegration"
@@ -91,28 +92,19 @@
 
     <USeparator class="my-8" />
 
-    <div>
-      <div>
-        <h2 class="text-lg font-semibold text-highlighted">
-          {{ tr('apps_available_header', 'Applications that can connect to Coach Watts') }}
-        </h2>
-        <p class="text-muted">
-          {{
-            tr(
-              'apps_available_description',
-              'Discover third-party applications that can access your Coach Watts account.'
-            )
-          }}
-        </p>
-      </div>
+    <div v-if="pendingApplications" class="space-y-4">
+      <USkeleton v-for="i in 2" :key="`public-app-skeleton-${i}`" class="h-24 w-full" />
+    </div>
 
-      <div v-if="pendingApplications" class="space-y-4 mt-6">
-        <USkeleton v-for="i in 2" :key="`public-app-skeleton-${i}`" class="h-24 w-full" />
+    <section v-for="group in appGroups" v-else :key="group.title" class="space-y-4">
+      <div>
+        <h2 class="text-lg font-semibold text-highlighted">{{ group.title }}</h2>
+        <p v-if="group.description" class="text-sm text-muted">{{ group.description }}</p>
       </div>
 
       <div
-        v-else-if="mergedApps.length === 0"
-        class="py-12 text-center border-2 border-dashed border-default rounded-xl mt-6"
+        v-if="group.apps.length === 0"
+        class="py-12 text-center border-2 border-dashed border-default rounded-xl"
       >
         <UIcon name="i-ph-package-bold" class="w-12 h-12 text-dimmed mx-auto mb-3" />
         <p class="text-sm text-muted font-medium">
@@ -120,30 +112,25 @@
         </p>
       </div>
 
-      <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4 mt-6">
+      <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
         <UCard
-          v-for="app in mergedApps"
+          v-for="app in group.apps"
           :key="app.id"
-          :ui="{
-            ...profileSettingsCardUi,
-            body: 'flex flex-col h-full justify-between gap-4 px-0 py-4 sm:px-6 sm:py-6'
-          }"
+          :ui="{ body: 'flex flex-col h-full justify-between gap-4 p-4 sm:p-4' }"
         >
-          <div class="flex items-start gap-4 min-w-0">
+          <div class="flex items-start gap-3 min-w-0">
             <UAvatar
               :src="app.logoUrl || undefined"
               :alt="app.name"
               size="lg"
               icon="i-ph-package-bold"
             />
-            <div class="min-w-0 flex-1">
-              <h3 class="text-base font-semibold text-highlighted break-words whitespace-normal">
-                {{ app.name }}
-              </h3>
-              <p class="text-sm text-muted mt-1 break-words whitespace-normal leading-relaxed">
+            <div class="min-w-0 flex-1 break-words">
+              <h3 class="text-base font-semibold text-highlighted">{{ app.name }}</h3>
+              <p class="text-sm text-muted mt-1 leading-relaxed">
                 {{ app.description || tr('apps_no_description', 'No description provided.') }}
               </p>
-              <p v-if="app.isConnected && app.consent" class="text-xs text-muted mt-1 font-medium">
+              <p v-if="app.consent" class="text-xs text-muted mt-1">
                 {{
                   tr('apps_authorized_on', 'Authorized on {date}', {
                     date: formatDate(app.consent.createdAt)
@@ -153,7 +140,7 @@
             </div>
           </div>
 
-          <div v-if="app.isConnected && app.consent" class="mt-1">
+          <div v-if="app.consent">
             <p class="text-xs font-medium text-muted mb-2">
               {{ tr('apps_permissions', 'Permissions:') }}
             </p>
@@ -163,55 +150,48 @@
                 :key="scope"
                 color="neutral"
                 variant="subtle"
-                size="xs"
-                class="font-medium"
+                size="sm"
               >
                 {{ formatScope(scope) }}
               </UBadge>
             </div>
           </div>
 
-          <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
-            <template v-if="app.isConnected && app.consent">
-              <UButton
-                v-if="app.homepageUrl"
-                :label="tr('apps_website', 'Website')"
-                color="primary"
-                variant="solid"
-                size="sm"
-                class="font-semibold"
-                icon="i-ph-arrow-square-out-bold"
-                :to="app.homepageUrl"
-                target="_blank"
-              />
-              <UButton
-                v-if="!coachingStore.isCoachingMode"
-                :label="tr('apps_disconnect', 'Disconnect')"
-                color="error"
-                variant="outline"
-                icon="i-ph-trash-bold"
-                size="sm"
-                class="font-semibold flex-shrink-0"
-                @click="
-                  () => {
-                    void confirmRevoke(app.consent)
-                  }
-                "
-              />
-            </template>
+          <div
+            v-if="app.homepageUrl || (app.consent && !coachingStore.isCoachingMode)"
+            class="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-default mt-auto"
+          >
             <UButton
-              v-else-if="app.homepageUrl"
-              :label="tr('apps_visit_website', 'Visit Website')"
+              v-if="app.homepageUrl"
+              :label="
+                app.consent
+                  ? tr('apps_website', 'Website')
+                  : tr('apps_visit_website', 'Visit Website')
+              "
               color="neutral"
               variant="outline"
+              size="sm"
               icon="i-ph-arrow-square-out-bold"
               :to="app.homepageUrl"
               target="_blank"
             />
+            <UButton
+              v-if="app.consent && !coachingStore.isCoachingMode"
+              :label="tr('apps_disconnect', 'Disconnect')"
+              color="error"
+              variant="outline"
+              icon="i-ph-trash-bold"
+              size="sm"
+              @click="
+                () => {
+                  void confirmRevoke(app.consent)
+                }
+              "
+            />
           </div>
         </UCard>
       </div>
-    </div>
+    </section>
 
     <!-- Revoke Confirmation Modal -->
     <UModal
@@ -315,15 +295,17 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { isAutoDeduplicateWorkoutsEnabled } from '~/utils/ingestion-settings'
   import { getRateLimitedIntegrations, isIntegrationConnected } from '~/utils/integrations'
   import { useResolvedTranslate } from '~/composables/useResolvedTranslate'
-  import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
 
   import { INTERVALS_CONNECT_ERROR_COOKIE } from '~~/shared/integration-errors'
 
   const { serverError } = useServerMessage()
   const { t, tr } = useResolvedTranslate('settings')
+  const { t: tAuth } = useTranslate('auth')
+  const { formatDate } = useFormat()
   const { p: intervalsConnectText } = useConnectI18n('intervals')
   const intervalsConnectError = useCookie<string | null>(INTERVALS_CONNECT_ERROR_COOKIE)
   const toast = useToast()
@@ -550,6 +532,34 @@
     })
   })
 
+  /** Apps with access are listed apart from the ones that could get it. */
+  const appGroups = computed(() => {
+    const authorized = mergedApps.value.filter((app) => app.isConnected)
+    const others = mergedApps.value.filter((app) => !app.isConnected)
+    return [
+      ...(authorized.length
+        ? [
+            {
+              title: tr('apps_authorized_header', 'Apps with access to your account'),
+              apps: authorized
+            }
+          ]
+        : []),
+      ...(others.length || !authorized.length
+        ? [
+            {
+              title: tr('apps_available_header', 'Applications that can connect to Coach Watts'),
+              description: tr(
+                'apps_available_description',
+                'Discover third-party applications that can access your Coach Watts account.'
+              ),
+              apps: others
+            }
+          ]
+        : [])
+    ]
+  })
+
   const pendingApplications = computed(
     () =>
       publicApps.value === null ||
@@ -641,18 +651,12 @@
     }
   }
 
-  function formatDate(date: string) {
-    return new Date(date).toLocaleDateString(undefined, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric'
-    })
-  }
-
   function formatScope(scope: string) {
     if (scope === 'offline_access') return tr('apps_scope_offline', 'Offline Access')
-    const parts = scope.split(':')
-    return parts.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(' ')
+    // The same plain names as on the screen where access was granted.
+    const key = `oauth_scope_${scope.replace(':', '_')}_title`
+    const label = tAuth.value(key)
+    return label === key ? scope : label
   }
 
   const connectTelegram = async () => {

@@ -2,9 +2,18 @@
   <UCard :ui="{ ...mobileListCardUi, body: 'p-0 sm:p-0' }" class="overflow-hidden">
     <template #header>
       <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h2 class="text-base font-semibold text-highlighted">
-          {{ t('compliance_title') }}
-        </h2>
+        <div class="flex w-full items-start justify-between gap-3">
+          <h2 class="text-base font-semibold text-highlighted">
+            {{ t('compliance_title') }}
+          </h2>
+          <UButton
+            to="/coaching/athletes"
+            variant="link"
+            :label="t('group_all_athletes')"
+            trailing-icon="i-ph-arrow-right-bold"
+            class="shrink-0 p-0"
+          />
+        </div>
         <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold">
           <div class="flex items-center gap-1">
             <div class="w-2 h-2 rounded-full bg-success" />
@@ -29,7 +38,7 @@
     <div class="overflow-x-auto">
       <table class="w-full min-w-[34rem] table-fixed border-collapse text-left">
         <thead>
-          <tr class="border-b border-default bg-muted">
+          <tr class="border-b border-default">
             <th
               class="w-32 py-3 px-3 text-xs font-medium text-muted sm:w-44 sticky left-0 bg-default z-10 border-r border-default"
             >
@@ -50,9 +59,6 @@
                   })
                 }}
               </div>
-            </th>
-            <th class="w-10">
-              <span class="sr-only">{{ t('compliance_actions') }}</span>
             </th>
           </tr>
         </thead>
@@ -75,28 +81,36 @@
                 class="py-3 pl-2 pr-2 sm:px-3 sticky left-0 bg-default z-10 border-r border-default"
               >
                 <div class="flex min-w-0 items-center gap-1.5">
-                  <UIcon
-                    :name="
-                      expandedAthleteId === athlete.id
-                        ? 'i-ph-caret-down-bold'
-                        : 'i-ph-caret-right-bold'
-                    "
-                    class="w-3.5 h-3.5 shrink-0 text-dimmed transition-transform"
-                  />
+                  <button
+                    type="button"
+                    class="flex size-6 shrink-0 items-center justify-center text-dimmed"
+                    :aria-label="athlete.name"
+                    :aria-expanded="expandedAthleteId === athlete.id"
+                    @click.stop="toggleExpand(athlete.id)"
+                  >
+                    <UIcon
+                      :name="
+                        expandedAthleteId === athlete.id
+                          ? 'i-ph-caret-down-bold'
+                          : 'i-ph-caret-right-bold'
+                      "
+                      class="size-3.5"
+                    />
+                  </button>
                   <UAvatar
                     :src="athlete.image"
                     :alt="athlete.name"
                     size="xs"
                     class="max-sm:hidden"
                   />
-                  <button
-                    type="button"
-                    class="line-clamp-2 min-w-0 break-words text-left text-sm font-semibold leading-tight"
+                  <NuxtLink
+                    :to="`/coaching/athletes/${athlete.id}`"
+                    class="line-clamp-2 min-w-0 text-xs sm:text-sm font-semibold leading-tight hover:underline"
                     :title="athlete.name"
-                    :aria-expanded="expandedAthleteId === athlete.id"
+                    @click.stop
                   >
                     {{ athlete.name }}
-                  </button>
+                  </NuxtLink>
                 </div>
               </td>
               <td v-for="(day, idx) in athlete.compliance" :key="idx" class="py-3">
@@ -113,22 +127,11 @@
                   </UTooltip>
                 </div>
               </td>
-              <td class="py-3 pr-2 text-right">
-                <UButton
-                  color="neutral"
-                  variant="ghost"
-                  icon="i-ph-user-circle-bold"
-                  size="sm"
-                  :aria-label="`${t('compliance_profile')}: ${athlete.name}`"
-                  :title="t('compliance_profile')"
-                  @click.stop="goToProfile(athlete.id)"
-                />
-              </td>
             </tr>
 
             <!-- Expanded Detail Row -->
             <tr v-if="expandedAthleteId === athlete.id">
-              <td :colspan="weekDays.length + 2" class="p-6 bg-muted border-b border-default">
+              <td :colspan="weekDays.length + 1" class="p-6 bg-muted border-b border-default">
                 <div class="max-w-4xl">
                   <CoachingAthleteCard :athlete="athlete.fullData || athlete" />
                 </div>
@@ -153,7 +156,6 @@
   const { timezone } = useFormat()
   const { formatLocalizedDate } = useLocalizedDate()
   const { t } = useTranslate('coaching')
-  const router = useRouter()
   const expandedAthleteId = ref<string | null>(null)
 
   function toggleExpand(id: string) {
@@ -162,10 +164,6 @@
     } else {
       expandedAthleteId.value = id
     }
-  }
-
-  function goToProfile(id: string) {
-    router.push(`/coaching/athletes/${id}`)
   }
 
   // The API names weekdays in English; any date with that weekday gives the local name.
