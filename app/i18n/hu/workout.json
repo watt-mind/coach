@@ -79,7 +79,6 @@
   "analysis_button_publish": "Közzététel",
   "analysis_legacy_analysis": "Régi elemzés • {date}",
   "analysis_pending_desc": "Kattints az „Elemzés” gombra az edzés részletes elemzéséhez.",
-  "analysis_pending_title": "AI elemzés függőben",
   "analysis_quota_skipped_desc": "Nincs elemezve – az ingyenes csomag heti 6 edzés elemzését tartalmazza.",
   "analysis_quota_skipped_retry": "Elemzés most",
   "analysis_quota_skipped_title": "Az elemzés a kvóta miatt kimaradt",

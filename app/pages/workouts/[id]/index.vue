@@ -2361,10 +2361,10 @@
   const keyNumbers = computed(() => {
     const w = workout.value
     if (!w) return []
-    const [speed, speedUnit] = averageSpeedText.value.split(/(?=\/)| /)
-    const speedNumber = averageSpeedText.value && {
+    const [, speed, speedUnit] = averageSpeedText.value.match(/^([\d:.,]+)\s*(.*)$/) ?? []
+    const speedNumber = speed && {
       label: t.value(isPaceSport.value ? 'intervals_card_pace' : 'detail_speed'),
-      value: speed!,
+      value: speed,
       unit: speedUnit
     }
     return [

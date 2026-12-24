@@ -699,11 +699,14 @@
   function activityMetrics(activity: CalendarActivity): string[] {
     const duration = activity.duration || activity.plannedDuration
     const distance = activity.distance || activity.plannedDistance
-    const load = activity.tss ?? activity.trimp ?? activity.plannedTss
+    const stress = activity.tss ?? activity.plannedTss
+    const load = stress ? `${Math.round(stress)} TSS` : ''
+    const heartRateLoad = activity.trimp ? `${Math.round(activity.trimp)} TRIMP` : ''
     return [
+      activity.source === 'planned' && activity.startTime ? formatTime(activity.startTime) : '',
       duration ? formatDuration(duration) : '',
       distance ? formatDistance(distance) : '',
-      load ? `${Math.round(load)} TSS` : ''
+      load || heartRateLoad
     ].filter(Boolean)
   }
 

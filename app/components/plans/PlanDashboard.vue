@@ -246,6 +246,7 @@
           :content="false"
           size="xs"
           class="w-full sm:w-96"
+          @update:model-value="selectedWeekId = String($event)"
         />
       </div>
 

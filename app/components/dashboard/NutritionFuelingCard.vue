@@ -89,7 +89,7 @@
         </button>
       </div>
 
-      <div v-if="!hydrationInProfileCard">
+      <div :class="{ 'md:hidden': hydrationInProfileCard }">
         <DashboardHydrationQuickCard
           :nutrition="nutrition"
           :settings="settings"

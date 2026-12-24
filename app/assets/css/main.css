@@ -175,6 +175,13 @@ html:not(.dark) .app-sidebar,
   }
 }
 
+/* The height of the tab bar on phones, for what floats at the bottom of the screen. */
+@media (max-width: 639px) {
+  :root:has(.app-tab-bar) {
+    --tab-bar: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
 @utility navbar-icon-action {
   @apply inline-flex size-11 min-h-11 min-w-11 shrink-0 items-center justify-center gap-0 p-0;
 }

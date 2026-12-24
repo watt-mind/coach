@@ -79,7 +79,6 @@
   "analysis_button_publish": "发布",
   "analysis_legacy_analysis": "旧版分析 • {date}",
   "analysis_pending_desc": "点击“分析”，查看本次训练的详细分析。",
-  "analysis_pending_title": "人工智能分析待定",
   "analysis_quota_skipped_desc": "未分析——免费方案每周包含 6 次训练分析。",
   "analysis_quota_skipped_retry": "立即分析",
   "analysis_quota_skipped_title": "因配额限制已跳过分析",

@@ -2,7 +2,7 @@
   <div
     v-if="isImpersonating"
     role="status"
-    class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] max-w-[calc(100vw-2rem)] bg-warning text-inverted py-2 px-4 rounded-full shadow-xl flex items-center gap-4 border border-default whitespace-nowrap"
+    class="fixed bottom-[calc(1rem+var(--tab-bar,0px))] left-1/2 -translate-x-1/2 z-[60] max-w-[calc(100vw-2rem)] bg-warning text-inverted py-2 px-4 rounded-full shadow-xl flex items-center gap-4 border border-default whitespace-nowrap"
   >
     <div class="flex items-center gap-2 text-sm font-medium min-w-0">
       <UIcon name="i-ph-eye-bold" class="w-5 h-5 shrink-0" />

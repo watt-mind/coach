@@ -124,7 +124,7 @@
                               :key="i"
                               :name="
                                 i <= getQualityStars(group.bestWorkout.completenessScore)
-                                  ? 'i-ph-star-bold'
+                                  ? 'i-ph-star-fill'
                                   : 'i-ph-star-bold'
                               "
                               class="w-3 h-3"
@@ -216,7 +216,7 @@
                                 :key="i"
                                 :name="
                                   i <= getQualityStars(dup.completenessScore)
-                                    ? 'i-ph-star-bold'
+                                    ? 'i-ph-star-fill'
                                     : 'i-ph-star-bold'
                                 "
                                 class="w-3 h-3"

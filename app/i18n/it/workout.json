@@ -79,7 +79,6 @@
   "analysis_button_publish": "Pubblica",
   "analysis_legacy_analysis": "Analisi legacy • {date}",
   "analysis_pending_desc": "Fai clic su 'Analizza' per ottenere un'analisi dettagliata di questo allenamento.",
-  "analysis_pending_title": "Analisi IA in attesa",
   "analysis_quota_skipped_desc": "Non analizzato: il piano gratuito copre 6 allenamenti a settimana.",
   "analysis_quota_skipped_retry": "Analizza ora",
   "analysis_quota_skipped_title": "Analisi saltata per la quota",

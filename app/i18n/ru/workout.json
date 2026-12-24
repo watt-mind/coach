@@ -79,7 +79,6 @@
   "analysis_button_publish": "Опубликовать",
   "analysis_legacy_analysis": "Прежний анализ • {date}",
   "analysis_pending_desc": "Нажмите «Анализировать», чтобы получить подробный разбор этой тренировки.",
-  "analysis_pending_title": "Ожидается анализ с помощью ИИ.",
   "analysis_quota_skipped_desc": "Не проанализировано: бесплатный тариф включает 6 тренировок в неделю.",
   "analysis_quota_skipped_retry": "Проанализировать",
   "analysis_quota_skipped_title": "Анализ пропущен из-за квоты",
