@@ -282,10 +282,9 @@
   // Global listener for ANY recommendation generation completing
   // This works even if the page was refreshed or opened in another tab
   onTaskCompleted('generate-recommendations', async (run) => {
-    if (run.output?.skipped) {
-      refreshingAdvice.value = false
-      return
-    }
+    // An automatic run over its daily maximum: there is nothing new to show.
+    if (run.output?.skipped) return
+
     // Add a small delay to ensure DB write consistency
     setTimeout(async () => {
       await refreshAll()

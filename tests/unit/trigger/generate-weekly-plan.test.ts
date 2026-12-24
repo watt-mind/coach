@@ -915,8 +915,15 @@ describe('generateWeeklyPlan task', () => {
       const lookups = vi.mocked(prisma.weeklyTrainingPlan.findFirst).mock.calls
       expect(lookups.length).toBeGreaterThan(0)
       for (const [args] of lookups as any[]) {
-        expect(args.where.weekStartDate).toEqual({
-          in: [start, new Date(start.getTime() - 86400000)]
+        expect(args.where).toEqual({
+          userId: 'user-1',
+          OR: [
+            { weekStartDate: start },
+            {
+              weekStartDate: new Date(start.getTime() - 86400000),
+              weekEndDate: saved.data.weekEndDate
+            }
+          ]
         })
       }
     })

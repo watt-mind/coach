@@ -164,7 +164,7 @@ describe('POST /api/integrations/telegram/webhook tool-approval sanitization (CW
       toolCalls: [],
       toolResults: [],
       usage: { inputTokens: 10, outputTokens: 5 },
-      response: { messages: [] }
+      responseMessages: []
     })
   })
 
@@ -352,7 +352,7 @@ describe('POST /api/integrations/telegram/webhook tool-approval sanitization (CW
       toolCalls: [{ toolCallId: 'call_1', toolName: 'save_to_workout_library', input: {} }],
       toolResults: [],
       usage: { inputTokens: 10, outputTokens: 5 },
-      response: { messages: [] }
+      responseMessages: []
     })
 
     await runWebhook(telegramEvent('save this workout'))
@@ -363,5 +363,33 @@ describe('POST /api/integrations/telegram/webhook tool-approval sanitization (CW
       expect.stringContaining('needs your approval')
     )
     expect(saveAiMessage.mock.calls[0]![0].metadata.toolCalls).toEqual([])
+  })
+
+  it('says that only the step awaiting approval is missing when other tools ran', async () => {
+    generateTextMock.mockResolvedValue({
+      text: '',
+      content: [
+        {
+          type: 'tool-approval-request',
+          approvalId: 'approval_2',
+          toolCall: { toolCallId: 'call_2', toolName: 'save_to_workout_library' }
+        }
+      ],
+      toolCalls: [
+        { toolCallId: 'call_1', toolName: 'log_nutrition', input: {} },
+        { toolCallId: 'call_2', toolName: 'save_to_workout_library', input: {} }
+      ],
+      toolResults: [{ toolCallId: 'call_1', toolName: 'log_nutrition', output: { ok: true } }],
+      usage: { inputTokens: 10, outputTokens: 5 },
+      responseMessages: []
+    })
+
+    await runWebhook(telegramEvent('log my oats and save this workout'))
+
+    expect(sendTelegramMessage).toHaveBeenCalledWith(
+      '12345',
+      expect.stringContaining('I left out only that step')
+    )
+    expect(saveAiMessage.mock.calls[0]![0].metadata.toolsUsed).toEqual(['log_nutrition'])
   })
 })

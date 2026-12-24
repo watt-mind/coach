@@ -285,8 +285,17 @@ export async function runGenerateWeeklyPlan(payload: {
   // PlannedWorkout, Wellness and WeeklyTrainingPlan dates are calendar days: compare them with
   // calendarStart and calendarEnd. Completed workouts are instants: use the aligned boundaries.
   const alignedWeekStart = getStartOfLocalDateUTC(timezone, formatDateUTC(calendarStart))
-  // Plans saved before CW-1244 can carry the day before as their start.
-  const planStartDates = [calendarStart, new Date(calendarStart.getTime() - 86400000)]
+  // Plans saved before CW-1244 can carry the day before as their start, with the right end.
+  const planOfThisWeek = {
+    userId,
+    OR: [
+      { weekStartDate: calendarStart },
+      {
+        weekStartDate: new Date(calendarStart.getTime() - 86400000),
+        weekEndDate: calendarEnd
+      }
+    ]
+  }
   const alignedWeekEndUTC = getEndOfLocalDateUTC(timezone, formatDateUTC(calendarEnd))
 
   logger.log('Week boundaries calculated (Timezone Aware)', {
@@ -342,10 +351,7 @@ export async function runGenerateWeeklyPlan(payload: {
       orderBy: { date: 'desc' }
     }),
     prisma.weeklyTrainingPlan.findFirst({
-      where: {
-        userId,
-        weekStartDate: { in: planStartDates }
-      },
+      where: planOfThisWeek,
       orderBy: { weekStartDate: 'desc' }
     }),
 
@@ -1164,7 +1170,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
 
     // Read again: the plan may have been deleted, or created by another run, in the meantime.
     const existingPlan = await tx.weeklyTrainingPlan.findFirst({
-      where: { userId, weekStartDate: { in: planStartDates } },
+      where: planOfThisWeek,
       orderBy: { weekStartDate: 'desc' },
       select: { id: true }
     })
