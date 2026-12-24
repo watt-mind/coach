@@ -13,6 +13,9 @@ export const LLM_TEXT_LIMIT_HEADROOM = 2
 /** Markdown links and bare URLs: a cut must not fall inside one. */
 const LINK_RE = /!?\[([^\]]*)\]\([^)\s]*(?:\s+"[^"]*")?\)|https?:\/\/\S+/g
 
+/** A complete italic span. The first group is its marker. */
+const ITALIC_RE = /(?<![\p{L}\p{N}*_])([*_])(?![\s*_])[^*_\n]*(?<![\s*_])\1(?![\p{L}\p{N}*_])/gu
+
 /** Sentence ends. A Latin full stop counts only if the next word does not start in lower case. */
 const SENTENCE_END_RE = /[.!?…](?=\s+[^\s\p{Ll}])|[。！？]/gu
 
@@ -46,17 +49,29 @@ export function shortenText(text: string, limit: number): string {
     if (link.index >= cut) break
     if (cut >= link.index + link[0].length) continue
     // A link that opens the text cannot be left out: keep its label only.
-    if (link.index === 0) {
-      return shortenText((link[1] ?? '') + text.slice(link[0].length), limit)
+    const before = text.slice(0, link.index)
+    if (/^[*_`\s]*$/.test(before)) {
+      return shortenText(before + (link[1] ?? '') + text.slice(link.index + link[0].length), limit)
     }
     cut = link.index
     ellipsis = '…'
   }
 
+  // Nor half of a `**` marker.
+  while (text[cut - 1] === '*' && text[cut] === '*') cut--
+
   let result = text.slice(0, cut)
-  // Do not leave an emphasis or code marker open.
+  // Do not leave an emphasis or code marker open. Only the marker goes, not the text after it.
+  for (const italic of text.matchAll(ITALIC_RE)) {
+    if (italic.index < cut && cut < italic.index + italic[0].length) {
+      result = result.slice(0, italic.index) + result.slice(italic.index + 1)
+    }
+  }
   for (const marker of ['**', '`']) {
-    if ((result.split(marker).length - 1) % 2) result = result.slice(0, result.lastIndexOf(marker))
+    if ((result.split(marker).length - 1) % 2) {
+      const open = result.lastIndexOf(marker)
+      result = result.slice(0, open) + result.slice(open + marker.length)
+    }
   }
   // Nor half of a surrogate pair.
   result = result.replace(/[\uD800-\uDBFF]$/, '').trimEnd()

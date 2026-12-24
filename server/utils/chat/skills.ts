@@ -709,46 +709,74 @@ const WEEKDAY = '(?:mon|tues|wednes|thurs|fri|satur|sun)day'
 const RELATIVE_DAY = `(?:today|tonight|tomorrow|yesterday|(?:the )?day (?:before yesterday|after tomorrow)|(?:(?:this|next|last|this past|this coming) )?${WEEKDAY}|\\d+ days (?:ago|from now)|in \\d+ days)`
 
 /**
+ * The days other languages may name. Only weekdays, weeks and months: any other word, such as
+ * "last workout", needs the router to look it up.
+ */
+const HU_DAY =
+  '(?:ma|tegnap|holnap|tegnapelőtt|holnapután|(?:múlt|elmúlt|jövő) (?:hétfőn|kedden|szerdán|csütörtökön|pénteken|szombaton|vasárnap|héten|hónapban))'
+const DE_DAY =
+  '(?:heute|gestern|morgen|vorgestern|übermorgen|(?:am )?(?:letzten|nächsten) (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonnabend|sonntag|monat)|(?:letzte|nächste) woche)'
+const ES_DAY =
+  '(?:hoy|ayer|mañana|anteayer|el (?:lunes|martes|miércoles|jueves|viernes|sábado|domingo|mes) pasado|la semana pasada)'
+const FR_DAY =
+  "(?:d'aujourd'hui|d'hier|de demain|(?:de )?(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche) (?:dernier|prochain)|de la semaine (?:dernière|prochaine)|du mois (?:dernier|prochain))"
+const IT_DAY =
+  '(?:oggi|ieri|domani|(?:lunedì|martedì|mercoledì|giovedì|venerdì|sabato) scorso|domenica scorsa|la settimana scorsa|il mese scorso)'
+const NL_DAY =
+  '(?:vandaag|gisteren|morgen|eergisteren|overmorgen|van vandaag|(?:afgelopen|vorige|volgende) (?:maandag|dinsdag|woensdag|donderdag|vrijdag|zaterdag|zondag|week|maand))'
+const RU_DAY =
+  '(?:вчера|завтра|позавчера|послезавтра|в прошлый (?:понедельник|вторник|четверг)|в прошлую (?:среду|пятницу|субботу)|в прошлое воскресенье|на прошлой неделе|в прошлом месяце)'
+
+/**
  * Each pattern must cover a whole clause, so that "what day is my long run?" is left to the
- * router, which can attach the workout and planning tools.
+ * router, which can attach the workout and planning tools. A past or future question must name
+ * its day: "what was the date?" refers to something in the conversation.
  */
 const DIRECT_DATE_QUESTION_PATTERNS = [
   // English
-  `what(?:'s| is|s| was| will be) (?:the |today's )?date(?: today)?(?: (?:of |on )?${RELATIVE_DAY})?`,
+  `what(?:'s| is|s) (?:the |today's )?date(?: today)?(?: (?:of |on )?${RELATIVE_DAY})?`,
+  `what(?:'s| is|s| was| will be) (?:the |today's )?date(?: today)? (?:(?:of |on )?${RELATIVE_DAY})`,
   `what(?:'s| is|s| was) ${RELATIVE_DAY}'s date`,
   `(?:what|which) (?:day|date)(?: of the (?:week|month))? (?:is|was|will) (?:it |be )?(?:today|${RELATIVE_DAY})`,
   `(?:what|which) (?:day|date)(?: of the (?:week|month))? is it(?: ${RELATIVE_DAY})?`,
   `today's date`,
   `when (?:is|was) (?:last|next|this) ${WEEKDAY}`,
   // Hungarian
-  '(?:milyen nap|hányadika|mi a (?:mai )?dátum)(?: (?:van|volt|lesz))?(?: (?:ma|tegnap|holnap|(?:múlt|elmúlt|jövő) \\p{L}+))?',
+  `(?:hányadika|mi a (?:mai )?dátum)(?: van)?(?: ma)?`,
+  `milyen nap (?:van(?: ma)?|ma(?: van)?)`,
+  `(?:milyen nap|hányadika|mi a dátum)(?: (?:van|volt|lesz))? ${HU_DAY}`,
   // German
-  '(?:welcher tag|welches datum|der wievielte) (?:ist|war|haben wir)(?: (?:es|heute|gestern|morgen|(?:letzten|nächsten) \\p{L}+))?',
+  '(?:welcher tag|welches datum|der wievielte) (?:ist|haben wir)(?: es)?(?: heute)?',
+  `(?:welcher tag|welches datum|der wievielte) (?:ist|war|haben wir)(?: es)? ${DE_DAY}`,
   'den wievielten haben wir(?: heute)?',
   'was ist (?:das heutige datum|das datum(?: heute| von heute)?)',
   // Spanish
-  '(?:qué|que) (?:día|dia|fecha) (?:es|fue|era)(?: (?:hoy|ayer|mañana|el \\p{L}+ pasado))?',
+  '(?:qué|que) (?:día|dia|fecha) es(?: hoy)?',
+  `(?:qué|que) (?:día|dia|fecha) (?:es|fue|era) ${ES_DAY}`,
   '(?:a )?(?:qué|que) (?:día|dia|fecha) estamos(?: hoy)?',
   'cuál es la fecha(?: de hoy)?',
   // French
   "quel jour (?:sommes[- ]nous|on est|est[- ]on|est-ce)(?: aujourd'hui)?",
   "(?:on est|nous sommes) quel jour(?: aujourd'hui)?",
   "quelle date (?:sommes[- ]nous|on est)(?: aujourd'hui)?",
-  "quelle (?:est|était) la date(?: d'aujourd'hui| d'hier| de \\p{L}+ dernier)?",
+  "quelle est la date(?: d'aujourd'hui)?",
+  `quelle (?:est|était) la date ${FR_DAY}`,
   // Italian
-  'che (?:giorno|data) (?:è|era)(?: (?:oggi|ieri|domani|\\p{L}+ scors[oa]))?',
+  'che (?:giorno|data) è(?: oggi)?',
+  `che (?:giorno|data) (?:è|era) ${IT_DAY}`,
   'quanti ne abbiamo(?: oggi)?',
   'qual è la data(?: di oggi)?',
   // Dutch
-  '(?:welke (?:dag|datum) (?:is|was)(?: het)?|wat is de datum|de hoeveelste is het)(?: (?:vandaag|gisteren|van vandaag|(?:afgelopen|vorige) \\p{L}+))?',
+  '(?:welke (?:dag|datum) is(?: het)?|wat is de datum|de hoeveelste is het)(?: vandaag| van vandaag)?',
+  `(?:welke (?:dag|datum) (?:is|was)(?: het)?|wat is de datum|de hoeveelste is het) ${NL_DAY}`,
   // Russian
   '(?:какое сегодня число|какой сегодня день(?: недели)?|какая сегодня дата)',
-  '(?:какое число|какой день(?: недели)?) (?:было|был|будет) (?:вчера|завтра|в прошл(?:ый|ую|ое) \\p{L}+)',
+  `(?:какое число|какой день(?: недели)?) (?:было|был|будет) ${RU_DAY}`,
   // Japanese
-  '(?:今日|昨日|明日|先週の.曜日)は?(?:何日|何曜日|何月何日)(?:ですか|だっけ|でしたか)?',
+  '(?:今日|昨日|明日|先週の[月火水木金土日]曜日)は?(?:何日|何曜日|何月何日)(?:ですか|だっけ|でしたか)?',
   '今日の日付(?:は|を教えて(?:ください)?)?',
   // Chinese
-  '(?:今天|昨天|明天|上(?:个)?(?:周|星期|礼拜).)(?:是)?(?:几号|几月几[号日]|星期几|周几|礼拜几|什么日期)(?:呢|啊|了)?'
+  '(?:今天|昨天|明天|上(?:个)?(?:周|星期|礼拜)[一二三四五六日天])(?:是)?(?:几号|几月几[号日]|星期几|周几|礼拜几|什么日期)(?:呢|啊|了)?'
 ].map(
   (pattern) =>
     new RegExp(

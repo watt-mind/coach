@@ -51,8 +51,28 @@ describe('shortenText (CW-657)', () => {
     expect(shortenText('[guide](https://example.com/a/very/long/path) now', 20)).toBe('guide now')
   })
 
+  it.each([
+    ['**Keep your cadence high today', 20, 'Keep your cadence…'],
+    ['Note: **keep your cadence high today', 20, 'Note: keep your…'],
+    ['*Keep your cadence high* today', 20, 'Keep your cadence…'],
+    ['Note: _keep your cadence high_ today', 20, 'Note: keep your…'],
+    ['Run `npm install` then `npm test` now', 30, 'Run `npm install` then npm…'],
+    ['**abcdefgh** and more', 12, 'abcdefgh…'],
+    ['**今天状态很好明天需要休息一下**', 10, '今天状态很好明…'],
+    ['**🚴🚴🚴🚴**', 6, '🚴…'],
+    ['**[guide](https://example.com/a/very/long/path)** now', 20, '**guide** now']
+  ])('removes only the unmatched marker from "%s"', (text, limit, expected) => {
+    expect(shortenText(text, limit)).toBe(expected)
+  })
+
+  it('leaves complete italics and lone asterisks alone', () => {
+    expect(shortenText('*Easy* day, 3 * 10 min of work after', 30)).toBe(
+      '*Easy* day, 3 * 10 min of…'
+    )
+  })
+
   it('drops an emphasis marker left open and keeps surrogate pairs whole', () => {
-    expect(shortenText('Keep your **cadence high today', 20)).toBe('Keep your…')
+    expect(shortenText('Keep your **cadence high today', 20)).toBe('Keep your cadence…')
     expect(shortenText('🚴🚴🚴🚴', 4)).toBe('🚴…')
   })
 })

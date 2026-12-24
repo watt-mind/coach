@@ -49,7 +49,16 @@ describe('CW-197: direct date questions', () => {
     '今日は何日ですか？',
     '先週の火曜日は何日でしたか？',
     '今天几号？',
-    '上周二是几号？'
+    '上周二是几号？',
+    'What is the date?',
+    'What was the date yesterday?',
+    'Milyen nap volt tegnap?',
+    'Welches Datum war es gestern?',
+    'Welcher Tag war letzte Woche?',
+    '¿Qué fecha fue ayer?',
+    "Quelle était la date d'hier ?",
+    'Che data era ieri?',
+    'Welke datum was het gisteren?'
   ])('detects "%s"', (text) => {
     expect(looksLikeDirectDateQuestion(text)).toBe(true)
   })
@@ -64,7 +73,31 @@ describe('CW-197: direct date questions', () => {
     'What day is it? Log my lunch for yesterday.',
     'Welcher Tag ist mein langer Lauf?',
     '¿Qué día es mi carrera?',
-    '今天几号有训练？'
+    '今天几号有训练？',
+    // A word that is not a day refers to something that has to be looked up.
+    'What date was last workout?',
+    '¿Qué día fue el entrenamiento pasado?',
+    'Welcher Tag war letzten Lauf?',
+    'Welke dag was vorige training?',
+    'Che data era gara scorsa?',
+    'Milyen nap volt múlt futás?',
+    'Quelle était la date de course dernier ?',
+    'Какое число было в прошлый забег?',
+    '先週の何曜日は何日でしたか？',
+    '上周跑是几号？',
+    // A past or future question without a day refers to the conversation.
+    'What was the date?',
+    'What will be the date?',
+    'What day was it?',
+    'Milyen nap volt?',
+    'Welches Datum war es?',
+    '¿Qué fecha fue?',
+    'Quelle était la date ?',
+    'Che data era?',
+    'Welke datum was het?',
+    'Какое было число?',
+    '何日でしたか？',
+    '是几号？'
   ])('leaves "%s" to the router', (text) => {
     expect(looksLikeDirectDateQuestion(text)).toBe(false)
   })
