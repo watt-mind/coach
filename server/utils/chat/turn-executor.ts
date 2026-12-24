@@ -33,6 +33,7 @@ import {
   sanitizeChatMessagesForToolApprovals,
   sanitizeCoreMessagesForToolApprovals
 } from '../../api/chat/sanitize-tool-approval'
+import { signChatMessages } from '../chat-files'
 import { denyCancelledApproval } from './approval-continuation'
 import { normalizeCoreMessagesForGemini } from './core-message-normalizer'
 import { extractMemoryCandidatesFromConversation } from './memory-extraction'
@@ -874,7 +875,15 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
   }
 
   const requestSnapshot = chatTurnService.getRequestSnapshot(turn)
-  const submittedMessages = Array.isArray(requestSnapshot.messages) ? requestSnapshot.messages : []
+  // Signed for this run only: the stored request keeps the plain addresses.
+  const submittedMessages = await signChatMessages(
+    Array.isArray(requestSnapshot.messages) ? requestSnapshot.messages : [],
+    turn.userId,
+    { required: true }
+  ).catch(async (error: unknown) => {
+    await failBeforeExecution('The attachments could not be opened.')
+    throw error
+  })
   const lastMessage = submittedMessages[submittedMessages.length - 1]
   const messageParts = Array.isArray(lastMessage?.parts)
     ? lastMessage.parts

@@ -16,7 +16,7 @@
   import ChatMessageList from '~/components/chat/ChatMessageList.vue'
   import ChatInput from '~/components/chat/ChatInput.vue'
   import { createLatestRequest } from '~/utils/latest-request'
-  import { shouldHideAssistantBubble } from '~/utils/chat-message-state'
+  import { areMessageListsEquivalent, shouldHideAssistantBubble } from '~/utils/chat-message-state'
   import {
     CHAT_OUTGOING_QUEUE_STORAGE_KEY,
     clearChatOutgoingQueue,
@@ -612,31 +612,6 @@
       }
     ]
   })
-  const areMessageListsEquivalent = (left: any[], right: any[]) => {
-    if (left.length !== right.length) return false
-
-    for (let index = 0; index < left.length; index += 1) {
-      const leftMessage = left[index]
-      const rightMessage = right[index]
-
-      if (
-        leftMessage?.id !== rightMessage?.id ||
-        leftMessage?.role !== rightMessage?.role ||
-        leftMessage?.content !== rightMessage?.content ||
-        String(leftMessage?.createdAt || '') !== String(rightMessage?.createdAt || '')
-      ) {
-        return false
-      }
-
-      if (
-        JSON.stringify(leftMessage?.metadata || {}) !== JSON.stringify(rightMessage?.metadata || {})
-      ) {
-        return false
-      }
-    }
-
-    return true
-  }
   const transformStoredMessage = (msg: any) => {
     let parts: any[] = msg.parts || [{ type: 'text', text: msg.content }]
 

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
+import { rejectWhileActingAsAthlete } from '../../utils/acting-as-athlete'
 import { fetchHevyWorkouts } from '../../utils/hevy'
 import { prisma } from '../../utils/db'
 
@@ -50,6 +51,7 @@ export default defineEventHandler(async (event) => {
       message: 'Unauthorized'
     })
   }
+  rejectWhileActingAsAthlete(session)
 
   const body = await readBody(event)
   const { apiKey } = body

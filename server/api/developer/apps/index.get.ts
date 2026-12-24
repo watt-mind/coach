@@ -1,4 +1,5 @@
 import { requireAuth } from '../../../utils/auth-guard'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { oauthRepository } from '../../../utils/repositories/oauthRepository'
 import { getEffectiveUserId } from '../../../utils/coaching'
 
@@ -50,6 +51,7 @@ defineRouteMeta({
 
 export default defineEventHandler(async (event) => {
   await requireAuth(event)
+  rejectWhileActingAsAthlete(event.context.session)
   const userId = await getEffectiveUserId(event)
   return await oauthRepository.listAppsForUser(userId)
 })

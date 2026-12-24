@@ -1,9 +1,11 @@
 import { requireAuth } from '../../../utils/auth-guard'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { defineEventHandler, sendRedirect, createError } from 'h3'
 import { startOAuthConnection } from '../../../utils/oauth/state'
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event)
+  rejectWhileActingAsAthlete(event.context.session)
   const config = useRuntimeConfig()
 
   const clientId = process.env.ROUVY_CLIENT_ID

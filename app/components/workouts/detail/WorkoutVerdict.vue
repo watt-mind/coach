@@ -1,6 +1,6 @@
 <script setup lang="ts">
+  import { renderSafeMarkdown } from '~/utils/publicRichText'
   import { useTranslate } from '@tolgee/vue'
-  import { marked } from 'marked'
   import type { DropdownMenuItem } from '@nuxt/ui'
   import AnalysisDetails from '~/components/workouts/detail/AnalysisDetails.vue'
   import PlanComparison from '~/components/workouts/detail/PlanComparison.vue'
@@ -55,7 +55,7 @@
     plainAnalysisText(analysis.value?.executive_summary || adherence.value?.summary)
   )
   const olderAnalysisHtml = computed(() =>
-    !analysis.value && props.workout.aiAnalysis ? marked(props.workout.aiAnalysis) : ''
+    analysis.value ? '' : renderSafeMarkdown(props.workout.aiAnalysis)
   )
 
   // The strongest points, but never without the weakest one: praise alone would mislead.

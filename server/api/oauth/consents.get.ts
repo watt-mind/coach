@@ -1,5 +1,5 @@
 import { prisma } from '../../utils/db'
-import { getEffectiveUserId } from '../../utils/coaching'
+import { requireAuth } from '../../utils/auth-guard'
 
 defineRouteMeta({
   openAPI: {
@@ -36,13 +36,14 @@ defineRouteMeta({
           }
         }
       },
-      401: { description: 'Unauthorized' }
+      401: { description: 'Unauthorized' },
+      403: { description: 'Forbidden' }
     }
   }
 })
 
 export default defineEventHandler(async (event) => {
-  const userId = await getEffectiveUserId(event)
+  const { id: userId } = await requireAuth(event, undefined, { allowOAuth: false })
 
   return await prisma.oAuthConsent.findMany({
     where: { userId },

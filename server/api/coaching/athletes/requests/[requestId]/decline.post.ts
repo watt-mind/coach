@@ -1,8 +1,10 @@
 import { requireAuth } from '../../../../../utils/auth-guard'
+import { rejectWhileActingAsAthlete } from '../../../../../utils/acting-as-athlete'
 import { createUserNotification } from '../../../../../utils/notifications'
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['coaching:write'])
+  rejectWhileActingAsAthlete(event.context.session)
   const requestId = getRouterParam(event, 'requestId')
 
   if (!requestId) {
