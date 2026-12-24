@@ -4,7 +4,7 @@
       <div class="inline-flex items-center gap-1 bg-elevated rounded-xl border border-default p-1">
         <button
           :class="[
-            'min-h-11 rounded-lg px-5 text-sm font-semibold transition-colors',
+            'min-h-11 rounded-lg px-3 sm:px-5 text-sm font-semibold transition-colors',
             billingInterval === 'monthly'
               ? 'bg-primary text-inverted'
               : 'text-muted hover:text-highlighted'
@@ -19,7 +19,7 @@
         </button>
         <button
           :class="[
-            'min-h-11 rounded-lg px-5 text-sm font-semibold transition-colors flex items-center gap-2',
+            'min-h-11 rounded-lg px-3 sm:px-5 text-sm font-semibold transition-colors flex items-center gap-2',
             billingInterval === 'annual'
               ? 'bg-primary text-inverted'
               : 'text-muted hover:text-highlighted'
@@ -33,7 +33,7 @@
           {{ t('billing.annual') }}
           <span
             v-if="billingInterval !== 'annual' && toggleSavings"
-            class="text-2xs bg-primary/10 text-primary px-2 py-0.5 rounded-full border border-primary/25"
+            class="max-[359px]:hidden text-2xs bg-primary/10 text-primary px-2 py-0.5 rounded-full border border-primary/25"
           >
             {{ t('billing.save_pct', { pct: toggleSavings }) }}
           </span>
@@ -89,17 +89,18 @@
           getPlanOrderClass(plan)
         ]"
       >
-        <div
-          v-if="getPlanBadge(plan)"
-          class="absolute top-5 right-5 text-primary text-xs font-semibold px-3 py-1 rounded-full border border-primary/25 bg-primary/5"
-        >
-          {{ getPlanBadge(plan) }}
-        </div>
-
         <div class="mb-6">
-          <h3 class="mb-4 text-base font-semibold text-highlighted">
-            {{ t(`plan.${plan.key}.name`) }}
-          </h3>
+          <div class="mb-4 flex min-h-7 flex-wrap items-center justify-between gap-2">
+            <h3 class="text-base font-semibold text-highlighted">
+              {{ t(`plan.${plan.key}.name`) }}
+            </h3>
+            <div
+              v-if="getPlanBadge(plan)"
+              class="text-primary text-xs font-semibold px-3 py-1 rounded-full border border-primary/25 bg-primary/5"
+            >
+              {{ getPlanBadge(plan) }}
+            </div>
+          </div>
 
           <div class="mb-1.5 flex items-baseline gap-2">
             <span
