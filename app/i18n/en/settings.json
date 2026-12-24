@@ -106,6 +106,8 @@
   "billing_modal_change_title": "Change Your Plan",
   "billing_modal_desc": "Explore our tiered subscription options and find the plan that best fits your training needs.",
   "billing_modal_title": "Coach Watts Subscription Plans",
+  "billing_old_account_desc": "It comes from our earlier billing system, so there are no invoices or payment details to manage here. You don't need to subscribe again.",
+  "billing_old_account_title": "Your plan stays active",
   "billing_past_due_action": "Complete Verification",
   "billing_past_due_desc": "Your subscription upgrade or payment requires confirmation. Please visit the secure billing portal to complete the process.",
   "billing_past_due_title": "Action Required",

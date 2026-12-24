@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This document captures a production investigation into chat "hangs" during workout analysis. It was triggered by support ticket `de0f54ae-4253-436c-a2f0-1afc5e4ffbd7` (athlete: Dima / Dzmitry Suravets) and expanded to cross-user analysis using `cw:cli` tools.
+This document captures a production investigation into chat "hangs" during workout analysis. It was triggered by support ticket `de0f54ae-4253-436c-a2f0-1afc5e4ffbd7` (athlete: Athlete A / Athlete A) and expanded to cross-user analysis using `cw:cli` tools.
 
 **Audience:** Another agent or engineer reviewing root cause, scope, and fix priority.
 
@@ -14,8 +14,8 @@ This document captures a production investigation into chat "hangs" during worko
 | --------- | ------------------------------------------------------------------------- |
 | Ticket ID | `de0f54ae-4253-436c-a2f0-1afc5e4ffbd7`                                    |
 | Status    | IN_PROGRESS                                                               |
-| User      | Dzmitry Suravets (`49dadbeb-215e-400c-8b41-fe52af8f9c6b`)                 |
-| Email     | dzmitrysuravets@gmail.com                                                 |
+| User      | Athlete A (`49dadbeb-215e-400c-8b41-fe52af8f9c6b`)                        |
+| Email     | Athlete A                                                                 |
 | Report    | Chat "hangs" when requesting workout analysis; issue reported for ~3 days |
 
 ---
@@ -42,7 +42,7 @@ Key queries used for cross-user mapping:
 
 ## Executive Summary
 
-Dima's report is **confirmed and valid**, but this is **not an isolated user bug**. Over the last 7 days:
+Athlete A's report is **confirmed and valid**, but this is **not an isolated user bug**. Over the last 7 days:
 
 | Metric                                     | Value                                  |
 | ------------------------------------------ | -------------------------------------- |
@@ -98,7 +98,7 @@ Tools execute successfully, turn status is `COMPLETED`, but assistant message te
 | `workout_read` skill empty turns (all statuses) | 53                 |
 | "Please analyze my completed workout…" requests | 38 total, 16 empty |
 
-### Typical flow (confirmed on Dima and other users)
+### Typical flow (confirmed on Athlete A and other users)
 
 1. User opens **"Workout Performance Analysis"** room (UI template).
 2. User message: `Please analyze my completed workout with ID <uuid>. How did I perform?`
@@ -108,7 +108,7 @@ Tools execute successfully, turn status is `COMPLETED`, but assistant message te
 6. Assistant content: empty or single whitespace.
 7. Turn: `COMPLETED` in ~5s.
 
-### Example: Dima — turn `9677b06d-9609-4d25-9666-9bf8b1004b25`
+### Example: Athlete A — turn `9677b06d-9609-4d25-9666-9bf8b1004b25`
 
 | Field                      | Value                                                          |
 | -------------------------- | -------------------------------------------------------------- |
@@ -146,7 +146,7 @@ Global workout AI analysis status (last 7 days, non-duplicate workouts):
 
 Background `analyze-workout` is largely not producing analysis. Chat then reads empty data and fails to respond.
 
-Dima's recent workouts:
+Athlete A's recent workouts:
 
 | Workout                | Date   | `aiAnalysisStatus`    |
 | ---------------------- | ------ | --------------------- |
@@ -159,13 +159,13 @@ User settings: `aiAutoAnalyzeWorkouts: true`, tier `PRO`, `aiRequireToolApproval
 
 ### Most affected users (`workout_read` empty turns, 7 days)
 
-| User                                      | Empty `workout_read` turns |
-| ----------------------------------------- | -------------------------- |
-| Алексей (ashinkevich88@gmail.com)         | 19                         |
-| Ralf Gieske (ralf.gieske@googlemail.com)  | 10                         |
-| **Dima (dzmitrysuravets@gmail.com)**      | **8**                      |
-| D4wnbr1ng3r (tartharus@yahoo.de)          | 4                          |
-| Glenn Sneyders (glenn.sneyders@gmail.com) | 4                          |
+| User          | Empty `workout_read` turns |
+| ------------- | -------------------------- |
+| Athlete B     | 19                         |
+| Athlete C     | 10                         |
+| **Athlete A** | **8**                      |
+| Athlete D     | 4                          |
+| Athlete E     | 4                          |
 
 ### Daily trend
 
@@ -201,11 +201,11 @@ Turn runs ~2–3 minutes with no visible output, then `INTERRUPTED` with empty a
 - `failureReason`: `Turn interrupted after heartbeat timeout.`
 - Affects multiple skills: `general_chat`, `profile`, `memory`, `workout_read`
 
-### Example: Dima — Jul 11
+### Example: Athlete A — Jul 11
 
 Room `2ffc4a87-fd56-49a1-9092-e6a07414a2cc`: **6 consecutive** `INTERRUPTED` turns with heartbeat timeout (not all workout-analysis-related).
 
-Alexey (ashinkevich88@gmail.com) has the highest volume of interrupted empty turns overall (42 total empty turns in 7 days, many interrupted).
+Athlete B has the highest volume of interrupted empty turns overall (42 total empty turns in 7 days, many interrupted).
 
 ### Suggested fixes
 
@@ -224,8 +224,8 @@ Router sets `useTools: yes`, model responds in plain text without calling requir
 
 ### Examples
 
-- Glenn: `planning_write` — user asks to schedule ride; assistant claims plan updated, **no `update_planned_workout` call**
-- Alexey: `memory`, `nutrition`, `planning_read` with `useTools: yes` but zero tool executions
+- Athlete E: `planning_write` — user asks to schedule ride; assistant claims plan updated, **no `update_planned_workout` call**
+- Athlete B: `memory`, `nutrition`, `planning_read` with `useTools: yes` but zero tool executions
 - `chatroom` CLI finding: `tool_enabled_without_tool_execution`
 
 ### Suggested fixes
@@ -281,12 +281,12 @@ Tool metadata contained non-serializable Zod function refs (`addIssue`) from inv
 
 ### Top users by total empty turns
 
-| User                              | Empty turns |
-| --------------------------------- | ----------- |
-| Алексей (ashinkevich88@gmail.com) | 42          |
-| Dima (dzmitrysuravets@gmail.com)  | 15          |
-| Glenn Sneyders                    | 14          |
-| Ralf Gieske                       | 14          |
+| User      | Empty turns |
+| --------- | ----------- |
+| Athlete B | 42          |
+| Athlete A | 15          |
+| Athlete E | 14          |
+| Athlete C | 14          |
 
 ---
 
@@ -307,7 +307,7 @@ Tool metadata contained non-serializable Zod function refs (`addIssue`) from inv
 ## Reproduction Queries (for reviewer)
 
 ```bash
-# Dima's latest analysis room
+# Athlete A's latest analysis room
 pnpm cw:cli debug chatroom --user 49dadbeb-215e-400c-8b41-fe52af8f9c6b --prod --limit 15
 
 # Cross-user empty turn rate
@@ -326,7 +326,7 @@ pnpm cw:cli db sql "SELECT \"aiAnalysisStatus\", COUNT(*)::int as cnt FROM \"Wor
 
 1. **Confirm Issue 1 in code** — read `turn-executor.ts` empty-response branch; verify tools + empty text bypasses fallback.
 2. **Confirm pipeline stall** — trace what triggers `analyze-workout` after ingest; why 4,578 workouts remain `NOT_STARTED`.
-3. **Sample 2 more users** — Alexey (`f5dd98da-fbc0-4774-90c8-135567d2b911`), Ralf (`e077f5d7-afb4-4c70-9af3-2b54e682b4e4`) with `cw:cli debug chatroom --user <id> --prod`.
+3. **Sample 2 more users** — Athlete B (`f5dd98da-fbc0-4774-90c8-135567d2b911`), Athlete C (`e077f5d7-afb4-4c70-9af3-2b54e682b4e4`) with `cw:cli debug chatroom --user <id> --prod`.
 4. **Heartbeat timeouts** — check `server/utils/chat/turn-runner.ts` and worker health around Jul 10–11.
 5. **Propose minimal fix** — likely two-part: (a) chat executor guard for empty-after-tools, (b) pipeline/orchestration for `analyze-workout`.
 
@@ -334,7 +334,7 @@ pnpm cw:cli db sql "SELECT \"aiAnalysisStatus\", COUNT(*)::int as cnt FROM \"Wor
 
 ## Immediate Mitigation (ops)
 
-Backfill pending analyses for Dima's recent workouts:
+Backfill pending analyses for Athlete A's recent workouts:
 
 ```bash
 pnpm cw:cli trigger workout analyze 7de3d232-3b6a-4c60-9df5-fc87d13d730f --prod

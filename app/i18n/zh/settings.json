@@ -106,6 +106,8 @@
   "billing_modal_change_title": "更改你的计划",
   "billing_modal_desc": "了解我们的分级订阅选项，找到最适合你训练需求的方案。",
   "billing_modal_title": "Coach Watts 订阅套餐",
+  "billing_old_account_desc": "该套餐来自我们之前的账单系统，因此这里没有可管理的发票或付款信息。你无需重新订阅。",
+  "billing_old_account_title": "你的套餐仍然有效",
   "billing_past_due_action": "完成验证",
   "billing_past_due_desc": "你的订阅升级或付款需要确认。请访问安全的账单门户完成此流程。",
   "billing_past_due_title": "需要处理",

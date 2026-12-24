@@ -8,6 +8,13 @@ import Stripe from 'stripe'
 import { resolveSubscriptionTier } from '../../server/utils/subscription-tier'
 import { applyRefundHold, readPaidStripeSubscriptions } from '../../server/utils/stripe-refunds'
 import {
+  isUnknownToStripe,
+  keepOldStripePlan,
+  readStripeCustomer,
+  type OldStripePlanResult
+} from '../../server/utils/old-stripe-plan'
+import { isProviderSubscriptionEntitled } from '../../shared/provider-subscriptions'
+import {
   endedStripeSubscriptionIds,
   findCurrentStripeSubscription,
   previewStripeSubscription,
@@ -103,7 +110,22 @@ const syncCommand = new Command('sync')
       console.log(chalk.blue(`Auditing ${users.length} user(s)...`))
 
       const results: any[] = []
+      const keptUserIds: string[] = []
       let fixCount = 0
+      let knownCustomerCount = 0
+      let unknownCustomerCount = 0
+      const keptPlanMarks: (() => Promise<unknown>)[] = []
+
+      const reportOldPlan = (userId: string, plan: OldStripePlanResult['plan']) => {
+        if (plan === 'kept') {
+          keptUserIds.push(userId)
+          console.log(chalk.cyan('old Stripe account, kept'))
+        } else if (plan === 'running') {
+          console.log(chalk.cyan('unknown to Stripe, paid until the stored end date'))
+        } else {
+          console.log(chalk.yellow('paid under another Stripe customer, not changed'))
+        }
+      }
 
       for (const u of users) {
         process.stdout.write(`Checking ${u.email}... `)
@@ -115,12 +137,28 @@ const syncCommand = new Command('sync')
 
         try {
           const syncedAt = stripeSyncTime()
-          const subscriptions = await stripe.subscriptions.list({
-            customer: u.stripeCustomerId!,
-            status: 'all',
-            expand: ['data.items.data.price'],
-            limit: 100
-          })
+          const subscriptions = await stripe.subscriptions
+            .list({
+              customer: u.stripeCustomerId!,
+              status: 'all',
+              expand: ['data.items.data.price'],
+              limit: 100
+            })
+            .catch(async (error) => {
+              if (!isUnknownToStripe(error)) throw error
+              // A customer deleted in this account is reported, as before.
+              if ((await readStripeCustomer(stripe, u.stripeCustomerId!)) !== 'unknown') throw error
+              return null
+            })
+          if (!subscriptions) {
+            unknownCustomerCount++
+            const oldPlan = await keepOldStripePlan(stripe, u.id, { write: false })
+            if (oldPlan) keptPlanMarks.push(() => keepOldStripePlan(stripe, u.id))
+            if (oldPlan) reportOldPlan(u.id, oldPlan.plan)
+            else console.log(chalk.yellow('customer unknown to Stripe, no plan to keep'))
+            continue
+          }
+          knownCustomerCount++
 
           const current = findCurrentStripeSubscription(subscriptions.data)
           const { state, paymentSettled } = current
@@ -136,6 +174,16 @@ const syncCommand = new Command('sync')
             ? await readPaidStripeSubscriptions(stripe, subscriptions.data, current.id, tierConfig)
             : []
           const endedIds = endedStripeSubscriptionIds(subscriptions.data)
+
+          if (others.length === 0 && !(state && isProviderSubscriptionEntitled(state))) {
+            const knownIds = subscriptions.data.map((item) => item.id)
+            const oldPlan = await keepOldStripePlan(stripe, u.id, { knownIds, write: false })
+            if (oldPlan) {
+              keptPlanMarks.push(() => keepOldStripePlan(stripe, u.id, { knownIds }))
+              reportOldPlan(u.id, oldPlan.plan)
+              continue
+            }
+          }
           const { expected, hasMismatch } = previewStripeSubscription(
             u,
             u.providerSubscriptions,
@@ -178,6 +226,23 @@ const syncCommand = new Command('sync')
         } catch (err: any) {
           console.log(chalk.yellow(`ERROR: ${err.message}`))
         }
+      }
+
+      if (fix && knownCustomerCount === 0 && unknownCustomerCount > 1) {
+        console.warn(
+          chalk.yellow(
+            'Stripe knows none of these customers. Check that its key belongs to this database; no plan was marked and all plans stay.'
+          )
+        )
+      } else if (fix) {
+        for (const mark of keptPlanMarks) {
+          await mark().catch((error) => console.error(chalk.red(`ERROR: ${error.message}`)))
+        }
+      }
+
+      if (keptUserIds.length > 0) {
+        console.log('\n' + chalk.bold(`Old Stripe account, kept (${keptUserIds.length}):`))
+        for (const id of keptUserIds) console.log(id)
       }
 
       if (results.length > 0) {

@@ -3,9 +3,11 @@ import { prisma } from './db'
 import { stripe } from './stripe'
 import { isLifetimeSubscriber, stripeBillingResetData } from './lifetime-subscription'
 import {
+  findKeptOldStripeRow,
   getActiveStoreSubscriptions,
   recomputeCanonicalSubscription
 } from './provider-subscriptions'
+import { keepOldStripePlan, type OldStripePlanResult, readStripeCustomer } from './old-stripe-plan'
 import { stripeSyncTime } from './stripe-subscription-sync'
 
 type BillingUser = {
@@ -22,23 +24,6 @@ type EnsureStripeCustomerResult = {
 
 type EnsureStripeCustomerOptions = {
   createIfMissing?: boolean
-}
-
-function isRecoverableStripeCustomerError(error: any) {
-  return error?.type === 'StripeInvalidRequestError' || error?.code === 'resource_missing'
-}
-
-/** False when Stripe does not know the customer, or only reports that it was deleted. */
-async function stripeCustomerExists(customerId: string) {
-  try {
-    const customer = await stripe.customers.retrieve(customerId)
-    return !customer.deleted
-  } catch (error: any) {
-    if (!isRecoverableStripeCustomerError(error)) {
-      throw error
-    }
-    return false
-  }
 }
 
 async function listCandidateCustomersByEmail(email: string) {
@@ -76,7 +61,47 @@ async function listCandidateCustomersByEmail(email: string) {
     return right.customer.created - left.customer.created
   })
 
-  return scoredCustomers.map((entry) => entry.customer)
+  return scoredCustomers
+}
+
+/** End what a customer that is gone paid for, and unlink it. True when a kept plan remains. */
+async function endPlansOfCustomer(userId: string) {
+  const [user, keptRow] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { subscriptionStatus: true } }),
+    // Linked to a later customer, a plan kept from the old Stripe account was not paid by it.
+    findKeptOldStripeRow(userId)
+  ])
+  // Neither does a plan from an app store end with the Stripe customer.
+  const hasOtherPlan = Boolean(keptRow) || (await getActiveStoreSubscriptions(userId)).length > 0
+
+  // Stripe ends a deleted customer's plans. Its event may be late or lost, and is ignored once
+  // the customer is unlinked, so end the stored ones first.
+  await prisma.providerSubscription.updateMany({
+    where: {
+      userId,
+      provider: 'STRIPE',
+      status: { notIn: ['EXPIRED', 'REVOKED'] },
+      externalId: { notIn: keptRow ? [keptRow.externalId] : [] }
+    },
+    data: {
+      status: 'EXPIRED',
+      rawStatus: 'ENDED_IN_STRIPE',
+      entitlementEnd: null,
+      autoRenew: false,
+      lastEventAt: stripeSyncTime()
+    }
+  })
+  await prisma.user.update({
+    where: { id: userId },
+    data: {
+      ...stripeBillingResetData(
+        hasOtherPlan || isLifetimeSubscriber(user ?? { subscriptionStatus: 'NONE' })
+      ),
+      ...(keptRow ? { stripeSubscriptionId: keptRow.externalId } : {})
+    }
+  })
+  if (hasOtherPlan) await recomputeCanonicalSubscription(userId)
+  return Boolean(keptRow)
 }
 
 export async function ensureStripeCustomerForUser(
@@ -85,44 +110,49 @@ export async function ensureStripeCustomerForUser(
 ): Promise<EnsureStripeCustomerResult> {
   const { createIfMissing = true } = options
   let customerId = user.stripeCustomerId ?? null
+  const stored = customerId ? await readStripeCustomer(stripe, customerId) : 'unknown'
 
-  if (customerId) {
-    if (await stripeCustomerExists(customerId)) {
-      return {
-        customerId,
-        source: 'existing'
-      }
+  if (customerId && stored === 'known') {
+    return {
+      customerId,
+      source: 'existing'
     }
-
-    const existingUser = await prisma.user.findUnique({
-      where: { id: user.id },
-      select: { subscriptionStatus: true }
-    })
-    // A plan from an app store does not end with the Stripe customer.
-    const hasStorePlan = (await getActiveStoreSubscriptions(user.id)).length > 0
-
-    // Stripe ends a deleted customer's plans. Its event may be late or lost, and is ignored once
-    // the customer is unlinked, so end the stored ones first.
-    await prisma.providerSubscription.updateMany({
-      where: { userId: user.id, provider: 'STRIPE', status: { notIn: ['EXPIRED', 'REVOKED'] } },
-      data: {
-        status: 'EXPIRED',
-        rawStatus: 'ENDED_IN_STRIPE',
-        entitlementEnd: null,
-        autoRenew: false,
-        lastEventAt: stripeSyncTime()
-      }
-    })
-    await prisma.user.update({
-      where: { id: user.id },
-      data: stripeBillingResetData(
-        hasStorePlan || isLifetimeSubscriber(existingUser ?? { subscriptionStatus: 'NONE' })
-      )
-    })
-    if (hasStorePlan) await recomputeCanonicalSubscription(user.id)
   }
 
-  const existingCustomer = (await listCandidateCustomersByEmail(user.email))[0]
+  // A plan that Stripe has no record of comes from the old account and stays as it is stored.
+  // One kept earlier is checked again when its customer was deleted: it may have been marked
+  // while a wrong Stripe key was in use.
+  let oldPlan: OldStripePlanResult | null =
+    stored === 'unknown' || (await findKeptOldStripeRow(user.id))
+      ? await keepOldStripePlan(stripe, user.id)
+      : null
+  if (stored === 'deleted' && oldPlan?.plan !== 'live') oldPlan = null
+
+  if (oldPlan?.plan === 'live') {
+    const { customer } = oldPlan.subscription
+    const ownerId = typeof customer === 'string' ? customer : customer.id
+    const owner = await prisma.user.findUnique({
+      where: { stripeCustomerId: ownerId },
+      select: { id: true }
+    })
+    if (!owner || owner.id === user.id) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { stripeCustomerId: ownerId }
+      })
+      return {
+        customerId: ownerId,
+        source: 'reattached'
+      }
+    }
+  }
+
+  if (customerId && !oldPlan && (await endPlansOfCustomer(user.id))) oldPlan = { plan: 'kept' }
+
+  // Next to a kept plan, a customer without a subscription has nothing to show or to sync.
+  const existingCustomer = (await listCandidateCustomersByEmail(user.email)).find(
+    (entry) => createIfMissing || !oldPlan || entry.hasRecoverableSubscription
+  )?.customer
 
   if (existingCustomer) {
     customerId = existingCustomer.id
@@ -158,7 +188,8 @@ export async function ensureStripeCustomerForUser(
   if (!createIfMissing) {
     throw createError({
       statusCode: 404,
-      message: 'No Stripe customer found for this user'
+      message: 'No Stripe customer found for this user',
+      data: oldPlan ? { oldStripePlan: oldPlan.plan } : undefined
     })
   }
 

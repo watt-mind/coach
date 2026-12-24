@@ -97,6 +97,7 @@ describe('concurrent provider events of one user', () => {
       'tx:user.update',
       'tx:providerSubscription.upsert',
       'tx:providerSubscription.updateMany',
+      'tx:providerSubscription.updateMany',
       'tx:user.update'
     ])
   })

@@ -108,6 +108,9 @@ export function createSubscriptionDb() {
       user: transactionTable(prisma.user),
       providerSubscription: transactionTable(prisma.providerSubscription),
       $queryRaw: async (sql: TemplateStringsArray, userId: string) => {
+        const query = sql.join('?').trim()
+        if (query === 'SELECT 1') return []
+        if (query.includes('pg_try_advisory_xact_lock')) return [{ locked: true }]
         if (!/FROM "User" WHERE "id" = .* FOR (NO KEY )?UPDATE/.test(sql.join('?'))) {
           throw new Error('Unsupported query')
         }

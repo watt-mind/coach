@@ -13,6 +13,10 @@ const { toastAdd, mockFetch } = vi.hoisted(() => ({
   mockFetch: vi.fn()
 }))
 
+vi.mock('@tolgee/vue', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useTranslate: () => ({ t: { value: (key: string) => key } })
+}))
 mockNuxtImport('useToast', () => () => ({ add: toastAdd }))
 mockNuxtImport('useFetch', () => mockFetch)
 
@@ -69,6 +73,22 @@ describe('useStripe', () => {
         color: 'error'
       })
     )
+  })
+
+  it('shows a note instead of an error when the plan comes from the old Stripe account', async () => {
+    mockFetch.mockResolvedValue({
+      data: ref(null),
+      error: ref({ data: { message: 'Conflict', data: { code: 'OLD_STRIPE_ACCOUNT' } } })
+    })
+
+    await useStripe().openCustomerPortal()
+
+    expect(toastAdd).toHaveBeenCalledTimes(1)
+    expect(toastAdd).toHaveBeenCalledWith({
+      title: 'billing_old_account_title',
+      description: 'billing_old_account_desc',
+      color: 'info'
+    })
   })
 
   it('surfaces error.data.message in changePlan toast', async () => {
