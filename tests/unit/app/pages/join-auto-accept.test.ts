@@ -22,6 +22,7 @@ mockNuxtImport('useToast', () => () => ({ add: toastAddMock }))
 
 vi.mock('@tolgee/vue', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tolgee/vue')>()),
+  useTolgee: () => ref({ getLanguage: () => 'en' }),
   useTranslate: () => ({ t: ref((_key: string, fallback: string) => fallback) })
 }))
 
@@ -97,7 +98,7 @@ describe('join invite auto-accept (CW-947)', () => {
     const wrapper = await mountPage()
     postInvite.mockResolvedValue({ success: true, type: 'ATHLETE_INVITE' })
 
-    const accept = wrapper.findAll('button').find((b) => b.text() === 'Accept Invitation')
+    const accept = wrapper.findAll('button').find((b) => b.text() === 'Accept invitation')
     await accept!.trigger('click')
     await settle()
 

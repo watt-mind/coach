@@ -4,14 +4,13 @@ import { describe, expect, it } from 'vitest'
 
 const APP = join(__dirname, '../../../app')
 
-// Public, marketing and admin screens have their own look.
+// Admin screens, the brand manual and the landing page have their own look.
 const OTHER_LOOK = [
-  /^components\/(admin|brand|docs|landing|public|share)\//,
-  /^components\/PricingPlanCard\.vue$/,
-  /^components\/(events\/PublicEventLanding|layout\/PublicFooter|plans\/Public\w+)\.vue$/,
-  /^pages\/(admin|auth|athlete|calendar|coach|coaches|debug|documentation|join|oauth|partners|share|training-plans)\//,
-  /^pages\/(architecture|brand-manual|changelog|cookies|index|login|pricing|privacy|stories|support|terms|unsubscribe|works-with)\.vue$/,
-  /^layouts\/(admin|docs|home|public|share|simple)\.vue$/
+  /^components\/(admin|brand|landing)\//,
+  /^components\/layout\/Public(Header|Footer)\.vue$/,
+  /^pages\/(admin|debug)\//,
+  /^pages\/brand-manual\.vue$/,
+  /^layouts\/admin\.vue$/
 ]
 
 const FORBIDDEN =
@@ -47,6 +46,7 @@ const FORBIDDEN_LOOK = new RegExp(
 const OWN_COLOURS = [
   /^components\/ui\/SportIcon\.vue$/, // the one place for the colours of sports
   /^components\/dashboard\/ShareCoachWattsModal\.vue$/, // QR code: black on white
+  /^components\/auth\/AuthProviderButtons\.vue$/, // Strava
   /^components\/profile\/BasicSettings\.vue$/, // Strava
   /^components\/settings\/ConnectedApps\.vue$/ // Telegram
 ]

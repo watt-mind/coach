@@ -2,16 +2,6 @@
   "attribution_garmin": "由 Garmin 提供技术支持",
   "banner_exit": "退出",
   "coaching_banner_active": "正在以 {name} 身份查看",
-  "cta": {
-    "description": "加入耐力运动员的行列，使用 Coach Watts 进行更科学的训练，并每天充满信心地补充能量。",
-    "headline": "准备好达到巅峰了吗？",
-    "primary": "免费开始使用",
-    "secondary": "阅读成功案例"
-  },
-  "cta_description": "加入耐力运动员的行列，使用 Coach Watts 进行更科学的训练，并每天充满信心地补充能量。",
-  "cta_headline": "准备好达到巅峰了吗？",
-  "cta_primary": "免费开始使用",
-  "cta_secondary": "阅读成功案例",
   "footer": {
     "architecture": "系统架构",
     "cookies": "Cookie",
@@ -28,7 +18,8 @@
     "product": "产品",
     "support": "支持",
     "tagline": "AI 驱动的耐力训练指导，根据你的生活、恢复情况和目标灵活调整。",
-    "terms": "条款"
+    "terms": "条款",
+    "whats_new": "更新内容"
   },
   "footer_architecture": "系统架构",
   "footer_cookies": "Cookie",
@@ -130,13 +121,17 @@
   "impersonation_toast_stopped_title": "已停止身份模拟",
   "nav": {
     "dashboard": "仪表盘",
-    "get_started": "开始使用",
-    "how_it_works": "工作原理",
-    "integrations": "集成",
-    "pricing": "定价",
-    "pricing_badge": "免费",
+    "get_started": "免费开始",
+    "how_it_works": "使用方式",
+    "integrations": "连接",
+    "pricing": "价格",
     "sign_in": "登录",
-    "stories": "故事"
+    "menu": "菜单",
+    "training_plans": "训练计划",
+    "skip_to_content": "跳至正文",
+    "language": "语言",
+    "get_started_short": "免费开始",
+    "more_pages": "更多页面"
   },
   "seo": {
     "home_title": "AI 耐力训练指导",
@@ -150,7 +145,6 @@
   "nav_pricing": "定价",
   "nav_pricing_badge": "免费",
   "nav_sign_in": "登录",
-  "nav_stories": "故事",
   "navigation_activities": "活动",
   "navigation_admin": "管理后台",
   "navigation_analytics": "分析",
@@ -422,7 +416,7 @@
   "docs_hub_title": "文档中心",
   "docs_hub_description": "欢迎来到 Coach Watts 文档中心。",
   "docs_index_heading": "Coach Watts 文档",
-  "docs_index_intro": "欢迎来到文档中心。我们将资料分为四个主要部分，帮助你快速找到所需内容。",
+  "docs_index_intro": "面向运动员、教练和开发者的指南，以及账户帮助。",
   "docs_index_athletes": "运动员",
   "docs_index_athletes_desc": "了解如何设置账户、同步设备（Strava、Garmin、Oura）、通过 MCP 连接 AI 助手以及解读训练评分。",
   "docs_index_browse_athletes": "浏览运动员文档",
@@ -478,6 +472,7 @@
   "validation_url": "请输入有效的 http 或 https 网址。",
   "validation_youtube": "请输入有效的 YouTube 网址。",
   "validation_email": "请输入有效的邮箱地址。",
+  "validation_required": "请填写此项。",
   "validation_phone": "请输入有效的电话号码。",
   "validation_review_fields": "请检查标出的字段。",
   "enum_pending": "待处理",
@@ -553,9 +548,13 @@
   "enum_holiday": "假期",
   "enum_sick": "生病",
   "enum_injured": "受伤",
+  "error_page_missing_title": "此页面不存在",
+  "error_page_missing_text": "地址可能有误，或者页面已移动。",
+  "error_page_failed_title": "无法加载此页面",
+  "error_page_failed_text": "请稍后重试。如果再次发生，请联系我们。",
+  "error_page_reload": "重新加载页面",
+  "error_page_home": "返回首页",
   "share_link_failed": "无法创建分享链接，请重试。",
   "quick_capture_error_desc": "无法连接到教练，请重试。",
-  "share_generated_by": "内容生成自",
-  "share_tagline": "自适应耐力训练指导",
   "please_try_again": "请重试。"
 }

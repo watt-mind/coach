@@ -2,16 +2,6 @@
   "attribution_garmin": "Работает на базе Garmin",
   "banner_exit": "Выход",
   "coaching_banner_active": "Просмотр как {name}",
-  "cta": {
-    "description": "Присоединяйтесь к спортсменам на выносливость, которые с Coach Watts тренируются умнее и уверенно строят питание каждый день.",
-    "headline": "Готовы выйти на пик?",
-    "primary": "Начать бесплатно",
-    "secondary": "Читать истории успеха"
-  },
-  "cta_description": "Присоединяйтесь к спортсменам на выносливость, которые с Coach Watts тренируются умнее и уверенно строят питание каждый день.",
-  "cta_headline": "Готовы выйти на пик?",
-  "cta_primary": "Начать бесплатно",
-  "cta_secondary": "Читать истории успеха",
   "footer": {
     "architecture": "Архитектура",
     "cookies": "Файлы cookie",
@@ -28,7 +18,8 @@
     "product": "Продукт",
     "support": "Поддержка",
     "tagline": "ИИ-тренер для видов на выносливость, который подстраивается под вашу жизнь, восстановление и цели.",
-    "terms": "Условия"
+    "terms": "Условия",
+    "whats_new": "Что нового"
   },
   "footer_architecture": "Архитектура",
   "footer_cookies": "Файлы cookie",
@@ -130,13 +121,17 @@
   "impersonation_toast_stopped_title": "Вход под пользователем завершён",
   "nav": {
     "dashboard": "Панель",
-    "get_started": "Начать",
+    "get_started": "Начать бесплатно",
     "how_it_works": "Как это работает",
-    "integrations": "Интеграции",
+    "integrations": "Подключения",
     "pricing": "Цены",
-    "pricing_badge": "Бесплатно",
     "sign_in": "Войти",
-    "stories": "Истории"
+    "menu": "Меню",
+    "training_plans": "Планы тренировок",
+    "skip_to_content": "Перейти к содержанию",
+    "language": "Язык",
+    "get_started_short": "Начать",
+    "more_pages": "Другие страницы"
   },
   "seo": {
     "home_title": "ИИ-тренер для видов на выносливость",
@@ -150,7 +145,6 @@
   "nav_pricing": "Цены",
   "nav_pricing_badge": "Бесплатно",
   "nav_sign_in": "Войти",
-  "nav_stories": "Истории",
   "navigation_activities": "Активности",
   "navigation_admin": "Администратор",
   "navigation_analytics": "Аналитика",
@@ -422,7 +416,7 @@
   "docs_hub_title": "Центр документации",
   "docs_hub_description": "Добро пожаловать в центр документации Coach Watts.",
   "docs_index_heading": "Документация Coach Watts",
-  "docs_index_intro": "Добро пожаловать в центр документации. Материалы разделены на четыре основных раздела, чтобы вы нашли нужное.",
+  "docs_index_intro": "Руководства для спортсменов, тренеров и разработчиков, а также помощь с аккаунтом.",
   "docs_index_athletes": "Спортсмены",
   "docs_index_athletes_desc": "Узнайте, как настроить аккаунт, синхронизировать устройства (Strava, Garmin, Oura), подключить ИИ-ассистентов по MCP и читать оценки тренировок.",
   "docs_index_browse_athletes": "Документация для спортсменов",
@@ -478,6 +472,7 @@
   "validation_url": "Введите корректный адрес http или https.",
   "validation_youtube": "Введите корректную ссылку на YouTube.",
   "validation_email": "Введите корректный адрес эл. почты.",
+  "validation_required": "Заполните это поле.",
   "validation_phone": "Введите корректный номер телефона.",
   "validation_review_fields": "Проверьте выделенные поля.",
   "enum_pending": "Ожидает",
@@ -553,9 +548,13 @@
   "enum_holiday": "Отпуск",
   "enum_sick": "Болезнь",
   "enum_injured": "Травма",
+  "error_page_missing_title": "Такой страницы нет",
+  "error_page_missing_text": "Возможно, в адресе опечатка или страница переехала.",
+  "error_page_failed_title": "Не удалось загрузить страницу",
+  "error_page_failed_text": "Попробуйте ещё раз чуть позже. Если это повторится, напишите нам.",
+  "error_page_reload": "Обновить страницу",
+  "error_page_home": "На главную",
   "share_link_failed": "Не удалось создать ссылку для доступа. Попробуйте ещё раз.",
   "quick_capture_error_desc": "Не удалось связаться с тренером. Попробуйте ещё раз.",
-  "share_generated_by": "Создано в",
-  "share_tagline": "Адаптивный коучинг на выносливость",
   "please_try_again": "Попробуйте ещё раз."
 }

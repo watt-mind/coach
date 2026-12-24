@@ -1,185 +1,328 @@
 <template>
-  <div
-    class="min-h-screen bg-[radial-gradient(circle_at_top,#174033,transparent_18%),radial-gradient(circle_at_top_right,#1e293b,transparent_24%),linear-gradient(180deg,#050816,#0b1120_40%,#050816)] text-gray-100"
-  >
-    <div class="mx-auto max-w-6xl px-0 py-4 sm:px-6 sm:py-8 lg:px-8">
-      <div v-if="pending" class="space-y-6">
-        <USkeleton class="mx-4 h-24 rounded-[1.5rem] sm:mx-0 sm:rounded-[2rem]" />
-        <USkeleton class="mx-4 h-[640px] rounded-[1.5rem] sm:mx-0 sm:rounded-[2rem]" />
-      </div>
+  <div v-if="pending" class="public-wrap space-y-6 py-10">
+    <USkeleton class="h-72 rounded-xl" />
+    <USkeleton class="h-96 rounded-xl" />
+  </div>
 
-      <div
-        v-else-if="!startExperience"
-        class="mx-4 rounded-[1.5rem] border border-white/10 bg-white/5 p-8 text-center shadow-sm shadow-black/20 sm:mx-0 sm:rounded-[2rem] sm:p-12"
+  <PublicPageMissing
+    v-else-if="!startExperience"
+    :title="t('start_not_found_title')"
+    :text="t('start_not_found_desc')"
+  />
+
+  <!-- While editing, the page stays readable beside the editor. -->
+  <div v-else :class="ownerMode ? 'xl:pe-160' : ''">
+    <PublicOwnerBar v-if="viewer?.isOwner" :editing="ownerMode" :path="route.path" />
+
+    <div class="@container">
+      <PublicPageHero
+        show-name
+        :title="pageTitle"
+        :name="startExperience.coach.name"
+        :avatar="startExperience.coach.image"
+        :details="startExperience.coach.brand || startExperience.coach.headline"
+        :lead="startExperience.startPage.settings.intro || t('start_default_intro')"
+        :cover-url="heroImageUrl"
+        :cover-alt="startExperience.startPage.settings.heroImageAlt || startExperience.coach.name"
       >
-        <h1 class="text-2xl font-black tracking-tight text-white">
-          {{ t('start_not_found_title') }}
-        </h1>
-        <p class="mt-3 text-sm text-gray-400">{{ t('start_not_found_desc') }}</p>
-      </div>
-
-      <div v-else class="space-y-6">
-        <div
-          class="mx-4 flex flex-col gap-3 rounded-[1.5rem] border border-white/10 bg-white/5 p-4 shadow-sm shadow-black/20 sm:mx-0 sm:rounded-[2rem] sm:flex-row sm:items-center sm:justify-between"
-        >
-          <div>
-            <div class="text-xs font-black uppercase tracking-[0.2em] text-emerald-300">
-              {{ t('start_page_badge') }}
-            </div>
-            <div class="mt-1 text-sm text-gray-400">
-              {{ ownerMode ? t('start_owner_hint') : t('start_visitor_hint') }}
-            </div>
-          </div>
-          <div class="flex flex-wrap gap-2">
-            <UButton
-              v-if="viewer?.isOwner && !ownerMode"
-              :to="`${route.path}?edit=1`"
-              color="primary"
-            >
-              {{ t('start_edit') }}
-            </UButton>
-            <UButton
-              v-if="viewer?.isOwner && ownerMode"
-              :to="route.path"
-              color="neutral"
-              variant="soft"
-            >
-              {{ t('start_exit_edit') }}
-            </UButton>
-          </div>
-        </div>
-
-        <div
-          class="overflow-hidden rounded-none border-y border-white/10 bg-white/5 shadow-sm shadow-black/20 sm:rounded-[2rem] sm:border"
-        >
-          <section
-            class="relative border-b border-white/10 px-4 py-8 sm:px-10 sm:py-14"
-            :class="heroImageUrl ? 'bg-cover bg-center' : ''"
-            :style="
-              heroImageUrl
-                ? {
-                    backgroundImage: `linear-gradient(180deg, rgba(5,8,22,0.45), rgba(5,8,22,0.92)), url(${heroImageUrl})`
-                  }
-                : undefined
+        <div class="mt-8 flex flex-wrap gap-3">
+          <UButton
+            size="xl"
+            class="min-h-12 px-6"
+            @click="
+              () => {
+                void scrollToForm()
+              }
             "
           >
-            <div
-              v-if="!heroImageUrl"
-              class="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(16,185,129,0.18),transparent_28%),linear-gradient(180deg,rgba(5,8,22,0.72),rgba(5,8,22,0.96))]"
+            {{ goToFormLabel }}
+          </UButton>
+          <UButton
+            v-if="!session"
+            :to="loginUrl"
+            color="neutral"
+            variant="outline"
+            size="xl"
+            class="min-h-12 px-5"
+          >
+            {{ t('log_in_instead') }}
+          </UButton>
+          <UButton
+            v-else-if="startExperience.coach.profileUrl"
+            :to="startExperience.coach.profileUrl"
+            color="neutral"
+            variant="outline"
+            size="xl"
+            class="min-h-12 px-5"
+          >
+            {{ t('view_coach_page') }}
+          </UButton>
+        </div>
+
+        <p
+          v-if="viewer?.hasActiveCoach && !ownerMode"
+          class="mt-6 max-w-[56ch] border-l-2 border-warning pl-4 text-toned"
+        >
+          {{ t('start_already_connected', { names: viewer.activeCoachNames.join(', ') }) }}
+        </p>
+
+        <div
+          v-if="submissionComplete && !ownerMode"
+          role="status"
+          class="mt-6 max-w-[56ch] rounded-xl border border-primary p-5"
+        >
+          <p class="text-lg font-semibold text-highlighted">
+            {{ startExperience.startPage.settings.successTitle || t('toast_request_sent') }}
+          </p>
+          <p class="mt-1 text-toned">
+            {{ startExperience.startPage.settings.successMessage || t('success_message') }}
+          </p>
+        </div>
+      </PublicPageHero>
+
+      <div
+        v-for="(section, index) in visibleSections"
+        :id="section.type === 'intakeForm' ? 'coach-start-form' : undefined"
+        :key="section.id"
+        class="scroll-mt-16"
+        :class="index % 2 ? 'bg-default' : 'bg-canvas'"
+      >
+        <p
+          v-if="ownerMode"
+          class="public-wrap border-t-2 border-dashed border-primary pt-2 text-sm font-medium text-primary"
+        >
+          {{ formatSectionLabel(section.type) }}
+        </p>
+
+        <PublicPageSection
+          v-if="section.type === 'intro'"
+          :title="sectionTitle(section, 'welcome')"
+          :intro="section.intro"
+        >
+          <PublicRichText
+            v-if="startExperience.startPage.introBody || ownerMode"
+            :text="startExperience.startPage.introBody || t('start_default_intro_body')"
+          />
+        </PublicPageSection>
+
+        <PublicPageSection
+          v-else-if="section.type === 'expectations'"
+          wide
+          :eyebrow="section.content?.eyebrow"
+          :title="sectionTitle(section, 'what_happens_next')"
+          :intro="section.intro"
+        >
+          <PublicStepList :steps="steps" />
+        </PublicPageSection>
+
+        <PublicPageSection
+          v-else-if="section.type === 'proof'"
+          :eyebrow="section.content?.eyebrow"
+          :title="sectionTitle(section, 'why_submit')"
+          :intro="section.intro"
+        >
+          <div class="space-y-10">
+            <PublicRichText
+              :text="
+                section.content?.body ||
+                startExperience.startPage.trustNote ||
+                t('start_default_trust_note')
+              "
             />
+            <PublicCoachProof :proof="startExperience.proof" />
+          </div>
+        </PublicPageSection>
 
-            <div class="relative z-10 max-w-4xl space-y-6">
-              <div class="flex items-center gap-4">
-                <UAvatar
-                  :src="startExperience.coach.image || undefined"
-                  :alt="startExperience.coach.name"
-                  size="3xl"
-                  class="ring-4 ring-emerald-400/20"
-                />
-                <div>
-                  <div class="text-xs font-black uppercase tracking-[0.2em] text-emerald-300">
-                    {{ heroSection?.content?.eyebrow || t('start_eyebrow') }}
-                  </div>
-                  <div class="mt-2 text-2xl font-black tracking-tight text-white">
-                    {{ startExperience.coach.name }}
-                  </div>
-                  <div
-                    v-if="startExperience.coach.brand || startExperience.coach.headline"
-                    class="mt-1 text-sm text-slate-300"
-                  >
-                    {{ startExperience.coach.brand || startExperience.coach.headline }}
-                  </div>
-                </div>
+        <PublicPageSection
+          v-else-if="section.type === 'pricing'"
+          wide
+          :title="sectionTitle(section, 'pricing_title')"
+          :intro="section.intro || section.content?.note"
+        >
+          <ul v-if="section.content?.offers?.length" class="grid gap-6 @4xl:grid-cols-3">
+            <li
+              v-for="offer in section.content.offers"
+              :key="offer.id"
+              class="flex flex-col items-start rounded-xl border bg-default p-6 break-words"
+              :class="offer.highlighted ? 'border-primary' : 'border-default'"
+            >
+              <div class="flex w-full flex-wrap items-center justify-between gap-2">
+                <h3 class="min-w-0 text-xl font-semibold text-highlighted">{{ offer.name }}</h3>
+                <UBadge v-if="offer.highlighted" variant="soft">{{ t('featured') }}</UBadge>
               </div>
-
-              <div class="space-y-3">
-                <h1 class="text-3xl font-black tracking-tight text-white sm:text-5xl">
-                  {{ startExperience.startPage.settings.headline || defaultHeadline }}
-                </h1>
-                <p class="max-w-2xl text-base leading-7 text-slate-300">
-                  {{ startExperience.startPage.settings.intro || t('start_default_intro') }}
-                </p>
-              </div>
-
-              <div class="flex flex-wrap gap-3">
+              <p class="mt-4 flex flex-wrap items-baseline gap-x-2">
+                <span class="text-4xl font-semibold tracking-tight text-highlighted">{{
+                  offer.priceLabel
+                }}</span>
+                <span v-if="offer.billingLabel" class="text-muted">{{ offer.billingLabel }}</span>
+              </p>
+              <p v-if="offer.summary" class="mt-4 text-muted">{{ offer.summary }}</p>
+              <PublicLineList
+                v-if="offer.features?.length"
+                :items="offer.features"
+                class="mt-4 w-full"
+              />
+              <div class="mt-auto pt-6">
                 <UButton
-                  color="primary"
+                  v-if="offer.ctaUrl"
+                  :href="offer.ctaUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  color="neutral"
+                  variant="outline"
                   size="xl"
-                  class="justify-center"
+                  class="min-h-12 px-5"
+                >
+                  {{ offer.ctaLabel || t('learn_more') }}
+                </UButton>
+                <UButton
+                  v-else
+                  color="neutral"
+                  variant="outline"
+                  size="xl"
+                  class="min-h-12 px-5"
                   @click="
                     () => {
                       void scrollToForm()
                     }
                   "
                 >
-                  {{ submitButtonLabel }}
-                </UButton>
-                <UButton
-                  v-if="!session"
-                  :to="loginUrl"
-                  color="neutral"
-                  variant="outline"
-                  size="xl"
-                  class="justify-center"
-                >
-                  {{ t('log_in_instead') }}
-                </UButton>
-                <UButton
-                  v-else-if="startExperience.coach.profileUrl"
-                  :to="startExperience.coach.profileUrl"
-                  color="neutral"
-                  variant="outline"
-                  size="xl"
-                  class="justify-center"
-                >
-                  {{ t('view_coach_page') }}
+                  {{ offer.ctaLabel || t('request_this') }}
                 </UButton>
               </div>
+            </li>
+          </ul>
+          <p v-else class="text-muted">
+            {{ t('offer_placeholder_name') }}
+          </p>
+        </PublicPageSection>
 
-              <div
-                v-if="viewer?.hasActiveCoach && !ownerMode"
-                class="rounded-2xl border border-amber-400/20 bg-amber-400/10 px-4 py-3 text-sm text-amber-100"
-              >
-                {{ t('start_already_connected', { names: viewer.activeCoachNames.join(', ') }) }}
-              </div>
+        <PublicPageSection
+          v-else-if="section.type === 'noCommitment'"
+          :title="sectionTitle(section, 'no_commitment_title')"
+          :intro="section.intro || ownerHint('no_commitment_intro')"
+        >
+          <PublicRichText
+            v-if="noCommitmentBody(section) || ownerMode"
+            :text="noCommitmentBody(section) || t('empty_section')"
+          />
+          <PublicLineList
+            v-if="noCommitmentBullets(section).length"
+            :items="noCommitmentBullets(section)"
+            class="mt-6"
+          />
+        </PublicPageSection>
 
-              <div
-                v-if="submissionComplete && !ownerMode"
-                class="rounded-2xl border border-emerald-400/20 bg-emerald-400/10 px-4 py-4 text-sm leading-6 text-emerald-50"
-              >
-                <div class="font-semibold text-white">
-                  {{ startExperience.startPage.settings.successTitle || t('toast_request_sent') }}
-                </div>
-                <div class="mt-1">
-                  {{ startExperience.startPage.settings.successMessage || t('success_message') }}
-                </div>
-              </div>
-            </div>
-          </section>
+        <PublicPageSection
+          v-else-if="section.type === 'faq'"
+          :title="sectionTitle(section, 'faq')"
+          :intro="section.intro"
+        >
+          <PublicFaqList
+            :items="
+              startExperience.startPage.faq?.length
+                ? startExperience.startPage.faq
+                : [{ question: t('faq_placeholder_question'), answer: t('faq_placeholder_answer') }]
+            "
+          />
+        </PublicPageSection>
 
-          <div class="space-y-6 px-0 py-6 sm:px-10 sm:py-10">
-            <section
-              v-for="section in visibleSections"
-              :id="section.type === 'intakeForm' ? 'coach-start-form' : undefined"
-              :key="section.id"
-              class="relative"
-              :class="
-                ownerMode
-                  ? 'border-y-2 border-dashed border-emerald-400/40 bg-white/5 py-2 sm:rounded-[2rem] sm:border-2 sm:px-2 sm:py-2'
-                  : ''
-              "
+        <PublicPageSection
+          v-else-if="section.type === 'intakeForm'"
+          :title="
+            section.headline ||
+            section.title ||
+            defaultText('coach-start-form', 'title', startExperience.startPage.form?.title) ||
+            t('request_coaching')
+          "
+          :intro="
+            section.intro ||
+            defaultText('coach-start-form', 'intro', startExperience.startPage.form?.intro) ||
+            t('start_default_form_intro')
+          "
+        >
+          <div class="space-y-6 rounded-xl border border-default bg-default p-5 @2xl:p-8">
+            <UFormField
+              v-for="field in formFields"
+              :key="field.id"
+              :label="fieldText(field, 'label')"
+              :required="field.required"
+              :error="attemptedSubmit ? formValidationErrors[field.id] : undefined"
+              :help="field.helpText || undefined"
+              :ui="{ label: 'text-base' }"
             >
-              <div
-                v-if="ownerMode"
-                class="mb-2 flex items-center justify-between rounded-xl bg-emerald-400/10 px-3 py-2 text-xs font-semibold text-emerald-300"
+              <UTextarea
+                v-if="field.type === 'longText'"
+                v-model="formAnswers[field.id]"
+                :rows="4"
+                size="xl"
+                :placeholder="fieldText(field, 'placeholder') || ''"
+                class="w-full"
+              />
+              <USelect
+                v-else-if="field.type === 'singleSelect' || field.type === 'yesNo'"
+                v-model="formAnswers[field.id]"
+                :items="fieldItems(field)"
+                size="xl"
+                :placeholder="fieldText(field, 'placeholder') || t('choose_option')"
+                class="min-h-11 w-full"
+              />
+              <UInput
+                v-else
+                v-model="formAnswers[field.id]"
+                size="xl"
+                :placeholder="fieldText(field, 'placeholder') || ''"
+                class="w-full"
+                :ui="{ base: 'min-h-11' }"
+              />
+            </UFormField>
+
+            <p v-if="!formFields.length && ownerMode" class="text-muted">{{ t('intake_empty') }}</p>
+
+            <div v-if="!ownerMode" class="flex flex-wrap gap-3">
+              <UButton
+                size="xl"
+                class="min-h-12 px-6"
+                :loading="submitting"
+                @click="
+                  () => {
+                    void submitRequest()
+                  }
+                "
               >
-                <span>{{ formatSectionLabel(section.type) }}</span>
-                <span>{{ section.enabled ? t('section_visible') : t('section_hidden') }}</span>
-              </div>
-              <component :is="renderSection(section)" />
-            </section>
+                {{ submitButtonLabel }}
+              </UButton>
+              <UButton
+                v-if="!session"
+                :to="loginUrl"
+                color="neutral"
+                variant="outline"
+                size="xl"
+                class="min-h-12 px-5"
+              >
+                {{ t('log_in_instead') }}
+              </UButton>
+            </div>
           </div>
-        </div>
+        </PublicPageSection>
+
+        <PublicClosingBand
+          v-else-if="section.type === 'footerCta'"
+          :title="sectionTitle(section, 'footer_title')"
+          :intro="section.intro || ownerHint('footer_intro')"
+        >
+          <UButton
+            size="xl"
+            class="min-h-12 px-6"
+            @click="
+              () => {
+                void scrollToForm()
+              }
+            "
+          >
+            {{ section.content?.buttonLabel || goToFormLabel }}
+          </UButton>
+        </PublicClosingBand>
       </div>
     </div>
 
@@ -198,16 +341,24 @@
 </template>
 
 <script setup lang="ts">
-  import { h, resolveComponent } from 'vue'
   import { useTranslate } from '@tolgee/vue'
   import { coachDefaultBullet, coachDefaultText } from '~/utils/coachDefaultText'
-  import { renderSafeMarkdown } from '~/utils/publicRichText'
   import {
     formatPublicPresenceApiError,
     getFirstValidationMessage,
     validateCoachStartPageDraft
   } from '~/utils/publicPresenceValidation'
   import CoachStartPageEditorRail from './CoachStartPageEditorRail.vue'
+  import PublicClosingBand from './PublicClosingBand.vue'
+  import PublicCoachProof from './PublicCoachProof.vue'
+  import PublicFaqList from './PublicFaqList.vue'
+  import PublicLineList from './PublicLineList.vue'
+  import PublicOwnerBar from './PublicOwnerBar.vue'
+  import PublicPageHero from './PublicPageHero.vue'
+  import PublicPageMissing from './PublicPageMissing.vue'
+  import PublicPageSection from './PublicPageSection.vue'
+  import PublicRichText from './PublicRichText.vue'
+  import PublicStepList from './PublicStepList.vue'
 
   const { serverError, serverText } = useServerMessage()
 
@@ -248,6 +399,9 @@
     const coach = startExperience.value?.coach?.headlineName
     return coach ? t.value('start_default_headline', { coach }) : t.value('start_eyebrow')
   })
+  const pageTitle = computed(
+    () => startExperience.value?.startPage?.settings?.headline || defaultHeadline.value
+  )
   const viewer = computed(
     () => (data.value as any)?.viewer || { isOwner: false, isAuthenticated: false }
   )
@@ -256,6 +410,7 @@
   const attemptedSave = ref(false)
   const saving = ref(false)
   const submitting = ref(false)
+  const attemptedSubmit = ref(false)
   const uploadingHero = ref(false)
   const resumeHandled = ref(false)
   const submissionComplete = ref(route.query.submitted === '1')
@@ -304,28 +459,23 @@
 
   const visibleSections = computed(() =>
     [...(startExperience.value?.startPage?.sections || [])]
-      .filter((section: any) => section.enabled)
+      .filter((section: any) => section.enabled && section.type !== 'hero')
+      .filter((section: any) => ownerMode.value || hasContent(section))
       .sort((a: any, b: any) => a.order - b.order)
-      .filter((section: any) => section.type !== 'hero')
   )
 
-  const heroSection = computed(
-    () =>
-      startExperience.value?.startPage?.sections?.find((section: any) => section.type === 'hero') ||
-      null
-  )
+  useSeoMeta({
+    title: () => (startExperience.value ? pageTitle.value : t.value('start_not_found_title')),
+    description: () =>
+      startExperience.value?.startPage?.settings?.intro || t.value('start_default_intro')
+  })
+
   const heroImageUrl = computed(
     () =>
       startExperience.value?.startPage?.settings?.heroImageUrl ||
       startExperience.value?.coach?.coverImageUrl ||
       ''
   )
-  const sectionSurfaceClass =
-    'rounded-none border-y border-white/10 bg-[#0f172a]/85 p-5 shadow-sm shadow-black/30 sm:rounded-[1.8rem] sm:border sm:p-6'
-  const sectionGradientClass =
-    'rounded-none border-y border-white/10 bg-[linear-gradient(135deg,rgba(16,185,129,0.08),rgba(15,23,42,0.96))] p-5 shadow-sm shadow-black/30 sm:rounded-[1.8rem] sm:border sm:p-6'
-  const footerSurfaceClass =
-    'rounded-none border-y border-default/70 bg-[linear-gradient(135deg,#052e16,#14532d)] p-6 text-white shadow-sm sm:rounded-[2.2rem] sm:border sm:p-8'
   const validationErrors = computed(() =>
     attemptedSave.value && editableStartPage.value
       ? validateCoachStartPageDraft(editableStartPage.value, validationText)
@@ -338,6 +488,12 @@
       : startExperience.value?.startPage?.settings?.loginLabel || t.value('continue_to_account')
   )
 
+  // Buttons that only lead to the form on this page.
+  const goToFormLabel = computed(() => {
+    const { submitLabel, loginLabel } = startExperience.value?.startPage?.settings || {}
+    return (session.value ? submitLabel : loginLabel) || t.value('request_coaching')
+  })
+
   const formValidationErrors = computed(() => {
     const errors: Record<string, string> = {}
     const fields = startExperience.value?.startPage?.form?.fields || []
@@ -347,7 +503,7 @@
       const hasValue =
         typeof answer === 'boolean' ? true : typeof answer === 'string' && Boolean(answer.trim())
       if (!hasValue) {
-        errors[field.id] = t.value('field_required', { label: fieldText(field, 'label') })
+        errors[field.id] = tCommon.value('validation_required')
       }
     }
     return errors
@@ -359,7 +515,7 @@
   }
 
   function fieldText(field: any, key: 'label' | 'placeholder') {
-    return defaultText(field.id, key, field[key])
+    return defaultText(field.id, key, field[key]) || undefined
   }
 
   async function saveStartPage() {
@@ -454,12 +610,10 @@
   async function submitRequest() {
     if (ownerMode.value || !startExperience.value) return
 
+    attemptedSubmit.value = true
     if (Object.keys(formValidationErrors.value).length) {
-      toast.add({
-        title: t.value('toast_check_form'),
-        description: Object.values(formValidationErrors.value)[0],
-        color: 'warning'
-      })
+      await nextTick()
+      document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
       return
     }
 
@@ -540,523 +694,68 @@
     )
   }
 
-  function renderSection(section: any) {
-    if (section.type === 'intro') {
-      return renderTextSection(
-        section.headline || section.title || t.value('welcome'),
-        startExperience.value?.startPage?.introBody || t.value('start_default_intro_body'),
-        section.intro
-      )
-    }
+  const steps = computed(() =>
+    (startExperience.value?.startPage?.steps || []).map((step: any) => ({
+      id: step.id,
+      title: defaultText(step.id, 'title', step.title),
+      description: defaultText(step.id, 'description', step.description)
+    }))
+  )
+  const formFields = computed(() => startExperience.value?.startPage?.form?.fields || [])
 
-    if (section.type === 'expectations') {
-      const steps = startExperience.value?.startPage?.steps || []
-      if (!steps.length && !ownerMode.value) return h('div')
-      return h('section', { class: sectionSurfaceClass }, [
-        section.content?.eyebrow
-          ? h(
-              'div',
-              { class: 'text-xs font-black uppercase tracking-[0.2em] text-emerald-300' },
-              section.content.eyebrow
-            )
-          : null,
-        ...renderSectionHeading(
-          section.headline || section.title || t.value('what_happens_next'),
-          section.intro
-        ),
-        h(
-          'div',
-          { class: 'mt-5 grid gap-4 md:grid-cols-3' },
-          steps.map((step: any, index: number) =>
-            h('div', { class: 'rounded-[1.4rem] border border-white/10 bg-black/20 p-5' }, [
-              h(
-                'div',
-                { class: 'text-[10px] font-black uppercase tracking-[0.18em] text-slate-400' },
-                t.value('step_number', { number: index + 1 })
-              ),
-              h(
-                'div',
-                { class: 'mt-3 text-lg font-semibold text-white' },
-                defaultText(step.id, 'title', step.title) || ''
-              ),
-              h(
-                'p',
-                { class: 'mt-3 text-sm leading-6 text-slate-300' },
-                defaultText(step.id, 'description', step.description) || ''
-              )
-            ])
-          )
+  function sectionTitle(section: any, fallbackKey: string) {
+    return section.headline || section.title || t.value(fallbackKey)
+  }
+
+  /** Advice for the owner in place of a text they have not written. Visitors never see it. */
+  function ownerHint(key: string) {
+    return ownerMode.value ? t.value(key) : null
+  }
+
+  function noCommitmentBody(section: any) {
+    return defaultText(
+      'no-commitment',
+      'body',
+      section.content?.body || startExperience.value?.startPage?.noCommitmentBody
+    )
+  }
+
+  function noCommitmentBullets(section: any): string[] {
+    const bullets = section.content?.bullets?.length
+      ? section.content.bullets
+      : startExperience.value?.startPage?.noCommitmentBullets || []
+    return bullets.map((bullet: string) => coachDefaultBullet(t.value, bullet))
+  }
+
+  /** The owner sees every switched-on section, visitors only those with something in them. */
+  function hasContent(section: any): boolean {
+    switch (section.type) {
+      case 'intro':
+        return Boolean(
+          startExperience.value?.startPage?.introBody || section.headline || section.intro
         )
-      ])
+      case 'expectations':
+        return steps.value.length > 0
+      case 'pricing':
+        return Boolean(section.content?.offers?.length)
+      case 'noCommitment':
+        return Boolean(noCommitmentBody(section) || noCommitmentBullets(section).length)
+      case 'faq':
+        return Boolean(startExperience.value?.startPage?.faq?.length)
+      default:
+        return true
     }
-
-    if (section.type === 'proof') {
-      const proof = startExperience.value?.proof || {
-        specialties: [],
-        credentials: [],
-        testimonial: null
-      }
-      const eyebrow = section.content?.eyebrow || t.value('trust')
-      const trustBody =
-        section.content?.body ||
-        startExperience.value?.startPage?.trustNote ||
-        t.value('start_default_trust_note')
-      return h('section', { class: sectionGradientClass }, [
-        h(
-          'div',
-          { class: 'text-xs font-black uppercase tracking-[0.2em] text-emerald-300' },
-          eyebrow
-        ),
-        h(
-          'h2',
-          { class: 'mt-2 text-3xl font-black tracking-tight text-white' },
-          section.headline || section.title || t.value('why_submit')
-        ),
-        trustBody
-          ? h('div', { class: 'mt-3 text-sm leading-7 text-slate-300' }, [
-              renderRichTextBlock(trustBody)
-            ])
-          : null,
-        section.intro
-          ? h('p', { class: 'mt-3 text-sm leading-7 text-slate-400' }, section.intro)
-          : null,
-        h('div', { class: 'mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(320px,0.9fr)]' }, [
-          h('div', { class: 'space-y-4' }, [
-            proof.specialties?.length
-              ? h('div', { class: 'rounded-2xl border border-white/10 bg-black/20 p-4' }, [
-                  h(
-                    'div',
-                    { class: 'text-[10px] font-black uppercase tracking-[0.18em] text-slate-400' },
-                    t.value('specialties')
-                  ),
-                  h(
-                    'div',
-                    { class: 'mt-3 flex flex-wrap gap-2' },
-                    proof.specialties.slice(0, 6).map((item: string) =>
-                      h(
-                        'span',
-                        {
-                          class:
-                            'rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-sm font-medium text-slate-200'
-                        },
-                        item
-                      )
-                    )
-                  )
-                ])
-              : null,
-            proof.credentials?.length
-              ? h('div', { class: 'rounded-2xl border border-white/10 bg-black/20 p-4' }, [
-                  h(
-                    'div',
-                    { class: 'text-[10px] font-black uppercase tracking-[0.18em] text-slate-400' },
-                    t.value('credentials')
-                  ),
-                  h(
-                    'div',
-                    { class: 'mt-3 space-y-2' },
-                    proof.credentials.slice(0, 4).map((item: string) =>
-                      h(
-                        'div',
-                        {
-                          class:
-                            'rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm font-medium text-slate-200'
-                        },
-                        item
-                      )
-                    )
-                  )
-                ])
-              : null
-          ]),
-          proof.testimonial
-            ? h('div', { class: 'rounded-2xl border border-emerald-400/15 bg-emerald-400/5 p-4' }, [
-                h(
-                  'div',
-                  {
-                    class: 'text-[10px] font-black uppercase tracking-[0.18em] text-emerald-200/80'
-                  },
-                  t.value('social_proof')
-                ),
-                h(
-                  'blockquote',
-                  { class: 'mt-3 text-sm leading-7 text-slate-200' },
-                  `“${proof.testimonial.quote}”`
-                ),
-                h(
-                  'div',
-                  { class: 'mt-3 text-sm font-semibold text-white' },
-                  proof.testimonial.authorName
-                ),
-                proof.testimonial.authorRole
-                  ? h('div', { class: 'text-xs text-slate-400' }, proof.testimonial.authorRole)
-                  : null
-              ])
-            : h('div')
-        ])
-      ])
-    }
-
-    if (section.type === 'pricing') {
-      const pricing = section.content || {}
-      const offers = Array.isArray(pricing.offers) ? pricing.offers : []
-      const hasOffers = offers.length > 0
-      if (!hasOffers && !ownerMode.value) return h('div')
-      return h('section', { class: sectionSurfaceClass }, [
-        ...renderSectionHeading(
-          section.headline || section.title || t.value('pricing_title'),
-          section.intro || pricing.note
-        ),
-        h(
-          'div',
-          { class: 'mt-5 grid gap-4 lg:grid-cols-3' },
-          (hasOffers
-            ? offers
-            : [
-                {
-                  id: 'placeholder',
-                  name: t.value('offer_placeholder_name'),
-                  priceLabel: '$0',
-                  billingLabel: t.value('offer_placeholder_billing'),
-                  summary: t.value('offer_placeholder_summary'),
-                  features: [
-                    t.value('offer_placeholder_feature_one'),
-                    t.value('offer_placeholder_feature_two')
-                  ],
-                  highlighted: true
-                }
-              ]
-          ).map((offer: any) =>
-            h(
-              'div',
-              {
-                class: [
-                  'rounded-[1.6rem] border p-5',
-                  offer.highlighted
-                    ? 'border-emerald-400/30 bg-emerald-400/8 shadow-sm shadow-emerald-950/30'
-                    : 'border-white/10 bg-black/20'
-                ]
-              },
-              [
-                h('div', { class: 'flex items-start justify-between gap-3' }, [
-                  h('div', { class: 'min-w-0' }, [
-                    h('div', { class: 'text-lg font-bold text-white' }, offer.name),
-                    offer.summary
-                      ? h('p', { class: 'mt-2 text-sm leading-6 text-slate-300' }, offer.summary)
-                      : null
-                  ]),
-                  offer.highlighted
-                    ? h(
-                        'span',
-                        {
-                          class:
-                            'rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.18em] text-emerald-200'
-                        },
-                        t.value('featured')
-                      )
-                    : null
-                ]),
-                h('div', { class: 'mt-5 flex items-end gap-2' }, [
-                  h(
-                    'div',
-                    { class: 'text-4xl font-black tracking-tight text-white' },
-                    offer.priceLabel
-                  ),
-                  offer.billingLabel
-                    ? h(
-                        'div',
-                        { class: 'pb-1 text-sm font-medium text-slate-400' },
-                        offer.billingLabel
-                      )
-                    : null
-                ]),
-                offer.features?.length
-                  ? h(
-                      'ul',
-                      { class: 'mt-5 space-y-2' },
-                      offer.features.map((feature: string) =>
-                        h('li', { class: 'flex items-start gap-2 text-sm text-slate-300' }, [
-                          h('span', { class: 'mt-1 h-2 w-2 rounded-full bg-emerald-300' }),
-                          h('span', feature)
-                        ])
-                      )
-                    )
-                  : null,
-                offer.ctaUrl
-                  ? h(
-                      'a',
-                      {
-                        href: offer.ctaUrl,
-                        target: '_blank',
-                        rel: 'noopener noreferrer',
-                        class:
-                          'mt-5 inline-flex rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/10'
-                      },
-                      offer.ctaLabel || t.value('learn_more')
-                    )
-                  : h(
-                      'button',
-                      {
-                        type: 'button',
-                        class:
-                          'mt-5 inline-flex rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/10',
-                        onClick: scrollToForm
-                      },
-                      offer.ctaLabel || t.value('request_this')
-                    )
-              ]
-            )
-          )
-        )
-      ])
-    }
-
-    if (section.type === 'noCommitment') {
-      const content = section.content || {}
-      const body = defaultText(
-        'no-commitment',
-        'body',
-        content.body || startExperience.value?.startPage?.noCommitmentBody
-      )
-      const bullets =
-        (content.bullets?.length
-          ? content.bullets
-          : startExperience.value?.startPage?.noCommitmentBullets) || []
-      if (!body && !bullets.length && !ownerMode.value) return h('div')
-      return h('section', { class: sectionGradientClass }, [
-        ...renderSectionHeading(
-          section.headline || section.title || t.value('no_commitment_title'),
-          section.intro || t.value('no_commitment_intro')
-        ),
-        h('div', { class: 'mt-4' }, [renderRichTextBlock(body)]),
-        bullets.length
-          ? h(
-              'div',
-              { class: 'mt-5 grid gap-3 md:grid-cols-2' },
-              bullets.map((bullet: string) =>
-                h(
-                  'div',
-                  {
-                    class:
-                      'rounded-2xl border border-white/10 bg-black/20 px-4 py-3 text-sm text-slate-200'
-                  },
-                  coachDefaultBullet(t.value, bullet)
-                )
-              )
-            )
-          : null
-      ])
-    }
-
-    if (section.type === 'faq') {
-      return renderFaqSection(
-        section.headline || section.title || t.value('faq'),
-        startExperience.value?.startPage?.faq || [],
-        section.intro
-      )
-    }
-
-    if (section.type === 'intakeForm') {
-      return renderIntakeForm(section)
-    }
-
-    if (section.type === 'footerCta') {
-      return h('section', { class: footerSurfaceClass }, [
-        h(
-          'h2',
-          { class: 'text-3xl font-black tracking-tight' },
-          section.headline || section.title || t.value('footer_title')
-        ),
-        h(
-          'p',
-          { class: 'mt-3 max-w-2xl text-sm text-emerald-50/90' },
-          section.intro || t.value('footer_intro')
-        ),
-        h(
-          'button',
-          {
-            type: 'button',
-            class:
-              'mt-5 inline-flex rounded-full bg-white px-5 py-3 text-sm font-semibold text-emerald-950',
-            onClick: scrollToForm
-          },
-          section.content?.buttonLabel || submitButtonLabel.value
-        )
-      ])
-    }
-
-    return h('div')
   }
 
-  function renderSectionHeading(title: string, intro?: string | null) {
-    return [
-      h('h2', { class: 'text-2xl font-black tracking-tight text-white' }, title),
-      intro ? h('p', { class: 'mt-3 max-w-3xl text-sm leading-7 text-slate-400' }, intro) : null
-    ]
-  }
-
-  function renderRichTextBlock(text?: string | null) {
-    return h('div', {
-      class:
-        'prose prose-invert prose-p:text-slate-300 prose-headings:text-white prose-strong:text-white prose-li:text-slate-300 prose-img:my-6 prose-img:rounded-2xl prose-img:border prose-img:border-white/10 prose-img:shadow-sm prose-img:shadow-black/30 max-w-none leading-8',
-      innerHTML: renderSafeMarkdown(text) || `<p>${t.value('empty_section')}</p>`
-    })
-  }
-
-  function renderTextSection(title: string, text?: string | null, intro?: string | null) {
-    if (!text && !ownerMode.value) return h('div')
-    return h('section', { class: sectionSurfaceClass }, [
-      ...renderSectionHeading(title, intro),
-      h('div', { class: 'mt-4' }, [renderRichTextBlock(text)])
-    ])
-  }
-
-  function renderFaqSection(title: string, items: any[], intro?: string | null) {
-    if (!items.length && !ownerMode.value) return h('div')
-    return h('section', { class: sectionSurfaceClass }, [
-      ...renderSectionHeading(title, intro),
-      h(
-        'div',
-        { class: 'mt-5 space-y-3' },
-        (items.length
-          ? items
-          : [
-              {
-                question: t.value('faq_placeholder_question'),
-                answer: t.value('faq_placeholder_answer')
-              }
-            ]
-        ).map((item: any) =>
-          h('details', { class: 'rounded-2xl border border-white/10 bg-white/5 p-5 group' }, [
-            h(
-              'summary',
-              { class: 'cursor-pointer list-none text-base font-semibold text-white' },
-              item.question
-            ),
-            h('div', { class: 'mt-3 text-sm leading-7 text-slate-300' }, [
-              renderRichTextBlock(item.answer)
-            ])
-          ])
-        )
-      )
-    ])
-  }
-
-  function renderFieldInput(field: any) {
-    const commonClass = 'w-full'
-    if (field.type === 'longText') {
-      return h(resolveComponent('UTextarea'), {
-        modelValue: formAnswers.value[field.id] || '',
-        'onUpdate:modelValue': (value: string) => {
-          formAnswers.value[field.id] = value
-        },
-        rows: 4,
-        placeholder: fieldText(field, 'placeholder') || '',
-        class: commonClass
-      })
-    }
-
-    if (field.type === 'singleSelect' || field.type === 'yesNo') {
-      const items =
-        field.type === 'yesNo'
-          ? [
-              { label: t.value('yes'), value: 'yes' },
-              { label: t.value('no'), value: 'no' }
-            ]
-          : (field.options || []).map((option: any) => ({
-              label: defaultText(`${field.id}-${option.id}`, 'label', option.label),
-              value: option.value
-            }))
-      return h(resolveComponent('USelect'), {
-        modelValue: formAnswers.value[field.id] || undefined,
-        'onUpdate:modelValue': (value: string) => {
-          formAnswers.value[field.id] = value
-        },
-        items,
-        placeholder: fieldText(field, 'placeholder') || t.value('choose_option'),
-        class: commonClass
-      })
-    }
-
-    return h(resolveComponent('UInput'), {
-      modelValue: formAnswers.value[field.id] || '',
-      'onUpdate:modelValue': (value: string) => {
-        formAnswers.value[field.id] = value
-      },
-      placeholder: fieldText(field, 'placeholder') || '',
-      class: commonClass
-    })
-  }
-
-  function renderIntakeForm(section: any) {
-    const fields = startExperience.value?.startPage?.form?.fields || []
-    return h('section', { class: sectionSurfaceClass }, [
-      ...renderSectionHeading(
-        section.headline ||
-          section.title ||
-          defaultText('coach-start-form', 'title', startExperience.value?.startPage?.form?.title) ||
-          t.value('request_coaching'),
-        section.intro ||
-          defaultText('coach-start-form', 'intro', startExperience.value?.startPage?.form?.intro) ||
-          t.value('start_default_form_intro')
-      ),
-      h('div', { class: 'mt-5 space-y-4' }, [
-        ...fields.map((field: any) =>
-          h(
-            resolveComponent('UFormField'),
-            {
-              label: fieldText(field, 'label'),
-              error: formValidationErrors.value[field.id],
-              help: field.helpText || undefined
-            },
-            {
-              default: () => [renderFieldInput(field)]
-            }
-          )
-        ),
-        !fields.length && ownerMode.value
-          ? h(
-              'div',
-              {
-                class:
-                  'rounded-2xl border border-dashed border-white/15 bg-white/[0.03] px-4 py-8 text-center text-sm text-slate-400'
-              },
-              t.value('intake_empty')
-            )
-          : null,
-        !ownerMode.value
-          ? h('div', { class: 'flex flex-col gap-3 pt-2 sm:flex-row' }, [
-              h(
-                resolveComponent('UButton'),
-                {
-                  color: 'primary',
-                  size: 'lg',
-                  class: 'justify-center',
-                  loading: submitting.value,
-                  onClick: submitRequest
-                },
-                {
-                  default: () => submitButtonLabel.value
-                }
-              ),
-              !session.value
-                ? h(
-                    resolveComponent('UButton'),
-                    {
-                      to: loginUrl.value,
-                      color: 'neutral',
-                      variant: 'outline',
-                      size: 'lg',
-                      class: 'justify-center'
-                    },
-                    {
-                      default: () => t.value('log_in_instead')
-                    }
-                  )
-                : null
-            ])
-          : null
-      ])
-    ])
+  function fieldItems(field: any) {
+    return field.type === 'yesNo'
+      ? [
+          { label: t.value('yes'), value: 'yes' },
+          { label: t.value('no'), value: 'no' }
+        ]
+      : (field.options || []).map((option: any) => ({
+          label: defaultText(`${field.id}-${option.id}`, 'label', option.label),
+          value: option.value
+        }))
   }
 </script>

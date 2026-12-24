@@ -3,6 +3,9 @@
 
   const { t } = useTranslate('common')
 
+  // In the drawer on phones the list scrolls with the drawer and has taller rows.
+  defineProps<{ drawer?: boolean }>()
+
   const route = useRoute()
   const { data: navigation } = await useAsyncData('docs-navigation', () => {
     return queryCollectionNavigation('content')
@@ -120,11 +123,19 @@
 
 <template>
   <aside
-    class="sticky top-[--header-height] h-[calc(100vh-var(--header-height))] overflow-y-auto py-8 pr-4"
+    :class="
+      drawer
+        ? undefined
+        : 'sticky top-(--header-height) max-h-[calc(100vh-var(--header-height))] overflow-y-auto py-8'
+    "
   >
-    <div v-if="menuItems.length">
-      <UNavigationMenu :items="menuItems" orientation="vertical" class="w-full" />
-    </div>
-    <div v-else class="text-sm text-gray-500 py-4 italic">{{ t('docs_aside_empty') }}</div>
+    <UNavigationMenu
+      v-if="menuItems.length"
+      :items="menuItems"
+      orientation="vertical"
+      class="w-full"
+      :ui="{ link: drawer ? 'min-h-11' : undefined }"
+    />
+    <div v-else class="py-4 text-sm text-muted">{{ t('docs_aside_empty') }}</div>
   </aside>
 </template>

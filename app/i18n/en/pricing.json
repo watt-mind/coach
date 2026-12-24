@@ -13,16 +13,18 @@
     "per_month": "/ month",
     "per_year": "/ year",
     "save_pct": "Save {pct}%",
-    "price_per_mo": "{price}/mo"
+    "price_per_mo": "{price}/mo",
+    "a_month": "a month",
+    "or_a_year": "or {price} a year"
   },
   "btn": {
     "choose_supporter": "Choose Supporter",
-    "current_plan": "Current Plan",
+    "current_plan": "Current plan",
     "downgrade_free": "Downgrade to Free",
     "get_pro": "Get Pro",
     "get_supporter": "Get Supporter",
     "sign_up": "Sign Up",
-    "start_free": "Start Free",
+    "start_free": "Start free",
     "stay_free": "Stay Free",
     "switch_pro": "Switch to Pro",
     "switch_supporter": "Switch to Supporter",
@@ -30,10 +32,9 @@
     "upgrade_pro": "Upgrade to Pro"
   },
   "cancel_anytime": "Cancel anytime. Instant downgrade to Free.",
-  "description": "Start free with a 14-day full-access trial. Upgrade when you need more.",
+  "description": "After 14 days your account switches to Free. Upgrade whenever you like. Asking again on the same day, for example after your check-in, uses one more verdict.",
   "guarantee": "Paid plans include a 14-day money-back guarantee. No credit card required to start free.",
-  "headline": "Plans for Every Athlete",
-  "label": "PRICING",
+  "headline": "Every plan includes the daily verdict",
   "modal": {
     "cancel": "Cancel",
     "confirm_change": "Confirm change",
@@ -52,29 +53,28 @@
   },
   "plan": {
     "free": {
-      "description": "The smartest logbook you've ever used.",
-      "feature_1": "Unlimited data history",
-      "feature_2": "Manual sync mode",
-      "feature_3": "On-demand analysis",
-      "feature_4": "Quick AI analysis",
-      "name": "Free"
+      "name": "Free",
+      "description": "On demand",
+      "feature_1": "Up to 2 verdicts a day",
+      "feature_2": "Manual sync",
+      "feature_3": "Workout analysis on demand",
+      "feature_4": "Full training history"
     },
     "pro": {
-      "description": "Your full-service Digital Twin and Coach.",
-      "feature_1": "Adaptive race strategy and periodized planning",
-      "feature_2": "Thoughtful AI coaching with scenario analysis",
-      "feature_3": "Proactive alerts for readiness and overreaching risk",
-      "feature_4": "Advanced trend intelligence with long-horizon forecasting",
-      "feature_5": "Fast-lane priority processing and response",
-      "name": "Pro"
+      "name": "Pro",
+      "description": "Readiness alerts and race plans",
+      "feature_1": "Up to 20 verdicts a day",
+      "feature_2": "Everything in Supporter",
+      "feature_3": "Alerts when you risk doing too much",
+      "feature_4": "Detailed workout analysis"
     },
     "supporter": {
-      "description": "Automated insights for the self-coached athlete.",
-      "feature_1": "Automatic sync for workouts and health metrics",
-      "feature_2": "Always-on AI analysis after new activities",
-      "feature_3": "Priority processing during peak usage",
-      "feature_4": "Reliable trend tracking and weekly summaries",
-      "name": "Supporter"
+      "name": "Supporter",
+      "description": "Automatic sync and reviews",
+      "feature_1": "Up to 5 verdicts a day",
+      "feature_2": "Automatic sync",
+      "feature_3": "Every workout reviewed",
+      "feature_4": "Weekly summaries"
     }
   },
   "upgrade_modal": {
@@ -94,5 +94,14 @@
   "plan_card_current_plan": "Current Plan",
   "plan_card_upgrade": "Upgrade",
   "page_meta_title": "Pricing",
-  "page_meta_description": "Choose the perfect plan for your endurance training journey. From free tracking to professional AI coaching."
+  "page_meta_description": "Compare the Free, Supporter and Pro plans of Coach Watts: verdicts per day, sync, workout analyses and prices.",
+  "limits": {
+    "title": "Limits of each plan",
+    "activity_recommendation": "Daily verdicts, per day",
+    "chat": "Chat messages, per 4 hours",
+    "workout_analysis": "Workout analyses, per week",
+    "generate_structured_workout": "Generated workouts, per week",
+    "weekly_plan_generation": "Generated weekly plans, per week",
+    "nutrition_analysis": "Nutrition analyses, per week"
+  }
 }

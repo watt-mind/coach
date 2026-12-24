@@ -396,7 +396,7 @@
               </UButton>
               <USeparator orientation="vertical" class="h-4" />
               <UButton
-                to="https://github.com/newpush/coach"
+                to="https://github.com/watt-mind/coach"
                 target="_blank"
                 color="neutral"
                 variant="ghost"

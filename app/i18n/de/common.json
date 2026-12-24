@@ -2,16 +2,6 @@
   "attribution_garmin": "Bereitgestellt von Garmin",
   "banner_exit": "Beenden",
   "coaching_banner_active": "Ansicht als {name}",
-  "cta": {
-    "description": "Schließe dich Ausdauerathleten an, die mit Coach Watts jeden Tag smarter trainieren und sich mit gutem Gefühl verpflegen.",
-    "headline": "Bereit, deine Höchstform zu erreichen?",
-    "primary": "Kostenlos starten",
-    "secondary": "Erfolgsgeschichten lesen"
-  },
-  "cta_description": "Schließe dich Ausdauerathleten an, die mit Coach Watts jeden Tag smarter trainieren und sich mit gutem Gefühl verpflegen.",
-  "cta_headline": "Bereit, deine Höchstform zu erreichen?",
-  "cta_primary": "Kostenlos starten",
-  "cta_secondary": "Erfolgsgeschichten lesen",
   "footer": {
     "architecture": "Architektur",
     "cookies": "Cookies",
@@ -28,7 +18,8 @@
     "product": "Produkt",
     "support": "Support",
     "tagline": "KI-gestütztes Ausdauercoaching, das sich an dein Leben, deine Erholung und deine Ziele anpasst.",
-    "terms": "Nutzungsbedingungen"
+    "terms": "Nutzungsbedingungen",
+    "whats_new": "Neuigkeiten"
   },
   "footer_architecture": "Architektur",
   "footer_cookies": "Cookies",
@@ -130,13 +121,17 @@
   "impersonation_toast_stopped_title": "Nutzeransicht beendet",
   "nav": {
     "dashboard": "Dashboard",
-    "get_started": "Jetzt starten",
+    "get_started": "Kostenlos starten",
     "how_it_works": "So funktioniert es",
-    "integrations": "Integrationen",
+    "integrations": "Verbindungen",
     "pricing": "Preise",
-    "pricing_badge": "Kostenlos",
     "sign_in": "Anmelden",
-    "stories": "Stories"
+    "menu": "Menü",
+    "training_plans": "Trainingspläne",
+    "skip_to_content": "Zum Inhalt springen",
+    "language": "Sprache",
+    "get_started_short": "Starten",
+    "more_pages": "Weitere Seiten"
   },
   "seo": {
     "home_title": "KI-Ausdauercoaching",
@@ -150,7 +145,6 @@
   "nav_pricing": "Preise",
   "nav_pricing_badge": "Kostenlos",
   "nav_sign_in": "Anmelden",
-  "nav_stories": "Stories",
   "navigation_activities": "Aktivitäten",
   "navigation_admin": "Admin",
   "navigation_analytics": "Analysen",
@@ -422,7 +416,7 @@
   "docs_hub_title": "Dokumentationszentrum",
   "docs_hub_description": "Willkommen im Dokumentationszentrum von Coach Watts.",
   "docs_index_heading": "Coach-Watts-Dokumentation",
-  "docs_index_intro": "Willkommen in unserem Dokumentationszentrum. Die Inhalte sind in vier Hauptbereiche gegliedert, damit du genau findest, was du brauchst.",
+  "docs_index_intro": "Anleitungen für Athleten, Coaches und Entwickler sowie Hilfe zu deinem Konto.",
   "docs_index_athletes": "Athleten",
   "docs_index_athletes_desc": "Erfahre, wie du dein Konto einrichtest, Geräte synchronisierst (Strava, Garmin, Oura), KI-Assistenten per MCP verbindest und deine Trainingswerte deutest.",
   "docs_index_browse_athletes": "Athleten-Doku ansehen",
@@ -478,6 +472,7 @@
   "validation_url": "Gib eine gültige http- oder https-Adresse ein.",
   "validation_youtube": "Gib eine gültige YouTube-Adresse ein.",
   "validation_email": "Gib eine gültige E-Mail-Adresse ein.",
+  "validation_required": "Bitte ausfüllen.",
   "validation_phone": "Gib eine gültige Telefonnummer ein.",
   "validation_review_fields": "Bitte prüfe die markierten Felder.",
   "enum_pending": "Ausstehend",
@@ -553,9 +548,13 @@
   "enum_holiday": "Urlaub",
   "enum_sick": "Krank",
   "enum_injured": "Verletzt",
+  "error_page_missing_title": "Diese Seite gibt es nicht",
+  "error_page_missing_text": "Vielleicht enthält die Adresse einen Tippfehler, oder die Seite ist umgezogen.",
+  "error_page_failed_title": "Diese Seite konnte nicht geladen werden",
+  "error_page_failed_text": "Versuche es gleich noch einmal. Wenn es wieder passiert, schreib uns.",
+  "error_page_reload": "Seite neu laden",
+  "error_page_home": "Zur Startseite",
   "share_link_failed": "Der Freigabelink konnte nicht erstellt werden. Bitte versuche es erneut.",
   "quick_capture_error_desc": "Keine Verbindung zum Coach möglich. Bitte versuche es erneut.",
-  "share_generated_by": "Erstellt mit",
-  "share_tagline": "Adaptives Ausdauercoaching",
   "please_try_again": "Bitte versuche es erneut."
 }

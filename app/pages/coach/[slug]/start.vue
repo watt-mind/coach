@@ -6,12 +6,7 @@
   import CoachStartPage from '~/components/public/CoachStartPage.vue'
 
   definePageMeta({
-    layout: false
-  })
-
-  useHead({
-    htmlAttrs: {
-      class: 'dark'
-    }
+    layout: 'public',
+    startInPage: true
   })
 </script>

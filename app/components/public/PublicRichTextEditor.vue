@@ -1,16 +1,15 @@
 <template>
-  <div class="overflow-hidden rounded-2xl border border-default/70 bg-default shadow-sm">
-    <div
-      v-if="editor"
-      class="flex flex-wrap gap-1 border-b border-default/70 bg-muted/30 px-3 py-2"
-    >
+  <div class="overflow-hidden rounded-lg border border-default bg-default">
+    <div v-if="editor" class="flex flex-wrap gap-1 border-b border-default bg-muted px-2 py-2">
       <UButton
         :aria-label="$t({ key: 'a11y_paragraph', ns: 'common' })"
         icon="i-ph-text-t-bold"
         size="xs"
         color="neutral"
         variant="ghost"
-        :class="{ 'bg-primary/10 text-primary': editor?.isActive('paragraph') }"
+        :active="editor?.isActive('paragraph')"
+        active-color="primary"
+        active-variant="soft"
         @click="
           () => {
             editor?.chain().focus().setParagraph().run()
@@ -23,21 +22,25 @@
         size="xs"
         color="neutral"
         variant="ghost"
-        :class="{ 'bg-primary/10 text-primary': editor?.isActive('heading', { level: 2 }) }"
+        :active="editor?.isActive('heading', { level: 2 })"
+        active-color="primary"
+        active-variant="soft"
         @click="
           () => {
             editor?.chain().focus().toggleHeading({ level: 2 }).run()
           }
         "
       />
-      <div class="mx-1 h-5 w-px bg-default/70" />
+      <div class="mx-1 h-5 w-px bg-accented" />
       <UButton
         :aria-label="$t({ key: 'a11y_bold', ns: 'common' })"
         icon="i-ph-text-b-bold"
         size="xs"
         color="neutral"
         variant="ghost"
-        :class="{ 'bg-primary/10 text-primary': editor?.isActive('bold') }"
+        :active="editor?.isActive('bold')"
+        active-color="primary"
+        active-variant="soft"
         @click="
           () => {
             editor?.chain().focus().toggleBold().run()
@@ -50,21 +53,25 @@
         size="xs"
         color="neutral"
         variant="ghost"
-        :class="{ 'bg-primary/10 text-primary': editor?.isActive('italic') }"
+        :active="editor?.isActive('italic')"
+        active-color="primary"
+        active-variant="soft"
         @click="
           () => {
             editor?.chain().focus().toggleItalic().run()
           }
         "
       />
-      <div class="mx-1 h-5 w-px bg-default/70" />
+      <div class="mx-1 h-5 w-px bg-accented" />
       <UButton
         :aria-label="$t({ key: 'a11y_bullet_list', ns: 'common' })"
         icon="i-ph-list-bullets-bold"
         size="xs"
         color="neutral"
         variant="ghost"
-        :class="{ 'bg-primary/10 text-primary': editor?.isActive('bulletList') }"
+        :active="editor?.isActive('bulletList')"
+        active-color="primary"
+        active-variant="soft"
         @click="
           () => {
             editor?.chain().focus().toggleBulletList().run()
@@ -77,14 +84,16 @@
         size="xs"
         color="neutral"
         variant="ghost"
-        :class="{ 'bg-primary/10 text-primary': editor?.isActive('orderedList') }"
+        :active="editor?.isActive('orderedList')"
+        active-color="primary"
+        active-variant="soft"
         @click="
           () => {
             editor?.chain().focus().toggleOrderedList().run()
           }
         "
       />
-      <div class="mx-1 h-5 w-px bg-default/70" />
+      <div class="mx-1 h-5 w-px bg-accented" />
       <UButton
         :aria-label="$t({ key: 'a11y_undo', ns: 'common' })"
         icon="i-ph-arrow-counter-clockwise-bold"
@@ -98,7 +107,7 @@
           }
         "
       />
-      <div class="mx-1 h-5 w-px bg-default/70" />
+      <div class="mx-1 h-5 w-px bg-accented" />
       <label class="inline-flex">
         <input
           ref="imageInputRef"
@@ -125,7 +134,7 @@
       </label>
     </div>
 
-    <EditorContent :editor="editor" class="min-h-[220px] px-4 py-4" />
+    <EditorContent :editor="editor" class="min-h-40 px-4 py-4" />
   </div>
 </template>
 
@@ -182,7 +191,7 @@
     editorProps: {
       attributes: {
         class:
-          'prose prose-sm max-w-none focus:outline-none min-h-[220px] text-highlighted dark:prose-invert prose-img:rounded-2xl prose-img:border prose-img:border-default/70 prose-img:shadow-sm'
+          'prose prose-sm max-w-none focus:outline-none min-h-40 text-highlighted dark:prose-invert prose-img:rounded-lg'
       }
     },
     onUpdate: ({ editor }) => {
@@ -195,9 +204,10 @@
     }
   })
 
+  // The editor exists only once mounted, so saved text has to wait for it too.
   watch(
-    () => props.modelValue,
-    (value) => {
+    [() => props.modelValue, editor] as const,
+    ([value]) => {
       if (!editor.value) return
       if ((value || null) === lastSyncedValue.value) return
       const htmlContent = value ? (marked.parse(value) as string) : ''
@@ -255,7 +265,7 @@
   :deep(.ProseMirror p.is-editor-empty:first-child::before) {
     content: attr(data-placeholder);
     float: left;
-    color: rgb(148 163 184);
+    color: var(--ui-text-muted);
     pointer-events: none;
     height: 0;
   }

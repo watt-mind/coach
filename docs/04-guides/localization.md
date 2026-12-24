@@ -48,6 +48,14 @@ To add a new language (e.g., French - `fr`):
 2. Add `app/locale-messages/fr.ts` (copy another language) and its line in `app/locale-messages/index.ts`.
 3. In `app/components/LanguageSwitcher.vue`: import the locale from `@nuxt/ui/locale` and add it to the `locales` array.
 
+### Language Addresses of Public Pages
+
+The pages in `LOCALIZED_PUBLIC_PATHS` (`shared/public-locale.ts`) have one address per language, so search engines can list each version: English at the bare path (`/pricing`), the others with a prefix (`/de/pricing`). `nuxt.config.ts` adds the prefixed routes. To give another page its own addresses, add its path to that list; the routes, the canonical and `hreflang` links (`usePublicPageHead`) and the sitemap follow.
+
+- Link to these pages with `useLocalePath()`, for example `localePath('/pricing')`, so that visitors keep their language.
+- The address decides the language, before the cookie and the browser's setting.
+- Only add a page whose content is translated.
+
 ## 4. Translating a Page or Component
 
 Follow these steps every time you add i18n to a new page or component.
@@ -58,13 +66,13 @@ Create `app/i18n/en/{namespace}.json` with all translatable strings as flat keys
 
 ```json
 {
-  "header_title": "Athlete Stories",
-  "header_description": "Real athletes achieving peak performance.",
+  "header_title": "Simple pricing",
+  "header_description": "Start free and upgrade when you need more.",
   "cta_button": "Start Your Journey"
 }
 ```
 
-Key naming convention: `section_element` (flat, underscored). No nesting. Match the pattern used in `bento.json`, `community.json`, etc.
+Key naming convention: `section_element` (flat, underscored). No nesting. Match the pattern used in `pricing.json`, `goals.json`, etc.
 
 ### Step 2 — Update the Vue file
 
@@ -85,10 +93,10 @@ Key naming convention: `section_element` (flat, underscored). No nesting. Match 
 In `app/plugins/tolgee.ts`, import the English file and add it to `ENGLISH_MESSAGES`:
 
 ```ts
-import enStories from '../i18n/en/stories.json'
+import enPricing from '../i18n/en/pricing.json'
 
 const ENGLISH_MESSAGES = {
-  'en:stories': enStories
+  'en:pricing': enPricing
 }
 ```
 
@@ -169,7 +177,7 @@ curl -sL "http://localhost:<port>/activities?lang=hu" | grep -o 'controls_view_c
 ## 7. Best Practices
 
 1. **One namespace per page/feature** — keep JSON files small and focused. Use `common.json` only for shared elements (nav, footer).
-2. **Flat keys** — use `section_element` format (e.g., `header_title`, `cta_button`). Match the convention in `bento.json` and `community.json`. Dotted nesting is supported but only used in `common.json` and `support.json` for historical reasons.
+2. **Flat keys** — use `section_element` format (e.g., `header_title`, `cta_button`). Match the convention in `pricing.json` and `goals.json`. Dotted nesting is supported but only used in `common.json` and `support.json` for historical reasons.
 3. **Always register in the plugin** — an English namespace missing in `tolgee.ts` renders as raw keys in every locale, because the English fallback has nothing to resolve against. Files of other languages need no registration.
 4. **Change all languages together** — when you add, rename or delete a key, do it in every language file.
 5. **English is the source of truth** — always provide an English value for every key. Other languages fall back to English if untranslated, via `fallbackLanguage: 'en'` in the plugin ([§6](#6-missing-translations-and-the-english-fallback)). Write plain `t('key')`; a per-call English default is not needed.

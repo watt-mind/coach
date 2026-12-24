@@ -52,7 +52,7 @@ describe('CoachStartPage default texts (CW-1170)', () => {
     expect(text).not.toContain('What are you training for right now?')
   })
 
-  it('names the shown label in errors and submits the stored one', async () => {
+  it('marks an empty required field and submits the stored one', async () => {
     const page = buildDefaultCoachPublicProfile().startPage
     startPage.value = page
     const fetch = vi.fn(async () => ({}))
@@ -64,11 +64,8 @@ describe('CoachStartPage default texts (CW-1170)', () => {
       .find((b) => b.text() === '[submit_request]')!
 
     await send.trigger('click')
-    expect(toastAdd).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        description: '[field_required] [default_coach_start_goal_label]'
-      })
-    )
+    expect(wrapper.find('#coach-start-form').text()).toContain('[validation_required]')
+    expect(fetch).not.toHaveBeenCalled()
 
     await wrapper.find('textarea').setValue('A marathon')
     const selects = wrapper.findAllComponents({ name: 'USelect' })

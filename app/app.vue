@@ -1,20 +1,9 @@
 <script setup lang="ts">
-  import { useTolgee } from '@tolgee/vue'
-  import { de, en, es, fr, hu, it, ja, nl, ru, zh_cn } from '@nuxt/ui/locale'
-
   const colorMode = useColorMode()
 
   const color = computed(() => (colorMode.value === 'dark' ? '#1b1718' : 'white'))
 
-  // The language of the interface, for screen readers, hyphenation and the words that the
-  // components of Nuxt UI bring themselves ("Close", "Next page").
-  const tolgee = useTolgee(['language'])
-  const uiLocales: Record<string, typeof en> = { de, en, es, fr, hu, it, ja, nl, ru, zh: zh_cn }
-  const language = computed(() => {
-    const current = tolgee.value.getLanguage() ?? 'en'
-    return current in uiLocales ? current : 'en'
-  })
-  const uiLocale = computed(() => uiLocales[language.value] ?? en)
+  const { language, uiLocale } = useInterfaceLanguage()
 
   const { isOpen, options } = useUpgradeModal()
 

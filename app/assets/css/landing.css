@@ -1,0 +1,58 @@
+/* Pieces the sections of the landing page share. The rest is in the components. */
+.landing-heading {
+  max-width: 15ch;
+  font-size: clamp(36px, 5.6vw, 80px);
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+  color: var(--ui-text-highlighted);
+}
+
+/* Languages with longer words. */
+.landing-heading:is(:lang(de), :lang(es), :lang(fr), :lang(hu), :lang(it), :lang(nl), :lang(ru)) {
+  max-width: 18ch;
+  font-size: clamp(32px, 4.9vw, 70px);
+}
+
+.landing-heading:is(:lang(ja), :lang(zh)) {
+  max-width: none;
+  font-size: clamp(30px, 4.4vw, 62px);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.landing-heading.medium {
+  font-size: clamp(32px, 4.2vw, 62px);
+}
+
+.landing-heading.small {
+  font-size: clamp(32px, 4vw, 56px);
+}
+
+.landing-split {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 36px clamp(32px, 6vw, 104px);
+}
+
+.landing-split.wide-first {
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+}
+
+.landing-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  font-weight: 600;
+  color: var(--ui-text-highlighted);
+  text-decoration: underline 2px var(--ui-primary);
+  text-underline-offset: 5px;
+}
+
+@media (max-width: 899px) {
+  .landing-split,
+  .landing-split.wide-first {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

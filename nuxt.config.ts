@@ -2,6 +2,7 @@ import pkg from './package.json'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { WORKOUT_ICONS } from './app/utils/activity-types'
+import { isLocalizedPublicPath, PREFIXED_LOCALES } from './shared/public-locale'
 import { activeNavIcon, getAppNavigation } from './app/utils/app-navigation'
 
 const NAV_ICONS = getAppNavigation({ nutritionEnabled: true, isCoach: true }).flatMap(
@@ -118,6 +119,19 @@ const authBypassUser =
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   hooks: {
+    // The same page under each language prefix: /de/pricing next to /pricing.
+    'pages:extend': (pages) => {
+      const prefix = `/:locale(${PREFIXED_LOCALES.join('|')})`
+      pages.push(
+        ...pages
+          .filter((page) => isLocalizedPublicPath(page.path))
+          .map((page) => ({
+            ...page,
+            name: `localized-${String(page.name)}`,
+            path: page.path === '/' ? prefix : prefix + page.path
+          }))
+      )
+    },
     // Only the visitor's language is needed, so browsers must not fetch the others ahead.
     'build:manifest': (manifest) => {
       for (const [key, file] of Object.entries(manifest)) {
@@ -146,7 +160,7 @@ export default defineNuxtConfig({
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
         {
           name: 'description',
-          content: 'AI-powered endurance coaching platform that adapts to your training.'
+          content: 'An AI endurance coach that weighs your training, sleep, HRV and meals.'
         },
         { name: 'apple-mobile-web-app-title', content: 'Coach Watts' },
         { name: 'application-name', content: 'Coach Watts' },
@@ -246,6 +260,7 @@ export default defineNuxtConfig({
     // Gzipping every server chunk just to print its size takes ~10s.
     logging: { compressedSizes: process.env.SOURCEMAP !== 'false' },
     routeRules: {
+      '/stories': { redirect: { to: '/', statusCode: 301 } },
       '/media/**': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } },
       '/images/**': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } },
       '/_nuxt/**': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } }

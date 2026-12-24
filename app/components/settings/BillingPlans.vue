@@ -3,9 +3,10 @@
     <div class="flex flex-wrap justify-center items-center gap-4">
       <div class="inline-flex items-center gap-1 bg-elevated rounded-xl border border-default p-1">
         <button
+          type="button"
           :aria-pressed="billingInterval === 'monthly'"
           :class="[
-            'rounded-lg px-5 py-2 text-xs font-semibold transition-colors',
+            'min-h-11 rounded-lg px-3 sm:px-5 text-sm font-semibold transition-colors',
             billingInterval === 'monthly'
               ? 'bg-primary text-inverted'
               : 'text-muted hover:text-highlighted'
@@ -19,9 +20,10 @@
           {{ t('billing.monthly') }}
         </button>
         <button
+          type="button"
           :aria-pressed="billingInterval === 'annual'"
           :class="[
-            'rounded-lg px-5 py-2 text-xs font-semibold transition-colors flex items-center gap-2',
+            'min-h-11 rounded-lg px-3 sm:px-5 text-sm font-semibold transition-colors flex items-center gap-2',
             billingInterval === 'annual'
               ? 'bg-primary text-inverted'
               : 'text-muted hover:text-highlighted'
@@ -35,7 +37,7 @@
           {{ t('billing.annual') }}
           <span
             v-if="billingInterval !== 'annual' && toggleSavings"
-            class="text-2xs bg-primary/10 text-primary px-2 py-0.5 rounded-full border border-primary/25"
+            class="max-[359px]:hidden text-2xs bg-default text-primary px-2 py-0.5 rounded-full border border-primary/25"
           >
             {{ t('billing.save_pct', { pct: toggleSavings }) }}
           </span>
@@ -44,9 +46,10 @@
 
       <div class="inline-flex items-center gap-1 bg-elevated rounded-xl border border-default p-1">
         <button
+          type="button"
           :aria-pressed="currency === 'usd'"
           :class="[
-            'rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors',
+            'min-h-11 rounded-lg px-3.5 text-sm font-semibold transition-colors',
             currency === 'usd'
               ? 'bg-default text-highlighted ring-1 ring-default'
               : 'text-muted hover:text-highlighted'
@@ -60,9 +63,10 @@
           USD
         </button>
         <button
+          type="button"
           :aria-pressed="currency === 'eur'"
           :class="[
-            'rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors',
+            'min-h-11 rounded-lg px-3.5 text-sm font-semibold transition-colors',
             currency === 'eur'
               ? 'bg-default text-highlighted ring-1 ring-default'
               : 'text-muted hover:text-highlighted'
@@ -80,7 +84,7 @@
 
     <div
       :class="[
-        'grid grid-cols-1 lg:grid-cols-3 items-stretch max-w-7xl mx-auto gap-5 xl:gap-6',
+        'grid grid-cols-1 lg:grid-cols-3 items-stretch gap-5 xl:gap-6',
         props.conversionGoal === 'pro' ? 'lg:[grid-template-columns:1fr_1.08fr_1fr]' : ''
       ]"
     >
@@ -93,23 +97,26 @@
           getPlanOrderClass(plan)
         ]"
       >
-        <div
-          v-if="getPlanBadge(plan)"
-          class="absolute top-5 right-5 text-primary text-xs font-semibold px-3 py-1 rounded-full border border-primary/25 bg-primary/5 capitalize"
-        >
-          {{ getPlanBadge(plan) }}
-        </div>
-
         <div class="mb-6">
-          <h3 class="mb-4 text-base font-semibold text-highlighted">
-            {{ t(`plan.${plan.key}.name`) }}
-          </h3>
+          <div class="mb-4 flex min-h-7 flex-wrap items-center justify-between gap-2">
+            <h3 class="text-base font-semibold text-highlighted">
+              {{ t(`plan.${plan.key}.name`) }}
+            </h3>
+            <div
+              v-if="getPlanBadge(plan)"
+              class="text-primary text-xs font-semibold px-3 py-1 rounded-full border border-primary/25 bg-primary/5"
+            >
+              {{ getPlanBadge(plan) }}
+            </div>
+          </div>
 
           <div class="mb-1.5 flex items-baseline gap-2">
-            <span class="text-3xl font-semibold leading-none tabular-nums text-highlighted">
+            <span
+              class="text-4xl font-semibold leading-none tracking-tight tabular-nums text-highlighted"
+            >
               {{ formatPrice(priceFor(plan, billingInterval, currency), currency) }}
             </span>
-            <span class="text-xs font-medium text-muted leading-none mb-1">
+            <span class="text-sm text-muted leading-none">
               {{
                 plan.key === 'free'
                   ? ''
@@ -120,7 +127,7 @@
             </span>
           </div>
 
-          <div class="min-h-[2rem]">
+          <div class="min-h-5">
             <template v-if="billingInterval === 'annual' && plan.annualPrice">
               <div class="text-xs font-semibold text-primary mb-1">
                 {{ formatPrice(monthlyEquivalent(plan, currency), currency) }} /
@@ -143,28 +150,28 @@
               </div>
             </template>
             <template v-else-if="plan.key !== 'free'">
-              <div class="text-xs font-medium text-muted">
+              <div class="text-sm text-muted">
                 {{ t('billing.billed_monthly') }}
               </div>
             </template>
           </div>
         </div>
 
-        <p class="mb-6 min-h-[3.25rem] text-base text-muted font-medium leading-relaxed">
+        <p class="mb-5 text-base text-highlighted font-semibold leading-relaxed">
           {{ t(`plan.${plan.key}.description`) }}
         </p>
 
         <ul class="flex-grow space-y-3 mb-6">
           <li
-            v-for="(feature, fIndex) in getVisibleFeatures(plan)"
-            :key="fIndex"
+            v-for="n in plan.featureCount"
+            :key="n"
             class="flex items-start gap-3 text-sm leading-5 text-default"
           >
             <UIcon
               name="i-ph-check-circle-bold"
               class="w-[1.125rem] h-[1.125rem] flex-shrink-0 mt-0.5 text-primary"
             />
-            <span class="leading-tight">{{ t(`plan.${plan.key}.feature_${fIndex + 1}`) }}</span>
+            <span class="leading-tight">{{ t(`plan.${plan.key}.feature_${n}`) }}</span>
           </li>
         </ul>
 
@@ -172,9 +179,10 @@
           <UButton
             block
             size="lg"
+            class="min-h-11"
             :color="isPrimaryPlan(plan) ? 'primary' : 'neutral'"
             :variant="isPrimaryPlan(plan) ? 'solid' : 'outline'"
-            :disabled="isCurrentPlan(plan) || loading"
+            :disabled="isCurrentPlan(plan) || loading || isAccountUnknown"
             @click.stop="handlePlanSelect(plan)"
           >
             {{ getButtonLabel(plan) }}
@@ -275,7 +283,9 @@
     interval: 'monthly' | 'annual' | null
     oldStripeAccount?: boolean
   }>('current-stripe-subscription', () => ($fetch as any)('/api/stripe/subscription'), {
-    lazy: true
+    lazy: true,
+    // Visitors see the same plans on /pricing.
+    immediate: status.value === 'authenticated'
   })
 
   // Best real saving across paid plans — the toggle used to promise a flat 33%
@@ -354,6 +364,9 @@
       .filter((plan): plan is PricingPlan => Boolean(plan))
   })
 
+  /** Signed in, but which plan they have is not loaded: a button could offer the wrong change. */
+  const isAccountUnknown = computed(() => status.value === 'authenticated' && !userStore.user)
+
   function isCurrentTier(plan: PricingPlan): boolean {
     if (!userStore.user || status.value !== 'authenticated') return false
     return userStore.user.subscriptionTier?.toLowerCase() === plan.key
@@ -423,15 +436,11 @@
         ? translate('btn.downgrade_free')
         : translate('btn.switch_supporter')
     }
+    if (plan.key === 'free') return translate('btn.current_plan')
     // Same tier, different interval — a switch, not a no-op.
     return billingInterval.value === 'annual'
       ? translate('billing.annual')
       : translate('billing.monthly')
-  }
-
-  /** Every feature: truncating hid the differentiator that justifies Pro. */
-  function getVisibleFeatures(plan: PricingPlan): string[] {
-    return plan.features
   }
 
   async function executePlanChange(plan: PricingPlan) {

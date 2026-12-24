@@ -534,10 +534,7 @@
         </div>
 
         <!-- 8. Recovery Rate Trend -->
-        <div
-          v-if="data.advanced.recoveryTrend && data.advanced.recoveryTrend.length > 0"
-          class="border-l-4 border-success/25"
-        >
+        <div v-if="data.advanced.recoveryTrend && data.advanced.recoveryTrend.length > 0">
           <div class="flex items-center justify-between mb-8">
             <h3 class="text-base font-semibold text-highlighted">
               {{ t('advanced_recovery_title') }}

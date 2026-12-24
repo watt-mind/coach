@@ -2,16 +2,6 @@
   "attribution_garmin": "Powered by Garmin",
   "banner_exit": "Exit",
   "coaching_banner_active": "Viewing as {name}",
-  "cta": {
-    "description": "Join endurance athletes using Coach Watts to train smarter and fuel with confidence every day.",
-    "headline": "Ready to reach your peak?",
-    "primary": "Get started for free",
-    "secondary": "Read success stories"
-  },
-  "cta_description": "Join endurance athletes using Coach Watts to train smarter and fuel with confidence every day.",
-  "cta_headline": "Ready to reach your peak?",
-  "cta_primary": "Get started for free",
-  "cta_secondary": "Read success stories",
   "footer": {
     "architecture": "Architecture",
     "cookies": "Cookies",
@@ -28,7 +18,8 @@
     "product": "Product",
     "support": "Support",
     "tagline": "AI-powered endurance coaching that adapts to your life, recovery, and goals.",
-    "terms": "Terms"
+    "terms": "Terms",
+    "whats_new": "What’s new"
   },
   "footer_architecture": "Architecture",
   "footer_cookies": "Cookies",
@@ -130,13 +121,17 @@
   "impersonation_toast_stopped_title": "Impersonation stopped",
   "nav": {
     "dashboard": "Dashboard",
-    "get_started": "Get started",
+    "get_started": "Start free",
     "how_it_works": "How it works",
     "integrations": "Integrations",
     "pricing": "Pricing",
-    "pricing_badge": "Free",
     "sign_in": "Sign in",
-    "stories": "Stories"
+    "menu": "Menu",
+    "training_plans": "Training plans",
+    "skip_to_content": "Skip to content",
+    "language": "Language",
+    "get_started_short": "Start free",
+    "more_pages": "More pages"
   },
   "seo": {
     "home_title": "AI Endurance Coaching",
@@ -150,7 +145,6 @@
   "nav_pricing": "Pricing",
   "nav_pricing_badge": "Free",
   "nav_sign_in": "Sign in",
-  "nav_stories": "Stories",
   "navigation_activities": "Activities",
   "navigation_admin": "Admin",
   "navigation_analytics": "Analytics",
@@ -262,7 +256,6 @@
   "navigation_settings_profile_sport": "Profile: sport settings",
   "navigation_settings_release_notes": "Release notes",
   "navigation_settings_title": "Settings",
-  "navigation_tab_coach": "Coach",
   "navigation_todays_wellness": "Today's wellness",
   "navigation_training_plan": "Training plan",
   "navigation_workouts": "Workouts",
@@ -422,7 +415,7 @@
   "docs_hub_title": "Documentation hub",
   "docs_hub_description": "Welcome to the Coach Watts documentation center.",
   "docs_index_heading": "Coach Watts documentation",
-  "docs_index_intro": "Welcome to our documentation center. We have organized our resources into four main sections to help you find exactly what you need.",
+  "docs_index_intro": "Guides for athletes, coaches and developers, and help with your account.",
   "docs_index_athletes": "Athletes",
   "docs_index_athletes_desc": "Learn how to set up your account, sync your devices (Strava, Garmin, Oura), connect AI assistants via MCP, and interpret your training scores.",
   "docs_index_browse_athletes": "Browse athlete docs",
@@ -478,6 +471,7 @@
   "validation_url": "Enter a valid http or https URL.",
   "validation_youtube": "Enter a valid YouTube URL.",
   "validation_email": "Enter a valid email address.",
+  "validation_required": "Please fill this in.",
   "validation_phone": "Enter a valid phone number.",
   "validation_review_fields": "Please review the highlighted fields.",
   "enum_pending": "Pending",
@@ -553,9 +547,14 @@
   "enum_holiday": "Holiday",
   "enum_sick": "Sick",
   "enum_injured": "Injured",
+  "navigation_tab_coach": "Coach",
+  "error_page_missing_title": "This page does not exist",
+  "error_page_missing_text": "The address may have a typo, or the page has moved.",
+  "error_page_failed_title": "This page could not be loaded",
+  "error_page_failed_text": "Try again in a moment. If it happens again, write to us.",
+  "error_page_reload": "Reload the page",
+  "error_page_home": "Go to the start page",
   "share_link_failed": "The share link could not be created. Please try again.",
   "quick_capture_error_desc": "Could not connect to the coach. Please try again.",
-  "share_generated_by": "Created with",
-  "share_tagline": "Adaptive endurance coaching",
   "please_try_again": "Please try again."
 }

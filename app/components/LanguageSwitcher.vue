@@ -1,8 +1,15 @@
 <script setup lang="ts">
-  import { useTolgee } from '@tolgee/vue'
+  import { useTolgee, useTranslate } from '@tolgee/vue'
   import { LOCALE_COOKIE_NAME } from '#shared/ui-locale'
+  import {
+    isLocalizedPublicPath,
+    publicPathForLocale,
+    splitLocalePath
+  } from '#shared/public-locale'
 
+  const { t } = useTranslate('common')
   const tolgee = useTolgee(['language'])
+  const route = useRoute()
   const localeCookie = useCookie(LOCALE_COOKIE_NAME, { maxAge: 60 * 60 * 24 * 365 })
 
   const languageOptions = [
@@ -15,32 +22,34 @@
     { value: 'ja', label: '日本語' },
     { value: 'nl', label: 'Nederlands' },
     { value: 'ru', label: 'Русский' },
-    { value: 'zh-CN', label: '中文' }
+    { value: 'zh', label: '中文' }
   ]
 
-  const selectedLanguage = computed({
-    get: () => {
-      const lang = tolgee.value.getLanguage() || 'en'
-      return lang === 'zh' ? 'zh-CN' : lang
-    },
-    set: (language: string) => {
-      const tolgeeLang = language === 'zh-CN' ? 'zh' : language
-      localeCookie.value = tolgeeLang
-      void tolgee.value.changeLanguage(tolgeeLang)
+  async function changeLanguage(language: string) {
+    localeCookie.value = language
+    await tolgee.value.changeLanguage(language)
+
+    // A public page has one address per language, so the address changes with it.
+    const { path } = splitLocalePath(route.path)
+    if (isLocalizedPublicPath(path)) {
+      await navigateTo(
+        { path: publicPathForLocale(path, language), query: route.query, hash: route.hash },
+        { replace: true }
+      )
     }
-  })
+  }
 </script>
 
 <template>
   <USelect
-    v-model="selectedLanguage"
-    :aria-label="$t({ key: 'language', ns: 'a11y' })"
+    :model-value="tolgee.getLanguage() || 'en'"
     :items="languageOptions"
     value-key="value"
     label-key="label"
-    class="min-w-[8.5rem]"
-    size="sm"
+    class="min-w-32"
     variant="ghost"
+    :aria-label="t('nav.language')"
     :ui="{ item: 'cursor-pointer' }"
+    @update:model-value="(language: string) => void changeLanguage(language)"
   />
 </template>

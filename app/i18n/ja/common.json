@@ -2,16 +2,6 @@
   "attribution_garmin": "Powered by Garmin",
   "banner_exit": "終了",
   "coaching_banner_active": "{name} として閲覧中",
-  "cta": {
-    "description": "Coach Wattsで、より賢くトレーニングし、自信を持って補給している持久系アスリートの仲間になりましょう。",
-    "headline": "ピークに到達する準備はできていますか？",
-    "primary": "無料で始める",
-    "secondary": "成功事例を読む"
-  },
-  "cta_description": "Coach Wattsで、より賢くトレーニングし、自信を持って補給している持久系アスリートの仲間になりましょう。",
-  "cta_headline": "ピークに到達する準備はできていますか？",
-  "cta_primary": "無料で始める",
-  "cta_secondary": "成功事例を読む",
   "footer": {
     "architecture": "アーキテクチャ",
     "cookies": "Cookie",
@@ -28,7 +18,8 @@
     "product": "製品",
     "support": "サポート",
     "tagline": "あなたの生活、回復、目標に合わせて調整する、AIによる持久系コーチング。",
-    "terms": "規約"
+    "terms": "規約",
+    "whats_new": "更新情報"
   },
   "footer_architecture": "アーキテクチャ",
   "footer_cookies": "Cookie",
@@ -130,13 +121,17 @@
   "impersonation_toast_stopped_title": "なりすましを終了しました",
   "nav": {
     "dashboard": "ダッシュボード",
-    "get_started": "はじめる",
-    "how_it_works": "仕組み",
+    "get_started": "無料で始める",
+    "how_it_works": "使い方",
     "integrations": "連携",
     "pricing": "料金",
-    "pricing_badge": "無料",
-    "sign_in": "サインイン",
-    "stories": "ストーリー"
+    "sign_in": "ログイン",
+    "menu": "メニュー",
+    "training_plans": "トレーニングプラン",
+    "skip_to_content": "本文へスキップ",
+    "language": "言語",
+    "get_started_short": "無料で開始",
+    "more_pages": "その他のページ"
   },
   "seo": {
     "home_title": "AI持久系コーチング",
@@ -150,7 +145,6 @@
   "nav_pricing": "料金",
   "nav_pricing_badge": "無料",
   "nav_sign_in": "サインイン",
-  "nav_stories": "ストーリー",
   "navigation_activities": "アクティビティ",
   "navigation_admin": "管理者",
   "navigation_analytics": "分析",
@@ -422,7 +416,7 @@
   "docs_hub_title": "ドキュメントハブ",
   "docs_hub_description": "Coach Wattsのドキュメントセンターへようこそ。",
   "docs_index_heading": "Coach Wattsドキュメント",
-  "docs_index_intro": "ドキュメントセンターへようこそ。必要な情報がすぐ見つかるよう、4つの主なセクションにまとめています。",
+  "docs_index_intro": "アスリート、コーチ、開発者向けのガイドと、アカウントに関するヘルプです。",
   "docs_index_athletes": "アスリート",
   "docs_index_athletes_desc": "アカウントの設定、デバイスの同期（Strava、Garmin、Oura）、MCPによるAIアシスタントの接続、トレーニングスコアの見方を解説します。",
   "docs_index_browse_athletes": "アスリート向けドキュメントを見る",
@@ -478,6 +472,7 @@
   "validation_url": "有効なhttpまたはhttpsのURLを入力してください。",
   "validation_youtube": "有効なYouTubeのURLを入力してください。",
   "validation_email": "有効なメールアドレスを入力してください。",
+  "validation_required": "入力してください。",
   "validation_phone": "有効な電話番号を入力してください。",
   "validation_review_fields": "強調表示された項目を確認してください。",
   "enum_pending": "保留中",
@@ -553,9 +548,13 @@
   "enum_holiday": "休暇",
   "enum_sick": "病気",
   "enum_injured": "けが",
+  "error_page_missing_title": "このページは存在しません",
+  "error_page_missing_text": "アドレスに誤りがあるか、ページが移動した可能性があります。",
+  "error_page_failed_title": "このページを読み込めませんでした",
+  "error_page_failed_text": "しばらくしてからもう一度お試しください。繰り返し起きる場合はご連絡ください。",
+  "error_page_reload": "ページを再読み込み",
+  "error_page_home": "トップページへ",
   "share_link_failed": "共有リンクを作成できませんでした。もう一度お試しください。",
   "quick_capture_error_desc": "コーチに接続できませんでした。もう一度お試しください。",
-  "share_generated_by": "作成：",
-  "share_tagline": "適応型の持久系コーチング",
   "please_try_again": "もう一度お試しください。"
 }

@@ -81,7 +81,7 @@
           </div>
           <div class="flex items-baseline gap-2">
             <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
-              -{{ data.recovery.drops }}
+              {{ data.recovery.drops > 0 ? `-${data.recovery.drops}` : 0 }}
             </div>
             <span class="text-xs font-medium text-muted">bpm / min</span>
           </div>

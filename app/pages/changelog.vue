@@ -1,71 +1,8 @@
-<template>
-  <div class="py-14 sm:py-20">
-    <UContainer>
-      <header class="max-w-2xl">
-        <h1
-          class="font-athletic text-4xl font-bold uppercase tracking-tight text-white sm:text-5xl"
-        >
-          {{ t('header_title') }}
-        </h1>
-        <p class="mt-5 text-lg text-gray-400">{{ t('header_description') }}</p>
-      </header>
-
-      <p v-if="!releases?.length" class="mt-12 text-gray-400">{{ t('empty') }}</p>
-
-      <template v-else>
-        <nav
-          class="mt-10 flex flex-wrap gap-x-5 gap-y-2 text-sm text-gray-400"
-          :aria-label="t('months_label')"
-        >
-          <a
-            v-for="month in months"
-            :key="month.anchor"
-            :href="`#${month.anchor}`"
-            class="underline decoration-white/20 underline-offset-4 transition-colors hover:text-white"
-            >{{ month.label }}</a
-          >
-        </nav>
-
-        <article
-          v-for="release in releases"
-          :id="release.version"
-          :key="release.version"
-          :aria-labelledby="`${release.version}-title`"
-          class="mt-12 grid scroll-mt-8 gap-x-12 gap-y-4 border-t border-white/10 pt-12 lg:grid-cols-[13rem_minmax(0,1fr)]"
-        >
-          <div class="text-sm text-gray-400">
-            <div class="lg:sticky lg:top-8">
-              <time v-if="release.date" :datetime="release.date" class="block text-gray-200">
-                {{ formatDate(release.date, { day: 'numeric', month: 'long', year: 'numeric' }) }}
-              </time>
-              <a :href="`#${release.version}`" class="mt-1 inline-block hover:text-white">{{
-                release.version
-              }}</a>
-            </div>
-          </div>
-
-          <div class="max-w-2xl">
-            <h2
-              :id="`${release.version}-title`"
-              lang="en"
-              class="text-2xl font-semibold tracking-tight text-white"
-            >
-              {{ release.title || release.version }}
-            </h2>
-            <ReleaseNoteContent :content="release.content" class="mt-4" />
-          </div>
-        </article>
-      </template>
-    </UContainer>
-  </div>
-</template>
-
 <script setup lang="ts">
   import { useTolgee, useTranslate } from '@tolgee/vue'
 
   definePageMeta({
-    layout: 'home',
-    colorMode: 'dark',
+    layout: 'public',
     auth: false
   })
 
@@ -103,3 +40,69 @@
     }))
   )
 </script>
+
+<template>
+  <div>
+    <section class="brand-surface bg-default">
+      <div class="public-wrap py-10 lg:py-16">
+        <h1 class="public-title">{{ t('header_title') }}</h1>
+        <p class="public-lead mt-4">{{ t('header_description') }}</p>
+        <nav
+          v-if="months.length"
+          class="mt-6 flex flex-wrap gap-x-6"
+          :aria-label="t('months_label')"
+        >
+          <a
+            v-for="month in months"
+            :key="month.anchor"
+            :href="`#${month.anchor}`"
+            class="inline-flex min-h-11 items-center text-toned underline underline-offset-4 hover:text-highlighted"
+            >{{ month.label }}</a
+          >
+        </nav>
+      </div>
+    </section>
+
+    <section class="bg-default">
+      <div class="public-wrap py-10 lg:py-16">
+        <p v-if="!releases?.length" class="text-lg text-muted">{{ t('empty') }}</p>
+
+        <article
+          v-for="release in releases"
+          :id="release.version"
+          :key="release.version"
+          :aria-labelledby="`${release.version}-title`"
+          class="grid scroll-mt-16 gap-x-12 gap-y-4 border-t border-default py-10 first:border-t-0 first:pt-0 lg:scroll-mt-[72px] lg:grid-cols-[13rem_minmax(0,1fr)] lg:py-12"
+        >
+          <div>
+            <div class="lg:sticky lg:top-28">
+              <time
+                v-if="release.date"
+                :datetime="release.date"
+                class="block font-medium text-highlighted"
+              >
+                {{ formatDate(release.date, { day: 'numeric', month: 'long', year: 'numeric' }) }}
+              </time>
+              <a
+                :href="`#${release.version}`"
+                class="inline-flex min-h-11 items-center text-muted underline-offset-4 hover:underline"
+                >{{ release.version }}</a
+              >
+            </div>
+          </div>
+
+          <div class="max-w-[65ch] min-w-0">
+            <h2
+              :id="`${release.version}-title`"
+              lang="en"
+              class="text-2xl font-semibold tracking-tight text-balance text-highlighted"
+            >
+              {{ release.title || release.version }}
+            </h2>
+            <ReleaseNoteContent :content="release.content" class="mt-4" />
+          </div>
+        </article>
+      </div>
+    </section>
+  </div>
+</template>

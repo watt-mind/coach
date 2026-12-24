@@ -2,16 +2,6 @@
   "attribution_garmin": "Desarrollado por Garmin",
   "banner_exit": "Salir",
   "coaching_banner_active": "Viendo la app como {name}",
-  "cta": {
-    "description": "Únete a los atletas de resistencia que usan Coach Watts para entrenar de forma más inteligente y alimentarse con confianza cada día.",
-    "headline": "¿Listo para alcanzar tu mejor nivel?",
-    "primary": "Empezar gratis",
-    "secondary": "Leer casos de éxito"
-  },
-  "cta_description": "Únete a los atletas de resistencia que usan Coach Watts para entrenar de forma más inteligente y alimentarse con confianza cada día.",
-  "cta_headline": "¿Estás listo para alcanzar tu máximo potencial?",
-  "cta_primary": "Empezar gratis",
-  "cta_secondary": "Leer casos de éxito",
   "footer": {
     "architecture": "Arquitectura",
     "cookies": "Cookies",
@@ -28,7 +18,8 @@
     "product": "Producto",
     "support": "Soporte",
     "tagline": "Entrenamiento de resistencia impulsado por IA que se adapta a tu vida, recuperación y objetivos.",
-    "terms": "Condiciones"
+    "terms": "Condiciones",
+    "whats_new": "Novedades"
   },
   "footer_architecture": "Arquitectura",
   "footer_cookies": "Cookies",
@@ -130,13 +121,17 @@
   "impersonation_toast_stopped_title": "Se detuvo la suplantación de identidad",
   "nav": {
     "dashboard": "Panel",
-    "get_started": "Empezar",
+    "get_started": "Empezar gratis",
     "how_it_works": "Cómo funciona",
-    "integrations": "Integraciones",
+    "integrations": "Conexiones",
     "pricing": "Precios",
-    "pricing_badge": "Gratis",
     "sign_in": "Iniciar sesión",
-    "stories": "Historias"
+    "menu": "Menú",
+    "training_plans": "Planes de entrenamiento",
+    "skip_to_content": "Ir al contenido",
+    "language": "Idioma",
+    "get_started_short": "Empezar",
+    "more_pages": "Más páginas"
   },
   "seo": {
     "home_title": "Entrenamiento de resistencia con IA",
@@ -150,7 +145,6 @@
   "nav_pricing": "Precios",
   "nav_pricing_badge": "Gratis",
   "nav_sign_in": "Iniciar sesión",
-  "nav_stories": "Historias",
   "navigation_activities": "Actividades",
   "navigation_admin": "Administración",
   "navigation_analytics": "Analíticas",
@@ -422,7 +416,7 @@
   "docs_hub_title": "Centro de documentación",
   "docs_hub_description": "Te damos la bienvenida al centro de documentación de Coach Watts.",
   "docs_index_heading": "Documentación de Coach Watts",
-  "docs_index_intro": "Te damos la bienvenida a nuestro centro de documentación. Hemos organizado los recursos en cuatro secciones principales para que encuentres justo lo que necesitas.",
+  "docs_index_intro": "Guías para atletas, entrenadores y desarrolladores, y ayuda con tu cuenta.",
   "docs_index_athletes": "Atletas",
   "docs_index_athletes_desc": "Aprende a configurar tu cuenta, sincronizar dispositivos (Strava, Garmin, Oura), conectar asistentes de IA mediante MCP e interpretar tus puntuaciones.",
   "docs_index_browse_athletes": "Ver documentación para atletas",
@@ -478,6 +472,7 @@
   "validation_url": "Introduce una URL http o https válida.",
   "validation_youtube": "Introduce una URL de YouTube válida.",
   "validation_email": "Introduce una dirección de correo válida.",
+  "validation_required": "Rellena este campo.",
   "validation_phone": "Introduce un número de teléfono válido.",
   "validation_review_fields": "Revisa los campos marcados.",
   "enum_pending": "Pendiente",
@@ -553,9 +548,13 @@
   "enum_holiday": "Vacaciones",
   "enum_sick": "Enfermedad",
   "enum_injured": "Lesión",
+  "error_page_missing_title": "Esta página no existe",
+  "error_page_missing_text": "Puede que la dirección tenga un error o que la página se haya movido.",
+  "error_page_failed_title": "No se pudo cargar esta página",
+  "error_page_failed_text": "Inténtalo de nuevo en un momento. Si vuelve a ocurrir, escríbenos.",
+  "error_page_reload": "Recargar la página",
+  "error_page_home": "Ir a la página de inicio",
   "share_link_failed": "No se pudo crear el enlace para compartir. Inténtalo de nuevo.",
   "quick_capture_error_desc": "No se pudo conectar con el entrenador. Inténtalo de nuevo.",
-  "share_generated_by": "Creado con",
-  "share_tagline": "Coaching de resistencia adaptativo",
   "please_try_again": "Inténtalo de nuevo."
 }
