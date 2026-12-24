@@ -98,6 +98,43 @@ describe('PATCH /api/wellness/:id', () => {
       })
     })
   })
+  // What Prisma reports with the current driver adapter, the previous one, and the classic engine.
+  it.each([
+    { driverAdapterError: { cause: { constraint: { index: 'Wellness_userId_date_key' } } } },
+    { driverAdapterError: { cause: { constraint: { fields: ['"userId"', 'date'] } } } },
+    { target: ['userId', 'date'] }
+  ])('answers 409 when the new date has a record already (%j)', async (meta) => {
+    vi.mocked(prisma.wellness.update).mockRejectedValue(
+      Object.assign(new Error('Unique constraint failed'), { code: 'P2002', meta })
+    )
+    const handler = await getHandler()
+
+    await expect(
+      handler({
+        params: { id: '11111111-1111-4111-8111-111111111111' },
+        body: { date: '2026-03-05' }
+      } as any)
+    ).rejects.toMatchObject({ statusCode: 409 })
+  })
+
+  it('keeps answering 500 for a conflict on another index', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(prisma.wellness.update).mockRejectedValue(
+      Object.assign(new Error('Unique constraint failed'), {
+        code: 'P2002',
+        meta: { driverAdapterError: { cause: { constraint: { index: 'Wellness_pkey' } } } }
+      })
+    )
+    const handler = await getHandler()
+
+    await expect(
+      handler({
+        params: { id: '11111111-1111-4111-8111-111111111111' },
+        body: { date: '2026-03-05' }
+      } as any)
+    ).rejects.toMatchObject({ statusCode: 500 })
+  })
+
   it.each(['manual', 'withings'])(
     'retires %s entries through the real PATCH writer and supports re-entry',
     async (source) => {
