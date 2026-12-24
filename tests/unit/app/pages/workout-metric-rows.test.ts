@@ -31,12 +31,7 @@ describe('workout metric rows (CW-1165)', () => {
     vi.unstubAllGlobals()
   })
 
-  it.each([
-    ['metrics_tss', 'TSS (Load)'],
-    ['metrics_avg_hr', 'Avg HR'],
-    ['metrics_avg_power', 'Avg Power'],
-    ['metrics_np', 'Norm Power']
-  ])('opens the %s row with the identifier %s', async (labelKey, metricKey) => {
+  it('opens every row with its English identifier', async () => {
     const fetch = vi.fn(async (url: string) =>
       url === '/api/workouts/w1'
         ? {
@@ -62,26 +57,34 @@ describe('workout metric rows (CW-1165)', () => {
     })
     await flushPromises()
 
-    // The metrics section renders after the first paint.
-    const row = await vi.waitFor(
-      () => {
-        const found = wrapper
-          .findAll('div.cursor-pointer')
-          .find((element) => element.text().startsWith(`translated:${labelKey}`))
-        expect(found).toBeDefined()
-        return found!
-      },
-      { timeout: 4000 }
-    )
-    await row.trigger('click')
-    await flushPromises()
+    // One mount for all rows, because this page takes seconds to render.
+    for (const [labelKey, metricKey] of [
+      ['metrics_tss', 'TSS (Load)'],
+      ['metrics_avg_hr', 'Avg HR'],
+      ['metrics_avg_power', 'Avg Power'],
+      ['metrics_np', 'Norm Power']
+    ]) {
+      // The metrics section renders after the first paint.
+      const row = await vi.waitFor(
+        () => {
+          const found = wrapper
+            .findAll('div.cursor-pointer')
+            .find((element) => element.text().startsWith(`translated:${labelKey}`))
+          expect(found).toBeDefined()
+          return found!
+        },
+        { timeout: 4000 }
+      )
+      await row.trigger('click')
+      await flushPromises()
 
-    const modal = wrapper.findComponent(MetricDetailModal)
-    expect(modal.props('metricKey')).toBe(metricKey)
-    expect(modal.props('label')).toBe(`translated:${labelKey}`)
-    expect(fetch).toHaveBeenCalledWith('/api/workouts/w1/metric-history', {
-      query: { metricKey, limit: 12 }
-    })
+      const modal = wrapper.findComponent(MetricDetailModal)
+      expect(modal.props('metricKey')).toBe(metricKey)
+      expect(modal.props('label')).toBe(`translated:${labelKey}`)
+      expect(fetch).toHaveBeenCalledWith('/api/workouts/w1/metric-history', {
+        query: { metricKey, limit: 12 }
+      })
+    }
     wrapper.unmount()
   })
 })

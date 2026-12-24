@@ -1,10 +1,13 @@
 import { defineVitestConfig } from '@nuxt/test-utils/config'
+import { defineConfig } from 'vitest/config'
+import type { UserConfigFnPromise } from 'vitest/config'
+import type { InlineConfig } from 'vitest/node'
 import path from 'path'
 import { fileURLToPath } from 'url'
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url))
 
-export default defineVitestConfig({
+const nuxtConfig = defineVitestConfig({
   plugins: [
     {
       name: 'coach-wattz:mock-pg-for-tests',
@@ -49,8 +52,8 @@ export default defineVitestConfig({
     // again (~1s each). Prebundling cut the full run by about 30%.
     deps: {
       optimizer: {
-        ssr: { enabled: true, include: ['date-fns', 'date-fns-tz'] },
-        client: { enabled: true, include: ['date-fns', 'date-fns-tz'] }
+        ssr: { enabled: true, include: ['date-fns', 'date-fns/locale', 'date-fns-tz'] },
+        client: { enabled: true, include: ['date-fns', 'date-fns/locale', 'date-fns-tz'] }
       }
     },
     hookTimeout: 180_000,
@@ -64,4 +67,19 @@ export default defineVitestConfig({
       reporter: ['text', 'json', 'html']
     }
   }
+})
+
+/** Loads the setup file of @nuxt/test-utils through tests/unit/nuxt-setup.ts. */
+export default defineConfig(async (env) => {
+  const config = await (nuxtConfig as UserConfigFnPromise)(env)
+  for (const { test } of config.test!.projects as { test: InlineConfig }[]) {
+    const setupFiles = test.setupFiles as string[]
+    const nuxtSetup = setupFiles.find((file) => file.includes('@nuxt/test-utils/'))
+    if (!nuxtSetup) throw new Error('The setup file of @nuxt/test-utils was not found')
+    test.alias = { '#nuxt-test-setup': nuxtSetup }
+    test.setupFiles = setupFiles.map((file) =>
+      file === nuxtSetup ? path.resolve(rootDir, 'tests/unit/nuxt-setup.ts') : file
+    )
+  }
+  return config
 })

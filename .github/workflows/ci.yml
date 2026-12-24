@@ -122,6 +122,16 @@ jobs:
       - name: Lint the workflows
         run: docker run --rm -v "$PWD:/repo:ro" -w /repo "$ACTIONLINT" -color
 
+      # Catches a job that is routed to our own machines by mistake (CW-645). It can't
+      # stop a pull request that means to: that takes the runner settings on GitHub.
+      - name: Only use GitHub-hosted runners
+        if: ${{ !cancelled() }}
+        run: |
+          if grep -rnE '(^|[{,])[[:space:]]*["'\'']?runs-on["'\'']?[[:space:]]*:' .github/workflows | grep -vE ':[[:space:]]+runs-on: ubuntu-latest$'; then
+            echo '::error::The jobs above must run on ubuntu-latest.'
+            exit 1
+          fi
+
       - name: Setup pnpm
         if: ${{ !cancelled() }}
         uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6

@@ -5,6 +5,7 @@ import {
   dispatchTask,
   dispatchTaskAndWait,
   getTaskDriver,
+  getTaskRun,
   getTaskStatus,
   isTaskRunningForUser,
   listRecentTaskRuns,
@@ -308,6 +309,22 @@ describe('Task Dispatcher Framework', () => {
         tags: ['user:u1']
       })
       expect(runs.list).not.toHaveBeenCalled()
+    })
+
+    it('returns the result of a job that finishes while its state is read', async () => {
+      process.env.TASK_QUEUE_DRIVER = 'redis'
+      const getState = vi.fn().mockResolvedValue('completed')
+      vi.mocked(mainTaskQueue.getJob)
+        .mockResolvedValueOnce(redisJob({ getState, returnvalue: null }) as any)
+        .mockResolvedValueOnce(
+          redisJob({ getState, finishedOn: Date.now(), returnvalue: { success: true } }) as any
+        )
+
+      await expect(getTaskRun('redis:redis_job_888')).resolves.toMatchObject({
+        status: 'COMPLETED',
+        output: { success: true },
+        finishedAt: expect.any(String)
+      })
     })
 
     it('lists recent Redis runs without asking Trigger.dev', async () => {

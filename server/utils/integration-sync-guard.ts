@@ -26,8 +26,9 @@ export type SyncBlockResult =
   { blocked: false } | { blocked: true; provider: string; reason: SyncBlockReason }
 
 export async function clearStaleSyncStatus(integrationId: string, provider: string) {
-  await prisma.integration.update({
-    where: { id: integrationId },
+  // updateMany, because the athlete can disconnect the app in the meantime.
+  await prisma.integration.updateMany({
+    where: { id: integrationId, syncStatus: 'SYNCING' },
     data: {
       syncStatus: 'FAILED',
       errorMessage: STALE_SYNC_MESSAGE

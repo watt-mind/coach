@@ -71,11 +71,12 @@ test.describe('AI Chat & Messaging Suite', () => {
     const chat = new ChatPage(authedPage)
     await chat.goto()
 
-    if (await chat.messageInput.isVisible()) {
-      await chat.messageInput.fill('Schedule a 90-minute Zone 2 ride for tomorrow at 8am')
-      await expect(chat.messageInput).toHaveValue(
-        'Schedule a 90-minute Zone 2 ride for tomorrow at 8am'
-      )
-    }
+    // Text typed before the page has hydrated is cleared, so type until it stays.
+    const prompt = 'Schedule a 90-minute Zone 2 ride for tomorrow at 8am'
+    await expect(async () => {
+      await chat.messageInput.fill(prompt)
+      await authedPage.waitForTimeout(250)
+      await expect(chat.messageInput).toHaveValue(prompt, { timeout: 250 })
+    }).toPass({ timeout: 20_000 })
   })
 })
