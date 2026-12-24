@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import {
   getSubscriptionEntitlementEnd,
-  getSubscriptionPeriodEnd
+  getSubscriptionPeriodEnd,
+  isSubscriptionEnding
 } from '../../../../server/utils/stripe-subscription-period'
 
 const subscription = (itemEnds: (number | undefined)[], rootEnd?: number) =>
@@ -48,4 +49,26 @@ describe('getSubscriptionEntitlementEnd', () => {
       expect(getSubscriptionEntitlementEnd({ ...subscription([end], end), status })).toBeNull()
     }
   )
+})
+
+describe('a canceled subscription', () => {
+  const end = 1793601449
+  const canceled = (fields: object) => ({ ...subscription([end]), status: 'active', ...fields })
+
+  it.each([
+    [
+      'at the period end by the older flag',
+      { cancel_at_period_end: true, cancel_at: end },
+      true,
+      end
+    ],
+    ['at the period end by date only', { cancel_at_period_end: false, cancel_at: end }, true, end],
+    ['within the period', { cancel_at: end - 86_400 }, true, end - 86_400],
+    ['after a later renewal', { cancel_at: end + 86_400 }, false, end],
+    ['not at all', { cancel_at_period_end: false, cancel_at: null }, false, end]
+  ])('ends %s', (_name, fields, isEnding, accessEnd) => {
+    const input = canceled(fields) as any
+    expect(isSubscriptionEnding(input)).toBe(isEnding)
+    expect(getSubscriptionEntitlementEnd(input)).toEqual(new Date(accessEnd * 1000))
+  })
 })

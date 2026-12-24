@@ -14,13 +14,13 @@ import {
   recomputeCanonicalSubscription,
   upsertProviderSubscription
 } from './provider-subscriptions'
-import { getSubscriptionEntitlementEnd } from './stripe-subscription-period'
+import { getSubscriptionEntitlementEnd, isSubscriptionEnding } from './stripe-subscription-period'
 import { getPriceProductId } from './subscription-tier'
 
 const ENDED: ProviderSubscriptionStatus[] = ['EXPIRED', 'REVOKED']
 
 function mapStripeStatus(subscription: Stripe.Subscription): ProviderSubscriptionStatus {
-  if (subscription.cancel_at_period_end) return 'CANCELED'
+  if (isSubscriptionEnding(subscription)) return 'CANCELED'
 
   switch (subscription.status) {
     case 'active':
@@ -46,7 +46,7 @@ export function toStripeProviderState(subscription: Stripe.Subscription, tier: S
     status: mapStripeStatus(subscription),
     rawStatus: subscription.status as string,
     entitlementEnd: getSubscriptionEntitlementEnd(subscription),
-    autoRenew: !subscription.cancel_at_period_end,
+    autoRenew: !isSubscriptionEnding(subscription),
     environment: subscription.livemode ? ('PRODUCTION' as const) : ('SANDBOX' as const)
   }
 }

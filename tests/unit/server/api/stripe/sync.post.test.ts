@@ -142,6 +142,22 @@ describe('POST /api/stripe/sync', () => {
     expect(db.rows[0]!.entitlementEnd).toEqual(periodEnd)
   })
 
+  it('shows a plan canceled in the billing portal, and active again when that is undone', async () => {
+    stripeReports(subscription('active', { cancel_at: itemEnd }))
+    await sync()
+    expect(db.users[0]).toMatchObject({
+      subscriptionTier: 'PRO',
+      subscriptionStatus: 'CANCELED',
+      subscriptionPeriodEnd: at(itemEnd)
+    })
+    expect(db.rows[0]).toMatchObject({ status: 'CANCELED', autoRenew: false })
+
+    stripeReports(subscription('active', { cancel_at: null }))
+    await sync()
+    expect(db.users[0]!.subscriptionStatus).toBe('ACTIVE')
+    expect(db.rows[0]).toMatchObject({ status: 'ACTIVE', autoRenew: true })
+  })
+
   it('keeps past_due access until the period ends', async () => {
     stripeReports(subscription('past_due'))
 
