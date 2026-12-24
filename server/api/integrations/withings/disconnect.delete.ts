@@ -1,4 +1,5 @@
 import { getServerSession } from '../../../utils/session'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 
 defineRouteMeta({
   openAPI: {
@@ -34,6 +35,7 @@ export default defineEventHandler(async (event) => {
       message: 'Unauthorized'
     })
   }
+  rejectWhileActingAsAthlete(session)
 
   try {
     const user = await prisma.user.findUnique({

@@ -1,4 +1,5 @@
 import { attachStreamToWorkout } from '../../../utils/repositories/workoutStreamRepository'
+import { sanitizeSharedWorkout } from '../../../utils/share-response'
 
 defineRouteMeta({
   openAPI: {
@@ -98,19 +99,5 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const workout = await attachStreamToWorkout(workoutRecord)
-
-  const { userId, externalId, plannedWorkout, ...safeWorkout } = workout
-  return {
-    ...safeWorkout,
-    // Public PlanAdherence needs only these fields. New model fields stay private.
-    plannedWorkout: plannedWorkout
-      ? {
-          id: plannedWorkout.id,
-          title: plannedWorkout.title,
-          type: plannedWorkout.type,
-          durationSec: plannedWorkout.durationSec
-        }
-      : null
-  }
+  return sanitizeSharedWorkout(await attachStreamToWorkout(workoutRecord))
 })

@@ -255,13 +255,6 @@
                       @click="navigateDate(1)"
                     />
                   </span>
-                  <UiDataAttribution
-                    v-if="CREDITED_SOURCES.includes(workout.source)"
-                    :provider="workout.source"
-                    :device-name="workout.deviceName"
-                    :fallback-label="getWorkoutSourceLabel(workout, t)"
-                    mode="minimal"
-                  />
                 </div>
                 <h1 class="mt-1 text-2xl font-semibold tracking-tight text-highlighted lg:text-3xl">
                   {{ workout.title }}
@@ -290,6 +283,13 @@
                         : t('detail_add_tags')
                     }}
                   </UButton>
+                  <UiDataAttribution
+                    v-if="CREDITED_SOURCES.includes(workout.source)"
+                    :provider="workout.source"
+                    :device-name="workout.deviceName"
+                    :fallback-label="getWorkoutSourceLabel(workout, t)"
+                    mode="minimal"
+                  />
                 </div>
               </div>
               <NuxtLink

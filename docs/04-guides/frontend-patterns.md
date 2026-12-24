@@ -26,12 +26,20 @@ Change a value there, not in a page.
 | Title in a card (`h4`) | `text-sm font-semibold text-highlighted`                  |
 | Label above a value    | `text-xs font-medium text-muted`                          |
 | Number in a card       | `text-2xl font-semibold tabular-nums`, at most `text-3xl` |
-| Dense tables, calendar | `text-2xs` (11px), the smallest size                      |
+| Dense tables, calendar | `text-2xs` (12px), the smallest size                      |
 
 - Three weights: 400, `font-medium`, `font-semibold`. No `uppercase`, wide `tracking-*`, `italic`.
 - A page has one title. Add a line under it only when it tells the reader something, such as a date.
 - Stored values without a translation go through `enumLabel()`: `IN_PROGRESS` becomes `In progress`.
 - Dates go through `useFormat()`, which follows the interface language.
+
+### Order of a page
+
+- The answer comes first: what to do today, how the workout went, how recovered the athlete is. State it in words with its number ("Fitness 51, down 2 in 90 days"), then show the evidence.
+- Everything after that goes into `<UiFold title summary>`. The summary holds the result, so that it can be read without opening. `open="desktop"` opens it where there is room; the content is built on first opening.
+- A number that appears twice on a page, such as a headline and the end of its chart, comes from one source.
+- Plain words and sentence case. Explain a method or a formula behind an info button, not in the page.
+- Phones have a tab bar (`LayoutBottomNav`) with the five main entries. Pages that need the whole height, such as the chat, hide it through `hasBottomNav` in `app/layouts/default.vue`.
 
 ### Surfaces
 
@@ -45,6 +53,8 @@ Change a value there, not in a page.
 - Green (`primary`) is for the main action, the selected item and links. One solid button per area; other buttons are `color="neutral" variant="outline"` or `ghost`.
 - `success`, `warning` and `error` say good, watch out and bad. Numbers and icons without such a meaning stay `text-highlighted` and `text-muted`.
 - Data (charts, zones, sports) uses `data-*` classes such as `bg-data-blue`, or `chartColors.blue` in scripts. Fills under lines use `chartAlpha('blue', 0.22)`.
+- Zones have one set of colours, `ZONE_COLORS` in `app/utils/zone-colors.ts`.
+- Dark mode uses dark green surfaces, one step lighter per level: `canvas`, `default`, `muted`, `elevated`.
 - Never write a fixed palette step (`text-gray-500`, `bg-blue-100`) or a hex or rgba value in a page or component.
 
 ## Public Pages

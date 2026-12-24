@@ -1,4 +1,5 @@
 import { getServerSession } from '../../../utils/session'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { prisma } from '../../../utils/db'
 import { deRegisterPolarUser } from '../../../utils/polar'
 
@@ -37,6 +38,7 @@ export default defineEventHandler(async (event) => {
       message: 'Unauthorized'
     })
   }
+  rejectWhileActingAsAthlete(session)
 
   try {
     // Find the user

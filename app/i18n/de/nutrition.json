@@ -263,6 +263,7 @@
   "daily_target_reached": "Tagesziel erreicht",
   "daily_reached_detail": "Du bist heute bei {actual}/{target}g. Die restlichen Kohlenhydrate im Zeitfenster unterstützen optional das Timing und sind keine zusätzlich nötige Zufuhr.",
   "all_windows_complete": "Alle Zeitfenster für heute erledigt!",
+  "next_none_left": "Heute keine weiteren Mahlzeiten geplant",
   "recent_fueling": "Letzte Verpflegung",
   "absorbed": "Aufgenommen",
   "percent_absorbed": "{percent}% aufgenommen",

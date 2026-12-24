@@ -1,7 +1,7 @@
 <template>
   <UCard
     v-if="isOnboarded"
-    class="lg:col-span-2 overflow-hidden flex flex-col h-full"
+    class="lg:col-span-2 overflow-hidden flex flex-col"
     :ui="{ root: 'rounded-xl' }"
   >
     <template #header>
@@ -139,7 +139,7 @@
   const listItems = computed(() => {
     if (!activityStore.recentActivity?.items) return []
     const heroId = heroItem.value?.id
-    // Return all items except the hero item
-    return activityStore.recentActivity.items.filter((i: any) => i.id !== heroId)
+    // The newest ones; the calendar has the rest.
+    return activityStore.recentActivity.items.filter((i: any) => i.id !== heroId).slice(0, 6)
   })
 </script>

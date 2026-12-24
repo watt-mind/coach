@@ -1,4 +1,5 @@
 import { getServerSession } from '../../../utils/session'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { prisma } from '../../../utils/db'
 import { logAction } from '../../../utils/audit'
 
@@ -43,6 +44,7 @@ export default defineEventHandler(async (event) => {
       message: 'Unauthorized'
     })
   }
+  rejectWhileActingAsAthlete(session)
 
   const id = getRouterParam(event, 'id')
   if (!id) {

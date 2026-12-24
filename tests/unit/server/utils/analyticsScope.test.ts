@@ -176,6 +176,13 @@ describe('analytics athlete privacy across shared guards', () => {
         await access('viewer')
       })
 
+      it.each(['OWNER', 'ADMIN', 'COACH'])('keeps staff out of the data of a %s', async (role) => {
+        memberships[0]!.role = 'COACH'
+        memberships[1]!.role = role
+        await expect(access('viewer')).rejects.toMatchObject({ statusCode: 403 })
+        expect(findFirst).not.toHaveBeenCalled()
+      })
+
       it('preserves ordinary teammate access to a team-visible athlete', async () => {
         userFindUnique.mockResolvedValue({ teamVisibility: 'TEAMMATES' })
         await access('viewer')

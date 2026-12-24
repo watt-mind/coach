@@ -263,6 +263,7 @@
   "daily_target_reached": "Dagdoel bereikt",
   "daily_reached_detail": "Je zit vandaag op {actual}/{target}g. De resterende koolhydraten in het venster zijn optionele timingsteun, geen extra verplichte inname.",
   "all_windows_complete": "Alle vensters voor vandaag zijn klaar!",
+  "next_none_left": "Vandaag geen maaltijden meer gepland",
   "recent_fueling": "Recente voeding",
   "absorbed": "Opgenomen",
   "percent_absorbed": "{percent}% opgenomen",

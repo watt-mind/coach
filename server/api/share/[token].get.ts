@@ -1,12 +1,14 @@
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import { attachStreamToWorkout } from '../../utils/repositories/workoutStreamRepository'
+import { resolveShareTokenAccessMode } from '../../utils/public-plans'
 import {
   sanitizeSharedNutrition,
   sanitizeSharedPlannedWorkout,
   sanitizeSharedWellness,
   sanitizeSharedReport,
-  sanitizeSharedTrainingPlan
+  sanitizeSharedTrainingPlan,
+  sanitizeSharedWorkout
 } from '../../utils/share-response'
 
 defineRouteMeta({
@@ -87,6 +89,17 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  // Limited plan links are served by /api/public/plans/access/[token].
+  if (
+    shareToken.resourceType === 'TRAINING_PLAN' &&
+    resolveShareTokenAccessMode(shareToken.accessMode) !== 'FULL'
+  ) {
+    throw createError({
+      statusCode: 404,
+      message: 'Share link not found'
+    })
+  }
+
   let data: any = null
 
   if (shareToken.resourceType === 'REPORT') {
@@ -96,7 +109,7 @@ export default defineEventHandler(async (event) => {
     data = report ? sanitizeSharedReport(report) : null
   } else if (shareToken.resourceType === 'WORKOUT') {
     const workoutRecord = await workoutRepository.getById(shareToken.resourceId, shareToken.userId)
-    data = workoutRecord ? await attachStreamToWorkout(workoutRecord) : null
+    data = workoutRecord ? sanitizeSharedWorkout(await attachStreamToWorkout(workoutRecord)) : null
   } else if (shareToken.resourceType === 'NUTRITION') {
     const nutrition = await nutritionRepository.getByIdInternal(shareToken.resourceId)
     data = nutrition ? sanitizeSharedNutrition(nutrition) : null
@@ -162,7 +175,9 @@ export default defineEventHandler(async (event) => {
       const existingTokens = await prisma.shareToken.findMany({
         where: {
           resourceType: 'PLANNED_WORKOUT',
-          resourceId: { in: workoutIds }
+          resourceId: { in: workoutIds },
+          userId: shareToken.userId,
+          OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }]
         }
       })
 
@@ -172,9 +187,7 @@ export default defineEventHandler(async (event) => {
         block.weeks.forEach((week: any) => {
           week.workouts.forEach((workout: any) => {
             const token = tokenMap.get(workout.id)
-            if (token) {
-              workout.shareToken = { token }
-            }
+            workout.shareToken = token ? { token } : null
           })
         })
       })

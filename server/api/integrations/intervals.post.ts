@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
+import { rejectWhileActingAsAthlete } from '../../utils/acting-as-athlete'
 import { fetchIntervalsAthlete } from '../../utils/intervals'
 import { dispatchTask } from '../../utils/task-dispatcher'
 import { isExternalAccountConflict } from '../../utils/integration-conflict'
@@ -61,6 +62,7 @@ export default defineEventHandler(async (event) => {
       message: 'Unauthorized'
     })
   }
+  rejectWhileActingAsAthlete(session)
 
   const body = await readBody(event)
   const { apiKey, athleteId } = body

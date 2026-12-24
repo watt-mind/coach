@@ -1,13 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { db, getEffectiveUserId, logAction } = vi.hoisted(() => ({
+const { db, requireAuth, getServerSession, logAction } = vi.hoisted(() => ({
   db: { prisma: {} as any },
-  getEffectiveUserId: vi.fn(),
+  requireAuth: vi.fn(),
+  getServerSession: vi.fn(),
   logAction: vi.fn()
 }))
 
 vi.mock('../../../../../server/utils/db', () => db)
-vi.mock('../../../../../server/utils/coaching', () => ({ getEffectiveUserId }))
+vi.mock('../../../../../server/utils/auth-guard', () => ({ requireAuth }))
+vi.mock('../../../../../server/utils/session', () => ({ getServerSession }))
 vi.mock('../../../../../server/utils/audit', () => ({ logAction }))
 vi.mock('#app/composables/ssr', async (importOriginal) => ({
   ...(await importOriginal<typeof import('#app/composables/ssr')>()),
@@ -62,7 +64,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   calls = []
   failOn = null
-  getEffectiveUserId.mockResolvedValue('user-1')
+  requireAuth.mockResolvedValue({ id: 'user-1' })
   const rows = () => [grant('user-1', 'app-1'), grant('user-2', 'app-1'), grant('user-1', 'app-2')]
   store = {
     codes: rows().map((row, index) => ({
@@ -165,6 +167,14 @@ describe('DELETE /api/oauth/consents/[appId]', () => {
     expect(owners('codes')).not.toContain('user-1/app-1')
     expect(owners('tokens')).not.toContain('user-1/app-1')
     expect(logAction).not.toHaveBeenCalled()
+  })
+
+  it('answers 403 while a coach acts as the athlete and keeps every row', async () => {
+    getServerSession.mockResolvedValueOnce({ user: { id: 'user-1', isCoaching: true } })
+
+    await expect(revoke()).rejects.toMatchObject({ statusCode: 403 })
+
+    expect(calls).toEqual([])
   })
 
   it('passes database errors through and keeps every row', async () => {

@@ -1,5 +1,6 @@
 import { startOAuthConnection } from '../../../utils/oauth/state'
 import { getServerSession } from '../../../utils/session'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 
 defineRouteMeta({
   openAPI: {
@@ -22,6 +23,7 @@ export default defineEventHandler(async (event) => {
       message: 'Unauthorized'
     })
   }
+  rejectWhileActingAsAthlete(session)
 
   const config = useRuntimeConfig()
   const clientId = process.env.WAHOO_CLIENT_ID

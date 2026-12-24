@@ -30,7 +30,11 @@
 
       <!-- Legend/Stats -->
       <div class="grid grid-cols-3 sm:grid-cols-7 gap-2 text-xs">
-        <div v-for="zone in zones" :key="zone.name" class="flex flex-col px-1 py-0.5">
+        <div
+          v-for="zone in zones.filter((z) => z.duration > 0)"
+          :key="zone.name"
+          class="flex flex-col px-1 py-0.5"
+        >
           <div class="flex items-center gap-1.5 mb-1">
             <div
               class="w-2 h-2 rounded-full flex-shrink-0"

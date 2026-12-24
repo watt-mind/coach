@@ -263,6 +263,7 @@
   "daily_target_reached": "Objetivo diario alcanzado",
   "daily_reached_detail": "Hoy llevas {actual}/{target}g. Los carbohidratos restantes de la ventana son un apoyo opcional de horario, no una ingesta adicional necesaria.",
   "all_windows_complete": "¡Todas las ventanas de hoy completadas!",
+  "next_none_left": "No hay más comidas planificadas para hoy",
   "recent_fueling": "Nutrición reciente",
   "absorbed": "Absorbido",
   "percent_absorbed": "{percent}% absorbido",

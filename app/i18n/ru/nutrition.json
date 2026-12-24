@@ -263,6 +263,7 @@
   "daily_target_reached": "Дневная цель достигнута",
   "daily_reached_detail": "Сегодня у вас {actual}/{target} г. Оставшиеся углеводы окна — необязательная поддержка по времени, а не дополнительная норма.",
   "all_windows_complete": "Все окна на сегодня выполнены!",
+  "next_none_left": "На сегодня приёмов пищи больше нет",
   "recent_fueling": "Недавнее питание",
   "absorbed": "Усвоено",
   "percent_absorbed": "Усвоено {percent}%",

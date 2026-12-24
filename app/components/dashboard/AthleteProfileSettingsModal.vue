@@ -210,9 +210,9 @@
   const defaultSettings = {
     profileInfo: {
       metrics: [
-        { key: 'maxHr', label: 'Max HR', visible: true },
-        { key: 'restingHr', label: 'Resting HR', visible: true },
-        { key: 'lthr', label: 'LTHR', visible: true },
+        { key: 'maxHr', label: 'Max HR', visible: false },
+        { key: 'restingHr', label: 'Resting HR', visible: false },
+        { key: 'lthr', label: 'LTHR', visible: false },
         { key: 'age', label: 'Age', visible: false },
         { key: 'height', label: 'Height', visible: false }
       ]
@@ -239,10 +239,10 @@
     },
     wellness: {
       metrics: [
-        { key: 'sleep', label: 'Sleep', visible: true },
-        { key: 'hrv', label: 'HRV', visible: true },
-        { key: 'rhr', label: 'RHR', visible: true },
-        { key: 'bodyFat', label: 'Body Fat %', visible: true },
+        { key: 'sleep', label: 'Sleep', visible: false },
+        { key: 'hrv', label: 'HRV', visible: false },
+        { key: 'rhr', label: 'RHR', visible: false },
+        { key: 'bodyFat', label: 'Body Fat %', visible: false },
         { key: 'recovery', label: 'Recovery %', visible: false },
         { key: 'readiness', label: 'Readiness', visible: false },
         { key: 'fatigue', label: 'Fatigue', visible: false },
@@ -256,10 +256,10 @@
       ]
     },
     hydration: {
-      enabled: true
+      enabled: false
     },
     upcomingEvents: {
-      enabled: true
+      enabled: false
     }
   }
 
@@ -473,12 +473,12 @@
 
     for (const sectionKey of Object.keys(merged)) {
       if (sectionKey === 'hydration') {
-        merged.hydration.enabled = current?.hydration?.enabled ?? true
+        merged.hydration.enabled = current?.hydration?.enabled ?? false
         continue
       }
 
       if (sectionKey === 'upcomingEvents') {
-        merged.upcomingEvents.enabled = current?.upcomingEvents?.enabled ?? true
+        merged.upcomingEvents.enabled = current?.upcomingEvents?.enabled ?? false
         continue
       }
 

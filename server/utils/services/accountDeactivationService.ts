@@ -23,7 +23,7 @@ interface ReactivateAccountOptions {
 }
 
 /** Deletes all credential material so pre-existing tokens/keys cannot be reused. */
-function revokeCredentials(userId: string) {
+export function revokeCredentials(userId: string) {
   return [
     prisma.session.deleteMany({ where: { userId } }),
     prisma.oAuthToken.deleteMany({ where: { userId } }),

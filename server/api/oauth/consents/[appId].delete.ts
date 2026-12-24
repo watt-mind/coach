@@ -1,4 +1,6 @@
-import { getEffectiveUserId } from '../../../utils/coaching'
+import { requireAuth } from '../../../utils/auth-guard'
+import { getServerSession } from '../../../utils/session'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { oauthRepository } from '../../../utils/repositories/oauthRepository'
 import { logAction } from '../../../utils/audit'
 
@@ -10,13 +12,15 @@ defineRouteMeta({
     responses: {
       200: { description: 'Success' },
       401: { description: 'Unauthorized' },
+      403: { description: 'Forbidden' },
       404: { description: 'Not Found' }
     }
   }
 })
 
 export default defineEventHandler(async (event) => {
-  const userId = await getEffectiveUserId(event)
+  const { id: userId } = await requireAuth(event, undefined, { allowOAuth: false })
+  rejectWhileActingAsAthlete(await getServerSession(event))
   const appId = getRouterParam(event, 'appId')
 
   if (!appId) {

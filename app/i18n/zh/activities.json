@@ -164,6 +164,7 @@
   "page_schedule_description": "选择要将此训练库项目放到日历的哪一天。",
   "page_week_number": "第 {week} 周",
   "page_drop_workout": "将训练拖到此处",
+  "page_day_recovery": "恢复 {value}%",
   "page_empty_month": "本月没有活动",
   "page_commute": "通勤",
   "page_cancel": "取消",

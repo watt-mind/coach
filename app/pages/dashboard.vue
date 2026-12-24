@@ -111,6 +111,39 @@
                 <UiGarminCredit />
               </header>
 
+              <DashboardSystemMessageCard />
+
+              <div class="grid grid-cols-1 gap-3 sm:gap-5 lg:grid-cols-3 lg:grid-rows-[auto_1fr]">
+                <div class="lg:col-span-2">
+                  <DashboardTrainingRecommendationCard
+                    class="h-full"
+                    @open-details="openRecommendationModal"
+                    @open-checkin="openCheckinModal"
+                  />
+                </div>
+                <div
+                  class="flex flex-col gap-3 sm:gap-5 lg:col-start-3"
+                  :class="{ 'lg:row-span-2': nutritionEnabled }"
+                >
+                  <DashboardRecoveryCard />
+                  <DashboardNextUpCard
+                    :workouts="upcomingWorkouts"
+                    :loading="loadingUpcoming"
+                    :error="upcomingWorkoutsError"
+                    @retry="fetchUpcomingWorkouts"
+                  />
+                </div>
+                <DashboardNutritionFuelingCard
+                  v-if="nutritionEnabled"
+                  class="lg:col-span-2"
+                  :nutrition="todayNutrition"
+                  :settings="nutritionSettings"
+                  :weight="userStore.currentWeightKg || 75"
+                  :loading="loadingNutrition"
+                  @refresh="handleNutritionRefresh"
+                />
+              </div>
+
               <DashboardSetupProgressCard
                 v-if="showCompactSetupCard && onboardingStatus"
                 :status="onboardingStatus"
@@ -118,6 +151,14 @@
                 @complete="handleCompleteSetup"
                 @dismiss="handleCompleteSetup"
               />
+
+              <!-- One notice at a time: missing details can wait for the setup. -->
+              <DashboardMissingDataBanner
+                v-else-if="missingFields.length > 0"
+                :missing-fields="missingFields"
+              />
+
+              <DashboardThresholdPaceNotice />
 
               <UCard
                 v-if="userStore.isTrialActive"
@@ -168,197 +209,41 @@
                 </div>
               </UCard>
 
-              <DashboardSystemMessageCard />
+              <DashboardDataSyncStatusCard v-if="integrationStore.syncingData" />
 
-              <DashboardThresholdPaceNotice />
+              <UButton
+                v-if="!showMore"
+                color="neutral"
+                variant="outline"
+                size="lg"
+                block
+                trailing-icon="i-ph-caret-down-bold"
+                class="md:hidden"
+                @click="showMore = true"
+              >
+                {{ t('today_more') }}
+              </UButton>
 
-              <DashboardMissingDataBanner
-                v-if="missingFields.length > 0"
-                :missing-fields="missingFields"
-              />
-
-              <!-- Row 1: Athlete Profile / Today's Training / Performance Overview & Comparison -->
-              <div class="grid grid-cols-1 gap-3 sm:gap-5 lg:grid-cols-3">
+              <!-- The background to today's answer: on phones only on request. -->
+              <div
+                class="grid grid-cols-1 gap-3 sm:gap-5 lg:grid-cols-3"
+                :class="{ 'max-md:hidden': !showMore }"
+              >
                 <div class="flex flex-col gap-3 sm:gap-5 lg:col-span-2">
-                  <!-- Today's Recommendation Card -->
-                  <DashboardTrainingRecommendationCard
-                    @open-details="openRecommendationModal"
-                    @open-checkin="openCheckinModal"
+                  <DashboardRecentActivityCard />
+                  <DashboardMonthlyComparisonCard v-if="canUseDashboardActions" />
+                </div>
+                <div class="flex flex-col gap-3 sm:gap-5">
+                  <DashboardAthleteProfileCard
+                    @open-wellness="openWellnessModal"
+                    @open-training-load="openTrainingLoadModal"
                   />
-
-                  <!-- Monthly Progress Comparison -->
-                  <DashboardMonthlyComparisonCard v-if="canUseDashboardActions" class="flex-1" />
-
-                  <!-- Performance Overview Card -->
                   <DashboardPerformanceScoresCard
                     ref="performanceScoresCard"
                     @open-score-modal="openScoreModal"
                     @open-training-load="openTrainingLoadModal"
                   />
                 </div>
-
-                <!-- Athlete Profile Card - shown when connected -->
-                <DashboardAthleteProfileCard
-                  @open-wellness="openWellnessModal"
-                  @open-training-load="openTrainingLoadModal"
-                />
-              </div>
-
-              <!-- Row 2: Fueling & Hydration -->
-              <div v-if="nutritionEnabled">
-                <DashboardNutritionFuelingCard
-                  :nutrition="todayNutrition"
-                  :workouts="todayWorkouts"
-                  :settings="nutritionSettings"
-                  :weight="userStore.currentWeightKg || 75"
-                  :loading="loadingNutrition"
-                  @refresh="handleNutritionRefresh"
-                />
-              </div>
-
-              <!-- Row 3: Recent Activity / Next Steps / Connection Status -->
-              <div class="grid grid-cols-1 gap-3 sm:gap-5 md:grid-cols-2 lg:grid-cols-3">
-                <!-- Recent Activity Card -->
-                <DashboardRecentActivityCard />
-
-                <div class="space-y-4 sm:space-y-8">
-                  <!-- Upcoming Workouts Card -->
-                  <UCard :ui="{ root: 'rounded-xl' }" class="flex flex-col">
-                    <template #header>
-                      <div class="flex items-center justify-between">
-                        <h3
-                          class="text-base font-semibold text-highlighted flex items-center gap-2"
-                        >
-                          {{ t('upcoming_workouts_header') }}
-                        </h3>
-                        <UButton
-                          :aria-label="$t({ key: 'a11y_view_all', ns: 'common' })"
-                          to="/plan"
-                          variant="ghost"
-                          color="neutral"
-                          size="xs"
-                          icon="i-ph-arrow-right-bold"
-                          trailing
-                        />
-                      </div>
-                    </template>
-
-                    <div class="flex-1 space-y-4">
-                      <div v-if="loadingUpcoming" class="space-y-3">
-                        <div v-for="i in 3" :key="i" class="flex items-center gap-3">
-                          <USkeleton class="w-10 h-10 rounded-lg" />
-                          <div class="flex-1 space-y-2">
-                            <USkeleton class="h-3 w-3/4" />
-                            <USkeleton class="h-2 w-1/2" />
-                          </div>
-                        </div>
-                      </div>
-
-                      <div v-else-if="upcomingWorkoutsError" class="text-center py-8">
-                        <UIcon name="i-ph-warning-bold" class="w-8 h-8 text-warning mx-auto mb-2" />
-                        <p class="text-sm text-muted mb-3">
-                          {{ upcomingWorkoutsError }}
-                        </p>
-                        <UButton
-                          variant="outline"
-                          color="neutral"
-                          size="xs"
-                          icon="i-ph-arrows-clockwise-bold"
-                          @click="
-                            () => {
-                              void fetchUpcomingWorkouts()
-                            }
-                          "
-                        >
-                          {{ t('upcoming_workouts_retry') }}
-                        </UButton>
-                      </div>
-
-                      <div v-else-if="upcomingWorkouts.length === 0" class="text-center py-8">
-                        <UIcon
-                          name="i-ph-calendar-blank-bold"
-                          class="w-8 h-8 text-dimmed mx-auto mb-2"
-                        />
-                        <p class="text-sm text-muted">{{ t('upcoming_workouts_empty') }}</p>
-                        <UButton
-                          to="/plans"
-                          variant="link"
-                          color="primary"
-                          size="xs"
-                          class="mt-2"
-                          >{{ t('upcoming_workouts_view_plans') }}</UButton
-                        >
-                      </div>
-
-                      <div v-else class="divide-y divide-default -mx-4 px-4">
-                        <div
-                          v-for="workout in upcomingWorkouts"
-                          :key="workout.id"
-                          class="py-3 flex items-center gap-3 hover:bg-muted cursor-pointer -mx-4 px-4 rounded-lg transition-colors group relative"
-                          @click="
-                            () => {
-                              void handleUpcomingWorkoutClick(workout.id)
-                            }
-                          "
-                        >
-                          <!-- Date Box (Standardized) -->
-                          <div
-                            class="flex flex-col items-center justify-center w-10 h-10 rounded-lg bg-muted text-toned shrink-0"
-                          >
-                            <span class="text-xs font-semibold leading-none">{{
-                              formatDayShort(workout.date)
-                            }}</span>
-                            <span class="text-sm font-semibold">{{
-                              formatDateDay(workout.date)
-                            }}</span>
-                          </div>
-
-                          <!-- Workout Icon -->
-                          <UTooltip :text="workout.type" class="shrink-0">
-                            <UiSportIcon :type="workout.type" />
-                          </UTooltip>
-
-                          <!-- Workout Details -->
-                          <div class="flex-1 min-w-0">
-                            <div class="flex items-center gap-2">
-                              <div class="text-sm font-semibold text-highlighted truncate">
-                                {{ workout.title }}
-                              </div>
-                              <UTooltip
-                                v-if="workout.planName"
-                                :text="
-                                  t('upcoming_workouts_plan_part_of', { name: workout.planName })
-                                "
-                              >
-                                <UIcon
-                                  name="i-ph-trophy-bold"
-                                  class="w-3.5 h-3.5 text-primary shrink-0"
-                                />
-                              </UTooltip>
-                            </div>
-                            <div class="text-xs text-muted flex items-center gap-3 mt-0.5">
-                              <div v-if="workout.durationSec" class="flex items-center gap-1">
-                                <span class="font-medium"
-                                  >{{ Math.round(workout.durationSec / 60) }}m</span
-                                >
-                              </div>
-                              <div v-if="workout.tss" class="flex items-center gap-1">
-                                <span class="font-medium">{{ Math.round(workout.tss) }} TSS</span>
-                              </div>
-                            </div>
-                          </div>
-                          <UIcon
-                            name="i-ph-caret-right-bold"
-                            class="w-4 h-4 text-dimmed group-hover:text-primary transition-colors"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  </UCard>
-                </div>
-
-                <!-- Connection Status Card - only shown if syncing is in progress or issues -->
-                <DashboardDataSyncStatusCard v-if="integrationStore.syncingData" />
               </div>
 
               <DashboardShareFooterCard />
@@ -418,7 +303,6 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { useLocalStorage } from '@vueuse/core'
-  import { getCalendarActivities } from '~/utils/calendar'
   import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
   import DashboardTrialEndedModal from '~/components/dashboard/TrialEndedModal.vue'
 
@@ -578,8 +462,8 @@
 
   const upcomingWorkouts = ref<any[]>([])
   const upcomingWorkoutsError = ref<string | null>(null)
-  const todayWorkouts = ref<any[]>([])
   const loadingUpcoming = ref(false)
+  const showMore = ref(false)
   const isLoading = ref(true)
   const canUseDashboardActions = computed(
     () =>
@@ -620,22 +504,12 @@
     loadingNutrition.value = true
     try {
       const dateStr = formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
-      const [nData, calendarData, sData] = await Promise.all([
+      const [nData, sData] = await Promise.all([
         ($fetch as any)(`/api/nutrition/${dateStr}`),
-        ($fetch as any)('/api/calendar', {
-          query: { startDate: dateStr, endDate: dateStr }
-        }),
         ($fetch as any)('/api/profile/nutrition')
       ])
       todayNutrition.value = nData
 
-      // Filter out non-training items like wellness/nutrition placeholders and notes
-      todayWorkouts.value = getCalendarActivities(calendarData).filter(
-        (a: any) =>
-          (a.source === 'completed' || a.source === 'planned') &&
-          a.type !== 'Rest' &&
-          a.type !== 'Note'
-      )
       nutritionSettings.value = sData.settings
     } catch (error: any) {
       if (error.statusCode !== 404) {
@@ -668,19 +542,6 @@
     } finally {
       loadingUpcoming.value = false
     }
-  }
-
-  function formatDayShort(d: string) {
-    return formatDateUTC(d, 'EEE')
-  }
-
-  function formatDateDay(d: string) {
-    return formatDateUTC(d, 'd')
-  }
-
-  function handleUpcomingWorkoutClick(workoutId: string) {
-    trackWidgetClick('upcoming_workouts', 'open_workout')
-    return navigateTo(`/workouts/planned/${workoutId}`)
   }
 
   async function handleConnectLater() {

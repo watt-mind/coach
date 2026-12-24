@@ -263,6 +263,7 @@
   "daily_target_reached": "Target giornaliero raggiunto",
   "daily_reached_detail": "Oggi sei a {actual}/{target}g. I carboidrati rimanenti della finestra sono un supporto facoltativo di timing, non un'assunzione aggiuntiva richiesta.",
   "all_windows_complete": "Tutte le finestre di oggi completate!",
+  "next_none_left": "Nessun altro pasto previsto per oggi",
   "recent_fueling": "Alimentazione recente",
   "absorbed": "Assorbito",
   "percent_absorbed": "{percent}% assorbito",
