@@ -181,7 +181,7 @@
   const loading = ref(false)
   const toast = useToast()
   const { t } = useTranslate('events')
-  const { getUserLocalDate, getUserDateFromLocal, formatUserDate, timezone } = useFormat()
+  const { getUserLocalDate } = useFormat()
   const { units, distanceUnit, elevationUnit } = useDistanceUnits()
 
   const state = reactive({
@@ -215,8 +215,9 @@
       if (newData) {
         state.title = newData.title || ''
         state.description = newData.description || ''
+        // Event dates are calendar days at UTC midnight.
         state.date = newData.date
-          ? formatUserDate(newData.date, timezone.value, 'yyyy-MM-dd')
+          ? new Date(newData.date).toISOString().slice(0, 10)
           : getUserLocalDate().toISOString().split('T')[0]
         state.endDate = eventDayCount(newData) > 1 ? eventLastDay(newData) : ''
         state.startTime = newData.startTime || ''

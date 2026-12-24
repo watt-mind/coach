@@ -1,3 +1,4 @@
+import { notEndedEventWhere, startOfUtcToday } from '../event-schedule'
 import { prisma } from '../db'
 import { slugifyPublicName } from '../../../shared/public-plans'
 import type { TeamRole } from '@prisma/client'
@@ -332,7 +333,7 @@ export const teamRepository = {
             },
             events: {
               where: {
-                date: { gte: new Date() },
+                ...notEndedEventWhere(startOfUtcToday()),
                 priority: 'A'
               },
               orderBy: { date: 'asc' },

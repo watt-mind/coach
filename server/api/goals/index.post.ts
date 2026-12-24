@@ -1,5 +1,6 @@
 import { eventLastDay } from '../../../shared/event-dates'
 import { z } from 'zod/v3'
+import { eventRepository } from '../../utils/repositories/eventRepository'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { applyGoalRaceType } from '../../utils/goal-race-type'
@@ -173,17 +174,13 @@ export default defineEventHandler(async (event) => {
       let newEventId: string
 
       if (externalId && source) {
+        const where = { userId_source_externalId: { userId: user.id, source, externalId } }
         const eventRecord = await prisma.event.upsert({
-          where: {
-            userId_source_externalId: {
-              userId: user.id,
-              source,
-              externalId
-            }
-          },
+          where,
           update: {
             title,
             date: new Date(date),
+            endDate: await eventRepository.endAfterMove(where, new Date(date)),
             type: details.type,
             subType: details.subType,
             distance: details.distance,

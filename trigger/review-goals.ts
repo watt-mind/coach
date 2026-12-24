@@ -1,6 +1,7 @@
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
+import { describeMultiDayGoalEvents, multiDayGoalEvents } from '../server/utils/event-schedule'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
@@ -304,7 +305,8 @@ export const reviewGoalsTask = task({
               eventDate: true,
               priority: true,
               createdAt: true,
-              aiContext: true
+              aiContext: true,
+              events: multiDayGoalEvents(userId)
             }
           }),
           workoutRepository.getForUser(userId, {
@@ -422,7 +424,7 @@ export const reviewGoalsTask = task({
 
           return `
 Goal ID: ${g.id}
-Title: ${g.title}
+Title: ${g.title}${describeMultiDayGoalEvents(g, '\n')}
 Type: ${g.type}
 Description: ${g.description || 'N/A'}
 Priority: ${g.priority}

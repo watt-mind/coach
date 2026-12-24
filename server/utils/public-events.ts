@@ -2,6 +2,7 @@ import type { PublicEvent } from '@prisma/client'
 import { prisma } from './db'
 import { isValidSlug, normalizeSlug } from '../../shared/slug'
 import { toStoredDay } from './date'
+import { eventRepository } from './repositories/eventRepository'
 
 export const PUBLIC_EVENT_SOURCE = 'coachwatts_catalog'
 
@@ -175,18 +176,20 @@ export async function joinPublicEventAsGoal(
   const phase = options.phase ?? 'BUILD'
 
   return prisma.$transaction(async (tx) => {
+    const where = {
+      userId_source_externalId: {
+        userId,
+        source: PUBLIC_EVENT_SOURCE,
+        externalId: publicEvent.id
+      }
+    }
     const userEvent = await tx.event.upsert({
-      where: {
-        userId_source_externalId: {
-          userId,
-          source: PUBLIC_EVENT_SOURCE,
-          externalId: publicEvent.id
-        }
-      },
+      where,
       update: {
         title: publicEvent.title,
         description: publicEvent.description,
         date: publicEvent.date,
+        endDate: await eventRepository.endAfterMove(where, publicEvent.date, tx),
         type: publicEvent.type,
         subType: publicEvent.subType,
         distance: publicEvent.distance,

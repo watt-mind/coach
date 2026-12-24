@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import { createError } from 'h3'
 import { movedEventEnd } from '../../../shared/event-dates'
 import { prisma } from '../db'
@@ -148,20 +149,25 @@ export const eventRepository = {
     })
   },
 
+  /** The last day that keeps a stored event's length when an import moves its first day. */
+  async endAfterMove(
+    where: Prisma.EventWhereUniqueInput,
+    newDate: Date,
+    tx: Prisma.TransactionClient = prisma
+  ): Promise<Date | null | undefined> {
+    const existing = await tx.event.findUnique({ where, select: { date: true, endDate: true } })
+    return existing?.endDate ? movedEventEnd(existing, newDate) : undefined
+  },
+
   /**
    * Upsert an external event (from Intervals/Strava)
    */
   async upsertExternal(userId: string, source: string, externalId: string, data: any) {
     const where = { userId_source_externalId: { userId, source, externalId } }
     // Races on Intervals.icu take one day, so a longer event keeps its length from here.
-    const existing = await prisma.event.findUnique({
-      where,
-      select: { date: true, endDate: true }
-    })
-
     return prisma.event.upsert({
       where,
-      update: existing?.endDate ? { ...data, endDate: movedEventEnd(existing, data.date) } : data,
+      update: { ...data, endDate: await this.endAfterMove(where, data.date) },
       create: {
         ...data,
         userId,

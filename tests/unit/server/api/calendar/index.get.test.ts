@@ -55,6 +55,7 @@ vi.mock('../../../../../server/utils/db', () => ({
 vi.mock('../../../../../server/utils/date', () => ({
   formatDateUTC: vi.fn((date: Date, _format?: string) => date.toISOString().split('T')[0]),
   getUserLocalDate: vi.fn(),
+  formatStoredDay: vi.fn((date: Date) => date.toISOString().slice(0, 10)),
   getTimestampDateKey: vi.fn(),
   getStartOfDayUTC: vi.fn(),
   getEndOfDayUTC: vi.fn(),
@@ -175,6 +176,31 @@ describe('GET /api/calendar threshold milestones', () => {
         title: 'Cycling FTP: 250 → 266W',
         sportProfileName: 'Cycling'
       })
+    ])
+  })
+
+  it('shows a goal on each day of its event over several days (CW-1219)', async () => {
+    const handler = await getHandler()
+    vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([] as any)
+    vi.mocked(prisma.goal.findMany).mockResolvedValue([
+      {
+        id: 'goal-1',
+        title: 'Tour',
+        status: 'ACTIVE',
+        targetDate: new Date('2025-02-11T00:00:00Z'),
+        events: [
+          { date: new Date('2025-02-09T00:00:00Z'), endDate: new Date('2025-02-11T00:00:00Z') }
+        ]
+      }
+    ] as any)
+
+    const result = await handler({
+      query: { startDate: '2025-02-01T00:00:00Z', endDate: '2025-02-10T00:00:00Z' }
+    } as any)
+
+    expect(result.activities.map((a: any) => a.date.slice(0, 10)).sort()).toEqual([
+      '2025-02-09',
+      '2025-02-10'
     ])
   })
 

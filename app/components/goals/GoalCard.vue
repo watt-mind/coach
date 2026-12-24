@@ -71,7 +71,7 @@
               <UIcon name="i-heroicons-calendar" class="w-3.5 h-3.5 text-dimmed" />
               <span class="text-default">{{ event.title }}</span>
             </div>
-            <div v-if="daysUntil(event.date) > 0" class="text-muted">
+            <div v-if="daysUntil(event.date) > 0 && !isRunning(event)" class="text-muted">
               {{ t('card_days_left', { count: daysUntil(event.date) }) }}
             </div>
             <div v-else-if="isRunning(event)" class="text-amber-600 dark:text-amber-400">

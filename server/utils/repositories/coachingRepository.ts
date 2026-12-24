@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client'
+import { notEndedEventWhere, startOfUtcToday } from '../event-schedule'
 import { prisma } from '../db'
 import { athleteMetricsService } from '../athleteMetricsService'
 import { sportSettingsRepository } from './sportSettingsRepository'
@@ -176,7 +177,7 @@ export const coachingRepository = {
             // Fetch next major event
             events: {
               where: {
-                date: { gte: new Date() },
+                ...notEndedEventWhere(startOfUtcToday()),
                 priority: 'A'
               },
               orderBy: { date: 'asc' },
@@ -318,7 +319,7 @@ export const coachingRepository = {
             },
             events: {
               where: {
-                date: { gte: new Date() }
+                ...notEndedEventWhere(startOfUtcToday())
               },
               orderBy: { date: 'asc' },
               take: 3

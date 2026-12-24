@@ -173,6 +173,7 @@ export async function runGenerateRecommendations(payload: GenerateRecommendation
             select: {
               title: true,
               date: true,
+              endDate: true,
               distance: true,
               elevation: true,
               priority: true,

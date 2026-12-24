@@ -23,6 +23,11 @@ export function notEndedEventWhere(today: Date) {
   return { OR: [{ date: { gte: today } }, { endDate: { gte: today } }] }
 }
 
+/** Event days are kept in UTC, so an event counts until the end of its last UTC day. */
+export function startOfUtcToday(): Date {
+  return new Date(new Date().setUTCHours(0, 0, 0, 0))
+}
+
 /** For AI prompts, e.g. "2026-05-01 to 2026-05-03 (3 days in a row)". */
 export function describeEventDates(event: EventDates): string {
   const firstDay = new Date(event.date).toISOString().slice(0, 10)
@@ -34,4 +39,22 @@ export function describeEventDates(event: EventDates): string {
 export function multiDayEventGuidance(events: EventDates[] | null | undefined): string {
   if (!events?.some((event) => eventDayCount(event) > 1)) return ''
   return 'Events over several days: prepare for them with long sessions on back-to-back days and fueling practice in the build-up. Plan no other training on any day of the event, taper before its first day, and count the recovery from its last day.'
+}
+
+/** Prisma arguments for a goal's `events` relation: only those over several days. */
+export function multiDayGoalEvents(userId: string) {
+  return {
+    where: { userId, endDate: { not: null } },
+    select: { title: true, date: true, endDate: true }
+  }
+}
+
+/** For the goal lists in AI prompts; each event adds `separator` and its days. */
+export function describeMultiDayGoalEvents(
+  goal: { events?: Array<EventDates & { title: string }> },
+  separator: string
+): string {
+  return (goal.events ?? [])
+    .map((e) => `${separator}Event over several days: ${e.title}, ${describeEventDates(e)}`)
+    .join('')
 }

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { describeEventDates, multiDayEventGuidance } from '../../../server/utils/event-schedule'
 import {
   eventDayCount,
+  eventDays,
   eventLastDay,
   isMultiDayEventRunning,
   movedEventEnd
@@ -17,6 +18,11 @@ describe('event dates (CW-1219)', () => {
     expect([eventDayCount(tour), eventLastDay(tour)]).toEqual([3, '2026-05-03'])
     expect([eventDayCount(race), eventLastDay(race)]).toEqual([1, '2026-05-01'])
     expect(eventDayCount({ ...tour, endDate: '2026-04-01T00:00:00Z' })).toBe(1)
+  })
+
+  it('lists the days', () => {
+    expect(eventDays(tour)).toEqual(['2026-05-01', '2026-05-02', '2026-05-03'])
+    expect(eventDays(race)).toEqual(['2026-05-01'])
   })
 
   it('knows whether an event over several days is under way', () => {

@@ -96,7 +96,7 @@
               </td>
               <td class="px-6 py-4 whitespace-nowrap text-sm">
                 <span
-                  v-if="daysUntil(event.date) > 0"
+                  v-if="daysUntil(event.date) > 0 && !isRunning(event)"
                   class="tabular-nums font-semibold text-amber-600 dark:text-amber-400"
                 >
                   {{ t('table_days_left', { count: daysUntil(event.date) }) }}
@@ -234,7 +234,7 @@
           </div>
           <div class="flex flex-wrap items-center gap-2 text-xs text-muted">
             <span
-              v-if="daysUntil(event.date) > 0"
+              v-if="daysUntil(event.date) > 0 && !isRunning(event)"
               class="tabular-nums font-semibold text-amber-600"
             >
               {{ t('table_days_left', { count: daysUntil(event.date) }) }}

@@ -31,3 +31,9 @@ export function movedEventEnd(event: EventDates, newDate: Date): Date | null {
   const days = eventDayCount(event)
   return days > 1 ? new Date(Date.parse(day(newDate)) + (days - 1) * DAY_MS) : null
 }
+
+/** Every day of the event as YYYY-MM-DD. */
+export function eventDays(event: EventDates): string[] {
+  const first = Date.parse(day(event.date))
+  return Array.from({ length: eventDayCount(event) }, (_, i) => day(new Date(first + i * DAY_MS)))
+}
