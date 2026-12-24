@@ -1,6 +1,7 @@
 <template>
   <USlideover
     :open="open"
+    :title="t('pp_edit_start_page')"
     side="right"
     :modal="false"
     :overlay="false"
@@ -255,11 +256,13 @@
                         </div>
                         <UInput
                           v-model="step.title"
+                          :aria-label="t('pp_step_title')"
                           :placeholder="t('pp_step_title')"
                           class="w-full"
                         />
                         <UTextarea
                           v-model="step.description"
+                          :aria-label="t('pp_step_description')"
                           :rows="2"
                           :placeholder="t('pp_step_description')"
                           class="w-full"
@@ -324,12 +327,19 @@
                           <div class="grid gap-3 @md:grid-cols-[minmax(0,1fr)_140px_140px_auto]">
                             <UInput
                               v-model="offer.name"
+                              :aria-label="t('pp_offer_name')"
                               :placeholder="t('pp_offer_name')"
                               class="w-full"
                             />
-                            <UInput v-model="offer.priceLabel" placeholder="$180" class="w-full" />
+                            <UInput
+                              v-model="offer.priceLabel"
+                              :aria-label="$t({ key: 'editor_price', ns: 'a11y' })"
+                              placeholder="$180"
+                              class="w-full"
+                            />
                             <UInput
                               v-model="offer.billingLabel"
+                              :aria-label="$t({ key: 'editor_billing_period', ns: 'a11y' })"
                               :placeholder="t('offer_placeholder_billing')"
                               class="w-full"
                             />
@@ -343,6 +353,7 @@
                           </div>
                           <UTextarea
                             v-model="offer.summary"
+                            :aria-label="t('pp_offer_summary_placeholder')"
                             :rows="2"
                             class="w-full"
                             :placeholder="t('pp_offer_summary_placeholder')"
@@ -359,6 +370,7 @@
                           <div class="grid gap-3 @md:grid-cols-2">
                             <UInput
                               v-model="offer.ctaLabel"
+                              :aria-label="t('pp_offer_cta_label_placeholder')"
                               :placeholder="t('pp_offer_cta_label_placeholder')"
                               class="w-full"
                             />
@@ -371,6 +383,7 @@
                             >
                               <UInput
                                 v-model="offer.ctaUrl"
+                                :aria-label="t('pp_offer_cta_url_placeholder')"
                                 :placeholder="t('pp_offer_cta_url_placeholder')"
                                 class="w-full"
                               />
@@ -446,6 +459,7 @@
                       >
                         <UInput
                           v-model="item.question"
+                          :aria-label="t('pp_question')"
                           :placeholder="t('pp_question')"
                           class="w-full"
                         />
@@ -521,9 +535,15 @@
                         class="space-y-3 rounded-lg border border-default p-4"
                       >
                         <div class="grid gap-3 @md:grid-cols-[180px_minmax(0,1fr)_auto]">
-                          <USelect v-model="field.type" :items="fieldTypeOptions" class="w-full" />
+                          <USelect
+                            v-model="field.type"
+                            :aria-label="$t({ key: 'editor_type', ns: 'a11y' })"
+                            :items="fieldTypeOptions"
+                            class="w-full"
+                          />
                           <UInput
                             v-model="field.label"
+                            :aria-label="t('pp_question_label')"
                             :placeholder="t('pp_question_label')"
                             class="w-full"
                           />
@@ -535,11 +555,13 @@
                         <div class="grid gap-3 @md:grid-cols-2">
                           <UInput
                             v-model="field.placeholder"
+                            :aria-label="t('pp_placeholder_optional')"
                             :placeholder="t('pp_placeholder_optional')"
                             class="w-full"
                           />
                           <UInput
                             v-model="field.helpText"
+                            :aria-label="t('pp_help_text_optional')"
                             :placeholder="t('pp_help_text_optional')"
                             class="w-full"
                           />
@@ -566,11 +588,13 @@
                           >
                             <UInput
                               v-model="option.label"
+                              :aria-label="t('pp_label')"
                               :placeholder="t('pp_label')"
                               class="w-full"
                             />
                             <UInput
                               v-model="option.value"
+                              :aria-label="t('pp_value')"
                               :placeholder="t('pp_value')"
                               class="w-full"
                             />

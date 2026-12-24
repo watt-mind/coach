@@ -20,7 +20,7 @@
   <div class="public-site docs flex min-h-screen flex-col overflow-x-clip bg-default text-default">
     <PublicHeader />
 
-    <div class="border-b border-default">
+    <nav :aria-label="t('docs_breadcrumb')" class="border-b border-default">
       <div class="public-wrap flex min-h-14 flex-wrap items-center gap-x-4 py-1">
         <NuxtLink
           to="/documentation"
@@ -45,7 +45,7 @@
           />
         </div>
       </div>
-    </div>
+    </nav>
 
     <div
       class="public-wrap grid flex-grow grid-cols-1 content-start gap-x-8 lg:grid-cols-[200px_minmax(0,1fr)_180px] xl:grid-cols-[250px_minmax(0,1fr)_220px]"

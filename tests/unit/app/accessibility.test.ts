@@ -6,13 +6,7 @@ import { parse } from 'vue/compiler-sfc'
 // The rules are explained in docs/04-guides/frontend-patterns.md, "Accessibility".
 const APP = join(__dirname, '../../../app')
 
-const SKIPPED = [
-  /^(components|pages)\/(admin|debug)\//,
-  // Being redesigned: takes part once the new public pages are in.
-  /^components\/(landing|public|share)\//,
-  /^components\/plans\/Public\w+\.vue$/,
-  /^pages\/(partners|share)\//
-]
+const SKIPPED = [/^(components|pages)\/(admin|debug)\//]
 
 type Node = {
   type: number
@@ -118,6 +112,7 @@ describe('accessibility of the templates', () => {
       if (!FIELDS.test(node.tag) || hasAny(node, [...NAMES, 'label', 'legend'])) return false
       if (/hidden|submit/.test(attributeText(node, 'type'))) return false
       if (/(^|\s)hidden(\s|$)/.test(attributeText(node, 'class'))) return false
+      if (attributeText(node, 'aria-hidden') === 'true') return false
       if (ancestors.some((parent) => parent.tag === 'label')) return false
       if (ancestors.some((parent) => parent.tag === 'UFormField' && hasAny(parent, ['label'])))
         return false
@@ -142,5 +137,14 @@ describe('accessibility of the templates', () => {
 
   it('names every column of a table', () => {
     expect(find((node) => node.tag === 'th' && !hasText(node))).toEqual([])
+  })
+
+  it('keeps the text of notices readable: their text colors need a light background', () => {
+    expect(readFileSync(join(APP, 'app.config.ts'), 'utf8')).toMatch(
+      /\balert: \{[\s\S]*?defaultVariants: \{ variant: 'soft' \}/
+    )
+    expect(
+      find((node) => node.tag === 'UAlert' && /solid/.test(attributeText(node, 'variant')))
+    ).toEqual([])
   })
 })
