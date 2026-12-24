@@ -3,7 +3,7 @@
     <div v-if="loading" class="flex items-center justify-center py-12">
       <div class="text-center">
         <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500" />
-        <p class="mt-4 text-sm text-gray-600 dark:text-gray-400">Loading shared workout...</p>
+        <p class="mt-4 text-sm text-gray-600 dark:text-gray-400">{{ t('workout_loading') }}</p>
       </div>
     </div>
 
@@ -13,9 +13,11 @@
           name="i-heroicons-exclamation-triangle"
           class="w-12 h-12 text-red-500 mx-auto mb-4"
         />
-        <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-2">Unavailable</h3>
+        <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+          {{ t('common_unavailable') }}
+        </h3>
         <p class="text-gray-600 dark:text-gray-400 mb-6">{{ error }}</p>
-        <UButton to="/" color="primary" variant="solid">Go Home</UButton>
+        <UButton to="/" color="primary" variant="solid">{{ t('common_go_home') }}</UButton>
       </div>
     </div>
 
@@ -32,11 +34,15 @@
                 <div class="flex items-center gap-3 mb-2">
                   <UAvatar
                     :src="workout.user?.image || undefined"
-                    :alt="workout.user?.name || 'User'"
+                    :alt="workout.user?.name || t('common_user')"
                     size="xs"
                   />
                   <span class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ workout.user?.name || 'Coach Wattz User' }} shared a workout
+                    {{
+                      t('workout_shared_by', {
+                        name: workout.user?.name || t('common_default_user')
+                      })
+                    }}
                   </span>
                 </div>
                 <h1 class="text-2xl font-bold text-gray-900 dark:text-white mb-2">
@@ -84,7 +90,7 @@
                   <div
                     class="text-xs text-blue-600 dark:text-blue-400 mb-1 border-b border-dashed border-blue-300 dark:border-blue-700 inline-block cursor-help"
                   >
-                    Training Load
+                    {{ t('workout_training_load') }}
                   </div>
                   <template #content>
                     <div class="text-left text-sm">{{ metricTooltips['Training Load'] }}</div>
@@ -106,7 +112,7 @@
                   <div
                     class="text-xs text-pink-600 dark:text-pink-400 mb-1 border-b border-dashed border-pink-300 dark:border-pink-700 inline-block cursor-help"
                   >
-                    Avg HR
+                    {{ t('workout_avg_hr') }}
                   </div>
                   <template #content>
                     <div class="text-left text-sm">{{ metricTooltips['Avg HR'] }}</div>
@@ -128,7 +134,7 @@
                   <div
                     class="text-xs text-purple-600 dark:text-purple-400 mb-1 border-b border-dashed border-purple-300 dark:border-purple-700 inline-block cursor-help"
                   >
-                    Avg Power
+                    {{ t('workout_avg_power') }}
                   </div>
                   <template #content>
                     <div class="text-left text-sm">{{ metricTooltips['Avg Power'] }}</div>
@@ -150,7 +156,7 @@
                   <div
                     class="text-xs text-indigo-600 dark:text-indigo-400 mb-1 border-b border-dashed border-indigo-300 dark:border-indigo-700 inline-block cursor-help"
                   >
-                    Norm Power
+                    {{ t('workout_norm_power') }}
                   </div>
                   <template #content>
                     <div class="text-left text-sm">{{ metricTooltips['Norm Power'] }}</div>
@@ -185,7 +191,9 @@
             "
             class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-200 dark:border-gray-700 h-full"
           >
-            <h2 class="text-lg font-bold text-gray-900 dark:text-white mb-4">Performance Scores</h2>
+            <h2 class="text-lg font-bold text-gray-900 dark:text-white mb-4">
+              {{ t('workout_performance_scores') }}
+            </h2>
             <div style="height: 200px">
               <PerformanceScoreChart
                 :scores="{
@@ -206,7 +214,9 @@
         v-if="hasTrainingMetrics(workout)"
         class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-200 dark:border-gray-700"
       >
-        <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-6">Training Impact & Load</h2>
+        <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-6">
+          {{ t('workout_training_impact') }}
+        </h2>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
           <!-- TSS -->
@@ -221,7 +231,7 @@
               >
                 <span
                   class="text-sm font-medium text-blue-700 dark:text-blue-300 border-b border-dashed border-blue-300 dark:border-blue-700 cursor-help"
-                  >TSS (Load)</span
+                  >{{ t('workout_tss_load') }}</span
                 >
                 <template #content>
                   <div class="text-left text-sm">{{ metricTooltips['TSS (Load)'] }}</div>
@@ -245,7 +255,7 @@
               >
                 <span
                   class="text-sm font-medium text-green-700 dark:text-green-300 border-b border-dashed border-green-300 dark:border-green-700 cursor-help"
-                  >Fitness (CTL)</span
+                  >{{ t('workout_fitness_ctl') }}</span
                 >
                 <template #content>
                   <div class="text-left text-sm">{{ metricTooltips['Fitness (CTL)'] }}</div>
@@ -269,7 +279,7 @@
               >
                 <span
                   class="text-sm font-medium text-orange-700 dark:text-orange-300 border-b border-dashed border-orange-300 dark:border-orange-700 cursor-help"
-                  >Fatigue (ATL)</span
+                  >{{ t('workout_fatigue_atl') }}</span
                 >
                 <template #content>
                   <div class="text-left text-sm">{{ metricTooltips['Fatigue (ATL)'] }}</div>
@@ -291,7 +301,7 @@
               >
                 <span
                   class="text-sm font-medium opacity-80 border-b border-dashed border-gray-400 cursor-help"
-                  >Form (TSB)</span
+                  >{{ t('workout_form_tsb') }}</span
                 >
                 <template #content>
                   <div class="text-left text-sm">{{ metricTooltips['Form (TSB)'] }}</div>
@@ -322,7 +332,9 @@
       >
         <div class="flex items-center gap-2 mb-4">
           <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary-500" />
-          <h2 class="text-lg font-bold text-gray-900 dark:text-white">AI Analysis</h2>
+          <h2 class="text-lg font-bold text-gray-900 dark:text-white">
+            {{ t('workout_ai_analysis') }}
+          </h2>
         </div>
 
         <!-- Executive Summary -->
@@ -333,7 +345,7 @@
             class="text-base font-semibold text-blue-900 dark:text-blue-100 mb-4 flex items-center gap-2"
           >
             <UIcon name="i-heroicons-light-bulb" class="w-5 h-5" />
-            Quick Take
+            {{ t('workout_quick_take') }}
           </h3>
           <p class="text-base text-gray-800 dark:text-gray-200 leading-relaxed">
             {{ workout.aiAnalysisJson.executive_summary }}
@@ -389,7 +401,7 @@
               class="text-lg font-semibold text-green-900 dark:text-green-100 mb-3 flex items-center gap-2"
             >
               <UIcon name="i-heroicons-check-circle" class="w-5 h-5" />
-              Strengths
+              {{ t('workout_strengths') }}
             </h3>
             <ul class="space-y-2">
               <li
@@ -412,7 +424,7 @@
               class="text-lg font-semibold text-orange-900 dark:text-orange-100 mb-3 flex items-center gap-2"
             >
               <UIcon name="i-heroicons-exclamation-triangle" class="w-5 h-5" />
-              Areas for Improvement
+              {{ t('workout_areas_improve') }}
             </h3>
             <ul class="space-y-2">
               <li
@@ -433,7 +445,9 @@
         v-if="shouldShowPowerCurve(workout)"
         class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-200 dark:border-gray-700"
       >
-        <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-4">Power Duration Curve</h2>
+        <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-4">
+          {{ t('workout_power_curve') }}
+        </h2>
         <PowerCurveChart :workout-id="workout.id" :public-token="token" />
       </div>
 
@@ -443,7 +457,7 @@
         class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-200 dark:border-gray-700"
       >
         <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-4">
-          Intervals & Peak Efforts
+          {{ t('workout_intervals') }}
         </h2>
         <IntervalsAnalysis :workout-id="workout.id" :public-token="token" />
       </div>
@@ -453,7 +467,9 @@
         v-if="shouldShowPacing(workout)"
         class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-200 dark:border-gray-700"
       >
-        <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-4">Advanced Analytics</h2>
+        <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-4">
+          {{ t('workout_advanced_analytics') }}
+        </h2>
         <AdvancedWorkoutMetrics :workout-id="workout.id" :public-token="token" />
       </div>
 
@@ -462,7 +478,9 @@
         v-if="shouldShowPacing(workout)"
         class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-200 dark:border-gray-700"
       >
-        <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-4">Pacing Analysis</h2>
+        <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-4">
+          {{ t('workout_pacing') }}
+        </h2>
         <PacingAnalysis :workout-id="workout.id" :public-token="token" />
       </div>
 
@@ -471,7 +489,9 @@
         v-if="shouldShowPacing(workout)"
         class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-200 dark:border-gray-700"
       >
-        <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-4">Workout Timeline</h2>
+        <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-4">
+          {{ t('workout_timeline') }}
+        </h2>
         <WorkoutTimeline :workout-id="workout.id" :public-token="token" />
       </div>
 
@@ -480,7 +500,9 @@
         v-if="shouldShowPacing(workout)"
         class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-200 dark:border-gray-700"
       >
-        <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-4">Training Zones</h2>
+        <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-4">
+          {{ t('workout_zones') }}
+        </h2>
         <ZoneChart
           :workout-id="workout.id"
           :public-token="token"
@@ -507,7 +529,9 @@
         v-if="availableMetrics.length > 0"
         class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-200 dark:border-gray-700"
       >
-        <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-4">Detailed Metrics</h3>
+        <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+          {{ t('workout_detailed_metrics') }}
+        </h3>
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3">
           <div
             v-for="metric in availableMetrics"
@@ -521,7 +545,7 @@
             >
               <span
                 class="text-sm text-gray-600 dark:text-gray-400 border-b border-dashed border-gray-300 dark:border-gray-600 cursor-help"
-                >{{ metric.label }}</span
+                >{{ t(`workout_metric_${metric.key}`) }}</span
               >
               <template #content>
                 <div class="text-left text-sm">{{ metricTooltips[metric.label] }}</div>
@@ -538,12 +562,15 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
   import { getAnalysisStatusClass } from '~/utils/analysis-status'
 
   import PlanAdherence from '~/components/workouts/PlanAdherence.vue'
+  const { t } = useTranslate('share')
+  const { formatLocalizedDate } = useLocalizedDate()
 
-  const { formatDate: baseFormatDate, formatDateTime } = useFormat()
+  const { timezone } = useFormat()
 
   // Public share page - accessible to everyone (authenticated or not)
   definePageMeta({
@@ -563,10 +590,7 @@
 
   const error = computed(() => {
     if (fetchError.value) {
-      return (
-        fetchError.value.data?.message ||
-        'Failed to load workout. The link may be invalid or expired.'
-      )
+      return fetchError.value.data?.message || t.value('workout_load_failed')
     }
     return null
   })
@@ -574,24 +598,36 @@
   // Formatters
   function formatDate(date: string | Date) {
     if (!date) return ''
-    return formatDateTime(date, 'EEEE, MMMM d, yyyy h:mm a')
+    return formatLocalizedDate(date, {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: timezone.value
+    })
   }
 
   const pageTitle = computed(() =>
     workout.value
-      ? `${workout.value.title} - Shared Workout | Coach Wattz`
-      : 'Shared Workout | Coach Wattz'
+      ? `${t.value('workout_meta_title', { title: workout.value.title })} | Coach Wattz`
+      : `${t.value('workout_meta_title_fallback')} | Coach Wattz`
   )
   const pageDescription = computed(() => {
     if (workout.value) {
       const dateStr = formatDate(workout.value.date)
       const summary = workout.value.aiAnalysisJson?.executive_summary || ''
-      return `Check out this ${workout.value.type || ''} workout on Coach Wattz: ${workout.value.title} (${dateStr}). ${summary}`.substring(
-        0,
-        160
-      )
+      return t
+        .value('workout_meta_description', {
+          type: workout.value.type || '',
+          title: workout.value.title,
+          date: dateStr,
+          summary
+        })
+        .substring(0, 160)
     }
-    return 'View shared workout analysis and performance metrics on Coach Wattz.'
+    return t.value('workout_meta_description_fallback')
   })
 
   const config = useRuntimeConfig()
@@ -765,7 +801,11 @@
     if (w.avgTemp !== null && w.avgTemp !== undefined)
       metrics.push({ key: 'temp', label: 'Avg Temperature', value: `${w.avgTemp.toFixed(1)}°C` })
     if (w.trainer !== null && w.trainer !== undefined)
-      metrics.push({ key: 'trainer', label: 'Indoor Trainer', value: w.trainer ? 'Yes' : 'No' })
+      metrics.push({
+        key: 'trainer',
+        label: 'Indoor Trainer',
+        value: w.trainer ? t.value('workout_yes') : t.value('workout_no')
+      })
 
     return metrics
   })

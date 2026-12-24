@@ -3,7 +3,7 @@
     <div v-if="pending" class="flex items-center justify-center py-12">
       <div class="text-center">
         <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500" />
-        <p class="mt-4 text-sm text-gray-600 dark:text-gray-400">Loading profile...</p>
+        <p class="mt-4 text-sm text-gray-600 dark:text-gray-400">{{ t('profile_loading') }}</p>
       </div>
     </div>
 
@@ -13,11 +13,13 @@
           name="i-heroicons-exclamation-triangle"
           class="w-12 h-12 text-red-500 mx-auto mb-4"
         />
-        <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-2">Unavailable</h3>
+        <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+          {{ t('common_unavailable') }}
+        </h3>
         <p class="text-gray-600 dark:text-gray-400 mb-6">
-          This share link may have expired or the profile report is no longer available.
+          {{ t('profile_unavailable_description') }}
         </p>
-        <UButton to="/" color="primary" variant="solid">Go Home</UButton>
+        <UButton to="/" color="primary" variant="solid">{{ t('common_go_home') }}</UButton>
       </div>
     </div>
 
@@ -36,25 +38,31 @@
                   <UAvatar
                     v-if="sharedData?.user?.image"
                     :src="sharedData.user.image"
-                    :alt="sharedData.user.name || 'User'"
+                    :alt="sharedData.user.name || t('common_user')"
                     size="xs"
                   />
                   <span class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ sharedData?.user?.name || 'Coach Wattz User' }}'s Profile
+                    {{
+                      t('profile_owner', {
+                        name: sharedData?.user?.name || t('common_default_user')
+                      })
+                    }}
                   </span>
                 </div>
                 <h1 class="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-                  {{ profile.analysisJson?.title || 'Athlete Profile' }}
+                  {{ profile.analysisJson?.title || t('profile_title') }}
                 </h1>
                 <div class="flex flex-wrap gap-3 text-sm text-gray-600 dark:text-gray-400">
                   <div class="flex items-center gap-1">
                     <UIcon name="i-heroicons-calendar" class="w-4 h-4" />
-                    Generated: {{ formatDate(profile.createdAt) }}
+                    {{ t('profile_generated', { date: formatDate(profile.createdAt) }) }}
                   </div>
                 </div>
               </div>
               <div>
-                <UBadge color="success" size="md" variant="subtle"> Public View </UBadge>
+                <UBadge color="success" size="md" variant="subtle">
+                  {{ t('profile_public_view') }}
+                </UBadge>
               </div>
             </div>
 
@@ -67,7 +75,7 @@
                 class="text-base font-semibold text-blue-900 dark:text-blue-100 mb-4 flex items-center gap-2"
               >
                 <UIcon name="i-heroicons-light-bulb" class="w-5 h-5" />
-                Executive Summary
+                {{ t('profile_executive_summary') }}
               </h3>
               <p class="text-base text-gray-800 dark:text-gray-200 leading-relaxed">
                 {{ profile.analysisJson.executive_summary }}
@@ -84,7 +92,7 @@
               class="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2"
             >
               <UIcon name="i-heroicons-academic-cap" class="w-5 h-5 text-primary-500" />
-              Training Characteristics
+              {{ t('profile_training_characteristics') }}
             </h2>
             <p class="text-gray-700 dark:text-gray-300 leading-relaxed mb-6">
               {{ profile.analysisJson.training_characteristics.training_style }}
@@ -99,7 +107,7 @@
                   class="text-base font-semibold text-green-900 dark:text-green-100 mb-3 flex items-center gap-2"
                 >
                   <UIcon name="i-heroicons-check-circle" class="w-5 h-5" />
-                  Strengths
+                  {{ t('profile_strengths') }}
                 </h3>
                 <ul class="space-y-2">
                   <li
@@ -121,7 +129,7 @@
                   class="text-base font-semibold text-orange-900 dark:text-orange-100 mb-3 flex items-center gap-2"
                 >
                   <UIcon name="i-heroicons-arrow-trending-up" class="w-5 h-5" />
-                  Areas for Development
+                  {{ t('profile_development_areas') }}
                 </h3>
                 <ul class="space-y-2">
                   <li
@@ -152,12 +160,12 @@
                 class="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2"
               >
                 <UIcon name="i-heroicons-heart" class="w-5 h-5 text-pink-500" />
-                Recovery Profile
+                {{ t('profile_recovery_profile') }}
               </h2>
               <div class="space-y-4">
                 <div v-if="profile.analysisJson.recovery_profile.recovery_pattern">
                   <h4 class="text-xs font-semibold uppercase text-gray-500 dark:text-gray-400 mb-1">
-                    Recovery Pattern
+                    {{ t('profile_recovery_pattern') }}
                   </h4>
                   <p class="text-sm text-gray-900 dark:text-gray-100">
                     {{ profile.analysisJson.recovery_profile.recovery_pattern }}
@@ -165,7 +173,7 @@
                 </div>
                 <div v-if="profile.analysisJson.recovery_profile.hrv_trend">
                   <h4 class="text-xs font-semibold uppercase text-gray-500 dark:text-gray-400 mb-1">
-                    HRV Trend
+                    {{ t('profile_hrv_trend') }}
                   </h4>
                   <p class="text-sm text-gray-900 dark:text-gray-100">
                     {{ profile.analysisJson.recovery_profile.hrv_trend }}
@@ -201,12 +209,12 @@
                 class="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2"
               >
                 <UIcon name="i-heroicons-cake" class="w-5 h-5 text-green-500" />
-                Nutrition Profile
+                {{ t('profile_nutrition_profile') }}
               </h2>
               <div class="space-y-4">
                 <div v-if="profile.analysisJson.nutrition_profile.nutrition_pattern">
                   <h4 class="text-xs font-semibold uppercase text-gray-500 dark:text-gray-400 mb-1">
-                    Pattern
+                    {{ t('profile_pattern') }}
                   </h4>
                   <p class="text-sm text-gray-900 dark:text-gray-100">
                     {{ profile.analysisJson.nutrition_profile.nutrition_pattern }}
@@ -214,7 +222,7 @@
                 </div>
                 <div v-if="profile.analysisJson.nutrition_profile.caloric_balance">
                   <h4 class="text-xs font-semibold uppercase text-gray-500 dark:text-gray-400 mb-1">
-                    Caloric Balance
+                    {{ t('profile_caloric_balance') }}
                   </h4>
                   <p class="text-sm text-gray-900 dark:text-gray-100">
                     {{ profile.analysisJson.nutrition_profile.caloric_balance }}
@@ -222,7 +230,7 @@
                 </div>
                 <div v-if="profile.analysisJson.nutrition_profile.macro_distribution">
                   <h4 class="text-xs font-semibold uppercase text-gray-500 dark:text-gray-400 mb-1">
-                    Macro Distribution
+                    {{ t('profile_macro_distribution') }}
                   </h4>
                   <p class="text-sm text-gray-900 dark:text-gray-100">
                     {{ profile.analysisJson.nutrition_profile.macro_distribution }}
@@ -241,13 +249,13 @@
               class="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2"
             >
               <UIcon name="i-heroicons-calendar" class="w-5 h-5 text-indigo-500" />
-              Planning Context
+              {{ t('profile_planning_context') }}
             </h2>
             <div
               class="mb-4 bg-indigo-50 dark:bg-indigo-900/20 p-4 rounded-lg border border-indigo-100 dark:border-indigo-800"
             >
               <h4 class="text-sm font-semibold text-indigo-900 dark:text-indigo-200 mb-1">
-                Current Focus
+                {{ t('profile_current_focus') }}
               </h4>
               <p class="text-indigo-800 dark:text-indigo-300">
                 {{ profile.analysisJson.planning_context.current_focus }}
@@ -257,7 +265,7 @@
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div v-if="profile.analysisJson.planning_context.limitations?.length">
                 <h4 class="text-sm font-semibold text-gray-900 dark:text-white mb-2">
-                  Limitations
+                  {{ t('profile_limitations') }}
                 </h4>
                 <ul class="space-y-1">
                   <li
@@ -272,7 +280,7 @@
               </div>
               <div v-if="profile.analysisJson.planning_context.opportunities?.length">
                 <h4 class="text-sm font-semibold text-gray-900 dark:text-white mb-2">
-                  Opportunities
+                  {{ t('profile_opportunities') }}
                 </h4>
                 <ul class="space-y-1">
                   <li
@@ -300,11 +308,11 @@
               class="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2"
             >
               <UIcon name="i-heroicons-bolt" class="w-5 h-5 text-yellow-500" />
-              Current Fitness
+              {{ t('profile_current_fitness') }}
             </h2>
 
             <div class="flex items-center justify-between mb-4">
-              <span class="text-sm text-gray-500">Status</span>
+              <span class="text-sm text-gray-500">{{ t('profile_status') }}</span>
               <UBadge
                 :color="getStatusBadgeColor(profile.analysisJson.current_fitness.status) as any"
                 size="md"
@@ -337,11 +345,11 @@
               class="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2"
             >
               <UIcon name="i-heroicons-chart-bar" class="w-5 h-5 text-blue-500" />
-              Recent Performance
+              {{ t('profile_recent_performance') }}
             </h2>
 
             <div class="flex items-center justify-between mb-4">
-              <span class="text-sm text-gray-500">Trend</span>
+              <span class="text-sm text-gray-500">{{ t('profile_trend') }}</span>
               <UBadge
                 :color="getTrendBadgeColor(profile.analysisJson.recent_performance.trend) as any"
                 size="md"
@@ -355,7 +363,7 @@
               class="space-y-3"
             >
               <h4 class="text-xs font-semibold uppercase text-gray-500 mt-4 mb-2">
-                Notable Workouts
+                {{ t('profile_notable_workouts') }}
               </h4>
               <div
                 v-for="workout in profile.analysisJson.recent_performance.notable_workouts"
@@ -384,7 +392,7 @@
               class="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2"
             >
               <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-purple-500" />
-              Coaching Insights
+              {{ t('profile_coaching_insights') }}
             </h2>
 
             <div
@@ -403,7 +411,7 @@
                     size="xs"
                     variant="subtle"
                   >
-                    {{ item.priority }}
+                    {{ formatPriority(item.priority) }}
                   </UBadge>
                 </div>
                 <p class="text-gray-800 dark:text-gray-200">{{ item.action }}</p>
@@ -417,10 +425,27 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+  const { t } = useTranslate('share')
+  const { formatLocalizedDate } = useLocalizedDate()
   const route = useRoute()
   const token = route.params.token as string
 
-  const { formatDate, formatShortDate } = useFormat()
+  const { timezone } = useFormat()
+
+  const formatDate = (date: string | Date) =>
+    date
+      ? formatLocalizedDate(date, {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+          timeZone: timezone.value
+        })
+      : ''
+  const formatShortDate = (date: string | Date) =>
+    date
+      ? formatLocalizedDate(date, { month: 'short', day: 'numeric', timeZone: timezone.value })
+      : ''
 
   const {
     data: sharedData,
@@ -442,14 +467,14 @@
 
   const pageTitle = computed(() =>
     profile.value
-      ? `${sharedData.value?.user?.name || 'Athlete'}'s Profile | Coach Wattz`
-      : 'Shared Athlete Profile | Coach Wattz'
+      ? `${t.value('profile_owner', { name: sharedData.value?.user?.name || t.value('profile_athlete') })} | Coach Wattz`
+      : `${t.value('profile_meta_title_fallback')} | Coach Wattz`
   )
   const pageDescription = computed(() => {
     if (profile.value?.analysisJson?.executive_summary) {
       return profile.value.analysisJson.executive_summary.substring(0, 160)
     }
-    return 'View personalized AI endurance coaching analysis and athlete profile on Coach Wattz.'
+    return t.value('profile_meta_description')
   })
 
   useHead({
@@ -471,7 +496,7 @@
             '@type': 'ProfilePage',
             mainEntity: {
               '@type': 'Person',
-              name: sharedData.value?.user?.name || 'Athlete',
+              name: sharedData.value?.user?.name || t.value('profile_athlete'),
               image: sharedData.value?.user?.image,
               description: pageDescription.value
             }
@@ -522,8 +547,16 @@
 
   const formatTrend = (trend: string) => {
     if (!trend) return ''
+    if (['improving', 'stable', 'declining', 'variable'].includes(trend)) {
+      return t.value(`profile_trend_${trend}`)
+    }
     return trend.charAt(0).toUpperCase() + trend.slice(1)
   }
+
+  const formatPriority = (priority: string) =>
+    ['high', 'medium', 'low'].includes(priority)
+      ? t.value(`profile_priority_${priority}`)
+      : priority
 
   definePageMeta({
     layout: 'share'

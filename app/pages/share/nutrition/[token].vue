@@ -4,7 +4,7 @@
       <div class="text-center">
         <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500" />
         <p class="mt-4 text-sm text-gray-600 dark:text-gray-400">
-          Loading shared nutrition data...
+          {{ t('nutrition_loading') }}
         </p>
       </div>
     </div>
@@ -15,9 +15,11 @@
           name="i-heroicons-exclamation-triangle"
           class="w-12 h-12 text-red-500 mx-auto mb-4"
         />
-        <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-2">Unavailable</h3>
+        <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+          {{ t('common_unavailable') }}
+        </h3>
         <p class="text-gray-600 dark:text-gray-400 mb-6">{{ error }}</p>
-        <UButton to="/" color="primary" variant="solid">Go Home</UButton>
+        <UButton to="/" color="primary" variant="solid">{{ t('common_go_home') }}</UButton>
       </div>
     </div>
 
@@ -28,12 +30,18 @@
         <div class="flex items-start justify-between mb-4">
           <div class="flex-1">
             <div class="flex items-center gap-3 mb-2">
-              <UAvatar :src="user?.image || undefined" :alt="user?.name || 'User'" size="xs" />
+              <UAvatar
+                :src="user?.image || undefined"
+                :alt="user?.name || t('common_user')"
+                size="xs"
+              />
               <span class="text-sm text-gray-500 dark:text-gray-400">
-                {{ user?.name || 'Coach Wattz User' }} shared their nutrition
+                {{ t('nutrition_shared_by', { name: user?.name || t('common_default_user') }) }}
               </span>
             </div>
-            <h1 class="text-2xl font-bold text-gray-900 dark:text-white mb-2">Daily Nutrition</h1>
+            <h1 class="text-2xl font-bold text-gray-900 dark:text-white mb-2">
+              {{ t('nutrition_title') }}
+            </h1>
             <div class="flex flex-wrap gap-3 text-sm text-gray-600 dark:text-gray-400">
               <div class="flex items-center gap-1">
                 <UIcon name="i-heroicons-calendar" class="w-4 h-4" />
@@ -52,7 +60,9 @@
           <div class="text-3xl font-bold text-orange-900 dark:text-orange-100">
             {{ nutrition.calories }}
           </div>
-          <div class="text-sm text-orange-700 dark:text-orange-300 mt-1">Calories</div>
+          <div class="text-sm text-orange-700 dark:text-orange-300 mt-1">
+            {{ t('nutrition_calories') }}
+          </div>
         </div>
 
         <div
@@ -62,7 +72,9 @@
           <div class="text-3xl font-bold text-red-900 dark:text-red-100">
             {{ Math.round(nutrition.protein) }}g
           </div>
-          <div class="text-sm text-red-700 dark:text-red-300 mt-1">Protein</div>
+          <div class="text-sm text-red-700 dark:text-red-300 mt-1">
+            {{ t('nutrition_protein') }}
+          </div>
         </div>
 
         <div
@@ -72,7 +84,9 @@
           <div class="text-3xl font-bold text-amber-900 dark:text-amber-100">
             {{ Math.round(nutrition.carbs) }}g
           </div>
-          <div class="text-sm text-amber-700 dark:text-amber-300 mt-1">Carbs</div>
+          <div class="text-sm text-amber-700 dark:text-amber-300 mt-1">
+            {{ t('nutrition_carbs') }}
+          </div>
         </div>
 
         <div
@@ -82,7 +96,7 @@
           <div class="text-3xl font-bold text-blue-900 dark:text-blue-100">
             {{ Math.round(nutrition.fat) }}g
           </div>
-          <div class="text-sm text-blue-700 dark:text-blue-300 mt-1">Fat</div>
+          <div class="text-sm text-blue-700 dark:text-blue-300 mt-1">{{ t('nutrition_fat') }}</div>
         </div>
       </div>
 
@@ -92,7 +106,7 @@
       >
         <template #header>
           <h3 class="text-base font-black uppercase tracking-widest text-gray-900 dark:text-white">
-            Nutrition Scores
+            {{ t('nutrition_scores') }}
           </h3>
         </template>
         <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
@@ -100,25 +114,33 @@
             <div class="text-2xl font-bold text-gray-900 dark:text-white">
               {{ nutrition.overallScore }}%
             </div>
-            <div class="text-xs text-gray-500 uppercase tracking-widest">Overall</div>
+            <div class="text-xs text-gray-500 uppercase tracking-widest">
+              {{ t('nutrition_overall') }}
+            </div>
           </div>
           <div v-if="nutrition.macroBalanceScore != null">
             <div class="text-2xl font-bold text-gray-900 dark:text-white">
               {{ nutrition.macroBalanceScore }}%
             </div>
-            <div class="text-xs text-gray-500 uppercase tracking-widest">Macro Balance</div>
+            <div class="text-xs text-gray-500 uppercase tracking-widest">
+              {{ t('nutrition_macro_balance') }}
+            </div>
           </div>
           <div v-if="nutrition.qualityScore != null">
             <div class="text-2xl font-bold text-gray-900 dark:text-white">
               {{ nutrition.qualityScore }}%
             </div>
-            <div class="text-xs text-gray-500 uppercase tracking-widest">Quality</div>
+            <div class="text-xs text-gray-500 uppercase tracking-widest">
+              {{ t('nutrition_quality') }}
+            </div>
           </div>
           <div v-if="nutrition.hydrationScore != null">
             <div class="text-2xl font-bold text-gray-900 dark:text-white">
               {{ nutrition.hydrationScore }}%
             </div>
-            <div class="text-xs text-gray-500 uppercase tracking-widest">Hydration</div>
+            <div class="text-xs text-gray-500 uppercase tracking-widest">
+              {{ t('nutrition_hydration') }}
+            </div>
           </div>
         </div>
       </UCard>
@@ -133,7 +155,7 @@
             <h2
               class="text-base font-black uppercase tracking-widest text-gray-900 dark:text-white"
             >
-              AI Analysis
+              {{ t('nutrition_ai_analysis') }}
             </h2>
           </div>
         </template>
@@ -146,7 +168,10 @@
 </template>
 
 <script setup lang="ts">
-  const { formatDateTime } = useFormat()
+  import { useTranslate } from '@tolgee/vue'
+  const { t } = useTranslate('share')
+  const { formatLocalizedDate } = useLocalizedDate()
+  const { timezone } = useFormat()
 
   definePageMeta({
     layout: 'share'
@@ -168,25 +193,28 @@
 
   const error = computed(() => {
     if (fetchError.value) {
-      return (
-        fetchError.value.data?.message ||
-        'Failed to load nutrition data. The link may be invalid or expired.'
-      )
+      return fetchError.value.data?.message || t.value('nutrition_load_failed')
     }
     return null
   })
 
   function formatDate(date: string | Date) {
     if (!date) return ''
-    return formatDateTime(date, 'EEEE, MMMM d, yyyy')
+    return formatLocalizedDate(date, {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: timezone.value
+    })
   }
 
   const pageTitle = computed(() =>
     nutrition.value
-      ? `Daily Nutrition - ${formatDate(nutrition.value.date)} | Coach Wattz`
-      : 'Shared Nutrition | Coach Wattz'
+      ? `${t.value('nutrition_meta_title', { date: formatDate(nutrition.value.date) })} | Coach Wattz`
+      : `${t.value('nutrition_meta_title_fallback')} | Coach Wattz`
   )
-  const pageDescription = computed(() => 'View shared nutrition data on Coach Wattz.')
+  const pageDescription = computed(() => t.value('nutrition_meta_description'))
 
   useHead({
     title: pageTitle,

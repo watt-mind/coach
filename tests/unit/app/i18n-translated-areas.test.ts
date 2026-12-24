@@ -26,6 +26,7 @@ const AREAS = [
   ['dashboard', 'feed_'],
   ['profile', 'trophy_'],
   ['recommendations', ''],
+  ['share', ''],
   ['profile', 'athlete_'],
   ['profile', 'settings_'],
   ['profile', 'goals_'],
