@@ -15,9 +15,6 @@
             />
           </div>
         </template>
-        <template #title>
-          <CoachingNavbarLinks :title="athlete?.name || undefined" />
-        </template>
         <template #right>
           <div class="flex items-center gap-2">
             <UButton

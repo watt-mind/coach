@@ -1,11 +1,7 @@
 import { useIntervalFn } from '@vueuse/core'
 
 export type LoadingContext =
-  | 'general'
-  | 'daily-checkin'
-  | 'workout-analysis'
-  | 'nutrition-analysis'
-  | 'athlete-profile'
+  'general' | 'daily-checkin' | 'workout-analysis' | 'nutrition-analysis' | 'athlete-profile'
 
 const MESSAGE_POOLS: Record<LoadingContext, string[]> = {
   general: [

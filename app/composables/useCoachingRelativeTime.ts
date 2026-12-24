@@ -1,17 +1,12 @@
 import { useTolgee } from '@tolgee/vue'
 import { formatDistanceToNow } from 'date-fns'
-import { de, enUS, es, fr, hu, it, ja, nl, ru, zhCN } from 'date-fns/locale'
-
-const DATE_LOCALES = { de, en: enUS, es, fr, hu, it, ja, nl, ru, zh: zhCN }
+import { dateLocaleFor } from '~/utils/date-locale'
 
 /** The date-fns locale of the interface language, for `format(..., { locale: dateLocale() })`. */
 export function useDateFnsLocale() {
   const tolgee = useTolgee(['language'])
 
-  const dateLocale = () => {
-    const language = tolgee.value?.getLanguage() as keyof typeof DATE_LOCALES | undefined
-    return (language && DATE_LOCALES[language]) || enUS
-  }
+  const dateLocale = () => dateLocaleFor(tolgee.value?.getLanguage())
 
   return { dateLocale }
 }

@@ -1,5 +1,5 @@
 <template>
-  <UDashboardPanel id="plan-architect" :ui="{ body: 'pb-4 sm:pb-6' }">
+  <UDashboardPanel id="plan-architect" :ui="{ body: 'p-0 sm:p-0 lg:p-0' }">
     <template #header>
       <UDashboardNavbar>
         <template #leading>
@@ -84,7 +84,7 @@
     </template>
 
     <template #body>
-      <div class="min-h-full bg-default">
+      <div class="min-h-full">
         <ClientOnly>
           <div class="px-0 py-4 sm:p-6">
             <div v-if="loading" class="space-y-4">

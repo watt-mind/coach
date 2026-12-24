@@ -591,7 +591,7 @@
           class="flex min-w-0 items-center"
           :class="collapsed ? 'justify-center' : 'px-2.5'"
         >
-          <BrandLettering v-if="!collapsed" light-class="h-3.5" dark-class="h-7" />
+          <BrandLettering v-if="!collapsed" on-dark size-class="h-3.5" />
           <img
             v-else
             src="/media/logo.svg"

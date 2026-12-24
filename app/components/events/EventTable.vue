@@ -141,12 +141,12 @@
               <td class="hidden lg:table-cell px-6 py-4 whitespace-nowrap text-sm text-toned">
                 {{ formatLocation(event) }}
               </td>
-              <td class="hidden xl:table-cell px-6 py-4 whitespace-nowrap">
+              <td class="hidden xl:table-cell px-6 py-4">
                 <div class="flex flex-wrap gap-1">
                   <span
                     v-for="goal in event.goals"
                     :key="goal.id"
-                    class="px-2 py-0.5 rounded-full text-2xs bg-elevated text-default font-medium"
+                    class="px-2 py-0.5 rounded-md text-2xs bg-elevated text-default font-medium"
                   >
                     {{ goal.title }}
                   </span>

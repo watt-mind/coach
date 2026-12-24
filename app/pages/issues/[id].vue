@@ -738,7 +738,7 @@
                       :color="getStatusColor(report.status)"
                       variant="soft"
                       size="md"
-                      class="w-full justify-center font-semibold"
+                      class="font-semibold"
                     >
                       {{ enumLabel(report.status) }}
                     </UBadge>

@@ -1,5 +1,5 @@
 <template>
-  <UDashboardPanel id="workout-map-detail" :ui="{ body: 'pb-4 sm:pb-6' }">
+  <UDashboardPanel id="workout-map-detail" :ui="{ body: 'p-0 sm:p-0 lg:p-0' }">
     <template #header>
       <UDashboardNavbar
         :title="workout ? t('map_title', { title: workout.title }) : t('map_analysis')"

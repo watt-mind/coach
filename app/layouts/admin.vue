@@ -304,7 +304,7 @@
           class="flex items-center w-full overflow-hidden shrink-0"
           :class="collapsed ? 'p-1 justify-center' : 'p-4 justify-start lg:justify-center'"
         >
-          <BrandLettering v-if="!collapsed" light-class="h-4 lg:h-5" dark-class="h-8 lg:h-10" />
+          <BrandLettering v-if="!collapsed" on-dark size-class="h-4 lg:h-5" />
           <img
             v-else
             src="/media/logo.webp"

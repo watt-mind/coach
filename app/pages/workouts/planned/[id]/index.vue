@@ -481,7 +481,10 @@
             </div>
           </div>
 
-          <div v-if="coachAdviceText" class="bg-elevated rounded-xl p-6 border border-default">
+          <div
+            v-if="coachAdviceText"
+            class="bg-default rounded-xl p-4 sm:p-5 border border-default"
+          >
             <div class="flex flex-col gap-4">
               <div class="flex items-center justify-between gap-4">
                 <div class="flex items-center gap-3">

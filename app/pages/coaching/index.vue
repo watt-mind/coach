@@ -5,9 +5,6 @@
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
-        <template #title>
-          <CoachingNavbarLinks />
-        </template>
         <template #right>
           <div class="flex items-center gap-2">
             <ClientOnly>
