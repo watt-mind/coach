@@ -1,5 +1,4 @@
 <script setup lang="ts">
-  import { renderSafeMarkdown } from '~/utils/publicRichText'
   import { useTranslate } from '@tolgee/vue'
   import type { DropdownMenuItem } from '@nuxt/ui'
   import AnalysisDetails from '~/components/workouts/detail/AnalysisDetails.vue'
@@ -8,6 +7,7 @@
   import { plainAnalysisText } from '~/utils/analysis-text'
   import { upperFirst } from '~/utils/enum-label'
   import { planMatchKey } from '~/utils/plan-adherence'
+  import { renderSafeMarkdown } from '~/utils/publicRichText'
 
   const props = defineProps<{
     workout: any
