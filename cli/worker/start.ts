@@ -431,6 +431,8 @@ async function runWithDeadline<T>(
 
 /** How long a job of a full queue waits in Redis before it asks for a slot again. */
 export const FULL_QUEUE_DELAY_MS = 10_000
+/** The same for the limit of one user, who may be watching the screen for the result. */
+export const FULL_USER_QUEUE_DELAY_MS = 5_000
 
 /**
  * Runs at most `limit` pieces of work at a time for each key, within this process. Work that finds
@@ -492,9 +494,6 @@ export async function processMainTaskJob(
   const userTag = tags.find((tag: unknown) => typeof tag === 'string' && tag.startsWith('user:'))
   const userId = typeof userTag === 'string' ? userTag.slice('user:'.length) : null
   const runId = formatTaskRunId('redis', String(job.id))
-  console.log(
-    chalk.cyan(`[TaskJob ${job.id}]`) + ` Processing background task ${chalk.bold(taskId)}`
-  )
   const publishRunning = async () => {
     if (!userId) return
     await publishTaskRunUpdateEvent(userId, taskId, runId, {
@@ -509,19 +508,22 @@ export async function processMainTaskJob(
       ? `${options.queueName}:${options.concurrencyKey || 'global'}`
       : options.concurrencyKey
     const concurrencyLimit = Math.max(1, Number(options.concurrencyLimit) || 5)
-    // A limit shared by all users can keep a job waiting for long. It goes back to Redis then,
-    // without using up an attempt, so that this worker slot can take other work.
-    const deferJob =
-      token && options.queueName && !options.concurrencyKey
-        ? async (): Promise<never> => {
-            await job.moveToDelayed(Date.now() + FULL_QUEUE_DELAY_MS, token)
-            throw new DelayedError()
-          }
-        : undefined
+    // A job over its limit goes back to Redis, without using up an attempt, so that this worker
+    // slot can take other work. Otherwise the jobs of one user could hold all slots.
+    const fullQueueDelayMs = options.concurrencyKey ? FULL_USER_QUEUE_DELAY_MS : FULL_QUEUE_DELAY_MS
+    const deferJob = token
+      ? async (): Promise<never> => {
+          await job.moveToDelayed(Date.now() + fullQueueDelayMs, token)
+          throw new DelayedError()
+        }
+      : undefined
     const result = await runWithConcurrencyKey(
       queueScope,
       concurrencyLimit,
       async () => {
+        console.log(
+          chalk.cyan(`[TaskJob ${job.id}]`) + ` Processing background task ${chalk.bold(taskId)}`
+        )
         await publishRunning()
         return runWithDeadline(taskId, Number(options.maxDuration), (signal) =>
           executeRegisteredTask(taskId, payload, {
