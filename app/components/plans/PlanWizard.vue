@@ -16,7 +16,10 @@
         class="mb-4 hidden items-center justify-start gap-2 overflow-x-auto pb-2 scroll-smooth sm:flex"
       >
         <!-- Step 1 -->
-        <div class="flex items-center flex-shrink-0">
+        <div
+          :aria-current="step === 1 ? 'step' : undefined"
+          class="flex items-center flex-shrink-0"
+        >
           <div
             class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
             :class="step >= 1 ? 'bg-primary text-inverted' : 'bg-accented text-muted'"
@@ -35,7 +38,10 @@
         </div>
 
         <!-- Step 2 -->
-        <div class="flex items-center flex-shrink-0">
+        <div
+          :aria-current="step === 2 ? 'step' : undefined"
+          class="flex items-center flex-shrink-0"
+        >
           <div
             class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
             :class="step >= 2 ? 'bg-primary text-inverted' : 'bg-accented text-muted'"
@@ -54,7 +60,10 @@
         </div>
 
         <!-- Step 3 (NEW) -->
-        <div class="flex items-center flex-shrink-0">
+        <div
+          :aria-current="step === 3 ? 'step' : undefined"
+          class="flex items-center flex-shrink-0"
+        >
           <div
             class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
             :class="step >= 3 ? 'bg-primary text-inverted' : 'bg-accented text-muted'"
@@ -73,7 +82,10 @@
         </div>
 
         <!-- Step 4 -->
-        <div class="flex items-center flex-shrink-0">
+        <div
+          :aria-current="step === 4 ? 'step' : undefined"
+          class="flex items-center flex-shrink-0"
+        >
           <div
             class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
             :class="step >= 4 ? 'bg-primary text-inverted' : 'bg-accented text-muted'"
@@ -92,7 +104,10 @@
         </div>
 
         <!-- Step 5 -->
-        <div class="flex items-center flex-shrink-0">
+        <div
+          :aria-current="step === 5 ? 'step' : undefined"
+          class="flex items-center flex-shrink-0"
+        >
           <div
             class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
             :class="step >= 5 ? 'bg-primary text-inverted' : 'bg-accented text-muted'"
@@ -111,7 +126,10 @@
         </div>
 
         <!-- Step 6 -->
-        <div class="flex items-center flex-shrink-0">
+        <div
+          :aria-current="step === 6 ? 'step' : undefined"
+          class="flex items-center flex-shrink-0"
+        >
           <div
             class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
             :class="step >= 6 ? 'bg-primary text-inverted' : 'bg-accented text-muted'"
@@ -251,11 +269,13 @@
             <div
               v-for="type in availableActivityTypes"
               :key="type.value"
+              v-press
+              :aria-pressed="selectedActivityTypes.includes(type.value)"
               class="p-3 rounded-lg border-2 text-center cursor-pointer transition-all select-none"
               :class="
                 selectedActivityTypes.includes(type.value)
                   ? 'border-primary bg-primary/5 ring-1 ring-primary/50'
-                  : 'border-default hover:border-accented opacity-70'
+                  : 'border-default text-muted hover:border-accented'
               "
               @click="
                 () => {
@@ -292,7 +312,14 @@
             >
           </div>
 
-          <USlider v-model="volumeHours" :min="3" :max="20" :step="0.5" color="primary" />
+          <USlider
+            v-model="volumeHours"
+            :aria-label="t('wizard_hours_per_week')"
+            :min="3"
+            :max="20"
+            :step="0.5"
+            color="primary"
+          />
 
           <div class="flex justify-between text-xs text-muted px-1">
             <span>{{ t('wizard_volume_low') }}</span>
@@ -329,6 +356,7 @@
             <button
               v-for="strat in strategyOptions"
               :key="strat.value"
+              :aria-pressed="strategy === strat.value"
               class="relative p-4 rounded-lg border-2 text-left transition-all group overflow-hidden"
               :class="strategy === strat.value ? 'border-primary bg-primary/5' : 'border-default'"
               @click="
@@ -349,6 +377,7 @@
                 <!-- Simple SVG sparklines -->
                 <svg
                   v-if="strat.value === 'LINEAR'"
+                  aria-hidden="true"
                   viewBox="0 0 100 20"
                   class="w-full h-full stroke-current text-primary"
                   fill="none"
@@ -357,6 +386,7 @@
                 </svg>
                 <svg
                   v-else-if="strat.value === 'POLARIZED'"
+                  aria-hidden="true"
                   viewBox="0 0 100 20"
                   class="w-full h-full stroke-current text-primary"
                   fill="none"
@@ -368,6 +398,7 @@
                 </svg>
                 <svg
                   v-else-if="strat.value === 'BLOCK'"
+                  aria-hidden="true"
                   viewBox="0 0 100 20"
                   class="w-full h-full stroke-current text-primary"
                   fill="none"
@@ -380,6 +411,7 @@
                 </svg>
                 <svg
                   v-else-if="strat.value === 'UNDULATING'"
+                  aria-hidden="true"
                   viewBox="0 0 100 20"
                   class="w-full h-full stroke-current text-primary"
                   fill="none"
@@ -388,6 +420,7 @@
                 </svg>
                 <svg
                   v-else-if="strat.value === 'REVERSE'"
+                  aria-hidden="true"
                   viewBox="0 0 100 20"
                   class="w-full h-full stroke-current text-primary"
                   fill="none"
@@ -396,6 +429,7 @@
                 </svg>
                 <svg
                   v-else-if="strat.value === 'MAINTENANCE'"
+                  aria-hidden="true"
                   viewBox="0 0 100 20"
                   class="w-full h-full stroke-current text-primary"
                   fill="none"
@@ -432,6 +466,7 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
               class="p-3 rounded-lg border-2 text-left transition-all flex items-start gap-3"
+              :aria-pressed="recoveryRhythm === 2"
               :class="
                 recoveryRhythm === 2
                   ? 'border-primary bg-primary/5'
@@ -458,6 +493,7 @@
 
             <button
               class="p-3 rounded-lg border-2 text-left transition-all flex items-start gap-3"
+              :aria-pressed="recoveryRhythm === 3"
               :class="
                 recoveryRhythm === 3
                   ? 'border-primary bg-primary/5'
@@ -484,6 +520,7 @@
 
             <button
               class="p-3 rounded-lg border-2 text-left transition-all flex items-start gap-3"
+              :aria-pressed="recoveryRhythm === 4"
               :class="
                 recoveryRhythm === 4
                   ? 'border-primary bg-primary/5'
@@ -510,6 +547,7 @@
 
             <button
               class="p-3 rounded-lg border-2 text-left transition-all flex items-start gap-3"
+              :aria-pressed="recoveryRhythm === 5"
               :class="
                 recoveryRhythm === 5
                   ? 'border-primary bg-primary/5'
@@ -546,6 +584,7 @@
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <button
               class="p-3 rounded-lg border-2 text-left transition-all flex flex-col gap-2"
+              :aria-pressed="startingPhase === 'BASE'"
               :class="
                 startingPhase === 'BASE'
                   ? 'border-primary bg-primary/5'
@@ -568,6 +607,7 @@
 
             <button
               class="p-3 rounded-lg border-2 text-left transition-all flex flex-col gap-2"
+              :aria-pressed="startingPhase === 'BUILD'"
               :class="
                 startingPhase === 'BUILD'
                   ? 'border-primary bg-primary/5'
@@ -590,6 +630,7 @@
 
             <button
               class="p-3 rounded-lg border-2 text-left transition-all flex flex-col gap-2"
+              :aria-pressed="startingPhase === 'PEAK'"
               :class="
                 startingPhase === 'PEAK'
                   ? 'border-primary bg-primary/5'
@@ -622,7 +663,7 @@
                 :class="{ 'text-primary font-medium': !isEventBased }"
                 >{{ t('wizard_duration') }}</span
               >
-              <USwitch v-model="isEventBased" size="lg" />
+              <USwitch v-model="isEventBased" :aria-label="t('wizard_event_date')" size="lg" />
               <span
                 class="text-xs text-muted"
                 :class="{ 'text-primary font-medium': isEventBased }"
@@ -648,14 +689,19 @@
               <label class="block text-xs font-medium text-muted mb-1">{{
                 t('wizard_duration')
               }}</label>
-              <USelect v-model="durationWeeks" :items="durationOptions" value-key="value" />
+              <USelect
+                v-model="durationWeeks"
+                :aria-label="t('wizard_duration')"
+                :items="durationOptions"
+                value-key="value"
+              />
             </div>
 
             <div>
               <label class="block text-xs font-medium text-muted mb-1">{{
                 t('wizard_start_date')
               }}</label>
-              <UInput v-model="startDate" type="date" />
+              <UInput v-model="startDate" :aria-label="t('wizard_start_date')" type="date" />
             </div>
           </div>
         </div>
@@ -685,7 +731,7 @@
             class="bg-muted p-4 rounded-lg flex items-start gap-3"
           >
             <UIcon name="i-ph-sparkle-bold" class="w-5 h-5 text-primary mt-0.5 flex-shrink-0" />
-            <div class="text-sm text-primary/90 leading-relaxed">
+            <div class="text-sm text-primary leading-relaxed">
               &ldquo;{{ generatedPlan.description }}&rdquo;
             </div>
           </div>
@@ -835,6 +881,7 @@
                 <div
                   v-for="workout in independentWorkouts"
                   :key="workout.id"
+                  data-mouse-shortcut
                   class="flex items-center gap-3 p-2 hover:bg-muted rounded cursor-pointer transition-colors"
                   :class="anchorWorkoutIds.includes(workout.id) ? 'bg-primary/5' : ''"
                   @click="
@@ -844,6 +891,7 @@
                   "
                 >
                   <UCheckbox
+                    :aria-label="workout.title"
                     :model-value="anchorWorkoutIds.includes(workout.id)"
                     @update:model-value="toggleAnchor(workout.id)"
                     @click.stop
@@ -922,7 +970,7 @@
 
           <div class="bg-muted p-4 rounded-lg flex items-start gap-3">
             <UIcon name="i-ph-lightbulb-bold" class="w-5 h-5 text-primary mt-0.5" />
-            <div class="text-xs text-primary/80 leading-relaxed">
+            <div class="text-xs text-primary leading-relaxed">
               <strong>{{ t('wizard_tip_label') }}</strong> {{ t('wizard_tip_text') }}
             </div>
           </div>
@@ -953,7 +1001,7 @@
             class="bg-muted p-4 rounded-lg flex items-start gap-3"
           >
             <UIcon name="i-ph-sparkle-bold" class="w-5 h-5 text-primary mt-0.5 flex-shrink-0" />
-            <div class="text-sm text-primary/90 leading-relaxed">
+            <div class="text-sm text-primary leading-relaxed">
               &ldquo;{{ generatedPlan.description }}&rdquo;
             </div>
           </div>

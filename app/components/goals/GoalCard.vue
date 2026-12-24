@@ -1,5 +1,6 @@
 <template>
   <UCard
+    data-mouse-shortcut
     class="cursor-pointer hover:bg-muted transition-colors group"
     :ui="mobileListCardUi"
     @click="
@@ -16,11 +17,13 @@
           <UIcon :name="typeIcon" class="w-5 h-5" />
         </div>
         <div>
-          <h3
+          <h2
             class="text-base font-semibold text-highlighted group-hover:text-primary transition-colors"
           >
-            {{ goal.title }}
-          </h3>
+            <button type="button" class="text-left" @click.stop="emit('edit', goal)">
+              {{ goal.title }}
+            </button>
+          </h2>
           <p class="text-xs text-muted mt-0.5">{{ typeLabel }}</p>
 
           <div class="mt-3 flex flex-wrap gap-2">
@@ -56,6 +59,7 @@
           <span class="text-muted">{{ t('card_target_weight', { value: goal.targetValue }) }}</span>
         </div>
         <UProgress
+          :aria-label="goal.title"
           :model-value="calculateGoalProgress(goal.startValue, goal.currentValue, goal.targetValue)"
           size="sm"
           color="primary"

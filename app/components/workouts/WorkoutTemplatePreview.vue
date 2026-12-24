@@ -23,9 +23,12 @@
         class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between pb-6 border-b border-default"
       >
         <div class="min-w-0 space-y-2">
-          <h2 class="text-lg font-semibold text-highlighted truncate">
+          <component
+            :is="pageTitle ? 'h1' : 'h2'"
+            class="text-lg font-semibold text-highlighted truncate"
+          >
             {{ template.title }}
-          </h2>
+          </component>
           <div class="flex flex-wrap items-center gap-3">
             <div
               class="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-primary/10 text-primary border border-primary/20"
@@ -106,9 +109,9 @@
     <!-- Execution Plan (Full Width) -->
     <div v-if="template" class="space-y-4">
       <div class="flex items-center justify-between px-1">
-        <h3 class="text-base font-semibold text-highlighted">
+        <component :is="sectionTag" class="text-base font-semibold text-highlighted">
           {{ t('preview_execution_plan') }}
-        </h3>
+        </component>
       </div>
 
       <component
@@ -131,9 +134,9 @@
         <div class="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-muted mb-4">
           <UIcon name="i-ph-chart-bar-bold" class="w-6 h-6 text-muted" />
         </div>
-        <h3 class="text-base font-semibold text-highlighted mb-1">
+        <component :is="sectionTag" class="text-base font-semibold text-highlighted mb-1">
           {{ t('preview_structure_pending') }}
-        </h3>
+        </component>
         <p class="text-xs text-muted max-w-xs mx-auto">
           {{ t('preview_structure_pending_desc') }}
         </p>
@@ -157,7 +160,11 @@
     loading?: boolean
     generating?: boolean
     allowEdit?: boolean
+    /** The title is the h1 when the preview is the whole page. */
+    pageTitle?: boolean
   }>()
+
+  const sectionTag = computed(() => (props.pageTitle ? 'h2' : 'h3'))
 
   defineEmits<{
     save: [event: unknown]

@@ -3,6 +3,7 @@
     <template v-for="(segment, index) in segments" :key="index">
       <UTooltip v-if="segment.isTerm" :text="segment.definition" :content="{ side: 'top' }">
         <span
+          tabindex="0"
           class="cursor-help border-b border-dashed border-accented hover:border-primary hover:text-primary transition-colors"
         >
           {{ segment.text }}

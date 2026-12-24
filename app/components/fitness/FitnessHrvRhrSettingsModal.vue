@@ -41,6 +41,7 @@
               </div>
               <USelect
                 v-model.number="settings.baselineDays"
+                :aria-label="t('hrv_modal_window')"
                 :items="[
                   { label: t('period_7_days'), value: 7 },
                   { label: t('period_14_days'), value: 14 },
@@ -62,6 +63,7 @@
                 >
               </div>
               <USlider
+                :aria-label="t('hrv_modal_range_width')"
                 :model-value="settings.stdDevMultiplier * 10"
                 :min="5"
                 :max="20"
@@ -91,6 +93,7 @@
               </div>
               <USelect
                 v-model="settings.type"
+                :aria-label="t('chart_modal_chart_type')"
                 :items="[
                   { label: t('chart_modal_line'), value: 'line' },
                   { label: t('chart_modal_bar'), value: 'bar' }
@@ -106,6 +109,7 @@
               </div>
               <USelect
                 v-model="settings.yScale"
+                :aria-label="t('chart_modal_y_scaling')"
                 :items="[
                   { label: t('chart_modal_scale_dynamic'), value: 'dynamic' },
                   { label: t('chart_modal_scale_fixed'), value: 'fixed' }
@@ -122,7 +126,14 @@
                 </div>
                 <span class="text-xs font-semibold text-primary">{{ settings.hrvMin }}ms</span>
               </div>
-              <USlider v-model="settings.hrvMin" :min="0" :max="100" :step="5" size="sm" />
+              <USlider
+                v-model="settings.hrvMin"
+                :aria-label="t('hrv_modal_axis_min')"
+                :min="0"
+                :max="100"
+                :step="5"
+                size="sm"
+              />
             </div>
 
             <div class="flex items-center justify-between">
@@ -132,14 +143,14 @@
                 </div>
                 <div class="text-xs text-muted">{{ t('hrv_modal_inverse_help') }}</div>
               </div>
-              <USwitch v-model="settings.inverseRhr" />
+              <USwitch v-model="settings.inverseRhr" :aria-label="t('hrv_modal_inverse')" />
             </div>
 
             <div class="flex items-center justify-between">
               <div class="text-sm font-medium text-highlighted">
                 {{ t('hrv_modal_line_smoothing') }}
               </div>
-              <USwitch v-model="settings.smooth" />
+              <USwitch v-model="settings.smooth" :aria-label="t('hrv_modal_line_smoothing')" />
             </div>
 
             <div class="flex items-center justify-between">
@@ -149,7 +160,7 @@
                 </div>
                 <div class="text-xs text-muted">{{ t('hrv_modal_sleep_bars_help') }}</div>
               </div>
-              <USwitch v-model="settings.showSleepBars" />
+              <USwitch v-model="settings.showSleepBars" :aria-label="t('hrv_modal_sleep_bars')" />
             </div>
 
             <div class="flex items-center justify-between">
@@ -159,7 +170,7 @@
                 </div>
                 <div class="text-xs text-muted">{{ t('chart_modal_show_labels_help') }}</div>
               </div>
-              <USwitch v-model="settings.showLabels" />
+              <USwitch v-model="settings.showLabels" :aria-label="t('chart_modal_show_labels')" />
             </div>
 
             <div class="flex items-center justify-between">
@@ -169,7 +180,7 @@
                 </div>
                 <div class="text-xs text-muted">{{ t('hrv_modal_axis_titles_help') }}</div>
               </div>
-              <USwitch v-model="settings.showAxisTitles" />
+              <USwitch v-model="settings.showAxisTitles" :aria-label="t('hrv_modal_axis_titles')" />
             </div>
 
             <div class="space-y-2">
@@ -182,6 +193,7 @@
                 >
               </div>
               <USlider
+                :aria-label="t('hrv_modal_area_opacity')"
                 :model-value="(settings.opacity || 0) * 100"
                 :min="0"
                 :max="50"
@@ -211,14 +223,21 @@
                   {{ t('hrv_modal_wellness_help') }}
                 </div>
               </div>
-              <USwitch v-model="settings.showWellnessEvents" />
+              <USwitch
+                v-model="settings.showWellnessEvents"
+                :aria-label="t('chart_modal_wellness_events')"
+              />
             </div>
             <div v-if="settings.showWellnessEvents" class="pl-4 space-y-3">
               <div class="flex items-center justify-between">
                 <div class="text-xs font-medium text-default">
                   {{ t('chart_modal_daily_checkins') }}
                 </div>
-                <USwitch v-model="settings.showDailyCheckins" size="xs" />
+                <USwitch
+                  v-model="settings.showDailyCheckins"
+                  :aria-label="t('chart_modal_daily_checkins')"
+                  size="xs"
+                />
               </div>
             </div>
             <div class="grid grid-cols-2 gap-3">

@@ -9,6 +9,7 @@
   >
     <svg
       v-if="pathData"
+      aria-hidden="true"
       :viewBox="viewBox"
       class="w-full h-full"
       fill="none"

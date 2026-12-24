@@ -133,7 +133,9 @@
               <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-muted">
                 {{ t('col_advice') }}
               </th>
-              <th scope="col" class="px-4 py-3 text-right"></th>
+              <th scope="col" class="px-4 py-3 text-right">
+                <span class="sr-only">{{ $t({ key: 'actions', ns: 'a11y' }) }}</span>
+              </th>
             </tr>
           </thead>
           <tbody class="divide-y divide-default">

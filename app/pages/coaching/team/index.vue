@@ -219,6 +219,7 @@
             <UCard
               v-for="membership in teams"
               :key="membership.id"
+              v-press
               :ui="mobileListCardUi"
               class="hover:ring-2 hover:ring-primary transition-all cursor-pointer group"
               @click="

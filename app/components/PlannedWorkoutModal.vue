@@ -58,6 +58,7 @@
               </div>
 
               <div
+                v-press
                 class="px-5 py-3.5 flex justify-between items-center cursor-pointer hover:bg-muted transition-all group"
                 @click="
                   () => {
@@ -78,6 +79,7 @@
               </div>
 
               <div
+                v-press
                 class="px-5 py-3.5 flex justify-between items-center cursor-pointer hover:bg-muted transition-all group"
                 @click="
                   () => {
@@ -136,6 +138,7 @@
                 }}</span>
                 <USelectMenu
                   v-model="fuelingStrategy"
+                  :aria-label="t('modal_fueling_strategy')"
                   :items="fuelingStrategies"
                   value-key="value"
                   size="xs"
@@ -424,6 +427,7 @@
               v-for="workout in availableWorkouts"
               :key="workout.id"
               :disabled="loading"
+              :aria-pressed="selectedWorkoutId === workout.id"
               class="w-full text-left p-3 rounded-lg border-2 transition-colors"
               :class="[
                 selectedWorkoutId === workout.id
@@ -548,14 +552,25 @@
             <label class="block text-sm font-medium text-default">
               {{ t('modal_field_title') }} <span class="text-error">*</span>
             </label>
-            <UInput v-model="manualWorkout.title" :placeholder="t('modal_title_placeholder')" />
+            <UInput
+              v-model="manualWorkout.title"
+              aria-required="true"
+              :aria-label="t('modal_field_title')"
+              :placeholder="t('modal_title_placeholder')"
+            />
           </div>
 
           <div class="space-y-2">
             <label class="block text-sm font-medium text-default">
               {{ t('detail_duration_minutes') }} <span class="text-error">*</span>
             </label>
-            <UInput v-model="manualWorkout.durationMinutes" type="number" placeholder="60" />
+            <UInput
+              v-model="manualWorkout.durationMinutes"
+              aria-required="true"
+              :aria-label="t('detail_duration_minutes')"
+              type="number"
+              placeholder="60"
+            />
           </div>
 
           <div class="space-y-2">
@@ -564,6 +579,7 @@
             </label>
             <UInput
               v-model="manualWorkout.distanceKm"
+              :aria-label="t('modal_distance_unit', { unit: distanceUnit })"
               type="number"
               step="0.1"
               placeholder="10.5"
@@ -574,14 +590,26 @@
             <label class="block text-sm font-medium text-default">
               {{ t('modal_tss_load') }}
             </label>
-            <UInput v-model="manualWorkout.tss" type="number" placeholder="85" />
+            <UInput
+              v-model="manualWorkout.tss"
+              :aria-label="t('modal_tss_load')"
+              type="number"
+              placeholder="85"
+            />
           </div>
 
           <div class="space-y-2">
             <label class="block text-sm font-medium text-default">
               {{ t('modal_rpe') }}
             </label>
-            <UInput v-model="manualWorkout.rpe" type="number" min="1" max="10" placeholder="7" />
+            <UInput
+              v-model="manualWorkout.rpe"
+              :aria-label="t('modal_rpe')"
+              type="number"
+              min="1"
+              max="10"
+              placeholder="7"
+            />
           </div>
 
           <div class="space-y-2">
@@ -590,6 +618,7 @@
             </label>
             <UTextarea
               v-model="manualWorkout.description"
+              :aria-label="t('modal_notes')"
               :placeholder="t('modal_notes_placeholder')"
               :rows="3"
             />
@@ -766,14 +795,24 @@
           <label class="block text-sm font-medium mb-1.5 text-default">{{
             t('detail_scheduled_date')
           }}</label>
-          <UInput v-model="timeForm.date" type="date" class="w-full" />
+          <UInput
+            v-model="timeForm.date"
+            :aria-label="t('detail_scheduled_date')"
+            type="date"
+            class="w-full"
+          />
         </div>
 
         <div class="w-full">
           <label class="block text-sm font-medium mb-1.5 text-default">{{
             t('detail_start_time')
           }}</label>
-          <UInput v-model="timeForm.startTime" type="time" class="w-full" />
+          <UInput
+            v-model="timeForm.startTime"
+            :aria-label="t('detail_start_time')"
+            type="time"
+            class="w-full"
+          />
         </div>
 
         <div class="flex justify-end pt-2 gap-2">

@@ -20,16 +20,18 @@
     <form class="space-y-6" @submit.prevent="submitConsent">
       <div class="space-y-4">
         <div
-          role="button"
-          tabindex="0"
-          class="rounded-xl border-2 p-4 transition-all duration-200 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
+          data-mouse-shortcut
+          class="rounded-xl border-2 p-4 transition-all duration-200 cursor-pointer"
           :class="acceptedTerms ? 'border-primary bg-primary/10' : 'border-default'"
-          :aria-pressed="acceptedTerms"
           @click="acceptedTerms = !acceptedTerms"
-          @keydown.enter.prevent="toggleAcceptedTerms"
-          @keydown.space.prevent="acceptedTerms = !acceptedTerms"
         >
-          <UCheckbox v-model="acceptedTerms" name="terms" aria-required="true" @click.stop>
+          <UCheckbox
+            v-model="acceptedTerms"
+            :aria-label="consentTermsLabel"
+            name="terms"
+            aria-required="true"
+            @click.stop
+          >
             <template #label>
               <span class="font-medium text-highlighted">{{ consentTermsLabel }}</span>
             </template>
@@ -58,16 +60,18 @@
         </div>
 
         <div
-          role="button"
-          tabindex="0"
-          class="rounded-xl border-2 p-4 transition-all duration-200 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
+          data-mouse-shortcut
+          class="rounded-xl border-2 p-4 transition-all duration-200 cursor-pointer"
           :class="acceptedHealth ? 'border-primary bg-primary/10' : 'border-default'"
-          :aria-pressed="acceptedHealth"
           @click="acceptedHealth = !acceptedHealth"
-          @keydown.enter.prevent="acceptedHealth = !acceptedHealth"
-          @keydown.space.prevent="acceptedHealth = !acceptedHealth"
         >
-          <UCheckbox v-model="acceptedHealth" name="health" aria-required="true" @click.stop>
+          <UCheckbox
+            v-model="acceptedHealth"
+            :aria-label="consentHealthLabel"
+            name="health"
+            aria-required="true"
+            @click.stop
+          >
             <template #label>
               <span class="font-medium text-highlighted">
                 {{ consentHealthLabel }}
@@ -135,14 +139,6 @@
   const isValid = computed(() => acceptedTerms.value && acceptedHealth.value)
 
   const postConsentDestination = computed(() => sanitizeCallbackUrl(route.query.redirect))
-
-  function toggleAcceptedTerms(event: KeyboardEvent) {
-    if (event.target instanceof HTMLAnchorElement) {
-      return
-    }
-
-    acceptedTerms.value = !acceptedTerms.value
-  }
 
   const translateOrFallback = (key: string, fallback: string) =>
     computed(() => {

@@ -89,6 +89,7 @@
               v-model="selectedCategory"
               :items="categories"
               :placeholder="t('page_all_categories')"
+              :aria-label="t('page_all_categories')"
               class="w-48"
               clear
             />
@@ -126,6 +127,7 @@
         <!-- History Section -->
         <section v-if="sortedHistoryRecs?.length > 0 || historyPending">
           <div
+            data-mouse-shortcut
             class="flex items-center justify-between gap-2 mb-4 pt-4 border-t border-default cursor-pointer select-none px-1 sm:px-0"
             @click="
               () => {
@@ -136,7 +138,9 @@
             <div class="flex items-center gap-2">
               <UIcon name="i-ph-clock-bold" class="w-5 h-5 text-primary" />
               <h2 class="text-lg font-semibold text-highlighted">
-                {{ t('page_history') }}
+                <button type="button" class="text-left" :aria-expanded="isHistoryOpen">
+                  {{ t('page_history') }}
+                </button>
               </h2>
               <UBadge
                 v-if="sortedHistoryRecs?.length > 0"

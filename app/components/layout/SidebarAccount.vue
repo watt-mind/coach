@@ -139,9 +139,9 @@
         data-testid="account-menu"
         class="flex w-full min-w-0 items-center gap-3 rounded-lg p-2 text-left transition-colors hover:bg-elevated focus-visible:outline-2 focus-visible:outline-primary data-[state=open]:bg-elevated"
         :class="collapsed && 'justify-center'"
-        :aria-label="label('sidebar_account_menu', 'Account menu')"
+        :aria-label="t({ key: 'account_menu_for', ns: 'a11y', params: { name: displayName } })"
       >
-        <UAvatar :alt="displayName" size="sm" class="shrink-0" />
+        <UAvatar :alt="displayName" size="sm" class="shrink-0" aria-hidden="true" />
         <template v-if="!collapsed">
           <span class="min-w-0 flex-1 truncate text-sm font-medium text-highlighted">
             {{ displayName }}

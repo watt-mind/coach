@@ -72,6 +72,7 @@
         size="sm"
         color="neutral"
         :variant="leftRailTab === 'roster' ? 'outline' : 'ghost'"
+        :aria-pressed="leftRailTab === 'roster'"
         class="flex-1"
         @click="
           () => {
@@ -85,6 +86,7 @@
         size="sm"
         color="neutral"
         :variant="leftRailTab === 'library' ? 'outline' : 'ghost'"
+        :aria-pressed="leftRailTab === 'library'"
         class="flex-1"
         @click="
           () => {
@@ -105,6 +107,7 @@
           :model-value="athleteSearch"
           icon="i-ph-magnifying-glass-bold"
           :placeholder="t('search_athletes')"
+          :aria-label="t('search_athletes')"
           size="sm"
           class="flex-1"
           @update:model-value="emit('update:athleteSearch', $event)"
@@ -114,6 +117,7 @@
             size="xs"
             color="neutral"
             :variant="rosterMode === 'single' ? 'soft' : 'ghost'"
+            :aria-pressed="rosterMode === 'single'"
             class="rounded-full px-3"
             icon="i-ph-user-bold"
             @click="
@@ -128,6 +132,7 @@
             size="xs"
             color="neutral"
             :variant="rosterMode === 'compare' ? 'soft' : 'ghost'"
+            :aria-pressed="rosterMode === 'compare'"
             class="rounded-full px-3"
             icon="i-ph-users-bold"
             @click="
@@ -149,6 +154,7 @@
       <button
         class="w-full rounded-lg p-3 text-left transition-colors"
         :class="selectedAthleteIds.length === 0 ? 'bg-primary/10' : 'hover:bg-muted'"
+        :aria-pressed="selectedAthleteIds.length === 0"
         @click="
           () => {
             void emit('selectSingleAthlete', null)
@@ -180,6 +186,7 @@
         :key="rel.athleteId"
         class="w-full rounded-lg p-3 text-left transition-colors"
         :class="selectedAthleteIds.includes(rel.athleteId) ? 'bg-primary/10' : 'hover:bg-muted'"
+        :aria-pressed="selectedAthleteIds.includes(rel.athleteId)"
         @click="
           () => {
             rosterMode === 'compare'
@@ -212,6 +219,7 @@
           :model-value="widgetSearch"
           icon="i-ph-magnifying-glass-bold"
           :placeholder="t('search_charts')"
+          :aria-label="t('search_charts')"
           size="sm"
           @update:model-value="emit('update:widgetSearch', $event)"
         />
@@ -222,6 +230,7 @@
           size="xs"
           :color="activeCategory === 'all' ? 'primary' : 'neutral'"
           :variant="activeCategory === 'all' ? 'soft' : 'outline'"
+          :aria-pressed="activeCategory === 'all'"
           class="rounded-full"
           @click="
             () => {
@@ -237,6 +246,7 @@
           size="xs"
           :color="activeCategory === category.value ? 'primary' : 'neutral'"
           :variant="activeCategory === category.value ? 'soft' : 'outline'"
+          :aria-pressed="activeCategory === category.value"
           class="rounded-full"
           @click="
             () => {
@@ -268,6 +278,7 @@
           :key="widget.id"
           class="w-full rounded-lg p-3 text-left transition-colors"
           :class="selectedWidgetId === widget.id ? 'bg-primary/10' : 'hover:bg-muted'"
+          :aria-pressed="selectedWidgetId === widget.id"
           @click="
             () => {
               void emit('selectWidget', widget)
@@ -313,6 +324,7 @@
           :key="widget.id"
           class="w-full rounded-lg p-3 text-left transition-colors"
           :class="selectedWidgetId === widget.id ? 'bg-primary/10' : 'hover:bg-muted'"
+          :aria-pressed="selectedWidgetId === widget.id"
           @click="
             () => {
               void emit('selectWidget', widget)

@@ -55,7 +55,7 @@
                   }}<a
                     href="https://hevy.com/settings?developer"
                     target="_blank"
-                    class="text-primary hover:underline"
+                    class="text-primary underline"
                     >hevy.com/settings</a
                   >{{ goToStep[1] }}
                 </li>

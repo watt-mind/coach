@@ -61,6 +61,7 @@
                   </div>
 
                   <USwitch
+                    :aria-label="section.label"
                     :model-value="section.visible"
                     :disabled="section.locked"
                     @update:model-value="section.visible = Boolean($event)"

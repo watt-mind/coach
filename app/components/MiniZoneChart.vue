@@ -1,5 +1,10 @@
 <template>
-  <div v-if="hasData" class="w-full h-6 flex gap-[1px] rounded overflow-hidden">
+  <div
+    v-if="hasData"
+    class="w-full h-6 flex gap-[1px] rounded overflow-hidden"
+    role="img"
+    :aria-label="zoneSegments.map(getSegmentTooltip).join(', ')"
+  >
     <UTooltip
       v-for="(segment, index) in zoneSegments"
       :key="index"
