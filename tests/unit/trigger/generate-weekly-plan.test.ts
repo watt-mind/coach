@@ -130,7 +130,7 @@ describe('generateWeeklyPlan task', () => {
         type: 'BASE',
         primaryFocus: 'AEROBIC_ENDURANCE',
         durationWeeks: 3,
-        plan: { name: 'Plan', goal: null }
+        plan: { name: 'Plan', goal: null, status: 'ACTIVE' }
       }
     }
 
@@ -162,6 +162,7 @@ describe('generateWeeklyPlan task', () => {
         name: 'Default'
       } as any)
       vi.mocked(prisma.trainingWeek.findUnique).mockResolvedValue(trainingWeek as any)
+      vi.mocked(prisma.$queryRaw).mockResolvedValue([{ status: 'ACTIVE' }])
       vi.mocked(prisma.trainingWeek.findFirst).mockResolvedValue(null as any)
       vi.mocked(prisma.weeklyTrainingPlan.create).mockImplementation(
         async ({ data }: any) => ({ id: 'wtp-1', ...data }) as any
@@ -349,7 +350,8 @@ describe('generateWeeklyPlan task', () => {
         let release = () => {}
         const tx = {
           ...prisma,
-          $queryRaw: async () => {
+          $queryRaw: async (sql: TemplateStringsArray) => {
+            if (!sql.join('').includes('"User"')) return [{ status: 'ACTIVE' }]
             const previous = tail
             tail = new Promise<void>((resolve) => (release = resolve))
             await previous
@@ -483,6 +485,48 @@ describe('generateWeeklyPlan task', () => {
       expect(createArg.data).toHaveLength(2)
       expect(createArg.data[0].durationSec).toBe(150 * 60)
       expect(createArg.data[0].startTime).toBe('06:15')
+    })
+
+    it.each([
+      ['ended', [{ status: 'ABANDONED' }]],
+      ['was archived', [{ status: 'ARCHIVED' }]],
+      ['was deleted', []]
+    ])('saves nothing for a week whose plan %s during generation', async (_name, rows) => {
+      const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+      vi.mocked(generateStructuredAnalysis).mockResolvedValue({ days: compliantDays } as any)
+      vi.mocked(prisma.$queryRaw).mockResolvedValue(rows)
+
+      await expect(
+        runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1' })
+      ).resolves.toMatchObject({ success: false, skipped: true })
+      expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
+      expect(prisma.plannedWorkout.createMany).not.toHaveBeenCalled()
+      expect(prisma.weeklyTrainingPlan.create).not.toHaveBeenCalled()
+    })
+
+    it('asks the AI nothing for a week of a plan that has already ended', async () => {
+      const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+      const plan = { ...trainingWeek.block.plan, status: 'ABANDONED' }
+      vi.mocked(prisma.trainingWeek.findUnique).mockResolvedValue({
+        ...trainingWeek,
+        block: { ...trainingWeek.block, plan }
+      } as any)
+
+      await expect(
+        runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1' })
+      ).resolves.toMatchObject({ skipped: true })
+      expect(generateStructuredAnalysis).not.toHaveBeenCalled()
+    })
+
+    it('saves workouts for an athlete without any plan', async () => {
+      const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+      vi.mocked(generateStructuredAnalysis).mockResolvedValue({ days: compliantDays } as any)
+      vi.mocked(prisma.$queryRaw).mockResolvedValue([])
+
+      await expect(
+        runGenerateWeeklyPlan({ userId: 'user-1', startDate: '2026-03-16' })
+      ).resolves.toMatchObject({ success: true })
+      expect(prisma.plannedWorkout.createMany).toHaveBeenCalledTimes(1)
     })
 
     it('clamps deterministically when the retry is still over budget', async () => {

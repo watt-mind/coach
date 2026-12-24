@@ -1388,6 +1388,14 @@
     }
   }
 
+  const showNothingGenerated = () => {
+    toast.add({
+      title: t.value('dashboard_nothing_generated'),
+      description: t.value('dashboard_nothing_generated_description'),
+      color: 'neutral'
+    })
+  }
+
   // Listeners
 
   onTaskCompleted('generate-training-block', async (run) => {
@@ -1396,6 +1404,11 @@
     generatingWorkouts.value = false
 
     generatingBlockId.value = null
+
+    if (run.output?.skipped) {
+      showNothingGenerated()
+      return
+    }
 
     toast.add({ title: t.value('dashboard_block_generated'), color: 'success' })
   })
@@ -1472,6 +1485,11 @@
     emit('refresh')
 
     generatingWorkouts.value = false
+
+    if (run.output?.skipped) {
+      showNothingGenerated()
+      return
+    }
 
     if (run.output?.success === false) {
       toast.add({

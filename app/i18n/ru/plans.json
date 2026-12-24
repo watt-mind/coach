@@ -278,6 +278,8 @@
   "dashboard_block_generated": "Блок создан",
   "dashboard_block_failed": "Не удалось создать блок",
   "dashboard_block_failed_description": "Не удалось создать тренировочный блок",
+  "dashboard_nothing_generated": "Тренировки не созданы",
+  "dashboard_nothing_generated_description": "План завершён, или этой его части больше нет.",
   "dashboard_bullet_weekly_plans": "2 недельных ИИ-плана в неделю на Supporter",
   "dashboard_bullet_blocks": "Продвинутая генерация тренировочных блоков",
   "dashboard_bullet_race": "Стратегическое планирование гонок",

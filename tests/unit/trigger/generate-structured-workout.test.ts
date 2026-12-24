@@ -15,7 +15,11 @@ const mocks = vi.hoisted(() => ({
   generateStructuredAnalysis: vi.fn(),
   findUsage: vi.fn(),
   templateUpdate: vi.fn(),
-  sportSettings: vi.fn()
+  sportSettings: vi.fn(),
+  findPlanned: vi.fn(),
+  updatePlanned: vi.fn(),
+  sync: vi.fn(),
+  removeEvents: vi.fn()
 }))
 
 vi.mock('../../../server/utils/gemini', () => ({
@@ -43,7 +47,12 @@ vi.mock('../../../server/utils/db', () => ({
     user: { findUnique: mocks.findUser },
     report: { findFirst: vi.fn(async () => null) },
     goal: { findMany: vi.fn(async () => []) },
-    plannedWorkout: { create: vi.fn(async ({ data }) => ({ id: 'planned-1', ...data })) }
+    integration: { findFirst: vi.fn(async () => ({ settings: {} })) },
+    plannedWorkout: {
+      create: vi.fn(async ({ data }) => ({ id: 'planned-1', ...data })),
+      findUnique: mocks.findPlanned,
+      updateMany: mocks.updatePlanned
+    }
   }
 }))
 
@@ -57,8 +66,15 @@ vi.mock('../../../server/utils/planned-workout-structure-trigger', () => ({
 
 vi.mock('../../../server/utils/intervals-sync', () => ({
   autoUploadPlannedWorkoutToIntervalsIfEnabled: vi.fn(),
-  syncPlannedWorkoutToIntervals: vi.fn()
+  removeReplacedPlannedWorkoutsFromIntervals: mocks.removeEvents,
+  syncPlannedWorkoutToIntervals: mocks.sync
 }))
+
+vi.mock('../../../server/utils/canonical-planned-workout-write', () => ({
+  writeCanonicalPlannedWorkoutStructure: vi.fn(async () => ({ stale: false }))
+}))
+
+vi.mock('../../../server/utils/activity-realtime', () => ({ publishActivityEvent: vi.fn() }))
 
 vi.mock('../../../server/utils/repositories/sportSettingsRepository', () => ({
   sportSettingsRepository: { getForActivityType: mocks.sportSettings }
@@ -423,6 +439,49 @@ describe('generate structured workout allowance on a retried run', () => {
   it('counts a retry when no earlier call succeeded', async () => {
     mocks.findUsage.mockResolvedValue(null)
     expect(await attempt(2)).toBe(true)
+  })
+})
+
+describe('publishing a generated structure to Intervals.icu', () => {
+  const planned = {
+    id: 'planned-1',
+    userId: 'user-1',
+    externalId: 'ai-gen-1',
+    syncStatus: 'LOCAL_ONLY',
+    type: 'Ride',
+    title: 'Endurance ride',
+    date: new Date('2026-03-16T00:00:00Z'),
+    durationSec: 1800,
+    structuredWorkout: null,
+    user: { ftp: null }
+  }
+
+  it.each([
+    ['takes the event back when the workout was deleted meanwhile', true],
+    ['keeps the event when the workout only changed meanwhile', false]
+  ])('%s', async (_name, isDeleted) => {
+    mocks.sportSettings.mockResolvedValue({ ftp: null, powerZones })
+    mocks.generateStructuredAnalysis
+      .mockReset()
+      .mockImplementation(async () => ride(active({ power: { value: 0.7, units: '%' } })))
+    mocks.removeEvents.mockReset()
+    mocks.findPlanned.mockResolvedValue(planned)
+    mocks.updatePlanned.mockResolvedValue({ count: 0 })
+    mocks.sync.mockImplementation(async () => {
+      if (isDeleted) mocks.findPlanned.mockResolvedValue(null)
+      return { success: true, synced: true, result: { id: 777 } }
+    })
+
+    await runGenerateStructuredWorkout({
+      plannedWorkoutId: 'planned-1',
+      generatorOverride: 'legacy_json',
+      quotaCheckedAtEnqueue: true
+    })
+
+    expect(mocks.sync).toHaveBeenCalled()
+    expect(mocks.removeEvents.mock.calls).toEqual(
+      isDeleted ? [['user-1', [{ id: 'planned-1', externalId: '777' }]]] : []
+    )
   })
 })
 

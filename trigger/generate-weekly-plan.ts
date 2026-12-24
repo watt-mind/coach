@@ -39,6 +39,7 @@ import {
   removeReplacedPlannedWorkoutsFromIntervals
 } from '../server/utils/intervals-sync'
 import { isIntervalsEventId } from '../server/utils/intervals'
+import { hasPlanEnded } from '../server/utils/plans/ended-plan'
 import { normalizeGeneratedWorkoutType } from '../server/utils/plans/workout-type'
 import {
   validateGeneratedBlockWeeks,
@@ -123,6 +124,8 @@ const weeklyPlanSchema = {
   },
   required: ['weekSummary', 'totalTSS', 'days']
 }
+
+const PLAN_ENDED_RESULT = { success: false, skipped: true, reason: 'PLAN_ENDED' }
 
 export async function runGenerateWeeklyPlan(payload: {
   userId: string
@@ -480,6 +483,11 @@ export async function runGenerateWeeklyPlan(payload: {
         }
       }
     })
+
+    if (fullContext && hasPlanEnded(fullContext.block.plan.status)) {
+      logger.log('The plan of this week has ended, skipping generation', { trainingWeekId })
+      return PLAN_ENDED_RESULT
+    }
 
     if (fullContext) {
       weekVolumeTargetMinutes = fullContext.volumeTargetMinutes || null
@@ -1017,6 +1025,13 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     }
   }
 
+  if (hasPersistedWeek && !targetTrainingWeekId) {
+    logger.warn('The planned week was deleted during generation, skipping persistence', {
+      trainingWeekId
+    })
+    return PLAN_ENDED_RESULT
+  }
+
   if (workoutsToCreate.length === 0) {
     logger.warn('No workouts to create found in plan - keeping existing workouts')
     return { success: false, reason: 'NO_WORKOUTS_GENERATED' }
@@ -1055,10 +1070,20 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   })
 
   // Replace the old schedule, the new one and its plan record together, or not at all.
-  const { savedPlan, replaced, deleted, created } = await prisma.$transaction(async (tx) => {
+  const saved = await prisma.$transaction(async (tx) => {
     // Runs for the same athlete take turns here, so that a later one replaces the earlier
     // schedule instead of adding to it. NO KEY leaves inserts that reference the user free.
     await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`
+
+    // The lock makes a plan that is being ended right now wait for this save, or the reverse.
+    if (targetTrainingWeekId) {
+      const [plan] = await tx.$queryRaw<Array<{ status: string }>>`
+        SELECT plan."status" FROM "TrainingPlan" plan
+        JOIN "TrainingBlock" block ON block."trainingPlanId" = plan."id"
+        JOIN "TrainingWeek" week ON week."blockId" = block."id"
+        WHERE week."id" = ${targetTrainingWeekId} FOR SHARE OF plan`
+      if (!plan || hasPlanEnded(plan.status)) return null
+    }
 
     // Read again: the plan may have been deleted, or created by another run, in the meantime.
     const existingPlan = await tx.weeklyTrainingPlan.findFirst({
@@ -1116,6 +1141,13 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     const created = await tx.plannedWorkout.createMany({ data: workoutsToCreate as any })
     return { savedPlan, replaced, deleted, created }
   })
+  if (!saved) {
+    logger.warn('The plan ended during generation, skipping persistence', {
+      trainingWeekId: targetTrainingWeekId
+    })
+    return PLAN_ENDED_RESULT
+  }
+  const { savedPlan, replaced, deleted, created } = saved
   logger.log('Replaced planned workouts', {
     deleted: deleted.count,
     created: created.count,

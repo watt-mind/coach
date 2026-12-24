@@ -3,7 +3,10 @@ import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis, buildConciseWorkoutSummary } from '../server/utils/gemini'
 import { prisma } from '../server/utils/db'
 import { userReportsQueue } from './queues'
-import { syncPlannedWorkoutToIntervals } from '../server/utils/intervals-sync'
+import {
+  removeReplacedPlannedWorkoutsFromIntervals,
+  syncPlannedWorkoutToIntervals
+} from '../server/utils/intervals-sync'
 import { serializeCanonicalForIntervals } from '../server/utils/canonical-workout-serializer'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
@@ -1785,6 +1788,15 @@ OUTPUT JSON matching the schema.`
                   plannedWorkoutId: entityId
                 }
               )
+              const remaining = await prisma.plannedWorkout.findUnique({
+                where: { id: updatedWorkout.id },
+                select: { id: true }
+              })
+              if (!remaining && syncResult.result?.id) {
+                await removeReplacedPlannedWorkoutsFromIntervals(workout.userId, [
+                  { id: updatedWorkout.id, externalId: String(syncResult.result.id) }
+                ])
+              }
             } else {
               const syncedWorkout = await (prisma as any).plannedWorkout.findUnique({
                 where: { id: entityId }

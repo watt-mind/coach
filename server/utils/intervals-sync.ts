@@ -134,12 +134,18 @@ export async function syncPlannedWorkoutToIntervals(
     }
 
     if ((operation === 'CREATE' || operation === 'UPDATE') && workoutData.id && result?.id) {
-      await plannedWorkoutPublishRepository.upsert(workoutData.id, 'intervals', {
-        externalId: String(result.id),
-        status: 'SYNCED',
-        error: null,
-        lastSyncedAt: new Date()
-      })
+      try {
+        await plannedWorkoutPublishRepository.upsert(workoutData.id, 'intervals', {
+          externalId: String(result.id),
+          status: 'SYNCED',
+          error: null,
+          lastSyncedAt: new Date()
+        })
+      } catch (error: any) {
+        // P2003: the workout was deleted meanwhile. A retry would publish it once more; the
+        // caller gets the event ID instead, to take the event back.
+        if (error?.code !== 'P2003') throw error
+      }
     }
 
     return {

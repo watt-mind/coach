@@ -101,6 +101,23 @@ describe('intervals-sync helpers', () => {
     expect(vi.mocked(deleteIntervalsPlannedWorkout).mock.calls.map((c) => c[1])).toEqual(['555'])
   })
 
+  it('returns the new event of a workout deleted meanwhile, without queueing it again', async () => {
+    const { syncPlannedWorkoutToIntervals } =
+      await import('../../../../server/utils/intervals-sync')
+    const { plannedWorkoutPublishRepository } =
+      await import('../../../../server/utils/repositories/plannedWorkoutPublishRepository')
+    vi.mocked(prisma.syncQueue.create).mockClear()
+    vi.mocked(createIntervalsPlannedWorkout).mockResolvedValueOnce({ id: 556 } as any)
+    vi.mocked(plannedWorkoutPublishRepository.upsert).mockRejectedValueOnce(
+      Object.assign(new Error('foreign key'), { code: 'P2003' })
+    )
+
+    await expect(
+      syncPlannedWorkoutToIntervals('CREATE', { id: 'pw-1', externalId: 'ai-gen-1' }, 'user-1')
+    ).resolves.toMatchObject({ synced: true, result: { id: 556 } })
+    expect(prisma.syncQueue.create).not.toHaveBeenCalled()
+  })
+
   it('recreates the workout when an Intervals update returns 404', async () => {
     const { syncPlannedWorkoutToIntervals } =
       await import('../../../../server/utils/intervals-sync')

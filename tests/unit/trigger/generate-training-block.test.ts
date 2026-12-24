@@ -300,10 +300,11 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     mocks.prisma.$transaction.mockImplementation(async (callback) => {
       inTransaction = true
       try {
-        await callback(mocks.tx)
+        const result = await callback(mocks.tx)
         if (failCommit) throw new Error('Transaction rolled back')
         committed.push(...pending)
         committedQueue.push(...pendingQueue)
+        return result
       } finally {
         inTransaction = false
       }
@@ -554,7 +555,9 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
 
   it('does not upload anything if the block was deleted during generation', async () => {
     mocks.tx.trainingBlock.findUnique.mockResolvedValue(null)
-    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+    await expect(
+      runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+    ).resolves.toMatchObject({ skipped: true })
 
     expect(mocks.tx.plannedWorkout.createMany).not.toHaveBeenCalled()
     expect(mocks.upload).not.toHaveBeenCalled()
@@ -565,7 +568,9 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     'saves nothing if the plan became %s during generation',
     async (status) => {
       mocks.tx.$queryRaw.mockResolvedValue([{ status }])
-      await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+      await expect(
+        runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+      ).resolves.toMatchObject({ skipped: true })
 
       expect(mocks.tx.plannedWorkout.deleteMany).not.toHaveBeenCalled()
       expect(mocks.tx.plannedWorkout.createMany).not.toHaveBeenCalled()

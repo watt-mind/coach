@@ -52,6 +52,23 @@ describe('PlanDashboard generation results', () => {
     )
   })
 
+  it.each(['generate-training-block', 'generate-weekly-plan'])(
+    'says neutrally that a skipped %s run generated nothing',
+    async (task) => {
+      await completed.get(task)!({ output: { success: true, skipped: true } })
+      expect(toastAdd).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ title: 'No Workouts Generated', color: 'neutral' })
+      )
+    }
+  )
+
+  it('reports a generated block', async () => {
+    await completed.get('generate-training-block')!({ output: { success: true } })
+    expect(toastAdd).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ title: 'Block Generated' })
+    )
+  })
+
   it('reports an updated plan when weekly generation succeeded', async () => {
     await completed.get('generate-weekly-plan')!({ output: { success: true } })
     expect(toastAdd).toHaveBeenCalledExactlyOnceWith(
