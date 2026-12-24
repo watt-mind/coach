@@ -79,7 +79,7 @@
                       <span>{{ formatPowerTarget(step) }}</span>
                     </div>
                     <div v-if="hasRefValue" class="text-2xs opacity-80">
-                      <span>{{ getAvgValue(step) }} {{ absUnit }}</span>
+                      <span>{{ getAvgLabel(step) }}</span>
                     </div>
                   </template>
 
@@ -202,7 +202,7 @@
                 <div class="flex items-center text-right">
                   <!-- Zone -->
                   <div class="w-8 text-center font-semibold text-default flex-shrink-0">
-                    {{ getZone(getStepIntensity(step)) }}
+                    {{ getStepZone(step)?.name || '-' }}
                   </div>
 
                   <!-- Cadence -->
@@ -221,7 +221,7 @@
 
                   <!-- Avg Watts -->
                   <div v-if="hasRefValue" class="w-12 text-primary font-medium flex-shrink-0">
-                    {{ getAvgValue(step) }} {{ absUnit }}
+                    {{ getAvgLabel(step) }}
                   </div>
 
                   <!-- Power % -->
@@ -250,7 +250,7 @@
                 <div class="text-xs text-muted">{{ enumLabel(step.type) }}</div>
               </div>
               <div class="text-center text-sm font-semibold text-muted">
-                {{ getZone(getStepIntensity(step)) }}
+                {{ getStepZone(step)?.name || '-' }}
               </div>
               <div
                 class="text-sm text-info font-semibold text-center whitespace-nowrap"
@@ -274,7 +274,7 @@
               <!-- Average Value -->
               <div v-if="hasRefValue" class="text-right">
                 <div class="text-sm font-semibold text-primary">
-                  {{ getAvgValue(step) }}<span class="text-2xs ml-0.5">{{ absUnit }}</span>
+                  {{ getAvgLabel(step) }}
                 </div>
                 <div class="text-xs text-muted">{{ t('chart_avg') }}</div>
               </div>
@@ -770,7 +770,11 @@
       const power = getStepIntensity(step)
       const duration = step.durationSeconds || step.duration || 0
 
-      const zone = distribution.find((z) => power <= z.max) || distribution[distribution.length - 1]
+      const planned = getStepTarget(step)?.zone
+      const zone =
+        typeof planned === 'number'
+          ? distribution[Math.min(planned, distribution.length) - 1]
+          : distribution.find((z) => power <= z.max) || distribution[distribution.length - 1]
       if (zone) zone.duration += duration
     })
 
@@ -1045,12 +1049,14 @@
     return `${zone.longName || zone.name}: ${formatDuration(zone.duration)} (${percent}%) (${t.value('chart_power')})`
   }
 
-  function getZone(power: number): string {
-    if (isAbsoluteScale.value || !power) return '-'
-    const zone =
-      zoneDistribution.value.find((z) => power <= z.max) ||
-      zoneDistribution.value[zoneDistribution.value.length - 1]
-    return zone ? zone.name : '-'
+  /** The zone a step is planned in, or the one its intensity falls into. */
+  function getStepZone(step: any) {
+    const zones = zoneDistribution.value
+    const planned = getStepTarget(step)?.zone
+    if (typeof planned === 'number') return zones[Math.min(planned, zones.length) - 1]
+    const intensity = getStepIntensity(step)
+    if (isAbsoluteScale.value || !intensity) return undefined
+    return zones.find((zone) => intensity <= zone.max) || zones[zones.length - 1]
   }
 
   const absUnit = computed(() => {
@@ -1064,6 +1070,11 @@
     if (chartPreference.value === 'pace') return !!effectiveSportSettings.value?.thresholdPace
     return !!(effectiveSportSettings.value?.ftp || props.userFtp)
   })
+
+  function getAvgLabel(step: any): string {
+    const value = getAvgValue(step)
+    return value === '-' ? '-' : `${value} ${absUnit.value}`.trim()
+  }
 
   function getAvgValue(step: any): string | number {
     const target =
@@ -1097,15 +1108,8 @@
   }
 
   function getStepColor(step: any): string {
-    const target = getStepTarget(step)
-    const val = target?.range ? (target.range.start + target.range.end) / 2 : target?.value || 0
-
     if (isAbsoluteScale.value) return ZONE_COLORS[1]!
-
-    const zone =
-      zoneDistribution.value.find((z) => val <= z.max) ||
-      zoneDistribution.value[zoneDistribution.value.length - 1]
-    return zone ? zone.color : chartColors.gray
+    return getStepZone(step)?.color || ZONE_COLORS[0]!
   }
 
   function formatPowerTarget(step: any): string {
