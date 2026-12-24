@@ -1,171 +1,87 @@
-# Coach Watts Documentation Index
+# Documentation Index
 
-Welcome to the comprehensive documentation for the Coach Watts project.
+Add new documents here, in the folder that fits. Task lists, audit reports and plans for finished work belong in Linear, not in this folder.
 
-## 🏗️ 01. Architecture
+## Architecture
 
-Core system design, database schemas, and infrastructure.
+- [System Overview](./01-architecture/system-overview.md): stack, folders, data flow, Garmin push-first policy
+- [Background Jobs](./01-architecture/background-jobs.md): the worker, queues, limits, adding a task
+- [Realtime Message Bus](./01-architecture/realtime-message-bus.md): live updates across app instances
+- [Task Dependency System](./01-architecture/task-dependency-system.md): order of the full sync
+- [Chat Memory System](./01-architecture/chat-memory-system.md)
+- [Messaging Integrations](./01-architecture/messaging-integrations.md): Telegram and other channels
 
-- [**System Overview**](./01-architecture/system-overview.md) - High-level architecture, tech stack, and core modules.
-- [**Database Schema**](./01-architecture/database-schema.md) - Complete database structure (Prisma).
-- [**Project Structure**](./01-architecture/project-structure.md) - File organization and conventions.
-- [**Realtime Message Bus**](./01-architecture/realtime-message-bus.md) - Redis-gated cross-instance delivery for activities, task monitoring, notifications, and chat.
-- [**Task Dependency System**](./01-architecture/task-dependency-system.md) - Orchestration of data processing tasks.
-- [**Queue Concurrency**](./01-architecture/trigger-queue-concurrency.md) - How Trigger.dev queues are managed per user.
+The data model is [`prisma/schema.prisma`](../prisma/schema.prisma).
 
-## 🚀 02. Features
+## Features
 
-Detailed documentation for specific application features.
+- [Chat Overview](./02-features/chat/overview.md) and [Chat Memory Tools](./02-features/chat-memory-tools.md)
+- [AI Feedback](./02-features/ai-feedback.md)
+- [Goal-Driven Training](./02-features/goal-driven-training.md) and [Goals](./02-features/goals/overview.md)
+- [Nutrition System](./02-features/nutrition.md) and [Fueling Logic](./02-features/nutrition/fueling-logic.md)
+- [Scoring System](./02-features/analytics/scoring-system.md)
+- [Training Stress Metrics](./02-features/analytics/training-stress-metrics.md)
+- [Advanced Analytics](./02-features/analytics/advanced-analytics.md)
+- [Performance Page](./02-features/analytics/performance-page.md)
+- [Reporting System](./02-features/analytics/reporting-system.md)
+- [Workout Type Awareness](./02-features/analytics/workout-type-awareness.md)
+- [Workout Deduplication](./02-features/data-management/workout-deduplication.md) and [Manual Deduplication](./02-features/data-management/manual-deduplication.md)
+- [Email System](./02-features/email-communication.md)
+- [System Messages](./02-features/system-messages.md)
+- [OAuth 2.0 Identity Provider](./02-features/oauth-provider.md)
 
-### Chat & AI Coach
+## Integrations
 
-- [**Chat System Overview**](./02-features/chat/overview.md) - Architecture of the AI chat feature.
-- [**Tool Calling Spec**](./02-features/chat/tool-calling-spec.md) - How the AI fetches data (workouts, nutrition, etc.).
+- Strava: [Overview](./03-integrations/strava/overview.md), [HR Streams](./03-integrations/strava/hr-stream-ingestion.md), [Limitations](./03-integrations/strava/limitations.md)
+- WHOOP: [Overview](./03-integrations/whoop/overview.md), [AI Integration](./03-integrations/whoop/ai-integration.md)
+- Garmin: [Training API Checklist](./03-integrations/garmin/training-api-checklist.md)
+- Intervals.icu: [Profile Data](./03-integrations/intervals/profile-data.md)
+- Fitbit: [Overview](./03-integrations/fitbit/overview.md)
+- Yazio: [Overview](./03-integrations/yazio/overview.md)
+- Not built yet: [Suunto, COROS and Hammerhead](./03-integrations/pending/README.md)
 
-### Training Planning
+## Guides
 
-- [**Goal-Driven Training**](./02-features/goal-driven-training.md) - Periodized AI training plans and adaptation logic.
-- [**Training Plan Integration**](./02-features/chat/training-plan-integration.md) - Managing training plans via chat.
+Working in the repository:
 
-### Nutrition & Fueling
+- [Issue Management](./04-guides/issue-management.md)
+- [Typechecking](./04-guides/typechecking.md)
+- [E2E Testing](./04-guides/e2e-testing.md) and [E2E Gaps](./04-guides/e2e-gap-analysis-and-roadmap.md)
+- [CLI Reference](./04-guides/cli-reference.md)
+- [Deployment](./04-guides/deployment.md)
 
-- [**Nutrition System**](./02-features/nutrition.md) - Dynamic periodized fueling, fuel states, and metabolic engine.
-- [**Fueling Logic**](./02-features/nutrition/fueling-logic.md) - Core metabolic engine and IF-based carb targets.
+Writing code:
 
-### System Messages
+- [Frontend Patterns](./04-guides/frontend-patterns.md)
+- [Chat Development](./04-guides/chat-development.md) and [Chatroom Debugging](./04-guides/chatroom-debugging.md)
+- [Timezone Handling](./04-guides/timezone-handling.md)
+- [Localization](./04-guides/localization.md) and [Translation Terms](./04-guides/translation-terms.md)
+- [Background Task Monitoring](./04-guides/background-task-monitoring.md)
+- [LLM Quotas and Limits](./04-guides/llm-quotas-and-limits.md)
+- [Analytics Tracking](./04-guides/analytics-tracking.md)
+- [Expo Push](./04-guides/expo-push.md)
 
-- [**System Messages**](./02-features/system-messages.md) - Admin-managed broadcast alerts and notifications.
+Operations:
 
-### Email & Communication
+- [Support](./04-guides/support.md)
+- [Data Management](./04-guides/data-management.md)
+- [Partner Campaigns](./04-guides/partner-campaigns.md)
+- [Subscription Operations](./06-plans/subscription-operations.md)
 
-- [**Email System**](./02-features/email-communication.md) - Centralized, branded messaging for lifecycle and automated coaching events.
+## Developer API
 
-### Analytics & Scoring
+- [Overview](./developer/README.md), [Authentication](./developer/authentication.md), [Scopes](./developer/scopes.md)
+- [Sync Data](./developer/sync-data.md)
+- [MCP Server](./developer/mcp-server.md)
+- [Sign in with Apple](./developer/sign-in-with-apple.md)
 
-- [**Scoring System**](./02-features/analytics/scoring-system.md) - The 1-10 scoring logic for workouts and nutrition.
-- [**Training Stress Metrics**](./02-features/analytics/training-stress-metrics.md) - TSS, CTL, ATL, and TSB calculations.
-- [**Advanced Analytics**](./02-features/analytics/advanced-analytics.md) - W' Balance, Efficiency Factor, and Power Profiling.
-- [**Performance Page**](./02-features/analytics/performance-page.md) - Documentation for the performance dashboard.
-- [**Workout Type Awareness**](./02-features/analytics/workout-type-awareness.md) - How analysis adapts to Run vs Ride vs Gym.
+## Plans
 
-### Goals
+Designs that are not built, or only partly:
 
-- [**Goals Feature**](./02-features/goals/overview.md) - System for tracking user goals.
-- [**AI Goal Suggestions**](./02-features/goals/ai-suggestions.md) - How AI generates personalized goals.
-
-### Data Management
-
-- [**Batch Ingestion**](./02-features/data-management/batch-ingestion.md) - Syncing all sources efficiently.
-- [**Workout Deduplication**](./02-features/data-management/workout-deduplication.md) - Automatic duplicate handling logic.
-- [**Manual Deduplication**](./02-features/data-management/manual-deduplication.md) - User interface for merging activities.
-
-### Recommendations
-
-- [**Activity Recommendations**](./02-features/recommendations/activity-recommendations.md) - AI-powered daily workout advice.
-
-### Security & Auth
-
-- [**OAuth 2.0 Identity Provider**](./02-features/oauth-provider.md) - Integrating third-party apps with Coach Watts.
-
-## 👩‍💻 Developer API
-
-Documentation for building apps on top of Coach Watts.
-
-- [**Overview**](./developer/README.md) - Getting started.
-- [**Authentication**](./developer/authentication.md) - OAuth 2.0 guide.
-- [**Scopes**](./developer/scopes.md) - Permission reference.
-
-## 🔌 03. Integrations
-
-External service connections and data sources.
-
-### Strava
-
-- [**Overview**](./03-integrations/strava/overview.md) - Setup and general data sync.
-- [**Quick Start Guide**](./03-integrations/strava/quick-start.md) - Quick start for Strava pacing features.
-- [**Pacing Data Implementation**](./03-integrations/strava/pacing-implementation.md) - Stream ingestion for pacing metrics.
-- [**Pacing Usage Guide**](./03-integrations/strava/pacing-usage.md) - How to use pacing features.
-- [**HR Stream Ingestion**](./03-integrations/strava/hr-stream-ingestion.md) - Heart rate data handling.
-- [**Limitations**](./03-integrations/strava/limitations.md) - Known API limitations.
-
-### WHOOP
-
-- [**Overview**](./03-integrations/whoop/overview.md) - Connection and data sync.
-- [**AI Integration**](./03-integrations/whoop/ai-integration.md) - Using WHOOP recovery data in AI analysis.
-
-### Intervals.icu
-
-- [**Profile Data**](./03-integrations/intervals/profile-data.md) - Fetching athlete profile and fitness settings.
-
-### Yazio
-
-- [**Overview**](./03-integrations/yazio/overview.md) - Nutrition data synchronization.
-
-### Pending (credentials → implement)
-
-- [**Pending index**](./03-integrations/pending/README.md) — how to run browser credential sessions
-- [**Suunto**](./03-integrations/pending/suunto/README.md) — partner programme + Cloud API
-- [**COROS**](./03-integrations/pending/coros/README.md) — application-reviewed API
-- [**Hammerhead / Karoo**](./03-integrations/pending/hammerhead/README.md) — public OAuth API
-
-## 📘 04. Guides
-
-Instructional documents for developers.
-
-- [**Implementation Guide**](./04-guides/implementation-guide.md) - Step-by-step build instructions.
-- [**Deployment Guide**](./04-guides/deployment.md) - Environment setup and deployment checklist.
-- [**Expo Push**](./04-guides/expo-push.md) - Mobile companion push ops config, ticket logging, and deferred receipt strategy.
-- [**Issue Management**](./04-guides/issue-management.md) - Guidelines for creating and managing GitHub issues.
-- [**Localization**](./04-guides/localization.md) - Guide to internationalization (i18n) using Tolgee and Nuxt UI.
-- [**Analytics Tracking**](./04-guides/analytics-tracking.md) - Documentation for GA4/GTM events and implementation.
-- [**LLM Quotas & Limits**](./04-guides/llm-quotas-and-limits.md) - Tier-based usage tracking and enforcement.
-- [**Timezone Handling**](./04-guides/timezone-handling.md) - Architecture for multi-source date consistency.
-- [**Chat Development**](./04-guides/chat-development.md) - Strict AI SDK sequencing and message normalization.
-- [**E2E Testing Guide**](./04-guides/e2e-testing.md) - Playwright E2E test stack, setup, and Page Object guidelines.
-- [**E2E Gap Analysis & Roadmap**](./04-guides/e2e-gap-analysis-and-roadmap.md) - Master tracking reference for filling all E2E test gaps.
-- [**Background Task Monitoring**](./04-guides/background-task-monitoring.md) - How task runs appear in the UI and how realtime/polling interact.
-- [**CLI Reference**](./04-guides/cli-reference.md) - Guide to using and extending the project CLI (`cw:cli`).
-- [**TSS Calculation**](./04-guides/tss-calculation.md) - How TSS is calculated from stream data.
-- [**Score Explanations**](./04-guides/score-explanations.md) - Guide to implementing score explanation features.
-- [**Typechecking**](./04-guides/typechecking.md) - Fast, focused Nuxt typecheck commands and fetch-typing performance boundaries.
-
-## 📦 05. Archive
-
-Historical documents, incident reports, and past status updates.
-
-### Bug Fix Reports
-
-- [**Sentry Issue Tracking**](../SENTRY-ISSUES.md) - Current web project is org `watt-mind` / project `coach-watts-web` (not the mobile `coach-watts-app` project). **Resolve handled issues in Sentry** when fixing or triaging (see Maintenance Guidelines).
-- [**Account Query Error**](./05-archive/bug-fixes/account-query-error.md)
-- [**Chat Tool Calling Fixes**](./05-archive/bug-fixes/chat-tool-calling-fixes.md)
-- [**Strava Training Load Fix**](./05-archive/bug-fixes/strava-training-load-fix.md)
-- [**Yazio AI Food Fix**](./05-archive/bug-fixes/yazio-ai-food-fix.md)
-- [**Yazio Sync Cleanup**](./05-archive/bug-fixes/yazio-sync-cleanup.md)
-
-### Status & Proposals
-
-- [**Implementation Status**](./05-archive/status/implementation-status.md)
-- [**Training Stress Status**](./05-archive/status/training-stress-status.md)
-- [**Design Audit**](./05-archive/proposals/design-audit.md)
-- [**Recommended Workout Fields**](./05-archive/proposals/recommended-workout-fields.md)
-- [**Chat Training Plan Integration**](./05-archive/proposals/chat-training-plan-summary.md)
-
-## 🔮 06. Plans
-
-Future feature specifications and improvement plans.
-
-- [**Advanced Analytics**](./06-plans/advanced-analytics.md) - Specifications for W' balance, EF, and power profiling.
-- [**Coaching Feature**](./06-plans/coaching-feature.md) - Plans for the AI coaching system.
-- [**Workout Timeline Enhancements**](./06-plans/enhance-workout-timeline.md) - Improvements for the activity feed.
-- [**HR Intensity Distribution Fix**](./06-plans/fix-hr-intensity-distribution.md) - Addressing heart rate zone calculation issues.
-- [**Frontend Refactor**](./06-plans/frontend-refactor.md) - Plans for cleaning up and optimizing the UI codebase.
-- [**Mobile Companion App**](./06-plans/mobile-companion-app.md) - Baseline product/tech spec for the native iOS/Android companion (stack, scope, IA, API prerequisites).
-- [**Mobile Review Report**](./06-plans/mobile_review_report.md) - Assessment of the mobile user experience.
-- [**Performance Page Upgrade**](./06-plans/performance-page-upgrade.md) - Next steps for the performance dashboard.
-- [**Nutrition Recommendation & Planning**](./06-plans/nutrition-recommendation-and-planning.md) - Living architecture plan for meal recommendations, nutrition planning, chat tools, and grocery export.
-- [**Strava Compliance**](./06-plans/strava_compliance_response.md) - Ensuring adherence to Strava API policies.
-- [**Withings Integration**](./06-plans/withings-enhancements.md) - Plans for adding smart scale data.
-
-## ❤️ Community
-
-- [**Acknowledgements**](../ACKNOWLEDGEMENTS.md) - Recognition of contributors and built-with technologies.
+- [Pricing and Entitlements](./06-plans/pricing-and-entitlements.md)
+- [New-User Onboarding](./06-plans/new-user-onboarding-conversion-plan.md)
+- [Nutrition Recommendation and Planning](./06-plans/nutrition-recommendation-and-planning.md)
+- [Long-Horizon Athlete Profile](./06-plans/long-horizon-athlete-profile.md)
+- [Strength Exercise Catalog](./06-plans/strength-exercise-catalog-integration.md)
+- [Mobile Companion App](./06-plans/mobile-companion-app.md)

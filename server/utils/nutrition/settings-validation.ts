@@ -7,7 +7,7 @@ import { slugifySlot } from '../nutrition-domain/day-plan'
  * set: the fuel-state triggers are tested in order, the carb ranges are averaged, and meal-slot
  * names become window identities. Combinations that are individually legal can still make a fuel
  * state unreachable, prescribe fewer carbohydrates for a harder day, or collapse two meals onto one
- * window key. See docs/issues/379.
+ * window key.
  */
 
 export type SettingsIssue = { path: (string | number)[]; message: string }

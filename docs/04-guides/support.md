@@ -51,18 +51,15 @@ When the developer accepts your fix plan (e.g., using `/support resolve <ticket_
 
 ## 3. Sentry Issues
 
-**Project for this repo:** org `watt-mind`, project `coach-watts-web`, region `https://de.sentry.io`.
-Do **not** pull from `watt-mind` / `coach-watts-app` (mobile companion). See [SENTRY-ISSUES.md](../../SENTRY-ISSUES.md) → _Current web project_.
+Use org `watt-mind`, project `coach-watts-web`, region `https://de.sentry.io`. The project `coach-watts-app` belongs to the mobile app.
 
-When a bug is also tracked in Sentry (see [SENTRY-ISSUES.md](../../SENTRY-ISSUES.md)), **resolve it in Sentry in the same session** once it is handled:
+Close an issue in Sentry in the same session in which you handle it (Sentry MCP `update_issue`, or the UI):
 
-1. **After a code fix** — Resolve in Sentry once deployed and quiet for 24–48h. Add a short activity comment (commit, root cause, or doc link).
-2. **Confirmed noise** (deploy blips, scanner traffic, extension errors) — Resolve or Ignore in Sentry; document in `SENTRY-ISSUES.md` under **Known Noise**.
-3. **Dev-only / transient HMR** — Resolve once source is valid and events have stopped.
+- **Fixed in code:** resolve it once the fix is live and quiet for 24 to 48 hours, with a short comment (commit or cause).
+- **Noise** (deploy blips, scanners, browser extensions): ignore it. Add a filter in `sentry.client.config.ts` only for a confirmed third-party message, never for a generic minified Vue error.
+- **Old chunks after a release** (`error loading dynamically imported module`): expected. The app reloads the tab by itself.
 
-**MANDATE:** Do not leave handled Sentry issues unresolved in the dashboard. Update `SENTRY-ISSUES.md` when you resolve or triage a batch.
-
-Use the Sentry MCP `update_issue` tool (or the Sentry UI) with `status: resolved` or `status: ignored` as appropriate.
+Sentry is off in `pnpm dev`. Use `SENTRY_ENABLED=true pnpm dev` with a `SENTRY_DSN` to test it.
 
 ## Available Tools
 

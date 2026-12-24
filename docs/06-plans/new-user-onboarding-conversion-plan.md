@@ -208,7 +208,7 @@ Items R1–R8 and R10–R11 are quick or localized fixes. R4 and R9 map to Phase
 
 ### Already fixed (verified 2026-07-14)
 
-Consent gate server enforcement and related issues are resolved: [097](../issues/097-onboarding-consent-api-bypass.md), [124](../issues/124-onboarding-consent-save-silent-fail.md), [152](../issues/152-onboarding-blocks-join-callback.md), [295](../issues/295-onboarding-consent-controls-unnamed-ambiguous.md).
+Consent gate server enforcement and related issues are resolved: 097, 124, 152, 295.
 
 ## Experience problems and recommended changes
 

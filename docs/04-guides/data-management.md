@@ -206,4 +206,4 @@ For users with many years of data, the `WorkoutStream` data can make the JSON fi
 
 ### Foreign Key Violations
 
-If an import fails, ensure your local database schema matches production. Run `npx prisma migrate dev` to ensure you are up to date.
+If an import fails, ensure your local database schema matches production. Run `npx prisma migrate deploy` to ensure you are up to date.

@@ -80,7 +80,7 @@ Audit and reconcile Stripe subscription state.
 
 > **Warning:** Do not use `debug subscription set ... ACTIVE` for complimentary or lifetime access — Stripe webhooks and sync will overwrite it. Use `users contributor add` or the admin user page instead.
 
-#### 3. Trigger.dev (`trigger`)
+#### 3. Background jobs (`trigger`)
 
 Monitor and manually trigger background tasks.
 
@@ -116,7 +116,7 @@ Deep debugging and analysis of nutrition data and metabolic calculations.
 - `debug ping`: Test external URL connectivity.
 - `debug workout-facts --id <uuid> [--json] [--prod]`: Compute the shared workout analysis facts payload used for workout-detail debugging.
 - `check env`: Validates the local `.env` setup.
-- `monitor [--prod]`: Checks the `/api/health` and Trigger.dev status endpoints.
+- `monitor [--prod]`: Checks the `/api/health` and background job status endpoints.
 
 #### 7. Integrations (`oura`, `polar`, `oauth`, `garmin`)
 
@@ -188,4 +188,4 @@ cli/
 1. **Always verify with `--help`**: Commands evolve quickly.
 2. **Use `--prod` with caution**: Most commands that can modify data will default to development unless `--prod` is passed.
 3. **Piping**: CLI output is designed to be greppable.
-4. **Maintenance**: **IMPORTANT**: Maintain this document whenever updating the CLI or discovering issues/new commands. It is referenced in `GEMINI.md` and `RULES.md`.
+4. **Maintenance**: **IMPORTANT**: Maintain this document whenever updating the CLI or discovering issues/new commands. It is referenced in `RULES.md`.

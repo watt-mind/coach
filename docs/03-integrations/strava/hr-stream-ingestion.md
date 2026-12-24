@@ -36,19 +36,21 @@ The stream ingestion task performs these steps:
 2. Calculates pacing metrics: lap splits, pace variability, average pace, pacing strategy, surge detection
 3. Stores all data in the WorkoutStream table
 
-## CLI Tools
+## Checking a workout
 
-### Check if workout has HR stream in database
-
+```bash
+# Is the stream in the database?
 npx tsx scripts/check-workout-hr-stream.ts [workout-id]
 
-### Check if Strava API has HR stream
-
+# Does Strava have the stream?
 npx tsx scripts/check-strava-hr-stream.ts [workout-id]
+```
 
-### Backfill existing workouts
+## Backfill
 
+```bash
 npx tsx scripts/backfill-strava-streams.ts
+```
 
 ## Benefits
 

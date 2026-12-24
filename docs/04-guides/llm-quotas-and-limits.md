@@ -93,7 +93,7 @@ export default defineEventHandler(async (event) => {
 })
 ```
 
-### 5.2 Adding a Guard to a Trigger.dev Task
+### 5.2 Adding a Guard to a Background Task
 
 Tasks should check quotas to avoid wasting compute. If a limit is hit, update the record status to `QUOTA_EXCEEDED`.
 

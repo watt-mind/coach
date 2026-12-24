@@ -14,7 +14,7 @@ The Coach Watts Email Communication System is a centralized, compliant, and bran
 
 ## Architecture
 
-1.  **Triggering**: A domain event or manual CLI command triggers the `send-email` task in Trigger.dev.
+1.  **Triggering**: A domain event or manual CLI command triggers the `send-email` background task.
 2.  **Orchestration**: The `send-email` task:
     - Verifies user preferences and suppression status.
     - Generates a secure cryptographic unsubscribe token.
@@ -30,7 +30,7 @@ The Coach Watts Email Communication System is a centralized, compliant, and bran
 ### 1. Onboarding (Transactional)
 
 - **Welcome**: Sent immediately upon signup as a required TRANSACTIONAL account creation notice (`preferenceKey: null`).
-- **Onboarding Drip Sequence**: Managed via `schedule-onboarding-drip` Trigger.dev task:
+- **Onboarding Drip Sequence**: Managed via `schedule-onboarding-drip` background task:
   - **Day 2 Integration Check**: Evaluates user integration state; sent only if no training platforms are connected.
   - **Day 7 First Week Review**: Check-in on trial progress and fitness dashboard trends.
 

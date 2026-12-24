@@ -62,6 +62,6 @@ Use this component whenever you display AI-generated content that persists in th
 
 When adding AI features:
 
-1.  **Log Usage:** Ensure the backend process (e.g., Trigger.dev task or API route) logs the operation to the `LlmUsage` table.
+1.  **Log Usage:** Ensure the backend process (e.g., background task or API route) logs the operation to the `LlmUsage` table.
 2.  **Return ID:** Ensure the API endpoint returning the AI content also returns the `llmUsageId` (and any existing `feedback` status).
 3.  **Place Component:** Add `<AiFeedback />` to the UI, typically right-aligned below the AI content.

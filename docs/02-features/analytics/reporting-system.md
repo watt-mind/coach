@@ -7,7 +7,7 @@ The Flexible Reporting System is a template-driven architecture that allows Coac
 The system moves away from hardcoded report types to a configuration-based approach:
 
 1.  **ReportTemplate**: A database model defining _what_ data to fetch and _how_ to process it.
-2.  **Unified Trigger**: A single Trigger.dev task (`generate-report`) that executes any template.
+2.  **Unified Trigger**: A single background task (`generate-report`) that executes any template.
 3.  **Report Engine**: A utility layer that handles dynamic data fetching and prompt rendering.
 4.  **Dynamic UI**: The frontend fetches available templates and renders them as options.
 

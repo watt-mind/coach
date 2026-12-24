@@ -116,7 +116,7 @@ export default defineEventHandler(async (event) => {
   // Relational checks. These settings only make sense as a set - a fuel-state trigger is legal on
   // its own and nonsensical against its neighbour - so they are validated after the shape check,
   // and against the *effective* settings: this endpoint accepts partial updates, so a request can
-  // invert a pair by moving only one half of it. See docs/issues/379.
+  // invert a pair by moving only one half of it.
   const stored = await nutritionSettingsRepository.getByUserId(userId)
   const relationalIssues: SettingsIssue[] = [
     ...(result.data.mealPattern ? validateMealPattern(result.data.mealPattern) : []),

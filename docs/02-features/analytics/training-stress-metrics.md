@@ -456,35 +456,9 @@ Calculate manually using the formulas above:
 3. Calculate ATL using previous day's ATL
 4. Calculate TSB as CTL - ATL
 
-### Backfill Strategy
+### Backfill
 
-```typescript
-// trigger/calculate-pmc-metrics.ts
-
-export const calculatePMCMetrics = task({
-  id: 'calculate-pmc-metrics',
-  run: async (payload: { userId: string }) => {
-    const workouts = await db.workout.findMany({
-      where: { userId: payload.userId },
-      orderBy: { date: 'asc' }
-    })
-
-    let ctl = 0
-    let atl = 0
-
-    for (const workout of workouts) {
-      const tss = workout.tss ?? workout.hrss ?? workout.trimp ?? 0
-      ctl = calculateCTL(ctl, tss)
-      atl = calculateATL(atl, tss)
-
-      await db.workout.update({
-        where: { id: workout.id },
-        data: { ctl, atl }
-      })
-    }
-  }
-})
-```
+`pnpm tsx scripts/recalculate-all-stress.ts` recalculates CTL and ATL for existing workouts. The calculation is in `server/utils/calculate-workout-stress.ts`.
 
 ## Best Practices
 

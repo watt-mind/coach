@@ -35,7 +35,7 @@ When fetching activities from Intervals.icu API, Strava-sourced activities retur
 
 ### 1. Filter Incomplete Activities (Backend)
 
-Modified [`trigger/ingest-intervals.ts`](../trigger/ingest-intervals.ts) to:
+Modified [`trigger/ingest-intervals.ts`](../../../trigger/ingest-intervals.ts) to:
 
 - Detect Strava activities with incomplete data
 - Filter them out before saving to database
@@ -57,19 +57,11 @@ const activities = allActivities.filter((activity) => {
 
 ### 2. User Notifications (Frontend)
 
-Added clear messaging in [`app/pages/settings.vue`](../app/pages/settings.vue):
+Added clear messaging in [`app/pages/settings.vue`](../../../app/pages/settings.vue):
 
 - Warning note under Intervals.icu integration
 - Toast notification when syncing explains the limitation
 - Suggests connecting Strava directly for complete data
-
-### 3. Cleanup Script
-
-Created [`scripts/cleanup-incomplete-strava.js`](../scripts/cleanup-incomplete-strava.js) to:
-
-- Identify existing incomplete Strava activities in database
-- Remove them to clean up data
-- Executed successfully, removing 69 incomplete records
 
 ## Recommendations for Users
 
@@ -88,36 +80,6 @@ Created [`scripts/cleanup-incomplete-strava.js`](../scripts/cleanup-incomplete-s
 
 - Enter important workouts manually in Intervals.icu
 - These will be accessible via the API
-
-## Files Modified
-
-1. `trigger/ingest-intervals.ts` - Added filtering logic
-2. `app/pages/settings.vue` - Added user-facing warnings
-3. `scripts/cleanup-incomplete-strava.js` - Cleanup script (new)
-4. `scripts/test-recent-intervals.js` - Diagnostic script (new)
-5. `scripts/check-specific-activity.js` - Activity detail inspector (new)
-
-## Testing
-
-Run diagnostics:
-
-```bash
-# Check recent activities
-node scripts/test-recent-intervals.js
-
-# Inspect specific activity
-node scripts/check-specific-activity.js
-
-# Clean up incomplete records
-node scripts/cleanup-incomplete-strava.js
-```
-
-## Future Enhancements
-
-1. **Direct Strava Integration**: Implement OAuth connection to Strava API
-2. **Activity Type Detection**: Use AI to infer workout types from partial data
-3. **User Preference**: Allow users to choose whether to sync incomplete activities
-4. **Cache Strategy**: Store Strava data before it reaches Intervals.icu
 
 ## Related Documentation
 

@@ -137,7 +137,7 @@ The `/activities` page does not patch local state directly. It debounces a refet
 
 ### Background Tasks
 
-Task-start events are emitted immediately after successful `tasks.trigger(...)` calls in user-facing routes.
+Task-start events are emitted immediately after successful `dispatchTask(...)` calls in user-facing routes.
 
 Helper:
 

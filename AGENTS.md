@@ -1,10 +1,10 @@
 # Agent Guidelines (AGENTS.md)
 
-Primary context for AI agents (Claude Code, Gemini CLI, Cursor) working in this repository.
+Primary context for AI agents (Claude Code, Gemini CLI, Cursor) working in this repository. Read [`RULES.md`](./RULES.md) before writing code; the documentation is listed in [`docs/INDEX.md`](./docs/INDEX.md).
 
 ## Project
 
-**Coach Watts** — AI endurance coaching platform. Nuxt 3 + Nuxt UI, Vercel AI SDK, Prisma, Trigger.dev.
+**Coach Watts** — AI endurance coaching platform. Nuxt + Nuxt UI, Vercel AI SDK, Prisma, own BullMQ worker for background jobs.
 
 ## Issue tracking
 
@@ -12,7 +12,7 @@ All work is tracked in **Linear**, team key **`CW`**. Issue IDs look like `CW-10
 
 **Read [`docs/04-guides/issue-management.md`](docs/04-guides/issue-management.md) before picking up any ticket.** It defines the label taxonomy, workflow states, the AI-ready ticket template, and the concurrent-agent claim protocol.
 
-Task state lives in Linear, never in git-tracked markdown. Files under `docs/issues/` are the **archive** of already-resolved issues plus specs — do not treat them as a live queue and do not update their status as a way of tracking work.
+Task state lives in Linear, never in git-tracked markdown. Do not commit issue files, progress trackers, audit reports, prompts, screenshots for validation, or plans for finished work.
 
 ## Non-negotiables for agents
 
@@ -87,8 +87,6 @@ pnpm lint             # eslint
 pnpm exec prisma migrate deploy   # apply committed migrations (never 'migrate dev' in an agent shell)
 ```
 
-See [`docs/04-guides/`](docs/04-guides/) for typechecking, e2e testing, chat development, localization, and analytics guides.
-
 ## Scope
 
 This repository is Coach Watts product development only. Do not reference internal corporate teams, internal financial namespaces, or client engagements in code, commits, PR descriptions, or issue comments here.
@@ -102,7 +100,7 @@ The Cloud VM snapshot already has: Node 24 (via nvm), pnpm deps, a local `.env`,
   - Postgres: `sudo pg_ctlcluster 16 main start` (cluster `16 main`, listens on `localhost:5432`).
   - Redis: `sudo redis-server /etc/redis/redis.conf --daemonize yes` (password `dragonfly`, port 6379). Check with `redis-cli -a dragonfly ping`.
 - Local `.env` (gitignored) differs from `.env.example`: Postgres runs on the standard port `5432` (not 5439) with role/db `watts`/`watts` (password `password`), so `DATABASE_URL=postgresql://watts:password@localhost:5432/watts`. The dev server runs on `http://localhost:3099`.
-- Apply DB migrations with `npx prisma migrate deploy` (or `npx prisma migrate dev`). The DB already has migrations applied in the snapshot; re-running deploy is a no-op.
+- Apply DB migrations with `npx prisma migrate deploy`. The DB already has migrations applied in the snapshot; re-running deploy is a no-op.
 - Login without Google OAuth: `.env` sets `AUTH_BYPASS_USER=dev@coachwatts.test`, so hitting any protected page auto-creates a session for that seeded admin user (see `server/plugins/auth-bypass.ts`). Recreate the user if the DB is reset with `npx tsx scripts/seed-dev-user.ts`.
 - Prisma 7 uses a driver adapter — construct `PrismaClient` with `new PrismaPg(new pg.Pool(...))` (see `server/utils/db.ts`); `new PrismaClient()` alone throws. Standalone scripts must do the same.
 - Commands (`pnpm dev`, `build`, `typecheck`, `test`, `lint`, etc.) are defined in `package.json`. Note: `pnpm lint` and `pnpm typecheck` need generated Nuxt types first — run `pnpm exec nuxt prepare` once (CI does this) or start `pnpm dev` before them.

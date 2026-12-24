@@ -15,5 +15,25 @@ export default withNuxt({
     files: ['app/emails/**/*.vue'],
     rules: { 'vue/require-default-prop': 'off' }
   },
+  {
+    // The public pages under server/api/public predate the rule and read the plain session.
+    files: ['server/api/**/*.ts', 'server/routes/**/*.ts'],
+    ignores: ['server/api/public/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '#auth',
+              importNames: ['getServerSession'],
+              message:
+                'Import getServerSession from server/utils/session. It handles impersonation and blocks deactivated users.'
+            }
+          ]
+        }
+      ]
+    }
+  },
   eslintConfigPrettier
 )
