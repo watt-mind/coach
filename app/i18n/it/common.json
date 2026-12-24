@@ -475,5 +475,10 @@
   "ai_logs_list_title": "Log di utilizzo IA",
   "ai_logs_list_heading": "Cronologia attività IA",
   "ai_logs_list_subtitle": "Registro dettagliato di tutte le operazioni IA e dei relativi costi.",
-  "ai_logs_list_description": "Consulta i log storici di utilizzo IA, le metriche e i costi."
+  "ai_logs_list_description": "Consulta i log storici di utilizzo IA, le metriche e i costi.",
+  "validation_url": "Inserisci un URL http o https valido.",
+  "validation_youtube": "Inserisci un URL di YouTube valido.",
+  "validation_email": "Inserisci un indirizzo email valido.",
+  "validation_phone": "Inserisci un numero di telefono valido.",
+  "validation_review_fields": "Controlla i campi evidenziati."
 }

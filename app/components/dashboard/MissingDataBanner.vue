@@ -53,6 +53,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { MISSING_PROFILE_FIELD_GUIDES } from '~/utils/missing-profile-fields'
 
   const { t } = useTranslate('dashboard')
   const { t: tp } = useTranslate('profile')
@@ -71,7 +72,11 @@
     }
   })
 
+  // The server sends these names in English.
   const fieldTranslationMap: Record<string, string> = {
+    ...Object.fromEntries(
+      Object.entries(MISSING_PROFILE_FIELD_GUIDES).map(([field, guide]) => [field, guide.titleKey])
+    ),
     sex: 'basic_form_sex',
     dob: 'basic_form_dob',
     weight: 'basic_body_metrics_weight',

@@ -475,5 +475,10 @@
   "ai_logs_list_title": "AI-gebruikslogs",
   "ai_logs_list_heading": "AI-activiteitengeschiedenis",
   "ai_logs_list_subtitle": "Gedetailleerd logboek van alle AI-bewerkingen en hun kosten.",
-  "ai_logs_list_description": "Bekijk eerdere AI-gebruikslogs, prestatiecijfers en kosten."
+  "ai_logs_list_description": "Bekijk eerdere AI-gebruikslogs, prestatiecijfers en kosten.",
+  "validation_url": "Voer een geldige http- of https-URL in.",
+  "validation_youtube": "Voer een geldige YouTube-URL in.",
+  "validation_email": "Voer een geldig e-mailadres in.",
+  "validation_phone": "Voer een geldig telefoonnummer in.",
+  "validation_review_fields": "Controleer de gemarkeerde velden."
 }

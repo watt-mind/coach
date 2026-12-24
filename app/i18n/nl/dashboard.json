@@ -417,7 +417,7 @@
   "score_desc_fitness": "Je huidige hart-, long- en spierconditie op basis van recente prestatiegegevens.",
   "score_desc_nutrition": "In hoeverre je voedings- en energiepatronen aansluiten bij je trainingsbehoeften.",
   "score_desc_recovery": "Hoe goed je lichaam momenteel reageert op en herstelt van trainingsstress.",
-  "score_desc_tsb": "Trainingsstressbalans (TSB) is je frisheid. Positief betekent fris, negatief vermoeid. -10 tot +5 is optimaal voor wedstrijden.",
+  "score_desc_tsb": "Trainingsstressbalans (TSB) is je frisheid. Positief betekent fris, negatief vermoeid. +5 tot +25 is optimaal voor wedstrijden.",
   "score_label_atl": "ATL (Vermoeidheid)",
   "score_label_avg_tss": "Gem. TSS",
   "score_label_consistency": "Regelmaat",

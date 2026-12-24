@@ -1,5 +1,6 @@
 import type { PricingTier } from '~/utils/pricing'
-import { resolveRecommendedUpgradeTier } from '~~/shared/quota-paywall'
+import type { QuotaPaywallQuota } from '~/composables/useQuotaPaywallText'
+import { resolveRecommendedUpgradeTier, type QuotaPaywallOperation } from '~~/shared/quota-paywall'
 import type { SubscriptionTier } from '@prisma/client'
 
 interface UpgradeModalOptions {
@@ -11,7 +12,8 @@ interface UpgradeModalOptions {
   recommendedTier?: PricingTier
   reason?: string
   quotaResetLabel?: string
-  operation?: string
+  operation?: QuotaPaywallOperation
+  quota?: QuotaPaywallQuota | null
 }
 
 export function useUpgradeModal() {
@@ -30,7 +32,7 @@ export function useUpgradeModal() {
     }
     isOpen.value = true
 
-    const featureName = opts.featureTitle || opts.title || 'Upgrade Plan'
+    const featureName = opts.featureTitle || opts.title || opts.operation || 'Upgrade Plan'
     trackUpgradeView(featureName, opts.reason || 'upsell')
     trackModalOpen('upgrade_modal', featureName)
   }

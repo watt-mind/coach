@@ -2,6 +2,9 @@ import { normalizeYouTubeUrl } from '~/utils/strengthExerciseLibrary'
 
 type PublicRole = 'coach' | 'athlete'
 
+/** Translates a key of the `common` namespace. */
+type Translate = (key: string) => string
+
 export type PublicPresenceValidationErrors = Record<string, string>
 
 function isBlank(value: unknown) {
@@ -28,29 +31,31 @@ function isValidPhone(value: string) {
 function addOptionalUrlError(
   errors: PublicPresenceValidationErrors,
   path: string,
-  label: string,
+  t: Translate,
   value?: string | null
 ) {
   if (isBlank(value)) return
   if (!isValidHttpUrl(value!.trim())) {
-    errors[path] = `${label} must be a valid http or https URL.`
+    errors[path] = t('validation_url')
   }
 }
 
 function addOptionalYouTubeError(
   errors: PublicPresenceValidationErrors,
   path: string,
+  t: Translate,
   value?: string | null
 ) {
   if (isBlank(value)) return
   if (!normalizeYouTubeUrl(value!.trim())) {
-    errors[path] = 'Enter a valid YouTube URL.'
+    errors[path] = t('validation_youtube')
   }
 }
 
 function addContactMethodError(
   errors: PublicPresenceValidationErrors,
   path: string,
+  t: Translate,
   type?: string | null,
   value?: string | null
 ) {
@@ -58,29 +63,30 @@ function addContactMethodError(
   const trimmedValue = value!.trim()
 
   if (type === 'email' && !isValidEmail(trimmedValue)) {
-    errors[path] = 'Enter a valid email address.'
+    errors[path] = t('validation_email')
     return
   }
 
   if (type === 'phone' && !isValidPhone(trimmedValue)) {
-    errors[path] = 'Enter a valid phone number.'
+    errors[path] = t('validation_phone')
     return
   }
 
   if ((type === 'link' || !type) && !isValidHttpUrl(trimmedValue)) {
-    errors[path] = 'Enter a valid http or https URL.'
+    errors[path] = t('validation_url')
   }
 }
 
 export function validatePublicPresenceSettings(
   profile: any,
-  role: PublicRole
+  role: PublicRole,
+  t: Translate
 ): PublicPresenceValidationErrors {
   const errors: PublicPresenceValidationErrors = {}
-  addOptionalUrlError(errors, 'settings.ctaUrl', 'Primary CTA URL', profile?.settings?.ctaUrl)
+  addOptionalUrlError(errors, 'settings.ctaUrl', t, profile?.settings?.ctaUrl)
 
   if (role === 'coach') {
-    addOptionalUrlError(errors, 'settings.websiteUrl', 'Website', profile?.settings?.websiteUrl)
+    addOptionalUrlError(errors, 'settings.websiteUrl', t, profile?.settings?.websiteUrl)
   }
 
   return errors
@@ -88,19 +94,20 @@ export function validatePublicPresenceSettings(
 
 export function validatePublicProfileDraft(
   profile: any,
-  role: PublicRole
+  role: PublicRole,
+  t: Translate
 ): PublicPresenceValidationErrors {
-  const errors = validatePublicPresenceSettings(profile, role)
+  const errors = validatePublicPresenceSettings(profile, role, t)
 
-  addOptionalUrlError(errors, 'settings.websiteUrl', 'Website', profile?.settings?.websiteUrl)
+  addOptionalUrlError(errors, 'settings.websiteUrl', t, profile?.settings?.websiteUrl)
 
   for (const [index, link] of (profile?.settings?.socialLinks || []).entries()) {
-    addOptionalUrlError(errors, `settings.socialLinks.${index}.url`, 'Social link', link?.url)
+    addOptionalUrlError(errors, `settings.socialLinks.${index}.url`, t, link?.url)
   }
 
   for (const [index, media] of (profile?.media || []).entries()) {
     if (media?.type === 'external') {
-      addOptionalUrlError(errors, `media.${index}.url`, 'Image URL', media?.url)
+      addOptionalUrlError(errors, `media.${index}.url`, t, media?.url)
     }
   }
 
@@ -109,6 +116,7 @@ export function validatePublicProfileDraft(
       addOptionalYouTubeError(
         errors,
         `sections.${sectionIndex}.content.videoUrl`,
+        t,
         section?.content?.videoUrl
       )
     }
@@ -118,6 +126,7 @@ export function validatePublicProfileDraft(
         addContactMethodError(
           errors,
           `sections.${sectionIndex}.content.methods.${methodIndex}.value`,
+          t,
           method?.type,
           method?.value
         )
@@ -128,15 +137,13 @@ export function validatePublicProfileDraft(
   return errors
 }
 
-export function validateCoachStartPageDraft(startPage: any): PublicPresenceValidationErrors {
+export function validateCoachStartPageDraft(
+  startPage: any,
+  t: Translate
+): PublicPresenceValidationErrors {
   const errors: PublicPresenceValidationErrors = {}
 
-  addOptionalUrlError(
-    errors,
-    'settings.heroImageUrl',
-    'Hero image URL',
-    startPage?.settings?.heroImageUrl
-  )
+  addOptionalUrlError(errors, 'settings.heroImageUrl', t, startPage?.settings?.heroImageUrl)
 
   for (const [sectionIndex, section] of (startPage?.sections || []).entries()) {
     if (section?.type !== 'pricing') continue
@@ -145,7 +152,7 @@ export function validateCoachStartPageDraft(startPage: any): PublicPresenceValid
       addOptionalUrlError(
         errors,
         `sections.${sectionIndex}.content.offers.${offerIndex}.ctaUrl`,
-        'Offer CTA URL',
+        t,
         offer?.ctaUrl
       )
     }
@@ -178,11 +185,8 @@ function humanizePath(path: string) {
   )
 }
 
-export function getFirstValidationMessage(
-  errors: PublicPresenceValidationErrors,
-  fallback = 'Please review the highlighted fields.'
-) {
-  return Object.values(errors)[0] || fallback
+export function getFirstValidationMessage(errors: PublicPresenceValidationErrors, t: Translate) {
+  return Object.values(errors)[0] || t('validation_review_fields')
 }
 
 export function formatPublicPresenceApiError(error: any, fallback: string) {

@@ -1,7 +1,7 @@
 <template>
   <UModal
     v-model:open="isOpen"
-    :title="title || tp('upgrade_modal.default_title')"
+    :title="modalTitle"
     :ui="{
       content: 'sm:max-w-xl z-[9999]',
       overlay: 'z-[9998]'
@@ -22,15 +22,15 @@
 
         <!-- Momentum Header -->
         <div
-          v-if="featureTitle || featureDescription"
+          v-if="shownFeature || shownDescription"
           class="bg-primary-50 dark:bg-primary-950/20 border border-primary-100 dark:border-primary-900/50 rounded-xl p-4 sm:p-6"
         >
           <div>
             <h4 class="text-sm font-semibold text-highlighted">
-              {{ featureTitle }}
+              {{ shownFeature }}
             </h4>
             <p class="text-xs sm:text-sm text-toned mt-1 font-medium leading-relaxed">
-              {{ featureDescription }}
+              {{ shownDescription }}
             </p>
             <p
               v-if="quotaResetLabel"
@@ -41,9 +41,9 @@
           </div>
 
           <!-- Specific Value Labels -->
-          <div v-if="bullets.length > 0" class="mt-4 sm:mt-6 hidden sm:flex flex-wrap gap-2">
+          <div v-if="shownBullets.length > 0" class="mt-4 sm:mt-6 hidden sm:flex flex-wrap gap-2">
             <div
-              v-for="bullet in bullets"
+              v-for="bullet in shownBullets"
               :key="bullet"
               class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-primary-100/50 dark:bg-primary-900/30 text-xs font-semibold capitalize text-primary-700 dark:text-primary-300"
             >
@@ -78,7 +78,7 @@
                   }
                 "
               >
-                {{ interval }}
+                {{ tp(`billing.${interval}`) }}
                 <span v-if="interval === 'annual' && toggleSavings" class="ml-1 text-green-500">
                   -{{ toggleSavings }}%
                 </span>
@@ -176,6 +176,8 @@
     type PricingPlan,
     type BillingInterval
   } from '~/utils/pricing'
+  import type { QuotaPaywallQuota } from '~/composables/useQuotaPaywallText'
+  import type { QuotaPaywallOperation } from '~~/shared/quota-paywall'
 
   interface Props {
     title?: string
@@ -184,21 +186,46 @@
     recommendedTier?: PricingTier
     bullets?: string[]
     quotaResetLabel?: string
+    operation?: QuotaPaywallOperation
+    quota?: QuotaPaywallQuota | null
   }
 
   const { t: tPricing } = useTranslate('pricing')
+  const { t: tQuotas } = useTranslate('quotas')
+  const { operationName } = useOperationName()
+  const { quotaDescription, quotaBullets } = useQuotaPaywallText()
   function tp(key: string): string {
     return (tPricing.value as (key: string) => string)(key)
   }
 
   const props = withDefaults(defineProps<Props>(), {
     title: undefined,
-    featureTitle: 'Elite Feature',
-    featureDescription: 'This feature requires a premium subscription.',
+    featureTitle: undefined,
+    featureDescription: undefined,
     recommendedTier: undefined,
-    bullets: () => [],
-    quotaResetLabel: undefined
+    bullets: undefined,
+    quotaResetLabel: undefined,
+    operation: undefined,
+    quota: undefined
   })
+
+  const modalTitle = computed(() => {
+    if (props.title) return props.title
+    return props.operation && props.quota?.used != null && props.quota.used >= props.quota.limit
+      ? tQuotas.value('paywall_title_reached')
+      : tp('upgrade_modal.default_title')
+  })
+  const shownFeature = computed(
+    () => props.featureTitle || (props.operation ? operationName(props.operation) : '')
+  )
+  const shownDescription = computed(
+    () =>
+      props.featureDescription ||
+      (props.operation ? quotaDescription(shownFeature.value, props.quota) : '')
+  )
+  const shownBullets = computed(
+    () => props.bullets || (props.operation ? quotaBullets(props.operation) : [])
+  )
 
   const isOpen = defineModel<boolean>('open', { default: false })
   const userStore = useUserStore()

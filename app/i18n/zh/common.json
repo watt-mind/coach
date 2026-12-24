@@ -475,5 +475,10 @@
   "ai_logs_list_title": "AI 使用日志",
   "ai_logs_list_heading": "AI 活动记录",
   "ai_logs_list_subtitle": "所有 AI 操作及其费用的详细记录。",
-  "ai_logs_list_description": "查看历史 AI 使用日志、性能指标和费用。"
+  "ai_logs_list_description": "查看历史 AI 使用日志、性能指标和费用。",
+  "validation_url": "请输入有效的 http 或 https 网址。",
+  "validation_youtube": "请输入有效的 YouTube 网址。",
+  "validation_email": "请输入有效的邮箱地址。",
+  "validation_phone": "请输入有效的电话号码。",
+  "validation_review_fields": "请检查标出的字段。"
 }

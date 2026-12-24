@@ -417,7 +417,7 @@
   "score_desc_fitness": "Il tuo attuale fitness cardiovascolare e muscolare in base ai dati recenti sulle prestazioni.",
   "score_desc_nutrition": "Quanto le tue abitudini di nutrizione e alimentazione sono in linea con le esigenze di allenamento.",
   "score_desc_recovery": "Quanto bene il tuo corpo sta attualmente rispondendo e recuperando dallo stress dell'allenamento.",
-  "score_desc_tsb": "Il Training Stress Balance (TSB) è la tua freschezza. Positivo significa fresco, negativo affaticato. Da -10 a +5 è ottimale per le gare.",
+  "score_desc_tsb": "Il Training Stress Balance (TSB) è la tua freschezza. Positivo significa fresco, negativo affaticato. Da +5 a +25 è ottimale per le gare.",
   "score_label_atl": "ATL (Fatica)",
   "score_label_avg_tss": "TSS medio",
   "score_label_consistency": "Costanza",

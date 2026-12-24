@@ -475,5 +475,10 @@
   "ai_logs_list_title": "AI利用ログ",
   "ai_logs_list_heading": "AIのアクティビティ履歴",
   "ai_logs_list_subtitle": "すべてのAI処理とそのコストの詳細な記録です。",
-  "ai_logs_list_description": "過去のAI利用ログ、パフォーマンス指標、コストを確認できます。"
+  "ai_logs_list_description": "過去のAI利用ログ、パフォーマンス指標、コストを確認できます。",
+  "validation_url": "有効なhttpまたはhttpsのURLを入力してください。",
+  "validation_youtube": "有効なYouTubeのURLを入力してください。",
+  "validation_email": "有効なメールアドレスを入力してください。",
+  "validation_phone": "有効な電話番号を入力してください。",
+  "validation_review_fields": "強調表示された項目を確認してください。"
 }

@@ -475,5 +475,10 @@
   "ai_logs_list_title": "AI Usage Logs",
   "ai_logs_list_heading": "AI Activity History",
   "ai_logs_list_subtitle": "Detailed log of all AI-powered operations and their costs.",
-  "ai_logs_list_description": "View historical AI usage logs, performance metrics, and costs."
+  "ai_logs_list_description": "View historical AI usage logs, performance metrics, and costs.",
+  "validation_url": "Enter a valid http or https URL.",
+  "validation_youtube": "Enter a valid YouTube URL.",
+  "validation_email": "Enter a valid email address.",
+  "validation_phone": "Enter a valid phone number.",
+  "validation_review_fields": "Please review the highlighted fields."
 }

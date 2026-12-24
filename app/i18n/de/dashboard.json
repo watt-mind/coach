@@ -417,7 +417,7 @@
   "score_desc_fitness": "Deine aktuelle kardiovaskuläre und muskuläre Fitness basierend auf den jüngsten Leistungsdaten.",
   "score_desc_nutrition": "Wie gut deine Ernährungs- und Verpflegungsgewohnheiten auf deinen Trainingsbedarf abgestimmt sind.",
   "score_desc_recovery": "Wie gut dein Körper aktuell auf Trainingsbelastung reagiert und sich davon erholt.",
-  "score_desc_tsb": "Training Stress Balance (TSB) ist deine Frische. Positiv bedeutet frisch, negativ bedeutet ermüdet. -10 bis +5 ist optimal für Wettkämpfe.",
+  "score_desc_tsb": "Training Stress Balance (TSB) ist deine Frische. Positiv bedeutet frisch, negativ bedeutet ermüdet. +5 bis +25 ist optimal für Wettkämpfe.",
   "score_label_atl": "ATL (Ermüdung)",
   "score_label_avg_tss": "Durchschn. TSS",
   "score_label_consistency": "Konstanz",

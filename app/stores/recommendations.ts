@@ -82,8 +82,6 @@ export const useRecommendationStore = defineStore('recommendation', () => {
         const { showQuotaPaywall } = useQuotaPaywall()
         await showQuotaPaywall({
           operation: 'activity_recommendation',
-          title: 'Your Performance Milestone',
-          featureTitle: 'Activity Recommendation',
           reason: 'quota_exceeded'
         })
         return
@@ -128,8 +126,6 @@ export const useRecommendationStore = defineStore('recommendation', () => {
         const { showQuotaPaywall } = useQuotaPaywall()
         await showQuotaPaywall({
           operation: 'generate_structured_workout',
-          title: 'Usage Quota Reached',
-          featureTitle: 'Ad-hoc Workout Generation',
           reason: 'quota_exceeded'
         })
         return

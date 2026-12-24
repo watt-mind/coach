@@ -345,8 +345,6 @@ export const useUserStore = defineStore('user', () => {
         const { showQuotaPaywall } = useQuotaPaywall()
         await showQuotaPaywall({
           operation: 'athlete_profile_generation',
-          title: 'Usage Quota Reached',
-          featureTitle: 'Athlete Profile Generation',
           reason: 'quota_exceeded'
         })
         return
@@ -408,8 +406,6 @@ export const useUserStore = defineStore('user', () => {
         const { showQuotaPaywall } = useQuotaPaywall()
         await showQuotaPaywall({
           operation: 'athlete_profile_generation',
-          title: 'Usage Quota Reached',
-          featureTitle: 'Athlete Profile Generation',
           reason: 'quota_exceeded'
         })
       } else {

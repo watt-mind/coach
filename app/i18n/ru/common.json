@@ -475,5 +475,10 @@
   "ai_logs_list_title": "Журнал использования ИИ",
   "ai_logs_list_heading": "История действий ИИ",
   "ai_logs_list_subtitle": "Подробный журнал всех операций ИИ и их стоимости.",
-  "ai_logs_list_description": "Просмотр истории использования ИИ, показателей и стоимости."
+  "ai_logs_list_description": "Просмотр истории использования ИИ, показателей и стоимости.",
+  "validation_url": "Введите корректный адрес http или https.",
+  "validation_youtube": "Введите корректную ссылку на YouTube.",
+  "validation_email": "Введите корректный адрес эл. почты.",
+  "validation_phone": "Введите корректный номер телефона.",
+  "validation_review_fields": "Проверьте выделенные поля."
 }

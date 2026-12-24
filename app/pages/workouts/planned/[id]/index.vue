@@ -1826,7 +1826,6 @@
           operation,
           title: t.value('detail_usage_limit'),
           featureTitle,
-          featureDescription: error.data?.message || featureDescription,
           reason: 'quota_exceeded'
         })
       })()
@@ -1837,7 +1836,7 @@
       upgradeModal.show({
         title: t.value('detail_pro_feature'),
         featureTitle,
-        featureDescription: error.data?.message || featureDescription,
+        featureDescription,
         recommendedTier: 'pro'
       })
       return true
