@@ -227,7 +227,7 @@
             </button>
             <div
               data-mouse-extra
-              class="absolute top-0 right-0 z-10 flex items-center gap-0.5 p-1 opacity-0 transition-opacity group-hover:opacity-100"
+              class="absolute top-0 right-0 z-10 flex items-center gap-0.5 p-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100"
             >
               <UButton
                 v-if="activity.source === 'planned' || activity.source === 'completed'"
@@ -245,6 +245,22 @@
                 class="h-6 w-6 p-0"
                 @click.stop="$emit('save-to-library', activity)"
               />
+              <UDropdownMenu
+                v-if="mergeItems(activity).length"
+                :items="mergeItems(activity)"
+                :content="{ align: 'end' }"
+              >
+                <UButton
+                  size="xs"
+                  color="neutral"
+                  variant="ghost"
+                  icon="i-ph-git-merge-bold"
+                  :aria-label="`${t('calendar_cell_merge')}: ${activity.title}`"
+                  :title="t('calendar_cell_merge')"
+                  class="h-6 w-6 p-0"
+                  @click.stop
+                />
+              </UDropdownMenu>
               <div
                 v-if="
                   activity.source === 'completed' ||
@@ -491,6 +507,18 @@
       )
       event.dataTransfer.effectAllowed = 'move' // Use move since we can also reschedule
     }
+  }
+
+  // Dropping one completed workout on another, without dragging.
+  function mergeItems(activity: CalendarActivity) {
+    if (activity.source !== 'completed') return []
+    return props.activities
+      .filter((other) => other.source === 'completed' && other.id !== activity.id)
+      .map((target) => ({
+        label: t.value('calendar_cell_merge_into', { title: target.title }),
+        icon: 'i-ph-git-merge-bold',
+        onSelect: () => emit('merge-activity', { source: activity, target })
+      }))
   }
 
   function onDragOver(event: DragEvent) {

@@ -445,6 +445,7 @@
   "calendar_toast_move_failed": "Move failed",
   "calendar_toast_move_failed_desc": "Could not move workout.",
   "calendar_day_compare": "Add to comparison",
+  "calendar_day_copy_to": "Copy to another athlete",
   "calendar_day_matched": "Matched plan",
   "compliance_completed": "Completed",
   "calendar_day_empty": "Empty",

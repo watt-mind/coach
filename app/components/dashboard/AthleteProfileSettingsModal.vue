@@ -66,8 +66,9 @@
             :animation="200"
             ghost-class="opacity-50"
             class="divide-y divide-default"
+            data-reorder-list
           >
-            <template #item="{ element: metric }">
+            <template #item="{ element: metric, index }">
               <div class="flex items-center justify-between gap-4 py-3">
                 <div class="flex items-center gap-3">
                   <UIcon
@@ -93,6 +94,19 @@
                     </span>
                   </div>
                 </div>
+                <UiReorderButtons
+                  class="ml-auto"
+                  :index="index"
+                  :length="settings[section.key].metrics.length"
+                  :label="metricLabels[metric.key] || metric.label"
+                  @move="
+                    settings[section.key].metrics = moveItem(
+                      settings[section.key].metrics,
+                      index,
+                      $event
+                    )
+                  "
+                />
                 <USwitch
                   v-model="metric.visible"
                   :aria-label="metricLabels[metric.key] || metric.label"
@@ -136,6 +150,8 @@
   import { normalizeStressScore } from '~/utils/wellness'
 
   import draggable from 'vuedraggable'
+  import UiReorderButtons from '~/components/ui/ReorderButtons.vue'
+  import { moveItem } from '~/utils/reorder'
   import { useDebounceFn } from '@vueuse/core'
   import { formatHeight } from '~/utils/metrics'
 

@@ -445,6 +445,7 @@
   "calendar_toast_move_failed": "移动失败",
   "calendar_toast_move_failed_desc": "无法移动训练。",
   "calendar_day_compare": "加入对比",
+  "calendar_day_copy_to": "复制给其他运动员",
   "calendar_day_matched": "已匹配计划",
   "compliance_completed": "已完成",
   "calendar_day_empty": "空",

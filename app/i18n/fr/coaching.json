@@ -445,6 +445,7 @@
   "calendar_toast_move_failed": "Échec du déplacement",
   "calendar_toast_move_failed_desc": "Impossible de déplacer la séance.",
   "calendar_day_compare": "Ajouter à la comparaison",
+  "calendar_day_copy_to": "Copier vers un autre athlète",
   "calendar_day_matched": "Liée au plan",
   "compliance_completed": "Réalisée",
   "calendar_day_empty": "Vide",

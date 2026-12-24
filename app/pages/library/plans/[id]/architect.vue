@@ -232,6 +232,7 @@
                     @add-day-item="createAndEditDayItem"
                     @update-week-target="updateWeekTarget"
                     @table-workout-drop="handleTableWorkoutDrop"
+                    @move-workout="openMovePlacement"
                   />
 
                   <!-- Selected Week Summary Card -->
@@ -715,6 +716,13 @@
     </template>
   </UModal>
 
+  <PlanArchitectPlacementModal
+    :placement="placement"
+    :weeks="publicationWeekOptions"
+    @close="placement = null"
+    @confirm="applyPlacement"
+  />
+
   <USlideover
     v-model:open="isUtilityPanelOpen"
     :title="t('architect_utility_panel')"
@@ -739,8 +747,11 @@
       :error="workoutTemplateStatus === 'error'"
       :library-source="librarySource"
       :is-coaching-mode="isCoachingLibraryMode"
+      allow-calendar-target
+      :calendar-target-label="tPlans('architect_add_to_plan')"
       @toggle="isWorkoutDrawerOpen = !isWorkoutDrawerOpen"
       @update:library-source="librarySource = $event"
+      @open-calendar-picker="openAddPlacement"
       @created="refreshWorkoutTemplates"
     />
   </ClientOnly>
@@ -753,6 +764,9 @@
   import PlanArchitectWorkoutDrawer from '~/components/plans/PlanArchitectWorkoutDrawer.vue'
   import PlanArchitectBlockTable from '~/components/plans/PlanArchitectBlockTable.vue'
   import PlanArchitectBoard from '~/components/plans/PlanArchitectBoard.vue'
+  import PlanArchitectPlacementModal, {
+    type PlanPlacement
+  } from '~/components/plans/PlanArchitectPlacementModal.vue'
   import PlanPublicationSettings from '~/components/plans/PlanPublicationSettings.vue'
   import PlanArchitectUtilityPanel from '~/components/plans/PlanArchitectUtilityPanel.vue'
   import { usePlanArchitect } from '~/composables/usePlanArchitect'
@@ -1240,6 +1254,39 @@
     if (data) {
       const { template } = JSON.parse(data)
       addWorkoutFromTemplate(weekId, dayIndex, template)
+    }
+  }
+
+  // The keyboard versions of the two drags: a workout to another day, a template onto a day.
+  const placement = ref<PlanPlacement | null>(null)
+
+  function openMovePlacement(weekId: string, workout: any) {
+    placement.value = {
+      kind: 'move',
+      weekId,
+      dayIndex: workout.dayIndex || 0,
+      workoutId: workout.id,
+      title: workout.title
+    }
+  }
+
+  function openAddPlacement({ template }: { template: any }) {
+    const weeks = publicationWeekOptions.value
+    // The active week can be one that was removed since
+    const weekId = (weeks.find(({ id }) => id === activeWeekId.value) ?? weeks[0])?.id
+    if (!weekId) return
+    placement.value = { kind: 'add', weekId, dayIndex: 0, template, title: template.title }
+  }
+
+  function applyPlacement(target: { weekId: string; dayIndex: number }) {
+    const current = placement.value
+    placement.value = null
+    if (!current) return
+    if (current.kind === 'move') {
+      if (target.weekId === current.weekId && target.dayIndex === current.dayIndex) return
+      moveWorkout(current.weekId, current.workoutId, target.weekId, target.dayIndex)
+    } else {
+      addWorkoutFromTemplate(target.weekId, target.dayIndex, current.template)
     }
   }
 

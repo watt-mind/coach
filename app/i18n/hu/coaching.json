@@ -445,6 +445,7 @@
   "calendar_toast_move_failed": "Az áthelyezés sikertelen",
   "calendar_toast_move_failed_desc": "Nem sikerült áthelyezni az edzést.",
   "calendar_day_compare": "Hozzáadás az összehasonlításhoz",
+  "calendar_day_copy_to": "Másolás másik sportolóhoz",
   "calendar_day_matched": "Tervhez párosítva",
   "compliance_completed": "Teljesítve",
   "calendar_day_empty": "Üres",

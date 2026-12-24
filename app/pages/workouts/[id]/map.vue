@@ -573,19 +573,26 @@
                 handle=".drag-handle"
                 ghost-class="opacity-50"
                 class="space-y-0"
+                data-reorder-list
               >
                 <template #item="{ element: streamObject, index: idx }">
                   <div
                     class="relative group border-b border-default last:border-0 pb-1 pt-1 first:pt-0"
                   >
                     <div
-                      class="absolute top-1 right-2 z-10 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1"
+                      class="absolute top-1 right-2 z-10 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex items-center gap-1"
                     >
                       <div
                         class="drag-handle cursor-grab active:cursor-grabbing p-1 text-muted hover:text-toned"
                       >
                         <UIcon name="i-ph-dots-six-bold" class="w-4 h-4" />
                       </div>
+                      <UiReorderButtons
+                        :index="idx"
+                        :length="selectedStreamObjects.length"
+                        :label="getStreamMetadata(streamObject.value).label"
+                        @move="selectedStreamObjects = moveItem(selectedStreamObjects, idx, $event)"
+                      />
                       <UButton
                         :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
                         icon="i-ph-x-bold"
@@ -657,6 +664,8 @@
 
   import { ref, computed, watch, toRaw, nextTick } from 'vue'
   import draggable from 'vuedraggable'
+  import UiReorderButtons from '~/components/ui/ReorderButtons.vue'
+  import { moveItem } from '~/utils/reorder'
   import StreamChart from '~/components/charts/streams/BaseStreamChart.vue'
 
   const { errorText } = useServerMessage()

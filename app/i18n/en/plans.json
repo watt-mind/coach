@@ -540,6 +540,8 @@
   "architect_choose_folder_description": "Choose the workout source and folder scope for this drawer.",
   "architect_choose_folder": "Choose folder",
   "architect_choose_from_calendar": "Choose from calendar",
+  "architect_move_to": "Move to…",
+  "architect_add_to_plan": "Add to the plan",
   "architect_create_item": "Create item",
   "architect_create_note": "Create note",
   "architect_create_workout": "Create workout",

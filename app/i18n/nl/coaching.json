@@ -445,6 +445,7 @@
   "calendar_toast_move_failed": "Verplaatsen mislukt",
   "calendar_toast_move_failed_desc": "Kon de training niet verplaatsen.",
   "calendar_day_compare": "Aan vergelijking toevoegen",
+  "calendar_day_copy_to": "Kopiëren naar een andere atleet",
   "calendar_day_matched": "Gekoppeld aan plan",
   "compliance_completed": "Voltooid",
   "calendar_day_empty": "Leeg",

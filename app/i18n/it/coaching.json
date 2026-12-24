@@ -445,6 +445,7 @@
   "calendar_toast_move_failed": "Spostamento non riuscito",
   "calendar_toast_move_failed_desc": "Impossibile spostare l'allenamento.",
   "calendar_day_compare": "Aggiungi al confronto",
+  "calendar_day_copy_to": "Copia a un altro atleta",
   "calendar_day_matched": "Abbinato al piano",
   "compliance_completed": "Completato",
   "calendar_day_empty": "Vuoto",

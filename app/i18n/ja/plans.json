@@ -540,6 +540,8 @@
   "architect_choose_folder_description": "このパネルに表示するワークアウトの取得元とフォルダを選びます。",
   "architect_choose_folder": "フォルダを選択",
   "architect_choose_from_calendar": "カレンダーから選択",
+  "architect_move_to": "移動先…",
+  "architect_add_to_plan": "プランに追加",
   "architect_create_item": "項目を作成",
   "architect_create_note": "メモを作成",
   "architect_create_workout": "ワークアウトを作成",

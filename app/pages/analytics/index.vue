@@ -2,12 +2,15 @@
   import { useTranslate } from '@tolgee/vue'
   import { ANALYTICS_SYSTEM_PRESETS } from '~/utils/analytics-presets'
   import draggable from 'vuedraggable'
+  import { announce } from '~/utils/announce'
+  import { moveItem } from '~/utils/reorder'
   import { useDebounceFn } from '@vueuse/core'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
   const { serverError } = useServerMessage()
 
   const { t } = useTranslate('analytics')
+  const { t: tCommon } = useTranslate('common')
   const { presetText, categoryText } = usePresetText()
 
   definePageMeta({
@@ -641,8 +644,49 @@
     toast.add({ title: t.value('hub_toast_tab_scope'), color: 'neutral' })
   }
 
+  function moveMenuItems(
+    list: any[],
+    index: number,
+    label: string,
+    direction: 'vertical' | 'horizontal',
+    apply: (next: any[]) => void
+  ) {
+    const item = (step: -1 | 1, key: string, icon: string) => ({
+      label: tCommon.value(key),
+      icon,
+      disabled: !list[index + step],
+      onSelect: () => {
+        apply(moveItem(list, index, index + step))
+        announce(
+          tCommon.value('a11y_moved_to_position', {
+            item: label,
+            position: index + step + 1,
+            total: list.length
+          })
+        )
+      }
+    })
+
+    return direction === 'vertical'
+      ? [
+          item(-1, 'a11y_move_up', 'i-ph-arrow-up-bold'),
+          item(1, 'a11y_move_down', 'i-ph-arrow-down-bold')
+        ]
+      : [
+          item(-1, 'a11y_move_left', 'i-ph-arrow-left-bold'),
+          item(1, 'a11y_move_right', 'i-ph-arrow-right-bold')
+        ]
+  }
+
   function widgetMenuItems(widget: any) {
     return [
+      ...moveMenuItems(
+        dashboardWidgets.value,
+        dashboardWidgets.value.findIndex((w) => w.instanceId === widget.instanceId),
+        presetText(widget.name),
+        'vertical',
+        (next) => (dashboardWidgets.value = next)
+      ),
       {
         label: t.value('rename'),
         icon: 'i-ph-pencil-simple-line-bold',
@@ -674,7 +718,19 @@
   }
 
   function tabMenuItems(dashboardId: string) {
+    const index = localTabs.value.findIndex((tab) => tab.id === dashboardId)
+
     return [
+      ...moveMenuItems(
+        localTabs.value,
+        index,
+        localTabs.value[index]?.label,
+        'horizontal',
+        (next) => {
+          localTabs.value = next
+          void onTabReorder()
+        }
+      ),
       {
         label: t.value('hub_rename_tab'),
         icon: 'i-ph-pencil-simple-line-bold',
@@ -955,7 +1011,7 @@
                       variant="ghost"
                       icon="i-ph-dots-three-bold"
                       size="xs"
-                      class="shrink-0 opacity-0 transition group-hover:opacity-100"
+                      class="shrink-0 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100"
                       @click.stop
                     />
                   </UDropdownMenu>

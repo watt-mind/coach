@@ -445,6 +445,7 @@
   "calendar_toast_move_failed": "Verschieben fehlgeschlagen",
   "calendar_toast_move_failed_desc": "Workout konnte nicht verschoben werden.",
   "calendar_day_compare": "Zum Vergleich hinzufügen",
+  "calendar_day_copy_to": "Zu einem anderen Athleten kopieren",
   "calendar_day_matched": "Plan zugeordnet",
   "compliance_completed": "Absolviert",
   "calendar_day_empty": "Leer",

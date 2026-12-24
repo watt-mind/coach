@@ -540,6 +540,8 @@
   "architect_choose_folder_description": "Elige el origen de entrenamientos y la carpeta de este panel.",
   "architect_choose_folder": "Elegir carpeta",
   "architect_choose_from_calendar": "Elegir en el calendario",
+  "architect_move_to": "Mover a…",
+  "architect_add_to_plan": "Añadir al plan",
   "architect_create_item": "Crear elemento",
   "architect_create_note": "Crear nota",
   "architect_create_workout": "Crear entrenamiento",
