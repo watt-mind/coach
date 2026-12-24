@@ -35,8 +35,11 @@
           class="text-[10px] font-bold uppercase tracking-tighter"
           :class="ftpData.summary.improvement >= 0 ? 'text-green-600' : 'text-red-600'"
         >
-          {{ ftpData.summary.improvement > 0 ? '+' : '' }}{{ ftpData.summary.improvement }}% vs
-          start
+          {{
+            t('summary_vs_start', {
+              change: `${ftpData.summary.improvement > 0 ? '+' : ''}${ftpData.summary.improvement}`
+            })
+          }}
         </span>
       </div>
     </div>
@@ -48,7 +51,7 @@
       <div class="flex items-center justify-between mb-1">
         <span
           class="text-[10px] font-black uppercase tracking-widest text-purple-600 dark:text-purple-400"
-          >Fitness (CTL)</span
+          >{{ t('summary_fitness_ctl') }}</span
         >
         <UIcon name="i-heroicons-sparkles" class="size-3.5 text-purple-500" />
       </div>
@@ -71,7 +74,11 @@
           class="text-[10px] font-bold uppercase tracking-tighter"
           :class="ctlChange > 0 ? 'text-green-600' : 'text-red-600'"
         >
-          {{ ctlChange > 0 ? '+' : '' }}{{ ctlChange.toFixed(1) }} CTL change
+          {{
+            t('summary_ctl_change', {
+              change: `${ctlChange > 0 ? '+' : ''}${ctlChange.toFixed(1)}`
+            })
+          }}
         </span>
       </div>
     </div>
@@ -83,7 +90,7 @@
       <div class="flex items-center justify-between mb-1">
         <span
           class="text-[10px] font-black uppercase tracking-widest text-emerald-600 dark:text-emerald-400"
-          >Weekly TSS</span
+          >{{ t('summary_weekly_tss') }}</span
         >
         <UIcon name="i-heroicons-chart-bar" class="size-3.5 text-emerald-500" />
       </div>
@@ -100,7 +107,7 @@
         v-if="!loadingZones"
         class="mt-1 text-[10px] font-bold uppercase tracking-tighter text-emerald-600"
       >
-        Avg: {{ Math.round(avgWeeklyTss) }} TSS/wk
+        {{ t('summary_avg_tss_week', { tss: Math.round(avgWeeklyTss) }) }}
       </div>
     </div>
 
@@ -111,7 +118,7 @@
       <div class="flex items-center justify-between mb-1">
         <span
           class="text-[10px] font-black uppercase tracking-widest text-amber-600 dark:text-amber-400"
-          >HRV Avg</span
+          >{{ t('summary_hrv_avg') }}</span
         >
         <UIcon name="i-heroicons-heart" class="size-3.5 text-amber-500" />
       </div>
@@ -132,7 +139,9 @@
           class="text-[10px] font-bold uppercase tracking-tighter"
           :class="hrvTrend > 0 ? 'text-green-600' : 'text-red-600'"
         >
-          {{ hrvTrend > 0 ? '+' : '' }}{{ hrvTrend.toFixed(1) }}% vs baseline
+          {{
+            t('summary_vs_baseline', { change: `${hrvTrend > 0 ? '+' : ''}${hrvTrend.toFixed(1)}` })
+          }}
         </span>
       </div>
     </div>
@@ -140,6 +149,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('fitness')
+
   defineProps<{
     loadingFTP: boolean
     ftpData: any

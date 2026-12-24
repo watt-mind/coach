@@ -9,22 +9,22 @@
             <th
               class="px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
             >
-              Date
+              {{ t('table_date') }}
             </th>
             <th
               class="px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
             >
-              Recov
+              {{ t('table_recovery') }}
             </th>
             <th
               class="px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
             >
-              Readiness
+              {{ t('table_readiness') }}
             </th>
             <th
               class="px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
             >
-              Sleep
+              {{ t('chart_label_sleep') }}
             </th>
             <th
               class="px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
@@ -39,17 +39,17 @@
             <th
               class="px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
             >
-              Weight
+              {{ t('chart_label_weight') }}
             </th>
             <th
               class="px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
             >
-              BP
+              {{ t('table_bp') }}
             </th>
             <th
               class="px-6 py-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest"
             >
-              Feel
+              {{ t('table_feel') }}
             </th>
           </tr>
         </thead>
@@ -69,7 +69,7 @@
               colspan="9"
               class="p-8 text-center text-gray-600 dark:text-gray-400 font-bold uppercase tracking-widest text-xs"
             >
-              No biometric data recorded
+              {{ t('table_empty') }}
             </td>
           </tr>
         </tbody>
@@ -90,7 +90,14 @@
             <td
               class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white font-medium uppercase tracking-tight"
             >
-              {{ formatDateUTC(item.date, 'MMM dd, yyyy') }}
+              {{
+                formatLocalizedDate(item.date, {
+                  month: 'short',
+                  day: '2-digit',
+                  year: 'numeric',
+                  timeZone: 'UTC'
+                })
+              }}
             </td>
             <td class="px-6 py-4 whitespace-nowrap text-sm">
               <span
@@ -115,7 +122,7 @@
                 v-if="item.sleepScore"
                 class="text-[10px] font-bold text-gray-400 uppercase tracking-tighter"
               >
-                {{ item.sleepScore }}% Qual
+                {{ t('table_sleep_quality', { score: item.sleepScore }) }}
               </div>
             </td>
             <td
@@ -162,10 +169,13 @@
         <div
           class="text-[10px] font-black uppercase tracking-widest text-gray-400 text-center sm:text-left"
         >
-          Showing {{ (currentPage - 1) * itemsPerPage + 1 }}-{{
-            Math.min(currentPage * itemsPerPage, totalItems)
+          {{
+            t('table_showing', {
+              from: (currentPage - 1) * itemsPerPage + 1,
+              to: Math.min(currentPage * itemsPerPage, totalItems),
+              total: totalItems
+            })
           }}
-          of {{ totalItems }} entries
         </div>
         <UPagination
           :page="currentPage"
@@ -179,6 +189,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
   const props = defineProps<{
     wellness: any[]
     loading: boolean
@@ -189,7 +201,9 @@
 
   defineEmits(['update:page'])
 
-  const { formatDateUTC, formatWeight } = useFormat()
+  const { t } = useTranslate('fitness')
+  const { formatLocalizedDate } = useLocalizedDate()
+  const { formatWeight } = useFormat()
   const userStore = useUserStore()
 
   function getRecoveryBadgeClass(score: number) {

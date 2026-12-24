@@ -9,6 +9,7 @@ const read = (locale: string, ns: string): Record<string, string> =>
 // Areas whose hard-coded English was moved to translation keys.
 const AREAS = [
   ['coaching', ''],
+  ['fitness', ''],
   ['dashboard', 'recovery_context_'],
   ['dashboard', 'monthly_comparison_'],
   ['dashboard', 'athlete_profile_'],

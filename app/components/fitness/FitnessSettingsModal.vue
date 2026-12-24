@@ -1,15 +1,15 @@
 <template>
   <UModal
     v-model:open="isOpen"
-    title="Fitness Settings"
-    description="Configure your fitness tracking and data display preferences."
+    :title="t('settings_title')"
+    :description="t('settings_description')"
   >
     <template #content>
       <UCard>
         <template #header>
           <div class="flex items-center justify-between">
             <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
-              Manage Fitness Charts
+              {{ t('settings_heading') }}
             </h3>
             <UButton
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
@@ -27,11 +27,11 @@
 
         <div class="space-y-6">
           <p class="text-xs text-gray-500 dark:text-gray-400">
-            Select which charts you want to display on your fitness dashboard.
+            {{ t('settings_help') }}
           </p>
           <UFormField
-            label="Training load display"
-            description="Readiness adjusted hides today's in-progress load, while Intervals exact matches Intervals.icu daily values."
+            :label="t('settings_load_display')"
+            :description="t('settings_load_display_help')"
           >
             <USelect v-model="trainingLoadDisplayMode" :items="trainingLoadDisplayOptions" />
           </UFormField>
@@ -60,7 +60,7 @@
                 }
               "
             >
-              Reset Defaults
+              {{ t('settings_reset') }}
             </UButton>
             <UButton
               color="primary"
@@ -70,7 +70,7 @@
                 }
               "
             >
-              Done
+              {{ t('settings_done') }}
             </UButton>
           </div>
         </template>
@@ -80,7 +80,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { useDebounceFn } from '@vueuse/core'
+
+  const { t } = useTranslate('fitness')
 
   const isOpen = defineModel<boolean>('open', { default: false })
   const userStore = useUserStore()
@@ -156,20 +159,23 @@
     saveSettings()
   })
 
-  const chartOptions = [
-    { key: 'hrvRhrDual', label: 'HRV & RHR Correlation' },
-    { key: 'recovery', label: 'Recovery Trajectory' },
-    { key: 'readinessEstimate', label: 'Readiness Estimate (HRV + RHR)' },
-    { key: 'sleep', label: 'Sleep Duration' },
-    { key: 'hrv', label: 'Heart Rate Variability' },
-    { key: 'restingHr', label: 'Resting Heart Rate' },
-    { key: 'weight', label: 'Mass Progression' },
-    { key: 'bp', label: 'Blood Pressure' }
-  ] as const
-  const trainingLoadDisplayOptions = [
-    { label: 'Readiness adjusted', value: 'adjusted' },
-    { label: 'Intervals exact', value: 'intervals' }
-  ]
+  const chartOptions = computed(
+    () =>
+      [
+        { key: 'hrvRhrDual', label: t.value('hrv_chart_title') },
+        { key: 'recovery', label: t.value('chart_recovery_title') },
+        { key: 'readinessEstimate', label: t.value('chart_readiness_title') },
+        { key: 'sleep', label: t.value('chart_sleep_title') },
+        { key: 'hrv', label: t.value('chart_hrv_title') },
+        { key: 'restingHr', label: t.value('chart_rhr_title') },
+        { key: 'weight', label: t.value('chart_weight_title') },
+        { key: 'bp', label: t.value('chart_bp_title') }
+      ] as const
+  )
+  const trainingLoadDisplayOptions = computed(() => [
+    { label: t.value('settings_load_adjusted'), value: 'adjusted' },
+    { label: t.value('settings_load_exact'), value: 'intervals' }
+  ])
 
   function resetDefaults() {
     settings.value = JSON.parse(JSON.stringify(defaultSettings))
