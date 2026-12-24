@@ -129,7 +129,7 @@
         <h3 class="text-base font-semibold text-highlighted">{{ t('wizard_title_goal') }}</h3>
 
         <div v-if="loadingGoals" class="text-center py-8">
-          <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
+          <UIcon name="i-lucide-loader-2" class="w-8 h-8 animate-spin text-primary" />
         </div>
 
         <div v-else class="space-y-4">
@@ -558,7 +558,7 @@
               "
             >
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-muted" />
+                <UIcon name="i-lucide-flag" class="w-5 h-5 text-muted" />
                 <span class="font-semibold text-sm">{{ t('wizard_fresh_start') }}</span>
               </div>
               <div class="text-xs text-muted">
@@ -783,7 +783,7 @@
             v-if="loadingWorkouts"
             class="flex flex-col items-center justify-center py-8 space-y-3"
           >
-            <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
+            <UIcon name="i-lucide-loader-2" class="w-8 h-8 animate-spin text-primary" />
             <p class="text-sm text-muted">{{ t('wizard_checking_workouts') }}</p>
           </div>
 

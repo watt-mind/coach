@@ -69,7 +69,7 @@
         <div class="py-4">
           <div v-if="status === 'loading'" class="flex flex-col items-center">
             <UIcon
-              name="i-lucide-refresh-cw"
+              name="i-lucide-loader-2"
               class="w-12 h-12 animate-spin text-primary-500 mb-4"
             />
             <p class="text-gray-600 dark:text-gray-400">{{ t('unsubscribe_processing') }}</p>

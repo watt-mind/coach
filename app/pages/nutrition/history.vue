@@ -42,7 +42,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-lucide-cpu"
+              icon="i-lucide-sparkles"
               class="font-semibold"
               @click="
                 () => {
@@ -195,7 +195,7 @@
               <ScoreCard
                 :title="t('score_quality')"
                 :score="nutritionTrendsData.summary?.avgQuality"
-                icon="i-lucide-sparkles"
+                icon="i-lucide-star"
                 color="green"
                 compact
                 :explanation="t('score_explanation_hint')"

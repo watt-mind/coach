@@ -176,7 +176,7 @@
       case 'partially_completed':
         return 'i-lucide-circle-minus'
       case 'unscheduled_completed':
-        return 'i-lucide-zap'
+        return 'i-lucide-circle-plus'
       case 'missed':
         return 'i-lucide-circle-x'
       case 'planned':

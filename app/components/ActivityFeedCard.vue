@@ -171,7 +171,7 @@
       >
         <div class="flex flex-col gap-3 min-w-0">
           <div v-if="workout.deviceName" class="text-xs text-muted flex items-center gap-2">
-            <UIcon name="i-lucide-cpu" class="w-3.5 h-3.5 opacity-40" />
+            <UIcon name="i-lucide-watch" class="w-3.5 h-3.5 opacity-40" />
             <span class="truncate">{{ workout.deviceName }}</span>
           </div>
 

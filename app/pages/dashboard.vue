@@ -85,7 +85,7 @@
             v-if="isLoading || onboardingStatusLoading"
             class="flex justify-center items-center py-24 min-h-[60vh]"
           >
-            <UIcon name="i-lucide-refresh-cw" class="w-10 h-10 animate-spin text-muted" />
+            <UIcon name="i-lucide-loader-2" class="w-10 h-10 animate-spin text-muted" />
           </div>
 
           <!-- Onboarding View (New User) -->
@@ -126,7 +126,7 @@
                 <div class="flex flex-col justify-between gap-4 md:flex-row md:items-center">
                   <div class="flex items-start gap-3">
                     <UIcon
-                      name="i-lucide-zap"
+                      name="i-lucide-gift"
                       class="mt-0.5 size-5 shrink-0"
                       :class="isTrialEndingSoon ? 'text-warning' : 'text-primary'"
                     />
@@ -836,7 +836,7 @@
       },
       {
         label: t.value('navbar_tasks'),
-        icon: 'i-lucide-cpu',
+        icon: 'i-lucide-list-video',
         onSelect: () => {
           toggleTriggerMonitor()
         }
@@ -848,7 +848,7 @@
       },
       {
         label: t.value('navbar_whats_new'),
-        icon: 'i-lucide-gift',
+        icon: 'i-lucide-megaphone',
         onSelect: () => {
           void openReleaseModal()
         }

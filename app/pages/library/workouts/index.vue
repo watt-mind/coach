@@ -400,7 +400,7 @@
                         v-if="template.tss"
                         class="flex items-center gap-1 whitespace-nowrap text-warning"
                       >
-                        <UIcon name="i-lucide-zap" class="h-3.5 w-3.5" />
+                        <UIcon name="i-lucide-gauge" class="h-3.5 w-3.5" />
                         {{ Math.round(template.tss) }} TSS
                       </div>
                       <div class="flex items-center gap-1 whitespace-nowrap">
@@ -535,7 +535,7 @@
                             v-if="template.tss"
                             class="flex items-center gap-1 whitespace-nowrap text-warning"
                           >
-                            <UIcon name="i-lucide-zap" class="h-3.5 w-3.5" />
+                            <UIcon name="i-lucide-gauge" class="h-3.5 w-3.5" />
                             {{ Math.round(template.tss) }} TSS
                           </div>
                         </div>

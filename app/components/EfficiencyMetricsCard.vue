@@ -1,7 +1,7 @@
 <template>
   <div class="efficiency-metrics-card bg-default rounded-xl p-6 border border-default">
     <h3 class="text-base font-semibold text-highlighted mb-8 flex items-center gap-2">
-      <UIcon name="i-lucide-cpu" class="w-4 h-4 text-primary" />
+      <UIcon name="i-lucide-gauge" class="w-4 h-4 text-primary" />
       {{ t('efficiency_title') }}
     </h3>
 
@@ -305,7 +305,7 @@
 
     <div v-else class="text-center py-12">
       <div class="w-16 h-16 bg-muted rounded-full flex items-center justify-center mx-auto mb-4">
-        <UIcon name="i-lucide-cpu" class="w-8 h-8 text-dimmed opacity-40" />
+        <UIcon name="i-lucide-gauge" class="w-8 h-8 text-dimmed opacity-40" />
       </div>
       <p class="text-sm font-semibold text-muted">
         {{ t('efficiency_pending') }}

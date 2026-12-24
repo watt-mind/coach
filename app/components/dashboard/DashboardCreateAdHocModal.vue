@@ -16,7 +16,7 @@
             v-model="form.type"
             :items="activityOptions"
             class="w-full"
-            icon="i-lucide-zap"
+            icon="i-lucide-bike"
           />
         </UFormField>
 

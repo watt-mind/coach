@@ -81,7 +81,7 @@
                 </div>
               </div>
               <div v-else class="flex items-center justify-center h-40">
-                <UIcon name="i-lucide-refresh-cw" class="animate-spin w-6 h-6" />
+                <UIcon name="i-lucide-loader-2" class="animate-spin w-6 h-6" />
               </div>
             </UCard>
           </div>

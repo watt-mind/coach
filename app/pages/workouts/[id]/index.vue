@@ -138,7 +138,7 @@
                   },
                   {
                     label: t('detail_debug_intervals'),
-                    icon: 'i-lucide-cpu',
+                    icon: 'i-lucide-calculator',
                     onSelect: () => navigateTo(`/workouts/${route.params.id}/intervals`)
                   },
                   {
@@ -1068,7 +1068,7 @@
                   class="w-20 h-20 bg-elevated rounded-xl flex items-center justify-center mx-auto mb-8 border border-default group-hover:border-primary/25 transition-colors"
                 >
                   <UIcon
-                    name="i-lucide-zap"
+                    name="i-lucide-sparkles"
                     class="w-10 h-10 text-toned opacity-40 group-hover:text-primary transition-colors"
                   />
                 </div>
@@ -1102,7 +1102,7 @@
                     class="absolute inset-0 rounded-full border-t-2 border-primary animate-spin"
                   />
                   <UIcon
-                    name="i-lucide-cpu"
+                    name="i-lucide-sparkles"
                     class="absolute inset-0 m-auto w-8 h-8 text-muted animate-pulse"
                   />
                 </div>
@@ -1145,7 +1145,7 @@
             >
               <span>{{ t('sections_intervals') }}</span>
               <UButton
-                icon="i-lucide-cpu"
+                icon="i-lucide-calculator"
                 size="xs"
                 variant="ghost"
                 color="neutral"

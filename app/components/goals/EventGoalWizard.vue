@@ -74,7 +74,7 @@
         <div v-if="loadingEvents" class="flex justify-center py-12">
           <div class="text-center">
             <UIcon
-              name="i-lucide-refresh-cw"
+              name="i-lucide-loader-2"
               class="w-8 h-8 animate-spin text-primary mx-auto mb-2"
             />
             <p class="text-sm text-muted">{{ t('wizard_loading_events') }}</p>
@@ -338,7 +338,7 @@
               <UFormField>
                 <template #label>
                   <div class="flex items-center gap-2 font-medium">
-                    <UIcon name="i-lucide-zap" class="w-4 h-4 text-muted" />
+                    <UIcon name="i-lucide-target" class="w-4 h-4 text-muted" />
                     {{ t('wizard_target_value') }}
                   </div>
                 </template>
@@ -590,7 +590,7 @@
       id: 'PERFORMANCE',
       label: t.value('type_performance'),
       description: t.value('type_performance_desc'),
-      icon: 'i-lucide-zap',
+      icon: 'i-lucide-trending-up',
       color: 'bg-warning/10 text-warning'
     },
     {
@@ -676,7 +676,7 @@
       id: 'SPECIALTY',
       label: 'Specialty / Peak',
       description: 'Maximum specificity and race simulation.',
-      icon: 'i-lucide-sparkles'
+      icon: 'i-lucide-target'
     },
     {
       id: 'TRANSITION',

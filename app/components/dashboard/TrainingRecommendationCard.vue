@@ -39,7 +39,7 @@
       "
       class="text-sm text-muted py-4 text-center flex-grow"
     >
-      <UIcon name="i-lucide-refresh-cw" class="w-5 h-5 animate-spin inline" />
+      <UIcon name="i-lucide-loader-2" class="w-5 h-5 animate-spin inline" />
       <p class="mt-2">{{ getLoadingText() }}</p>
       <p
         v-if="recommendationStore.generating || recommendationStore.generatingAdHoc"

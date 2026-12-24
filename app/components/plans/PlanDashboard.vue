@@ -1030,7 +1030,7 @@
               v-if="isGenerating"
               class="flex flex-col items-center justify-center space-y-2 text-warning py-8"
             >
-              <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin" />
+              <UIcon name="i-lucide-loader-2" class="w-8 h-8 animate-spin" />
               <span class="font-medium animate-pulse">{{
                 t('dashboard_generating_workouts')
               }}</span>

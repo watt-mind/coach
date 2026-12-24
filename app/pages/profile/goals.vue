@@ -490,7 +490,7 @@
 
             <div v-if="suggestionsLoading" class="space-y-4">
               <div class="flex items-center gap-3">
-                <UIcon name="i-lucide-refresh-cw" class="w-5 h-5 animate-spin text-primary" />
+                <UIcon name="i-lucide-loader-2" class="w-5 h-5 animate-spin text-primary" />
                 <p class="text-sm text-muted">
                   {{ t('page_suggestions_loading') }}
                 </p>
@@ -501,7 +501,7 @@
             <div v-else-if="suggestions" class="space-y-6">
               <div v-if="suggestions.executive_summary" class="backdrop-blur">
                 <div class="flex items-start gap-3">
-                  <UIcon name="i-lucide-zap" class="size-5 shrink-0 text-muted mt-0.5" />
+                  <UIcon name="i-lucide-sparkles" class="size-5 shrink-0 text-muted mt-0.5" />
                   <div class="space-y-1">
                     <p class="text-xs font-semibold text-primary/80">
                       {{ t('page_ai_readout') }}
@@ -686,7 +686,7 @@
 
             <div v-if="reviewLoading" class="space-y-4">
               <div class="flex items-center gap-3">
-                <UIcon name="i-lucide-refresh-cw" class="w-5 h-5 animate-spin text-primary" />
+                <UIcon name="i-lucide-loader-2" class="w-5 h-5 animate-spin text-primary" />
                 <p class="text-sm text-muted">
                   {{ t('page_review_loading') }}
                 </p>

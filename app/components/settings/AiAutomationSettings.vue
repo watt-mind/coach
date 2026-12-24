@@ -2,7 +2,7 @@
   <UCard>
     <template #header>
       <div class="flex items-center gap-2">
-        <UIcon name="i-lucide-zap" class="w-5 h-5 text-primary" />
+        <UIcon name="i-lucide-workflow" class="w-5 h-5 text-primary" />
         <h2 class="text-lg font-semibold text-highlighted">{{ t('automation_header') }}</h2>
       </div>
     </template>

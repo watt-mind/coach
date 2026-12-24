@@ -50,7 +50,7 @@
     </div>
 
     <div v-else-if="!data || data.length === 0" class="py-12 text-center">
-      <UIcon name="i-lucide-sparkles" class="w-12 h-12 text-dimmed mx-auto mb-4" />
+      <UIcon name="i-lucide-megaphone" class="w-12 h-12 text-dimmed mx-auto mb-4" />
       <p class="text-muted">{{ t('release_notes_empty') }}</p>
     </div>
 

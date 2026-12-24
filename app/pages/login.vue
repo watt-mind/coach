@@ -160,7 +160,7 @@
           >
             <div class="text-center">
               <UIcon
-                name="i-lucide-refresh-cw"
+                name="i-lucide-loader-2"
                 class="mx-auto h-8 w-8 animate-spin text-primary-400"
               />
               <p class="font-athletic mt-4 text-lg font-bold uppercase tracking-wide text-white">

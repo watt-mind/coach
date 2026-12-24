@@ -169,7 +169,7 @@
     {
       key: 'performance',
       label: t.value('state_performance'),
-      icon: 'i-lucide-zap',
+      icon: 'i-lucide-flame',
       iconColor: 'text-primary',
       meaning: t.value('performance_meaning'),
       guidance: t.value('performance_guidance'),
@@ -211,7 +211,7 @@
   }
 
   function getStateIcon(state: number) {
-    if (state === 3) return 'i-lucide-zap'
+    if (state === 3) return 'i-lucide-flame'
     if (state === 2) return 'i-lucide-trending-up'
     return 'i-lucide-leaf'
   }

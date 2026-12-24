@@ -185,7 +185,7 @@
         <div class="absolute inset-0 rounded-full border-t-2 border-primary animate-spin" />
         <div class="absolute inset-4 rounded-full border border-primary/25 animate-pulse" />
         <div class="absolute inset-0 flex items-center justify-center">
-          <UIcon name="i-lucide-cpu" class="w-8 h-8 text-muted" />
+          <UIcon name="i-lucide-sparkles" class="w-8 h-8 text-muted" />
         </div>
       </div>
       <p class="text-sm font-semibold text-highlighted animate-pulse">

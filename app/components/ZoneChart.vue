@@ -687,7 +687,7 @@
   function getProfileIcon(type: string) {
     switch (type) {
       case 'HIIT':
-        return 'i-lucide-zap'
+        return 'i-lucide-timer'
       case 'Threshold':
         return 'i-lucide-flame'
       case 'Polarized':

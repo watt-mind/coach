@@ -652,7 +652,7 @@
           "
         >
           <span v-if="isJobRunning" class="inline-flex items-center gap-1.5">
-            <UIcon name="i-lucide-refresh-cw" class="w-3 h-3 animate-spin" />
+            <UIcon name="i-lucide-loader-2" class="w-3 h-3 animate-spin" />
             {{ operationStatusText || t('planned_job_running') }}
           </span>
           <span v-else>

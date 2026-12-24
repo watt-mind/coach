@@ -572,13 +572,13 @@
       case 'PRE_WORKOUT':
         return 'i-lucide-sun'
       case 'INTRA_WORKOUT':
-        return 'i-lucide-zap'
+        return 'i-lucide-bike'
       case 'POST_WORKOUT':
-        return 'i-lucide-sparkles'
+        return 'i-lucide-battery-full'
       case 'TRANSITION':
         return 'i-lucide-arrow-left-right'
       default:
-        return 'i-lucide-cake'
+        return 'i-lucide-utensils'
     }
   })
 

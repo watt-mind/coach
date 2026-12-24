@@ -374,7 +374,7 @@
     >
       <template #body>
         <div v-if="generatingShareLink" class="flex items-center justify-center py-8">
-          <UIcon name="i-lucide-refresh-cw" class="h-8 w-8 animate-spin text-primary" />
+          <UIcon name="i-lucide-loader-2" class="h-8 w-8 animate-spin text-primary" />
         </div>
         <div v-else-if="shareLink" class="space-y-4">
           <div class="flex gap-2">

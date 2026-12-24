@@ -306,7 +306,7 @@
               [
                 {
                   label: t('availability_custom_session'),
-                  icon: 'i-lucide-sparkles',
+                  icon: 'i-lucide-sliders-horizontal',
                   onSelect: () => addSlot(day)
                 }
               ]
@@ -470,7 +470,7 @@
     >
       <div class="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-4">
         <div class="flex items-center gap-3">
-          <UIcon name="i-lucide-zap" class="size-5 shrink-0 text-muted" />
+          <UIcon name="i-lucide-save" class="size-5 shrink-0 text-muted" />
           <div class="hidden md:block">
             <p class="text-xs font-semibold text-highlighted">
               {{ t('availability_saved_automatically') }}

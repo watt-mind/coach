@@ -110,7 +110,7 @@
     {
       key: 'direct',
       label: 'voice_style_direct',
-      icon: 'i-lucide-zap',
+      icon: 'i-lucide-target',
       description: 'Concise, clear, matter-of-fact.'
     },
     {
@@ -306,7 +306,7 @@
     },
     workout_read: {
       label: 'skill_workouts',
-      icon: 'i-lucide-zap',
+      icon: 'i-lucide-bike',
       tooltip: 'skill_workouts_tooltip'
     },
     workout_update: {

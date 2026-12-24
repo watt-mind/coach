@@ -1,7 +1,7 @@
 <template>
   <div class="ftp-evolution-chart h-full w-full">
     <div v-if="loading" class="flex justify-center items-center h-full min-h-[400px]">
-      <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
+      <UIcon name="i-lucide-loader-2" class="w-8 h-8 animate-spin text-primary" />
     </div>
 
     <div v-else-if="error" class="flex items-center justify-center h-full min-h-[400px]">

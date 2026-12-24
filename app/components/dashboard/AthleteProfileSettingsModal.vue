@@ -307,7 +307,7 @@
       iconColor: 'text-muted'
     },
     atl: {
-      icon: 'i-lucide-zap',
+      icon: 'i-lucide-flame',
       iconColor: 'text-muted'
     },
     tsb: {
@@ -369,11 +369,11 @@
       iconColor: 'text-info'
     },
     recovery: {
-      icon: 'i-lucide-zap',
+      icon: 'i-lucide-battery-full',
       iconColor: 'text-info'
     },
     readiness: {
-      icon: 'i-lucide-activity',
+      icon: 'i-lucide-gauge',
       iconColor: 'text-info'
     },
     fatigue: {

@@ -116,7 +116,7 @@
     WARNING: { color: 'warning', icon: 'i-lucide-triangle-alert' },
     ERROR: { color: 'error', icon: 'i-lucide-circle-alert' },
     SUCCESS: { color: 'success', icon: 'i-lucide-circle-check' },
-    ADVERT: { color: 'warning', icon: 'i-lucide-sparkles' },
+    ADVERT: { color: 'warning', icon: 'i-lucide-megaphone' },
     SHARE: { color: 'primary', icon: 'i-lucide-share-2' }
   }
 

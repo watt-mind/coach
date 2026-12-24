@@ -7,7 +7,7 @@
   >
     <template #body>
       <div v-if="loading" class="flex justify-center items-center h-64">
-        <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-dimmed" />
+        <UIcon name="i-lucide-loader-2" class="w-8 h-8 animate-spin text-dimmed" />
       </div>
       <div v-else-if="error" class="text-center text-error py-8">
         {{ error }}

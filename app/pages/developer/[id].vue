@@ -351,7 +351,7 @@
     <template #body>
       <div class="space-y-4">
         <div v-if="loadingLogs" class="flex justify-center py-12">
-          <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
+          <UIcon name="i-lucide-loader-2" class="w-8 h-8 animate-spin text-primary" />
         </div>
         <div v-else-if="!logs?.length" class="text-center py-12 text-muted">
           {{ t('logs_empty') }}

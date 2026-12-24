@@ -22,7 +22,7 @@
 
     <!-- Loading state -->
     <div v-if="activityStore.loading" class="text-center py-8">
-      <UIcon name="i-lucide-refresh-cw" class="w-6 h-6 animate-spin inline text-primary" />
+      <UIcon name="i-lucide-loader-2" class="w-6 h-6 animate-spin inline text-primary" />
       <p class="text-sm text-muted mt-2">{{ t('recent_activity_loading') }}</p>
     </div>
 

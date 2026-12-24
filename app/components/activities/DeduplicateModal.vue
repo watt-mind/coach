@@ -19,7 +19,7 @@
         <!-- Scanning / Processing State -->
         <div v-else-if="state === 'scanning' || state === 'processing'" class="text-center py-8">
           <UIcon
-            name="i-lucide-refresh-cw"
+            name="i-lucide-loader-2"
             class="w-10 h-10 mx-auto animate-spin text-muted mb-3"
           />
           <h3 class="text-base font-semibold text-highlighted mb-1">

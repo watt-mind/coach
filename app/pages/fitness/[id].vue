@@ -66,7 +66,7 @@
 
     <template #body>
       <div v-if="loading" class="flex items-center justify-center py-24">
-        <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-muted" />
+        <UIcon name="i-lucide-loader-2" class="w-8 h-8 animate-spin text-muted" />
       </div>
 
       <div v-else-if="error" class="p-6 text-center">
@@ -135,7 +135,7 @@
           <div v-if="wellness.readiness" class="bg-default rounded-xl p-4 border border-default">
             <div class="flex items-center justify-between mb-2">
               <span class="text-xs font-medium text-muted">{{ t('detail_readiness') }}</span>
-              <UIcon name="i-lucide-zap" class="size-3.5 text-muted" />
+              <UIcon name="i-lucide-gauge" class="size-3.5 text-muted" />
             </div>
             <div class="text-3xl font-bold text-highlighted tracking-tight">
               {{ wellness.readiness }}{{ wellness.readiness > 10 ? '%' : '' }}
@@ -231,7 +231,7 @@
           <template #header>
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-cpu" class="size-4 text-primary" />
+                <UIcon name="i-lucide-sparkles" class="size-4 text-primary" />
                 <h2 class="text-lg font-semibold text-highlighted">
                   {{ t('detail_ai_title') }}
                 </h2>
@@ -363,7 +363,7 @@
           </div>
 
           <div v-else-if="isProcessing" class="py-12 text-center">
-            <UIcon name="i-lucide-refresh-cw" class="size-8 animate-spin text-muted mb-4" />
+            <UIcon name="i-lucide-loader-2" class="size-8 animate-spin text-muted mb-4" />
             <p class="text-xs font-medium text-muted">
               {{ t('detail_analyzing') }}
             </p>

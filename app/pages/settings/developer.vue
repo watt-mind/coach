@@ -40,7 +40,7 @@
             to="/settings/release-notes"
             color="neutral"
             variant="outline"
-            icon="i-lucide-sparkles"
+            icon="i-lucide-megaphone"
             size="sm"
             class="self-start font-semibold shrink-0 sm:self-auto"
           >
@@ -80,7 +80,7 @@
             to="/documentation/developers/mcp-server"
             color="neutral"
             variant="outline"
-            icon="i-lucide-cpu"
+            icon="i-lucide-plug"
             size="sm"
             class="self-start font-semibold shrink-0 sm:self-auto"
           >

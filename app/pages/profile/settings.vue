@@ -233,7 +233,7 @@
     {
       id: 'sports',
       label: tr('settings_tabs_sports', 'Sport Settings'),
-      icon: 'i-lucide-zap'
+      icon: 'i-lucide-bike'
     },
     {
       id: 'measurements',

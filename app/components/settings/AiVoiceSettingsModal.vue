@@ -29,7 +29,7 @@
     {
       key: 'direct',
       label: t.value('voice_preset_direct'),
-      icon: 'i-lucide-zap',
+      icon: 'i-lucide-target',
       description: t.value('voice_preset_direct_desc')
     },
     {

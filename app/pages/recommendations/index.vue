@@ -103,7 +103,7 @@
           </div>
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-4">
             <div v-if="activePending" class="col-span-full py-8 flex justify-center">
-              <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-dimmed" />
+              <UIcon name="i-lucide-loader-2" class="w-8 h-8 animate-spin text-dimmed" />
             </div>
             <template v-else>
               <div
@@ -158,7 +158,7 @@
 
           <div v-if="isHistoryOpen" class="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-4">
             <div v-if="historyPending" class="col-span-full py-8 flex justify-center">
-              <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-dimmed" />
+              <UIcon name="i-lucide-loader-2" class="w-8 h-8 animate-spin text-dimmed" />
             </div>
             <template v-else>
               <RecommendationCard

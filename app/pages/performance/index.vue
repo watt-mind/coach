@@ -105,7 +105,7 @@
           </div>
 
           <div v-if="profileLoading" class="flex justify-center py-12">
-            <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
+            <UIcon name="i-lucide-loader-2" class="w-8 h-8 animate-spin text-primary" />
           </div>
 
           <div v-else-if="profileData" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -117,7 +117,7 @@
                   ? t('profile_click_detailed')
                   : profileData.scores?.currentFitnessExplanation
               "
-              icon="i-lucide-zap"
+              icon="i-lucide-chart-line"
               color="blue"
               @click="
                 (data) =>
@@ -151,7 +151,7 @@
                   ? t('profile_click_detailed')
                   : profileData.scores?.nutritionComplianceExplanation
               "
-              icon="i-lucide-cake"
+              icon="i-lucide-utensils"
               color="purple"
               @click="
                 (data) =>
@@ -336,7 +336,7 @@
           </div>
 
           <div v-if="workoutLoading" class="flex justify-center py-12">
-            <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
+            <UIcon name="i-lucide-loader-2" class="w-8 h-8 animate-spin text-primary" />
           </div>
 
           <div v-else-if="workoutData" class="space-y-6">
@@ -492,7 +492,7 @@
           </div>
 
           <div v-if="nutritionLoading" class="flex justify-center py-12">
-            <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-muted" />
+            <UIcon name="i-lucide-loader-2" class="w-8 h-8 animate-spin text-muted" />
           </div>
 
           <div v-else-if="nutritionData" class="space-y-6">
@@ -535,7 +535,7 @@
               <ScoreCard
                 :title="t('nutrition_quality_title')"
                 :score="nutritionData.summary?.avgQuality"
-                icon="i-lucide-sparkles"
+                icon="i-lucide-star"
                 color="green"
                 compact
                 :explanation="t('workout_click_insights')"

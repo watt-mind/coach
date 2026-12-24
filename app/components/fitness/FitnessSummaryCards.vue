@@ -28,7 +28,7 @@
       :label="t('summary_fitness_ctl')"
       :value="pmcData?.summary?.currentCTL?.toFixed(0) || '-'"
       unit="CTL"
-      icon="i-lucide-sparkles"
+      icon="i-lucide-chart-line"
       icon-class="text-muted"
       :loading="loadingPMC"
     >

@@ -4,7 +4,7 @@
       color="neutral"
       variant="ghost"
       size="sm"
-      icon="i-lucide-cpu"
+      icon="i-lucide-list-video"
       :aria-label="t('navbar_tasks')"
       @click="
         () => {

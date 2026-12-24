@@ -4,7 +4,7 @@
       <template #header>
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <UIcon name="i-lucide-cpu" class="w-5 h-5 text-highlighted" />
+            <UIcon name="i-lucide-list-video" class="w-5 h-5 text-highlighted" />
             <div class="flex items-center gap-1.5">
               <h3 class="text-base font-semibold text-highlighted">
                 {{ t('trigger_monitor_header') }}
@@ -73,7 +73,7 @@
               <div class="flex items-center gap-2 min-w-0">
                 <UIcon
                   v-if="isRunning(run.status)"
-                  name="i-lucide-refresh-cw"
+                  name="i-lucide-loader-2"
                   class="w-4 h-4 animate-spin text-muted shrink-0"
                 />
                 <UIcon

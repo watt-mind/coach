@@ -16,7 +16,7 @@
           v-if="isPending && localQuestions.length > 0"
           class="flex items-center justify-center gap-2 text-primary bg-primary/10 p-2 rounded-md mb-2"
         >
-          <UIcon name="i-lucide-refresh-cw" class="w-4 h-4 animate-spin" />
+          <UIcon name="i-lucide-loader-2" class="w-4 h-4 animate-spin" />
           <span class="text-xs font-medium">{{
             tr('daily_checkin_refreshing', 'Refreshing check-in...')
           }}</span>
@@ -26,7 +26,7 @@
           v-if="loading || (isPending && localQuestions.length === 0)"
           class="flex flex-col items-center justify-center py-8 space-y-4"
         >
-          <UIcon name="i-lucide-refresh-cw" class="w-10 h-10 animate-spin text-muted" />
+          <UIcon name="i-lucide-loader-2" class="w-10 h-10 animate-spin text-muted" />
 
           <div class="h-6 relative w-full text-center">
             <Transition

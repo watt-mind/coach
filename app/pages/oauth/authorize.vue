@@ -2,7 +2,7 @@
   <div class="min-h-dvh bg-neutral-50 dark:bg-neutral-950 flex items-center justify-center p-4">
     <UCard class="w-full max-w-md">
       <div v-if="loading" class="py-12 flex flex-col items-center gap-4">
-        <UIcon name="i-lucide-refresh-cw" class="w-10 h-10 animate-spin text-primary" />
+        <UIcon name="i-lucide-loader-2" class="w-10 h-10 animate-spin text-primary" />
         <p class="text-sm text-gray-500 font-medium">{{ t('oauth_validating') }}</p>
       </div>
 
@@ -124,7 +124,7 @@
             :disabled="processing"
             class="inline-flex w-full items-center justify-center rounded-md bg-primary px-4 py-3 text-sm font-bold text-inverted shadow-xs transition-opacity disabled:cursor-not-allowed disabled:opacity-70"
           >
-            <UIcon v-if="processing" name="i-lucide-refresh-cw" class="mr-2 h-4 w-4 animate-spin" />
+            <UIcon v-if="processing" name="i-lucide-loader-2" class="mr-2 h-4 w-4 animate-spin" />
             <span>{{ t('oauth_authorize') }}</span>
           </button>
           <button

@@ -218,7 +218,7 @@
           <!-- Section: Impact & Load -->
           <section class="space-y-4">
             <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-              <UIcon name="i-lucide-zap" class="w-4 h-4 text-primary" />
+              <UIcon name="i-lucide-gauge" class="w-4 h-4 text-primary" />
               <h4 class="text-sm font-semibold text-highlighted">
                 {{ t('editor_section_impact') }}
               </h4>

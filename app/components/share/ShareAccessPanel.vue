@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-6">
     <div v-if="loading && !link" class="flex items-center justify-center py-8">
-      <UIcon name="i-lucide-refresh-cw" class="h-8 w-8 animate-spin text-primary" />
+      <UIcon name="i-lucide-loader-2" class="h-8 w-8 animate-spin text-primary" />
     </div>
 
     <div v-else-if="link" class="space-y-6">
@@ -16,7 +16,7 @@
             v-if="loading"
             class="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400"
           >
-            <UIcon name="i-lucide-refresh-cw" class="h-4 w-4 animate-spin" />
+            <UIcon name="i-lucide-loader-2" class="h-4 w-4 animate-spin" />
             {{ t('panel_refreshing') }}
           </div>
         </div>

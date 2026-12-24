@@ -99,7 +99,7 @@
           </div>
 
           <div v-else-if="loading && notifications.length === 0" class="p-8 flex justify-center">
-            <UIcon name="i-lucide-refresh-cw" class="w-6 h-6 animate-spin text-dimmed" />
+            <UIcon name="i-lucide-loader-2" class="w-6 h-6 animate-spin text-dimmed" />
           </div>
 
           <div v-else-if="notifications.length === 0 && !error" class="p-12 text-center">

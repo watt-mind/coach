@@ -143,7 +143,7 @@
               :alt="t('invite_link_qr_title', 'Invite QR Code')"
             />
             <div v-else class="w-64 h-64 flex items-center justify-center">
-              <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-muted" />
+              <UIcon name="i-lucide-loader-2" class="w-8 h-8 animate-spin text-muted" />
             </div>
           </div>
 

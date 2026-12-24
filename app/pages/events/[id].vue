@@ -50,7 +50,7 @@
       <template #body>
         <div class="max-w-4xl mx-auto w-full space-y-4 sm:space-y-8">
           <div v-if="loading" class="flex items-center justify-center py-24">
-            <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-muted" />
+            <UIcon name="i-lucide-loader-2" class="w-8 h-8 animate-spin text-muted" />
           </div>
 
           <div v-else-if="error" class="p-6 text-center">

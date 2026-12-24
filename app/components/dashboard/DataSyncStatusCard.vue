@@ -25,7 +25,7 @@
       <div>
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <UIcon name="i-lucide-zap" class="w-4 h-4 text-primary" />
+            <UIcon name="i-lucide-bike" class="w-4 h-4 text-primary" />
             <span class="text-sm font-medium">{{ t('data_sync_workouts') }}</span>
           </div>
           <UBadge
@@ -64,7 +64,7 @@
       <div>
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <UIcon name="i-lucide-cake" class="w-4 h-4 text-primary" />
+            <UIcon name="i-lucide-utensils" class="w-4 h-4 text-primary" />
             <span class="text-sm font-medium">{{ t('data_sync_nutrition') }}</span>
           </div>
           <UBadge

@@ -3,7 +3,7 @@
     <div class="text-center space-y-3">
       <UIcon
         v-if="!errorMessage"
-        name="i-lucide-refresh-cw"
+        name="i-lucide-loader-2"
         class="w-8 h-8 animate-spin text-muted mx-auto"
       />
       <UIcon v-else name="i-lucide-triangle-alert" class="w-8 h-8 text-error mx-auto" />

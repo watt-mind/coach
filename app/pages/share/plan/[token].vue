@@ -157,7 +157,7 @@
                         v-if="workout.tss"
                         class="flex items-center gap-1 text-amber-600 dark:text-amber-500"
                       >
-                        <UIcon name="i-lucide-zap" class="w-3 h-3" />
+                        <UIcon name="i-lucide-gauge" class="w-3 h-3" />
                         {{ Math.round(workout.tss) }} TSS
                       </span>
                     </div>

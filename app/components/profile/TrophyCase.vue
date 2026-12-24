@@ -139,7 +139,7 @@
                 v-if="isRecent(pb.date)"
                 color="warning"
                 variant="subtle"
-                icon="i-lucide-sparkles"
+                icon="i-lucide-trophy"
                 class="rounded-full"
               >
                 {{ t('trophy_new_record') }}

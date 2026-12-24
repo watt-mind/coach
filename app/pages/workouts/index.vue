@@ -26,7 +26,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-lucide-cpu"
+              icon="i-lucide-sparkles"
               class="font-semibold"
               @click="
                 () => {
@@ -191,7 +191,7 @@
                 </div>
               </template>
               <div v-if="workoutTrendsLoading" class="h-[320px] flex items-center justify-center">
-                <UIcon name="i-lucide-refresh-cw" class="size-6 animate-spin text-dimmed" />
+                <UIcon name="i-lucide-loader-2" class="size-6 animate-spin text-dimmed" />
               </div>
               <div v-else class="flex justify-center h-[320px]">
                 <ClientOnly>
@@ -1900,12 +1900,12 @@
     [
       {
         label: t.value('index_tasks'),
-        icon: 'i-lucide-cpu',
+        icon: 'i-lucide-list-video',
         onSelect: () => toggleTriggerMonitor()
       },
       {
         label: t.value('index_analyze_last_10'),
-        icon: 'i-lucide-cpu',
+        icon: 'i-lucide-sparkles',
         onSelect: () => {
           void analyzeAllWorkouts()
         }

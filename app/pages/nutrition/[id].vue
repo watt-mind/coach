@@ -58,7 +58,7 @@
     <template #body>
       <div class="max-w-4xl mx-auto w-full">
         <div v-if="loading" class="flex items-center justify-center py-24">
-          <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-muted" />
+          <UIcon name="i-lucide-loader-2" class="w-8 h-8 animate-spin text-muted" />
         </div>
 
         <div v-else-if="error" class="p-6 text-center">
@@ -256,7 +256,7 @@
             <div class="flex items-center justify-between mb-4">
               <div class="flex items-center gap-1.5">
                 <h4 class="text-sm font-semibold text-highlighted flex items-center gap-1.5">
-                  <UIcon name="i-lucide-zap" class="w-3.5 h-3.5 text-primary" />
+                  <UIcon name="i-lucide-flame" class="w-3.5 h-3.5 text-primary" />
                   {{ t('live_energy') }}
                 </h4>
               </div>

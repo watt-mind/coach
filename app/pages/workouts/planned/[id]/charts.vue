@@ -199,7 +199,7 @@
                           size="xs"
                           color="neutral"
                           variant="ghost"
-                          icon="i-lucide-sparkles"
+                          icon="i-lucide-plus"
                           :label="t('charts_new')"
                           class="-my-1 h-6 text-2xs"
                           disabled

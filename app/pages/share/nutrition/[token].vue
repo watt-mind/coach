@@ -148,7 +148,7 @@
       >
         <template #header>
           <div class="flex items-center gap-2">
-            <UIcon name="i-lucide-cpu" class="size-4 text-primary-500" />
+            <UIcon name="i-lucide-sparkles" class="size-4 text-primary-500" />
             <h2
               class="text-base font-black uppercase tracking-widest text-gray-900 dark:text-white"
             >

@@ -36,7 +36,7 @@
               }}</span>
             </div>
             <div v-if="workout.tss" class="flex items-center gap-1">
-              <UIcon name="i-tabler-bolt" class="w-3.5 h-3.5" />
+              <UIcon name="i-lucide-gauge" class="w-3.5 h-3.5" />
               <span>{{ Math.round(workout.tss) }} TSS</span>
             </div>
             <div v-if="workout.workIntensity" class="flex items-center gap-1">

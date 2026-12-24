@@ -74,7 +74,7 @@ const JOURNEY_CATEGORY_META: Record<
     label: 'Cramping',
     shortLabel: 'Cramping',
     color: 'rgba(245, 158, 11, 0.18)',
-    icon: 'i-lucide-zap'
+    icon: 'i-lucide-bandage'
   },
   DIZZINESS: {
     label: 'Dizziness',

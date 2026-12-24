@@ -631,7 +631,7 @@
                   selectedPhase === 'RACE'
                     ? 'i-lucide-trophy'
                     : selectedPhase === 'BUILD'
-                      ? 'i-lucide-zap'
+                      ? 'i-lucide-trending-up'
                       : 'i-lucide-calendar'
                 "
                 class="w-4 h-4 text-primary"

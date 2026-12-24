@@ -591,7 +591,7 @@ export const thresholdDetectionService = {
                   : sportName
                     ? `We detected your ${sportName} profile threshold heart rate: ${estimatedLthr} bpm, based on "${workout.title}".`
                     : `We detected your threshold heart rate: ${estimatedLthr} bpm, based on "${workout.title}".`,
-                icon: 'i-lucide-zap',
+                icon: 'i-lucide-heart-pulse',
                 link: `/activities/${workout.id}`
               })
             }

@@ -29,7 +29,7 @@
     </template>
 
     <div v-if="pending" class="h-[300px] flex items-center justify-center">
-      <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-muted" />
+      <UIcon name="i-lucide-loader-2" class="w-8 h-8 animate-spin text-muted" />
     </div>
 
     <div

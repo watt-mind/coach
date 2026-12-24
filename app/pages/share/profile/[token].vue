@@ -202,7 +202,7 @@
               <h2
                 class="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2"
               >
-                <UIcon name="i-lucide-cake" class="w-5 h-5 text-green-500" />
+                <UIcon name="i-lucide-utensils" class="w-5 h-5 text-green-500" />
                 {{ t('profile_nutrition_profile') }}
               </h2>
               <div class="space-y-4">

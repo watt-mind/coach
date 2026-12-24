@@ -326,7 +326,7 @@
         <UCard :ui="profileSettingsCardUi">
           <template #header>
             <div class="flex items-center gap-2">
-              <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-primary" />
+              <UIcon name="i-lucide-megaphone" class="w-5 h-5 text-primary" />
               <h3 class="text-base font-semibold text-highlighted">
                 {{ t('comm_header_product_marketing') }}
               </h3>
@@ -398,6 +398,6 @@
     </UForm>
   </div>
   <div v-else class="flex justify-center p-12">
-    <UIcon name="i-lucide-refresh-cw" class="w-10 h-10 animate-spin text-muted" />
+    <UIcon name="i-lucide-loader-2" class="w-10 h-10 animate-spin text-muted" />
   </div>
 </template>

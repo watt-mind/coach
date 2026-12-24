@@ -885,7 +885,7 @@
               v-if="saving"
               class="flex items-center gap-1.5 rounded-full border border-default bg-default px-3 py-2"
             >
-              <UIcon name="i-lucide-refresh-cw" class="h-3.5 w-3.5 animate-spin text-dimmed" />
+              <UIcon name="i-lucide-loader-2" class="h-3.5 w-3.5 animate-spin text-dimmed" />
               <span class="text-xs font-medium text-muted">{{ t('saving') }}</span>
             </div>
           </div>

@@ -667,7 +667,7 @@
                 <span>{{ t('billing_quick_start_item_2') }}</span>
               </div>
               <div class="flex items-center gap-2 text-toned">
-                <UIcon name="i-lucide-cpu" class="h-4 w-4" />
+                <UIcon name="i-lucide-sparkles" class="h-4 w-4" />
                 <span>{{ t('billing_quick_start_item_3') }}</span>
               </div>
             </div>
@@ -685,7 +685,7 @@
         @update:open="dismissSuccessMessage"
       >
         <template #icon>
-          <UIcon name="i-lucide-refresh-cw" class="w-5 h-5 animate-spin" />
+          <UIcon name="i-lucide-loader-2" class="w-5 h-5 animate-spin" />
         </template>
       </UAlert>
 
@@ -781,7 +781,7 @@
                   v-if="userStore.user?.pendingSubscriptionTier"
                   class="mt-2 inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-primary/5 border border-primary/20 text-xs font-semibold text-primary"
                 >
-                  <UIcon name="i-lucide-refresh-cw" class="w-3 h-3 animate-spin-slow" />
+                  <UIcon name="i-lucide-loader-2" class="w-3 h-3 animate-spin-slow" />
                   {{
                     t('billing_scheduled_switch_to', {
                       tier: formatTier(userStore.user?.pendingSubscriptionTier)

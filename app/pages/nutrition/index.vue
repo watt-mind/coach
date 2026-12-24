@@ -778,7 +778,7 @@
       },
       {
         label: t.value('tasks'),
-        icon: 'i-lucide-cpu',
+        icon: 'i-lucide-list-video',
         onSelect: () => toggleTriggerMonitor()
       }
     ]

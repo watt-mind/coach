@@ -66,7 +66,7 @@
         <!-- Message List -->
         <div ref="scrollContainer" class="flex-1 overflow-y-auto p-4 space-y-4 scroll-smooth">
           <div v-if="loadingMessages" class="flex justify-center py-12">
-            <UIcon name="i-lucide-refresh-cw" class="w-6 h-6 animate-spin text-muted" />
+            <UIcon name="i-lucide-loader-2" class="w-6 h-6 animate-spin text-muted" />
           </div>
 
           <template v-else>

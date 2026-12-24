@@ -336,7 +336,7 @@
       <div class="max-w-4xl mx-auto w-full">
         <div v-if="loading" class="flex items-center justify-center py-24">
           <div class="text-center">
-            <UIcon name="i-lucide-refresh-cw" class="size-8 animate-spin text-muted mx-auto" />
+            <UIcon name="i-lucide-loader-2" class="size-8 animate-spin text-muted mx-auto" />
             <p class="mt-4 text-xs font-medium text-muted">
               {{ tr('issues_detail_loading', 'Loading Issue...') }}
             </p>

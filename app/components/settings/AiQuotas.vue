@@ -24,7 +24,7 @@
 
     <div class="space-y-6">
       <div v-if="pending" class="flex items-center justify-center py-8">
-        <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
+        <UIcon name="i-lucide-loader-2" class="w-8 h-8 animate-spin text-primary" />
       </div>
 
       <div v-else-if="data?.quotas" class="space-y-5">
@@ -74,7 +74,7 @@
       <div class="space-y-4">
         <div v-if="isTrialActive" class="p-3 rounded-lg bg-muted">
           <div class="flex items-center gap-3">
-            <UIcon name="i-lucide-zap" class="w-5 h-5 text-muted" />
+            <UIcon name="i-lucide-gift" class="w-5 h-5 text-muted" />
             <div class="flex-1">
               <p class="text-xs font-semibold text-primary">
                 {{ t('quotas_trial_active_title') }}

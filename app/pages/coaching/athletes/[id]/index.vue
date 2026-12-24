@@ -864,7 +864,7 @@
       label: t.value('athlete_detail_tab_zones'),
       icon: 'i-lucide-sliders-horizontal'
     },
-    { value: 'nutrition', label: t.value('athlete_detail_tab_nutrition'), icon: 'i-lucide-cake' }
+    { value: 'nutrition', label: t.value('athlete_detail_tab_nutrition'), icon: 'i-lucide-utensils' }
   ])
 
   const performanceSummary = computed(() => athlete.value?.performanceSummary ?? null)

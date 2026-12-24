@@ -1,7 +1,7 @@
 <template>
   <div class="pmc-chart h-full w-full min-h-[300px]">
     <div v-if="loading" class="flex justify-center items-center h-full min-h-[300px]">
-      <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
+      <UIcon name="i-lucide-loader-2" class="w-8 h-8 animate-spin text-primary" />
     </div>
 
     <div v-else-if="error" class="flex items-center justify-center h-full min-h-[300px]">
@@ -310,7 +310,7 @@
   const explanations = computed(() => ({
     fitness: {
       title: t.value('pmc_card_fitness'),
-      icon: 'i-lucide-zap',
+      icon: 'i-lucide-chart-line',
       color: 'text-info',
       description: t.value('pmc_fitness_description'),
       formula: t.value('pmc_fitness_formula'),

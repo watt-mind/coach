@@ -87,7 +87,7 @@
     <template #body>
       <div class="max-w-4xl mx-auto space-y-4 sm:space-y-6">
         <div v-if="pending" class="flex justify-center py-20">
-          <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
+          <UIcon name="i-lucide-loader-2" class="w-8 h-8 animate-spin text-primary" />
         </div>
 
         <div v-else-if="profile" class="space-y-4 sm:space-y-6">
@@ -168,7 +168,7 @@
               <template #header>
                 <div class="flex items-center justify-between">
                   <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-                    <UIcon name="i-lucide-zap" class="w-6 h-6" />
+                    <UIcon name="i-lucide-chart-line" class="w-6 h-6" />
                     {{ t('athlete_current_fitness') }}
                   </h3>
                   <UBadge
@@ -315,7 +315,7 @@
             <UCard v-if="profile.analysisJson.nutrition_profile" :ui="athleteProfileCardUi">
               <template #header>
                 <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-                  <UIcon name="i-lucide-cake" class="w-6 h-6" />
+                  <UIcon name="i-lucide-utensils" class="w-6 h-6" />
                   {{ t('athlete_nutrition_profile') }}
                 </h3>
               </template>
@@ -655,7 +655,7 @@
     <template #body>
       <div class="space-y-4">
         <div v-if="generatingShareLink" class="flex items-center justify-center py-8">
-          <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
+          <UIcon name="i-lucide-loader-2" class="w-8 h-8 animate-spin text-primary" />
         </div>
         <div v-else-if="shareLink" class="space-y-4">
           <UFormField :label="t('athlete_share_link')">

@@ -41,7 +41,7 @@
 
         <div class="space-y-4">
           <h4 class="text-sm font-semibold text-highlighted flex items-center gap-1">
-            <UIcon name="i-lucide-cpu" class="w-3.5 h-3.5" />
+            <UIcon name="i-lucide-calculator" class="w-3.5 h-3.5" />
             {{ t('hydration_modal_logic') }}
           </h4>
 

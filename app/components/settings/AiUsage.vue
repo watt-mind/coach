@@ -26,7 +26,7 @@
     <div class="space-y-4">
       <!-- Loading State -->
       <div v-if="loading" class="flex items-center justify-center py-12">
-        <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
+        <UIcon name="i-lucide-loader-2" class="w-8 h-8 animate-spin text-primary" />
       </div>
 
       <!-- Summary Cards -->
@@ -89,7 +89,7 @@
                 {{ t('usage_tokens_used', { tokens: formatNumber(data.summary.totalTokens) }) }}
               </div>
             </div>
-            <UIcon name="i-lucide-zap" class="size-5 shrink-0 text-muted" />
+            <UIcon name="i-lucide-coins" class="size-5 shrink-0 text-muted" />
           </div>
         </div>
       </div>

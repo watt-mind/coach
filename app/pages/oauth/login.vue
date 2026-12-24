@@ -2,7 +2,7 @@
   <div class="min-h-dvh bg-neutral-50 dark:bg-neutral-950 flex items-center justify-center p-4">
     <UCard class="w-full max-w-md">
       <div v-if="loadingApp" class="py-12 flex flex-col items-center gap-4">
-        <UIcon name="i-lucide-refresh-cw" class="w-10 h-10 animate-spin text-primary" />
+        <UIcon name="i-lucide-loader-2" class="w-10 h-10 animate-spin text-primary" />
         <p class="text-sm text-gray-500 font-medium">{{ t('oauth_loading') }}</p>
       </div>
 

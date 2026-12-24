@@ -3,7 +3,7 @@
     v-if="pending"
     class="min-h-screen bg-gray-950 flex items-center justify-center text-neutral-400"
   >
-    <UIcon name="i-lucide-refresh-cw" class="w-10 h-10 animate-spin text-primary-500" />
+    <UIcon name="i-lucide-loader-2" class="w-10 h-10 animate-spin text-primary-500" />
   </div>
 
   <div

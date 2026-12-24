@@ -211,7 +211,7 @@
     {
       value: 'nutrition',
       label: t.value('config_data_nutrition'),
-      icon: 'i-lucide-cake',
+      icon: 'i-lucide-utensils',
       description: t.value('config_data_nutrition_desc')
     },
     {

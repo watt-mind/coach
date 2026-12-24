@@ -90,7 +90,7 @@
     const iconMap: Record<string, string> = {
       get_recent_workouts: 'i-lucide-chart-column',
       get_workout_details: 'i-lucide-file-search',
-      get_nutrition_log: 'i-lucide-cake',
+      get_nutrition_log: 'i-lucide-utensils',
       get_wellness_metrics: 'i-lucide-heart',
       search_workouts: 'i-lucide-search',
       get_performance_metrics: 'i-lucide-chart-pie',
@@ -195,7 +195,7 @@
     >
       <!-- Icon -->
       <UIcon
-        :name="isLoading ? 'i-lucide-refresh-cw' : getToolIcon(toolCall.name)"
+        :name="isLoading ? 'i-lucide-loader-2' : getToolIcon(toolCall.name)"
         class="w-5 h-5 flex-shrink-0 mt-0.5"
         :class="[
           hasError

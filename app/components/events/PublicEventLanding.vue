@@ -195,7 +195,7 @@
   <div class="min-h-screen bg-gray-50 dark:bg-gray-950 flex items-center justify-center p-4">
     <UCard class="w-full max-w-2xl overflow-hidden">
       <div v-if="loading" class="p-10 text-center space-y-4">
-        <UIcon name="i-lucide-refresh-cw" class="w-12 h-12 text-primary-500 animate-spin mx-auto" />
+        <UIcon name="i-lucide-loader-2" class="w-12 h-12 text-primary-500 animate-spin mx-auto" />
         <p class="text-neutral-500 font-medium">{{ t('loading_event') }}</p>
       </div>
 

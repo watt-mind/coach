@@ -399,7 +399,7 @@
             <!-- Preview Chart -->
             <UCard class="flex-1 min-h-[400px] overflow-hidden" :ui="{ body: 'p-0 h-full' }">
               <div v-if="loadingWidget" class="h-full flex items-center justify-center">
-                <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
+                <UIcon name="i-lucide-loader-2" class="w-8 h-8 animate-spin text-primary" />
               </div>
               <div
                 v-else-if="state.metrics.length === 0"

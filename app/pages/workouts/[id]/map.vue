@@ -49,7 +49,7 @@
 
     <template #body>
       <div v-if="loading" class="flex items-center justify-center h-full">
-        <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-muted" />
+        <UIcon name="i-lucide-loader-2" class="w-8 h-8 animate-spin text-muted" />
       </div>
 
       <div v-else-if="error" class="p-8">
@@ -137,7 +137,7 @@
                   v-model="segmentTab"
                   :items="[
                     { label: t('map_laps'), value: 'laps', icon: 'i-lucide-flag' },
-                    { label: t('map_intervals'), value: 'intervals', icon: 'i-lucide-zap' },
+                    { label: t('map_intervals'), value: 'intervals', icon: 'i-lucide-timer' },
                     { label: t('map_peaks'), value: 'peaks', icon: 'i-lucide-chart-column' },
                     {
                       label: t('map_climbs'),

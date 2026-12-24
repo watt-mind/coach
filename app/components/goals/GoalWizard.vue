@@ -412,7 +412,7 @@
       id: 'PERFORMANCE',
       label: t.value('type_performance'),
       description: t.value('type_performance_desc'),
-      icon: 'i-lucide-zap',
+      icon: 'i-lucide-trending-up',
       color: 'bg-warning/10 text-warning'
     },
     {

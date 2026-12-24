@@ -23,7 +23,7 @@
     <template #body>
       <div class="p-0 sm:p-6 space-y-8">
         <div v-if="loading" class="flex flex-col items-center justify-center py-20">
-          <UIcon name="i-lucide-refresh-cw" class="w-10 h-10 animate-spin text-muted mb-4" />
+          <UIcon name="i-lucide-loader-2" class="w-10 h-10 animate-spin text-muted mb-4" />
           <p class="text-sm font-semibold text-muted">
             {{ t('intervals_executing') }}
           </p>
@@ -227,7 +227,7 @@
 
   const tabs = computed(() => [
     { label: t.value('intervals_active'), slot: 'active', icon: 'i-lucide-circle-check' },
-    { label: t.value('intervals_engine'), slot: 'engine', icon: 'i-lucide-cpu' },
+    { label: t.value('intervals_engine'), slot: 'engine', icon: 'i-lucide-calculator' },
     { label: t.value('intervals_synced'), slot: 'synced', icon: 'i-lucide-refresh-cw' },
     { label: t.value('intervals_planned'), slot: 'planned', icon: 'i-lucide-calendar' }
   ])

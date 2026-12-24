@@ -676,7 +676,7 @@
           >
             <template #header>
               <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-                <UIcon name="i-lucide-cake" class="w-6 h-6" />
+                <UIcon name="i-lucide-utensils" class="w-6 h-6" />
                 {{
                   tr('nutrition_days_analyzed', 'Nutrition Days Analyzed ({count})', {
                     count: report.nutrition.length

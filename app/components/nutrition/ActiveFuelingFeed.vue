@@ -5,7 +5,7 @@
       <template #header>
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <UIcon name="i-lucide-zap" class="size-5 text-primary" />
+            <UIcon name="i-lucide-target" class="size-5 text-primary" />
             <h3 class="text-base font-semibold text-highlighted">{{ t('upcoming_target') }}</h3>
           </div>
           <UBadge v-if="loading" color="neutral" variant="subtle" size="xs">

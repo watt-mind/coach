@@ -14,7 +14,7 @@
       <div class="space-y-6">
         <!-- Loading State -->
         <div v-if="loading" class="flex items-center justify-center py-12">
-          <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin" />
+          <UIcon name="i-lucide-loader-2" class="w-8 h-8 animate-spin" />
         </div>
 
         <!-- Detail View -->

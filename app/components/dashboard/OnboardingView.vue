@@ -21,7 +21,7 @@
             <div class="flex items-start gap-3">
               <UIcon
                 v-if="status.importState === 'importing'"
-                name="i-lucide-refresh-cw"
+                name="i-lucide-loader-2"
                 class="w-6 h-6 text-muted animate-spin shrink-0 mt-1"
               />
               <UIcon

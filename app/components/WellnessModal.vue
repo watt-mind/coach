@@ -50,7 +50,7 @@
 
     <template #body>
       <div v-if="loading" class="flex items-center justify-center py-12">
-        <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-muted" />
+        <UIcon name="i-lucide-loader-2" class="w-8 h-8 animate-spin text-muted" />
       </div>
 
       <div v-else-if="wellnessData" class="space-y-8">
@@ -131,7 +131,7 @@
           <!-- Recovery Score -->
           <div v-if="wellnessData.recoveryScore != null" class="p-4 bg-muted rounded-xl">
             <div class="flex items-center gap-2 mb-2">
-              <UIcon name="i-lucide-zap" class="w-4 h-4 text-muted" />
+              <UIcon name="i-lucide-battery-full" class="w-4 h-4 text-muted" />
               <span class="text-xs font-semibold text-success">{{
                 t('activity_card_recovery')
               }}</span>
@@ -154,7 +154,7 @@
             class="p-4 bg-elevated rounded-xl ring-1 ring-inset ring-default"
           >
             <div class="flex items-center gap-2 mb-2">
-              <UIcon name="i-lucide-zap" class="w-4 h-4 text-muted" />
+              <UIcon name="i-lucide-gauge" class="w-4 h-4 text-muted" />
               <span class="text-xs font-semibold text-default">{{
                 t('athlete_profile_readiness')
               }}</span>
@@ -397,7 +397,7 @@
             "
           >
             <UIcon
-              :name="analyzingWellness ? 'i-lucide-refresh-cw' : 'i-lucide-sparkles'"
+              :name="analyzingWellness ? 'i-lucide-loader-2' : 'i-lucide-sparkles'"
               class="w-5 h-5 text-primary flex-shrink-0"
               :class="{ 'animate-spin': analyzingWellness }"
             />

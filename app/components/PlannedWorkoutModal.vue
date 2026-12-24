@@ -385,7 +385,7 @@
 
           <!-- Loading State -->
           <div v-if="loadingWorkouts" class="flex items-center justify-center py-4">
-            <UIcon name="i-lucide-refresh-cw" class="w-5 h-5 animate-spin" />
+            <UIcon name="i-lucide-loader-2" class="w-5 h-5 animate-spin" />
             <span class="ml-2 text-sm text-muted">{{ t('modal_loading_workouts') }}</span>
           </div>
 

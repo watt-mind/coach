@@ -440,7 +440,7 @@
       id: 'cramping',
       title: t.value('recovery_context_option_cramping_title'),
       subtitle: t.value('recovery_context_option_cramping_subtitle'),
-      icon: 'i-lucide-zap',
+      icon: 'i-lucide-bandage',
       category: 'CRAMPING',
       eventType: 'SYMPTOM'
     },

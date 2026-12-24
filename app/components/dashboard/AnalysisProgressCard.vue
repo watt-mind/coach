@@ -18,7 +18,7 @@
       <li class="flex items-start gap-3">
         <UIcon
           :name="
-            integrationStore.intervalsConnected ? 'i-lucide-circle-check' : 'i-lucide-refresh-cw'
+            integrationStore.intervalsConnected ? 'i-lucide-circle-check' : 'i-lucide-loader-2'
           "
           :class="
             integrationStore.intervalsConnected
@@ -35,7 +35,7 @@
       <li class="flex items-start gap-3">
         <UIcon
           :name="
-            integrationStore.intervalsConnected ? 'i-lucide-circle-check' : 'i-lucide-refresh-cw'
+            integrationStore.intervalsConnected ? 'i-lucide-circle-check' : 'i-lucide-clock'
           "
           :class="
             integrationStore.intervalsConnected

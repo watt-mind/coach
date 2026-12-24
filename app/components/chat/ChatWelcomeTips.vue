@@ -24,7 +24,7 @@
       <div
         class="flex items-start gap-3 p-4 rounded-xl bg-default border border-default hover:border-primary/25 transition-colors"
       >
-        <UIcon name="i-lucide-zap" class="size-5 shrink-0 text-muted" />
+        <UIcon name="i-lucide-target" class="size-5 shrink-0 text-muted" />
         <div>
           <span class="font-semibold text-highlighted block text-sm mb-0.5">{{
             t('welcome_tip_specific_title')

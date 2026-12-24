@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-6">
     <div v-if="status === 'loading'" class="flex justify-center py-12">
-      <UIcon name="i-lucide-refresh-cw" class="size-8 animate-spin text-primary" />
+      <UIcon name="i-lucide-loader-2" class="size-8 animate-spin text-primary" />
     </div>
 
     <template v-else-if="pending">

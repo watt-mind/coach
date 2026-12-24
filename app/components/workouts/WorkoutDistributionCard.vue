@@ -28,7 +28,7 @@
       </div>
     </template>
     <div v-if="loading" class="h-[200px] flex items-center justify-center">
-      <UIcon name="i-lucide-refresh-cw" class="size-6 animate-spin text-dimmed" />
+      <UIcon name="i-lucide-loader-2" class="size-6 animate-spin text-dimmed" />
     </div>
     <div v-else class="h-[200px] flex justify-center">
       <ClientOnly>

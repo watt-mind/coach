@@ -26,7 +26,7 @@
     <template #body>
       <div class="p-4 sm:p-6">
         <div v-if="loadingTemplates" class="flex justify-center p-8">
-          <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
+          <UIcon name="i-lucide-loader-2" class="w-8 h-8 animate-spin text-primary" />
         </div>
         <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <!-- Templates -->
@@ -430,12 +430,12 @@
     LAST_3_NUTRITION: {
       labelKey: 'type_last_3_nutrition',
       label: 'Last 3 Days Nutrition Analysis',
-      icon: 'i-lucide-cake'
+      icon: 'i-lucide-utensils'
     },
     LAST_7_NUTRITION: {
       labelKey: 'type_last_7_nutrition',
       label: 'Weekly Nutrition Analysis',
-      icon: 'i-lucide-cake'
+      icon: 'i-lucide-utensils'
     },
     RACE_PREP: {
       labelKey: 'type_race_prep',

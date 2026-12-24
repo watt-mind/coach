@@ -125,7 +125,7 @@
       case 'EVENT':
         return 'i-lucide-calendar'
       case 'PERFORMANCE':
-        return 'i-lucide-zap'
+        return 'i-lucide-trending-up'
       case 'CONSISTENCY':
         return 'i-lucide-refresh-cw'
       default:

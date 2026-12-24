@@ -956,7 +956,7 @@
           block
           color="neutral"
           variant="outline"
-          icon="i-lucide-cpu"
+          icon="i-lucide-download"
           label="Garmin (.fit)"
           @click="
             () => {
@@ -2186,7 +2186,7 @@
         label: t.value('detail_kpi_stress'),
         actual: tss,
         unit: '',
-        icon: 'i-lucide-zap',
+        icon: 'i-lucide-gauge',
         iconColor: 'text-warning',
         status: getTssBand(tss),
         statusColor: getTssBandColor(tss),

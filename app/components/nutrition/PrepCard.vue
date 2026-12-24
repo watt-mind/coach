@@ -131,7 +131,7 @@
       <!-- Post-Workout -->
       <div v-if="postWindow" class="space-y-2">
         <div class="text-xs font-semibold text-warning flex items-center gap-1">
-          <UIcon name="i-lucide-sparkles" class="w-3.5 h-3.5" />
+          <UIcon name="i-lucide-battery-full" class="w-3.5 h-3.5" />
           {{ t('window_post') }}
         </div>
         <div class="flex items-center gap-4">

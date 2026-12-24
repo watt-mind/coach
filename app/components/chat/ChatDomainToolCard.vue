@@ -178,13 +178,13 @@
   const iconName = computed(() => {
     switch (domain.value) {
       case 'workouts':
-        return 'i-lucide-zap'
+        return 'i-lucide-bike'
       case 'planning':
         return 'i-lucide-calendar-days'
       case 'recommendations':
         return 'i-lucide-lightbulb'
       case 'nutrition':
-        return 'i-lucide-cake'
+        return 'i-lucide-utensils'
       case 'wellness':
         return 'i-lucide-heart'
       case 'profile':
