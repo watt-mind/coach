@@ -117,7 +117,7 @@ This does everything in one shot:
 2. Warns about English files and languages that are not registered
 3. Pulls translated files for all languages
 
-After pulling, any new language files (e.g. `app/i18n/hu/{namespace}.json`) will be created. Register them in the plugin (Step 3).
+After pulling, any new language files (e.g. `app/i18n/hu/{namespace}.json`) will be created. They need no registration.
 
 > **Note:** `pnpm i18n:push` is not recommended for new namespaces — it does not correctly assign the namespace on the platform. Use `sync-all` or `push-values` instead.
 
