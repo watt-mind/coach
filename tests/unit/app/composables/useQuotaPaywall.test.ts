@@ -89,7 +89,7 @@ describe('useQuotaPaywall Composable', () => {
     expect(paywall.quotaSummary.value).toBeNull()
     expect(paywall.getQuotaForOperation('ai_chat_message')).toBeNull()
     await paywall.handleLockedAction({
-      operation: 'ai_chat_message',
+      operation: 'ai_chat_message' as any,
       featureTitle: 'Chat',
       onAllowed
     })
@@ -111,7 +111,7 @@ describe('useQuotaPaywall Composable', () => {
     }
     fetch.mockResolvedValue(summary)
     await paywall.handleLockedAction({
-      operation: 'ai_chat_message',
+      operation: 'ai_chat_message' as any,
       featureTitle: 'Chat',
       onAllowed
     })

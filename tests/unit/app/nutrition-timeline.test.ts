@@ -106,7 +106,7 @@ describe('Nutrition Timeline Utility', () => {
           type: 'Run',
           intensity: 0.6,
           startTime: new Date('2026-02-11T08:00:00Z')
-        }
+        } as any
       ],
       { date: new Date('2026-02-11T00:00:00Z') }
     )

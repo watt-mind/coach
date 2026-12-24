@@ -202,7 +202,7 @@ describe('POST /api/nutrition meal bucketing', () => {
       .mockImplementation(async (_u, _d, _s, data) => data as any)
     const result = await upload('New')
     expect(result.data.calories).toBe(175)
-    expect(result.data.breakfast[0]).toEqual({ id: 'old', calories: 75 })
+    expect((result.data.breakfast! as any)[0]).toEqual({ id: 'old', calories: 75 })
     const calls = vi.mocked(nutritionRepository.saveWithVersionCheck).mock.calls
     expect((calls[0]![3].breakfast as any[])[1].id).toBe((calls[1]![3].breakfast as any[])[1].id)
   })
@@ -230,8 +230,11 @@ describe('POST /api/nutrition meal bucketing', () => {
         fat: 66,
         waterMl: 123
       })
-      expect(result.data.breakfast.map((i: any) => i.id)).toEqual(['other', expect.any(String)])
-      expect(result.data.breakfast[1].source).toBe('manual')
+      expect((result.data.breakfast as any[]).map((i: any) => i.id)).toEqual([
+        'other',
+        expect.any(String)
+      ])
+      expect((result.data.breakfast! as any)[1].source).toBe('manual')
       expect(result.data.dinner).toEqual([{ id: 'dinner', source: 'manual' }])
       expect(result.data).toMatchObject({
         calories: 999,

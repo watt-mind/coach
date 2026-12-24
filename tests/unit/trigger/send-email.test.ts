@@ -94,8 +94,8 @@ describe('sendEmailTask', () => {
 
     const result = await EmailDeliveryService.runSendEmail(mockPayload)
 
-    expect(result.success).toBe(true)
-    expect(result.deliveryId).toBe('delivery-1')
+    expect(result!.success).toBe(true)
+    expect(result!.deliveryId).toBe('delivery-1')
     expect(prisma.emailDelivery.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
@@ -124,7 +124,7 @@ describe('sendEmailTask', () => {
       status: 'SUPPRESSED'
     } as any)
     const result = await EmailDeliveryService.runSendEmail(mockPayload)
-    expect(result.status).toBe('SUPPRESSED')
+    expect(result!.status).toBe('SUPPRESSED')
   })
 
   it('should skip as a true duplicate when the colliding delivery already sent successfully (driver-adapter error shape)', async () => {
@@ -166,9 +166,9 @@ describe('sendEmailTask', () => {
       idempotencyKey: 'welcome-user-123'
     })
 
-    expect(result.skipped).toBe(true)
-    expect(result.reason).toBe('Duplicate')
-    expect(result.deliveryId).toBe('delivery-already-sent')
+    expect(result!.skipped).toBe(true)
+    expect(result!.reason).toBe('Duplicate')
+    expect(result!.deliveryId).toBe('delivery-already-sent')
     // A delivery that already succeeded must never be dispatched again.
     expect(dispatchSpy).not.toHaveBeenCalled()
   })
@@ -214,9 +214,9 @@ describe('sendEmailTask', () => {
       idempotencyKey: 'welcome-user-123'
     })
 
-    expect(result.skipped).toBe(true)
-    expect(result.reason).toBe('Duplicate')
-    expect(result.deliveryId).toBe('delivery-already-sent')
+    expect(result!.skipped).toBe(true)
+    expect(result!.reason).toBe('Duplicate')
+    expect(result!.deliveryId).toBe('delivery-already-sent')
     expect(dispatchSpy).not.toHaveBeenCalled()
   })
 
@@ -433,8 +433,8 @@ describe('sendEmailTask', () => {
 
     const result = await EmailDeliveryService.runSendEmail(mockPayload)
 
-    expect(result.success).toBe(true)
-    expect(result.deliveryId).toBe('delivery-welcome')
+    expect(result!.success).toBe(true)
+    expect(result!.deliveryId).toBe('delivery-welcome')
     expect(prisma.emailDelivery.create).toHaveBeenCalled()
   })
 

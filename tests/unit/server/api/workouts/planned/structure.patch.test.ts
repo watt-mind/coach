@@ -98,7 +98,7 @@ describe('PATCH /api/workouts/planned/:id/structure', () => {
       powerZones: [],
       paceZones: []
     } as any)
-    vi.mocked(prisma.plannedWorkout.update).mockImplementation(async ({ data }: any) => ({
+    vi.mocked(prisma.plannedWorkout.update).mockImplementation((async ({ data }: any) => ({
       id: 'workout-1',
       userId: 'user-1',
       type: 'WeightTraining',
@@ -108,7 +108,7 @@ describe('PATCH /api/workouts/planned/:id/structure', () => {
       syncStatus: data.syncStatus,
       structuredWorkout: data.structuredWorkout,
       lastStructureEditSource: data.lastStructureEditSource
-    }))
+    })) as any)
     vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({
       workout: {
         id: 'workout-1',
@@ -121,7 +121,7 @@ describe('PATCH /api/workouts/planned/:id/structure', () => {
     } as any)
     vi.mocked(syncManualPlannedWorkoutStructureToIntervalsIfSynced).mockResolvedValue({
       synced: false
-    })
+    } as any)
   })
 
   it('saves strength-only structure payloads without interval steps', async () => {

@@ -116,7 +116,7 @@ describe('POST /api/stripe/webhook error sanitization', () => {
     })
 
     // But it must still be logged server-side for debugging.
-    const loggedSensitive = consoleErrorSpy.mock.calls.some((call) =>
+    const loggedSensitive = consoleErrorSpy.mock.calls.some((call: unknown[]) =>
       call.some((arg) =>
         arg instanceof Error
           ? arg.message.includes(sensitiveMessage)
@@ -152,7 +152,7 @@ describe('POST /api/stripe/webhook error sanitization', () => {
       expect(err.message).not.toContain(sensitiveMessage)
     })
 
-    const loggedSensitive = consoleErrorSpy.mock.calls.some((call) =>
+    const loggedSensitive = consoleErrorSpy.mock.calls.some((call: unknown[]) =>
       call.some((arg) =>
         arg instanceof Error
           ? arg.message.includes(sensitiveMessage)

@@ -45,7 +45,7 @@ describe('coaching athlete calendar.get', () => {
           startDate: '2026-07-10T00:00:00.000Z',
           endDate: '2026-07-01T00:00:00.000Z'
         }
-      })
+      } as any)
     ).rejects.toMatchObject({
       statusCode: 400,
       message: 'startDate must be on or before endDate'
@@ -63,7 +63,7 @@ describe('coaching athlete calendar.get', () => {
           startDate: '2020-01-01T00:00:00.000Z',
           endDate: '2030-01-01T00:00:00.000Z'
         }
-      })
+      } as any)
     ).rejects.toMatchObject({
       statusCode: 400,
       message: 'Date range cannot exceed 90 days'
@@ -80,7 +80,7 @@ describe('coaching athlete calendar.get', () => {
         startDate: '2026-07-07T00:00:00.000Z',
         endDate: '2026-07-13T00:00:00.000Z'
       }
-    })
+    } as any)
 
     expect(getCalendarDataForUser).toHaveBeenCalled()
   })

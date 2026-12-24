@@ -102,7 +102,7 @@ describe('intervals import canonical persistence', () => {
     })
     expect(canonical?.schemaVersion).toBe(1)
     expect(data.remoteStructureHash).toBeTruthy()
-    expect(data.lastRemoteStructureSeenAt).toBeTruthy()
+    expect((data as any).lastRemoteStructureSeenAt).toBeTruthy()
   })
 
   it.each([null, { structuredWorkout: { steps: [{ distance: 400 }] } }])(

@@ -92,7 +92,6 @@ vi.mock('../../../server/utils/quotas/engine', () => ({
 describe('generateWeeklyPlan task', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(prisma.userProfile.findFirst).mockResolvedValue(null as any)
     vi.mocked(prisma.weeklyTrainingPlan.findFirst).mockResolvedValue(null as any)
     vi.mocked(prisma.report.findFirst).mockResolvedValue(null as any)
     vi.mocked(prisma.goal.findMany).mockResolvedValue([])
@@ -165,7 +164,7 @@ describe('generateWeeklyPlan task', () => {
       vi.mocked(prisma.$queryRaw).mockResolvedValue([{ status: 'ACTIVE' }])
       vi.mocked(prisma.trainingWeek.findFirst).mockResolvedValue(null as any)
       vi.mocked(prisma.weeklyTrainingPlan.create).mockImplementation(
-        async ({ data }: any) => ({ id: 'wtp-1', ...data }) as any
+        (async ({ data }: any) => ({ id: 'wtp-1', ...data }) as any) as any
       )
       vi.mocked(prisma.plannedWorkout.updateMany).mockResolvedValue({ count: 0 } as any)
       vi.mocked(prisma.plannedWorkout.deleteMany).mockResolvedValue({ count: 0 } as any)
@@ -299,7 +298,14 @@ describe('generateWeeklyPlan task', () => {
         expect(prisma.plannedWorkout.deleteMany).toHaveBeenCalledWith(
           expect.objectContaining({
             where: expect.objectContaining({
-              OR: [{ date: { gte: new Date(result.weekStart), lte: new Date(result.weekEnd) } }],
+              OR: [
+                {
+                  date: {
+                    gte: new Date((result as any).weekStart),
+                    lte: new Date((result as any).weekEnd)
+                  }
+                }
+              ],
               completed: false
             })
           })

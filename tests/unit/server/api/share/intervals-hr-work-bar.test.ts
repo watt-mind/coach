@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
   getForActivityType: vi.fn(),
   // Spied so the exact work bar and zone refs handed to the engine can be asserted;
   // `resolveHrWorkThreshold` stays real so the shared helper is what is under test.
-  detectIntervals: vi.fn(() => [] as any[])
+  detectIntervals: vi.fn((..._args: any[]) => [] as any[])
 }))
 
 const { shareTokenFindUnique, workoutFindUnique, getForActivityType, detectIntervals } = mocks
@@ -82,7 +82,7 @@ describe('GET /api/share/workouts/[token]/intervals heart-rate work bar (CW-418)
     workoutFindUnique.mockResolvedValue(makeWorkout({ maxHr: 190, lthr: 165 }))
 
     const mod = await import('../../../../../server/api/share/workouts/[token]/intervals.get')
-    await mod.default({ context: { params: { token: 'share-token' } } })
+    await mod.default({ context: { params: { token: 'share-token' } } } as any)
 
     expect(hrCall()![3]).toBe(165 * HR_WORK_BAR_FRACTION_OF_LTHR)
   })
@@ -92,7 +92,7 @@ describe('GET /api/share/workouts/[token]/intervals heart-rate work bar (CW-418)
     getForActivityType.mockResolvedValue({ lthr: 150, maxHr: 185 })
 
     const mod = await import('../../../../../server/api/share/workouts/[token]/intervals.get')
-    await mod.default({ context: { params: { token: 'share-token' } } })
+    await mod.default({ context: { params: { token: 'share-token' } } } as any)
 
     // The endpoint has no session user at all, so the only correct source is the owner id
     // carried by the workout record.
@@ -104,7 +104,7 @@ describe('GET /api/share/workouts/[token]/intervals heart-rate work bar (CW-418)
     workoutFindUnique.mockResolvedValue(makeWorkout({ maxHr: 190, lthr: null }))
 
     const mod = await import('../../../../../server/api/share/workouts/[token]/intervals.get')
-    await mod.default({ context: { params: { token: 'share-token' } } })
+    await mod.default({ context: { params: { token: 'share-token' } } } as any)
 
     expect(hrCall()![3]).toBe(190 * HR_WORK_BAR_FRACTION_OF_MAX_HR)
   })
@@ -113,7 +113,7 @@ describe('GET /api/share/workouts/[token]/intervals heart-rate work bar (CW-418)
     workoutFindUnique.mockResolvedValue(makeWorkout({ maxHr: 190, lthr: 165 }))
 
     const mod = await import('../../../../../server/api/share/workouts/[token]/intervals.get')
-    await mod.default({ context: { params: { token: 'share-token' } } })
+    await mod.default({ context: { params: { token: 'share-token' } } } as any)
 
     expect(hrCall()![7]).toEqual({ lthr: 165, maxHr: 190 })
   })
@@ -123,7 +123,7 @@ describe('GET /api/share/workouts/[token]/intervals heart-rate work bar (CW-418)
     getForActivityType.mockResolvedValue({ lthr: 150, maxHr: 185, hrZones: [{ min: 100 }] })
 
     const mod = await import('../../../../../server/api/share/workouts/[token]/intervals.get')
-    const result: any = await mod.default({ context: { params: { token: 'share-token' } } })
+    const result: any = await mod.default({ context: { params: { token: 'share-token' } } } as any)
 
     for (const denied of ['user', 'userId', 'lthr', 'maxHr', 'hrZones', 'sportSettings']) {
       expect(result).not.toHaveProperty(denied)

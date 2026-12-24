@@ -117,7 +117,7 @@ describe('public coach endpoint', () => {
     })
 
     const mod = await import('../../../../../server/api/public/coaches/[slug].get')
-    const result = await mod.default({ context: { params: { slug: 'legacy-jane' } } })
+    const result = await mod.default({ context: { params: { slug: 'legacy-jane' } } } as any)
 
     expect(findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -188,7 +188,7 @@ describe('public coach endpoint', () => {
     })
 
     const mod = await import('../../../../../server/api/public/coaches/[slug].get')
-    const result = await mod.default({ context: { params: { slug: 'coach-jane' } } })
+    const result = await mod.default({ context: { params: { slug: 'coach-jane' } } } as any)
     return JSON.stringify(result)
   }
 

@@ -64,7 +64,7 @@ describe('finalizeDailyNutritionCron', () => {
       .mockResolvedValueOnce({ id: 'run-3' })
 
     const { finalizeDailyNutritionCron } = await import('../../../trigger/finalize-daily-nutrition')
-    const result = await finalizeDailyNutritionCron.run()
+    const result = await (finalizeDailyNutritionCron as any).run()
 
     expect(dispatchTask).toHaveBeenCalledTimes(3)
     expect(dispatchTask).toHaveBeenNthCalledWith(1, 'finalize-daily-nutrition', {

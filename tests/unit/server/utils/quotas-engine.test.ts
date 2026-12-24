@@ -142,7 +142,7 @@ describe('unified recurring report quota (CW-846)', () => {
   }
 
   function mockUsageTable(rows: FakeUsageRow[]) {
-    vi.mocked(prisma.$queryRaw).mockImplementation(async (strings: any, ...params: any[]) => {
+    vi.mocked(prisma.$queryRaw).mockImplementation((async (strings: any, ...params: any[]) => {
       const sql = Array.isArray(strings) ? strings.join('?') : String(strings)
       // The engine must filter in SQL: exact operation, counted successes only.
       expect(sql).toContain('"operation"')
@@ -168,7 +168,7 @@ describe('unified recurring report quota (CW-846)', () => {
           ? matching.map((row) => row.createdAt).sort((a, b) => a.getTime() - b.getTime())[0]
           : null
       return [{ count: matching.length, firstUsedAt }] as any
-    })
+    }) as any)
   }
 
   beforeEach(() => {

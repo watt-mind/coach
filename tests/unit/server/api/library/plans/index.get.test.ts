@@ -86,9 +86,9 @@ describe('GET /api/library/plans?type=favorites', () => {
 
     await callHandler(handler, { type: 'favorites' }, { id: 'user-b' })
 
-    const where = vi.mocked(prisma.trainingPlan.findMany).mock.calls[0][0].where
-    expect(where.isTemplate).toBe(true)
-    const readability = where.AND[1].OR
+    const where = vi.mocked(prisma.trainingPlan.findMany).mock.calls[0][0]!.where
+    expect(where!.isTemplate).toBe(true)
+    const readability = (where!.AND! as any)[1].OR
     expect(readability).toContainEqual({ visibility: 'PUBLIC' })
     // A PRIVATE plan owned by someone else matches neither the owner leg nor
     // the PUBLIC leg, so its coachNotes/athleteNotes/customInstructions rows
@@ -107,8 +107,8 @@ describe('GET /api/library/plans?type=favorites', () => {
       where: { userId: 'user-b', status: 'ACTIVE' },
       select: { teamId: true }
     })
-    const where = vi.mocked(prisma.trainingPlan.findMany).mock.calls[0][0].where
-    expect(where.AND[1].OR).toContainEqual({ visibility: 'TEAM', teamId: { in: [] } })
+    const where = vi.mocked(prisma.trainingPlan.findMany).mock.calls[0][0]!.where
+    expect((where!.AND! as any)[1].OR).toContainEqual({ visibility: 'TEAM', teamId: { in: [] } })
   })
 
   it('includes TEAM favorites for ACTIVE members', async () => {
@@ -127,8 +127,11 @@ describe('GET /api/library/plans?type=favorites', () => {
 
     const result = await callHandler(handler, { type: 'favorites' }, { id: 'user-b' })
 
-    const where = vi.mocked(prisma.trainingPlan.findMany).mock.calls[0][0].where
-    expect(where.AND[1].OR).toContainEqual({ visibility: 'TEAM', teamId: { in: ['team-1'] } })
+    const where = vi.mocked(prisma.trainingPlan.findMany).mock.calls[0][0]!.where
+    expect((where!.AND! as any)[1].OR).toContainEqual({
+      visibility: 'TEAM',
+      teamId: { in: ['team-1'] }
+    })
     expect(result).toHaveLength(1)
     expect(result[0]).toMatchObject({ id: 'plan-team', isFavorite: true })
   })
@@ -171,9 +174,9 @@ describe('GET /api/library/plans?type=favorites', () => {
       { id: 'athlete-1', originalUserId: 'coach-1', isCoaching: true }
     )
 
-    const where = vi.mocked(prisma.trainingPlan.findMany).mock.calls[0][0].where
-    expect(where.AND[0]).toEqual({ favorites: { some: { userId: 'athlete-1' } } })
-    expect(where.AND[1].OR).toContainEqual({ userId: { in: ['athlete-1'] } })
+    const where = vi.mocked(prisma.trainingPlan.findMany).mock.calls[0][0]!.where
+    expect((where!.AND! as any)[0]).toEqual({ favorites: { some: { userId: 'athlete-1' } } })
+    expect((where!.AND! as any)[1].OR).toContainEqual({ userId: { in: ['athlete-1'] } })
   })
 
   it('preserves coach scope in coaching mode', async () => {
@@ -186,8 +189,8 @@ describe('GET /api/library/plans?type=favorites', () => {
       { id: 'athlete-1', originalUserId: 'coach-1', isCoaching: true }
     )
 
-    const where = vi.mocked(prisma.trainingPlan.findMany).mock.calls[0][0].where
-    expect(where.AND[1].OR).toContainEqual({ userId: { in: ['coach-1'] } })
+    const where = vi.mocked(prisma.trainingPlan.findMany).mock.calls[0][0]!.where
+    expect((where!.AND! as any)[1].OR).toContainEqual({ userId: { in: ['coach-1'] } })
   })
 
   it('preserves all scope in coaching mode and annotates owner scopes', async () => {
@@ -203,8 +206,8 @@ describe('GET /api/library/plans?type=favorites', () => {
       { id: 'athlete-1', originalUserId: 'coach-1', isCoaching: true }
     )
 
-    const where = vi.mocked(prisma.trainingPlan.findMany).mock.calls[0][0].where
-    expect(where.AND[1].OR).toContainEqual({ userId: { in: ['coach-1', 'athlete-1'] } })
+    const where = vi.mocked(prisma.trainingPlan.findMany).mock.calls[0][0]!.where
+    expect((where!.AND! as any)[1].OR).toContainEqual({ userId: { in: ['coach-1', 'athlete-1'] } })
     expect(result.find((row: any) => row.id === 'plan-coach')).toMatchObject({
       ownerScope: 'coach',
       ownerUserId: 'coach-1',
@@ -227,9 +230,9 @@ describe('GET /api/library/plans?type=favorites', () => {
       { id: 'athlete-1', originalUserId: 'coach-1' }
     )
 
-    const where = vi.mocked(prisma.trainingPlan.findMany).mock.calls[0][0].where
-    expect(where.AND[0]).toEqual({ favorites: { some: { userId: 'athlete-1' } } })
-    expect(where.AND[1].OR).toContainEqual({ userId: { in: ['athlete-1'] } })
+    const where = vi.mocked(prisma.trainingPlan.findMany).mock.calls[0][0]!.where
+    expect((where!.AND! as any)[0]).toEqual({ favorites: { some: { userId: 'athlete-1' } } })
+    expect((where!.AND! as any)[1].OR).toContainEqual({ userId: { in: ['athlete-1'] } })
   })
 
   it('leaves the default listing behavior unchanged', async () => {

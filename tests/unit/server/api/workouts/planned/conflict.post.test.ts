@@ -90,7 +90,7 @@ describe('planned workout conflict resolution', () => {
     const response = await handler({
       params: { id: 'pw-1' },
       body: { resolution: 'accept_remote' }
-    })
+    } as any)
 
     expect(writeCanonicalPlannedWorkoutStructure).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -115,7 +115,7 @@ describe('planned workout conflict resolution', () => {
     const response = await handler({
       params: { id: 'pw-1' },
       body: { resolution: 'regenerate' }
-    })
+    } as any)
 
     expect(enqueuePlannedWorkoutStructureGeneration).toHaveBeenCalled()
     expect(response).toMatchObject({ success: true, resolution: 'regenerate' })
@@ -136,7 +136,7 @@ describe('planned workout conflict resolution', () => {
     await handler({
       params: { id: 'pw-1' },
       body: { resolution: 'keep_local' }
-    })
+    } as any)
 
     expect(prisma.plannedWorkout.update).toHaveBeenCalledWith({
       where: { id: 'pw-1' },

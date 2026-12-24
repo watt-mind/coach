@@ -432,7 +432,7 @@ describe('Webhook poller batch drain', () => {
     const { client, released } = makeReleaseClient()
     const queue = { add: vi.fn(async () => ({}) as never) }
 
-    await drainClaimedWebhookLogs(client, queue, makeLogs(3))
+    await drainClaimedWebhookLogs(client as any, queue, makeLogs(3))
 
     expect(queue.add).toHaveBeenCalledTimes(3)
     expect(released).toEqual([])
@@ -444,7 +444,7 @@ describe('Webhook poller batch drain', () => {
     const [strava, other] = makeLogs(2)
     other!.provider = 'garmin'
 
-    await drainClaimedWebhookLogs(client, queue, [strava!, other!])
+    await drainClaimedWebhookLogs(client as any, queue, [strava!, other!])
 
     expect(queue.add.mock.calls[0]![2]).toEqual({
       attempts: 5,
@@ -465,7 +465,9 @@ describe('Webhook poller batch drain', () => {
       })
     }
 
-    await expect(drainClaimedWebhookLogs(client, queue, makeLogs(6))).rejects.toThrow('redis down')
+    await expect(drainClaimedWebhookLogs(client as any, queue, makeLogs(6))).rejects.toThrow(
+      'redis down'
+    )
 
     // log-0..log-1 enqueued; log-2 threw; log-2..log-5 all handed back.
     expect(released).toEqual(['log-2', 'log-3', 'log-4', 'log-5'])
@@ -488,7 +490,9 @@ describe('Webhook poller batch drain', () => {
       })
     }
 
-    await expect(drainClaimedWebhookLogs(client, queue, makeLogs(3))).rejects.toThrow('redis down')
+    await expect(drainClaimedWebhookLogs(client as any, queue, makeLogs(3))).rejects.toThrow(
+      'redis down'
+    )
 
     // log-1's release failed but must not abort the rest of the drain.
     expect(released).toEqual(['log-0', 'log-2'])

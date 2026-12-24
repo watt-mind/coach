@@ -23,7 +23,7 @@ vi.mock('@trigger.dev/sdk/v3', async () => ({
   logger: { log: vi.fn() }
 }))
 
-const run = scheduleOnboardingDripTask.run
+const run = (scheduleOnboardingDripTask as any).run
 const signup = new Date('2026-11-01T12:00:00Z')
 const DAY = 86_400_000
 

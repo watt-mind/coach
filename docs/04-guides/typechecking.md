@@ -12,6 +12,8 @@ Coach Watts has a large generated Nitro route map, so request typing can dominat
 | `pnpm typecheck:app`         | Check only Vue and app code.                                                                                                    |
 | `pnpm typecheck:server`      | Check only server and shared server dependencies.                                                                               |
 | `pnpm typecheck:jobs`        | Check only `cli/`, `trigger/` and `scripts/`.                                                                                   |
+| `pnpm typecheck:code`        | Check everything except the tests. CI runs this and `typecheck:tests` side by side. A new project must be added to it.          |
+| `pnpm typecheck:tests`       | Check only the unit and end-to-end tests.                                                                                       |
 | `pnpm typecheck:watch`       | Keep the prepared project graph open and report changes continuously.                                                           |
 | `pnpm typecheck:diagnostics` | Print TypeScript timing, memory, and instantiation counts when investigating a regression.                                      |
 
@@ -22,6 +24,8 @@ Run `pnpm typecheck:prepare` before the fast, focused, diagnostic, or watch comm
 ## What is covered
 
 The root `tsconfig.json` lists the projects. Nuxt generates four of them, for the app, the server, the shared code and the Nuxt configuration. `tsconfig.jobs.json` adds the code that Nuxt doesn't know about: `cli/` (which includes the worker), `trigger/` and the TypeScript files in `scripts/`. It uses the same options as the server project.
+
+`tsconfig.tests.json` covers `tests/unit/` and `e2e/`. It turns `noUncheckedIndexedAccess` off, because a test that reads a missing element fails anyway. Use `as any` in a test only for a stand-in that is deliberately incomplete, such as a mocked event or database row.
 
 Three one-off database scripts are excluded in `tsconfig.jobs.json`. Don't add files to that list to get a check to pass.
 

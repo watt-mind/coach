@@ -66,7 +66,9 @@ beforeEach(() => {
   vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test')
   output = []
   for (const method of ['log', 'warn', 'table', 'error'] as const) {
-    vi.spyOn(console, method).mockImplementation((...args) => void output.push(args.join(' ')))
+    vi.spyOn(console, method).mockImplementation(
+      (...args: unknown[]) => void output.push(args.join(' '))
+    )
   }
   vi.spyOn(process.stdout, 'write').mockReturnValue(true)
   db.seed(user)

@@ -53,9 +53,18 @@ jobs:
       - name: Setup Node + pnpm
         uses: ./.github/actions/setup-node-pnpm
 
-      # `nuxt typecheck` runs `nuxt prepare` itself.
-      - name: Run Nuxt typecheck
-        run: pnpm typecheck
+      - name: Generate the Nuxt types
+        run: pnpm typecheck:prepare
+
+      # The same projects as `pnpm typecheck`, with the slow test project alongside the rest.
+      - name: Check the types
+        run: |
+          pnpm typecheck:tests > tests.log 2>&1 &
+          status=0
+          pnpm typecheck:code || status=1
+          wait $! || status=1
+          cat tests.log
+          exit $status
 
   lint:
     name: Lint

@@ -102,7 +102,7 @@ describe('Oura OAuth callback scope persistence (CW-217)', () => {
       deletedCookies: []
     }
 
-    const res = await handler(event)
+    const res: any = await handler(event)
 
     expect(res.redirect).toContain('oura_success=true')
     expect(prismaMock.integration.create).toHaveBeenCalledWith({
@@ -135,7 +135,7 @@ describe('Oura OAuth callback scope persistence (CW-217)', () => {
       deletedCookies: []
     }
 
-    const res = await handler(event)
+    const res: any = await handler(event)
 
     expect(res.redirect).toContain('oura_success=true')
     expect(prismaMock.integration.update).toHaveBeenCalledWith({

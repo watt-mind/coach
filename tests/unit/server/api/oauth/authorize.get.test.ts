@@ -83,7 +83,7 @@ describe('GET /api/oauth/authorize', () => {
 
   it('redirects non-official apps to the consent page', async () => {
     const handler = await getHandler()
-    const result = await handler({})
+    const result: any = await handler({} as any)
 
     expect(createAuthCode).not.toHaveBeenCalled()
     expect(result.location).toContain('/oauth/authorize?')
@@ -101,7 +101,7 @@ describe('GET /api/oauth/authorize', () => {
     getServerSession.mockResolvedValue({ user: { id: 'user-1' } })
 
     const handler = await getHandler()
-    const result = await handler({})
+    const result: any = await handler({} as any)
 
     expect(createAuthCode).toHaveBeenCalledWith({
       appId: 'app-1',
@@ -129,7 +129,7 @@ describe('GET /api/oauth/authorize', () => {
     })
     getServerSession.mockResolvedValue({ user: { id: 'user-1' } })
 
-    await expect((await getHandler())({})).rejects.toMatchObject({ statusCode: 400 })
+    await expect((await getHandler())({} as any)).rejects.toMatchObject({ statusCode: 400 })
     expect(createAuthCode).not.toHaveBeenCalled()
   })
 
@@ -143,7 +143,7 @@ describe('GET /api/oauth/authorize', () => {
     })
     getServerSession.mockResolvedValue({ user: { id: 'user-1' } })
 
-    const result = await (await getHandler())({})
+    const result: any = await (await getHandler())({} as any)
     expect(result.location).toContain('code=auth-code-123')
   })
 
@@ -162,9 +162,9 @@ describe('GET /api/oauth/authorize', () => {
       isPublicClient: true
     })
 
-    const result = (await getHandler())({})
+    const result = (await getHandler())({} as any)
     if (allowed) {
-      const { location } = await result
+      const { location } = (await result) as any
       expect(new URL(location).searchParams.get('redirect_uri')).toBe(redirectUri)
     } else {
       await expect(result).rejects.toMatchObject({ statusCode: 400 })
@@ -182,7 +182,7 @@ describe('GET /api/oauth/authorize', () => {
 
     const handler = await getHandler()
 
-    await expect(handler({})).rejects.toMatchObject({
+    await expect(handler({} as any)).rejects.toMatchObject({
       statusCode: 403,
       message: expect.stringContaining('Exit the athlete view')
     })
@@ -200,7 +200,7 @@ describe('GET /api/oauth/authorize', () => {
     getServerSession.mockResolvedValue({ user: { id: 'user-1', isImpersonating: true } })
 
     const handler = await getHandler()
-    await handler({})
+    await handler({} as any)
 
     expect(createAuthCode).toHaveBeenCalledWith(expect.objectContaining({ userId: 'user-1' }))
   })
@@ -216,7 +216,7 @@ describe('GET /api/oauth/authorize', () => {
     getServerSession.mockResolvedValue({ user: { id: 'user-1' } })
 
     const handler = await getHandler()
-    const result = await handler({})
+    const result: any = await handler({} as any)
 
     expect(createAuthCode).not.toHaveBeenCalled()
     expect(result.location).toContain('/oauth/login?')
@@ -238,7 +238,7 @@ describe('GET /api/oauth/authorize', () => {
     getServerSession.mockResolvedValue(null)
 
     const handler = await getHandler()
-    const result = await handler({})
+    const result: any = await handler({} as any)
 
     expect(createAuthCode).not.toHaveBeenCalled()
     expect(result.location).toContain('/oauth/login?')
@@ -258,7 +258,7 @@ describe('GET /api/oauth/authorize', () => {
     getServerSession.mockResolvedValue({ user: { id: 'user-1' } })
 
     const handler = await getHandler()
-    const result = await handler({})
+    const result: any = await handler({} as any)
 
     expect(createAuthCode).not.toHaveBeenCalled()
     expect(result.location).toContain('/oauth/authorize?')
@@ -275,7 +275,7 @@ describe('GET /api/oauth/authorize', () => {
     })
 
     const handler = await getHandler()
-    const result = await handler({})
+    const result: any = await handler({} as any)
 
     expect(getServerSession).not.toHaveBeenCalled()
     expect(result.location).toBe(
@@ -289,7 +289,7 @@ describe('GET /api/oauth/authorize', () => {
 
     const handler = await getHandler()
 
-    await expect(handler({})).rejects.toMatchObject({ statusCode: 400 })
+    await expect(handler({} as any)).rejects.toMatchObject({ statusCode: 400 })
     expect(sendRedirect).not.toHaveBeenCalledWith(
       expect.anything(),
       expect.stringContaining('attacker.example'),

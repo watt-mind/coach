@@ -123,8 +123,8 @@ describe('GET /api/calendar threshold milestones', () => {
       nutritionTrackingEnabled: false
     } as any)
     vi.mocked(getUserLocalDate).mockReturnValue(new Date('2026-03-12T00:00:00Z'))
-    vi.mocked(getStartOfDayUTC).mockImplementation((_tz: string, date: Date) => date)
-    vi.mocked(getEndOfDayUTC).mockImplementation((_tz: string, date: Date) => date)
+    vi.mocked(getStartOfDayUTC).mockImplementation((_tz, date) => date!)
+    vi.mocked(getEndOfDayUTC).mockImplementation((_tz, date) => date!)
     vi.mocked(getStartOfLocalDateUTC).mockImplementation((_tz: string, dateStr: string) => {
       return new Date(`${dateStr}T00:00:00.000Z`)
     })
