@@ -1,0 +1,55 @@
+import { expect, it, vi } from 'vitest'
+import { runGenerateReport } from '../../../trigger/generate-report'
+import { prisma } from '../../../server/utils/db'
+import { generateStructuredAnalysis } from '../../../server/utils/gemini'
+
+vi.mock('@trigger.dev/sdk/v3', () => ({
+  AbortTaskRunError: Error,
+  logger: { log: vi.fn(), warn: vi.fn(), error: vi.fn() },
+  task: (config: unknown) => config,
+  queue: (config: unknown) => config
+}))
+vi.mock('../../../trigger/init', () => ({}))
+vi.mock('../../../server/utils/task-registry', () => ({ registerTaskHandler: vi.fn() }))
+vi.mock('../../../server/utils/quotas/engine', () => ({ checkQuota: vi.fn() }))
+vi.mock('../../../server/utils/gemini', () => ({
+  generateStructuredAnalysis: vi.fn().mockResolvedValue({ title: 'Week', executive_summary: '' }),
+  buildWorkoutSummary: vi.fn(),
+  buildMetricsSummary: vi.fn()
+}))
+vi.mock('../../../server/utils/db', () => {
+  const user = { id: 'user-1', name: 'Alex Example', nickname: 'Lex', ftp: 250, timezone: 'UTC' }
+  const report = { update: vi.fn(), findUnique: vi.fn() }
+  return {
+    prisma: {
+      // Like the database: only the selected fields
+      user: {
+        findUnique: vi.fn(async ({ select }) =>
+          Object.fromEntries(Object.entries(user).filter(([key]) => select[key]))
+        )
+      },
+      report,
+      $transaction: (run: (client: unknown) => unknown) => run({ report })
+    }
+  }
+})
+
+it("adds the athlete's name to a prompt from a stored template (CW-764)", async () => {
+  vi.mocked(prisma.report.findUnique).mockResolvedValue({
+    id: 'report-1',
+    status: 'PENDING',
+    template: {
+      id: 'template-1',
+      name: 'Weekly Training Analysis',
+      inputConfig: { sources: [] },
+      outputConfig: { promptTemplate: 'Analyze this week. FTP: {{user.ftp}}', schema: {} }
+    }
+  } as any)
+
+  await runGenerateReport({ userId: 'user-1', reportId: 'report-1' })
+
+  const prompt = vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]
+  expect(prompt).toContain('Analyze this week. FTP: 250')
+  expect(prompt).toContain('- Name: Alex Example\n- Nickname: Lex\n')
+  expect(prompt).toContain('use only "Lex"')
+})

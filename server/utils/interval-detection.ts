@@ -94,8 +94,15 @@ const PROVIDER_RECOVERY_TOKENS = [
  * well below the session's own work band is recovery, and a low-intensity lap
  * at either end is a warmup/cooldown. Explicit recovery-ish labels are always
  * honoured — this only ever demotes a generic WORK lap, never promotes one.
+ *
+ * Set `speedShowsEffort` only for sports where faster laps are harder ones (see
+ * `speedShowsEffort` in `workout-analysis-facts.ts`). On a ride the climbs are slow
+ * and the descents fast, so its speeds would turn the efforts into recoveries.
  */
-export function resolveProviderIntervalTypes(intervals: ProviderIntervalSummary[]): string[] {
+export function resolveProviderIntervalTypes(
+  intervals: ProviderIntervalSummary[],
+  { speedShowsEffort = false }: { speedShowsEffort?: boolean } = {}
+): string[] {
   const originalTypes = intervals.map((interval) => String(interval?.type || 'WORK'))
   if (intervals.length < 3) return originalTypes
 
@@ -105,23 +112,23 @@ export function resolveProviderIntervalTypes(intervals: ProviderIntervalSummary[
   })
 
   // Prefer the provider's own intensity (% of threshold); fall back to raw
-  // power, then speed. Units do not matter — every comparison is a ratio
-  // against the other laps of the same workout.
-  const useIntensity = intervals.some((i) => Number.isFinite(Number(i?.intensity)))
-  const usePower = !useIntensity && intervals.some((i) => Number.isFinite(Number(i?.avgPower)))
-  const useSpeed =
-    !useIntensity && !usePower && intervals.some((i) => Number.isFinite(Number(i?.avgSpeed)))
-  if (!useIntensity && !usePower && !useSpeed) return originalTypes
-
-  const levels = intervals.map((interval) => {
-    const value = Number(
-      useIntensity ? interval?.intensity : usePower ? interval?.avgPower : interval?.avgSpeed
+  // power, then speed where that shows effort. Units do not matter — every comparison is a ratio
+  // against the other laps of the same workout. Providers send null or 0 for a
+  // metric they could not compute, so only laps with a real value count.
+  const metrics = ['intensity', 'avgPower', ...(speedShowsEffort ? ['avgSpeed'] : [])] as Array<
+    'intensity' | 'avgPower' | 'avgSpeed'
+  >
+  const levels = metrics
+    .map((metric) =>
+      intervals.map((interval) => {
+        const value = Number(interval?.[metric])
+        return Number.isFinite(value) && value > 0 ? value : null
+      })
     )
-    return Number.isFinite(value) && value > 0 ? value : null
-  })
+    .find((candidate) => candidate.filter((level) => level !== null).length >= 3)
+  if (!levels) return originalTypes
 
   const known = levels.filter((level): level is number => level !== null)
-  if (known.length < 3) return originalTypes
 
   // Work band = median of the top third of laps, so a single short spike does
   // not define "hard" for the whole session.

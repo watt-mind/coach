@@ -165,9 +165,21 @@ So, when you encounter them:
 | Editing a line that already has a default | Leave it, or drop the default; both are correct |
 | Tempted to bulk-remove the existing ~240  | Don't — separate ticket, not a drive-by         |
 
+### `tr(key, fallback)` wrappers
+
+Some older code calls `tr('key', 'English text')`, from `useResolvedTranslate` or one of the `use…I18n` composables. It shows the second argument only when the key exists in no language, not even in `en`. `tests/unit/app/i18n-keys.test.ts` rejects such keys, so the argument is not shown in practice: change the text in `en/*.json`. New code writes `t('key')`.
+
 ### Verifying
 
-Typecheck and lint cannot catch a missing translation — the only gate is looking at a page. Load it under `?lang=hu` (or any locale whose JSON is behind `en`) and confirm English words render where the translation is missing, and that no `snake_case` identifiers appear as visible text:
+The English fallback hides a missing translation on the page, and typecheck and lint do not see it. List what each language lacks:
+
+```bash
+pnpm cw:cli translations untranslated
+```
+
+It counts per namespace and also reports empty texts: `""` renders as blank, not as English. `admin-stats` is left out because admin pages stay in English. The command only reports; it does not fail CI.
+
+To check that no raw key shows on a page, load it under `?lang=hu`:
 
 ```bash
 bin/worktree-dev.sh

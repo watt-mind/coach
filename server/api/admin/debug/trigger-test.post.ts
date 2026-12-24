@@ -38,6 +38,7 @@ export default defineEventHandler(async (event) => {
       runUrl: `https://cloud.trigger.dev/projects/${process.env.TRIGGER_PROJECT_REF}/runs/${runHandle.id}`
     }
   } catch (error: any) {
+    if (error?.statusCode) throw error
     console.error('Failed to trigger task:', error)
     throw createError({
       statusCode: 500,

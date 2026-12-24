@@ -62,10 +62,6 @@ export default defineEventHandler(async (event) => {
       content: 'Room created',
       senderId: 'system',
       username: 'System',
-      timestamp: new Date(newRoom.createdAt).toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit'
-      }),
       saved: true,
       distributed: true,
       seen: true,

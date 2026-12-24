@@ -54,6 +54,19 @@ export class DeliveryNotYetRecordedError extends Error {
   }
 }
 
+/**
+ * Another run holds this delivery. Two events for one workout queue the same email twice, so this is
+ * normal once: the next attempt finds the email sent and stops, or sends it if the other run failed.
+ */
+export class EmailNotSendableError extends Error {
+  readonly retryable = true
+
+  constructor(message: string) {
+    super(message)
+    this.name = 'EmailNotSendableError'
+  }
+}
+
 export function isIntegrationAuthError(error: unknown): error is IntegrationAuthError {
   return error instanceof IntegrationAuthError
 }
@@ -71,7 +84,11 @@ export function shouldReportIntegrationErrorToSentry(
     return false
   }
 
-  if (isIntegrationProviderError(error) || error instanceof DeliveryNotYetRecordedError) {
+  if (
+    isIntegrationProviderError(error) ||
+    error instanceof DeliveryNotYetRecordedError ||
+    error instanceof EmailNotSendableError
+  ) {
     if (!attemptNumber || !maxAttempts) {
       return true
     }

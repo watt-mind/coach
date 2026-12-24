@@ -15,6 +15,7 @@ export interface AiSettings {
   aiContext?: string | null
   nutritionTrackingEnabled: boolean
   updateWorkoutNotesEnabled: boolean
+  name?: string | null
   nickname?: string | null
   aiTtsStyle: 'coach' | 'calm' | 'direct' | 'energetic'
   aiTtsVoiceName: string
@@ -35,6 +36,7 @@ const DEFAULT_SETTINGS: AiSettings = {
   aiContext: null,
   nutritionTrackingEnabled: true,
   updateWorkoutNotesEnabled: true,
+  name: null,
   nickname: null,
   aiTtsStyle: 'coach',
   aiTtsVoiceName: 'Kore',
@@ -59,6 +61,7 @@ export async function getUserAiSettings(userId: string): Promise<AiSettings> {
       aiContext: true,
       nutritionTrackingEnabled: true,
       updateWorkoutNotesEnabled: true,
+      name: true,
       nickname: true,
       aiTtsStyle: true,
       aiTtsVoiceName: true,
@@ -93,6 +96,7 @@ export async function getUserAiSettings(userId: string): Promise<AiSettings> {
       user.nutritionTrackingEnabled ?? DEFAULT_SETTINGS.nutritionTrackingEnabled,
     updateWorkoutNotesEnabled:
       user.updateWorkoutNotesEnabled ?? DEFAULT_SETTINGS.updateWorkoutNotesEnabled,
+    name: user.name,
     nickname: user.nickname,
     aiTtsStyle: (user.aiTtsStyle as AiSettings['aiTtsStyle']) || DEFAULT_SETTINGS.aiTtsStyle,
     aiTtsVoiceName: user.aiTtsVoiceName || DEFAULT_SETTINGS.aiTtsVoiceName,

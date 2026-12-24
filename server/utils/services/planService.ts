@@ -221,18 +221,16 @@ export const planService = {
             (blockStartDate.getTime() - new Date(originalBlock.startDate).getTime()) /
               (1000 * 60 * 60 * 24)
           )
-          const intervalStr = `${interval} days`
           // Only weeks that predate this replan; extension weeks are already on their new dates.
           const weekIds = (originalBlock as any).weeks.map((w: any) => w.id)
 
           if (interval !== 0 && weekIds.length > 0) {
-            await tx.$executeRawUnsafe(
-              `UPDATE "TrainingWeek"
-               SET "startDate" = "startDate" + interval '${intervalStr}',
-                   "endDate" = "endDate" + interval '${intervalStr}'
-               WHERE "id" = ANY($1)`,
-              weekIds
-            )
+            await tx.$executeRaw`
+              UPDATE "TrainingWeek"
+              SET "startDate" = "startDate" + ${interval}::int * interval '1 day',
+                  "endDate" = "endDate" + ${interval}::int * interval '1 day'
+              WHERE "id" = ANY(${weekIds})
+            `
 
             // Completed and past workouts keep the date they had.
             movedIds.push(...(await shiftUpcomingWorkouts(weekIds, interval, today, tx)))

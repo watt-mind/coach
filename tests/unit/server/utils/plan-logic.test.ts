@@ -6,7 +6,7 @@ import { prisma } from '../../../../server/utils/db'
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
     $transaction: vi.fn(),
-    $executeRawUnsafe: vi.fn(),
+    $executeRaw: vi.fn(),
     trainingBlock: {
       findMany: vi.fn()
     },
@@ -20,6 +20,8 @@ vi.mock('../../../../server/utils/db', () => ({
 }))
 
 const today = new Date('2026-03-10T00:00:00Z')
+const sqlOf = (start: string) =>
+  expect.arrayContaining([expect.stringContaining(start)]) as unknown as TemplateStringsArray
 
 describe('Plan Logic Utils', () => {
   beforeEach(() => {
@@ -30,7 +32,7 @@ describe('Plan Logic Utils', () => {
   describe('shiftPlanDates', () => {
     it('should do nothing if daysDelta is 0', async () => {
       await shiftPlanDates('plan1', 1, 0, today)
-      expect(prisma.$executeRawUnsafe).not.toHaveBeenCalled()
+      expect(prisma.$executeRaw).not.toHaveBeenCalled()
     })
 
     it('should shift blocks, weeks, and workouts', async () => {
@@ -54,8 +56,9 @@ describe('Plan Logic Utils', () => {
       await shiftPlanDates(planId, fromOrder, daysDelta, today)
 
       // 1. Shift TrainingBlock
-      expect(prisma.$executeRawUnsafe).toHaveBeenCalledWith(
-        expect.stringContaining('UPDATE "TrainingBlock"'),
+      expect(prisma.$executeRaw).toHaveBeenCalledWith(
+        sqlOf('UPDATE "TrainingBlock"'),
+        daysDelta,
         planId,
         fromOrder
       )
@@ -70,8 +73,10 @@ describe('Plan Logic Utils', () => {
       })
 
       // 3. Shift TrainingWeek
-      expect(prisma.$executeRawUnsafe).toHaveBeenCalledWith(
-        expect.stringContaining('UPDATE "TrainingWeek"'),
+      expect(prisma.$executeRaw).toHaveBeenCalledWith(
+        sqlOf('UPDATE "TrainingWeek"'),
+        daysDelta,
+        daysDelta,
         ['block1', 'block2']
       )
 
@@ -83,10 +88,9 @@ describe('Plan Logic Utils', () => {
         completionStatus: { not: 'COMPLETED' },
         completedWorkouts: { none: {} }
       })
-      expect(prisma.$executeRawUnsafe).toHaveBeenCalledWith(
-        expect.stringContaining('UPDATE "PlannedWorkout"'),
-        ['workout1']
-      )
+      expect(prisma.$executeRaw).toHaveBeenCalledWith(sqlOf('UPDATE "PlannedWorkout"'), daysDelta, [
+        'workout1'
+      ])
     })
 
     it.each([
@@ -113,7 +117,7 @@ describe('Plan Logic Utils', () => {
 
     it('uses only the given transaction client', async () => {
       const tx = {
-        $executeRawUnsafe: vi.fn(),
+        $executeRaw: vi.fn(),
         trainingBlock: { findMany: vi.fn().mockResolvedValue([{ id: 'block1' }]) },
         trainingWeek: { findMany: vi.fn().mockResolvedValue([{ id: 'week1' }]) },
         plannedWorkout: { findMany: vi.fn().mockResolvedValue([{ id: 'workout1', date: today }]) }
@@ -121,9 +125,9 @@ describe('Plan Logic Utils', () => {
 
       await expect(shiftPlanDates('plan1', 1, 7, today, tx as any)).resolves.toEqual(['workout1'])
 
-      expect(tx.$executeRawUnsafe).toHaveBeenCalledTimes(3)
+      expect(tx.$executeRaw).toHaveBeenCalledTimes(3)
       expect(prisma.$transaction).not.toHaveBeenCalled()
-      expect(prisma.$executeRawUnsafe).not.toHaveBeenCalled()
+      expect(prisma.$executeRaw).not.toHaveBeenCalled()
       expect(prisma.trainingBlock.findMany).not.toHaveBeenCalled()
       expect(prisma.trainingWeek.findMany).not.toHaveBeenCalled()
     })
@@ -134,7 +138,7 @@ describe('Plan Logic Utils', () => {
       await shiftPlanDates('plan1', 1, 7, today)
 
       // Should call first update on blocks
-      expect(prisma.$executeRawUnsafe).toHaveBeenCalledTimes(1)
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(1)
       expect(prisma.trainingBlock.findMany).toHaveBeenCalled()
       // Should NOT call update on weeks or workouts
       // The first call is for blocks. Subsequent calls are inside if (shiftedBlockIds.length > 0)

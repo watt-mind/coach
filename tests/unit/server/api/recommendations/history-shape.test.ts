@@ -1,0 +1,78 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const { repository, applyThreshold } = vi.hoisted(() => ({
+  repository: { list: vi.fn(), findById: vi.fn(), update: vi.fn() },
+  applyThreshold: vi.fn()
+}))
+
+vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
+vi.stubGlobal('defineRouteMeta', () => {})
+vi.stubGlobal('getQuery', () => ({}))
+vi.stubGlobal('getRouterParam', () => 'rec-1')
+vi.stubGlobal('readBody', async () => ({ status: 'COMPLETED' }))
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: { user: { findUnique: async () => ({ id: 'user-1' }) } }
+}))
+vi.mock('../../../../../server/utils/auth-guard', () => ({
+  requireAuth: async () => ({ id: 'user-1' })
+}))
+vi.mock('../../../../../server/utils/session', () => ({
+  getServerSession: async () => ({ user: { email: 'athlete@example.com' } })
+}))
+vi.mock('../../../../../server/utils/repositories/recommendationRepository', () => ({
+  recommendationRepository: repository
+}))
+vi.mock('../../../../../server/utils/athleteMetricsService', () => ({
+  athleteMetricsService: { applyThresholdRecommendation: applyThreshold }
+}))
+
+const load = {
+  list: async () => {
+    const { default: handler } = await import('../../../../../server/api/recommendations/index.get')
+    return ((await (handler as any)({})) as any[])[0]
+  },
+  detail: async () => {
+    const { default: handler } = await import('../../../../../server/api/recommendations/[id].get')
+    return (handler as any)({})
+  },
+  update: async () => {
+    const { default: handler } =
+      await import('../../../../../server/api/recommendations/[id].patch')
+    return (handler as any)({})
+  }
+}
+
+const stored = (history: unknown) => {
+  const row = { id: 'rec-1', metric: 'FTP', history }
+  repository.list.mockResolvedValue([row])
+  repository.findById.mockResolvedValue(row)
+  repository.update.mockResolvedValue(row)
+  return row
+}
+
+const versions = [{ date: '2026-08-01', title: 'Old', description: 'Text', reason: 'New data' }]
+const change = { oldValue: 250, newValue: 262, workoutId: 'workout-1', sportName: 'Ride' }
+
+describe.each(Object.entries(load))('recommendation history in the %s response', (_name, get) => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it.each([
+    ['earlier versions', versions, versions, null],
+    ['a threshold change', change, [], change],
+    ['nothing', null, [], null]
+  ])('is always an array when %s is stored (CW-773)', async (_case, value, history, threshold) => {
+    stored(value)
+    expect(await get()).toEqual({
+      id: 'rec-1',
+      metric: 'FTP',
+      history,
+      thresholdChange: threshold
+    })
+  })
+})
+
+it('applies a completed threshold from the stored row', async () => {
+  const row = stored(change)
+  await load.update()
+  expect(applyThreshold).toHaveBeenCalledWith(row)
+})

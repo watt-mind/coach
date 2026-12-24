@@ -1,3 +1,4 @@
+import { formatAthleteIdentity } from '../athlete-identity'
 import type { Prisma } from '@prisma/client'
 import { AbortTaskRunError } from '@trigger.dev/sdk/v3'
 import { prisma } from '../db'
@@ -347,6 +348,10 @@ export async function analyzeWellness(
         Preferred Language: ${user?.language || 'English'} (CRITICAL: ALL analysis, summaries, and recommendations MUST be written in this language)
 
     
+
+        ATHLETE:
+
+${formatAthleteIdentity(aiSettings)}
 
         CURRENT DAY (${wellness.date.toISOString().split('T')[0]}):
 

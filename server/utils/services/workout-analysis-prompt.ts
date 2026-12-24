@@ -7,6 +7,7 @@
  * from here. Historically each file carried its own copy of these builders, which
  * drifted apart (CW-392).
  */
+import { formatAthleteIdentity, type AthleteIdentity } from '../athlete-identity'
 import { formatUserDate } from '../date'
 import {
   formatPromptWeight,
@@ -37,7 +38,7 @@ import {
 import { summarizePowerFromWatts } from '../power-metrics'
 import type { JourneyEventCategory } from '@prisma/client'
 
-export interface WorkoutAnalysisPromptUserProfile {
+export interface WorkoutAnalysisPromptUserProfile extends AthleteIdentity {
   age?: number | null
   sex?: string | null
   weight?: number | null
@@ -1291,6 +1292,8 @@ Preferred Language: ${userProfile?.language || 'English'} (CRITICAL: ALL analysi
 
 
 ATHLETE CONTEXT:
+
+${formatAthleteIdentity(userProfile)}
 
 - Age: ${userProfile?.age || 'Unknown'}
 

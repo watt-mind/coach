@@ -79,17 +79,17 @@ export default defineEventHandler(async (event) => {
 
   const { imageBase64, mimeType = 'image/jpeg', context } = parsed.data
 
+  // Strip data URI prefix if present
+  const base64Data = imageBase64.includes(',') ? imageBase64.split(',')[1] : imageBase64
+
+  if (!base64Data) {
+    throw createError({
+      statusCode: 400,
+      message: 'Invalid imageBase64 payload.'
+    })
+  }
+
   try {
-    // Strip data URI prefix if present
-    const base64Data = imageBase64.includes(',') ? imageBase64.split(',')[1] : imageBase64
-
-    if (!base64Data) {
-      throw createError({
-        statusCode: 400,
-        message: 'Invalid imageBase64 payload.'
-      })
-    }
-
     let promptText =
       'Analyze this meal photo carefully. Identify individual food items on the plate, estimate portion sizes, and return the meal name, total estimated calories (kcal), protein (g), carbs (g), fat (g), suggested meal slot, estimation confidence level, itemized components list, and a concise 1-2 sentence coach insight tailored for an endurance athlete.'
 

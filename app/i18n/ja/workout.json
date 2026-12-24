@@ -401,7 +401,7 @@
   "detail_fact_tip_ergDetected": "メタデータまたは明確なトレーナー制御の特徴からERGモードを検出したか。",
   "detail_fact_tip_executionEnvironment": "実施環境により、ペースを本人・トレーナー・トレッドミルのどれが決めるかが分かります。",
   "detail_fact_tip_executionClassification": "計画に対する実行状況の大分類。",
-  "detail_fact_tip_executionStabilityScore": "セッションをどれだけ安定して実行したかの正規化スコア。",
+  "detail_fact_tip_executionStabilityScore": "セッションをどれだけ安定して実行したかの正規化スコア。ランニングは、繰り返しのインターバルがある場合にのみスコアが付きます。ペースがどれだけ変わったかは「ペースの変動」で確認できます。",
   "detail_fact_tip_firstVsLastIntervalDeltaPct": "最初と最後の高強度区間の変化。再現性の指標です。",
   "detail_fact_tip_gpsConfidence": "ペース・GPS解釈の信頼度（主にラン系）。",
   "detail_fact_tip_hrUsable": "心拍データが生理学的な判断に使えるほど信頼できるかどうかを示します。",

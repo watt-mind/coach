@@ -401,7 +401,7 @@
   "detail_fact_tip_ergDetected": "Whether ERG mode was detected from explicit metadata or a strong inferred trainer-control signature.",
   "detail_fact_tip_executionEnvironment": "Execution environment determines whether pacing is athlete-driven, trainer-enforced, or treadmill-based.",
   "detail_fact_tip_executionClassification": "High-level classification of how the session was executed relative to the plan.",
-  "detail_fact_tip_executionStabilityScore": "Normalized score for how consistently the athlete delivered the session.",
+  "detail_fact_tip_executionStabilityScore": "Normalized score for how consistently the athlete delivered the session. Runs only get a score when they have repeated intervals. Pace Variation shows how much the pace of any run changed.",
   "detail_fact_tip_firstVsLastIntervalDeltaPct": "Change between the first and last hard interval, used as a repeatability signal.",
   "detail_fact_tip_gpsConfidence": "Confidence in pace/GPS interpretation, mainly for running-style sessions.",
   "detail_fact_tip_hrUsable": "Whether heart-rate data is trustworthy enough to support physiological conclusions.",

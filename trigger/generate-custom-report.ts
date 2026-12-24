@@ -1,3 +1,4 @@
+import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
 import {
@@ -111,6 +112,7 @@ function buildCustomPrompt(
 Preferred Language: ${user?.language || 'English'} (ALL analysis and text responses MUST be in this language)
 
 USER PROFILE:
+${formatAthleteIdentity(user)}
 - FTP: ${user?.ftp || 'Unknown'} watts
 - Weight: ${formatPromptWeight(user?.weight, user?.weightUnits)}
 - Height: ${formatPromptHeight(user?.height, user?.heightUnits)}
@@ -185,6 +187,8 @@ export const generateCustomReportTask = task({
           heightUnits: true,
           maxHr: true,
           language: true,
+          name: true,
+          nickname: true,
           distanceUnits: true
         }
       })

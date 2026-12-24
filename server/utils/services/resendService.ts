@@ -39,6 +39,39 @@ const REPLACEABLE_STATUSES: Partial<Record<EmailDeliveryStatus, EmailDeliverySta
   COMPLAINED: [...BEFORE_SENT, 'SENT', 'DELIVERED', 'OPENED', 'CLICKED', 'BOUNCED']
 }
 
+/** How long a delivery without a message id may still turn out to be the email of an event. */
+const UNRECORDED_SEND_MAX_AGE_MS = 24 * 60 * 60 * 1000
+
+/**
+ * The delivery of a Resend email. Resend also reports emails that have no delivery, such as support
+ * and contact form messages. For those this returns null. While a send to the same recipient has not
+ * stored its message id yet, the event may belong to it, so this throws and the task is retried.
+ */
+async function findDelivery(emailId: string, to: unknown) {
+  const findByMessageId = () =>
+    prisma.emailDelivery.findUnique({ where: { providerMessageId: emailId } })
+
+  const delivery = await findByMessageId()
+  if (delivery) return delivery
+
+  const recipients = [to].flat().filter((email): email is string => typeof email === 'string')
+  const unrecorded =
+    recipients.length === 0 ||
+    (await prisma.emailDelivery.findFirst({
+      where: {
+        providerMessageId: null,
+        status: { in: BEFORE_SENT },
+        toEmail: { in: recipients, mode: 'insensitive' },
+        updatedAt: { gte: new Date(Date.now() - UNRECORDED_SEND_MAX_AGE_MS) }
+      },
+      select: { id: true }
+    }))
+  if (unrecorded) throw new DeliveryNotYetRecordedError(emailId)
+
+  // The id may have been stored between the two queries.
+  return await findByMessageId()
+}
+
 export const ResendService = {
   /**
    * Process a Resend webhook event from the background worker.
@@ -58,16 +91,10 @@ export const ResendService = {
       return { handled: false, message: `Unhandled type: ${type}` }
     }
 
-    const delivery = await prisma.emailDelivery.findUnique({
-      where: { providerMessageId: emailId }
-    })
+    const delivery = await findDelivery(emailId, data.to)
 
     if (!delivery) {
-      console.warn(`EmailDelivery not found for providerMessageId: ${emailId}`)
-      // Depending on the timing, the webhook might arrive before the 'send' task
-      // has finished writing the providerMessageId to the database.
-      // BullMQ will retry this task if we throw an error.
-      throw new DeliveryNotYetRecordedError(emailId)
+      return { handled: false, message: 'Email has no delivery record' }
     }
 
     const updateData: any = {}

@@ -401,7 +401,7 @@
   "detail_fact_tip_ergDetected": "Of ERG-modus is gedetecteerd via metadata of een duidelijk trainerpatroon.",
   "detail_fact_tip_executionEnvironment": "De omgeving bepaalt of de atleet, de trainer of de loopband het tempo stuurt.",
   "detail_fact_tip_executionClassification": "Globale indeling van de uitvoering ten opzichte van het plan.",
-  "detail_fact_tip_executionStabilityScore": "Genormaliseerde score voor hoe constant de atleet de sessie heeft uitgevoerd.",
+  "detail_fact_tip_executionStabilityScore": "Genormaliseerde score voor hoe constant de atleet de sessie heeft uitgevoerd. Hardlooptrainingen krijgen alleen een score als ze herhaalde intervallen bevatten. Tempovariatie laat voor elke hardlooptraining zien hoeveel het tempo veranderde.",
   "detail_fact_tip_firstVsLastIntervalDeltaPct": "Verschil tussen eerste en laatste zware interval, als maat voor herhaalbaarheid.",
   "detail_fact_tip_gpsConfidence": "Betrouwbaarheid van tempo/GPS, vooral bij loopsessies.",
   "detail_fact_tip_hrUsable": "Of de hartslaggegevens betrouwbaar genoeg zijn voor fysiologische conclusies.",

@@ -401,7 +401,7 @@
   "detail_fact_tip_ergDetected": "是否根据元数据或明显的骑行台控制特征检测到 ERG 模式。",
   "detail_fact_tip_executionEnvironment": "执行环境决定配速由运动员、骑行台还是跑步机主导。",
   "detail_fact_tip_executionClassification": "相对计划的整体执行分类。",
-  "detail_fact_tip_executionStabilityScore": "运动员执行训练稳定程度的归一化得分。",
+  "detail_fact_tip_executionStabilityScore": "运动员执行训练稳定程度的归一化得分。跑步只有包含重复间歇时才会评分。“配速波动”显示每次跑步的配速变化幅度。",
   "detail_fact_tip_firstVsLastIntervalDeltaPct": "首末高强度间歇之间的变化，用作重复能力指标。",
   "detail_fact_tip_gpsConfidence": "配速/GPS 解读的可信度，主要针对跑步类训练。",
   "detail_fact_tip_hrUsable": "心率数据是否可靠到足以得出生理结论。",
