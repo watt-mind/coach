@@ -200,7 +200,9 @@ async function redisJobToRun(job: Job): Promise<TaskRunRecord> {
     // It finished after we read it, so our copy has no result yet.
     job = (await mainTaskQueue.getJob(String(job.id))) ?? job
   }
-  const startedAtMs = job.processedOn || job.timestamp
+  // A job that waits for a slot of its user was picked up before, but has not started.
+  const hasStarted = state === 'active' || Boolean(job.finishedOn)
+  const startedAtMs = (hasStarted && job.processedOn) || job.timestamp
   return {
     id: formatTaskRunId('redis', String(job.id)),
     taskIdentifier: job.name,
