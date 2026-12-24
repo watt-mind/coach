@@ -1,9 +1,5 @@
 <template>
-  <UModal
-    v-model:open="isOpen"
-    title="Workout Overview"
-    description="A quick summary of your workout performance and metrics."
-  >
+  <UModal v-model:open="isOpen" :title="t('quick_title')" :description="t('quick_description')">
     <!-- Hidden trigger - modal is controlled programmatically -->
     <span class="hidden" />
 
@@ -20,10 +16,19 @@
             >
               <div class="flex items-center gap-1.5">
                 <UIcon :name="getActivityIcon(workout.type)" class="w-3.5 h-3.5 text-primary-500" />
-                <span>{{ workout.type || 'Activity' }}</span>
+                <span>{{ workout.type || t('quick_activity') }}</span>
               </div>
               <span class="opacity-30">•</span>
-              <span>{{ formatDateTime(workout.date) }}</span>
+              <span>{{
+                formatLocalizedDate(workout.date, {
+                  month: 'short',
+                  day: 'numeric',
+                  year: 'numeric',
+                  hour: 'numeric',
+                  minute: '2-digit',
+                  timeZone: timezone
+                })
+              }}</span>
             </div>
             <!-- Data Capability Icons -->
             <div class="flex items-center gap-2 mt-3">
@@ -78,8 +83,9 @@
             class="grid grid-cols-2 sm:grid-cols-4 divide-x divide-y divide-gray-50 dark:divide-gray-800 border-b border-gray-50 dark:divide-gray-800"
           >
             <div v-if="workout.durationSec" class="p-4 bg-gray-50/30 dark:bg-gray-900/30">
-              <span class="block text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1"
-                >Duration</span
+              <span
+                class="block text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1"
+                >{{ t('quick_duration') }}</span
               >
               <span class="text-base font-black text-gray-900 dark:text-white tabular-nums">{{
                 formatDuration(workout.durationSec)
@@ -97,8 +103,9 @@
             </div>
 
             <div v-if="workout.averageHr" class="p-4 bg-gray-50/30 dark:bg-gray-900/30 border-t-0">
-              <span class="block text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1"
-                >Avg HR</span
+              <span
+                class="block text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1"
+                >{{ t('quick_avg_hr') }}</span
               >
               <span class="text-base font-black text-pink-600 dark:text-pink-400 tabular-nums"
                 >{{ workout.averageHr
@@ -107,8 +114,9 @@
             </div>
 
             <div v-if="workout.kilojoules" class="p-4 bg-gray-50/30 dark:bg-gray-900/30 border-t-0">
-              <span class="block text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1"
-                >Energy</span
+              <span
+                class="block text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1"
+                >{{ t('quick_energy') }}</span
               >
               <span class="text-base font-black text-orange-600 dark:text-orange-400 tabular-nums"
                 >{{ workout.kilojoules
@@ -117,8 +125,9 @@
             </div>
 
             <div v-if="workout.distanceMeters" class="p-4 bg-gray-50/30 dark:bg-gray-900/30">
-              <span class="block text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1"
-                >Distance</span
+              <span
+                class="block text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1"
+                >{{ t('quick_distance') }}</span
               >
               <span class="text-base font-black text-gray-900 dark:text-white tabular-nums"
                 >{{ distanceValue(workout.distanceMeters, 2)
@@ -129,8 +138,9 @@
             </div>
 
             <div v-if="workout.averageWatts" class="p-4 bg-gray-50/30 dark:bg-gray-900/30">
-              <span class="block text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1"
-                >Avg Power</span
+              <span
+                class="block text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1"
+                >{{ t('quick_avg_power') }}</span
               >
               <span class="text-base font-black text-purple-600 dark:text-purple-400 tabular-nums"
                 >{{ workout.averageWatts
@@ -139,8 +149,9 @@
             </div>
 
             <div v-if="workout.normalizedPower" class="p-4 bg-gray-50/30 dark:bg-gray-900/30">
-              <span class="block text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1"
-                >Norm Power</span
+              <span
+                class="block text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1"
+                >{{ t('quick_norm_power') }}</span
               >
               <span class="text-base font-black text-indigo-600 dark:text-indigo-400 tabular-nums"
                 >{{ workout.normalizedPower
@@ -172,7 +183,7 @@
               size="xs"
               icon="i-heroicons-link-slash"
               :loading="isUnlinking"
-              title="Unlink from Plan"
+              :title="t('quick_unlink_from_plan')"
               class="font-black uppercase tracking-widest text-[8px]"
               @click="
                 () => {
@@ -201,9 +212,16 @@
                 <div
                   class="flex gap-2 text-[10px] font-black uppercase tracking-widest text-blue-600 dark:text-blue-400 mt-0.5"
                 >
-                  <span>{{ formatDateUTC(workout.plannedWorkout.date) }}</span>
+                  <span>{{
+                    formatLocalizedDate(workout.plannedWorkout.date, {
+                      month: 'short',
+                      day: 'numeric',
+                      year: 'numeric',
+                      timeZone: 'UTC'
+                    })
+                  }}</span>
                   <span class="opacity-40">•</span>
-                  <span>{{ workout.plannedWorkout.type || 'Workout' }}</span>
+                  <span>{{ workout.plannedWorkout.type || t('quick_workout') }}</span>
                 </div>
               </div>
             </div>
@@ -214,16 +232,16 @@
             <div
               class="grid grid-cols-3 gap-4 text-[9px] font-black uppercase tracking-widest text-blue-700/50 dark:text-blue-300/30 border-b border-blue-100/50 dark:border-blue-800/50 pb-2 px-1"
             >
-              <span>Metric</span>
-              <span class="text-center">Prescribed</span>
-              <span class="text-right">Observed</span>
+              <span>{{ t('quick_metric') }}</span>
+              <span class="text-center">{{ t('quick_prescribed') }}</span>
+              <span class="text-right">{{ t('quick_observed') }}</span>
             </div>
 
             <div class="space-y-3 px-1">
               <div class="grid grid-cols-3 gap-4 items-center">
                 <span
                   class="text-[10px] font-black uppercase tracking-widest text-blue-800 dark:text-blue-200"
-                  >Duration</span
+                  >{{ t('quick_duration') }}</span
                 >
                 <span
                   class="text-center text-xs font-bold text-blue-700/70 dark:text-blue-300/60 tabular-nums"
@@ -250,7 +268,7 @@
               >
                 <span
                   class="text-[10px] font-black uppercase tracking-widest text-blue-800 dark:text-blue-200"
-                  >Distance</span
+                  >{{ t('quick_distance') }}</span
                 >
                 <span
                   class="text-center text-xs font-bold text-blue-700/70 dark:text-blue-300/60 tabular-nums"
@@ -280,7 +298,7 @@
               >
                 <span
                   class="text-[10px] font-black uppercase tracking-widest text-blue-800 dark:text-blue-200"
-                  >Load (TSS)</span
+                  >{{ t('quick_load_tss') }}</span
                 >
                 <span
                   class="text-center text-xs font-bold text-blue-700/70 dark:text-blue-300/60 tabular-nums"
@@ -306,7 +324,7 @@
             size="sm"
             :items="[
               {
-                label: 'Workout Description',
+                label: t('quick_workout_description'),
                 slot: 'body',
                 icon: 'i-heroicons-document-text'
               }
@@ -340,7 +358,7 @@
             variant="ghost"
             icon="i-heroicons-trash"
             size="lg"
-            aria-label="Delete workout"
+            :aria-label="t('quick_delete_label')"
             @click="
               () => {
                 showDeleteConfirm = true
@@ -352,7 +370,7 @@
             variant="ghost"
             icon="i-heroicons-clipboard"
             size="lg"
-            aria-label="Copy workout ID"
+            :aria-label="t('quick_copy_id_label')"
             @click="
               () => {
                 void copyWorkoutId()
@@ -371,7 +389,7 @@
               }
             "
           >
-            Dismiss
+            {{ t('quick_dismiss') }}
           </UButton>
           <UButton
             color="primary"
@@ -383,7 +401,7 @@
               }
             "
           >
-            View Full Details
+            {{ t('quick_view_details') }}
           </UButton>
         </div>
       </div>
@@ -393,8 +411,8 @@
   <!-- Delete Confirmation Modal -->
   <UModal
     v-model:open="showDeleteConfirm"
-    title="Delete Workout"
-    description="Confirm if you want to permanently remove this activity from your history."
+    :title="t('quick_delete_title')"
+    :description="t('quick_delete_description')"
   >
     <template #footer>
       <div class="flex justify-end gap-2">
@@ -407,7 +425,7 @@
             }
           "
         >
-          Cancel
+          {{ t('quick_cancel') }}
         </UButton>
         <UButton
           color="error"
@@ -418,7 +436,7 @@
             }
           "
         >
-          Delete
+          {{ t('quick_delete') }}
         </UButton>
       </div>
     </template>
@@ -427,8 +445,8 @@
   <!-- Unlink Confirmation Modal -->
   <UModal
     v-model:open="showUnlinkConfirm"
-    title="Unlink Workout"
-    description="Confirm if you want to remove the link between this activity and its assigned training plan workout."
+    :title="t('quick_unlink_title')"
+    :description="t('quick_unlink_description')"
   >
     <template #footer>
       <div class="flex justify-end gap-2">
@@ -441,7 +459,7 @@
             }
           "
         >
-          Cancel
+          {{ t('quick_cancel') }}
         </UButton>
         <UButton
           color="warning"
@@ -452,7 +470,7 @@
             }
           "
         >
-          Unlink
+          {{ t('quick_unlink') }}
         </UButton>
       </div>
     </template>
@@ -460,11 +478,15 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
+
+  const { t } = useTranslate('workout')
 
   const { distanceValue, distanceText, distanceUnit } = useDistanceUnits()
 
-  const { formatDateTime, formatDateUTC } = useFormat()
+  const { timezone } = useFormat()
+  const { formatLocalizedDate } = useLocalizedDate()
 
   const props = defineProps<{
     workout: any | null
@@ -496,8 +518,8 @@
     if (!props.workout?.id) return
     navigator.clipboard.writeText(props.workout.id)
     toast.add({
-      title: 'Copied',
-      description: 'Workout ID copied to clipboard',
+      title: t.value('quick_copied'),
+      description: t.value('quick_id_copied'),
       color: 'success',
       icon: 'i-heroicons-check-circle'
     })
@@ -518,8 +540,8 @@
       })
 
       toast.add({
-        title: 'Unlinked',
-        description: 'Workout unlinked from plan',
+        title: t.value('quick_unlinked'),
+        description: t.value('quick_unlinked_desc'),
         color: 'success'
       })
 
@@ -528,8 +550,8 @@
     } catch (error) {
       console.error('Failed to unlink workout:', error)
       toast.add({
-        title: 'Error',
-        description: 'Failed to unlink workout',
+        title: t.value('quick_error'),
+        description: t.value('quick_unlink_failed'),
         color: 'error'
       })
     } finally {
@@ -548,7 +570,7 @@
       })
 
       toast.add({
-        title: 'Workout deleted',
+        title: t.value('quick_deleted'),
         color: 'success'
       })
 
@@ -558,8 +580,8 @@
     } catch (error) {
       console.error('Failed to delete workout:', error)
       toast.add({
-        title: 'Error',
-        description: 'Failed to delete workout',
+        title: t.value('quick_error'),
+        description: t.value('quick_delete_failed'),
         color: 'error'
       })
     } finally {
@@ -594,19 +616,22 @@
 
   function getDataBadges(workout: any) {
     const badges = []
-    if (workout.averageHr > 0) badges.push({ icon: 'i-heroicons-heart', label: 'Heart Rate' })
-    if (workout.averageWatts > 0) badges.push({ icon: 'i-heroicons-bolt', label: 'Power' })
+    if (workout.averageHr > 0)
+      badges.push({ icon: 'i-heroicons-heart', label: t.value('quick_badge_hr') })
+    if (workout.averageWatts > 0)
+      badges.push({ icon: 'i-heroicons-bolt', label: t.value('quick_badge_power') })
     if (workout.distanceMeters > 0) badges.push({ icon: 'i-heroicons-map-pin', label: 'GPS' })
-    if (workout.averageCadence > 0) badges.push({ icon: 'i-ph-sneaker-move', label: 'Cadence' })
+    if (workout.averageCadence > 0)
+      badges.push({ icon: 'i-ph-sneaker-move', label: t.value('quick_badge_cadence') })
     if (workout.streams)
       badges.push({
         icon: 'i-heroicons-chart-bar',
-        label: 'Detailed Streams'
+        label: t.value('quick_badge_streams')
       })
     if (workout.elevationGain > 0)
       badges.push({
         icon: 'i-heroicons-arrow-trending-up',
-        label: 'Elevation'
+        label: t.value('quick_badge_elevation')
       })
     return badges
   }

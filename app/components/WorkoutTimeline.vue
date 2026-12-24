@@ -8,7 +8,7 @@
         class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500 mb-4"
       />
       <p class="text-xs font-black uppercase tracking-widest text-gray-500">
-        Initializing Biometric Timeline...
+        {{ t('timeline_loading') }}
       </p>
     </div>
 
@@ -30,12 +30,12 @@
         class="w-12 h-12 text-gray-300 dark:text-gray-700 mx-auto mb-4"
       />
       <p class="text-sm font-black text-gray-500 uppercase tracking-widest">
-        Timeline Telemetry Pending
+        {{ t('timeline_pending') }}
       </p>
       <p
         class="text-[10px] text-gray-400 uppercase font-bold tracking-widest mt-2 max-w-xs mx-auto leading-relaxed"
       >
-        Time-series biometric streams were not detected for this activity.
+        {{ t('timeline_pending_desc') }}
       </p>
     </div>
 
@@ -105,6 +105,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
   import {
     Chart as ChartJS,
@@ -119,6 +120,8 @@
   } from 'chart.js'
   import { convertElevation, getElevationUnitLabel, usesImperialDistance } from '~/utils/metrics'
   import { ensureChartJsAnnotationDefaults, safeChartUpdate } from '~/utils/chartjs-annotation'
+
+  const { t } = useTranslate('workout')
 
   // Register Chart.js components
   ChartJS.register(
@@ -174,7 +177,7 @@
     if (streamData.value.heartrate && streamData.value.heartrate.length > 0) {
       metrics.push({
         key: 'heartrate',
-        label: 'Heart Rate',
+        label: t.value('timeline_heartrate'),
         color: 'rgb(239, 68, 68)',
         unit: 'bpm'
       })
@@ -182,7 +185,7 @@
     if (streamData.value.altitude && streamData.value.altitude.length > 0) {
       metrics.push({
         key: 'altitude',
-        label: 'Altitude',
+        label: t.value('timeline_altitude'),
         color: 'rgb(34, 197, 94)',
         unit: getElevationUnitLabel(userStore.profile?.distanceUnits)
       })
@@ -190,41 +193,71 @@
     if (streamData.value.velocity && streamData.value.velocity.length > 0) {
       metrics.push({
         key: 'velocity',
-        label: 'Speed/Pace',
+        label: t.value('timeline_velocity'),
         color: 'rgb(59, 130, 246)',
         unit: 'm/s'
       })
     }
     if (streamData.value.watts && streamData.value.watts.length > 0) {
-      metrics.push({ key: 'watts', label: 'Power', color: 'rgb(168, 85, 247)', unit: 'W' })
+      metrics.push({
+        key: 'watts',
+        label: t.value('timeline_watts'),
+        color: 'rgb(168, 85, 247)',
+        unit: 'W'
+      })
     }
     if (streamData.value.cadence && streamData.value.cadence.length > 0) {
-      metrics.push({ key: 'cadence', label: 'Cadence', color: 'rgb(245, 158, 11)', unit: 'rpm' })
+      metrics.push({
+        key: 'cadence',
+        label: t.value('timeline_cadence'),
+        color: 'rgb(245, 158, 11)',
+        unit: 'rpm'
+      })
     }
     if (streamData.value.grade && streamData.value.grade.length > 0) {
-      metrics.push({ key: 'grade', label: 'Grade', color: 'rgb(107, 114, 128)', unit: '%' })
+      metrics.push({
+        key: 'grade',
+        label: t.value('timeline_grade'),
+        color: 'rgb(107, 114, 128)',
+        unit: '%'
+      })
     }
     if (streamData.value.distance && streamData.value.distance.length > 0) {
       metrics.push({
         key: 'distance',
-        label: 'Distance',
+        label: t.value('timeline_distance'),
         color: 'rgb(75, 85, 99)',
         unit: userStore.distanceUnitLabel
       })
     }
     if (streamData.value.moving && streamData.value.moving.length > 0) {
-      metrics.push({ key: 'moving', label: 'Moving', color: 'rgb(148, 163, 184)', unit: '' })
+      metrics.push({
+        key: 'moving',
+        label: t.value('timeline_moving'),
+        color: 'rgb(148, 163, 184)',
+        unit: ''
+      })
     }
     if (streamData.value.torque && streamData.value.torque.length > 0) {
-      metrics.push({ key: 'torque', label: 'Torque', color: 'rgb(249, 115, 22)', unit: 'N-m' })
+      metrics.push({
+        key: 'torque',
+        label: t.value('timeline_torque'),
+        color: 'rgb(249, 115, 22)',
+        unit: 'N-m'
+      })
     }
     if (streamData.value.temp && streamData.value.temp.length > 0) {
-      metrics.push({ key: 'temp', label: 'Temperature', color: 'rgb(6, 182, 212)', unit: 'deg' })
+      metrics.push({
+        key: 'temp',
+        label: t.value('timeline_temp'),
+        color: 'rgb(6, 182, 212)',
+        unit: 'deg'
+      })
     }
     if (streamData.value.respiration && streamData.value.respiration.length > 0) {
       metrics.push({
         key: 'respiration',
-        label: 'Respiration',
+        label: t.value('timeline_respiration'),
         color: 'rgb(236, 72, 153)',
         unit: 'brpm'
       })
@@ -235,7 +268,7 @@
     if (streamData.value.leftRightBalance && streamData.value.leftRightBalance.length > 0) {
       metrics.push({
         key: 'leftRightBalance',
-        label: 'L/R Balance',
+        label: t.value('timeline_lr'),
         color: 'rgb(217, 70, 239)',
         unit: '%'
       })
@@ -246,7 +279,7 @@
     ) {
       metrics.push({
         key: 'targetPower',
-        label: 'Target Power',
+        label: t.value('timeline_target_power'),
         color: 'rgb(16, 185, 129)',
         unit: 'W'
       })
@@ -288,7 +321,7 @@
       }
     } catch (e: any) {
       console.error('Error fetching stream data:', e)
-      error.value = e.data?.message || 'Failed to load timeline data'
+      error.value = e.data?.message || t.value('timeline_load_failed')
     } finally {
       loading.value = false
     }
