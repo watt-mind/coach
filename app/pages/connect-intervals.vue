@@ -130,6 +130,7 @@
 </template>
 
 <script setup lang="ts">
+  const { serverError } = useServerMessage()
   const toast = useToast()
   const router = useRouter()
   const { p, tr, back, cancel, failedTitle } = useConnectI18n('intervals')
@@ -208,7 +209,7 @@
                 'account_linked',
                 'This Intervals.icu account is connected to another Coach Watts account. Disconnect it there or contact support.'
               )
-            : error.data?.message || p('failed_desc', 'Failed to connect to Intervals.icu'),
+            : serverError(error) || p('failed_desc', 'Failed to connect to Intervals.icu'),
         color: 'error'
       })
     } finally {

@@ -614,6 +614,8 @@
   } from '~/utils/publicPresenceValidation'
   import PublicRichTextEditor from '~/components/public/PublicRichTextEditor.vue'
 
+  const { serverText } = useServerMessage()
+
   const toast = useToast()
   const { t } = useTranslate('profile')
   const { t: tCommon } = useTranslate('common')
@@ -777,7 +779,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('public_presence_visibility_error', 'Could not change visibility'),
-        description: formatPublicPresenceApiError(error, ''),
+        description: serverText(formatPublicPresenceApiError(error, '')),
         color: 'error'
       })
     } finally {
@@ -829,7 +831,9 @@
     } catch (error: any) {
       toast.add({
         title: t.value('public_toast_save_failed'),
-        description: formatPublicPresenceApiError(error, t.value('public_toast_coach_failed_desc')),
+        description: serverText(
+          formatPublicPresenceApiError(error, t.value('public_toast_coach_failed_desc'))
+        ),
         color: 'error'
       })
     } finally {
@@ -865,9 +869,8 @@
     } catch (error: any) {
       toast.add({
         title: t.value('public_toast_save_failed'),
-        description: formatPublicPresenceApiError(
-          error,
-          t.value('public_toast_athlete_failed_desc')
+        description: serverText(
+          formatPublicPresenceApiError(error, t.value('public_toast_athlete_failed_desc'))
         ),
         color: 'error'
       })
@@ -894,7 +897,9 @@
     } catch (error: any) {
       toast.add({
         title: t.value('public_toast_save_failed'),
-        description: formatPublicPresenceApiError(error, t.value('public_toast_join_failed_desc')),
+        description: serverText(
+          formatPublicPresenceApiError(error, t.value('public_toast_join_failed_desc'))
+        ),
         color: 'error'
       })
     } finally {
@@ -920,7 +925,9 @@
     } catch (error: any) {
       toast.add({
         title: t.value('public_toast_save_failed'),
-        description: formatPublicPresenceApiError(error, t.value('public_toast_start_failed_desc')),
+        description: serverText(
+          formatPublicPresenceApiError(error, t.value('public_toast_start_failed_desc'))
+        ),
         color: 'error'
       })
     } finally {

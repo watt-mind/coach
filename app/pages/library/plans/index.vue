@@ -583,6 +583,7 @@
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
   const { enumLabel, activityTypeLabel } = useEnumLabel()
+  const { serverError } = useServerMessage()
 
   const toast = useToast()
   const { t } = useTranslate('common')
@@ -748,8 +749,8 @@
       const newPlan: any = await $fetch<any, string & {}>('/api/library/plans', {
         method: 'POST',
         body: {
-          name: 'New Training Blueprint',
-          description: 'A professional-grade training progression.',
+          name: tl.value('plans_default_blueprint_name'),
+          description: tl.value('plans_default_blueprint_description'),
           folderId:
             selectedTab.value === 'my' &&
             selectedScope.value !== 'all' &&
@@ -807,7 +808,7 @@
     } catch (error: any) {
       toast.add({
         title: tl.value('plans_toast_add_failed'),
-        description: error?.data?.message || tl.value('plans_try_again'),
+        description: serverError(error) || tl.value('plans_try_again'),
         color: 'error'
       })
     } finally {
@@ -927,7 +928,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('library_plan_delete_failed'),
-        description: error?.data?.message,
+        description: serverError(error),
         color: 'error'
       })
     } finally {

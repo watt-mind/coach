@@ -485,6 +485,7 @@
   import { Bar, Doughnut } from 'vue-chartjs'
 
   const { activityTypeLabel } = useEnumLabel()
+  const { serverError } = useServerMessage()
 
   const { t } = useTranslate('library')
   const { t: tp } = useTranslate('plans')
@@ -865,7 +866,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('overview_apply_failed'),
-        description: error?.data?.message || t.value('overview_try_again'),
+        description: serverError(error) || t.value('overview_try_again'),
         color: 'error'
       })
     } finally {

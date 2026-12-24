@@ -40,6 +40,8 @@
   import { useTranslate } from '@tolgee/vue'
   import CoachJoinPage from '~/components/public/CoachJoinPage.vue'
 
+  const { serverError } = useServerMessage()
+
   definePageMeta({
     layout: false
   })
@@ -157,7 +159,7 @@
     } catch (err: any) {
       toast.add({
         title: t.value('join_failed', {
-          message: err.data?.message || t.value('unknown_error')
+          message: serverError(err) || t.value('unknown_error')
         }),
         color: 'error'
       })

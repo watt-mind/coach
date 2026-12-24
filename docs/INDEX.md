@@ -49,6 +49,7 @@ Working in the repository:
 - [E2E Testing](./04-guides/e2e-testing.md) and [E2E Gaps](./04-guides/e2e-gap-analysis-and-roadmap.md)
 - [CLI Reference](./04-guides/cli-reference.md)
 - [Deployment](./04-guides/deployment.md)
+- [Release notes and changelog](./04-guides/release-notes.md)
 
 Writing code:
 

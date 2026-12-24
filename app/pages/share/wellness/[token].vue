@@ -307,6 +307,8 @@
   import { useTranslate } from '@tolgee/vue'
   import { normalizeStressScore } from '~/utils/wellness'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('share')
   const { formatLocalizedDate } = useLocalizedDate()
 
@@ -334,7 +336,7 @@
 
   const error = computed(() => {
     if (fetchError.value) {
-      return fetchError.value.data?.message || t.value('wellness_load_failed')
+      return serverError(fetchError.value) || t.value('wellness_load_failed')
     }
     return null
   })

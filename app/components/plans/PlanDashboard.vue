@@ -362,6 +362,8 @@
   import PlanTimelineEditor from '~/components/plans/PlanTimelineEditor.vue'
   import { TRAINING_BLOCK_FOCUSES } from '~/utils/training-constants'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('plans')
 
   const { getUserLocalDate, timezone } = useFormat()
@@ -1064,7 +1066,7 @@
 
       toast.add({
         title: t.value('dashboard_generation_failed'),
-        description: error.data?.message || t.value('dashboard_trigger_generation_failed'),
+        description: serverError(error) || t.value('dashboard_trigger_generation_failed'),
         color: 'error'
       })
     }
@@ -1101,7 +1103,7 @@
 
       toast.add({
         title: t.value('dashboard_generation_failed'),
-        description: error.data?.message || t.value('dashboard_structure_request_failed'),
+        description: serverError(error) || t.value('dashboard_structure_request_failed'),
         color: 'error'
       })
       generatingStructureForWorkoutId.value = null
@@ -1180,7 +1182,7 @@
       ) {
         toast.add({
           title: t.value('dashboard_batch_failed'),
-          description: error.data?.message || t.value('dashboard_check_console'),
+          description: serverError(error) || t.value('dashboard_check_console'),
           color: 'error'
         })
       }
@@ -1241,7 +1243,7 @@
 
       toast.add({
         title: t.value('dashboard_adapt_failed'),
-        description: error.data?.message || t.value('dashboard_trigger_adaptation_failed'),
+        description: serverError(error) || t.value('dashboard_trigger_adaptation_failed'),
         color: 'error'
       })
       adapting.value = null
@@ -1342,7 +1344,7 @@
 
       toast.add({
         title: t.value('dashboard_generation_failed'),
-        description: error.data?.message || t.value('dashboard_ai_planning_failed'),
+        description: serverError(error) || t.value('dashboard_ai_planning_failed'),
         color: 'error'
       })
       generatingWorkouts.value = false
@@ -1376,7 +1378,7 @@
       console.error('[Dashboard] Publish failed', error)
       toast.add({
         title: t.value('dashboard_sync_failed'),
-        description: error.data?.message || t.value('dashboard_sync_failed_description'),
+        description: serverError(error) || t.value('dashboard_sync_failed_description'),
         color: 'error'
       })
     } finally {

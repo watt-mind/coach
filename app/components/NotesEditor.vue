@@ -250,6 +250,8 @@
   import { marked } from 'marked'
   import { renderSafeMarkdown } from '~/utils/publicRichText'
 
+  const { errorText } = useServerMessage()
+
   const { t } = useTranslate('workout')
 
   const { formatDateTime, timezone } = useFormat()
@@ -368,7 +370,7 @@
       console.error('Error saving notes:', e)
       toast.add({
         title: t.value('notes_save_failed_title'),
-        description: e.data?.message || e.message || t.value('notes_save_failed'),
+        description: errorText(e) || t.value('notes_save_failed'),
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })

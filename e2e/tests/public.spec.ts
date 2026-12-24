@@ -14,6 +14,13 @@ test.describe('public pages', () => {
     await expect(page).toHaveTitle(/Pricing/i)
   })
 
+  test('changelog lists the releases without signing in', async ({ page }) => {
+    await page.goto('/changelog', { waitUntil: 'domcontentloaded' })
+
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Changelog')
+    await expect(page.locator('article#v0\\.5\\.25').getByRole('listitem').first()).toBeVisible()
+  })
+
   test('login page redirects unauthenticated dashboard access', async ({ page }) => {
     await page.goto('/dashboard', { waitUntil: 'domcontentloaded' })
 

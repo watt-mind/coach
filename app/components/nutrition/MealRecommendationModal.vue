@@ -205,6 +205,8 @@
   import { useTranslate } from '@tolgee/vue'
   import { useUserRunsState } from '~/composables/useUserRuns'
 
+  const { errorText } = useServerMessage()
+
   const { t } = useTranslate('nutrition')
 
   const recommendationCache = new Map<
@@ -808,7 +810,7 @@
       console.error('Failed to confirm selection:', e)
       toast.add({
         title: t.value('apply_failed'),
-        description: e?.data?.message || e?.message || t.value('apply_failed_desc'),
+        description: errorText(e) || t.value('apply_failed_desc'),
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })

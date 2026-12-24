@@ -1209,6 +1209,7 @@
   import { TRAINING_BLOCK_FOCUSES } from '~/utils/training-constants'
 
   const { activityTypeLabel } = useEnumLabel()
+  const { serverError } = useServerMessage()
 
   const { t } = useTranslate('plans')
 
@@ -1631,7 +1632,7 @@
 
       toast.add({
         title: t.value('wizard_generate_failed'),
-        description: error.data?.message || t.value('wizard_unknown_error'),
+        description: serverError(error) || t.value('wizard_unknown_error'),
         color: 'error'
       })
     } finally {

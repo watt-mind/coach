@@ -259,6 +259,8 @@
   import { useTranslate } from '@tolgee/vue'
   import { ref, computed, watch } from 'vue'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('nutrition')
 
   export interface FoodItemPayload {
@@ -324,7 +326,7 @@
       } catch (err: any) {
         if (requestId !== latestRequest) return
         console.error('Failed to search food database:', err)
-        errorMessage.value = err.data?.message || t.value('search_error')
+        errorMessage.value = serverError(err) || t.value('search_error')
         items.value = []
         selectedItem.value = null
       } finally {
@@ -359,7 +361,7 @@
       items.value = []
       selectedItem.value = null
       errorMessage.value =
-        err.data?.message || t.value('barcode_not_found', { barcode: barcodeQuery.value })
+        serverError(err) || t.value('barcode_not_found', { barcode: barcodeQuery.value })
     } finally {
       if (requestId === latestRequest) loading.value = false
     }

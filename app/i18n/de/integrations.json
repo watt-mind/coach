@@ -144,7 +144,7 @@
   "connect_whoop_get_spo2": "SpO2-Messungen",
   "connect_whoop_perm_recovery": "Erholungsdaten lesen",
   "connect_whoop_perm_sleep": "Schlafdaten lesen",
-  "connect_whoop_perm_workout": "Trainingsdaten lesen",
+  "connect_whoop_perm_workout": "Workout-Daten lesen",
   "connect_whoop_perm_profile": "Profilinformationen lesen",
   "connect_whoop_perm_body": "Körpermaße lesen",
   "connect_withings_get_weight": "Automatische Synchronisierung des Gewichts",

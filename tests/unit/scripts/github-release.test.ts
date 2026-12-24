@@ -50,7 +50,9 @@ describe('nextTag', () => {
   })
 })
 
-it('removes only the title of the notes', () => {
+it('removes only the front matter and the title of the notes', () => {
+  const file = '---\ndate: 2026-12-24\ntitle: News\n---\n\n# Release v1.0.0\n\nText\n\n---\n\nEnd\n'
+  expect(withoutTitle(file)).toBe('Text\n\n---\n\nEnd')
   expect(withoutTitle('# Release v1.0.0\n\nText\n\n# More\n')).toBe('Text\n\n# More')
 })
 

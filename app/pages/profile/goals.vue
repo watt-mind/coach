@@ -4,6 +4,8 @@
   import GoalCard from '~/components/goals/GoalCard.vue'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
+  const { serverError } = useServerMessage()
+
   definePageMeta({
     middleware: 'auth'
   })
@@ -327,7 +329,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('page_toast_error'),
-        description: error.data?.message || t.value('page_toast_review_request_failed'),
+        description: serverError(error) || t.value('page_toast_review_request_failed'),
         color: 'error'
       })
       reviewLoading.value = false

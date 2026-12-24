@@ -1,35 +1,16 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { h } from 'vue'
 
   const { t } = useTranslate('dashboard')
 
   const {
     hasNewRelease,
-    currentReleaseContent,
+    currentRelease,
     isReleaseModalOpen,
     checkForNewRelease,
     markAsSeen,
     openReleaseModal
   } = useReleaseNotes()
-
-  // Custom components to override default Prose components and force small text
-  const components = {
-    h1: (props: any, { slots }: any) =>
-      h('h1', { ...props, class: 'text-lg font-semibold my-2' }, slots.default?.()),
-    h2: (props: any, { slots }: any) =>
-      h('h2', { ...props, class: 'text-base font-semibold my-2' }, slots.default?.()),
-    h3: (props: any, { slots }: any) =>
-      h('h3', { ...props, class: 'text-sm font-semibold my-1' }, slots.default?.()),
-    p: (props: any, { slots }: any) =>
-      h('p', { ...props, class: 'text-sm my-2 leading-relaxed' }, slots.default?.()),
-    li: (props: any, { slots }: any) =>
-      h('li', { ...props, class: 'text-sm my-0.5' }, slots.default?.()),
-    ul: (props: any, { slots }: any) =>
-      h('ul', { ...props, class: 'list-disc list-inside my-2' }, slots.default?.()),
-    ol: (props: any, { slots }: any) =>
-      h('ol', { ...props, class: 'list-decimal list-inside my-2' }, slots.default?.())
-  }
 
   onMounted(() => {
     checkForNewRelease()
@@ -72,14 +53,26 @@
       </template>
 
       <template #body>
-        <!-- We use a div wrapper but rely on explicit component overrides for styling -->
         <div class="max-w-none text-default">
-          <MDC :value="currentReleaseContent || ''" :components="components" />
+          <template v-if="currentRelease">
+            <p v-if="currentRelease.title" class="text-lg font-semibold text-highlighted">
+              {{ currentRelease.title }}
+            </p>
+            <ReleaseNoteContent :content="currentRelease.content" />
+          </template>
         </div>
       </template>
 
       <template #footer>
-        <div class="flex justify-end gap-2">
+        <div class="flex w-full flex-wrap items-center justify-end gap-2">
+          <UButton
+            to="/changelog"
+            target="_blank"
+            :label="t('release_modal_all')"
+            color="neutral"
+            variant="link"
+            class="mr-auto px-0"
+          />
           <UButton
             :label="t('common_close')"
             color="neutral"
@@ -104,7 +97,3 @@
     </UModal>
   </ClientOnly>
 </template>
-
-<style scoped>
-  /* Scoped styles can still be useful for other elements, but MDC components are now handled by render functions */
-</style>

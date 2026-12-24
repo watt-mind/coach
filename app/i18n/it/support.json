@@ -5,9 +5,9 @@
     "title": "Supporto della community"
   },
   "email": {
-    "btn": "Contatta il supporto",
+    "btn": "Contatta l'assistenza",
     "desc": "Hai un problema specifico o ti serve assistenza privata? Inviaci un'email e ti risponderemo il prima possibile.",
-    "title": "Supporto via email"
+    "title": "Assistenza via email"
   },
   "form": {
     "email": "Email",
@@ -28,9 +28,9 @@
     "title": "Issue di GitHub"
   },
   "subtitle": "Siamo qui per aiutarti. Scegli il canale più adatto a te.",
-  "title": "Supporto",
-  "meta_title": "Supporto | Coach Watts",
-  "meta_description": "Ricevi assistenza per Coach Watts. Unisciti alla nostra community Discord o contatta il team di supporto.",
+  "title": "Assistenza",
+  "meta_title": "Assistenza | Coach Watts",
+  "meta_description": "Ricevi assistenza per Coach Watts. Unisciti alla nostra community Discord o contatta il team di assistenza.",
   "toast": {
     "error": "Impossibile inviare il messaggio",
     "missing_content": "Oggetto e messaggio sono obbligatori",

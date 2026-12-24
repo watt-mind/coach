@@ -363,6 +363,7 @@
   import { useTranslate } from '@tolgee/vue'
 
   import draggable from 'vuedraggable'
+  import { safeRandomUUID } from '~/utils/uuid'
   import { ZONE_COLORS } from '~/utils/zone-colors'
 
   const { t } = useTranslate('planned-workout')
@@ -639,7 +640,7 @@
     updatedChild.steps = [
       ...updatedChild.steps,
       {
-        uid: Math.random().toString(36).substring(7),
+        uid: safeRandomUUID(),
         type: 'Active',
         name: 'Interval',
         durationSeconds: 60,
@@ -667,9 +668,9 @@
     }
 
     updatedStep.steps.splice(idx + 1, 0, {
-      uid: Math.random().toString(36).substring(7),
+      uid: safeRandomUUID(),
       type: 'Active',
-      name: 'New Step',
+      name: t.value('steps_default_new'),
       durationSeconds: 300,
       duration: 300,
       _durationMin: 5,

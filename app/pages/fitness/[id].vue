@@ -519,6 +519,8 @@
   import { normalizeStressScore } from '~/utils/wellness'
   import { isAnalysisProcessing } from '#shared/analysis-status'
 
+  const { serverError, errorText } = useServerMessage()
+
   definePageMeta({
     middleware: 'auth',
     layout: 'default'
@@ -669,7 +671,7 @@
       wellness.value = await $fetch<any, string & {}>(`/api/wellness/${id}`)
     } catch (e: any) {
       console.error('Error fetching wellness:', e)
-      error.value = e.data?.message || e.message || t.value('detail_load_failed')
+      error.value = errorText(e) || t.value('detail_load_failed')
     } finally {
       loading.value = false
     }
@@ -750,7 +752,7 @@
       analyzingWellness.value = false
       toast.add({
         title: t.value('detail_toast_failed_title'),
-        description: e.data?.message || t.value('detail_toast_start_failed'),
+        description: serverError(e) || t.value('detail_toast_start_failed'),
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })
