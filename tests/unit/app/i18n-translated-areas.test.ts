@@ -11,6 +11,7 @@ const AREAS = [
   ['dashboard', 'recovery_context_'],
   ['dashboard', 'monthly_comparison_'],
   ['activities', 'page_'],
+  ['goals', ''],
   ['events', '']
 ] as const
 

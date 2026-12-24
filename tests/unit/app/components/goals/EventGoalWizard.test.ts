@@ -4,6 +4,23 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import EventGoalWizard from '../../../../../app/components/goals/EventGoalWizard.vue'
 
+// Resolve keys against the English messages.
+vi.mock('@tolgee/vue', async () => {
+  const { ref } = await import('vue')
+  const messages: Record<string, Record<string, string>> = {
+    events: (await import('../../../../../app/i18n/en/events.json')).default,
+    goals: (await import('../../../../../app/i18n/en/goals.json')).default
+  }
+  return {
+    useTranslate: (ns: string) => ({
+      t: ref((key: string, params: Record<string, unknown> = {}) =>
+        (messages[ns]?.[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => String(params[name]))
+      )
+    }),
+    useTolgee: () => ref({ getLanguage: () => 'en' })
+  }
+})
+
 const fetchMock = vi.fn()
 
 vi.mock('../../../../../app/composables/useFormat', () => ({

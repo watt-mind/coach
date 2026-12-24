@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import EventGoalWizard from '~/components/goals/EventGoalWizard.vue'
   import GoalCard from '~/components/goals/GoalCard.vue'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
@@ -7,6 +8,7 @@
     middleware: 'auth'
   })
 
+  const { t } = useTranslate('goals')
   const route = useRoute()
   const router = useRouter()
   const toast = useToast()
@@ -64,8 +66,31 @@
     return 'error'
   }
 
+  // AI output with a fixed set of values; unknown values show as received.
+  const ENUM_VALUES: Record<string, string[]> = {
+    priority: ['HIGH', 'MEDIUM', 'LOW'],
+    difficulty: ['easy', 'moderate', 'challenging', 'very_challenging'],
+    type: ['BODY_COMPOSITION', 'EVENT', 'PERFORMANCE', 'CONSISTENCY'],
+    balance: ['well_balanced', 'needs_rebalancing', 'too_ambitious', 'too_conservative'],
+    alignment: ['excellent', 'good', 'fair', 'poor'],
+    assessment: [
+      'realistic',
+      'slightly_ambitious',
+      'too_ambitious',
+      'too_conservative',
+      'needs_adjustment'
+    ]
+  }
+
+  function enumLabel(group: string, value?: string) {
+    if (!value) return value
+    return ENUM_VALUES[group]?.includes(value)
+      ? t.value(`enum_${group}_${value.toLowerCase()}`)
+      : value.replaceAll('_', ' ')
+  }
+
   function formatGoalType(type?: string) {
-    return type?.replaceAll('_', ' ') || 'Goal'
+    return enumLabel('type', type) || t.value('enum_type_goal')
   }
 
   function getGoalBalanceColor(balance?: string) {
@@ -117,8 +142,8 @@
       suggestions.value = output.suggestions
       suggestionsLoading.value = false
       toast.add({
-        title: 'Suggestions Ready',
-        description: 'AI has analyzed your profile and generated goal suggestions',
+        title: t.value('page_toast_suggestions_ready'),
+        description: t.value('page_toast_suggestions_ready_desc'),
         color: 'success'
       })
       return
@@ -127,8 +152,8 @@
     if (output?.reason === 'QUOTA_EXCEEDED') {
       suggestionsLoading.value = false
       toast.add({
-        title: 'Suggestion Limit Reached',
-        description: 'You have reached your goal suggestion limit for now. Please try again later.',
+        title: t.value('page_toast_suggestion_limit'),
+        description: t.value('page_toast_suggestion_limit_desc'),
         color: 'warning'
       })
       return
@@ -144,8 +169,8 @@
       review.value = output.review
       reviewLoading.value = false
       toast.add({
-        title: 'Review Complete',
-        description: 'AI has reviewed your active goals',
+        title: t.value('page_toast_review_complete'),
+        description: t.value('page_toast_review_complete_desc'),
         color: 'success'
       })
       return
@@ -154,8 +179,8 @@
     if (output?.reason === 'QUOTA_EXCEEDED') {
       reviewLoading.value = false
       toast.add({
-        title: 'Review Limit Reached',
-        description: 'You have reached your goal review limit for now. Please try again later.',
+        title: t.value('page_toast_review_limit'),
+        description: t.value('page_toast_review_limit_desc'),
         color: 'warning'
       })
       return
@@ -165,8 +190,8 @@
       reviewLoading.value = false
       showReview.value = false
       toast.add({
-        title: 'No Current Goals',
-        description: 'No current goal to review. Give your past-dated goals a new date first.',
+        title: t.value('page_toast_no_current_goals'),
+        description: t.value('page_toast_no_current_goals_desc'),
         color: 'warning'
       })
       return
@@ -178,10 +203,8 @@
   onTaskFailed('suggest-goals', async (run) => {
     suggestionsLoading.value = false
     toast.add({
-      title: 'Suggestion Failed',
-      description:
-        run.error?.message ||
-        'Goal suggestions hit a rate or processing limit. Please try again later.',
+      title: t.value('page_toast_suggestion_failed'),
+      description: run.error?.message || t.value('page_toast_suggestion_failed_desc'),
       color: 'error'
     })
   })
@@ -189,9 +212,8 @@
   onTaskFailed('review-goals', async (run) => {
     reviewLoading.value = false
     toast.add({
-      title: 'Review Failed',
-      description:
-        run.error?.message || 'Goal review hit a rate or processing limit. Please try again later.',
+      title: t.value('page_toast_review_failed'),
+      description: run.error?.message || t.value('page_toast_review_failed_desc'),
       color: 'error'
     })
   })
@@ -236,13 +258,13 @@
       })
       refreshGoals()
       toast.add({
-        title: 'Goal Deleted',
+        title: t.value('page_toast_deleted'),
         color: 'success'
       })
     } catch (error) {
       toast.add({
-        title: 'Error',
-        description: 'Failed to delete goal',
+        title: t.value('page_toast_error'),
+        description: t.value('page_toast_delete_failed'),
         color: 'error'
       })
     } finally {
@@ -264,14 +286,14 @@
       refreshRuns()
 
       toast.add({
-        title: 'Generating Suggestions',
+        title: t.value('page_toast_generating'),
         description: result.message,
         color: 'primary'
       })
     } catch (error) {
       toast.add({
-        title: 'Error',
-        description: 'Failed to generate goal suggestions',
+        title: t.value('page_toast_error'),
+        description: t.value('page_toast_generate_failed'),
         color: 'error'
       })
       suggestionsLoading.value = false
@@ -282,8 +304,8 @@
   async function reviewGoals() {
     if (activeGoals.value.length === 0) {
       toast.add({
-        title: 'No Active Goals',
-        description: 'Create some goals first before requesting a review',
+        title: t.value('page_toast_no_active'),
+        description: t.value('page_toast_no_active_desc'),
         color: 'warning'
       })
       return
@@ -298,14 +320,14 @@
       refreshRuns()
 
       toast.add({
-        title: 'Reviewing Goals',
+        title: t.value('page_toast_reviewing'),
         description: result.message,
         color: 'primary'
       })
     } catch (error: any) {
       toast.add({
-        title: 'Error',
-        description: error.data?.message || 'Failed to review goals',
+        title: t.value('page_toast_error'),
+        description: error.data?.message || t.value('page_toast_review_request_failed'),
         color: 'error'
       })
       reviewLoading.value = false
@@ -339,14 +361,14 @@
       acceptedSuggestionKeys.value = [...acceptedSuggestionKeys.value, suggestionKey]
 
       toast.add({
-        title: 'Goal Created',
-        description: `Added: ${suggestion.title}`,
+        title: t.value('page_toast_created'),
+        description: t.value('page_toast_created_desc', { title: suggestion.title }),
         color: 'success'
       })
     } catch (error) {
       toast.add({
-        title: 'Error',
-        description: 'Failed to create goal from suggestion',
+        title: t.value('page_toast_error'),
+        description: t.value('page_toast_create_failed'),
         color: 'error'
       })
     } finally {
@@ -356,21 +378,18 @@
     }
   }
 
-  useHead({
-    title: 'Goals',
-    meta: [
-      {
-        name: 'description',
-        content: 'Set and track your fitness goals to stay motivated and measure progress.'
-      }
-    ]
-  })
+  useHead(
+    computed(() => ({
+      title: t.value('page_title'),
+      meta: [{ name: 'description', content: t.value('page_meta_description') }]
+    }))
+  )
 </script>
 
 <template>
   <UDashboardPanel id="goals">
     <template #header>
-      <UDashboardNavbar title="Goals">
+      <UDashboardNavbar :title="t('page_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -389,8 +408,8 @@
               }
             "
           >
-            <span class="hidden sm:inline">Add Goal</span>
-            <span class="sm:hidden">Add</span>
+            <span class="hidden sm:inline">{{ t('page_add') }}</span>
+            <span class="sm:hidden">{{ t('page_add_short') }}</span>
           </UButton>
         </template>
       </UDashboardNavbar>
@@ -401,12 +420,12 @@
         <!-- Page Header -->
         <div v-if="!showWizard" class="px-4 sm:px-0">
           <h1 class="text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tight">
-            Goals
+            {{ t('page_title') }}
           </h1>
           <p
             class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-[0.2em] mt-1 italic"
           >
-            Objective Alignment & Strategic Planning
+            {{ t('page_subtitle') }}
           </p>
         </div>
 
@@ -426,7 +445,7 @@
                 }
               "
             >
-              AI Suggest
+              {{ t('page_ai_suggest') }}
             </UButton>
             <UButton
               v-if="activeGoals.length > 0"
@@ -442,7 +461,7 @@
                 }
               "
             >
-              Review
+              {{ t('page_review') }}
             </UButton>
           </div>
 
@@ -456,7 +475,7 @@
               <div class="flex items-center justify-between">
                 <div class="flex items-center gap-2">
                   <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary" />
-                  <h3 class="font-semibold">AI Goal Suggestions</h3>
+                  <h3 class="font-semibold">{{ t('page_suggestions_title') }}</h3>
                 </div>
                 <UButton
                   :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
@@ -476,8 +495,7 @@
               <div class="flex items-center gap-3">
                 <UIcon name="i-heroicons-arrow-path" class="w-5 h-5 animate-spin text-primary" />
                 <p class="text-sm text-muted">
-                  Analyzing your athlete profile, workouts, and performance to suggest achievable
-                  goals...
+                  {{ t('page_suggestions_loading') }}
                 </p>
               </div>
               <USkeleton v-for="i in 3" :key="i" class="h-32 w-full" />
@@ -496,7 +514,7 @@
                   </div>
                   <div class="space-y-1">
                     <p class="text-[11px] font-bold uppercase tracking-[0.22em] text-primary/80">
-                      AI Readout
+                      {{ t('page_ai_readout') }}
                     </p>
                     <p class="text-sm leading-6 text-gray-700 dark:text-gray-200">
                       {{ suggestions.executive_summary }}
@@ -508,10 +526,10 @@
               <div v-if="visibleSuggestions.length > 0" class="space-y-4">
                 <div class="flex items-center justify-between gap-3">
                   <h4 class="text-sm font-semibold uppercase tracking-[0.18em] text-muted">
-                    Suggested Goals
+                    {{ t('page_suggested_goals') }}
                   </h4>
                   <UBadge color="neutral" variant="soft">
-                    {{ visibleSuggestions.length }} to review
+                    {{ t('page_to_review', { count: visibleSuggestions.length }) }}
                   </UBadge>
                 </div>
 
@@ -530,13 +548,13 @@
                         <div class="space-y-3">
                           <div class="flex flex-wrap items-center gap-2">
                             <UBadge :color="getPriorityColor(suggestion.priority)" size="xs">
-                              {{ suggestion.priority }}
+                              {{ enumLabel('priority', suggestion.priority) }}
                             </UBadge>
                             <UBadge color="neutral" variant="soft" size="xs">
                               {{ formatGoalType(suggestion.type) }}
                             </UBadge>
                             <UBadge :color="getDifficultyColor(suggestion.difficulty)" size="xs">
-                              {{ suggestion.difficulty }}
+                              {{ enumLabel('difficulty', suggestion.difficulty) }}
                             </UBadge>
                           </div>
 
@@ -564,7 +582,7 @@
                             }
                           "
                         >
-                          Accept
+                          {{ t('page_accept') }}
                         </UButton>
                       </div>
 
@@ -574,7 +592,7 @@
                         <p
                           class="text-[11px] font-bold uppercase tracking-[0.18em] text-primary/80"
                         >
-                          Why This Goal
+                          {{ t('page_why_goal') }}
                         </p>
                         <p class="mt-2 text-sm leading-6 text-gray-700 dark:text-gray-200">
                           {{ suggestion.rationale }}
@@ -587,7 +605,7 @@
                           class="rounded-xl border border-gray-200/80 bg-gray-50/80 p-3 dark:border-gray-800 dark:bg-gray-950/40"
                         >
                           <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-muted">
-                            Target
+                            {{ t('page_target') }}
                           </p>
                           <p class="mt-1 text-sm font-medium text-gray-900 dark:text-white">
                             {{ formatSuggestionTarget(suggestion) }}
@@ -599,10 +617,10 @@
                           class="rounded-xl border border-gray-200/80 bg-gray-50/80 p-3 dark:border-gray-800 dark:bg-gray-950/40"
                         >
                           <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-muted">
-                            Timeframe
+                            {{ t('page_timeframe') }}
                           </p>
                           <p class="mt-1 text-sm font-medium text-gray-900 dark:text-white">
-                            {{ suggestion.timeframe_weeks }} weeks
+                            {{ t('page_weeks', { count: suggestion.timeframe_weeks }) }}
                           </p>
                         </div>
                       </div>
@@ -618,7 +636,7 @@
                           class="rounded-xl border border-dashed border-gray-300/80 p-3 dark:border-gray-700"
                         >
                           <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-muted">
-                            Prerequisites
+                            {{ t('page_prerequisites') }}
                           </p>
                           <div class="mt-2 flex flex-wrap gap-2">
                             <UBadge
@@ -639,7 +657,7 @@
                           <p
                             class="text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-700 dark:text-emerald-300"
                           >
-                            On-Track Signals
+                            {{ t('page_on_track_signals') }}
                           </p>
                           <div class="mt-2 space-y-1.5">
                             <p
@@ -661,8 +679,8 @@
                 <p>
                   {{
                     acceptedSuggestionKeys.length > 0
-                      ? 'All current suggestions have been handled.'
-                      : 'No suggestions available at this time.'
+                      ? t('page_suggestions_handled')
+                      : t('page_suggestions_none')
                   }}
                 </p>
               </div>
@@ -679,7 +697,7 @@
               <div class="flex items-center justify-between">
                 <div class="flex items-center gap-2">
                   <UIcon name="i-heroicons-check-badge" class="w-5 h-5 text-primary" />
-                  <h3 class="font-semibold">Goal Review</h3>
+                  <h3 class="font-semibold">{{ t('page_review_title') }}</h3>
                 </div>
                 <UButton
                   :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
@@ -699,7 +717,7 @@
               <div class="flex items-center gap-3">
                 <UIcon name="i-heroicons-arrow-path" class="w-5 h-5 animate-spin text-primary" />
                 <p class="text-sm text-muted">
-                  Reviewing your active goals for rationality and achievability...
+                  {{ t('page_review_loading') }}
                 </p>
               </div>
               <USkeleton v-for="i in 2" :key="i" class="h-32 w-full" />
@@ -709,12 +727,19 @@
               <div v-if="review.overall_assessment" class="space-y-3">
                 <div class="flex flex-wrap items-center gap-2">
                   <UBadge :color="getGoalBalanceColor(review.overall_assessment.goal_balance)">
-                    {{ review.overall_assessment.goal_balance?.replace('_', ' ') }}
+                    {{ enumLabel('balance', review.overall_assessment.goal_balance) }}
                   </UBadge>
                   <UBadge
                     :color="getAlignmentColor(review.overall_assessment.alignment_with_profile)"
                   >
-                    Alignment: {{ review.overall_assessment.alignment_with_profile }}
+                    {{
+                      t('page_alignment', {
+                        value: enumLabel(
+                          'alignment',
+                          review.overall_assessment.alignment_with_profile
+                        )
+                      })
+                    }}
                   </UBadge>
                 </div>
 
@@ -731,7 +756,7 @@
                       <p
                         class="text-[11px] font-bold uppercase tracking-[0.22em] text-emerald-700 dark:text-emerald-300"
                       >
-                        Overall Assessment
+                        {{ t('page_overall_assessment') }}
                       </p>
                       <p class="text-sm leading-6 text-gray-700 dark:text-gray-200">
                         {{ review.overall_assessment.summary }}
@@ -747,7 +772,7 @@
                   <p
                     class="text-[11px] font-bold uppercase tracking-[0.18em] text-amber-700 dark:text-amber-300"
                   >
-                    Key Concerns
+                    {{ t('page_key_concerns') }}
                   </p>
                   <div class="mt-3 flex flex-wrap gap-2">
                     <UBadge
@@ -765,10 +790,10 @@
               <div v-if="review.goal_reviews?.length > 0" class="space-y-4">
                 <div class="flex items-center justify-between gap-3">
                   <h4 class="text-sm font-semibold uppercase tracking-[0.18em] text-muted">
-                    Individual Goal Reviews
+                    {{ t('page_individual_reviews') }}
                   </h4>
                   <UBadge color="neutral" variant="soft">
-                    {{ review.goal_reviews.length }} reviewed
+                    {{ t('page_reviewed', { count: review.goal_reviews.length }) }}
                   </UBadge>
                 </div>
 
@@ -786,7 +811,7 @@
                       <div class="space-y-3">
                         <div class="flex flex-wrap items-center gap-2">
                           <UBadge :color="getAssessmentColor(goalReview.assessment)" size="xs">
-                            {{ goalReview.assessment?.replace('_', ' ') }}
+                            {{ enumLabel('assessment', goalReview.assessment) }}
                           </UBadge>
                           <UBadge
                             v-if="goalReview.support_needed?.length"
@@ -794,8 +819,8 @@
                             variant="soft"
                             size="xs"
                           >
-                            {{ goalReview.support_needed.length }} support area{{
-                              goalReview.support_needed.length > 1 ? 's' : ''
+                            {{
+                              t('page_support_areas', { count: goalReview.support_needed.length })
                             }}
                           </UBadge>
                         </div>
@@ -819,7 +844,7 @@
                         <p
                           class="text-[11px] font-bold uppercase tracking-[0.18em] text-sky-700 dark:text-sky-300"
                         >
-                          Progress Read
+                          {{ t('page_progress_read') }}
                         </p>
                         <p class="mt-2 text-sm leading-6 text-gray-700 dark:text-gray-200">
                           {{ goalReview.progress_analysis }}
@@ -839,7 +864,7 @@
                           class="rounded-xl border border-gray-200/80 bg-gray-50/80 p-3 dark:border-gray-800 dark:bg-gray-950/40"
                         >
                           <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-muted">
-                            Suggested Target
+                            {{ t('page_suggested_target') }}
                           </p>
                           <p class="mt-1 text-sm font-medium text-gray-900 dark:text-white">
                             {{ goalReview.suggested_adjustments.targetValue }}
@@ -850,7 +875,7 @@
                           class="rounded-xl border border-gray-200/80 bg-gray-50/80 p-3 dark:border-gray-800 dark:bg-gray-950/40"
                         >
                           <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-muted">
-                            Suggested Date
+                            {{ t('page_suggested_date') }}
                           </p>
                           <p class="mt-1 text-sm font-medium text-gray-900 dark:text-white">
                             {{ goalReview.suggested_adjustments.targetDate }}
@@ -861,10 +886,10 @@
                           class="rounded-xl border border-gray-200/80 bg-gray-50/80 p-3 dark:border-gray-800 dark:bg-gray-950/40"
                         >
                           <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-muted">
-                            Priority Shift
+                            {{ t('page_priority_shift') }}
                           </p>
                           <p class="mt-1 text-sm font-medium text-gray-900 dark:text-white">
-                            {{ goalReview.suggested_adjustments.priority }}
+                            {{ enumLabel('priority', goalReview.suggested_adjustments.priority) }}
                           </p>
                         </div>
                         <div
@@ -874,7 +899,7 @@
                           <p
                             class="text-[11px] font-bold uppercase tracking-[0.18em] text-primary/80"
                           >
-                            Adjustment Reasoning
+                            {{ t('page_adjustment_reasoning') }}
                           </p>
                           <p class="mt-2 text-sm leading-6 text-gray-700 dark:text-gray-200">
                             {{ goalReview.suggested_adjustments.reasoning }}
@@ -897,7 +922,7 @@
                           <p
                             class="text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-700 dark:text-emerald-300"
                           >
-                            Recommendations
+                            {{ t('page_recommendations') }}
                           </p>
                           <div class="mt-2 space-y-1.5">
                             <p
@@ -917,7 +942,7 @@
                           <p
                             class="text-[11px] font-bold uppercase tracking-[0.18em] text-amber-700 dark:text-amber-300"
                           >
-                            Risks To Watch
+                            {{ t('page_risks') }}
                           </p>
                           <div class="mt-2 flex flex-wrap gap-2">
                             <UBadge
@@ -936,7 +961,7 @@
                           class="rounded-xl border border-dashed border-gray-300/80 p-4 dark:border-gray-700"
                         >
                           <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-muted">
-                            Support Needed
+                            {{ t('page_support_needed') }}
                           </p>
                           <div class="mt-2 flex flex-wrap gap-2">
                             <UBadge
@@ -969,10 +994,10 @@
                     <p
                       class="text-[11px] font-bold uppercase tracking-[0.22em] text-emerald-700 dark:text-emerald-300"
                     >
-                      Action Plan
+                      {{ t('page_action_plan') }}
                     </p>
                     <p class="text-sm text-gray-700 dark:text-gray-200">
-                      Suggested next moves based on the full review.
+                      {{ t('page_action_plan_desc') }}
                     </p>
                   </div>
                 </div>
@@ -983,7 +1008,7 @@
                     class="rounded-xl border border-white/60 bg-white/70 p-4 dark:border-gray-800 dark:bg-gray-900/60"
                   >
                     <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-muted">
-                      Immediate Actions
+                      {{ t('page_immediate_actions') }}
                     </p>
                     <div class="mt-2 space-y-1.5">
                       <p
@@ -1001,7 +1026,7 @@
                     class="rounded-xl border border-white/60 bg-white/70 p-4 dark:border-gray-800 dark:bg-gray-900/60"
                   >
                     <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-muted">
-                      Goals To Adjust
+                      {{ t('page_goals_to_adjust') }}
                     </p>
                     <div class="mt-2 flex flex-wrap gap-2">
                       <UBadge
@@ -1020,7 +1045,7 @@
                     class="rounded-xl border border-white/60 bg-white/70 p-4 dark:border-gray-800 dark:bg-gray-900/60"
                   >
                     <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-muted">
-                      Goals To Pause
+                      {{ t('page_goals_to_pause') }}
                     </p>
                     <div class="mt-2 flex flex-wrap gap-2">
                       <UBadge
@@ -1039,7 +1064,7 @@
                     class="rounded-xl border border-white/60 bg-white/70 p-4 dark:border-gray-800 dark:bg-gray-900/60"
                   >
                     <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-muted">
-                      New Goals To Consider
+                      {{ t('page_new_goals') }}
                     </p>
                     <div class="mt-2 space-y-1.5">
                       <p
@@ -1078,9 +1103,11 @@
             >
               <UIcon name="i-heroicons-trophy" class="w-8 h-8 text-primary" />
             </div>
-            <h3 class="text-xl font-semibold text-gray-900 dark:text-gray-100">No goals set</h3>
+            <h3 class="text-xl font-semibold text-gray-900 dark:text-gray-100">
+              {{ t('page_empty_title') }}
+            </h3>
             <p class="text-gray-500 dark:text-gray-400 mt-2 mb-6 max-w-md mx-auto">
-              Set your first goal to get personalized AI coaching advice and track your progress.
+              {{ t('page_empty_desc') }}
             </p>
             <UButton
               color="primary"
@@ -1092,7 +1119,7 @@
                 }
               "
             >
-              Create First Goal
+              {{ t('page_create_first') }}
             </UButton>
           </div>
 
@@ -1112,13 +1139,13 @@
           <!-- Delete Confirmation Modal -->
           <UModal
             v-model:open="showDeleteModal"
-            title="Delete Goal?"
-            description="Are you sure you want to delete this goal? This action cannot be undone."
+            :title="t('page_delete_title')"
+            :description="t('page_delete_desc')"
             :ui="{ footer: 'justify-end' }"
           >
             <template #footer="{ close }">
               <UButton
-                label="Cancel"
+                :label="t('page_cancel')"
                 variant="outline"
                 color="neutral"
                 @click="
@@ -1128,7 +1155,7 @@
                 "
               />
               <UButton
-                label="Delete Goal"
+                :label="t('page_delete_confirm')"
                 color="error"
                 @click="
                   () => {
