@@ -467,7 +467,7 @@ export async function seedE2eChat(prisma: PrismaClient, userId: string) {
     await prisma.chatMessage.create({
       data: {
         roomId: room.id,
-        senderId: 'assistant',
+        senderId: 'ai_agent',
         content:
           'Based on your readiness score of 88 and sweet spot planned session, start warm-up in Zone 2.'
       }

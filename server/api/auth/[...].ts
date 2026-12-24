@@ -67,10 +67,12 @@ adapter.linkAccount = async (account: any) => {
 const originalCreateUser = adapter.createUser
 adapter.createUser = async (user: any) => {
   const context = (await currentEvent())?.context
-  return originalCreateUser!({
+  const created = await originalCreateUser!({
     ...user,
     emailOwnershipConfirmed: context?.providerEmail?.isConfirmed ?? null
   })
+  if (context) context.createdUserId = created.id
+  return created
 }
 const originalGetUserByEmail = adapter.getUserByEmail
 adapter.getUserByEmail = async (email: string) => {
@@ -393,6 +395,10 @@ const authHandler = NuxtAuthHandler({
   },
   events: {
     async createUser({ user }: any) {
+      // next-auth also reports an existing user here, when a login is linked to them by email.
+      const event = await currentEvent()
+      if (event && event.context.createdUserId !== user.id) return
+
       try {
         const trialDays = DEFAULT_TRIAL_DAYS
         const trialEndsAt = new Date()

@@ -8,6 +8,7 @@ vi.stubGlobal('getRouterParam', () => 'plan-1')
 const { prisma, repo, dispatchTask, checkQuota, clearPlan, startRemovals } = vi.hoisted(() => ({
   prisma: {
     plannedWorkout: { findMany: vi.fn(), updateMany: vi.fn() },
+    llmUsage: { findFirst: vi.fn() },
     $queryRaw: vi.fn(),
     $transaction: vi.fn()
   },
@@ -63,7 +64,10 @@ describe('plan activation generation quota', () => {
       id: 'plan-1',
       status: 'DRAFT',
       startDate,
-      blocks: [{ id: 'block-1' }, { id: 'block-2' }]
+      blocks: [
+        { id: 'block-1', weeks: [{ id: 'week-1' }, { id: 'week-2' }] },
+        { id: 'block-2', weeks: [{ id: 'week-3' }] }
+      ]
     })
     repo.activateDraft.mockResolvedValue(true)
     clearPlan.mockResolvedValue({ deletedWorkouts: 3, queuedRemovals: 2 })
@@ -102,6 +106,16 @@ describe('plan activation generation quota', () => {
       expect.any(Date)
     )
     expect(startRemovals).toHaveBeenCalledExactlyOnceWith(2)
+  })
+
+  it('activates a draft whose preview used up the allowance, without counting again (CW-1216)', async () => {
+    prisma.llmUsage.findFirst.mockImplementation(async ({ where }: any) =>
+      where.counted && where.success && where.entityId.in.includes('week-1') ? { id: 'use' } : null
+    )
+    checkQuota.mockRejectedValue(Object.assign(new Error('Quota exceeded'), { statusCode: 429 }))
+
+    await expect(activate({ body: {} })).resolves.toEqual({ success: true })
+    expect(dispatchTask.mock.calls.map((call) => call[1].countsTowardQuota)).toEqual([false, false])
   })
 
   it('leaves the draft and the current plan when nothing could be queued', async () => {

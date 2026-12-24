@@ -35,7 +35,8 @@ export const activityRecommendationRepository = {
       data: {
         user: { connect: { id: userId } },
         date,
-        recommendation: 'proceed',
+        // No advice yet: it is replaced when the analysis succeeds.
+        recommendation: 'pending',
         confidence: 0,
         reasoning: 'Analysis in progress...',
         status: 'PROCESSING'

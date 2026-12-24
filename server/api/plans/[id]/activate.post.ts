@@ -14,31 +14,11 @@ import { getUserTimezone, getUserLocalDate, getStartOfDayUTC } from '../../../ut
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import { buildTemplateStructureWriteData } from '../../../utils/canonical-planned-workout-write'
 import { checkQuota } from '../../../utils/quotas/engine'
+import { parsePlanStartDate } from '../../../utils/plans/start-date'
 import {
   clearFuturePlanWorkouts,
   processQueuedRemovals
 } from '../../../utils/planned-workout-service'
-
-function normalizeStartDate(value: unknown) {
-  // YYYY-MM-DD, or an ISO timestamp from older callers (normalized to its UTC day).
-  const match =
-    typeof value === 'string'
-      ? /^(\d{4}-\d{2}-\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(
-          value
-        )
-      : null
-  const day = new Date(match?.[1] ?? '')
-  const raw = new Date(match?.[0] ?? '')
-  // Date rolls 2026-02-30 over into March, so the calendar day has to round-trip.
-  if (
-    Number.isNaN(day.getTime()) ||
-    Number.isNaN(raw.getTime()) ||
-    day.toISOString().slice(0, 10) !== match![1]
-  ) {
-    throw createError({ statusCode: 400, message: 'Invalid start date.' })
-  }
-  return new Date(Date.UTC(raw.getUTCFullYear(), raw.getUTCMonth(), raw.getUTCDate()))
-}
 
 export default defineEventHandler(async (event) => {
   const authUser = await requireAuth(event, ['plan:write'])
@@ -77,7 +57,9 @@ export default defineEventHandler(async (event) => {
 
   let startDate: Date
   if (body?.startDate !== undefined && body.startDate !== null) {
-    startDate = normalizeStartDate(body.startDate)
+    const parsed = parsePlanStartDate(body.startDate, timezone)
+    if (!parsed) throw createError({ statusCode: 400, message: 'Invalid start date.' })
+    startDate = parsed
   } else {
     startDate = getUserLocalDate(timezone)
   }
@@ -87,8 +69,28 @@ export default defineEventHandler(async (event) => {
     await plannedWorkoutRepository.assertOwned(userId, anchorWorkoutIds)
   }
 
+  const weekIds = plan.blocks.flatMap((block) =>
+    'weeks' in block ? block.weeks.map((week) => week.id) : []
+  )
+  // A week generated as a preview of this draft has already used the allowance for it.
+  const isPrepaid =
+    !plan.isTemplate &&
+    Boolean(
+      await prisma.llmUsage.findFirst({
+        where: {
+          userId,
+          operation: 'weekly_plan_generation',
+          entityType: 'WeeklyTrainingPlan',
+          entityId: { in: weekIds },
+          success: true,
+          counted: true
+        },
+        select: { id: true }
+      })
+    )
+
   // Activating a draft generates its blocks, so refuse before anything changes.
-  if (!plan.isTemplate && plan.blocks.length > 0) {
+  if (!plan.isTemplate && plan.blocks.length > 0 && !isPrepaid) {
     try {
       await checkQuota(userId, 'weekly_plan_generation')
     } catch (error: any) {
@@ -284,7 +286,7 @@ export default defineEventHandler(async (event) => {
         // Only generate detailed intervals for the first week of the first block.
         triggerStructureForWeekNumber: index === 0 ? 1 : undefined,
         // One activation takes one unit of the allowance, however many blocks it has.
-        countsTowardQuota: index === 0,
+        countsTowardQuota: index === 0 && !isPrepaid,
         requestedAt
       },
       {

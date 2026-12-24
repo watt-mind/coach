@@ -98,8 +98,9 @@ export const summaryTools = (userId: string, timezone: string) => ({
         activity_recommendation: activityRec
           ? {
               id: activityRec.id,
-              recommendation: activityRec.recommendation,
-              confidence: activityRec.confidence,
+              recommendation:
+                activityRec.status === 'COMPLETED' ? activityRec.recommendation : null,
+              confidence: activityRec.status === 'COMPLETED' ? activityRec.confidence : null,
               status: activityRec.status,
               user_accepted: activityRec.userAccepted,
               planned_workout_id: activityRec.plannedWorkoutId

@@ -359,6 +359,19 @@ describe('provider callback', () => {
     expect(h.adapter.createUser).toHaveBeenCalled()
   })
 
+  it('starts a trial for a new user, not for one a login is linked to by email', async () => {
+    const trial = expect.objectContaining({ data: { trialEndsAt: expect.any(Date) } })
+    emailInUse()
+    await signIn('google', { raw: { email_verified: true } })
+    expect(h.prisma.user.update).not.toHaveBeenCalledWith(trial)
+
+    h.event = eventWith()
+    h.prisma.user.findUnique.mockResolvedValue(null)
+    h.adapter.getUserByEmail.mockResolvedValue(null)
+    await signIn('google', { raw: { email_verified: true } })
+    expect(h.prisma.user.update).toHaveBeenCalledWith(trial)
+  })
+
   it.each(['linked', 'email'])('reports a deactivated account (%s)', async (kind) => {
     emailInUse(deactivated)
     if (kind === 'linked') {

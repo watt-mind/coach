@@ -1,7 +1,8 @@
 import { prisma } from '../../utils/db'
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
-import { getUserTimezone, getUserLocalDate } from '../../utils/date'
+import { getUserTimezone } from '../../utils/date'
+import { parsePlanStartDate } from '../../utils/plans/start-date'
 import { generateStructuredAnalysis } from '../../utils/gemini'
 
 import { trainingPlanRepository } from '../../utils/repositories/trainingPlanRepository'
@@ -14,7 +15,7 @@ import {
 
 const initializePlanSchema = z.object({
   goalId: z.string(),
-  startDate: z.string().datetime(), // ISO string
+  startDate: z.string(), // YYYY-MM-DD, or an ISO timestamp
   endDate: z.string().datetime().optional(), // ISO string
   volumePreference: z.enum(['LOW', 'MID', 'HIGH']).default('MID'),
   volumeHours: z.number().optional(),
@@ -50,6 +51,10 @@ export default defineEventHandler(async (event) => {
     startingPhase
   } = validation.data
   const userId = authUser.id
+
+  const timezone = await getUserTimezone(userId)
+  const start = parsePlanStartDate(startDate, timezone)
+  if (!start) throw createError({ statusCode: 400, message: 'Invalid start date.' })
 
   // 1. Fetch Goal to get target date
   const goal = await prisma.goal.findUnique({
@@ -108,10 +113,6 @@ export default defineEventHandler(async (event) => {
   }
 
   // 2. Calculate Timeline
-  // Force start date to UTC midnight of the calendar day
-  const timezone = await getUserTimezone(userId)
-  const start = getUserLocalDate(timezone, new Date(startDate))
-
   const end = new Date(targetDate)
   const totalWeeks = Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24 * 7))
 
