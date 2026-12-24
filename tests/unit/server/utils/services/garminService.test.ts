@@ -1635,6 +1635,7 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
       vi.spyOn(fitModule, 'parseFitFile').mockImplementation(
         async () => structuredClone(fit) as any
       )
+      split = vi.spyOn(GarminService, 'splitWholeFiles').mockResolvedValue()
       const session = (sport: string, min: number, avg_power?: number) => ({
         sport,
         start_time: at(min),
@@ -1650,6 +1651,7 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
       delete (summary as any).parentSummaryId
       delete (summary as any).isParent
     })
+    let split: ReturnType<typeof vi.spyOn>
     const lastStreams = () => (streamUpsert.mock.calls.at(-1) as any)[1]
 
     it.each([[['summary', 'fit']], [['fit', 'summary', 'fit']]] as (keyof typeof steps)[][][])(
@@ -1710,6 +1712,23 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
       expect(streamUpsert).toHaveBeenCalledTimes(2)
     })
 
+    it('splits the file of the whole as soon as it and the summary are there', async () => {
+      Object.assign(summary, { isParent: true })
+      await steps.summary()
+      expect(split).toHaveBeenCalledTimes(1)
+      await steps.fit()
+      expect(split).toHaveBeenCalledTimes(2)
+      // The file is stored already, so there is nothing new to split.
+      await steps.fit()
+      expect(split).toHaveBeenCalledTimes(2)
+    })
+
+    it('does not look for parts of an ordinary activity', async () => {
+      await steps.summary()
+      await steps.fit()
+      expect(split).not.toHaveBeenCalled()
+    })
+
     it('gives parts without streams their session of the file of the whole', async () => {
       const { workoutStreamRepository } =
         await import('../../../../../server/utils/repositories/workoutStreamRepository')
@@ -1739,6 +1758,7 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
         findUnique: vi.fn(async () => file)
       })
 
+      split.mockRestore()
       await GarminService.splitWholeFiles('user-1')
 
       const stored = streamUpsert.mock.calls.map(([id, data]: any) => [id, data.heartrate])

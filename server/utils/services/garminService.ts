@@ -991,6 +991,7 @@ export const GarminService = {
       }
     }
 
+    if (data.some(isMultisportSummary)) await this.splitWholeFiles(userId)
     if (data.length > 0) {
       await triggerWorkoutDeduplicationIfEnabled(userId)
     }
@@ -1138,8 +1139,11 @@ export const GarminService = {
       }
     }
 
-    // Deduplication gives the parts their share of the file.
-    if (hasMultisportFile) await triggerWorkoutDeduplicationIfEnabled(userId)
+    if (hasMultisportFile) {
+      // Not left to deduplication, which is not started again while it runs.
+      await this.splitWholeFiles(userId)
+      await triggerWorkoutDeduplicationIfEnabled(userId)
+    }
   },
 
   getActivityFileExternalIds(record: any): string[] {
@@ -1265,13 +1269,17 @@ export const GarminService = {
         const fitData = await parseFitFile(Buffer.from(file.fileData))
         try {
           for (const part of openParts.get(workout.externalId) ?? []) {
-            await this.storeFitData(
-              userId,
-              part.id,
-              part.externalId,
-              fitData,
-              this.selectSession(fitData, part.date)
-            )
+            try {
+              await this.storeFitData(
+                userId,
+                part.id,
+                part.externalId,
+                fitData,
+                this.selectSession(fitData, part.date)
+              )
+            } catch (e) {
+              console.error(`[GarminService] Failed to store the session of part ${part.id}`, e)
+            }
           }
         } finally {
           releaseFitData(fitData)
