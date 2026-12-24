@@ -28,7 +28,6 @@
     "error_title": "同意を保存できませんでした",
     "health_help": "Coach WattsがパーソナライズされたAIコーチングを提供できるよう、健康・生体データ（心拍数、パワー、位置情報）の処理に明示的に同意します。",
     "health_label": "健康データ処理への同意（必須）",
-    "logo_alt": "Coach Wattsロゴ",
     "page_title": "同意",
     "privacy_link": "プライバシーポリシー",
     "submit_disabled": "続行するには必須の同意項目を承認してください",

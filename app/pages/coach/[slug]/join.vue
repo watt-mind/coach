@@ -8,7 +8,7 @@
     :title="t('join_unavailable_title')"
     :text="(error?.data as { message?: string } | undefined)?.message || t('join_unavailable_desc')"
   >
-    <UButton to="/join" size="xl" class="min-h-12 px-6" :label="t('join_enter_code')" />
+    <UButton to="/join" size="xl" class="public-action" :label="t('join_enter_code')" />
   </PublicPageMissing>
 
   <CoachJoinPage

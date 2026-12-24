@@ -331,7 +331,7 @@ export function buildDefaultCoachPublicProfile(): CoachPublicProfile {
         },
         {
           id: 'coach-start-step-account',
-          title: 'Create your account or log in',
+          title: 'Create your account or sign in',
           description: 'You need a Coach Watts account to send the request.'
         },
         {

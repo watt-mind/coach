@@ -2,7 +2,7 @@
 
 ## Design of the Member Area
 
-Every page behind the sign-in uses this one set. `tests/unit/app/member-area-styles.test.ts` fails when a template leaves it. Public, sign-in and admin pages have their own look.
+Every page behind the sign-in uses this one set. `tests/unit/app/member-area-styles.test.ts` fails when a template leaves it. Signed-out pages follow [Public Pages](#public-pages); admin pages have their own look.
 
 ### Where the values live
 
@@ -59,13 +59,50 @@ Change a value there, not in a page.
 
 ## Public Pages
 
-Signed-out pages follow the same text, surface, colour and icon rules, in light and dark mode. They use the `public` layout (or `share`, `docs`, `simple`) and the classes in `app/assets/css/public.css`:
+Signed-out pages use the colours, surfaces, icons and wording rules of the member area, in light and dark mode, with larger type. `tests/unit/app/public-pages.test.ts` fails when a template leaves the sizes below.
 
-- `.public-wrap` sets the width and the side margins, `.public-section` the space above and below.
-- `.public-title` is the one `h1`, `.public-heading` an `h2`, `.public-lead` the paragraph under either.
-- A page opens with a dark green band (`<section class="brand-surface bg-default">`) that joins the header. `.brand-surface` redefines the theme tokens, so ordinary classes work inside it.
+### Layouts
+
+| Layout   | For                                              | Notes                                                                      |
+| -------- | ------------------------------------------------ | -------------------------------------------------------------------------- |
+| `public` | Landing, pricing, coaches, plans, legal, sign-in | Header, footer, language menu                                              |
+| `share`  | Pages an athlete shared                          | Like `public`, with `SharePageHeader` on top and `SharePageCTA` at the end |
+| `docs`   | Documentation                                    | Side menu, search, table of contents                                       |
+| `simple` | One short task: unsubscribe, authorise an app    | Logo and one card of 480px                                                 |
+
+### Sizes
+
+The classes are in `app/assets/css/public.css`. Change a value there, not in a page.
+
+| Role                                                    | Classes                                                  |
+| ------------------------------------------------------- | -------------------------------------------------------- |
+| Width and side margins of a page                        | `public-wrap`                                            |
+| Space above and below a section                         | `public-section`                                         |
+| Page title (the one `h1`)                               | `public-title`                                           |
+| `h1` in a narrow card, beside the sign-in, in the docs  | `public-title-small`                                     |
+| Section title (`h2`)                                    | `public-heading`                                         |
+| Paragraph under a title                                 | `public-lead`                                            |
+| Title inside a section or a text (`h2`, `h3`)           | `text-2xl font-semibold tracking-tight`                  |
+| Title of a card                                         | `text-lg font-semibold`                                  |
+| Button for what the page wants the visitor to do (48px) | `<UButton size="xl" class="public-action">`              |
+| "Start free" on the landing page (56px)                 | `<UButton class="public-action-large">`                  |
+| Button in a card, a filter or a form row (44px)         | `<UButton size="lg" class="min-h-11">`                   |
+| Card                                                    | `rounded-xl border border-default bg-default p-4 sm:p-6` |
+| Card with one form or one task                          | the same with `p-5 sm:p-8`                               |
+
+### Order of a page
+
+- A page opens with a dark green band (`<section class="brand-surface bg-default">`) that joins the header: title, one lead paragraph, at most two buttons. `.brand-surface` redefines the theme tokens, so ordinary classes work inside it.
+- Below it, sections change between the tinted page (`bg-canvas`, for cards) and white (`bg-default`, for text and tables).
+- One solid button per area; the second choice is `color="neutral" variant="outline"`.
 - A page with its own "Start free" at the top sets `startInPage: true` in `definePageMeta`, and the header leaves out its button.
-- Say only what the code backs. The limits on `/pricing` are tested against the server's quotas.
+- Missing content uses `PublicPageMissing` or `SharePageState`, with a way on.
+
+### Words
+
+- The same action has the same name everywhere: "Start free" to sign up, "Sign in" to come back.
+- Say only what the code backs. The limits on `/pricing` are tested against the server's quotas. No invented athletes, quotes or numbers of users; example data says that it is an example.
+- Every text exists in all ten languages, see [localization](./localization.md).
 
 ## Accessibility
 

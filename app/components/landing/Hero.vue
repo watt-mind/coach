@@ -69,7 +69,9 @@
       <div class="pitch">
         <p class="pitch-text">{{ t('hero_text') }}</p>
         <div ref="start" class="start">
-          <UButton to="/join" class="start-button">{{ t('start_free') }}</UButton>
+          <UButton to="/join" class="public-action-large start-button">{{
+            t('start_free')
+          }}</UButton>
           <p class="terms">{{ t('trial_terms') }}<br />{{ t('works_with_short') }}</p>
         </div>
       </div>
@@ -200,14 +202,6 @@
     align-items: center;
     margin-top: 24px;
   }
-  .start-button {
-    justify-content: center;
-    min-height: 56px;
-    padding-inline: 30px;
-    font-size: 18px;
-    font-weight: 650;
-    border-radius: 12px;
-  }
   .terms,
   .example {
     font-size: 15px;
@@ -294,7 +288,7 @@
     font-weight: 600;
     color: var(--ui-text-highlighted);
     border: 1.5px solid #6f9a84;
-    border-radius: 10px;
+    border-radius: 8px;
   }
   .actions button:hover {
     border-color: white;

@@ -27,7 +27,7 @@
       <p>{{ t(`feat${step}_desc`) }}</p>
     </div>
     <div>
-      <UButton to="/login" size="xl">{{ t('cta') }}</UButton>
+      <UButton to="/join" size="xl" class="public-action">{{ t('cta') }}</UButton>
     </div>
   </DocsReadingPage>
 </template>
