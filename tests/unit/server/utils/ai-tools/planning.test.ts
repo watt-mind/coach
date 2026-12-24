@@ -1,5 +1,7 @@
+import { asSchema } from 'ai'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { planningTools } from '../../../../../server/utils/ai-tools/planning'
+import { labelTargetUnits } from '../../../../../server/utils/ai-tools/step-target-units'
 import { plannedWorkoutRepository } from '../../../../../server/utils/repositories/plannedWorkoutRepository'
 import { sportSettingsRepository } from '../../../../../server/utils/repositories/sportSettingsRepository'
 import { trainingWeekRepository } from '../../../../../server/utils/repositories/trainingWeekRepository'
@@ -451,6 +453,37 @@ describe('planningTools', () => {
         expect.objectContaining({ type: 'Cooldown', name: 'Easy finish' }),
         expect.objectContaining({ type: 'Rest', name: 'Between sets' })
       ])
+    })
+
+    it('tells the model to name the unit of a target, and reads other spellings', async () => {
+      const schema = tools.set_planned_workout_structure.inputSchema as any
+      const { properties } = (await asSchema(schema).jsonSchema) as any
+      const step = properties.structured_workout.properties.steps.items
+      for (const { power, heartRate } of [
+        step.properties,
+        step.properties.steps.items.properties
+      ]) {
+        expect(Object.keys(power.properties)).toEqual(['value', 'range', 'units'])
+        expect(Object.keys(heartRate.properties)).toEqual(['value', 'range', 'units'])
+      }
+
+      const read = (power: unknown) =>
+        schema.parse({ workout_id: 'pw-1', structured_workout: { steps: [{ power }] } })
+          .structured_workout.steps[0].power
+      expect(read({ unit: '%', value: '95' })).toEqual({ units: '%', value: 95 })
+      expect(read({ units: '%', range: [88, 94], value: null })).toEqual({
+        units: '%',
+        range: { start: 88, end: 94 }
+      })
+      expect(read({ mode: 'percentFtp', value: 95 })).toEqual({ mode: 'percentFtp', value: 95 })
+      expect(read(undefined)).toBeUndefined()
+
+      const labelled = (power: unknown) => {
+        const step = { power: read(power) }
+        return labelTargetUnits({ steps: [step] }) ?? step.power
+      }
+      expect(labelled({ value: '95%' })).toEqual({ units: '%', value: 95 })
+      expect(labelled({ value: '95%', units: 'w' })).toContain('has no known units')
     })
 
     describe('units of the targets', () => {

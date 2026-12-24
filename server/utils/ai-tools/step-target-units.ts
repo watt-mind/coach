@@ -103,15 +103,18 @@ function unitFromText(metric: Metric, text: string, numbers: number[]): string |
   return found.size === 1 ? [...found][0]! : ''
 }
 
-/** Other ways to write `{ value }` and `{ range: { start, end } }`. */
-function readTarget(raw: unknown): { target: Record<string, any>; hasPercentSign: boolean } | null {
+/** Other ways to write `{ value, units }` and `{ range: { start, end }, units }`. */
+export function readTarget(
+  raw: unknown
+): { target: Record<string, any>; hasPercentSign: boolean } | null {
   const input = toNumber(raw)
   if (typeof input === 'number') {
     return { target: { value: input }, hasPercentSign: isPercentString(raw) }
   }
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null
 
-  const { start, end, min, max, ...target } = input as Record<string, any>
+  const { start, end, min, max, unit, hadPercentSign, ...target } = input as Record<string, any>
+  if (unit !== undefined) target.units ??= unit
   const written = Array.isArray(target.range)
     ? { start: target.range[0], end: target.range[1] }
     : target.range || { start: start ?? min, end: end ?? max }
@@ -119,7 +122,8 @@ function readTarget(raw: unknown): { target: Record<string, any>; hasPercentSign
   range.start ??= rangeMin
   range.end ??= rangeMax
   const hasRange = !!target.range || (range.start !== undefined && range.end !== undefined)
-  const hasPercentSign = [target.value, range.start, range.end].some(isPercentString)
+  const hasPercentSign =
+    !!hadPercentSign || [target.value, range.start, range.end].some(isPercentString)
 
   if (hasRange) target.range = { ...range, start: toNumber(range.start), end: toNumber(range.end) }
   if (target.value !== undefined) target.value = toNumber(target.value)
