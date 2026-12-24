@@ -29,7 +29,6 @@ import {
   buildInvalidCalendarDateResult
 } from '../../utils/date'
 import { checkQuota, isQuotaExceededError } from '../../utils/quotas/engine'
-import { isStrengthWorkoutType } from '../../../trigger/utils/structure-generation-prompt'
 import { resolveWorkoutTargeting } from '../../../trigger/utils/workout-targeting'
 import { buildToolIdempotencyKey, hashToolArgs, type ChatToolExecutionContext } from '../chat/turns'
 import {
@@ -50,6 +49,7 @@ import {
   adaptStructuredWorkout,
   validateStructuredWorkoutLimits
 } from '../../../shared/structured-workout-contract'
+import { normalizeWorkoutSport } from '../../../shared/workout-support-matrix'
 import { writeCanonicalPlannedWorkoutStructure } from '../../utils/canonical-planned-workout-write'
 import {
   buildManualStructureEditStatusMessage,
@@ -288,8 +288,6 @@ function buildStructuredStepSchema(depth: number): z.ZodType<any> {
 // remains accepted by passthrough and is validated by the canonical contract.
 const structuredStepSchema = buildStructuredStepSchema(3)
 
-type StepLike = Record<string, unknown>
-
 const structuredWorkoutSchema = z
   .object({
     description: z.string().optional(),
@@ -320,50 +318,18 @@ const structuredWorkoutSchema = z
     }
   )
 
-const REPEAT_KEYS = ['reps', 'repeat', 'intervals', 'sets'] as const
-const TARGET_KEYS = ['power', 'heartRate', 'pace', 'rpe'] as const
-const misplacedIntervalsError =
-  'Nothing was saved. Put the intervals of this workout into structured_workout.steps, not exercises. Use reps with nested steps for repeats.'
-
-function exerciseToSteps(entry: StepLike): StepLike[] | null {
-  const repeatKey = REPEAT_KEYS.find((key) => entry[key] !== undefined && entry[key] !== null)
-
-  if (Array.isArray(entry.steps) && entry.steps.length > 0) {
-    const repeats = repeatKey ? Number.parseInt(String(entry[repeatKey]), 10) : 1
-    if (!(repeats >= 1)) return null
-    if (repeats === 1) return entry.steps as StepLike[]
-    const { repeat: _repeat, intervals: _intervals, sets: _sets, ...step } = entry
-    return [{ ...step, reps: repeats }]
-  }
-
-  const hasLength = [entry.durationSeconds, entry.duration, entry.distance].some(Boolean)
-  const looksLikeInterval = !repeatKey || TARGET_KEYS.some((key) => entry[key])
-  return hasLength && looksLikeInterval ? [entry] : null
-}
-
 /**
  * The model sometimes sends the intervals of a ride, run or swim inside `exercises`, which only
- * strength workouts use. Saved like that, the workout shows no intervals and gets almost no load.
+ * strength workouts use. Saved like that, the workout shows no intervals and gets almost no load,
+ * so the model has to send them again as steps.
  */
-function moveExercisesToSteps<T extends StepLike>(
-  structure: T,
-  workoutType: unknown
-): { structure: T } | { error: string } {
-  const { exercises, ...rest } = structure
-  if (isStrengthWorkoutType(workoutType)) return { structure }
-  if (Array.isArray(rest.steps) && rest.steps.length > 0) return { structure }
-  if (!Array.isArray(exercises) || exercises.length === 0) return { structure }
+function getMisplacedIntervalsError(structure: Record<string, unknown>, workoutType: unknown) {
+  const sport = normalizeWorkoutSport(String(workoutType || ''))
+  if (!['ride', 'run', 'swim'].includes(sport)) return null
+  if (Array.isArray(structure.steps) && structure.steps.length > 0) return null
+  if (!Array.isArray(structure.exercises) || structure.exercises.length === 0) return null
 
-  const converted = exercises.map(exerciseToSteps)
-  const isStrengthList = converted.every((steps) => steps === null)
-  if (isStrengthList && !exercises.some((entry) => Array.isArray(entry?.steps))) {
-    return { structure }
-  }
-  if (converted.includes(null)) return { error: misplacedIntervalsError }
-
-  const steps = z.array(structuredStepSchema).safeParse(converted.flat())
-  if (!steps.success) return { error: misplacedIntervalsError }
-  return { structure: { ...rest, steps: steps.data } as unknown as T }
+  return 'Nothing was saved: this workout needs its intervals in structured_workout.steps, not in exercises. Call the tool again with steps, and use reps with nested steps for repeats.'
 }
 
 const parsePlanningDateInput = (field: string, value: string, input: Record<string, unknown>) => {
@@ -890,17 +856,16 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
         )
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
-    execute: async ({ workout_id, structured_workout: requestedStructure, rebase_zones }) => {
-      const limitError = getStructuredWorkoutLimitError(requestedStructure)
+    execute: async ({ workout_id, structured_workout, rebase_zones }) => {
+      const limitError = getStructuredWorkoutLimitError(structured_workout)
       if (limitError) return { success: false, error: limitError }
       const existing = (await plannedWorkoutRepository.getById(workout_id, userId, {
         select: structureEditWorkoutSelect
       })) as any
 
       if (!existing) return { error: 'Planned workout not found' }
-      const moved = moveExercisesToSteps(requestedStructure, existing.type)
-      if ('error' in moved) return { success: false, error: moved.error }
-      const structured_workout = moved.structure
+      const misplacedError = getMisplacedIntervalsError(structured_workout, existing.type)
+      if (misplacedError) return { success: false, error: misplacedError }
       if (await hasActiveStructureGenerationRun(workout_id)) {
         return {
           success: false,
