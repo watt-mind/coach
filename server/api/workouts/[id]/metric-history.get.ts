@@ -1,5 +1,6 @@
 import { getServerSession } from '../../../utils/session'
 import { workoutStreamRepository } from '../../../utils/repositories/workoutStreamRepository'
+import { recordedActivityTypes } from '../../../../shared/ski-types'
 
 function normalizeMetricKey(metricKey: string) {
   return metricKey.trim().toLowerCase()
@@ -132,7 +133,7 @@ export default defineEventHandler(async (event) => {
     where: {
       userId: workout.userId,
       isDuplicate: false,
-      type: workout.type,
+      type: { in: recordedActivityTypes(workout.type) },
       id: { not: workout.id },
       date: { lt: workout.date }
     },

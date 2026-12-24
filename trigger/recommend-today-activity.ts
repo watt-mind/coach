@@ -78,6 +78,7 @@ import {
 } from '../server/utils/task-retry'
 import { SUPERSEDED_RUN_RESULT } from '../server/utils/analysis-run'
 import { allowsAutomaticAi } from '../server/utils/ai-consent'
+import { sportProfileTypes } from '../shared/ski-types'
 
 interface RecommendationAnalysis {
   recommendation: 'proceed' | 'modify' | 'reduce_intensity' | 'rest'
@@ -699,8 +700,9 @@ ${projectedMetrics
     let zoneDefinitions = ''
     let activeProfile = sportSettings.find((s: any) => s.isDefault)
     if (primaryPlannedWorkout?.type) {
+      const matchingTypes = sportProfileTypes(primaryPlannedWorkout.type)
       const match = sportSettings.find(
-        (s: any) => !s.isDefault && s.types.includes(primaryPlannedWorkout.type!)
+        (s: any) => !s.isDefault && s.types.some((type: string) => matchingTypes.includes(type))
       )
       if (match) activeProfile = match
     }

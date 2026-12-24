@@ -55,4 +55,33 @@ describe('createJsonStreamFromSections', () => {
       profile: { email: 'athlete@example.com' }
     })
   })
+
+  it('writes batched lists as arrays, in few chunks (CW-1224)', async () => {
+    const file = Buffer.alloc(100_000, 200)
+    async function* batches() {
+      yield [{ id: 'f1', fileData: file }]
+      yield [{ id: 'f2', fileData: new Uint8Array([1, 2]) }]
+    }
+    async function* none() {}
+    const chunks: string[] = []
+
+    for await (const chunk of createJsonStreamFromSections([
+      { key: 'activities', collect: async () => ({ fitFiles: batches(), workouts: none() }) }
+    ])) {
+      chunks.push(chunk)
+    }
+
+    expect(chunks.join('')).toBe(
+      JSON.stringify({
+        activities: {
+          fitFiles: [
+            { id: 'f1', fileData: file },
+            { id: 'f2', fileData: Buffer.from([1, 2]) }
+          ],
+          workouts: []
+        }
+      })
+    )
+    expect(chunks.length).toBeLessThan(10)
+  })
 })

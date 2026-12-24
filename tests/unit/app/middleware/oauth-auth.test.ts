@@ -156,3 +156,14 @@ describe('guest middleware for an app sign-in that failed (CW-1214)', () => {
     expect(navigateTo).toHaveBeenCalledWith('/dashboard')
   })
 })
+
+describe('guest middleware for a login method that was not linked (CW-1224)', () => {
+  it('shows the reason on the settings page of a signed-in athlete', async () => {
+    signIn({})
+    await run(guestMiddleware, '/login?error=OAuthAccountNotLinked&callbackUrl=%2Fsettings%2Fapps')
+    expect(navigateTo).toHaveBeenCalledWith({
+      path: '/profile/settings',
+      query: { error: 'OAuthAccountNotLinked' }
+    })
+  })
+})

@@ -558,6 +558,7 @@
     Legend,
     Filler
   } from 'chart.js'
+  import { analyzeAllIdleToast } from '~/utils/analyze-all-toast'
   import WorkoutSummary from '~/components/workouts/WorkoutSummary.vue'
   import WorkoutTable from '~/components/workouts/WorkoutTable.vue'
   import TrendChart from '~/components/TrendChart.vue'
@@ -1085,6 +1086,13 @@
       const response: any = await $fetch<any, string & {}>('/api/workouts/analyze-all', {
         method: 'POST'
       })
+      // No job means no completion event to end the spinner.
+      if (!response.triggered) {
+        analyzingWorkouts.value = false
+        const { key, color, icon } = analyzeAllIdleToast(response)
+        toast.add({ title: t.value(key), color, icon })
+        return
+      }
       refreshRuns()
 
       toast.add({

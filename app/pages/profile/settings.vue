@@ -20,6 +20,15 @@
     <template #body>
       <div class="flex-1 overflow-y-auto">
         <div class="mx-auto max-w-4xl space-y-6 px-1 pt-3 sm:px-0">
+          <UAlert
+            v-if="route.query.error === 'OAuthAccountNotLinked'"
+            role="alert"
+            color="error"
+            variant="subtle"
+            icon="i-ph-warning-circle-bold"
+            :description="authT('login.error_login_in_use')"
+          />
+
           <ProfileMissingProfileFieldsGuide
             v-if="showMissingFieldsGuide"
             :missing-fields="missingFields"
@@ -208,6 +217,7 @@
   const { serverError, errorText } = useServerMessage()
 
   const { t } = useTranslate('profile')
+  const { t: authT } = useTranslate('auth')
   const { data } = useAuth()
   const user = computed(() => data.value?.user)
   const toast = useToast()

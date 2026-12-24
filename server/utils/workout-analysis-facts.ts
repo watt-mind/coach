@@ -295,7 +295,7 @@ function getWorkoutFamily(workoutType: string | null | undefined) {
   if (['gym', 'weighttraining', 'strength', 'crossfit'].some((token) => lower.includes(token))) {
     return 'strength'
   }
-  if (['swim', 'ski', 'row'].some((token) => lower.includes(token))) {
+  if (['swim', 'ski', 'snowboard', 'row'].some((token) => lower.includes(token))) {
     return 'nonimpact_cardio'
   }
   return 'other'
