@@ -49,7 +49,7 @@
 
     <template #body>
       <div v-if="loading" class="flex items-center justify-center h-full">
-        <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary-500" />
+        <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-muted" />
       </div>
 
       <div v-else-if="error" class="p-8">
@@ -69,7 +69,7 @@
             </span>
             <div class="min-w-0 flex-1 overflow-x-auto pb-1">
               <div
-                class="inline-flex min-w-max items-center rounded-xl border border-default bg-elevated/80 p-1 shadow-sm"
+                class="inline-flex min-w-max items-center rounded-xl border border-default bg-elevated/80 p-1"
               >
                 <UButton
                   size="xs"
@@ -219,9 +219,9 @@
                       <span
                         :class="
                           interval.type === 'WORK'
-                            ? 'text-primary-600'
+                            ? 'text-primary'
                             : interval.type === 'STEADY'
-                              ? 'text-cyan-700 dark:text-cyan-400'
+                              ? 'text-default'
                               : 'text-muted'
                         "
                       >
@@ -272,7 +272,7 @@
                       'hover:bg-muted/50 transition-colors cursor-pointer',
                       selectedSegmentSource?.type === 'peak' &&
                       selectedSegmentSource.duration === peak.duration
-                        ? 'bg-primary-50/80 dark:bg-primary-950/30'
+                        ? 'bg-primary/10'
                         : ''
                     ]"
                     @click="
@@ -447,7 +447,7 @@
               </div>
               <div
                 v-if="hoverIndex !== null && workout?.streams?.time"
-                class="max-w-full text-xs font-semibold text-primary-500"
+                class="max-w-full text-xs font-semibold text-primary"
               >
                 T: {{ formatTime(workout.streams.time[hoverIndex]) }} |
                 <span v-if="workout.streams.heartrate"
@@ -486,10 +486,10 @@
                   </div>
                 </div>
               </div>
-              <p v-if="selectedSegmentLoading" class="mt-2 text-xs font-semibold text-primary-500">
+              <p v-if="selectedSegmentLoading" class="mt-2 text-xs font-semibold text-primary">
                 {{ t('map_calculating') }}
               </p>
-              <p v-else-if="selectedSegmentError" class="mt-2 text-xs font-semibold text-red-500">
+              <p v-else-if="selectedSegmentError" class="mt-2 text-xs font-semibold text-error">
                 {{ selectedSegmentError }}
               </p>
             </div>
@@ -872,7 +872,7 @@
 
   const mapCardClass = computed(() => {
     const base =
-      'relative h-[34svh] min-h-[240px] max-h-[320px] overflow-hidden rounded-none border-y border-gray-100 bg-gray-50 shadow-sm dark:border-gray-800 dark:bg-gray-900 sm:h-[320px] sm:max-h-none sm:rounded-xl sm:border'
+      'relative h-[34svh] min-h-[240px] max-h-[320px] overflow-hidden rounded-none border-y border-default bg-muted shadow-sm sm:h-[320px] sm:max-h-none sm:rounded-xl sm:border'
     if (layoutMode.value === 'chart-focus') {
       return `${base} lg:col-start-3 lg:col-span-1 lg:row-start-2 lg:h-auto lg:min-h-0`
     }
@@ -881,7 +881,7 @@
 
   const splitsCardClass = computed(() => {
     const base =
-      'flex min-h-[240px] flex-col overflow-hidden rounded-none border-y border-gray-100 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900 sm:min-h-[220px] sm:rounded-xl sm:border'
+      'flex min-h-[240px] flex-col overflow-hidden rounded-none border-y border-default bg-default shadow-sm sm:min-h-[220px] sm:rounded-xl sm:border'
     if (layoutMode.value === 'chart-focus') {
       return `${base} lg:col-start-3 lg:col-span-1 lg:row-start-1 lg:min-h-0`
     }
@@ -890,7 +890,7 @@
 
   const chartsCardClass = computed(() => {
     const base =
-      'flex min-h-[320px] flex-col overflow-hidden rounded-none border-y border-gray-100 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900 sm:min-h-[380px] sm:rounded-xl sm:border'
+      'flex min-h-[320px] flex-col overflow-hidden rounded-none border-y border-default bg-default shadow-sm sm:min-h-[380px] sm:rounded-xl sm:border'
     if (layoutMode.value === 'chart-focus') {
       return `${base} lg:col-start-1 lg:col-span-2 lg:row-span-2 lg:min-h-0`
     }

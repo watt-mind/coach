@@ -27,7 +27,7 @@
           }}</span>
         </div>
         <div class="flex items-center gap-1.5">
-          <div class="w-3 h-1 bg-blue-300 border border-blue-300 border-dashed" />
+          <div class="w-3 h-1 bg-blue-300 border border-default border-dashed" />
           <span class="text-muted">{{ t('chart_cadence_inferred') }}</span>
         </div>
         <div class="flex items-center gap-1.5">
@@ -221,9 +221,9 @@
                   <!-- Cadence -->
                   <div class="w-16 flex-shrink-0">
                     <span
-                      class="text-blue-500"
+                      class="text-info"
                       :class="{
-                        'text-blue-300 dark:text-blue-400': getStepCadenceMeta(step).inferred
+                        'text-default': getStepCadenceMeta(step).inferred
                       }"
                     >
                       {{ Math.round(getStepCadenceMeta(step).value) }} rpm
@@ -269,9 +269,9 @@
                 }}
               </div>
               <div
-                class="text-sm text-blue-500 font-semibold text-center whitespace-nowrap"
+                class="text-sm text-info font-semibold text-center whitespace-nowrap"
                 :class="{
-                  'text-blue-300 dark:text-blue-400': getStepCadenceMeta(step).inferred
+                  'text-default': getStepCadenceMeta(step).inferred
                 }"
               >
                 <span>{{ Math.round(getStepCadenceMeta(step).value) }} rpm</span>

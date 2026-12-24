@@ -12,7 +12,7 @@
     @update:open="handleDismiss"
   >
     <template #description>
-      <p class="text-sm text-amber-800/90 dark:text-amber-200/90">
+      <p class="text-sm text-warning">
         {{ t('missing_fields_guide_description') }}
       </p>
 
@@ -20,14 +20,14 @@
         <li
           v-for="item in guideItems"
           :key="item.field"
-          class="rounded-xl border border-amber-200/80 bg-white/70 p-3 dark:border-amber-800/60 dark:bg-amber-950/20"
+          class="rounded-xl border border-warning/25 bg-default p-3"
         >
           <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div class="min-w-0 space-y-1">
-              <p class="text-sm font-semibold text-amber-950 dark:text-amber-100">
+              <p class="text-sm font-semibold text-warning">
                 {{ t(item.guide.titleKey) }}
               </p>
-              <p class="text-sm leading-relaxed text-amber-800/90 dark:text-amber-200/80">
+              <p class="text-sm leading-relaxed text-warning">
                 {{ t(item.guide.descriptionKey) }}
               </p>
             </div>

@@ -543,7 +543,7 @@
         >
           <div v-if="selectedWidget" class="mx-auto flex h-full max-w-5xl flex-col">
             <div
-              class="mb-4 border-y border-default bg-default p-4 shadow-sm sm:mb-6 sm:rounded-xl sm:border sm:p-6"
+              class="mb-4 border-y border-default bg-default p-4 sm:mb-6 sm:rounded-xl sm:border sm:p-6"
             >
               <div class="space-y-3">
                 <div class="flex flex-wrap items-center gap-2">
@@ -578,7 +578,7 @@
                   <div class="flex items-center gap-1.5">
                     <UIcon name="i-lucide-user" class="h-3.5 w-3.5" />
                     {{ t('viewing') }}
-                    <span class="text-primary-500">{{ selectedAudienceLabel }}</span>
+                    <span class="text-primary">{{ selectedAudienceLabel }}</span>
                   </div>
 
                   <div class="flex items-center gap-1.5">
@@ -840,7 +840,7 @@
             </div>
 
             <UCard
-              class="min-h-[350px] flex-1 border-x-0 border-y-2 border-primary-500/10 bg-muted/30 shadow-sm sm:min-h-[450px] sm:rounded-xl sm:border-2"
+              class="min-h-[350px] flex-1 border-x-0 border-y-2 border-primary/25 bg-muted/30 sm:min-h-[450px] sm:rounded-xl sm:border-2"
               :ui="{
                 root: 'rounded-none sm:rounded-xl',
                 body: 'p-0 sm:p-4 h-full min-h-[350px] sm:min-h-[450px]'
@@ -850,7 +850,7 @@
                 v-if="requiresAthleteSelection"
                 class="flex h-full flex-col items-center justify-center gap-3 p-8 text-center"
               >
-                <UIcon name="i-lucide-users" class="h-10 w-10 text-primary-500" />
+                <UIcon name="i-lucide-users" class="h-10 w-10 text-muted" />
                 <div class="max-w-md space-y-1">
                   <p class="text-sm font-semibold text-highlighted">
                     {{ t('browse_select_preview') }}

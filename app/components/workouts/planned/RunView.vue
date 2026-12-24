@@ -41,7 +41,7 @@
           color="neutral"
           variant="ghost"
           icon="i-lucide-square-pen"
-          :class="{ 'bg-primary-50 dark:bg-primary-900/20 text-primary': activeTab === 'edit' }"
+          :class="{ 'bg-primary/10 text-primary': activeTab === 'edit' }"
           @click="
             () => {
               activeTab = activeTab === 'edit' ? 'view' : 'edit'

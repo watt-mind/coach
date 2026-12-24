@@ -219,7 +219,7 @@
             </p>
             <div
               v-if="recommendationStore.todayRecommendation.userAccepted"
-              class="shrink-0 flex items-center gap-1 text-green-600 dark:text-green-400 text-xs font-semibold bg-green-100 dark:bg-green-900/30 px-2 py-0.5 rounded"
+              class="shrink-0 flex items-center gap-1 text-success text-xs font-semibold bg-success/10 px-2 py-0.5 rounded"
             >
               <UIcon name="i-lucide-check" class="w-3 h-3" />
               <span>{{ t('training_recommendation_accepted') }}</span>
@@ -576,12 +576,12 @@
 
   function contextChipClass(sourceType: RecoveryContextSourceType) {
     if (sourceType === 'imported') {
-      return 'border-sky-200 text-sky-900 hover:border-sky-300 hover:text-sky-700 dark:border-sky-950/60 dark:text-sky-100'
+      return 'border-default text-default hover:border-default hover:text-default'
     }
     if (sourceType === 'manual_event') {
-      return 'border-amber-200 text-amber-900 hover:border-amber-300 hover:text-amber-700 dark:border-amber-950/60 dark:text-amber-100'
+      return 'border-warning/25 text-warning hover:border-warning/25'
     }
-    return 'border-teal-200 text-teal-900 hover:border-teal-300 hover:text-teal-700 dark:border-teal-950/60 dark:text-teal-100'
+    return 'border-success/25 text-success hover:border-success/25'
   }
 
   function openRefineModal() {

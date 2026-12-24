@@ -8,7 +8,7 @@
     <div
       v-if="coachingStore.isCoachingMode"
       role="status"
-      class="fixed left-1/2 -translate-x-1/2 z-[60] max-w-[calc(100vw-2rem)] bg-primary-600 text-white py-2 px-4 rounded-full shadow-xl flex items-center gap-4 border border-white/20 whitespace-nowrap"
+      class="fixed left-1/2 -translate-x-1/2 z-[60] max-w-[calc(100vw-2rem)] bg-primary text-inverted py-2 px-4 rounded-full shadow-xl flex items-center gap-4 border border-white/20 whitespace-nowrap"
       :class="impersonationMeta ? 'bottom-20' : 'bottom-4'"
     >
       <div class="flex items-center gap-2 text-sm font-medium min-w-0">

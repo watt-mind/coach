@@ -1,17 +1,15 @@
 <template>
   <div
-    class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-default"
+    class="bg-default rounded-none sm:rounded-xl p-6 border-x-0 sm:border-x border-y border-default"
   >
     <div v-if="loading" class="flex flex-col items-center justify-center py-12 text-toned">
-      <div
-        class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500 mb-4"
-      />
+      <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary mb-4" />
       <p class="text-xs font-semibold">{{ t('pacing_loading') }}</p>
     </div>
 
     <div v-else-if="error" class="py-12 text-center">
-      <UIcon name="i-lucide-triangle-alert" class="w-12 h-12 text-red-500 mx-auto mb-4" />
-      <p class="text-sm font-semibold text-red-600 dark:text-red-400">
+      <UIcon name="i-lucide-triangle-alert" class="w-12 h-12 text-error mx-auto mb-4" />
+      <p class="text-sm font-semibold text-error">
         {{ error }}
       </p>
       <p class="mt-2 text-xs font-medium text-muted">
@@ -23,7 +21,7 @@
       <!-- Summary Metrics -->
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         <div
-          class="p-5 bg-blue-50 dark:bg-blue-900/20 rounded-xl border border-blue-100 dark:border-blue-800/50 group transition-all cursor-pointer hover:border-blue-500/50 active:scale-[0.98]"
+          class="p-5 bg-elevated rounded-xl border border-default group transition-all cursor-pointer hover:border-default active:scale-[0.98]"
           @click="
             () => {
               void emit('open-metric', {
@@ -36,21 +34,19 @@
           "
         >
           <div class="flex items-center justify-between mb-4">
-            <span class="block text-xs font-semibold text-blue-600 dark:text-blue-400">{{
-              primaryMetricLabel
-            }}</span>
+            <span class="block text-xs font-semibold text-info">{{ primaryMetricLabel }}</span>
             <UIcon
               name="i-lucide-search"
-              class="w-4 h-4 text-blue-400 opacity-0 group-hover:opacity-100 transition-opacity"
+              class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
             />
           </div>
-          <span class="text-3xl font-bold text-blue-900 dark:text-blue-100 tracking-tight">{{
+          <span class="text-3xl font-bold text-highlighted tracking-tight">{{
             formattedPrimaryMetric
           }}</span>
         </div>
 
         <div
-          class="p-5 bg-indigo-50 dark:bg-indigo-900/20 rounded-xl border border-indigo-100 dark:border-indigo-800/50 group transition-all cursor-pointer hover:border-indigo-500/50 active:scale-[0.98]"
+          class="p-5 bg-elevated rounded-xl border border-default group transition-all cursor-pointer hover:border-default active:scale-[0.98]"
           @click="
             () => {
               void emit('open-metric', {
@@ -63,19 +59,17 @@
           "
         >
           <div class="flex items-center justify-between mb-4">
-            <span class="block text-xs font-semibold text-indigo-600 dark:text-indigo-400">{{
-              t('pacing_variance')
-            }}</span>
+            <span class="block text-xs font-semibold text-info">{{ t('pacing_variance') }}</span>
             <UIcon
               name="i-lucide-search"
-              class="w-4 h-4 text-indigo-400 opacity-0 group-hover:opacity-100 transition-opacity"
+              class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
             />
           </div>
-          <span class="text-3xl font-bold text-indigo-900 dark:text-indigo-100 tracking-tight">
+          <span class="text-3xl font-bold text-highlighted tracking-tight">
             {{ formattedVariabilityValue }}
             <span
               v-if="formattedVariabilityValue !== 'N/A'"
-              class="text-xs font-semibold text-indigo-400 ml-1"
+              class="text-xs font-semibold text-info ml-1"
             >
               {{ variabilityUnit }}
             </span>
@@ -84,7 +78,7 @@
 
         <div
           v-if="streams.pacingStrategy && splitVerdictApplicable"
-          class="p-5 bg-emerald-50 dark:bg-emerald-900/20 rounded-xl border border-emerald-100 dark:border-emerald-800/50 md:col-span-2 lg:col-span-1 group transition-all cursor-pointer hover:border-emerald-500/50 active:scale-[0.98]"
+          class="p-5 bg-success/10 rounded-xl border border-success/25 md:col-span-2 lg:col-span-1 group transition-all cursor-pointer hover:border-success/25 active:scale-[0.98]"
           @click="
             () => {
               emit('open-metric', {
@@ -96,19 +90,16 @@
           "
         >
           <div class="flex items-center justify-between mb-4">
-            <span class="block text-xs font-semibold text-emerald-600 dark:text-emerald-400">{{
-              t('pacing_strategy')
-            }}</span>
+            <span class="block text-xs font-semibold text-success">{{ t('pacing_strategy') }}</span>
             <UIcon
               name="i-lucide-search"
-              class="w-4 h-4 text-emerald-400 opacity-0 group-hover:opacity-100 transition-opacity"
+              class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
             />
           </div>
-          <span
-            class="block text-2xl font-bold text-emerald-900 dark:text-emerald-100 tracking-tight"
-            >{{ formatStrategy(streams.pacingStrategy.strategy) }}</span
-          >
-          <span class="block text-2xs text-emerald-700 dark:text-emerald-300 font-medium mt-2">{{
+          <span class="block text-2xl font-bold text-success tracking-tight">{{
+            formatStrategy(streams.pacingStrategy.strategy)
+          }}</span>
+          <span class="block text-2xs text-success font-medium mt-2">{{
             streams.pacingStrategy.description
           }}</span>
         </div>
@@ -154,7 +145,7 @@
             </h3>
             <UIcon
               :name="showSplits ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
-              class="w-4 h-4 text-dimmed group-hover:text-primary-500 transition-colors"
+              class="w-4 h-4 text-dimmed group-hover:text-primary transition-colors"
             />
           </div>
         </div>
@@ -247,7 +238,7 @@
               >{{ streams.pacingStrategy.evenness ?? 0 }}/100</span
             >
           </div>
-          <div class="h-2 bg-elevated rounded-full overflow-hidden shadow-inner">
+          <div class="h-2 bg-elevated rounded-full overflow-hidden">
             <div
               class="h-full transition-all duration-1000 ease-out"
               :style="{ width: (streams.pacingStrategy.evenness ?? 0) + '%' }"
@@ -294,7 +285,7 @@
         </div>
 
         <!-- Visual Timeline -->
-        <div class="relative h-12 bg-elevated rounded-xl mb-6 overflow-hidden shadow-inner">
+        <div class="relative h-12 bg-elevated rounded-xl mb-6 overflow-hidden">
           <!-- Surge markers -->
           <div
             v-for="(surge, index) in validSurges"
@@ -317,7 +308,7 @@
             <div class="text-xs font-medium text-muted mb-1 tabular-nums">
               {{ formatTime(surge.time) }}
             </div>
-            <div class="text-sm font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
+            <div class="text-sm font-semibold text-warning tabular-nums">
               +{{ formatSurgeIncrease(surge.increase) }}
             </div>
           </div>
@@ -352,7 +343,7 @@
             <div class="text-xs font-medium text-muted mb-1 tabular-nums">
               {{ formatTime(surge.time) }}
             </div>
-            <div class="text-sm font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
+            <div class="text-sm font-semibold text-warning tabular-nums">
               +{{ formatSurgeIncrease(surge.increase) }}
             </div>
           </div>
@@ -611,17 +602,15 @@
       allSplits.reduce((sum: number, s: any) => sum + s.paceSeconds, 0) / allSplits.length
     const deviation = ((split.paceSeconds - avgPace) / avgPace) * 100
 
-    if (Math.abs(deviation) < 3) return 'bg-blue-50/50 dark:bg-blue-900/10'
-    if (deviation > 0) return 'bg-red-50/50 dark:bg-red-900/10'
-    return 'bg-green-50/50 dark:bg-green-900/10'
+    if (Math.abs(deviation) < 3) return 'bg-elevated'
+    if (deviation > 0) return 'bg-error/10'
+    return 'bg-success/10'
   }
 
   function getDifferenceBgClass(difference: number | null | undefined): string {
-    if (Math.abs(difference ?? 0) < 5)
-      return 'bg-green-50 dark:bg-green-900/20 border-green-100 dark:border-green-800/50 text-green-700 dark:text-green-300'
-    if ((difference ?? 0) > 0)
-      return 'bg-orange-50 dark:bg-orange-900/20 border-orange-100 dark:border-orange-800/50 text-orange-700 dark:text-orange-300'
-    return 'bg-blue-50 dark:bg-blue-900/20 border-blue-100 dark:border-blue-800/50 text-blue-700 dark:text-blue-300'
+    if (Math.abs(difference ?? 0) < 5) return 'bg-success/10 border-success/25 text-success'
+    if ((difference ?? 0) > 0) return 'bg-warning/10 border-warning/25 text-warning'
+    return 'bg-elevated border-default text-default'
   }
 
   function getEvennessClass(score: number): string {

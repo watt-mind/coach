@@ -18,7 +18,7 @@
           >
             <div class="text-center">
               <div class="text-xs font-medium text-muted">HRV</div>
-              <div class="text-sm font-semibold text-purple-500">{{ latestStats.hrv }}ms</div>
+              <div class="text-sm font-semibold text-muted">{{ latestStats.hrv }}ms</div>
             </div>
             <div class="text-center">
               <div class="text-xs font-medium text-muted">
@@ -28,19 +28,19 @@
             </div>
             <div v-if="latestStats.rhr" class="text-center">
               <div class="text-xs font-medium text-muted">RHR</div>
-              <div class="text-sm font-semibold text-red-500">{{ latestStats.rhr }}bpm</div>
+              <div class="text-sm font-semibold text-error">{{ latestStats.rhr }}bpm</div>
             </div>
             <div v-if="latestStats.sleep" class="text-center">
               <div class="text-xs font-medium text-muted">
                 {{ t('chart_label_sleep') }}
               </div>
-              <div class="text-sm font-semibold text-blue-500">{{ latestStats.sleep }}h</div>
+              <div class="text-sm font-semibold text-info">{{ latestStats.sleep }}h</div>
             </div>
             <UBadge
               :color="latestStats.statusColor"
               variant="subtle"
               size="sm"
-              class="font-semibold text-xs cursor-pointer hover:ring-2 hover:ring-primary-500 transition-all"
+              class="font-semibold text-xs cursor-pointer hover:ring-2 hover:ring-primary transition-all"
               @click="
                 () => {
                   showStatusModal = true

@@ -23,11 +23,7 @@
           role="button"
           tabindex="0"
           class="rounded-xl border-2 p-4 transition-all duration-200 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
-          :class="
-            acceptedTerms
-              ? 'border-primary-500 bg-primary-50/50 dark:bg-primary-900/10'
-              : 'border-default'
-          "
+          :class="acceptedTerms ? 'border-primary bg-primary/10' : 'border-default'"
           :aria-pressed="acceptedTerms"
           @click="acceptedTerms = !acceptedTerms"
           @keydown.enter.prevent="toggleAcceptedTerms"
@@ -43,7 +39,7 @@
             <a
               href="/terms"
               target="_blank"
-              class="text-primary-600 hover:text-primary-500 font-semibold underline decoration-dotted decoration-primary-500/50 underline-offset-4"
+              class="text-primary font-semibold underline decoration-dotted decoration-primary/50 underline-offset-4"
               @click.stop
               @keydown.enter.stop
               @keydown.space.stop
@@ -53,7 +49,7 @@
             <a
               href="/privacy"
               target="_blank"
-              class="text-primary-600 hover:text-primary-500 font-semibold underline decoration-dotted decoration-primary-500/50 underline-offset-4"
+              class="text-primary font-semibold underline decoration-dotted decoration-primary/50 underline-offset-4"
               @click.stop
               @keydown.enter.stop
               @keydown.space.stop
@@ -65,11 +61,7 @@
           role="button"
           tabindex="0"
           class="rounded-xl border-2 p-4 transition-all duration-200 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
-          :class="
-            acceptedHealth
-              ? 'border-primary-500 bg-primary-50/50 dark:bg-primary-900/10'
-              : 'border-default'
-          "
+          :class="acceptedHealth ? 'border-primary bg-primary/10' : 'border-default'"
           :aria-pressed="acceptedHealth"
           @click="acceptedHealth = !acceptedHealth"
           @keydown.enter.prevent="acceptedHealth = !acceptedHealth"
@@ -100,7 +92,7 @@
         :variant="isValid ? 'solid' : 'soft'"
         :disabled="!isValid"
         :loading="loading"
-        class="shadow-sm transition-all py-4 font-semibold rounded-xl"
+        class="transition-all py-4 font-semibold rounded-xl"
       >
         {{ isValid ? consentSubmitReady : consentSubmitDisabled }}
       </UButton>

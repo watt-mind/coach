@@ -782,8 +782,8 @@
     </div>
 
     <div v-if="error" class="flex h-full flex-col items-center justify-center p-4 text-center">
-      <UIcon name="i-lucide-triangle-alert" class="mb-2 h-8 w-8 text-error-500" />
-      <p class="text-sm font-semibold text-error-600 dark:text-error-400">{{ error }}</p>
+      <UIcon name="i-lucide-triangle-alert" class="mb-2 h-8 w-8 text-error" />
+      <p class="text-sm font-semibold text-error">{{ error }}</p>
       <UButton
         color="neutral"
         variant="link"

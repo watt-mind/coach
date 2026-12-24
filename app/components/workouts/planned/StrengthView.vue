@@ -43,7 +43,7 @@
           color="neutral"
           variant="ghost"
           icon="i-lucide-square-pen"
-          :class="{ 'bg-primary-50 dark:bg-primary-900/20 text-primary': activeTab === 'edit' }"
+          :class="{ 'bg-primary/10 text-primary': activeTab === 'edit' }"
           @click="
             () => {
               activeTab = activeTab === 'edit' ? 'view' : 'edit'
@@ -135,7 +135,7 @@
       <div
         v-for="(block, blockIndex) in blocks"
         :key="block.id"
-        class="overflow-hidden rounded-none border-x-0 border-y border-default/70 bg-default/70 shadow-sm sm:rounded-xl sm:border"
+        class="overflow-hidden rounded-none border-x-0 border-y border-default/70 bg-default/70 sm:rounded-xl sm:border"
       >
         <div class="border-b border-default/70 bg-muted/20 px-4 py-3 sm:px-5 sm:py-4">
           <div class="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">

@@ -113,7 +113,7 @@
 
         <!-- Error State -->
         <div v-else class="text-center py-20">
-          <UIcon name="i-lucide-circle-alert" class="w-16 h-16 text-red-500 mx-auto mb-4" />
+          <UIcon name="i-lucide-circle-alert" class="w-16 h-16 text-error mx-auto mb-4" />
           <h3 class="text-base font-semibold text-highlighted mb-2">
             {{
               loadError?.statusCode === 403

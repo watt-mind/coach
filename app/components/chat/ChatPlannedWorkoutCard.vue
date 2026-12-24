@@ -626,7 +626,7 @@
     >
       <UIcon
         :name="hasVisualization ? 'i-lucide-calendar-days' : 'i-lucide-wrench'"
-        class="w-5 h-5 flex-shrink-0 mt-0.5 text-blue-500"
+        class="w-5 h-5 flex-shrink-0 mt-0.5 text-info"
       />
 
       <div class="flex-1 min-w-0 text-left">
@@ -647,8 +647,8 @@
           class="text-xs mt-1"
           :class="
             props.response?.success === false || structureEnqueueFailed
-              ? 'text-red-500'
-              : 'text-emerald-600 dark:text-emerald-400'
+              ? 'text-error'
+              : 'text-success'
           "
         >
           <span v-if="isJobRunning" class="inline-flex items-center gap-1.5">
@@ -732,14 +732,14 @@
 
       <div
         v-if="pollError"
-        class="rounded border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/20 p-2 text-xs text-red-700 dark:text-red-300"
+        class="rounded border border-error/25 bg-error/10 p-2 text-xs text-error"
       >
         {{ pollError }}
       </div>
 
       <div
         v-if="generationWarningIssues.length"
-        class="rounded border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/20 p-3 text-xs text-amber-800 dark:text-amber-200 space-y-2"
+        class="rounded border border-warning/25 bg-warning/10 p-3 text-xs text-warning space-y-2"
       >
         <div class="font-semibold">{{ t('planned_target_warning') }}</div>
         <p>

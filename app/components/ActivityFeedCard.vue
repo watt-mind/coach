@@ -17,13 +17,11 @@
     />
 
     <!-- HEADER SCRIM FOR TITLE POP -->
-    <div
-      class="absolute top-0 left-0 right-0 h-32 bg-gradient-to-b from-white via-white/20 to-transparent dark:from-gray-900 dark:via-gray-900/10 dark:to-transparent z-[1] pointer-events-none"
-    />
+    <div class="absolute top-0 left-0 right-0 h-32 z-[1] pointer-events-none bg-default" />
 
     <!-- HOVER GLOW BORDER -->
     <div
-      class="absolute inset-0 pointer-events-none opacity-0 group-hover:opacity-100 transition-all duration-500 ring-1 ring-inset ring-primary-500/20 shadow-[inset_0_0_20px_rgba(34,197,94,0.05)] z-[5]"
+      class="absolute inset-0 pointer-events-none opacity-0 group-hover:opacity-100 transition-all duration-500 ring-1 ring-inset ring-primary/25 shadow-[inset_0_0_20px_rgba(34,197,94,0.05)] z-[5]"
     />
 
     <!-- CONTENT LAYER -->
@@ -34,7 +32,7 @@
         <div class="flex-1 min-w-0 basis-full lg:basis-0">
           <div class="flex items-center gap-5 min-w-0">
             <div
-              class="w-14 h-14 rounded-xl flex items-center justify-center bg-elevated border border-default shrink-0 shadow-sm group-hover:border-primary-500/30 transition-colors duration-500"
+              class="w-14 h-14 rounded-xl flex items-center justify-center bg-elevated border border-default shrink-0 group-hover:border-primary/25 transition-colors duration-500"
             >
               <UIcon
                 :name="getWorkoutIcon(workout.type)"
@@ -44,7 +42,7 @@
             </div>
             <div class="flex flex-col min-w-0">
               <h3
-                class="text-base font-semibold text-highlighted truncate group-hover:text-primary-500 transition-colors"
+                class="text-base font-semibold text-highlighted truncate group-hover:text-primary transition-colors"
               >
                 {{ workout.title }}
               </h3>
@@ -112,10 +110,9 @@
               t('feed_card_avg_power')
             }}</span>
             <div class="flex items-baseline gap-1 truncate">
-              <span
-                class="text-xl sm:text-2xl font-bold text-purple-600 dark:text-purple-400 tabular-nums"
-                >{{ workout.averageWatts }}</span
-              >
+              <span class="text-xl sm:text-2xl font-bold text-highlighted tabular-nums">{{
+                workout.averageWatts
+              }}</span>
               <span class="text-xs font-medium text-muted opacity-65">W</span>
             </div>
           </div>
@@ -139,10 +136,9 @@
               t('feed_card_heart_rate')
             }}</span>
             <div class="flex items-baseline gap-1 truncate">
-              <span
-                class="text-xl sm:text-2xl font-bold text-pink-600 dark:text-pink-400 tabular-nums"
-                >{{ workout.averageHr }}</span
-              >
+              <span class="text-xl sm:text-2xl font-bold text-highlighted tabular-nums">{{
+                workout.averageHr
+              }}</span>
               <span class="text-xs font-medium text-muted opacity-65">bpm</span>
             </div>
           </div>
@@ -192,7 +188,7 @@
             <span
               v-for="tag in workout.tags?.slice(0, 3)"
               :key="tag"
-              class="text-xs font-medium px-2.5 py-1 rounded bg-zinc-100 dark:bg-[#121214] text-muted border border-default capitalize shadow-sm"
+              class="text-xs font-medium px-2.5 py-1 rounded bg-elevated text-muted border border-default capitalize"
             >
               {{ tag }}
             </span>
@@ -266,10 +262,10 @@
 
   function getIntensityColorClass(intensity: number | null, type: 'text' | 'bg' = 'text') {
     const val = intensity || 0
-    if (val < 0.75) return type === 'text' ? 'text-[#00DC82]' : 'bg-[#00DC82]'
-    if (val < 0.85) return type === 'text' ? 'text-yellow-500' : 'bg-yellow-500'
-    if (val < 0.95) return type === 'text' ? 'text-orange-500' : 'bg-orange-500'
-    return type === 'text' ? 'text-red-500' : 'bg-red-500'
+    if (val < 0.75) return type === 'text' ? 'text-primary' : 'bg-primary'
+    if (val < 0.85) return type === 'text' ? 'text-warning' : 'bg-yellow-500'
+    if (val < 0.95) return type === 'text' ? 'text-warning' : 'bg-orange-500'
+    return type === 'text' ? 'text-error' : 'bg-red-500'
   }
 </script>
 

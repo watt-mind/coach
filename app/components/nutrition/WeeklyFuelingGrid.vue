@@ -6,7 +6,7 @@
         :key="day.date"
         :to="`/nutrition/${day.date}`"
         class="flex flex-col items-center p-2 rounded-lg border border-default bg-default transition-all hover:bg-muted/50 cursor-pointer"
-        :class="[isToday(day.date) ? 'ring-2 ring-primary-500' : '']"
+        :class="[isToday(day.date) ? 'ring-2 ring-primary' : '']"
         @mouseenter="$emit('hover-day', day.date)"
         @mouseleave="$emit('hover-day', null)"
       >
@@ -22,7 +22,7 @@
             />
           </UTooltip>
           <div v-if="day.isRest" class="absolute -bottom-1 -right-1">
-            <UIcon name="i-lucide-coffee" class="size-4 text-orange-500" />
+            <UIcon name="i-lucide-coffee" class="size-4 text-muted" />
           </div>
         </div>
 
@@ -37,7 +37,7 @@
         v-for="item in legendItems"
         :key="item.key"
         type="button"
-        class="inline-flex items-center gap-1.5 rounded-full border border-default px-2 py-1 text-xs text-toned hover:border-primary-300 hover:text-primary-600 dark:hover:text-primary-300 transition-colors"
+        class="inline-flex items-center gap-1.5 rounded-full border border-default px-2 py-1 text-xs text-toned hover:border-primary/25 hover:text-primary transition-colors"
         @click="
           () => {
             void openLegendModal(item.key)
@@ -88,13 +88,11 @@
           </p>
         </div>
 
-        <div
-          class="bg-primary-50 dark:bg-primary-950/20 p-4 rounded-xl border border-primary-100 dark:border-primary-900"
-        >
-          <p class="text-xs font-semibold text-primary-700 dark:text-primary-300">
+        <div class="bg-primary/10 p-4 rounded-xl border border-primary/25">
+          <p class="text-xs font-semibold text-primary">
             {{ t('coach_note') }}
           </p>
-          <p class="text-sm text-primary-700 dark:text-primary-300 mt-1 leading-relaxed">
+          <p class="text-sm text-primary mt-1 leading-relaxed">
             {{ selectedLegend.note }}
           </p>
         </div>
@@ -154,7 +152,7 @@
       key: 'eco',
       label: t.value('state_eco'),
       icon: 'i-lucide-leaf',
-      iconColor: 'text-success-500',
+      iconColor: 'text-success',
       meaning: t.value('eco_meaning'),
       guidance: t.value('eco_guidance'),
       note: t.value('eco_note')
@@ -163,7 +161,7 @@
       key: 'steady',
       label: t.value('state_steady'),
       icon: 'i-lucide-trending-up',
-      iconColor: 'text-info-500',
+      iconColor: 'text-info',
       meaning: t.value('steady_meaning'),
       guidance: t.value('steady_guidance'),
       note: t.value('steady_note')
@@ -172,7 +170,7 @@
       key: 'performance',
       label: t.value('state_performance'),
       icon: 'i-lucide-zap',
-      iconColor: 'text-primary-500',
+      iconColor: 'text-primary',
       meaning: t.value('performance_meaning'),
       guidance: t.value('performance_guidance'),
       note: t.value('performance_note')
@@ -181,7 +179,7 @@
       key: 'rest',
       label: t.value('rest_day'),
       icon: 'i-lucide-coffee',
-      iconColor: 'text-orange-500',
+      iconColor: 'text-warning',
       meaning: t.value('rest_meaning'),
       guidance: t.value('rest_guidance'),
       note: t.value('rest_note')
@@ -219,8 +217,8 @@
   }
 
   function getStateColor(state: number) {
-    if (state === 3) return 'text-primary-500'
-    if (state === 2) return 'text-info-500'
-    return 'text-success-500'
+    if (state === 3) return 'text-primary'
+    if (state === 2) return 'text-info'
+    return 'text-success'
   }
 </script>

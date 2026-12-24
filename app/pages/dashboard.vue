@@ -85,7 +85,7 @@
             v-if="isLoading || onboardingStatusLoading"
             class="flex justify-center items-center py-24 min-h-[60vh]"
           >
-            <UIcon name="i-lucide-refresh-cw" class="w-10 h-10 animate-spin text-primary-500" />
+            <UIcon name="i-lucide-refresh-cw" class="w-10 h-10 animate-spin text-muted" />
           </div>
 
           <!-- Onboarding View (New User) -->
@@ -138,8 +138,8 @@
 
               <div v-if="userStore.isTrialActive" class="px-4 sm:px-0">
                 <div
-                  class="relative overflow-hidden rounded-xl p-4 sm:p-6 shadow-sm group"
-                  :class="isTrialEndingSoon ? 'bg-amber-600' : 'bg-primary-600'"
+                  class="relative overflow-hidden rounded-xl p-4 sm:p-6 group"
+                  :class="isTrialEndingSoon ? 'bg-amber-600' : 'bg-primary'"
                 >
                   <!-- Decorative Icon -->
                   <div
@@ -197,7 +197,7 @@
                         color="neutral"
                         variant="solid"
                         size="sm"
-                        class="justify-center bg-white text-primary-600 hover:bg-gray-100 font-semibold border-none"
+                        class="justify-center bg-white text-primary hover:bg-elevated font-semibold border-none"
                       >
                         {{ t('trial_keep_access') }}
                       </UButton>
@@ -297,7 +297,7 @@
                       <div v-else-if="upcomingWorkoutsError" class="text-center py-8">
                         <UIcon
                           name="i-lucide-triangle-alert"
-                          class="w-8 h-8 text-amber-500 mx-auto mb-2"
+                          class="w-8 h-8 text-warning mx-auto mb-2"
                         />
                         <p class="text-sm text-muted mb-3">
                           {{ upcomingWorkoutsError }}

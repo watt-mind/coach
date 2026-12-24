@@ -515,7 +515,7 @@
           </div>
 
           <div v-if="nutritionLoading" class="flex justify-center py-12">
-            <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary-500" />
+            <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-muted" />
           </div>
 
           <div v-else-if="nutritionData" class="space-y-6">

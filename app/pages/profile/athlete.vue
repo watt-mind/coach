@@ -212,10 +212,8 @@
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4">
-                  <div class="bg-green-50 dark:bg-green-900/20 p-4 rounded-lg">
-                    <h4
-                      class="text-sm font-semibold text-green-900 dark:text-green-200 mb-2 flex items-center gap-2"
-                    >
+                  <div class="bg-success/10 p-4 rounded-lg">
+                    <h4 class="text-sm font-semibold text-success mb-2 flex items-center gap-2">
                       <UIcon name="i-lucide-circle-check" class="w-5 h-5" />
                       {{ t('athlete_strengths') }}
                     </h4>
@@ -223,17 +221,15 @@
                       <li
                         v-for="strength in profile.analysisJson.training_characteristics.strengths"
                         :key="strength"
-                        class="text-sm text-green-800 dark:text-green-300"
+                        class="text-sm text-success"
                       >
                         • {{ strength }}
                       </li>
                     </ul>
                   </div>
 
-                  <div class="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-lg">
-                    <h4
-                      class="text-sm font-semibold text-blue-900 dark:text-blue-200 mb-2 flex items-center gap-2"
-                    >
+                  <div class="bg-elevated p-4 rounded-lg">
+                    <h4 class="text-sm font-semibold text-default mb-2 flex items-center gap-2">
                       <UIcon name="i-lucide-trending-up" class="w-5 h-5" />
                       {{ t('athlete_development_areas') }}
                     </h4>
@@ -242,7 +238,7 @@
                         v-for="area in profile.analysisJson.training_characteristics
                           .areas_for_development"
                         :key="area"
-                        class="text-sm text-blue-800 dark:text-blue-300"
+                        class="text-sm text-default"
                       >
                         • {{ area }}
                       </li>
@@ -512,11 +508,11 @@
               </template>
 
               <div class="space-y-4">
-                <div class="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-lg">
-                  <h4 class="text-sm font-semibold text-blue-900 dark:text-blue-200 mb-2">
+                <div class="bg-elevated p-4 rounded-lg">
+                  <h4 class="text-sm font-semibold text-default mb-2">
                     {{ t('athlete_current_focus') }}
                   </h4>
-                  <p class="text-blue-800 dark:text-blue-300">
+                  <p class="text-default">
                     {{ profile.analysisJson.planning_context.current_focus }}
                   </p>
                 </div>
@@ -529,7 +525,7 @@
                   class="grid grid-cols-1 md:grid-cols-2 gap-4"
                 >
                   <div v-if="profile.analysisJson.planning_context.limitations?.length">
-                    <h4 class="text-sm font-semibold mb-2 text-orange-900 dark:text-orange-200">
+                    <h4 class="text-sm font-semibold mb-2 text-warning">
                       ⚠️ {{ t('athlete_limitations') }}
                     </h4>
                     <ul class="space-y-1">
@@ -544,7 +540,7 @@
                   </div>
 
                   <div v-if="profile.analysisJson.planning_context.opportunities?.length">
-                    <h4 class="text-sm font-semibold mb-2 text-green-900 dark:text-green-200">
+                    <h4 class="text-sm font-semibold mb-2 text-success">
                       ✨ {{ t('athlete_opportunities') }}
                     </h4>
                     <ul class="space-y-1">
@@ -889,9 +885,9 @@
 
   const getPriorityBackgroundClass = (priority: string) => {
     const classes: Record<string, string> = {
-      high: 'bg-red-50 dark:bg-red-900/20',
-      medium: 'bg-yellow-50 dark:bg-yellow-900/20',
-      low: 'bg-green-50 dark:bg-green-900/20'
+      high: 'bg-error/10',
+      medium: 'bg-warning/10',
+      low: 'bg-success/10'
     }
     return classes[priority] || 'bg-muted'
   }

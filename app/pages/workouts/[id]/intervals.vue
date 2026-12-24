@@ -23,7 +23,7 @@
     <template #body>
       <div class="p-0 sm:p-6 space-y-8">
         <div v-if="loading" class="flex flex-col items-center justify-center py-20">
-          <UIcon name="i-lucide-refresh-cw" class="w-10 h-10 animate-spin text-primary-500 mb-4" />
+          <UIcon name="i-lucide-refresh-cw" class="w-10 h-10 animate-spin text-muted mb-4" />
           <p class="text-sm font-semibold text-muted">
             {{ t('intervals_executing') }}
           </p>
@@ -31,10 +31,10 @@
 
         <div
           v-else-if="error"
-          class="bg-red-500/10 border border-red-500/20 p-6 rounded-xl text-center"
+          class="bg-error/10 border border-error/25 p-6 rounded-xl text-center"
         >
-          <UIcon name="i-lucide-triangle-alert" class="w-12 h-12 text-red-500 mx-auto mb-4" />
-          <p class="text-red-500 font-semibold">{{ error }}</p>
+          <UIcon name="i-lucide-triangle-alert" class="w-12 h-12 text-error mx-auto mb-4" />
+          <p class="text-error font-semibold">{{ error }}</p>
           <UButton
             color="error"
             variant="outline"
@@ -56,7 +56,7 @@
                 <div class="text-xs font-medium text-muted mb-1">
                   {{ t('intervals_active_detection') }}
                 </div>
-                <div class="text-2xl font-bold capitalize text-primary-500">
+                <div class="text-2xl font-bold capitalize text-primary">
                   {{ data.detectionMetric }}
                 </div>
               </template>
@@ -66,7 +66,7 @@
                 <div class="text-xs font-medium text-muted mb-1">
                   {{ t('intervals_engine_metric') }}
                 </div>
-                <div class="text-2xl font-bold capitalize text-amber-500">
+                <div class="text-2xl font-bold capitalize text-warning">
                   {{ data.audit?.autoDetectionMetric || t('detail_none') }}
                 </div>
               </template>
@@ -87,11 +87,11 @@
                   {{ t('intervals_counts') }}
                 </div>
                 <div class="text-2xl font-bold flex gap-2">
-                  <span class="text-primary-500" :title="t('intervals_active')">{{
+                  <span class="text-primary" :title="t('intervals_active')">{{
                     data.intervals.length
                   }}</span>
                   <span class="text-muted">/</span>
-                  <span class="text-amber-500" :title="t('intervals_engine')">{{
+                  <span class="text-warning" :title="t('intervals_engine')">{{
                     data.audit?.detected.length
                   }}</span>
                 </div>

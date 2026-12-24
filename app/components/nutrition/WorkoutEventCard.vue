@@ -14,9 +14,7 @@
       >
         <div class="space-y-1 flex-1 min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
-            <h3
-              class="text-sm font-semibold text-highlighted hover:text-primary-500 dark:hover:text-primary-400 transition-colors"
-            >
+            <h3 class="text-sm font-semibold text-highlighted hover:text-primary transition-colors">
               {{ workout.title }}
             </h3>
             <UBadge
@@ -89,9 +87,7 @@
               <div
                 :class="[
                   'text-xs font-semibold leading-none',
-                  isCompleted(workout)
-                    ? 'text-green-600 dark:text-green-400'
-                    : 'text-primary-600 dark:text-primary-400'
+                  isCompleted(workout) ? 'text-success' : 'text-primary'
                 ]"
               >
                 {{ getStatusLabel(workout) }}

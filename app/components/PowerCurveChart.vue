@@ -2,8 +2,8 @@
   <div class="h-full w-full relative">
     <div v-if="loading" class="flex flex-col justify-center items-center h-[300px]">
       <div class="relative w-12 h-12 mb-6">
-        <div class="absolute inset-0 rounded-full border-2 border-primary-500/20 animate-ping" />
-        <div class="absolute inset-0 rounded-full border-t-2 border-primary-500 animate-spin" />
+        <div class="absolute inset-0 rounded-full border-2 border-primary/25 animate-ping" />
+        <div class="absolute inset-0 rounded-full border-t-2 border-primary animate-spin" />
       </div>
       <p class="text-xs font-medium text-muted animate-pulse">
         {{ t('chart_auditing_power') }}
@@ -12,7 +12,7 @@
 
     <div
       v-else-if="!powerData || !chartData.datasets.length"
-      class="flex flex-col items-center justify-center h-[300px] bg-white/[0.02] dark:bg-black rounded-xl border border-dashed border-white/10"
+      class="flex flex-col items-center justify-center h-[300px] bg-default rounded-xl border border-dashed border-default"
     >
       <UIcon name="i-lucide-zap-off" class="w-10 h-10 mb-4 text-toned opacity-40" />
       <p class="text-xs text-muted font-medium leading-relaxed text-center">

@@ -56,11 +56,8 @@
     <UCard :ui="profileSettingsCardUi">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="flex items-start gap-3">
-          <div class="p-2 bg-primary-50 dark:bg-primary-900/20 rounded-lg shrink-0">
-            <UIcon
-              name="i-lucide-book-open"
-              class="w-6 h-6 text-primary-600 dark:text-primary-400"
-            />
+          <div class="p-2 bg-primary/10 rounded-lg shrink-0">
+            <UIcon name="i-lucide-book-open" class="w-6 h-6 text-muted" />
           </div>
           <div class="min-w-0">
             <h3 class="text-base font-semibold text-highlighted">
@@ -101,8 +98,8 @@
     <UCard :ui="profileSettingsCardUi">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="flex items-start gap-3">
-          <div class="p-2 bg-red-50 dark:bg-red-900/20 rounded-lg shrink-0">
-            <UIcon name="i-lucide-bug" class="w-6 h-6 text-red-600 dark:text-red-400" />
+          <div class="p-2 bg-error/10 rounded-lg shrink-0">
+            <UIcon name="i-lucide-bug" class="w-6 h-6 text-muted" />
           </div>
           <div class="min-w-0">
             <h3 class="text-base font-semibold text-highlighted">
@@ -130,8 +127,8 @@
     <UCard :ui="profileSettingsCardUi">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="flex items-start gap-3">
-          <div class="p-2 bg-amber-50 dark:bg-amber-900/20 rounded-lg shrink-0">
-            <UIcon name="i-lucide-database" class="w-6 h-6 text-amber-600 dark:text-amber-400" />
+          <div class="p-2 bg-warning/10 rounded-lg shrink-0">
+            <UIcon name="i-lucide-database" class="w-6 h-6 text-muted" />
           </div>
           <div class="min-w-0">
             <h3 class="text-base font-semibold text-highlighted">
@@ -159,8 +156,8 @@
     <UCard :ui="profileSettingsCardUi">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="flex items-start gap-3">
-          <div class="p-2 bg-blue-50 dark:bg-blue-900/20 rounded-lg shrink-0">
-            <UIcon name="i-lucide-code" class="w-6 h-6 text-blue-600 dark:text-blue-400" />
+          <div class="p-2 bg-elevated rounded-lg shrink-0">
+            <UIcon name="i-lucide-code" class="w-6 h-6 text-muted" />
           </div>
           <div class="min-w-0">
             <h3 class="text-base font-semibold text-highlighted">
@@ -213,10 +210,7 @@
       </div>
 
       <div v-else-if="apiKeys.length === 0" class="py-8 text-center">
-        <UIcon
-          name="i-lucide-key-round"
-          class="w-12 h-12 text-gray-300 dark:text-gray-700 mx-auto mb-3"
-        />
+        <UIcon name="i-lucide-key-round" class="w-12 h-12 text-dimmed mx-auto mb-3" />
         <p class="text-sm text-muted">
           {{ t('dev_keys_empty') }}
         </p>
@@ -292,20 +286,14 @@
           />
         </UFormField>
 
-        <div
-          v-if="generatedKey"
-          class="mt-6 p-4 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-100 dark:border-yellow-800 rounded-lg"
-        >
+        <div v-if="generatedKey" class="mt-6 p-4 bg-warning/10 border border-warning/25 rounded-lg">
           <div class="flex items-start gap-3">
-            <UIcon
-              name="i-lucide-triangle-alert"
-              class="w-5 h-5 text-yellow-600 dark:text-yellow-400 mt-0.5"
-            />
+            <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 text-warning mt-0.5" />
             <div>
-              <p class="text-xs font-semibold text-yellow-800 dark:text-yellow-300">
+              <p class="text-xs font-semibold text-warning">
                 {{ t('dev_modal_save_title') }}
               </p>
-              <p class="text-xs text-yellow-700 dark:text-yellow-400 mt-1">
+              <p class="text-xs text-warning mt-1">
                 {{ t('dev_modal_save_desc') }}
               </p>
             </div>

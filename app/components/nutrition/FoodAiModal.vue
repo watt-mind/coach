@@ -11,7 +11,7 @@
     <template #header>
       <div class="flex items-center justify-between w-full">
         <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-          <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-primary-500" />
+          <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-muted" />
           {{ t('ai_logger_title') }}
         </h3>
         <UButton
@@ -47,11 +47,8 @@
           <USelect v-model="mealType" :items="mealTypes" size="xs" color="neutral" variant="soft" />
         </div>
 
-        <div
-          v-if="error"
-          class="p-3 bg-error-50 dark:bg-error-950/20 rounded-lg border border-error-100 dark:border-error-900/50"
-        >
-          <p class="text-xs text-error-600 dark:text-error-400 font-semibold">{{ error }}</p>
+        <div v-if="error" class="p-3 bg-error/10 rounded-lg border border-error/25">
+          <p class="text-xs text-error font-semibold">{{ error }}</p>
         </div>
       </div>
     </template>

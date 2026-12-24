@@ -1,6 +1,6 @@
 <template>
   <div
-    class="bg-default rounded-none sm:rounded-lg shadow-none sm:shadow overflow-hidden ring-0 sm:ring-1 ring-default border-y sm:border border-default"
+    class="bg-default rounded-none sm:rounded-lg overflow-hidden ring-0 sm:ring-1 ring-default border-y sm:border border-default"
   >
     <div v-if="loading" class="p-8 text-center text-toned">
       <UIcon name="i-lucide-loader-2" class="size-8 animate-spin mx-auto mb-2" />
@@ -87,7 +87,7 @@
                   <span class="text-sm font-semibold text-highlighted">{{ event.title }}</span>
                   <span
                     v-if="event.websiteUrl"
-                    class="text-xs text-blue-500 hover:underline"
+                    class="text-xs text-info hover:underline"
                     @click.stop
                   >
                     <a :href="event.websiteUrl" target="_blank">{{ event.websiteUrl }}</a>
@@ -97,14 +97,11 @@
               <td class="px-6 py-4 whitespace-nowrap text-sm">
                 <span
                   v-if="daysUntil(event.date) > 0"
-                  class="tabular-nums font-semibold text-amber-600 dark:text-amber-400"
+                  class="tabular-nums font-semibold text-warning"
                 >
                   {{ t('table_days_left', { count: daysUntil(event.date) }) }}
                 </span>
-                <span
-                  v-else
-                  class="text-green-600 dark:text-green-400 flex items-center gap-1 text-xs"
-                >
+                <span v-else class="text-success flex items-center gap-1 text-xs">
                   <UIcon name="i-lucide-circle-check" class="w-4 h-4" />
                   {{ t('table_done') }}
                 </span>
@@ -118,7 +115,7 @@
                 </div>
                 <span
                   v-if="event.isVirtual"
-                  class="mt-1 inline-block text-xs bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200 px-1 rounded font-semibold w-fit"
+                  class="mt-1 inline-block text-xs bg-elevated text-default px-1 rounded font-semibold w-fit"
                   >{{ t('table_virtual') }}</span
                 >
               </td>
@@ -151,7 +148,7 @@
                   <span
                     v-for="goal in event.goals"
                     :key="goal.id"
-                    class="px-2 py-0.5 rounded-full text-2xs bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-200 font-medium"
+                    class="px-2 py-0.5 rounded-full text-2xs bg-elevated text-default font-medium"
                   >
                     {{ goal.title }}
                   </span>
@@ -227,13 +224,10 @@
             <span :class="getPriorityBadgeClass(event.priority)">{{ event.priority }}</span>
           </div>
           <div class="flex flex-wrap items-center gap-2 text-xs text-muted">
-            <span
-              v-if="daysUntil(event.date) > 0"
-              class="tabular-nums font-semibold text-amber-600"
-            >
+            <span v-if="daysUntil(event.date) > 0" class="tabular-nums font-semibold text-warning">
               {{ t('table_days_left', { count: daysUntil(event.date) }) }}
             </span>
-            <span v-else class="text-green-600">{{ t('table_done') }}</span>
+            <span v-else class="text-success">{{ t('table_done') }}</span>
             <span v-if="event.distance"
               >{{ eventDistanceValue(event.distance) }} {{ distanceUnit }}</span
             >

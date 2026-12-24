@@ -52,7 +52,7 @@
           </div>
 
           <div v-else-if="loadError || !workout" class="text-center py-20 space-y-4">
-            <UIcon name="i-lucide-circle-alert" class="w-12 h-12 text-red-500 mx-auto" />
+            <UIcon name="i-lucide-circle-alert" class="w-12 h-12 text-error mx-auto" />
             <h3 class="text-base font-semibold text-highlighted">
               {{
                 loadError?.statusCode === 404 || (!loadError && !workout)
@@ -114,7 +114,7 @@
                   <div
                     class="px-3 py-2 rounded-lg bg-muted border border-default text-center min-w-[132px]"
                   >
-                    <div class="text-xs font-semibold text-primary-500">
+                    <div class="text-xs font-semibold text-primary">
                       {{ formatLocalizedDate(workout.date, { weekday: 'long', timeZone: 'UTC' }) }}
                     </div>
                     <div class="text-sm font-semibold text-highlighted">
@@ -184,7 +184,7 @@
                 <div class="rounded-lg border border-default bg-default overflow-hidden">
                   <div class="p-4 border-b border-default">
                     <div class="flex items-center gap-2">
-                      <UIcon name="i-lucide-lightbulb" class="w-5 h-5 text-primary-500" />
+                      <UIcon name="i-lucide-lightbulb" class="w-5 h-5 text-muted" />
                       <div class="text-sm font-semibold">
                         {{ t('charts_recommendation') }}
                       </div>
@@ -210,9 +210,7 @@
 
                       <div class="relative flex items-center justify-between gap-3 pt-0">
                         <div class="flex items-start gap-3 min-w-0 z-10">
-                          <div
-                            class="p-2 rounded-lg shrink-0 bg-primary-500/10 dark:bg-primary-500/20 text-primary-500"
-                          >
+                          <div class="p-2 rounded-lg shrink-0 bg-primary/10 text-primary">
                             <UIcon
                               :name="
                                 workout?.type?.toLowerCase().includes('run')

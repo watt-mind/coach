@@ -536,10 +536,10 @@
         icon="i-lucide-triangle-alert"
         color="error"
         variant="subtle"
-        class="border-error-500/50 shadow-sm animate-pulse-subtle"
+        class="border-error/25 animate-pulse-subtle"
         :ui="{
-          title: 'text-error-900 dark:text-error-100 font-semibold',
-          description: 'text-error-800 dark:text-error-200'
+          title: 'text-error font-semibold',
+          description: 'text-error'
         }"
       >
         <template #description>

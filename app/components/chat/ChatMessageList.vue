@@ -821,7 +821,7 @@
       </div>
 
       <div v-else-if="loadError" class="text-center py-24 px-4">
-        <UIcon name="i-lucide-triangle-alert" class="w-12 h-12 text-error-500 mx-auto" />
+        <UIcon name="i-lucide-triangle-alert" class="w-12 h-12 text-error mx-auto" />
         <h3 class="text-base font-semibold text-highlighted mt-4">
           {{ t('msg_load_error_title') }}
         </h3>
@@ -910,9 +910,9 @@
               :class="
                 message.role === 'user'
                   ? isQueuedUserMessage(message)
-                    ? 'animate-pulse rounded-xl rounded-tr-lg bg-amber-500/22 px-4 py-2 text-white ring-1 ring-inset ring-amber-300/35 dark:bg-amber-400/16 dark:ring-amber-200/20'
+                    ? 'animate-pulse rounded-xl rounded-tr-lg bg-warning/10 px-4 py-2 text-white ring-1 ring-inset ring-warning/25'
                     : isFailedQueuedUserMessage(message)
-                      ? 'rounded-xl rounded-tr-lg bg-red-500/22 px-4 py-2 text-white ring-1 ring-inset ring-red-300/35 dark:bg-red-400/16 dark:ring-red-200/20'
+                      ? 'rounded-xl rounded-tr-lg bg-error/10 px-4 py-2 text-white ring-1 ring-inset ring-error/25'
                       : 'rounded-xl rounded-tr-lg bg-gray-800/95 px-4 py-2 text-white dark:bg-gray-700/95 dark:text-gray-50'
                   : ''
               "

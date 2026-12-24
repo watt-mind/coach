@@ -77,7 +77,7 @@
 
         <div class="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
           <div class="hidden space-y-4 lg:block">
-            <UCard :ui="{ body: 'p-4' }" class="sticky top-4 space-y-6 shadow-sm">
+            <UCard :ui="{ body: 'p-4' }" class="sticky top-4 space-y-6">
               <UButton
                 color="neutral"
                 variant="soft"
@@ -287,7 +287,7 @@
                       {{ tl('plans_weeks', { count: getTotalWeeks(plan) }) }}
                     </div>
                     <div class="flex items-center gap-1.5">
-                      <UIcon name="i-lucide-zap" class="h-3.5 w-3.5 text-amber-500" />
+                      <UIcon name="i-lucide-zap" class="h-3.5 w-3.5 text-muted" />
                       {{ plan.difficulty || 5 }}/10
                     </div>
                     <div v-if="plan.primarySport" class="flex items-center gap-1.5">

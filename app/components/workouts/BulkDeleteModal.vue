@@ -63,7 +63,7 @@
             </div>
             <div class="pt-2 border-t border-default flex justify-between items-center">
               <span class="font-semibold">{{ t('bulk_delete_total') }}</span>
-              <span class="font-semibold text-red-500">{{ previewCounts?.total || 0 }}</span>
+              <span class="font-semibold text-error">{{ previewCounts?.total || 0 }}</span>
             </div>
           </div>
         </div>

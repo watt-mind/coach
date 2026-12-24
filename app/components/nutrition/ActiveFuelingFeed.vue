@@ -5,7 +5,7 @@
       <template #header>
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <UIcon name="i-lucide-zap" class="size-5 text-primary-500" />
+            <UIcon name="i-lucide-zap" class="size-5 text-muted" />
             <h3 class="text-base font-semibold text-highlighted">{{ t('upcoming_target') }}</h3>
           </div>
           <UBadge v-if="loading" color="neutral" variant="subtle" size="xs">
@@ -20,7 +20,7 @@
       </div>
 
       <div v-else-if="feed?.nextWindow" class="space-y-4">
-        <div class="p-3 bg-default rounded-lg border border-primary-100 dark:border-primary-900/50">
+        <div class="p-3 bg-default rounded-lg border border-primary/25">
           <div class="flex justify-between items-start mb-2">
             <div>
               <span class="text-xs font-medium text-muted">{{
@@ -31,7 +31,7 @@
               </h4>
             </div>
             <div class="text-right">
-              <span class="text-lg font-semibold text-primary-600 dark:text-primary-400"
+              <span class="text-lg font-semibold text-primary"
                 >{{ feed.nextWindow.targetCarbs }}g</span
               >
               <p class="text-2xs text-muted">
@@ -49,10 +49,7 @@
             v-if="feed.nextWindow.carryoverCredit > 0 || feed.nextWindow.requiredCarbs >= 0"
             class="mt-2 text-2xs space-y-1"
           >
-            <p
-              v-if="feed.nextWindow.carryoverCredit > 0"
-              class="text-emerald-600 dark:text-emerald-400"
-            >
+            <p v-if="feed.nextWindow.carryoverCredit > 0" class="text-success">
               {{ t('carryover_credit', { grams: feed.nextWindow.carryoverCredit }) }}
             </p>
             <p class="text-muted">
@@ -60,7 +57,7 @@
             </p>
           </div>
 
-          <p v-if="isTimingOnlyWindow" class="mt-2 text-2xs text-amber-600 dark:text-amber-400">
+          <p v-if="isTimingOnlyWindow" class="mt-2 text-2xs text-warning">
             {{
               t('timing_reached', {
                 actual: feed.dailyCarbStatus.actual,
@@ -73,14 +70,12 @@
         <!-- Locked / Planned Meal Display -->
         <div
           v-if="feed.nextWindow.lockedMeal"
-          class="p-3 bg-success-50 dark:bg-success-900/10 rounded-lg border border-success-200 dark:border-success-800"
+          class="p-3 bg-success/10 rounded-lg border border-success/25"
         >
           <div class="flex items-center justify-between mb-2">
             <div class="flex items-center gap-2">
-              <UIcon name="i-lucide-lock" class="size-4 text-success-500" />
-              <span class="text-xs font-semibold text-success-700 dark:text-success-300">{{
-                t('chart_planned_meal')
-              }}</span>
+              <UIcon name="i-lucide-lock" class="size-4 text-success" />
+              <span class="text-xs font-semibold text-success">{{ t('chart_planned_meal') }}</span>
             </div>
             <UButton
               :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
@@ -123,13 +118,11 @@
 
         <div
           v-else-if="displayRecommendation"
-          class="p-3 bg-primary-50 dark:bg-primary-900/10 rounded-lg border border-dashed border-primary-200 dark:border-primary-800"
+          class="p-3 bg-primary/10 rounded-lg border border-dashed border-primary/25"
         >
           <div class="flex items-center gap-2 mb-2">
-            <UIcon name="i-lucide-sparkles" class="size-4 text-primary-500" />
-            <span class="text-xs font-semibold text-primary-700 dark:text-primary-300">{{
-              t('ai_suggestion')
-            }}</span>
+            <UIcon name="i-lucide-sparkles" class="size-4 text-muted" />
+            <span class="text-xs font-semibold text-primary">{{ t('ai_suggestion') }}</span>
           </div>
 
           <div v-if="feed.mealRecommendation" class="space-y-2">
@@ -158,7 +151,7 @@
           <p v-else class="text-sm font-medium mb-3">
             {{ t('eat_suggestion', { grams: feed.suggestedIntake.carbs }) }} •
             {{ t(absorptionNoteKey(feed.suggestedIntake.absorptionType)) }} •
-            <span class="text-primary-600">{{ timingText(feed.suggestedIntake.timing) }}</span>
+            <span class="text-primary">{{ timingText(feed.suggestedIntake.timing) }}</span>
           </p>
 
           <UButton
@@ -180,15 +173,13 @@
 
         <div
           v-else-if="isTimingOnlyWindow || dailyCarbReached"
-          class="p-3 bg-amber-50 dark:bg-amber-900/10 rounded-lg border border-dashed border-amber-200 dark:border-amber-800"
+          class="p-3 bg-warning/10 rounded-lg border border-dashed border-warning/25"
         >
           <div class="flex items-center gap-2 mb-1">
-            <UIcon name="i-lucide-info" class="size-4 text-amber-500" />
-            <span class="text-xs font-semibold text-amber-700 dark:text-amber-300">{{
-              t('daily_target_reached')
-            }}</span>
+            <UIcon name="i-lucide-info" class="size-4 text-muted" />
+            <span class="text-xs font-semibold text-warning">{{ t('daily_target_reached') }}</span>
           </div>
-          <p class="text-xs text-amber-700 dark:text-amber-300 leading-relaxed">
+          <p class="text-xs text-warning leading-relaxed">
             {{
               t('daily_reached_detail', {
                 actual: feed.dailyCarbStatus.actual,
@@ -238,7 +229,7 @@
                 fill="none"
                 stroke="currentColor"
                 stroke-width="3"
-                class="text-gray-100 dark:text-gray-800"
+                class="text-dimmed"
               />
               <circle
                 cx="20"
@@ -249,7 +240,7 @@
                 stroke-width="3"
                 stroke-dasharray="113"
                 :stroke-dashoffset="113 - (113 * item.absorptionProgress) / 100"
-                class="text-success-500 transition-all duration-1000"
+                class="text-success transition-all duration-1000"
               />
             </svg>
             <div class="absolute inset-0 flex items-center justify-center">
@@ -266,7 +257,7 @@
               <span class="text-2xs text-muted">{{ formatRelativeTime(item.loggedAt) }}</span>
               <span
                 class="text-2xs font-medium"
-                :class="item.absorptionProgress === 100 ? 'text-success-500' : 'text-primary-500'"
+                :class="item.absorptionProgress === 100 ? 'text-success' : 'text-primary'"
               >
                 {{
                   item.absorptionProgress === 100

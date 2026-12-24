@@ -250,7 +250,7 @@
             type="number"
             disabled
             class="w-full"
-            :ui="{ base: 'font-semibold text-primary-600 dark:text-primary-400' }"
+            :ui="{ base: 'font-semibold text-primary' }"
           >
             <template #trailing>
               <span class="text-muted text-xs">{{ t('nutrition_unit_kcal_day') }}</span>
@@ -346,7 +346,7 @@
             size="lg"
           >
             <template #leading>
-              <UIcon name="i-lucide-circle-user" class="w-4 h-4 text-primary-500" />
+              <UIcon name="i-lucide-circle-user" class="w-4 h-4 text-muted" />
             </template>
           </USelectMenu>
         </UFormField>
@@ -366,7 +366,7 @@
             size="lg"
           >
             <template #leading>
-              <UIcon name="i-lucide-circle-alert" class="w-4 h-4 text-error-500" />
+              <UIcon name="i-lucide-circle-alert" class="w-4 h-4 text-error" />
             </template>
           </USelectMenu>
         </UFormField>
@@ -386,7 +386,7 @@
             size="lg"
           >
             <template #leading>
-              <UIcon name="i-lucide-ban" class="w-4 h-4 text-warning-500" />
+              <UIcon name="i-lucide-ban" class="w-4 h-4 text-muted" />
             </template>
           </USelectMenu>
         </UFormField>
@@ -413,7 +413,7 @@
       </div>
     </UCard>
 
-    <UCard class="border-primary-200 dark:border-primary-800 border-2" :ui="profileSettingsCardUi">
+    <UCard class="border-primary/25 border-2" :ui="profileSettingsCardUi">
       <template #header>
         <div class="flex items-center justify-between">
           <div>
@@ -431,18 +431,16 @@
       </template>
 
       <div class="space-y-8">
-        <div
-          class="bg-primary-50 dark:bg-primary-950/20 p-4 rounded-lg border border-primary-100 dark:border-primary-900/30"
-        >
+        <div class="bg-primary/10 p-4 rounded-lg border border-primary/25">
           <div class="flex justify-between items-center mb-2">
-            <label class="text-sm font-semibold text-primary-900 dark:text-primary-100">
+            <label class="text-sm font-semibold text-primary">
               {{
                 t('nutrition_label_fueling_sensitivity', {
                   pct: Math.round(localSettings.fuelingSensitivity * 100)
                 })
               }}
             </label>
-            <span class="text-xs text-primary-700 dark:text-primary-300 font-medium">
+            <span class="text-xs text-primary font-medium">
               {{
                 localSettings.fuelingSensitivity < 1
                   ? t('nutrition_badge_fat_adapted')
@@ -469,7 +467,7 @@
           <div class="p-4 bg-muted/50 rounded-lg border border-default">
             <div class="flex items-center gap-2 mb-4">
               <div
-                class="w-8 h-8 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center text-green-700 dark:text-green-400 font-semibold text-sm"
+                class="w-8 h-8 rounded-full bg-success/10 flex items-center justify-center text-success font-semibold text-sm"
               >
                 1
               </div>
@@ -512,7 +510,7 @@
           <div class="p-4 bg-muted/50 rounded-lg border border-default">
             <div class="flex items-center gap-2 mb-4">
               <div
-                class="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center text-blue-700 dark:text-blue-400 font-semibold text-sm"
+                class="w-8 h-8 rounded-full bg-elevated flex items-center justify-center text-default font-semibold text-sm"
               >
                 2
               </div>
@@ -555,7 +553,7 @@
           <div class="p-4 bg-muted/50 rounded-lg border border-default">
             <div class="flex items-center gap-2 mb-4">
               <div
-                class="w-8 h-8 rounded-full bg-orange-100 dark:bg-orange-900/30 flex items-center justify-center text-orange-700 dark:text-orange-400 font-semibold text-sm"
+                class="w-8 h-8 rounded-full bg-warning/10 flex items-center justify-center text-warning font-semibold text-sm"
               >
                 3
               </div>
@@ -600,7 +598,7 @@
       </div>
     </UCard>
 
-    <UCard class="border-primary-200 dark:border-primary-800 border-2" :ui="profileSettingsCardUi">
+    <UCard class="border-primary/25 border-2" :ui="profileSettingsCardUi">
       <template #header>
         <div class="flex items-center justify-between">
           <div>
@@ -639,7 +637,7 @@
                       ? 'i-lucide-zap'
                       : 'i-lucide-calendar'
                 "
-                class="w-4 h-4 text-primary-500"
+                class="w-4 h-4 text-primary"
               />
             </template>
           </USelectMenu>
@@ -718,7 +716,7 @@
               size="lg"
             >
               <template #leading>
-                <UIcon name="i-lucide-flask-conical" class="w-4 h-4 text-primary-500" />
+                <UIcon name="i-lucide-flask-conical" class="w-4 h-4 text-muted" />
               </template>
             </USelectMenu>
           </UFormField>

@@ -189,10 +189,10 @@
                     {{ t('detail_compare_steps', { count: structureConflictDiff.steps.length }) }}
                   </summary>
                   <div
-                    class="mt-2 overflow-x-auto rounded border border-black/10 dark:border-white/10"
+                    class="mt-2 overflow-x-auto rounded border border-black/10 dark:border-default"
                   >
                     <table class="min-w-full text-left text-2xs">
-                      <thead class="bg-black/5 dark:bg-white/5">
+                      <thead class="bg-black/5 dark:bg-elevated">
                         <tr>
                           <th class="px-2 py-1">#</th>
                           <th class="px-2 py-1">{{ t('detail_col_step') }}</th>
@@ -206,7 +206,7 @@
                         <tr
                           v-for="row in structureConflictDiff.steps"
                           :key="row.path"
-                          class="border-t border-black/5 dark:border-white/5"
+                          class="border-t border-black/5 dark:border-default"
                         >
                           <td class="px-2 py-1">{{ row.index }}</td>
                           <td class="px-2 py-1">{{ row.name }}</td>
@@ -236,7 +236,7 @@
           </UAlert>
           <!-- Header Card -->
           <div
-            class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-4 sm:p-6 border-x-0 sm:border-x border-y border-default overflow-hidden relative"
+            class="bg-default rounded-none sm:rounded-xl p-4 sm:p-6 border-x-0 sm:border-x border-y border-default overflow-hidden relative"
           >
             <div class="flex items-center justify-between mb-6 pb-4 border-b border-default">
               <div class="flex items-center gap-4">
@@ -255,7 +255,7 @@
                   "
                 />
                 <div class="flex flex-col">
-                  <div class="text-xs font-semibold text-primary-500">
+                  <div class="text-xs font-semibold text-primary">
                     {{ formatLocalizedDate(workout.date, { weekday: 'long', timeZone: 'UTC' }) }}
                   </div>
                   <div class="text-sm font-semibold text-highlighted">
@@ -439,7 +439,7 @@
             <div
               v-for="kpi in workoutKpis"
               :key="kpi.label"
-              class="bg-default p-5 rounded-none sm:rounded-xl border-x-0 sm:border-x border-y sm:border-y border-default shadow-none sm:shadow-sm overflow-hidden relative group hover:border-primary-300 dark:hover:border-primary-700 transition-all"
+              class="bg-default p-5 rounded-none sm:rounded-xl border-x-0 sm:border-x border-y sm:border-y border-default overflow-hidden relative group hover:border-primary/25 transition-all"
             >
               <div class="flex items-center justify-between mb-4">
                 <div class="flex items-center gap-2">
@@ -482,32 +482,29 @@
               </div>
 
               <div
-                class="absolute bottom-0 left-0 h-0.5 bg-primary-500 w-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"
+                class="absolute bottom-0 left-0 h-0.5 bg-primary w-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"
               />
             </div>
           </div>
 
           <div
             v-if="coachAdviceText"
-            class="bg-blue-50 dark:bg-blue-900/20 rounded-none sm:rounded-xl p-6 border-y sm:border border-blue-100 dark:border-blue-800/50 shadow-none sm:shadow-sm"
+            class="bg-elevated rounded-none sm:rounded-xl p-6 border-y sm:border border-default"
           >
             <div class="flex flex-col gap-4">
               <div class="flex items-center justify-between gap-4">
                 <div class="flex items-center gap-3">
-                  <div class="p-2 bg-blue-100 dark:bg-blue-800 rounded-xl flex-shrink-0">
-                    <UIcon
-                      name="i-lucide-message-square-text"
-                      class="w-6 h-6 text-blue-600 dark:text-blue-300"
-                    />
+                  <div class="p-2 bg-elevated rounded-xl flex-shrink-0">
+                    <UIcon name="i-lucide-message-square-text" class="w-6 h-6 text-muted" />
                   </div>
-                  <h3 class="text-base font-semibold text-blue-900 dark:text-blue-100">
+                  <h3 class="text-base font-semibold text-default">
                     {{ t('detail_coach_advice') }}
                   </h3>
                 </div>
               </div>
 
               <p
-                class="text-base text-blue-800 dark:text-blue-200 break-words leading-relaxed font-medium whitespace-pre-wrap"
+                class="text-base text-default break-words leading-relaxed font-medium whitespace-pre-wrap"
               >
                 "{{ coachAdviceText }}"
               </p>
@@ -540,7 +537,7 @@
             <!-- No Structured Data -->
             <div
               v-else
-              class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-12 border-y sm:border border-default"
+              class="bg-default rounded-none sm:rounded-xl p-12 border-y sm:border border-default"
             >
               <div class="text-center">
                 <div
@@ -580,7 +577,7 @@
             </h2>
             <WorkoutMessagesTimeline
               :workout="workout.structuredWorkout"
-              class="rounded-none sm:rounded-xl shadow-none sm:shadow border-y sm:border border-default"
+              class="rounded-none sm:rounded-xl border-y sm:border border-default"
             />
           </div>
 
@@ -600,7 +597,7 @@
               :nutrition-settings="nutritionSettings"
               :can-edit-strategy="Boolean(workout?.id)"
               :updating-strategy="updatingFuelingStrategy"
-              class="rounded-none sm:rounded-xl shadow-none sm:shadow border-y sm:border border-default"
+              class="rounded-none sm:rounded-xl border-y sm:border border-default"
               @change-fueling-strategy="updateFuelingStrategy"
             />
           </div>
@@ -610,7 +607,7 @@
               {{ t('detail_why_structure') }}
             </h2>
             <div
-              class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-y sm:border border-default"
+              class="bg-default rounded-none sm:rounded-xl p-6 border-y sm:border border-default"
             >
               <div class="flex flex-col gap-4">
                 <div class="flex flex-wrap items-center gap-2">
@@ -660,15 +657,13 @@
                   {{ generationExplanation.note }}
                 </p>
 
-                <div
-                  class="rounded-xl border border-primary-200/70 dark:border-primary-900/70 bg-primary-50/80 dark:bg-primary-950/30 p-4"
-                >
+                <div class="rounded-xl border border-primary/25 bg-primary/10 p-4">
                   <div
                     class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6"
                   >
                     <div class="space-y-2">
                       <div
-                        class="inline-flex items-center gap-2 text-xs font-semibold text-primary-600 dark:text-primary-400"
+                        class="inline-flex items-center gap-2 text-xs font-semibold text-primary"
                       >
                         <UIcon name="i-lucide-sliders-horizontal" class="h-4 w-4" />
                         {{ t('detail_target_policy') }}
@@ -720,7 +715,7 @@
 
         <!-- Error State -->
         <div v-else class="text-center py-20">
-          <UIcon name="i-lucide-circle-alert" class="w-16 h-16 text-red-500 mx-auto mb-4" />
+          <UIcon name="i-lucide-circle-alert" class="w-16 h-16 text-error mx-auto mb-4" />
           <h3 class="text-base font-semibold text-highlighted mb-2">
             {{
               loadError?.statusCode === 403
@@ -1132,9 +1127,9 @@
   >
     <template #body>
       <div class="p-6 space-y-4">
-        <div class="bg-yellow-50 dark:bg-yellow-900/20 p-4 rounded-lg flex items-start gap-3">
-          <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 text-yellow-600 flex-shrink-0" />
-          <div class="text-sm text-yellow-800 dark:text-yellow-200">
+        <div class="bg-warning/10 p-4 rounded-lg flex items-start gap-3">
+          <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 text-warning flex-shrink-0" />
+          <div class="text-sm text-warning">
             <p class="font-medium">{{ t('detail_eject_warning') }}</p>
             <p class="mt-1">
               {{ t('detail_eject_explain') }}
@@ -1164,9 +1159,9 @@
   >
     <template #body>
       <div class="p-6 space-y-4">
-        <div class="bg-red-50 dark:bg-red-900/20 p-4 rounded-lg flex items-start gap-3">
-          <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 text-red-600 flex-shrink-0" />
-          <div class="text-red-800 dark:text-red-200">
+        <div class="bg-error/10 p-4 rounded-lg flex items-start gap-3">
+          <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 text-error flex-shrink-0" />
+          <div class="text-error">
             <p class="font-medium">{{ t('detail_delete_confirm') }}</p>
             <p class="mt-1">
               {{ t('detail_delete_explain') }}
@@ -1335,9 +1330,7 @@
   >
     <template #body>
       <div class="p-6 flex flex-col gap-4">
-        <div
-          class="bg-blue-50 dark:bg-blue-900/20 p-3 rounded-lg text-xs text-blue-800 dark:text-blue-200"
-        >
+        <div class="bg-elevated p-3 rounded-lg text-xs text-default">
           <p class="font-semibold mb-1">{{ t('detail_format_tips') }}</p>
           <ul class="list-disc list-inside space-y-0.5 opacity-80">
             <li>{{ t('detail_tip_duration') }}</li>
@@ -2202,9 +2195,9 @@
         actual: formatDuration(displayDuration.value),
         unit: '',
         icon: 'i-lucide-clock',
-        iconColor: 'text-primary-500',
+        iconColor: 'text-primary',
         status: getDurationBand(durationMin),
-        statusColor: 'text-primary-500',
+        statusColor: 'text-primary',
         detail: t.value('detail_kpi_session_length')
       },
       {
@@ -2212,7 +2205,7 @@
         actual: tss,
         unit: '',
         icon: 'i-lucide-zap',
-        iconColor: 'text-amber-500',
+        iconColor: 'text-warning',
         status: getTssBand(tss),
         statusColor: getTssBandColor(tss),
         detail: t.value('detail_kpi_tss_detail'),
@@ -2224,7 +2217,7 @@
         actual: intensityPct,
         unit: '%',
         icon: 'i-lucide-flame',
-        iconColor: 'text-green-500',
+        iconColor: 'text-success',
         status: getIntensityBand(intensity),
         statusColor: getIntensityBandColor(intensity),
         detail: t.value('detail_kpi_if', { value: intensity.toFixed(2) })
@@ -2415,10 +2408,10 @@
   }
 
   function getTssBandColor(tss: number) {
-    if (tss >= 110) return 'text-red-500'
-    if (tss >= 80) return 'text-orange-500'
-    if (tss >= 50) return 'text-amber-500'
-    return 'text-green-500'
+    if (tss >= 110) return 'text-error'
+    if (tss >= 80) return 'text-warning'
+    if (tss >= 50) return 'text-warning'
+    return 'text-success'
   }
 
   function getIntensityBand(intensity: number) {
@@ -2429,10 +2422,10 @@
   }
 
   function getIntensityBandColor(intensity: number) {
-    if (intensity >= 0.9) return 'text-red-500'
-    if (intensity >= 0.8) return 'text-orange-500'
-    if (intensity >= 0.65) return 'text-amber-500'
-    return 'text-green-500'
+    if (intensity >= 0.9) return 'text-error'
+    if (intensity >= 0.8) return 'text-warning'
+    if (intensity >= 0.65) return 'text-warning'
+    return 'text-success'
   }
 
   async function deleteWorkout() {

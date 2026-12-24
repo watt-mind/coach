@@ -1,17 +1,17 @@
 <template>
   <UCard
     :ui="{ root: 'rounded-none sm:rounded-lg shadow-none sm:shadow', body: 'p-4 sm:p-5' }"
-    class="overflow-hidden border border-rose-100/80 bg-gradient-to-br from-white via-rose-50/50 to-amber-50/40 dark:border-rose-950/40 dark:from-gray-950 dark:via-rose-950/10 dark:to-amber-950/10"
+    class="overflow-hidden border border-error/25 bg-default"
   >
     <div class="flex items-center justify-between gap-4">
       <div class="max-w-2xl">
         <div class="flex items-center gap-2">
           <div
-            class="flex size-9 items-center justify-center rounded-xl bg-amber-100 text-amber-600 dark:bg-amber-950/30 dark:text-amber-300"
+            class="flex size-9 items-center justify-center rounded-xl bg-warning/10 text-warning"
           >
             <UIcon name="i-lucide-waypoints" class="size-4.5" />
           </div>
-          <p class="text-xs font-semibold text-amber-500/80">
+          <p class="text-xs font-semibold text-warning">
             {{ t('recovery_context_timeline_label') }}
           </p>
         </div>
@@ -36,11 +36,11 @@
 
     <div
       v-if="groupedItems.length === 0"
-      class="mt-4 rounded-xl border border-dashed border-amber-200/80 bg-amber-50/70 px-4 py-5 text-sm text-toned dark:border-amber-950/40 dark:bg-amber-950/10"
+      class="mt-4 rounded-xl border border-dashed border-warning/25 bg-warning/10 px-4 py-5 text-sm text-toned"
     >
       <div class="flex items-start gap-3">
         <div
-          class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-default text-amber-500 dark:text-amber-300"
+          class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-default text-warning"
         >
           <UIcon name="i-lucide-archive" class="size-4" />
         </div>
@@ -98,14 +98,12 @@
         </div>
 
         <div class="relative space-y-2 pl-4">
-          <div
-            class="absolute bottom-0 left-3 top-0 w-px bg-gradient-to-b from-rose-200 via-amber-200 to-transparent dark:from-rose-950/60 dark:via-amber-950/60"
-          />
+          <div class="absolute bottom-0 left-3 top-0 w-px bg-default" />
           <button
             v-for="item in visibleItems(group)"
             :key="item.id"
             type="button"
-            class="relative flex w-full items-start justify-between gap-3 rounded-xl border px-4 py-3.5 text-left transition shadow-sm"
+            class="relative flex w-full items-start justify-between gap-3 rounded-xl border px-4 py-3.5 text-left transition"
             :class="rowClass(item.sourceType)"
             @click="
               () => {
@@ -231,11 +229,11 @@
 
   function rowClass(sourceType: RecoveryContextSourceType) {
     if (sourceType === 'imported') {
-      return 'border-sky-100 bg-sky-50/40 hover:border-sky-300 hover:bg-sky-50/80 dark:border-sky-950/40 dark:bg-sky-950/10 dark:hover:bg-sky-950/20'
+      return 'border-default bg-elevated hover:border-default hover:bg-accented'
     }
     if (sourceType === 'manual_event') {
-      return 'border-amber-100 bg-amber-50/40 hover:border-amber-300 hover:bg-amber-50/80 dark:border-amber-950/40 dark:bg-amber-950/10 dark:hover:bg-amber-950/20'
+      return 'border-warning/25 bg-warning/10 hover:border-warning/25 hover:bg-warning/20'
     }
-    return 'border-teal-100 bg-teal-50/40 hover:border-teal-300 hover:bg-teal-50/80 dark:border-teal-950/40 dark:bg-teal-950/10 dark:hover:bg-teal-950/20'
+    return 'border-success/25 bg-success/10 hover:border-success/25 hover:bg-success/20'
   }
 </script>

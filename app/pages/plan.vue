@@ -113,7 +113,7 @@
 
         <!-- No Plan State / Onboarding -->
         <div v-else class="max-w-4xl mx-auto text-center py-8 sm:py-12">
-          <div class="bg-default rounded-xl shadow-sm border border-default p-6 sm:p-10">
+          <div class="bg-default rounded-xl border border-default p-6 sm:p-10">
             <div
               class="w-16 h-16 sm:w-20 sm:h-20 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-6"
             >

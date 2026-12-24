@@ -4,7 +4,7 @@
     class="rounded-lg border px-3 py-2 text-xs"
     :class="
       isExhausted
-        ? 'border-amber-300/70 bg-amber-50 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-100'
+        ? 'border-warning/25 bg-warning/10 text-warning'
         : 'border-default bg-muted/50 text-default'
     "
   >
@@ -16,7 +16,7 @@
       <button
         v-if="isExhausted"
         type="button"
-        class="font-semibold text-primary-600 hover:text-primary-500 dark:text-primary-400"
+        class="font-semibold text-primary"
         @click="openUpgrade"
       >
         {{ t('meter_upgrade_link') }}

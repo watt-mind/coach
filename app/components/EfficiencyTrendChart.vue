@@ -27,10 +27,10 @@
             class="text-xs font-semibold capitalize"
             :class="[
               trendDirection === 'IMPROVING'
-                ? 'text-green-500'
+                ? 'text-success'
                 : trendDirection === 'DECLINING'
-                  ? 'text-red-500'
-                  : 'text-blue-500'
+                  ? 'text-error'
+                  : 'text-info'
             ]"
           >
             {{ trendDirection }}

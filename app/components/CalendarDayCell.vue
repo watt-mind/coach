@@ -7,9 +7,9 @@
     class="min-h-[150px] p-2 bg-default transition-colors flex flex-col relative"
     :class="{
       'opacity-50': isOtherMonth,
-      'bg-blue-50 dark:bg-blue-900/20 z-10 shadow-md': isToday,
+      'bg-elevated z-10 shadow-md': isToday,
       'today-cell': isToday,
-      'bg-elevated ring-2 ring-primary-500 ring-inset': isDayDragOver
+      'bg-elevated ring-2 ring-primary ring-inset': isDayDragOver
     }"
     @dragover.prevent="onDayDragOver"
     @dragenter.prevent="onDayDragEnter"
@@ -48,7 +48,7 @@
         <!-- Wellness Metrics -->
         <button
           v-if="dayWellness && settings?.showWellness !== false"
-          class="flex flex-wrap items-center gap-1.5 text-2xs text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors cursor-pointer"
+          class="flex flex-wrap items-center gap-1.5 text-2xs text-info hover:text-default transition-colors cursor-pointer"
           :title="t('calendar_cell_view_wellness')"
           @click="
             () => {
@@ -87,16 +87,14 @@
             :key="activity.id"
             class="w-full shrink-0 text-left px-2 py-1 rounded text-xs hover:bg-elevated transition-colors group relative cursor-pointer"
             :class="{
-              'bg-green-50 dark:bg-green-900/20':
-                activity.source === 'completed' && !activity.plannedWorkoutId,
-              'bg-blue-50 dark:bg-blue-900/20':
+              'bg-success/10': activity.source === 'completed' && !activity.plannedWorkoutId,
+              'bg-elevated':
                 (activity.source === 'completed' && activity.plannedWorkoutId) ||
                 (activity.source === 'planned' && activity.status === 'completed_plan'),
-              'bg-amber-50 dark:bg-amber-900/20':
-                activity.source === 'planned' && activity.status === 'planned',
-              'bg-red-50 dark:bg-red-900/20': activity.status === 'missed',
+              'bg-warning/10': activity.source === 'planned' && activity.status === 'planned',
+              'bg-error/10': activity.status === 'missed',
               'bg-muted/50 border-dashed border-accented': activity.source === 'note',
-              'ring-2 ring-primary-500 ring-offset-1': isDragOver === activity.id
+              'ring-2 ring-primary ring-offset-1': isDragOver === activity.id
             }"
             @click="
               () => {
@@ -162,7 +160,7 @@
                   <UIcon
                     v-if="activity.isWeeklyNote"
                     name="i-lucide-calendar-days"
-                    class="w-3 h-3 shrink-0 text-primary-500"
+                    class="w-3 h-3 shrink-0 text-muted"
                     :title="t('calendar_cell_weekly_note')"
                   />
                 </div>
@@ -192,7 +190,7 @@
                 >
                   <span
                     v-if="getActivityStartTime(activity)"
-                    class="inline-flex items-center gap-0.5 text-primary-600 dark:text-primary-400 font-medium mr-1"
+                    class="inline-flex items-center gap-0.5 text-primary font-medium mr-1"
                   >
                     <UIcon name="i-lucide-clock" class="w-2.5 h-2.5" />
                     <span>{{ getActivityStartTime(activity) }}</span>
@@ -218,7 +216,7 @@
                         ? {
                             label: Math.round(activity.averageHr).toString(),
                             icon: 'i-lucide-heart',
-                            class: 'text-red-500 dark:text-red-400'
+                            class: 'text-error'
                           }
                         : null,
                       activity.tss || activity.trimp || activity.plannedTss
@@ -260,13 +258,13 @@
                 >
                   <UTooltip v-if="activity.ctl" :text="t('calendar_cell_ctl')">
                     <span class="flex items-center gap-0.5">
-                      <span class="text-purple-600 dark:text-purple-400 font-semibold">CTL</span>
+                      <span class="text-muted font-semibold">CTL</span>
                       <span>{{ activity.ctl.toFixed(0) }}</span>
                     </span>
                   </UTooltip>
                   <UTooltip v-if="activity.atl" :text="t('calendar_cell_atl')">
                     <span class="flex items-center gap-0.5">
-                      <span class="text-yellow-600 dark:text-yellow-400 font-semibold">ATL</span>
+                      <span class="text-muted font-semibold">ATL</span>
                       <span>{{ activity.atl.toFixed(0) }}</span>
                     </span>
                   </UTooltip>
@@ -302,13 +300,11 @@
                 <!-- Linked Planned Workout Details -->
                 <div
                   v-if="activity.linkedPlannedWorkout"
-                  class="mt-1.5 ml-2 pl-2 border-l-2 border-primary-200 dark:border-primary-800 space-y-0.5 opacity-80"
+                  class="mt-1.5 ml-2 pl-2 border-l-2 border-primary/25 space-y-0.5 opacity-80"
                 >
                   <div class="flex items-center gap-1">
-                    <UIcon name="i-lucide-link" class="w-2.5 h-2.5 text-primary-500 shrink-0" />
-                    <div
-                      class="text-2xs text-primary-700 dark:text-primary-300 truncate font-medium"
-                    >
+                    <UIcon name="i-lucide-link" class="w-2.5 h-2.5 text-muted shrink-0" />
+                    <div class="text-2xs text-primary truncate font-medium">
                       {{ activity.linkedPlannedWorkout?.title }}
                     </div>
                   </div>
@@ -357,36 +353,33 @@
           :key="m.id"
           class="w-full flex items-center gap-1.5 px-1.5 py-0.5 rounded transition-colors text-left mb-0.5 last:mb-0"
           :class="{
-            'bg-yellow-50 dark:bg-yellow-900/30 hover:bg-yellow-100 dark:hover:bg-yellow-900/50':
-              m.source === 'goal',
-            'bg-purple-50 dark:bg-purple-900/30 hover:bg-purple-100 dark:hover:bg-purple-900/50':
-              m.source === 'threshold',
-            'bg-teal-50 dark:bg-teal-900/30 hover:bg-teal-100 dark:hover:bg-teal-900/50':
-              m.source === 'pb'
+            'bg-warning/10 hover:bg-warning/20': m.source === 'goal',
+            'bg-elevated hover:bg-accented': m.source === 'threshold',
+            'bg-success/10 hover:bg-success/20': m.source === 'pb'
           }"
           @click.stop="$emit('activity-click', m)"
         >
           <UIcon
             v-if="m.source === 'goal'"
             :name="m.priority === 'HIGH' ? 'i-lucide-star' : 'i-lucide-flag'"
-            class="w-3 h-3 text-yellow-600 dark:text-yellow-400 shrink-0"
+            class="w-3 h-3 text-warning shrink-0"
           />
           <UIcon
             v-if="m.source === 'threshold'"
             name="i-lucide-trending-up"
-            class="w-3 h-3 text-purple-600 dark:text-purple-400 shrink-0"
+            class="w-3 h-3 text-muted shrink-0"
           />
           <UIcon
             v-if="m.source === 'pb'"
             name="i-lucide-trophy"
-            class="w-3 h-3 text-teal-600 dark:text-teal-400 shrink-0"
+            class="w-3 h-3 text-success shrink-0"
           />
           <span
             class="text-2xs font-semibold truncate"
             :class="{
-              'text-yellow-700 dark:text-yellow-300': m.source === 'goal',
-              'text-purple-700 dark:text-purple-300': m.source === 'threshold',
-              'text-teal-700 dark:text-teal-300': m.source === 'pb'
+              'text-warning': m.source === 'goal',
+              'text-muted': m.source === 'threshold',
+              'text-success': m.source === 'pb'
             }"
           >
             {{ m.title }}
@@ -876,11 +869,11 @@
   }
 
   function getTSBColor(tsb: number | null): string {
-    if (tsb === null) return 'text-gray-400'
-    if (tsb >= 5) return 'text-green-600 dark:text-green-400'
-    if (tsb >= -10) return 'text-yellow-600 dark:text-yellow-400'
-    if (tsb >= -25) return 'text-blue-600 dark:text-blue-400'
-    return 'text-red-600 dark:text-red-400'
+    if (tsb === null) return 'text-muted'
+    if (tsb >= 5) return 'text-success'
+    if (tsb >= -10) return 'text-warning'
+    if (tsb >= -25) return 'text-info'
+    return 'text-error'
   }
 
   function getTSBTooltip(tsb: number): string {
@@ -900,12 +893,12 @@
     const todayStr = formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
     const dateStr = formatDateUTC(props.date, 'yyyy-MM-dd')
     if (dateStr > todayStr) {
-      return 'text-gray-400 dark:text-gray-500'
+      return 'text-muted'
     }
 
     // For estimates on today or past (unlikely but safe), use primary color
     if (nutrition.isEstimate) {
-      return 'text-primary-500'
+      return 'text-primary'
     }
 
     const actual = nutrition[metric] ?? 0
@@ -917,15 +910,15 @@
 
     // Within 90-110% of goal is good (green)
     if (percentage >= 0.9 && percentage <= 1.1) {
-      return 'text-green-600 dark:text-green-400'
+      return 'text-success'
     }
     // Within 80-120% is okay (amber)
     else if (percentage >= 0.8 && percentage <= 1.2) {
-      return 'text-amber-600 dark:text-amber-400'
+      return 'text-warning'
     }
     // Outside range is concerning (red)
     else {
-      return 'text-red-600 dark:text-red-400'
+      return 'text-error'
     }
   }
 </script>

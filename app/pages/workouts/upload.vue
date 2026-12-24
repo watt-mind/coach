@@ -20,9 +20,9 @@
       <div class="max-w-3xl mx-auto p-4 sm:p-8 space-y-8 pb-24">
         <div class="text-center space-y-4">
           <div
-            class="w-16 h-16 bg-primary-50 dark:bg-primary-900/20 rounded-xl flex items-center justify-center mx-auto border border-primary-100 dark:border-primary-800"
+            class="w-16 h-16 bg-primary/10 rounded-xl flex items-center justify-center mx-auto border border-primary/25"
           >
-            <UIcon name="i-lucide-cloud-upload" class="w-8 h-8 text-primary-500" />
+            <UIcon name="i-lucide-cloud-upload" class="w-8 h-8 text-muted" />
           </div>
           <div class="space-y-1">
             <h1 class="text-2xl font-bold tracking-tight text-highlighted">
@@ -52,7 +52,7 @@
           <div
             class="flex flex-col items-center justify-center min-h-[300px] border-2 border-dashed border-default rounded-xl m-4 transition-all duration-300"
             :class="{
-              'border-primary-500 bg-primary-50 dark:bg-primary-900/10 scale-[0.99]': isDragging
+              'border-primary bg-primary/10 scale-[0.99]': isDragging
             }"
             @dragover.prevent="isDragging = true"
             @dragleave.prevent="isDragging = false"
@@ -102,9 +102,9 @@
                   >
                     <div class="flex items-center gap-3 min-w-0">
                       <div
-                        class="size-8 rounded-lg bg-default flex items-center justify-center shadow-sm border border-default"
+                        class="size-8 rounded-lg bg-default flex items-center justify-center border border-default"
                       >
-                        <UIcon name="i-lucide-file-text" class="size-4 text-primary-500" />
+                        <UIcon name="i-lucide-file-text" class="size-4 text-muted" />
                       </div>
                       <div class="min-w-0">
                         <div class="text-xs font-semibold text-highlighted truncate">
@@ -137,7 +137,7 @@
                   <span class="text-xs font-medium text-muted leading-none">{{
                     t('upload_ready_label', 'Ready to Process')
                   }}</span>
-                  <span class="text-xl font-bold text-primary-600 leading-tight">{{
+                  <span class="text-xl font-bold text-primary leading-tight">{{
                     sessionCountLabel
                   }}</span>
                 </div>
@@ -180,9 +180,7 @@
           v-if="uploadResult"
           class="rounded-xl p-6 border transition-all duration-500"
           :class="
-            uploadResult.success
-              ? 'bg-green-50 dark:bg-green-950/20 border-green-100 dark:border-green-900/50'
-              : 'bg-red-50 dark:bg-red-950/20 border-red-100 dark:border-red-900/50'
+            uploadResult.success ? 'bg-success/10 border-success/25' : 'bg-error/10 border-error/25'
           "
         >
           <div class="flex gap-4">
@@ -190,9 +188,7 @@
               <div
                 class="size-10 rounded-xl flex items-center justify-center"
                 :class="
-                  uploadResult.success
-                    ? 'bg-green-100 dark:bg-green-800 text-green-600 dark:text-green-400'
-                    : 'bg-red-100 dark:bg-red-800 text-red-600 dark:text-red-400'
+                  uploadResult.success ? 'bg-success/10 text-success' : 'bg-error/10 text-error'
                 "
               >
                 <UIcon
@@ -204,22 +200,14 @@
             <div class="flex-1">
               <h3
                 class="text-base font-semibold mb-1"
-                :class="
-                  uploadResult.success
-                    ? 'text-green-900 dark:text-green-100'
-                    : 'text-red-900 dark:text-red-100'
-                "
+                :class="uploadResult.success ? 'text-success' : 'text-error'"
               >
                 {{ uploadResult.message }}
               </h3>
               <div
                 v-if="uploadResult.results && uploadResult.results.errors.length > 0"
                 class="mt-2 text-xs font-medium space-y-1"
-                :class="
-                  uploadResult.success
-                    ? 'text-green-700 dark:text-green-300'
-                    : 'text-red-700 dark:text-red-300'
-                "
+                :class="uploadResult.success ? 'text-success' : 'text-error'"
               >
                 <div
                   v-for="err in uploadResult.results.errors"
@@ -232,7 +220,7 @@
               </div>
               <div
                 v-if="uploadResult.success"
-                class="mt-3 text-xs font-medium text-green-700 dark:text-green-300 leading-relaxed"
+                class="mt-3 text-xs font-medium text-success leading-relaxed"
               >
                 {{
                   t(

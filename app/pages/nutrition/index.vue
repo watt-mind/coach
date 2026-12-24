@@ -155,16 +155,16 @@
                           }}</span>
                         </div>
                         <div class="flex items-center gap-1">
-                          <div class="size-2 rounded bg-error-500" />
+                          <div class="size-2 rounded bg-error" />
                           <span class="text-2xs text-muted">{{ t('horizon_legend_workout') }}</span>
                         </div>
                         <div class="flex items-center gap-1">
-                          <div class="size-2 rounded-full bg-primary-500" />
+                          <div class="size-2 rounded-full bg-primary" />
                           <span class="text-2xs text-muted">{{ t('horizon_legend_meal') }}</span>
                         </div>
                         <div class="flex items-center gap-1">
                           <div
-                            class="size-0 border-l-[4px] border-l-transparent border-r-[4px] border-r-transparent border-b-[6px] border-b-primary-400"
+                            class="size-0 border-l-[4px] border-l-transparent border-r-[4px] border-r-transparent border-b-[6px] border-b-primary"
                           />
                           <span class="text-2xs text-muted">{{
                             t('horizon_legend_multiple')
@@ -235,7 +235,7 @@
                         {{ t('horizon_alert_missing_start_single') }}
                         <NuxtLink
                           :to="`/workouts/planned/${missingPlannedStartActivities[0].id}`"
-                          class="font-semibold underline hover:text-warning-600 transition-colors"
+                          class="font-semibold underline hover:text-warning transition-colors"
                         >
                           {{ missingPlannedStartActivities[0].title }}
                         </NuxtLink>
@@ -252,7 +252,7 @@
                         >
                           <NuxtLink
                             :to="`/workouts/planned/${activity.id}`"
-                            class="font-semibold underline hover:text-warning-600 transition-colors"
+                            class="font-semibold underline hover:text-warning transition-colors"
                           >
                             {{ activity.title }}
                           </NuxtLink>
@@ -302,7 +302,7 @@
                 >
                   <template #header>
                     <div class="flex items-center gap-2">
-                      <UIcon name="i-lucide-sparkles" class="size-5 text-primary-500" />
+                      <UIcon name="i-lucide-sparkles" class="size-5 text-muted" />
                       <h3 class="text-base font-semibold text-highlighted">
                         {{ t('summary_header') }}
                       </h3>
@@ -322,7 +322,7 @@
                   <template #header>
                     <div class="flex items-center justify-between gap-3">
                       <div class="flex items-center gap-2">
-                        <UIcon name="i-lucide-heart-handshake" class="size-5 text-rose-500" />
+                        <UIcon name="i-lucide-heart-handshake" class="size-5 text-muted" />
                         <h3 class="text-base font-semibold text-highlighted">
                           {{ t('recovery_context') }}
                         </h3>
@@ -348,7 +348,7 @@
                       v-for="item in nutritionRecoveryItems"
                       :key="item.id"
                       type="button"
-                      class="w-full rounded-xl border border-default px-4 py-3 text-left transition hover:border-primary-300"
+                      class="w-full rounded-xl border border-default px-4 py-3 text-left transition hover:border-primary/25"
                       @click="
                         () => {
                           void openRecoveryItem(item)
@@ -382,7 +382,7 @@
                 <UCard :ui="{ root: 'rounded-none sm:rounded-lg shadow-none sm:shadow' }">
                   <template #header>
                     <div class="flex items-center gap-2">
-                      <UIcon name="i-lucide-droplets" class="size-5 text-blue-500" />
+                      <UIcon name="i-lucide-droplets" class="size-5 text-muted" />
                       <h3 class="text-base font-semibold text-highlighted">
                         {{ t('hydration_header') }}
                       </h3>
@@ -404,9 +404,7 @@
                     </div>
                     <p class="text-sm text-muted mt-3">{{ t('hydration_status_debt') }}</p>
 
-                    <div
-                      class="mt-4 p-3 bg-info-50 dark:bg-info-900/20 rounded-lg text-xs text-info-700 dark:text-info-300"
-                    >
+                    <div class="mt-4 p-3 bg-info/10 rounded-lg text-xs text-info">
                       {{ hydrationAdvice }}
                     </div>
 
@@ -523,19 +521,17 @@
                 </UButton>
               </div>
 
-              <div
-                class="p-4 bg-primary-50 dark:bg-primary-900/20 rounded-xl border border-primary-100 dark:border-primary-800"
-              >
+              <div class="p-4 bg-primary/10 rounded-xl border border-primary/25">
                 <div class="flex flex-wrap items-baseline gap-3">
-                  <span class="text-3xl font-bold text-primary-700 dark:text-primary-300">
+                  <span class="text-3xl font-bold text-primary">
                     {{ groceryData.totals.ingredients }}
                   </span>
-                  <span class="text-sm text-primary-600/70">{{ t('ingredients_count') }}</span>
-                  <span class="text-xs text-primary-600/60">
+                  <span class="text-sm text-primary">{{ t('ingredients_count') }}</span>
+                  <span class="text-xs text-primary">
                     {{ t('from_meals', { count: groceryData.totals.meals }) }}
                   </span>
                 </div>
-                <p class="text-2xs text-primary-600/60 mt-1">
+                <p class="text-2xs text-primary mt-1">
                   {{ t('grocery_built') }}
                 </p>
               </div>
@@ -563,7 +559,7 @@
                 >
                   <div class="flex items-center gap-3">
                     <span class="font-semibold">{{ item.ingredient }}</span>
-                    <span class="text-sm text-primary-600 dark:text-primary-400 ml-auto">
+                    <span class="text-sm text-primary ml-auto">
                       {{ formatGroceryQuantity(item.quantity)
                       }}{{ item.unit ? ` ${item.unit}` : '' }}
                     </span>
@@ -574,9 +570,7 @@
                 </li>
               </ul>
 
-              <div
-                class="p-3 bg-primary-50 dark:bg-primary-900/20 rounded-lg text-xs text-primary-700 dark:text-primary-300"
-              >
+              <div class="p-3 bg-primary/10 rounded-lg text-xs text-primary">
                 <strong>{{ t('grocery_tip_title') }}</strong> {{ t('grocery_rows_note') }}
               </div>
             </div>
@@ -1052,12 +1046,12 @@
   )
   const hydrationRingClass = computed(() => {
     if (hydrationStatus.value === 'red') {
-      return 'border-error-500 bg-error-50 dark:bg-error-900/20'
+      return 'border-error bg-error/10'
     }
     if (hydrationStatus.value === 'yellow') {
-      return 'border-yellow-500 bg-yellow-50 dark:bg-yellow-900/20'
+      return 'border-warning bg-warning/10'
     }
-    return 'border-success-500 bg-success-50 dark:bg-success-900/20'
+    return 'border-success bg-success/10'
   })
 
   async function resetHydrationDebt() {

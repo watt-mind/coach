@@ -234,9 +234,7 @@
 
               <!-- General Settings -->
               <section class="space-y-4">
-                <h4
-                  class="text-sm font-semibold text-highlighted border-b pb-2 dark:border-gray-800"
-                >
+                <h4 class="text-sm font-semibold text-highlighted border-b pb-2">
                   {{ t('sports_section_general') }}
                 </h4>
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -517,9 +515,9 @@
                 :class="sectionHighlightClass('sport-power')"
               >
                 <h4
-                  class="text-sm font-semibold text-highlighted border-b pb-2 dark:border-gray-800 flex items-center gap-2"
+                  class="text-sm font-semibold text-highlighted border-b pb-2 flex items-center gap-2"
                 >
-                  <UIcon name="i-lucide-zap" class="w-4 h-4 text-yellow-500" />
+                  <UIcon name="i-lucide-zap" class="w-4 h-4 text-muted" />
                   {{ t('sports_section_power') }}
                 </h4>
                 <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -727,7 +725,7 @@
                     <div
                       v-for="(zone, zIdx) in item.content.powerZones"
                       :key="zIdx"
-                      class="p-2 border dark:border-gray-800 rounded text-xs flex justify-between bg-default"
+                      class="p-2 border rounded text-xs flex justify-between bg-default"
                     >
                       <span class="text-muted truncate mr-1">{{ zone.name }}</span>
                       <span class="tabular-nums font-semibold"
@@ -746,9 +744,9 @@
                 :class="sectionHighlightClass('sport-hr')"
               >
                 <h4
-                  class="text-sm font-semibold text-highlighted border-b pb-2 dark:border-gray-800 flex items-center gap-2"
+                  class="text-sm font-semibold text-highlighted border-b pb-2 flex items-center gap-2"
                 >
-                  <UIcon name="i-lucide-heart" class="w-4 h-4 text-red-500" />
+                  <UIcon name="i-lucide-heart" class="w-4 h-4 text-muted" />
                   {{ t('sports_section_hr') }}
                 </h4>
                 <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -905,7 +903,7 @@
                       <div
                         v-for="(zone, zIdx) in item.content.hrZones"
                         :key="zIdx"
-                        class="p-2 border dark:border-gray-800 rounded text-xs flex justify-between bg-default"
+                        class="p-2 border rounded text-xs flex justify-between bg-default"
                       >
                         <span class="text-muted truncate mr-1">{{ zone.name }}</span>
                         <span class="tabular-nums font-semibold"
@@ -926,9 +924,7 @@
 
               <!-- Pace Settings -->
               <section :id="sectionDomId('sport-pace', index)" class="space-y-4">
-                <h4
-                  class="text-sm font-semibold text-highlighted border-b pb-2 dark:border-gray-800"
-                >
+                <h4 class="text-sm font-semibold text-highlighted border-b pb-2">
                   {{ t('sports_form_threshold_pace') }}
                 </h4>
                 <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -1024,7 +1020,7 @@
                     <div
                       v-for="(zone, zIdx) in item.content.paceZones"
                       :key="zIdx"
-                      class="p-2 border dark:border-gray-800 rounded text-xs flex justify-between bg-default"
+                      class="p-2 border rounded text-xs flex justify-between bg-default"
                     >
                       <span class="text-muted truncate mr-1">{{ zone.name }}</span>
                       <span class="tabular-nums font-semibold">{{
@@ -1200,7 +1196,7 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t pt-3 dark:border-gray-800">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t pt-3">
             <UCheckbox
               v-model="workoutDetectApply.recalculatePowerZones"
               :label="t('sports_recalculate_power')"
@@ -1249,7 +1245,7 @@
           <UForm :state="addForm" class="space-y-8" @submit="addSport">
             <!-- Activity Types -->
             <section class="space-y-4">
-              <h4 class="text-sm font-semibold text-highlighted border-b pb-2 dark:border-gray-800">
+              <h4 class="text-sm font-semibold text-highlighted border-b pb-2">
                 {{ t('sports_section_general') }}
               </h4>
               <UFormField
@@ -1281,9 +1277,9 @@
 
             <!-- Power Settings -->
             <section class="space-y-4">
-              <div class="flex items-center justify-between border-b pb-2 dark:border-gray-800">
+              <div class="flex items-center justify-between border-b pb-2">
                 <h4 class="text-sm font-semibold text-highlighted flex items-center gap-2">
-                  <UIcon name="i-lucide-zap" class="w-4 h-4 text-yellow-500" />
+                  <UIcon name="i-lucide-zap" class="w-4 h-4 text-muted" />
                   {{ t('sports_section_power') }}
                 </h4>
               </div>
@@ -1336,9 +1332,9 @@
 
             <!-- Heart Rate Settings -->
             <section class="space-y-4">
-              <div class="flex items-center justify-between border-b pb-2 dark:border-gray-800">
+              <div class="flex items-center justify-between border-b pb-2">
                 <h4 class="text-sm font-semibold text-highlighted flex items-center gap-2">
-                  <UIcon name="i-lucide-heart" class="w-4 h-4 text-red-500" />
+                  <UIcon name="i-lucide-heart" class="w-4 h-4 text-muted" />
                   {{ t('sports_section_hr') }}
                 </h4>
               </div>
@@ -1643,9 +1639,7 @@
               </template>
             </UAccordion>
 
-            <div
-              class="pt-6 flex justify-end gap-3 border-t dark:border-gray-800 sticky bottom-0 bg-default pb-2 z-10"
-            >
+            <div class="pt-6 flex justify-end gap-3 border-t sticky bottom-0 bg-default pb-2 z-10">
               <UButton
                 color="neutral"
                 variant="ghost"
@@ -1775,7 +1769,7 @@
 
   function sectionHighlightClass(sectionId: string) {
     return props.highlightSections?.includes(sectionId)
-      ? 'ring-2 ring-amber-400 dark:ring-amber-500 ring-offset-2 ring-offset-white dark:ring-offset-gray-950 rounded-xl transition-shadow'
+      ? 'ring-2 ring-warning/25 ring-offset-2 ring-offset-white dark:ring-offset-gray-950 rounded-xl transition-shadow'
       : ''
   }
 

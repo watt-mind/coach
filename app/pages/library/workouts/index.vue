@@ -74,7 +74,7 @@
 
         <div class="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
           <div v-if="librarySource !== 'all'" class="hidden lg:block">
-            <UCard :ui="{ body: 'p-4' }" class="sticky top-4 shadow-sm">
+            <UCard :ui="{ body: 'p-4' }" class="sticky top-4">
               <UAlert
                 v-if="folderError"
                 color="error"
@@ -401,7 +401,7 @@
                       </div>
                       <div
                         v-if="template.tss"
-                        class="flex items-center gap-1 whitespace-nowrap text-amber-500"
+                        class="flex items-center gap-1 whitespace-nowrap text-warning"
                       >
                         <UIcon name="i-lucide-zap" class="h-3.5 w-3.5" />
                         {{ Math.round(template.tss) }} TSS
@@ -536,7 +536,7 @@
                           </div>
                           <div
                             v-if="template.tss"
-                            class="flex items-center gap-1 whitespace-nowrap text-amber-500"
+                            class="flex items-center gap-1 whitespace-nowrap text-warning"
                           >
                             <UIcon name="i-lucide-zap" class="h-3.5 w-3.5" />
                             {{ Math.round(template.tss) }} TSS

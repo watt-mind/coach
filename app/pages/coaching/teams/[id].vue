@@ -222,13 +222,13 @@
 
               <UCard
                 v-if="canShareAthleteInvite"
-                class="overflow-hidden border-2 border-primary-500/20 bg-primary-50/30 dark:bg-primary-950/10"
+                class="overflow-hidden border-2 border-primary/25 bg-primary/10"
                 :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }"
               >
                 <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-6">
                   <div class="space-y-3 max-w-2xl">
                     <div class="space-y-1">
-                      <p class="text-xs font-semibold text-primary-700 dark:text-primary-300">
+                      <p class="text-xs font-semibold text-primary">
                         {{ t('team_detail_share_eyebrow', 'Team Invite') }}
                       </p>
                       <h3 class="text-base font-semibold text-highlighted">
@@ -269,7 +269,7 @@
 
                       <div
                         v-if="shareableAthleteInvite?.group"
-                        class="self-end text-xs font-semibold text-primary-700 dark:text-primary-300"
+                        class="self-end text-xs font-semibold text-primary"
                       >
                         {{
                           t(
@@ -290,7 +290,7 @@
                     </div>
                     <div
                       v-else
-                      class="h-14 w-full max-w-sm rounded-xl border-2 border-dashed border-primary-200 dark:border-primary-800 bg-default/80 flex items-center justify-center px-4 text-center text-xs font-semibold text-primary-700 dark:text-primary-300"
+                      class="h-14 w-full max-w-sm rounded-xl border-2 border-dashed border-primary/25 bg-default/80 flex items-center justify-center px-4 text-center text-xs font-semibold text-primary"
                     >
                       {{
                         t(
@@ -536,11 +536,11 @@
 
               <!-- Danger Zone / Leave -->
               <div v-if="myRole === 'OWNER'" class="pt-8 border-t border-default">
-                <h3 class="text-base font-semibold text-error-600 mb-2">
+                <h3 class="text-base font-semibold text-error mb-2">
                   {{ t('team_detail_danger_zone', 'Danger Zone') }}
                 </h3>
                 <UCard
-                  class="border-error-500/20 bg-error-50/10"
+                  class="border-error/25 bg-error/10"
                   :ui="{ ...mobileListCardUi, body: 'p-4' }"
                 >
                   <div class="flex items-center justify-between">
@@ -727,14 +727,14 @@
             </UFormField>
 
             <div
-              class="rounded-xl border border-primary-200/60 dark:border-primary-900 bg-primary-50/50 dark:bg-primary-950/10 p-4 flex flex-col items-center gap-4"
+              class="rounded-xl border border-primary/25 bg-primary/10 p-4 flex flex-col items-center gap-4"
             >
               <div v-if="shareableAthleteInvite">
                 <CoachingInviteLink :code="shareableAthleteInvite.code" />
               </div>
               <div
                 v-else
-                class="w-full rounded-xl border-2 border-dashed border-primary-200 dark:border-primary-800 bg-default/80 px-4 py-5 text-center text-xs font-semibold text-primary-700 dark:text-primary-300"
+                class="w-full rounded-xl border-2 border-dashed border-primary/25 bg-default/80 px-4 py-5 text-center text-xs font-semibold text-primary"
               >
                 {{
                   t(
@@ -746,7 +746,7 @@
 
               <p
                 v-if="shareableAthleteInvite?.group"
-                class="text-xs font-semibold text-primary-700 dark:text-primary-300 text-center"
+                class="text-xs font-semibold text-primary text-center"
               >
                 {{
                   t('team_quickadd_current_group', 'Current invite adds athletes to {group}', {

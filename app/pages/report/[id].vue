@@ -197,7 +197,7 @@
                       >
                         <UIcon
                           name="i-lucide-circle-check"
-                          class="w-5 h-5 text-green-500 mt-0.5 flex-shrink-0"
+                          class="w-5 h-5 text-success mt-0.5 flex-shrink-0"
                         />
                         <p class="text-default">{{ strength }}</p>
                       </div>
@@ -221,7 +221,7 @@
                       >
                         <UIcon
                           name="i-lucide-trending-up"
-                          class="w-5 h-5 text-blue-500 mt-0.5 flex-shrink-0"
+                          class="w-5 h-5 text-info mt-0.5 flex-shrink-0"
                         />
                         <p class="text-default">{{ area }}</p>
                       </div>
@@ -440,7 +440,7 @@
                       >
                         <UIcon
                           name="i-lucide-triangle-alert"
-                          class="w-5 h-5 text-yellow-500 mt-0.5 flex-shrink-0"
+                          class="w-5 h-5 text-warning mt-0.5 flex-shrink-0"
                         />
                         <p class="text-default">{{ limitation }}</p>
                       </div>
@@ -459,7 +459,7 @@
                       >
                         <UIcon
                           name="i-lucide-lightbulb"
-                          class="w-5 h-5 text-green-500 mt-0.5 flex-shrink-0"
+                          class="w-5 h-5 text-muted mt-0.5 flex-shrink-0"
                         />
                         <p class="text-default">{{ opp }}</p>
                       </div>
@@ -707,9 +707,7 @@
               >
                 <div class="flex-1">
                   <div class="flex items-center gap-3 mb-2">
-                    <span
-                      class="px-2 py-1 bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200 text-xs font-medium rounded"
-                    >
+                    <span class="px-2 py-1 bg-success/10 text-success text-xs font-medium rounded">
                       {{ tr('nutrition_label', 'Nutrition') }}
                     </span>
                     <span class="text-sm text-toned">
@@ -827,14 +825,11 @@
                 <p class="text-default">{{ report.suggestions.reason }}</p>
               </div>
 
-              <div
-                v-if="report.suggestions.modification"
-                class="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-lg"
-              >
-                <p class="text-sm font-medium text-blue-900 dark:text-blue-200 mb-1">
+              <div v-if="report.suggestions.modification" class="bg-elevated p-4 rounded-lg">
+                <p class="text-sm font-medium text-default mb-1">
                   {{ tr('recommended_modification', 'Recommended Modification:') }}
                 </p>
-                <p class="text-blue-800 dark:text-blue-300">
+                <p class="text-default">
                   {{ report.suggestions.modification }}
                 </p>
               </div>
@@ -1008,14 +1003,13 @@
    * colour is the whole signal.
    */
   const LIFECYCLE_CHIP_CLASSES: Readonly<Record<string, string>> = Object.freeze({
-    PENDING: 'bg-amber-50 text-amber-800 dark:bg-amber-400/10 dark:text-amber-300',
-    PROCESSING: 'bg-blue-50 text-blue-800 dark:bg-blue-400/10 dark:text-blue-300',
-    COMPLETED: 'bg-zinc-100 text-zinc-700 dark:bg-zinc-400/10 dark:text-zinc-300',
-    FAILED: 'bg-red-50 text-red-800 dark:bg-red-400/10 dark:text-red-300'
+    PENDING: 'bg-warning/10 text-warning',
+    PROCESSING: 'bg-elevated text-default',
+    COMPLETED: 'bg-elevated text-default',
+    FAILED: 'bg-error/10 text-error'
   })
 
-  const LIFECYCLE_CHIP_FALLBACK_CLASS =
-    'bg-zinc-100 text-zinc-700 dark:bg-zinc-400/10 dark:text-zinc-300'
+  const LIFECYCLE_CHIP_FALLBACK_CLASS = 'bg-elevated text-default'
 
   const LIFECYCLE_ICONS: Readonly<Record<string, string>> = Object.freeze({
     PENDING: 'i-lucide-clock',
@@ -1066,11 +1060,11 @@
 
   const getPriorityBorderClass = (priority: string) => {
     const classes: Record<string, string> = {
-      high: 'border-red-500',
-      medium: 'border-yellow-500',
-      low: 'border-green-500'
+      high: 'border-error',
+      medium: 'border-warning',
+      low: 'border-success'
     }
-    return classes[priority] || 'border-gray-300'
+    return classes[priority] || 'border-accented'
   }
   const getTrendBadgeColor = (trend: string) => {
     const colors: Record<string, string> = {

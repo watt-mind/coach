@@ -6,7 +6,7 @@
       </div>
       <div class="flex items-center gap-4 text-2xs font-semibold text-muted">
         <div class="flex items-center gap-1.5">
-          <div class="h-2 w-2 rounded-full bg-blue-500/20" />
+          <div class="h-2 w-2 rounded-full bg-elevated" />
           {{ t('density_low') }}
         </div>
         <div class="flex items-center gap-1.5">

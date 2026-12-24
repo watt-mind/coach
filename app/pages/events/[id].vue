@@ -50,7 +50,7 @@
       <template #body>
         <div class="max-w-4xl mx-auto w-full p-0 sm:p-6 pb-24 space-y-4 sm:space-y-8">
           <div v-if="loading" class="flex items-center justify-center py-24">
-            <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary-500" />
+            <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-muted" />
           </div>
 
           <div v-else-if="error" class="p-6 text-center">
@@ -69,7 +69,7 @@
               :ui="{
                 root: 'rounded-none sm:rounded-xl shadow-none sm:shadow border-x-0 sm:border-x'
               }"
-              class="shadow-sm overflow-hidden border-primary-100 dark:border-primary-900/50"
+              class="overflow-hidden border-primary/25"
             >
               <div class="flex items-center gap-2 sm:justify-between relative z-10 px-4 py-2">
                 <div class="min-w-0 flex-1 grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
@@ -135,7 +135,7 @@
                       :value="event.expectedDuration"
                       unit="h"
                     />
-                    <div class="rounded-xl p-3 sm:p-4 border border-default shadow-xs">
+                    <div class="rounded-xl p-3 sm:p-4 border border-default">
                       <div class="text-xs font-medium text-muted mb-1">
                         {{ t('page_detail_location') }}
                       </div>
@@ -158,7 +158,7 @@
                         <div
                           class="text-sm font-semibold text-highlighted flex items-center gap-1.5"
                         >
-                          <UIcon name="i-lucide-clock" class="w-4 h-4 text-primary-500" />
+                          <UIcon name="i-lucide-clock" class="w-4 h-4 text-primary" />
                           {{ event.startTime }}
                         </div>
                       </div>
@@ -169,7 +169,7 @@
                         <a
                           :href="event.websiteUrl"
                           target="_blank"
-                          class="text-sm font-semibold text-primary-600 dark:text-primary-400 flex items-center gap-1.5 hover:underline transition-all"
+                          class="text-sm font-semibold text-primary flex items-center gap-1.5 hover:underline transition-all"
                         >
                           <UIcon name="i-lucide-link" class="w-4 h-4" />
                           {{ t('page_detail_visit_website') }}
@@ -204,7 +204,7 @@
                 >
                   <template #header>
                     <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
-                      <UIcon name="i-lucide-flag" class="w-4 h-4 text-primary-500" />
+                      <UIcon name="i-lucide-flag" class="w-4 h-4 text-muted" />
                       {{ t('page_detail_linked_goals') }}
                     </h2>
                   </template>
@@ -213,7 +213,7 @@
                     <div
                       v-for="goal in event.goals"
                       :key="goal.id"
-                      class="p-4 bg-muted/50 rounded-xl border border-default hover:border-primary-500/50 transition-all group"
+                      class="p-4 bg-muted/50 rounded-xl border border-default hover:border-primary/25 transition-all group"
                     >
                       <div class="flex items-start justify-between gap-2">
                         <div class="min-w-0">

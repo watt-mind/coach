@@ -199,12 +199,12 @@
         class="w-5 h-5 flex-shrink-0 mt-0.5"
         :class="[
           hasError
-            ? 'text-red-500'
+            ? 'text-error'
             : isCancelled
-              ? 'text-amber-500'
+              ? 'text-warning'
               : isLoading
                 ? 'text-dimmed animate-spin'
-                : 'text-blue-500'
+                : 'text-info'
         ]"
       />
 
@@ -213,13 +213,7 @@
         <div class="flex items-center justify-between w-full gap-2">
           <span
             class="font-medium text-sm truncate"
-            :class="
-              hasError
-                ? 'text-red-600 dark:text-red-400'
-                : isCancelled
-                  ? 'text-amber-600 dark:text-amber-400'
-                  : 'text-highlighted'
-            "
+            :class="hasError ? 'text-error' : isCancelled ? 'text-warning' : 'text-highlighted'"
           >
             {{ formatToolName(toolCall.name) }}
           </span>
@@ -275,7 +269,7 @@
                   : 'i-lucide-circle-arrow-left'
             "
             class="w-4 h-4"
-            :class="hasError ? 'text-red-500' : isCancelled ? 'text-amber-500' : ''"
+            :class="hasError ? 'text-error' : isCancelled ? 'text-warning' : ''"
           />
           {{
             hasError
@@ -289,9 +283,9 @@
           class="rounded border p-3 max-h-96 overflow-y-auto"
           :class="
             hasError
-              ? 'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-900'
+              ? 'bg-error/10 border-error/25'
               : isCancelled
-                ? 'bg-amber-50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900'
+                ? 'bg-warning/10 border-warning/25'
                 : 'bg-default border-default'
           "
         >
@@ -305,9 +299,7 @@
           <p
             v-if="isSupportTicketCall && (hasError || isCancelled)"
             class="text-xs whitespace-pre-wrap break-words"
-            :class="
-              hasError ? 'text-red-700 dark:text-red-400' : 'text-amber-700 dark:text-amber-400'
-            "
+            :class="hasError ? 'text-error' : 'text-warning'"
           >
             {{
               toolCall.error ||
@@ -318,13 +310,7 @@
           <pre
             v-if="!isSupportTicketCall"
             class="text-xs overflow-x-auto whitespace-pre-wrap break-words"
-            :class="
-              hasError
-                ? 'text-red-700 dark:text-red-400'
-                : isCancelled
-                  ? 'text-amber-700 dark:text-amber-400'
-                  : 'text-toned'
-            "
+            :class="hasError ? 'text-error' : isCancelled ? 'text-warning' : 'text-toned'"
           ><code>{{ formatJson(toolCall.response) }}</code></pre>
         </div>
       </div>

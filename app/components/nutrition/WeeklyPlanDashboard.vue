@@ -3,8 +3,8 @@
     <template #header>
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2">
-          <div class="rounded-lg bg-primary-100 p-1.5 dark:bg-primary-900">
-            <UIcon name="i-lucide-calendar-range" class="h-5 w-5 text-primary-500" />
+          <div class="rounded-lg bg-primary/10 p-1.5">
+            <UIcon name="i-lucide-calendar-range" class="h-5 w-5 text-muted" />
           </div>
           <div>
             <div class="flex items-center gap-2">
@@ -104,7 +104,7 @@
         <p class="text-xs font-medium text-muted">
           {{ t('days_gaps') }}
         </p>
-        <p class="text-lg font-semibold text-warning-600">{{ weeklyStats.daysWithGaps }}</p>
+        <p class="text-lg font-semibold text-warning">{{ weeklyStats.daysWithGaps }}</p>
       </div>
       <div class="rounded-lg border border-default bg-default p-2">
         <p class="text-xs font-medium text-muted">
@@ -121,11 +121,11 @@
         <p
           data-testid="plan-sync-age"
           class="text-lg font-semibold"
-          :class="planSyncStale ? 'text-warning-600' : ''"
+          :class="planSyncStale ? 'text-warning' : ''"
         >
           {{ planSyncAgeLabel }}
         </p>
-        <p v-if="planSyncStale" class="text-2xs font-semibold text-warning-600">
+        <p v-if="planSyncStale" class="text-2xs font-semibold text-warning">
           {{ t('resync') }}
         </p>
       </div>
@@ -133,7 +133,7 @@
 
     <div
       v-if="loadError"
-      class="m-3 flex items-center justify-between gap-3 rounded-lg border border-error-200 bg-error-50 p-3 text-sm text-error-700 dark:border-error-800 dark:bg-error-900/20 dark:text-error-300"
+      class="m-3 flex items-center justify-between gap-3 rounded-lg border border-error/25 bg-error/10 p-3 text-sm text-error"
     >
       <span>{{ t('week_load_error') }}</span>
       <UButton size="xs" color="error" variant="soft" icon="i-lucide-refresh-cw" @click="refresh">
@@ -220,7 +220,7 @@
               </div>
               <div
                 v-else-if="day.hasWorkoutWindows"
-                class="flex items-center gap-1.5 text-xs text-warning-600"
+                class="flex items-center gap-1.5 text-xs text-warning"
               >
                 <UIcon name="i-lucide-alert-triangle" class="size-3" />
                 <span>{{ t('no_workout_found') }}</span>
@@ -355,7 +355,7 @@
               </p>
             </div>
           </div>
-          <p v-else-if="activeDay.hasWorkoutWindows" class="text-sm text-warning-600">
+          <p v-else-if="activeDay.hasWorkoutWindows" class="text-sm text-warning">
             {{ t('no_workout_day') }}
           </p>
           <p v-else class="text-sm text-muted">{{ t('rest_baseline') }}</p>
@@ -386,7 +386,7 @@
               :data-window-start="win.startTime || ''"
               :data-window-status="win.status"
               class="rounded-lg border border-default p-2"
-              :class="{ 'ring-2 ring-primary-300': selectedWindowKey === windowKey(win, idx) }"
+              :class="{ 'ring-2 ring-primary/25': selectedWindowKey === windowKey(win, idx) }"
             >
               <div class="flex items-center justify-between gap-2">
                 <div>
@@ -1046,18 +1046,16 @@
   }
 
   function pipClass(status: WindowStatus) {
-    if (status === 'done') return 'size-4 border-success-600 bg-success-100 dark:bg-success-900/30'
-    if (status === 'skipped')
-      return 'size-4 border-warning-600 bg-warning-100 dark:bg-warning-900/30'
-    if (status === 'planned')
-      return 'size-4 border-primary-600 bg-primary-100 dark:bg-primary-900/40'
-    return 'size-4 border-gray-300 bg-transparent dark:border-gray-600'
+    if (status === 'done') return 'size-4 border-success bg-success/10'
+    if (status === 'skipped') return 'size-4 border-warning bg-warning/10'
+    if (status === 'planned') return 'size-4 border-primary bg-primary/10'
+    return 'size-4 border-accented bg-transparent'
   }
 
   function pipInnerClass(status: WindowStatus) {
-    if (status === 'done') return 'bg-success-600'
-    if (status === 'skipped') return 'bg-warning-600'
-    if (status === 'planned') return 'bg-primary-600'
+    if (status === 'done') return 'bg-success'
+    if (status === 'skipped') return 'bg-warning'
+    if (status === 'planned') return 'bg-primary'
     return 'bg-transparent'
   }
 

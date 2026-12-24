@@ -11,7 +11,7 @@
       <div class="flex items-center justify-between gap-3">
         <div class="flex items-center gap-2">
           <div
-            class="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600 ring-1 ring-blue-100 dark:bg-blue-950/40 dark:text-blue-300 dark:ring-blue-900/70"
+            class="flex h-9 w-9 items-center justify-center rounded-xl bg-elevated text-info ring-1 ring-default"
           >
             <UIcon name="i-tabler-droplet" class="h-5 w-5" />
           </div>
@@ -103,7 +103,7 @@
     <div v-if="showHeader" class="flex items-center justify-between gap-3">
       <div class="flex items-center gap-2">
         <div
-          class="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 text-blue-600 ring-1 ring-blue-100 dark:bg-blue-950/40 dark:text-blue-300 dark:ring-blue-900/70"
+          class="flex h-8 w-8 items-center justify-center rounded-xl bg-elevated text-info ring-1 ring-default"
         >
           <UIcon name="i-tabler-droplet" class="h-4.5 w-4.5" />
         </div>

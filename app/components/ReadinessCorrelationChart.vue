@@ -13,7 +13,7 @@
     </div>
 
     <div v-else class="space-y-6">
-      <div class="bg-default rounded-lg shadow p-4">
+      <div class="bg-default rounded-lg p-4">
         <div class="flex items-center justify-between mb-4">
           <h3 class="text-base font-semibold text-highlighted">
             {{ t('correlation_title') }}

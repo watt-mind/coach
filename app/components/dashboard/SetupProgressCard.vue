@@ -14,7 +14,7 @@
           <UIcon
             v-else-if="status.importState === 'failed'"
             name="i-lucide-triangle-alert"
-            class="w-5 h-5 text-red-500 shrink-0 mt-0.5"
+            class="w-5 h-5 text-error shrink-0 mt-0.5"
           />
           <UIcon v-else name="i-lucide-sparkles" class="size-5 text-primary shrink-0" />
           <h2 class="text-sm font-semibold text-highlighted flex-1 min-w-0">

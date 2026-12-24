@@ -24,7 +24,7 @@
     >
       <div
         v-if="isExpanded"
-        class="w-full mb-4 bg-default border border-default shadow-sm overflow-hidden flex flex-col ring-1 ring-black/5 dark:ring-white/10 origin-bottom transition-[max-height,border-radius] duration-500"
+        class="w-full mb-4 bg-default border border-default overflow-hidden flex flex-col ring-1 ring-black/5 dark:ring-white/10 origin-bottom transition-[max-height,border-radius] duration-500"
         :class="[isMobile ? 'mb-0 rounded-t-2xl border-b-0' : 'rounded-xl']"
         :style="{ maxHeight: chatMaxHeight }"
       >
@@ -33,7 +33,7 @@
           class="px-4 py-2 border-b border-default flex items-center justify-between bg-muted/50 shrink-0"
         >
           <div class="flex items-center gap-2">
-            <UIcon name="i-lucide-sparkles" class="w-4 h-4 text-primary-500" />
+            <UIcon name="i-lucide-sparkles" class="w-4 h-4 text-muted" />
             <span class="text-xs font-medium text-muted">{{
               t('quick_capture_preview_header')
             }}</span>
@@ -66,7 +66,7 @@
         <!-- Message List -->
         <div ref="scrollContainer" class="flex-1 overflow-y-auto p-4 space-y-4 scroll-smooth">
           <div v-if="loadingMessages" class="flex justify-center py-12">
-            <UIcon name="i-lucide-refresh-cw" class="w-6 h-6 animate-spin text-primary-500" />
+            <UIcon name="i-lucide-refresh-cw" class="w-6 h-6 animate-spin text-muted" />
           </div>
 
           <template v-else>
@@ -82,7 +82,7 @@
                 :class="[
                   'max-w-[85%] rounded-xl px-4 py-2 text-sm',
                   message.role === 'user'
-                    ? 'bg-primary-500 text-white font-medium shadow-sm'
+                    ? 'bg-primary text-inverted font-medium shadow-sm'
                     : 'bg-elevated text-highlighted border border-default'
                 ]"
               >
@@ -139,9 +139,7 @@
           :ui="{
             base: 'pe-16 sm:pe-20',
             leading:
-              chatMessages.length > 0
-                ? 'cursor-pointer hover:text-primary-500 transition-colors'
-                : ''
+              chatMessages.length > 0 ? 'cursor-pointer hover:text-primary transition-colors' : ''
           }"
           @keyup.enter="handleSubmit"
           @focus="isFocused = true"
@@ -151,7 +149,7 @@
             <UIcon
               name="i-lucide-sparkles"
               class="w-5 h-5 transition-colors"
-              :class="[shouldBeWide ? 'animate-pulse text-primary-500' : 'text-dimmed']"
+              :class="[shouldBeWide ? 'animate-pulse text-primary' : 'text-dimmed']"
               @click="
                 () => {
                   void toggleExpand()
@@ -200,7 +198,7 @@
             : 'opacity-100 duration-500 delay-300'
         "
       >
-        <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-primary-500" />
+        <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-muted" />
         <span class="text-xs font-medium text-muted truncate">{{
           t('quick_capture_ask_coach')
         }}</span>

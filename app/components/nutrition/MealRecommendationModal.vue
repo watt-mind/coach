@@ -11,8 +11,8 @@
     <template #header>
       <div class="flex items-center justify-between w-full">
         <div class="flex items-center gap-2">
-          <div class="p-1.5 bg-primary-100 dark:bg-primary-900 rounded-lg">
-            <UIcon name="i-lucide-utensils" class="w-5 h-5 text-primary-500" />
+          <div class="p-1.5 bg-primary/10 rounded-lg">
+            <UIcon name="i-lucide-utensils" class="w-5 h-5 text-muted" />
           </div>
           <div>
             <h3 class="text-base font-semibold text-highlighted">
@@ -42,9 +42,9 @@
         <!-- Loading State -->
         <div v-if="loading" class="flex flex-col items-center justify-center py-12 space-y-4">
           <div class="relative">
-            <UIcon name="i-lucide-loader-2" class="size-12 animate-spin text-primary-500" />
+            <UIcon name="i-lucide-loader-2" class="size-12 animate-spin text-muted" />
             <div class="absolute inset-0 flex items-center justify-center">
-              <UIcon name="i-lucide-sparkles" class="size-5 text-primary-400 animate-pulse" />
+              <UIcon name="i-lucide-sparkles" class="size-5 text-muted animate-pulse" />
             </div>
           </div>
           <div class="text-center">
@@ -74,9 +74,7 @@
                 <p class="text-xs text-muted">
                   {{ t('horizon_legend_projected') }}
                 </p>
-                <p class="font-semibold text-primary-600 dark:text-primary-400">
-                  {{ projectedDayCarbs }}g
-                </p>
+                <p class="font-semibold text-primary">{{ projectedDayCarbs }}g</p>
               </div>
             </div>
             <p class="mt-1 text-2xs text-muted">

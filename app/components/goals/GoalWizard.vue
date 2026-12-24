@@ -403,28 +403,28 @@
       label: t.value('type_body_composition'),
       description: t.value('type_body_composition_desc'),
       icon: 'i-lucide-scale',
-      color: 'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400'
+      color: 'bg-elevated text-info'
     },
     {
       id: 'EVENT',
       label: t.value('type_event'),
       description: t.value('type_event_desc'),
       icon: 'i-lucide-calendar',
-      color: 'bg-purple-100 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400'
+      color: 'bg-elevated text-muted'
     },
     {
       id: 'PERFORMANCE',
       label: t.value('type_performance'),
       description: t.value('type_performance_desc'),
       icon: 'i-lucide-zap',
-      color: 'bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400'
+      color: 'bg-warning/10 text-warning'
     },
     {
       id: 'CONSISTENCY',
       label: t.value('type_consistency'),
       description: t.value('type_consistency_desc'),
       icon: 'i-lucide-refresh-cw',
-      color: 'bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400'
+      color: 'bg-success/10 text-success'
     }
   ])
 

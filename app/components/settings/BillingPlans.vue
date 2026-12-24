@@ -6,7 +6,7 @@
           :class="[
             'rounded-xl px-5 py-2 text-xs font-semibold transition-all',
             billingInterval === 'monthly'
-              ? 'bg-primary-500 text-black shadow-lg '
+              ? 'bg-primary text-black shadow-lg '
               : 'text-muted hover:text-highlighted'
           ]"
           @click="
@@ -21,7 +21,7 @@
           :class="[
             'rounded-xl px-5 py-2 text-xs font-semibold transition-all flex items-center gap-2',
             billingInterval === 'annual'
-              ? 'bg-primary-500 text-black shadow-lg '
+              ? 'bg-primary text-black shadow-lg '
               : 'text-muted hover:text-highlighted'
           ]"
           @click="
@@ -33,7 +33,7 @@
           {{ t('billing.annual') }}
           <span
             v-if="billingInterval !== 'annual' && toggleSavings"
-            class="text-2xs bg-primary-500/20 text-primary-700 dark:text-primary-400 px-2 py-0.5 rounded-full border border-primary-500/20"
+            class="text-2xs bg-primary/10 text-primary px-2 py-0.5 rounded-full border border-primary/25"
           >
             {{ t('billing.save_pct', { pct: toggleSavings }) }}
           </span>
@@ -92,19 +92,19 @@
       >
         <div
           v-if="isPrimaryPlan(plan)"
-          class="absolute inset-0 pointer-events-none ring-2 ring-primary-500/50 animate-pulse-border rounded-xl"
+          class="absolute inset-0 pointer-events-none ring-2 ring-primary/25 animate-pulse-border rounded-xl"
         />
 
         <div
           v-if="getPlanBadge(plan)"
-          class="absolute top-5 right-5 text-primary-500 text-xs font-semibold px-3 py-1 rounded-full border border-primary-500/20 bg-primary-500/5 capitalize"
+          class="absolute top-5 right-5 text-primary text-xs font-semibold px-3 py-1 rounded-full border border-primary/25 bg-primary/5 capitalize"
         >
           {{ getPlanBadge(plan) }}
         </div>
 
         <div class="mb-6">
           <h3
-            class="text-base font-semibold text-highlighted mb-4 group-hover:text-primary-500 transition-colors"
+            class="text-base font-semibold text-highlighted mb-4 group-hover:text-primary transition-colors"
           >
             {{ t(`plan.${plan.key}.name`) }}
           </h3>
@@ -126,7 +126,7 @@
 
           <div class="min-h-[2rem]">
             <template v-if="billingInterval === 'annual' && plan.annualPrice">
-              <div class="text-xs font-semibold text-primary-500 mb-1">
+              <div class="text-xs font-semibold text-primary mb-1">
                 {{ formatPrice(monthlyEquivalent(plan, currency), currency) }} /
                 {{ t('billing.per_month') }}
               </div>
@@ -140,7 +140,7 @@
                 </span>
                 <span
                   v-if="annualSavings(plan, currency)"
-                  class="text-xs font-semibold text-emerald-500 px-2 py-0.5 rounded-full bg-emerald-500/5 border border-emerald-500/20"
+                  class="text-xs font-semibold text-success px-2 py-0.5 rounded-full bg-success/10 border border-success/25"
                 >
                   {{ t('billing.save_pct', { pct: annualSavings(plan, currency) }) }}
                 </span>
@@ -166,7 +166,7 @@
           >
             <UIcon
               name="i-lucide-circle-check"
-              class="w-[1.125rem] h-[1.125rem] flex-shrink-0 mt-0.5 text-primary-500"
+              class="w-[1.125rem] h-[1.125rem] flex-shrink-0 mt-0.5 text-primary"
             />
             <span class="leading-tight">{{ t(`plan.${plan.key}.feature_${fIndex + 1}`) }}</span>
           </li>
@@ -395,7 +395,7 @@
 
   function getCardClass(plan: PricingPlan): string {
     if (isPrimaryPlan(plan)) {
-      return 'border-primary-500/50 lg:scale-[1.02] z-10'
+      return 'border-primary/25 lg:scale-[1.02] z-10'
     }
     return 'border-white/5 opacity-85 hover:opacity-100'
   }

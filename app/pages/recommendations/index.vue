@@ -67,7 +67,7 @@
         <!-- Pinned / Focus Section -->
         <section>
           <div class="flex items-center gap-2 mb-4 px-4 sm:px-0">
-            <UIcon name="i-lucide-paperclip" class="w-5 h-5 text-primary-500" />
+            <UIcon name="i-lucide-paperclip" class="w-5 h-5 text-muted" />
             <h2 class="text-lg font-semibold text-highlighted">
               {{ t('page_focus_area') }}
             </h2>
@@ -105,7 +105,7 @@
         <!-- Current Advices Section -->
         <section>
           <div class="flex items-center gap-2 mb-4 px-4 sm:px-0">
-            <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-primary-500" />
+            <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-muted" />
             <h2 class="text-lg font-semibold text-highlighted">{{ t('page_current') }}</h2>
           </div>
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-0 lg:gap-4">
@@ -186,7 +186,7 @@
           :description="t('page_clear_modal_description')"
         >
           <template #content>
-            <UCard :ui="{ root: 'divide-y divide-gray-100 dark:divide-gray-800' }">
+            <UCard :ui="{ root: 'divide-y divide-default' }">
               <template #header>
                 <div class="flex items-center justify-between">
                   <h3 class="text-base font-semibold text-highlighted">

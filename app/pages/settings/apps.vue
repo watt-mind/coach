@@ -114,10 +114,7 @@
         v-else-if="mergedApps.length === 0"
         class="py-12 text-center border-2 border-dashed border-default rounded-xl mt-6"
       >
-        <UIcon
-          name="i-lucide-box"
-          class="w-12 h-12 text-gray-300 dark:text-gray-700 mx-auto mb-3"
-        />
+        <UIcon name="i-lucide-box" class="w-12 h-12 text-dimmed mx-auto mb-3" />
         <p class="text-sm text-muted font-medium">
           {{ tr('apps_empty', 'No applications are available yet.') }}
         </p>

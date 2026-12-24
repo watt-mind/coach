@@ -5,7 +5,7 @@
     </div>
 
     <div v-else-if="error" class="flex items-center justify-center h-full min-h-[300px]">
-      <p class="text-red-600 dark:text-red-400 font-semibold text-xs">
+      <p class="text-error font-semibold text-xs">
         {{ error }}
       </p>
     </div>
@@ -31,11 +31,11 @@
             <UIcon
               :name="ctlChange > 0 ? 'i-lucide-trending-up' : 'i-lucide-trending-down'"
               class="size-3"
-              :class="ctlChange > 0 ? 'text-green-500' : 'text-red-500'"
+              :class="ctlChange > 0 ? 'text-success' : 'text-error'"
             />
             <span
               class="text-xs font-semibold"
-              :class="ctlChange > 0 ? 'text-green-600' : 'text-red-600'"
+              :class="ctlChange > 0 ? 'text-success' : 'text-error'"
             >
               {{ t('pmc_change', { change: (ctlChange > 0 ? '+' : '') + ctlChange.toFixed(1) }) }}
             </span>
@@ -60,11 +60,11 @@
             <UIcon
               :name="atlChange > 0 ? 'i-lucide-trending-up' : 'i-lucide-trending-down'"
               class="size-3"
-              :class="atlChange > 0 ? 'text-red-500' : 'text-green-500'"
+              :class="atlChange > 0 ? 'text-error' : 'text-success'"
             />
             <span
               class="text-xs font-semibold"
-              :class="atlChange > 0 ? 'text-red-600' : 'text-green-600'"
+              :class="atlChange > 0 ? 'text-error' : 'text-success'"
             >
               {{ t('pmc_change', { change: (atlChange > 0 ? '+' : '') + atlChange.toFixed(1) }) }}
             </span>
@@ -184,12 +184,8 @@
 
             <div v-if="activeExplanation.formula" class="space-y-1.5">
               <span class="text-xs font-medium text-muted">{{ t('pmc_modal_formula') }}</span>
-              <div
-                class="p-3 bg-blue-50/50 dark:bg-blue-900/10 rounded-lg border border-blue-100/50 dark:border-blue-800/30"
-              >
-                <code class="text-xs font-semibold text-blue-600 dark:text-blue-400">{{
-                  activeExplanation.formula
-                }}</code>
+              <div class="p-3 bg-elevated rounded-lg border border-default">
+                <code class="text-xs font-semibold text-info">{{ activeExplanation.formula }}</code>
               </div>
             </div>
 
@@ -315,7 +311,7 @@
     fitness: {
       title: t.value('pmc_card_fitness'),
       icon: 'i-lucide-zap',
-      color: 'text-blue-500',
+      color: 'text-info',
       description: t.value('pmc_fitness_description'),
       formula: t.value('pmc_fitness_formula'),
       tip: t.value('pmc_fitness_tip')
@@ -323,7 +319,7 @@
     fatigue: {
       title: t.value('pmc_card_fatigue'),
       icon: 'i-lucide-flame',
-      color: 'text-orange-500',
+      color: 'text-warning',
       description: t.value('pmc_fatigue_description'),
       formula: t.value('pmc_fatigue_formula'),
       tip: t.value('pmc_fatigue_tip')
@@ -331,7 +327,7 @@
     form: {
       title: t.value('pmc_card_form'),
       icon: 'i-lucide-scale',
-      color: 'text-amber-500',
+      color: 'text-warning',
       description: t.value('pmc_form_description'),
       formula: t.value('pmc_form_formula'),
       tip: t.value('pmc_form_tip')
@@ -379,9 +375,9 @@
   }
 
   function getFormColorClass(tsb: number) {
-    if (tsb >= 5) return 'text-emerald-500'
-    if (tsb >= -10) return 'text-amber-500'
-    return 'text-red-500'
+    if (tsb >= 5) return 'text-success'
+    if (tsb >= -10) return 'text-warning'
+    return 'text-error'
   }
 
   function getFormStatusBg(tsb: number) {

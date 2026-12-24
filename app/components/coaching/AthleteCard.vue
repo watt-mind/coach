@@ -2,7 +2,7 @@
   <UCard
     class="flex flex-col h-full transition-all overflow-hidden group"
     :class="{
-      'hover:ring-2 hover:ring-primary-500 cursor-pointer': canInteract,
+      'hover:ring-2 hover:ring-primary cursor-pointer': canInteract,
       'opacity-80 grayscale-[0.5]': !canInteract
     }"
     :ui="mobileListCardUi"
@@ -19,7 +19,7 @@
           <div class="min-w-0">
             <h4
               class="text-sm font-semibold text-highlighted truncate transition-colors"
-              :class="{ 'group-hover:text-primary-600': canInteract }"
+              :class="{ 'group-hover:text-primary': canInteract }"
             >
               {{ athlete.name }}
             </h4>
@@ -59,10 +59,7 @@
           <p class="text-xs text-muted font-medium mb-0.5">
             {{ t('athlete_card_fitness') }}
           </p>
-          <p
-            v-if="!athlete.isMasked"
-            class="text-lg font-semibold text-blue-600 dark:text-blue-400 leading-tight"
-          >
+          <p v-if="!athlete.isMasked" class="text-lg font-semibold text-info leading-tight">
             {{ currentCTL !== undefined && currentCTL !== null ? Math.round(currentCTL) : '--' }}
           </p>
           <p v-else class="text-lg font-semibold text-dimmed leading-tight">--</p>
@@ -92,8 +89,8 @@
             :class="
               adherence7d !== null && adherence7d !== undefined
                 ? adherence7d >= 80
-                  ? 'text-green-600'
-                  : 'text-orange-500'
+                  ? 'text-success'
+                  : 'text-warning'
                 : 'text-muted'
             "
           >
@@ -125,7 +122,7 @@
         v-else
         class="h-16 w-full bg-muted/50 rounded-lg border border-dashed border-default flex items-center justify-center"
       >
-        <UIcon name="i-lucide-eye-off" class="w-5 h-5 text-neutral-200" />
+        <UIcon name="i-lucide-eye-off" class="w-5 h-5 text-dimmed" />
       </div>
 
       <!-- 3. Training Preview -->
@@ -141,10 +138,7 @@
           v-if="nextWorkout && !athlete.isMasked"
           class="flex items-center gap-2 bg-muted/30 p-2 rounded border border-dashed border-default"
         >
-          <UIcon
-            :name="getWorkoutIcon(nextWorkout.type)"
-            class="w-4 h-4 text-primary-500 shrink-0"
-          />
+          <UIcon :name="getWorkoutIcon(nextWorkout.type)" class="w-4 h-4 text-primary shrink-0" />
           <span class="text-xs font-semibold truncate text-default">
             {{ nextWorkout.title }}
           </span>
@@ -169,7 +163,7 @@
         <!-- Next Major Event -->
         <div
           v-if="nextEvent && !athlete.isMasked"
-          class="flex items-center gap-2 mt-2 px-1 text-orange-600 dark:text-orange-400"
+          class="flex items-center gap-2 mt-2 px-1 text-warning"
         >
           <UIcon name="i-lucide-flag" class="w-3.5 h-3.5" />
           <span class="text-xs font-semibold">
@@ -315,8 +309,8 @@
 
   const getTSBColor = (tsb: number | null) => {
     if (tsb === null) return 'text-muted'
-    if (tsb > 5) return 'text-green-500'
-    if (tsb < -20) return 'text-red-500'
+    if (tsb > 5) return 'text-success'
+    if (tsb < -20) return 'text-error'
     return 'text-highlighted'
   }
 

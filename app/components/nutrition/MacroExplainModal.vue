@@ -33,7 +33,7 @@
           </div>
           <div class="h-1.5 w-full bg-accented rounded-full overflow-hidden mt-2">
             <div
-              class="h-full bg-primary-500 rounded-full"
+              class="h-full bg-primary rounded-full"
               :style="{ width: `${Math.min((actual / target) * 100, 100)}%` }"
             />
           </div>
@@ -76,16 +76,12 @@
         </div>
 
         <!-- Coach Tip -->
-        <div
-          class="bg-primary-50 dark:bg-primary-950/20 p-4 rounded-xl border border-primary-100 dark:border-primary-900"
-        >
-          <p
-            class="text-sm font-semibold text-primary-700 dark:text-primary-300 flex items-center gap-2"
-          >
+        <div class="bg-primary/10 p-4 rounded-xl border border-primary/25">
+          <p class="text-sm font-semibold text-primary flex items-center gap-2">
             <UIcon name="i-lucide-lightbulb" class="w-4 h-4" />
             {{ t('coach_insight') }}
           </p>
-          <p class="text-xs text-primary-600 dark:text-primary-400 mt-1 leading-relaxed">
+          <p class="text-xs text-primary mt-1 leading-relaxed">
             {{ coachTip }}
           </p>
         </div>
@@ -136,13 +132,13 @@
   const macroInfo = computed(() => {
     switch (props.label) {
       case 'Carbs':
-        return { icon: 'i-tabler-bread', iconColor: 'text-yellow-500' }
+        return { icon: 'i-tabler-bread', iconColor: 'text-warning' }
       case 'Protein':
-        return { icon: 'i-tabler-egg', iconColor: 'text-blue-500' }
+        return { icon: 'i-tabler-egg', iconColor: 'text-info' }
       case 'Fat':
-        return { icon: 'i-tabler-droplet', iconColor: 'text-green-500' }
+        return { icon: 'i-tabler-droplet', iconColor: 'text-success' }
       default:
-        return { icon: 'i-tabler-flame', iconColor: 'text-orange-500' }
+        return { icon: 'i-tabler-flame', iconColor: 'text-warning' }
     }
   })
 

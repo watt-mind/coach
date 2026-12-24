@@ -58,25 +58,25 @@
     totalWorkouts: {
       label: t.value('metrics_total_workouts'),
       icon: 'i-lucide-chart-column',
-      iconClass: 'text-blue-500',
+      iconClass: 'text-info',
       unit: ''
     },
     analyzedWorkouts: {
       label: t.value('metrics_ai_analyzed'),
       icon: 'i-lucide-sparkles',
-      iconClass: 'text-emerald-500',
+      iconClass: 'text-success',
       unit: ''
     },
     avgScore: {
       label: t.value('metrics_avg_score'),
       icon: 'i-lucide-star',
-      iconClass: 'text-amber-500',
+      iconClass: 'text-warning',
       unit: ''
     },
     totalHours: {
       label: t.value('metrics_total_volume'),
       icon: 'i-lucide-clock',
-      iconClass: 'text-purple-500',
+      iconClass: 'text-muted',
       unit: 'h'
     }
   }))

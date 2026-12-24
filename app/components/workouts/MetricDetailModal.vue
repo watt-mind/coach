@@ -32,7 +32,7 @@
                   <span
                     v-if="delta7d !== null"
                     class="text-xs font-semibold"
-                    :class="delta7d >= 0 ? 'text-emerald-500' : 'text-rose-500'"
+                    :class="delta7d >= 0 ? 'text-success' : 'text-error'"
                   >
                     {{ delta7d >= 0 ? '↑' : '↓' }} {{ formatPercent(delta7d) }}
                   </span>
@@ -49,7 +49,7 @@
                   <span
                     v-if="delta45d !== null"
                     class="text-xs font-semibold"
-                    :class="delta45d >= 0 ? 'text-emerald-500' : 'text-rose-500'"
+                    :class="delta45d >= 0 ? 'text-success' : 'text-error'"
                   >
                     {{ delta45d >= 0 ? '↑' : '↓' }} {{ formatPercent(delta45d) }}
                   </span>
@@ -94,7 +94,7 @@
 
         <!-- Metric Explanation -->
         <div class="bg-muted rounded-xl p-5 border border-default">
-          <h4 class="text-sm font-semibold text-primary-500 mb-3 flex items-center gap-2">
+          <h4 class="text-sm font-semibold text-primary mb-3 flex items-center gap-2">
             <UIcon name="i-lucide-info" class="w-4 h-4" />
             {{ t('metric_modal_understanding') }}
           </h4>
@@ -178,7 +178,7 @@
                   <div class="text-base font-semibold text-highlighted tabular-nums">
                     {{ formatHistoryValue(point.value) }}
                   </div>
-                  <div class="text-xs text-primary-500 font-semibold">
+                  <div class="text-xs text-primary font-semibold">
                     {{ t('metric_modal_open') }}
                   </div>
                 </div>

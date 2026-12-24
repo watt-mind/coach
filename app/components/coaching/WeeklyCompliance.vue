@@ -62,7 +62,7 @@
             <tr
               class="border-b border-default hover:bg-muted/30 transition-colors cursor-pointer"
               :class="{
-                'bg-primary-50/30 dark:bg-primary-950/10': expandedAthleteId === athlete.id
+                'bg-primary/10': expandedAthleteId === athlete.id
               }"
               @click="
                 () => {
@@ -189,17 +189,17 @@
   function getStatusClasses(status: string) {
     switch (status) {
       case 'completed':
-        return 'bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400 ring-1 ring-green-200 dark:ring-green-800'
+        return 'bg-success/10 text-success ring-1 ring-success/25'
       case 'partially_completed':
-        return 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400 ring-1 ring-yellow-200 dark:ring-yellow-800'
+        return 'bg-warning/10 text-warning ring-1 ring-warning/25'
       case 'unscheduled_completed':
-        return 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/20 dark:text-emerald-400 ring-1 ring-emerald-100 dark:ring-emerald-800/50'
+        return 'bg-success/10 text-success ring-1 ring-success/25'
       case 'missed':
-        return 'bg-orange-100 text-orange-600 dark:bg-orange-900/30 dark:text-orange-400 ring-1 ring-orange-200 dark:ring-orange-800'
+        return 'bg-warning/10 text-warning ring-1 ring-warning/25'
       case 'planned':
-        return 'bg-blue-50 text-blue-500 dark:bg-blue-900/20 dark:text-blue-400 border border-dashed border-blue-200 dark:border-blue-800'
+        return 'bg-elevated text-info border border-dashed border-default'
       default:
-        return 'bg-muted/20 text-neutral-300 dark:text-neutral-700'
+        return 'bg-muted/20 text-dimmed'
     }
   }
 

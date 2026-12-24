@@ -11,7 +11,7 @@
     <template #header>
       <div class="flex items-center justify-between w-full">
         <div class="flex items-center gap-2">
-          <UIcon name="i-lucide-search" class="w-6 h-6 text-primary-500" />
+          <UIcon name="i-lucide-search" class="w-6 h-6 text-muted" />
           <h3 class="text-base font-semibold text-highlighted">{{ t('search_title') }}</h3>
         </div>
         <UButton
@@ -89,7 +89,7 @@
         <!-- Error / Warning Alert -->
         <div
           v-if="errorMessage"
-          class="p-3 text-sm rounded-lg bg-error-50 dark:bg-error-950/40 border border-error-200 dark:border-error-800 text-error-700 dark:text-error-300 flex items-center gap-2"
+          class="p-3 text-sm rounded-lg bg-error/10 border border-error/25 text-error flex items-center gap-2"
         >
           <UIcon name="i-lucide-triangle-alert" class="w-4 h-4 shrink-0" />
           <span>{{ errorMessage }}</span>
@@ -103,7 +103,7 @@
             class="p-3 rounded-lg border transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-2"
             :class="
               selectedItem === item
-                ? 'border-primary-500 bg-primary-50/50 dark:bg-primary-950/30'
+                ? 'border-primary bg-primary/10'
                 : 'border-default hover:border-accented bg-muted/50'
             "
             @click="selectItem(item)"
@@ -123,9 +123,7 @@
               </p>
             </div>
             <div class="flex items-center gap-2 text-xs font-mono">
-              <span
-                class="px-2 py-1 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 font-semibold"
-              >
+              <span class="px-2 py-1 rounded bg-warning/10 text-warning font-semibold">
                 {{ Math.round(item.nutrients_per_100g.calories_kcal) }} kcal
               </span>
               <span class="text-toned">
@@ -147,12 +145,10 @@
         <!-- Portion Size Calculator -->
         <div
           v-if="selectedItem"
-          class="p-4 rounded-xl border border-primary-200 dark:border-primary-800 bg-primary-50/30 dark:bg-primary-950/20 space-y-3"
+          class="p-4 rounded-xl border border-primary/25 bg-primary/10 space-y-3"
         >
           <div class="flex items-center justify-between">
-            <h4
-              class="text-sm font-semibold text-primary-700 dark:text-primary-300 flex items-center gap-1.5"
-            >
+            <h4 class="text-sm font-semibold text-primary flex items-center gap-1.5">
               <UIcon name="i-lucide-calculator" class="w-4 h-4" />
               {{ t('portion_calculator') }}
             </h4>
@@ -196,14 +192,12 @@
           </div>
 
           <!-- Calculated Macros Summary -->
-          <div
-            class="grid grid-cols-4 gap-2 text-center pt-2 border-t border-primary-200/60 dark:border-primary-800/60"
-          >
+          <div class="grid grid-cols-4 gap-2 text-center pt-2 border-t border-primary/25">
             <div class="p-2 rounded bg-elevated/80">
               <div class="text-xs text-muted font-medium">
                 {{ t('history_table_calories') }}
               </div>
-              <div class="text-base font-semibold text-amber-600 dark:text-amber-400">
+              <div class="text-base font-semibold text-warning">
                 {{ calculatedPortion.calories }}
               </div>
             </div>
@@ -211,15 +205,13 @@
               <div class="text-xs text-muted font-medium">
                 {{ t('history_table_carbs') }}
               </div>
-              <div class="text-base font-semibold text-blue-600 dark:text-blue-400">
-                {{ calculatedPortion.carbs_g }}g
-              </div>
+              <div class="text-base font-semibold text-info">{{ calculatedPortion.carbs_g }}g</div>
             </div>
             <div class="p-2 rounded bg-elevated/80">
               <div class="text-xs text-muted font-medium">
                 {{ t('history_table_protein') }}
               </div>
-              <div class="text-base font-semibold text-emerald-600 dark:text-emerald-400">
+              <div class="text-base font-semibold text-success">
                 {{ calculatedPortion.protein_g }}g
               </div>
             </div>
@@ -227,9 +219,7 @@
               <div class="text-xs text-muted font-medium">
                 {{ t('history_table_fat') }}
               </div>
-              <div class="text-base font-semibold text-rose-600 dark:text-rose-400">
-                {{ calculatedPortion.fat_g }}g
-              </div>
+              <div class="text-base font-semibold text-error">{{ calculatedPortion.fat_g }}g</div>
             </div>
           </div>
         </div>

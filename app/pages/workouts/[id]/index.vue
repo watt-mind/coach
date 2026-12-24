@@ -292,7 +292,7 @@
                     variant="ghost"
                     size="xs"
                     icon="i-lucide-hash"
-                    class="hover:text-primary-500 p-0 h-auto font-semibold"
+                    class="hover:text-primary p-0 h-auto font-semibold"
                     @click="
                       () => {
                         showTagEditor = !showTagEditor
@@ -366,7 +366,7 @@
                 </div>
                 <div
                   v-if="intervalsSourceTags.length > 0"
-                  class="flex flex-wrap items-center gap-2 pt-2 border-t border-white/5"
+                  class="flex flex-wrap items-center gap-2 pt-2 border-t border-default"
                 >
                   <span class="text-xs font-medium text-muted">{{
                     t('detail_intervals_sync')
@@ -514,7 +514,7 @@
                     "
                   />
                   <div class="flex flex-col">
-                    <span class="text-2xs text-primary-500 font-semibold">
+                    <span class="text-2xs text-primary font-semibold">
                       {{ formatDateWeekday(workout.date) }}
                     </span>
                     <span class="text-xs text-muted font-medium">
@@ -588,7 +588,7 @@
                   <div v-if="achievements.length > 0" class="flex flex-wrap gap-1.5 mt-2">
                     <template v-for="pb in achievements" :key="pb.type">
                       <div
-                        class="flex items-center gap-1 bg-yellow-500/10 text-yellow-500 px-2 py-0.5 rounded-full border border-yellow-500/20 font-semibold text-2xs animate-pulse-slow"
+                        class="flex items-center gap-1 bg-warning/10 text-warning px-2 py-0.5 rounded-full border border-warning/25 font-semibold text-2xs animate-pulse-slow"
                       >
                         <UIcon name="i-lucide-trophy" class="w-2.5 h-2.5" />
                         {{ pb.label }}
@@ -601,20 +601,20 @@
                 <NuxtLink
                   v-if="workout.summaryPolyline"
                   :to="`/workouts/${workout.id}/map`"
-                  class="shrink-0 w-20 h-20 rounded-xl bg-black border border-white/10 overflow-hidden relative group shadow-sm"
+                  class="shrink-0 w-20 h-20 rounded-xl bg-black border border-default overflow-hidden relative group"
                 >
                   <UiWorkoutRoutePreview
                     :polyline="workout.summaryPolyline"
                     size="w-full h-full"
-                    class="text-primary-500/40"
+                    class="text-primary"
                   />
                   <div
-                    class="absolute inset-0 bg-primary-500/5 group-hover:bg-primary-500/10 transition-colors"
+                    class="absolute inset-0 bg-primary/5 group-hover:bg-primary/10 transition-colors"
                   />
                   <div
                     class="absolute bottom-0 left-0 right-0 py-1 px-1 bg-black/60 backdrop-blur-sm text-center"
                   >
-                    <span class="text-2xs font-semibold text-primary-400">{{
+                    <span class="text-2xs font-semibold text-primary">{{
                       t('detail_map_upper')
                     }}</span>
                   </div>
@@ -623,7 +623,7 @@
             </div>
 
             <!-- HERO DATA ROW -->
-            <div class="flex items-center justify-between py-2 border-y border-white/5">
+            <div class="flex items-center justify-between py-2 border-y border-default">
               <div v-if="workout.distanceMeters" class="flex-1 flex flex-col items-center gap-1">
                 <span class="text-2xs font-medium text-muted">{{ t('metrics_distance') }}</span>
                 <div class="flex items-baseline gap-1">
@@ -636,7 +636,7 @@
                 </div>
               </div>
 
-              <div class="w-px h-10 bg-white/5" />
+              <div class="w-px h-10 bg-elevated" />
 
               <div class="flex-1 flex flex-col items-center gap-1">
                 <span class="text-2xs font-medium text-muted">{{ t('detail_time') }}</span>
@@ -645,7 +645,7 @@
                 </span>
               </div>
 
-              <div class="w-px h-10 bg-white/5" />
+              <div class="w-px h-10 bg-elevated" />
 
               <div
                 v-if="workout.tss || workout.trainingLoad"
@@ -662,12 +662,12 @@
             </div>
 
             <!-- SECONDARY METRIC GRID -->
-            <div class="p-5 rounded-xl bg-white/[0.02] border border-white/5 shadow-inner">
+            <div class="p-5 rounded-xl bg-muted border border-default">
               <div class="grid grid-cols-3 gap-x-4 gap-y-8">
                 <div v-if="workout.averageWatts" class="flex flex-col items-center">
                   <span class="text-2xs font-medium text-muted mb-1">{{ t('detail_power') }}</span>
                   <div class="flex items-baseline gap-0.5">
-                    <span class="text-base font-semibold text-purple-400 tabular-nums">{{
+                    <span class="text-base font-semibold text-muted tabular-nums">{{
                       workout.averageWatts
                     }}</span>
                     <span class="text-2xs font-medium text-muted">W</span>
@@ -676,7 +676,7 @@
                 <div v-if="workout.normalizedPower" class="flex flex-col items-center">
                   <span class="text-2xs font-medium text-muted mb-1">NP</span>
                   <div class="flex items-baseline gap-0.5">
-                    <span class="text-base font-semibold text-indigo-400 tabular-nums">{{
+                    <span class="text-base font-semibold text-info tabular-nums">{{
                       workout.normalizedPower
                     }}</span>
                     <span class="text-2xs font-medium text-muted">W</span>
@@ -685,7 +685,7 @@
                 <div v-if="workout.averageHr" class="flex flex-col items-center">
                   <span class="text-2xs font-medium text-muted mb-1">{{ t('detail_heart') }}</span>
                   <div class="flex items-baseline gap-0.5">
-                    <span class="text-base font-semibold text-pink-400 tabular-nums">{{
+                    <span class="text-base font-semibold text-muted tabular-nums">{{
                       workout.averageHr
                     }}</span>
                     <span class="text-2xs font-medium text-muted">bpm</span>
@@ -722,7 +722,7 @@
                 variant="subtle"
                 size="sm"
                 icon="i-lucide-hash"
-                class="bg-white/5 border-white/10 font-semibold text-xs py-2"
+                class="bg-elevated border-default font-semibold text-xs py-2"
                 @click="
                   () => {
                     showTagEditor = !showTagEditor
@@ -738,10 +738,7 @@
                 }}
               </UButton>
 
-              <div
-                v-if="showTagEditor"
-                class="p-4 bg-white/[0.02] border border-white/5 rounded-xl"
-              >
+              <div v-if="showTagEditor" class="p-4 bg-muted border border-default rounded-xl">
                 <UInputTags
                   v-model="localTagDraft"
                   :placeholder="t('detail_add_tags_ellipsis')"
@@ -780,7 +777,7 @@
             <!-- Description (Mobile) -->
             <div
               v-if="workout.description"
-              class="p-4 bg-white/[0.01] border-l-2 border-primary-500/20 rounded-r-xl text-muted text-xs leading-relaxed whitespace-pre-wrap"
+              class="p-4 bg-muted border-l-2 border-primary/25 rounded-r-xl text-muted text-xs leading-relaxed whitespace-pre-wrap"
             >
               {{ workout.description }}
             </div>
@@ -788,12 +785,10 @@
             <!-- Performance Metrics Chart (Mobile) -->
             <div class="flex flex-col gap-4">
               <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
-                <UIcon name="i-lucide-chart-column" class="w-3.5 h-3.5 text-primary-500" />
+                <UIcon name="i-lucide-chart-column" class="w-3.5 h-3.5 text-muted" />
                 {{ t('detail_performance_metrics') }}
               </h2>
-              <div
-                class="p-4 rounded-xl bg-muted border border-default min-h-[200px] shadow-sm dark:shadow-none"
-              >
+              <div class="p-4 rounded-xl bg-muted border border-default min-h-[200px]">
                 <PerformanceScoreChart
                   v-if="workout.overallScore || workout.technicalScore"
                   :scores="{
@@ -819,13 +814,13 @@
             <!-- System Impact Grid (Mobile 2x2) -->
             <div class="flex flex-col gap-4">
               <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
-                <UIcon name="i-lucide-heart" class="w-3.5 h-3.5 text-orange-500" />
+                <UIcon name="i-lucide-heart" class="w-3.5 h-3.5 text-muted" />
                 {{ t('impact_header') }}
               </h2>
               <div class="grid grid-cols-2 gap-3">
                 <!-- CTL -->
                 <div
-                  class="p-4 rounded-xl border border-[#00DC82]/10 bg-white dark:bg-[#00DC82]/[0.02] flex flex-col justify-between cursor-pointer active:bg-zinc-100 dark:active:bg-[#00DC82]/[0.05] transition-all shadow-sm dark:shadow-none"
+                  class="p-4 rounded-xl border border-primary/25 bg-default flex flex-col justify-between cursor-pointer active:bg-elevated transition-all"
                   @click="
                     () => {
                       handleOpenMetric({
@@ -836,7 +831,7 @@
                   "
                 >
                   <div class="flex items-center gap-2 opacity-60 mb-2">
-                    <UIcon name="i-lucide-heart" class="w-3 h-3 text-[#00DC82]" />
+                    <UIcon name="i-lucide-heart" class="w-3 h-3 text-primary" />
                     <span class="text-2xs font-medium text-muted">{{ t('detail_fitness') }}</span>
                   </div>
                   <span class="text-2xl font-bold text-highlighted tabular-nums">{{
@@ -845,7 +840,7 @@
                 </div>
                 <!-- ATL -->
                 <div
-                  class="p-4 rounded-xl border border-orange-500/10 bg-white dark:bg-orange-500/[0.02] flex flex-col justify-between cursor-pointer active:bg-zinc-100 dark:active:bg-orange-500/[0.05] transition-all shadow-sm dark:shadow-none"
+                  class="p-4 rounded-xl border border-warning/25 bg-default flex flex-col justify-between cursor-pointer active:bg-elevated transition-all"
                   @click="
                     () => {
                       handleOpenMetric({
@@ -856,7 +851,7 @@
                   "
                 >
                   <div class="flex items-center gap-2 opacity-60 mb-2">
-                    <UIcon name="i-lucide-flame" class="w-3 h-3 text-orange-500" />
+                    <UIcon name="i-lucide-flame" class="w-3 h-3 text-muted" />
                     <span class="text-2xs font-medium text-muted">{{ t('detail_fatigue') }}</span>
                   </div>
                   <span class="text-2xl font-bold text-highlighted tabular-nums">{{
@@ -865,7 +860,7 @@
                 </div>
                 <!-- TSS -->
                 <div
-                  class="p-4 rounded-xl border border-[#00DC82]/10 bg-white dark:bg-[#00DC82]/[0.02] flex flex-col justify-between cursor-pointer active:bg-zinc-100 dark:active:bg-[#00DC82]/[0.05] transition-all shadow-sm dark:shadow-none"
+                  class="p-4 rounded-xl border border-primary/25 bg-default flex flex-col justify-between cursor-pointer active:bg-elevated transition-all"
                   @click="
                     () => {
                       handleOpenMetric({
@@ -876,7 +871,7 @@
                   "
                 >
                   <div class="flex items-center gap-2 opacity-60 mb-2">
-                    <UIcon name="i-lucide-zap" class="w-3 h-3 text-[#00DC82]" />
+                    <UIcon name="i-lucide-zap" class="w-3 h-3 text-primary" />
                     <span class="text-2xs font-medium text-muted">{{ t('detail_load') }}</span>
                   </div>
                   <span class="text-2xl font-bold text-highlighted tabular-nums">{{
@@ -885,7 +880,7 @@
                 </div>
                 <!-- TSB -->
                 <div
-                  class="p-4 rounded-xl border border-blue-500/10 bg-white dark:bg-blue-500/[0.02] flex flex-col justify-between cursor-pointer active:bg-zinc-100 dark:active:bg-blue-500/[0.05] transition-all shadow-sm dark:shadow-none"
+                  class="p-4 rounded-xl border border-default bg-default flex flex-col justify-between cursor-pointer active:bg-elevated transition-all"
                   @click="
                     () => {
                       handleOpenMetric({ key: 'Form (TSB)', value: calculateForm(workout) || 0 })
@@ -893,10 +888,10 @@
                   "
                 >
                   <div class="flex items-center gap-2 opacity-60 mb-2">
-                    <UIcon name="i-lucide-scale" class="w-3 h-3 text-blue-500" />
+                    <UIcon name="i-lucide-scale" class="w-3 h-3 text-muted" />
                     <span class="text-2xs font-medium text-muted">{{ t('detail_form') }}</span>
                   </div>
-                  <span class="text-2xl font-bold text-blue-600 dark:text-blue-400 tabular-nums">
+                  <span class="text-2xl font-bold text-highlighted tabular-nums">
                     {{
                       calculateForm(workout) !== null
                         ? (calculateForm(workout)! > 0 ? '+' : '') + calculateForm(workout)
@@ -992,7 +987,7 @@
             <!-- Workout Info Card - 2/3 -->
             <div class="lg:col-span-2">
               <div
-                class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-4 sm:p-6 h-full border-x-0 sm:border-x border-y border-default"
+                class="bg-default rounded-none sm:rounded-xl p-4 sm:p-6 h-full border-x-0 sm:border-x border-y border-default"
               >
                 <!-- Navigation & Date -->
                 <div
@@ -1013,7 +1008,7 @@
                       "
                     />
                     <div class="flex flex-col">
-                      <div class="text-xs font-semibold text-primary-500">
+                      <div class="text-xs font-semibold text-primary">
                         {{ formatDateWeekday(workout.date) }}
                       </div>
                       <div class="text-xs font-semibold text-highlighted sm:text-sm">
@@ -1134,7 +1129,7 @@
                             :text="`${pb.label}: ${pb.displayValue}${pb.unit === 's' ? '' : pb.unit}`"
                           >
                             <div
-                              class="flex items-center gap-0.5 bg-yellow-500/10 text-yellow-600 dark:text-yellow-400 px-1.5 py-0.5 rounded-full border border-yellow-500/20 lowercase font-semibold text-2xs"
+                              class="flex items-center gap-0.5 bg-warning/10 text-warning px-1.5 py-0.5 rounded-full border border-warning/25 lowercase font-semibold text-2xs"
                             >
                               <UIcon name="i-lucide-trophy" class="w-2.5 h-2.5" />
                               {{ pb.label }}
@@ -1221,7 +1216,7 @@
                 >
                   <div
                     v-if="workout.trainingLoad"
-                    class="group cursor-pointer rounded-xl border border-blue-100 bg-blue-50 p-3.5 transition-all hover:border-blue-500/50 active:scale-[0.98] dark:border-blue-800/50 dark:bg-blue-900/20 sm:p-4"
+                    class="group cursor-pointer rounded-xl border border-default bg-elevated p-3.5 transition-all hover:border-default active:scale-[0.98] sm:p-4"
                     @click="
                       () => {
                         handleOpenMetric({
@@ -1240,7 +1235,7 @@
                         arrow
                       >
                         <div
-                          class="text-xs font-semibold text-blue-600 dark:text-blue-400 border-b border-dashed border-blue-300 dark:border-blue-700 inline-block cursor-help"
+                          class="text-xs font-semibold text-info border-b border-dashed border-default inline-block cursor-help"
                         >
                           {{ t('metrics_tss') }}
                         </div>
@@ -1250,18 +1245,16 @@
                       </UTooltip>
                       <UIcon
                         name="i-lucide-search"
-                        class="w-4 h-4 text-blue-400 opacity-0 group-hover:opacity-100 transition-opacity"
+                        class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
                       />
                     </div>
-                    <div
-                      class="text-xl font-bold tracking-tight text-blue-900 dark:text-blue-100 sm:text-2xl"
-                    >
+                    <div class="text-xl font-bold tracking-tight text-highlighted sm:text-2xl">
                       {{ Math.round(workout.trainingLoad) }}
                     </div>
                   </div>
                   <div
                     v-if="workout.averageHr"
-                    class="group cursor-pointer rounded-xl border border-pink-100 bg-pink-50 p-3.5 transition-all hover:border-pink-500/50 active:scale-[0.98] dark:border-pink-800/50 dark:bg-pink-900/20 sm:p-4"
+                    class="group cursor-pointer rounded-xl border border-default bg-elevated p-3.5 transition-all hover:border-default active:scale-[0.98] sm:p-4"
                     @click="
                       () => {
                         handleOpenMetric({
@@ -1280,7 +1273,7 @@
                         arrow
                       >
                         <div
-                          class="text-xs font-semibold text-pink-600 dark:text-pink-400 mb-1 border-b border-dashed border-pink-300 dark:border-pink-700 inline-block cursor-help"
+                          class="text-xs font-semibold text-muted mb-1 border-b border-dashed border-default inline-block cursor-help"
                         >
                           {{ t('metrics_avg_hr') }}
                         </div>
@@ -1290,19 +1283,17 @@
                       </UTooltip>
                       <UIcon
                         name="i-lucide-search"
-                        class="w-4 h-4 text-pink-400 opacity-0 group-hover:opacity-100 transition-opacity"
+                        class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
                       />
                     </div>
-                    <div
-                      class="text-xl font-bold tracking-tight text-pink-900 dark:text-pink-100 sm:text-2xl"
-                    >
+                    <div class="text-xl font-bold tracking-tight text-highlighted sm:text-2xl">
                       {{ workout.averageHr }}
-                      <span class="text-xs font-semibold text-pink-500">bpm</span>
+                      <span class="text-xs font-semibold text-muted">bpm</span>
                     </div>
                   </div>
                   <div
                     v-if="workout.averageWatts"
-                    class="group cursor-pointer rounded-xl border border-purple-100 bg-purple-50 p-3.5 transition-all hover:border-purple-500/50 active:scale-[0.98] dark:border-purple-800/50 dark:bg-purple-900/20 sm:p-4"
+                    class="group cursor-pointer rounded-xl border border-default bg-elevated p-3.5 transition-all hover:border-default active:scale-[0.98] sm:p-4"
                     @click="
                       () => {
                         handleOpenMetric({
@@ -1321,7 +1312,7 @@
                         arrow
                       >
                         <div
-                          class="text-xs font-semibold text-purple-600 dark:text-purple-400 mb-1 border-b border-dashed border-purple-300 dark:border-purple-700 inline-block cursor-help"
+                          class="text-xs font-semibold text-muted mb-1 border-b border-dashed border-default inline-block cursor-help"
                         >
                           {{ t('metrics_avg_power') }}
                         </div>
@@ -1331,19 +1322,17 @@
                       </UTooltip>
                       <UIcon
                         name="i-lucide-search"
-                        class="w-4 h-4 text-purple-400 opacity-0 group-hover:opacity-100 transition-opacity"
+                        class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
                       />
                     </div>
-                    <div
-                      class="text-xl font-bold tracking-tight text-purple-900 dark:text-purple-100 sm:text-2xl"
-                    >
+                    <div class="text-xl font-bold tracking-tight text-highlighted sm:text-2xl">
                       {{ workout.averageWatts
-                      }}<span class="text-xs font-semibold text-purple-500">W</span>
+                      }}<span class="text-xs font-semibold text-muted">W</span>
                     </div>
                   </div>
                   <div
                     v-if="workout.normalizedPower"
-                    class="group cursor-pointer rounded-xl border border-indigo-100 bg-indigo-50 p-3.5 transition-all hover:border-indigo-500/50 active:scale-[0.98] dark:border-indigo-800/50 dark:bg-indigo-900/20 sm:p-4"
+                    class="group cursor-pointer rounded-xl border border-default bg-elevated p-3.5 transition-all hover:border-default active:scale-[0.98] sm:p-4"
                     @click="
                       () => {
                         handleOpenMetric({
@@ -1362,7 +1351,7 @@
                         arrow
                       >
                         <div
-                          class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 mb-1 border-b border-dashed border-indigo-300 dark:border-indigo-700 inline-block cursor-help"
+                          class="text-xs font-semibold text-info mb-1 border-b border-dashed border-default inline-block cursor-help"
                         >
                           {{ t('metrics_np') }}
                         </div>
@@ -1372,14 +1361,12 @@
                       </UTooltip>
                       <UIcon
                         name="i-lucide-search"
-                        class="w-4 h-4 text-indigo-400 opacity-0 group-hover:opacity-100 transition-opacity"
+                        class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
                       />
                     </div>
-                    <div
-                      class="text-xl font-bold tracking-tight text-indigo-900 dark:text-indigo-100 sm:text-2xl"
-                    >
+                    <div class="text-xl font-bold tracking-tight text-highlighted sm:text-2xl">
                       {{ workout.normalizedPower
-                      }}<span class="text-xs font-semibold text-indigo-500">W</span>
+                      }}<span class="text-xs font-semibold text-info">W</span>
                     </div>
                   </div>
                 </div>
@@ -1405,12 +1392,12 @@
                   workout.pacingScore ||
                   workout.executionScore
                 "
-                class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-4 sm:p-6 border-x-0 sm:border-x border-y border-default h-full"
+                class="bg-default rounded-none sm:rounded-xl p-4 sm:p-6 border-x-0 sm:border-x border-y border-default h-full"
               >
                 <h2
                   class="text-lg font-semibold text-highlighted mb-4 flex items-center gap-2 sm:mb-6"
                 >
-                  <UIcon name="i-lucide-star" class="w-4 h-4 text-amber-500" />
+                  <UIcon name="i-lucide-star" class="w-4 h-4 text-warning" />
                   {{ t('performance_summary_header') }}
                 </h2>
                 <div class="h-[180px] sm:h-[200px]">
@@ -1428,7 +1415,7 @@
               <!-- Placeholder for when analysis is missing -->
               <div
                 v-else
-                class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-4 sm:p-6 border-x-0 sm:border-x border-y border-default h-full flex flex-col items-center justify-center text-center"
+                class="bg-default rounded-none sm:rounded-xl p-4 sm:p-6 border-x-0 sm:border-x border-y border-default h-full flex flex-col items-center justify-center text-center"
               >
                 <div class="w-12 h-12 bg-muted rounded-full flex items-center justify-center mb-4">
                   <UIcon name="i-lucide-sparkles" class="w-6 h-6 text-dimmed" />
@@ -1461,19 +1448,19 @@
             <div
               v-for="detection in detectedThresholds"
               :key="detection.type"
-              class="relative overflow-hidden bg-neutral-50 dark:bg-[#1A1A1A] border border-default rounded-xl p-6 sm:p-8 shadow-sm transition-all duration-300 group"
+              class="relative overflow-hidden bg-muted border border-default rounded-xl p-6 sm:p-8 transition-all duration-300 group"
             >
               <!-- Decorative Accent -->
-              <div class="absolute top-0 left-0 w-1 h-full bg-primary-500" />
+              <div class="absolute top-0 left-0 w-1 h-full bg-primary" />
 
               <div class="flex flex-col lg:flex-row lg:items-center gap-8 lg:gap-12">
                 <!-- Left: Content & Context -->
                 <div class="flex-1 space-y-4">
                   <div class="flex items-center gap-3">
                     <div
-                      class="w-8 h-8 rounded-lg bg-primary-500/10 flex items-center justify-center border border-primary-500/20"
+                      class="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center border border-primary/25"
                     >
-                      <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-primary-500" />
+                      <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-muted" />
                     </div>
                     <h3 class="text-base font-semibold text-highlighted">
                       {{ t('level_up_detected', { sport: detection.sportName }) }}
@@ -1559,7 +1546,7 @@
                     <div class="flex flex-col items-center gap-1">
                       <div
                         v-if="detection.percent > 0"
-                        class="text-2xs font-semibold text-primary-500 bg-primary-500/10 px-2 py-0.5 rounded-full"
+                        class="text-2xs font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full"
                       >
                         +{{ detection.percent }}%
                       </div>
@@ -1568,7 +1555,7 @@
 
                     <!-- New Value -->
                     <div class="text-center relative">
-                      <div class="text-xs font-semibold text-primary-500 mb-1">
+                      <div class="text-xs font-semibold text-primary mb-1">
                         {{ t('level_up_new') }}
                       </div>
                       <div class="text-3xl font-bold text-highlighted flex items-baseline gap-1">
@@ -1757,12 +1744,12 @@
                 <div class="flex items-center gap-3">
                   <div
                     v-if="workout.aiAnalysisStatus === 'QUOTA_EXCEEDED' && !workout.aiAnalysis"
-                    class="rounded-xl border border-amber-300/60 bg-amber-50 dark:bg-amber-950/20 px-4 py-3 text-left max-w-md"
+                    class="rounded-xl border border-warning/25 bg-warning/10 px-4 py-3 text-left max-w-md"
                   >
-                    <p class="text-xs font-semibold text-amber-900 dark:text-amber-100">
+                    <p class="text-xs font-semibold text-warning">
                       {{ t('analysis_quota_skipped_title') }}
                     </p>
-                    <p class="text-2xs text-amber-800/90 dark:text-amber-200 mt-1">
+                    <p class="text-2xs text-warning mt-1">
                       {{ t('analysis_quota_skipped_desc') }}
                     </p>
                     <div class="flex flex-wrap gap-2 mt-3">
@@ -1966,7 +1953,7 @@
                 </div>
                 <div
                   v-if="workout.aiAnalyzedAt"
-                  class="flex justify-between items-center pt-8 border-t border-white/5"
+                  class="flex justify-between items-center pt-8 border-t border-default"
                 >
                   <div class="text-xs font-medium text-muted">
                     {{ t('detail_legacy_sync', { date: formatDate(workout.aiAnalyzedAt) }) }}
@@ -1979,7 +1966,7 @@
                 v-else-if="workout.aiAnalysisStatus === 'FAILED' && !isAnalyzingWorkout"
                 class="text-center py-24 relative z-10"
               >
-                <UIcon name="i-lucide-triangle-alert" class="w-10 h-10 text-error-500" />
+                <UIcon name="i-lucide-triangle-alert" class="w-10 h-10 text-error" />
                 <p class="text-sm font-semibold text-highlighted mt-4 mb-2">
                   {{ t('analyzing_failed_title') }}
                 </p>
@@ -2003,11 +1990,11 @@
 
               <div v-else-if="!isAnalyzingWorkout" class="text-center py-24 relative z-10">
                 <div
-                  class="w-20 h-20 bg-white/5 rounded-xl flex items-center justify-center mx-auto mb-8 border border-white/10 group-hover:border-primary-500/30 transition-colors"
+                  class="w-20 h-20 bg-elevated rounded-xl flex items-center justify-center mx-auto mb-8 border border-default group-hover:border-primary/25 transition-colors"
                 >
                   <UIcon
                     name="i-lucide-zap"
-                    class="w-10 h-10 text-toned opacity-40 group-hover:text-primary-500 transition-colors"
+                    class="w-10 h-10 text-toned opacity-40 group-hover:text-primary transition-colors"
                   />
                 </div>
                 <p class="text-sm font-semibold text-highlighted mb-2">
@@ -2034,14 +2021,14 @@
               <div v-else class="text-center py-24 relative z-10">
                 <div class="relative w-20 h-20 mx-auto mb-8">
                   <div
-                    class="absolute inset-0 rounded-full border-2 border-primary-500/20 animate-ping"
+                    class="absolute inset-0 rounded-full border-2 border-primary/25 animate-ping"
                   />
                   <div
-                    class="absolute inset-0 rounded-full border-t-2 border-primary-500 animate-spin"
+                    class="absolute inset-0 rounded-full border-t-2 border-primary animate-spin"
                   />
                   <UIcon
                     name="i-lucide-cpu"
-                    class="absolute inset-0 m-auto w-8 h-8 text-primary-500 animate-pulse"
+                    class="absolute inset-0 m-auto w-8 h-8 text-muted animate-pulse"
                   />
                 </div>
                 <p class="text-sm text-highlighted font-semibold animate-pulse">
@@ -2065,7 +2052,7 @@
               {{ t('sections_power_curve') }}
             </h2>
             <div
-              class="bg-default rounded-none sm:rounded-xl shadow-sm p-6 sm:p-10 border-x-0 sm:border-x border-y border-default relative overflow-hidden"
+              class="bg-default rounded-none sm:rounded-xl p-6 sm:p-10 border-x-0 sm:border-x border-y border-default relative overflow-hidden"
             >
               <PowerCurveChart :workout-id="workout.id" />
             </div>
@@ -2094,11 +2081,11 @@
               </UButton>
             </h2>
             <div
-              class="bg-default rounded-none sm:rounded-xl shadow-sm p-0 border-x-0 sm:border-x border-y border-default relative overflow-hidden"
+              class="bg-default rounded-none sm:rounded-xl p-0 border-x-0 sm:border-x border-y border-default relative overflow-hidden"
             >
               <IntervalsAnalysis
                 :workout-id="workout.id"
-                class="!bg-transparent !border-none !shadow-none !p-6 sm:!p-10"
+                class="!bg-transparent !border-none !p-6 sm:!p-10"
               />
             </div>
           </div>
@@ -2230,7 +2217,7 @@
               v-model="workout.notes"
               :notes-updated-at="workout.notesUpdatedAt"
               :api-endpoint="`/api/workouts/${workout.id}/notes`"
-              class="rounded-none sm:rounded-xl border-x-0 sm:border-x border-y shadow-none sm:shadow"
+              class="rounded-none sm:rounded-xl border-x-0 sm:border-x border-y"
               @update:notes-updated-at="workout.notesUpdatedAt = $event"
             />
           </div>
@@ -2246,7 +2233,7 @@
               {{ t('sections_metrics') }}
             </h2>
             <div
-              class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-default grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-3"
+              class="bg-default rounded-none sm:rounded-xl p-6 border-x-0 sm:border-x border-y border-default grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-3"
             >
               <div
                 v-for="metric in availableMetrics"
@@ -2270,7 +2257,7 @@
                     arrow
                   >
                     <span
-                      class="text-xs font-medium text-muted border-b border-dashed border-accented cursor-help group-hover:text-primary-500 group-hover:border-primary-300 transition-colors"
+                      class="text-xs font-medium text-muted border-b border-dashed border-accented cursor-help group-hover:text-primary group-hover:border-primary/25 transition-colors"
                       >{{ metric.label }}</span
                     >
                     <template #content>
@@ -2281,7 +2268,7 @@
                   </UTooltip>
                   <span
                     v-else
-                    class="text-xs font-medium text-muted group-hover:text-primary-500 transition-colors"
+                    class="text-xs font-medium text-muted group-hover:text-primary transition-colors"
                   >
                     {{ metric.label }}
                   </span>
@@ -2307,12 +2294,12 @@
 
             <div
               v-if="hasAnalysisFactsPanel"
-              class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-default"
+              class="bg-default rounded-none sm:rounded-xl p-6 border-x-0 sm:border-x border-y border-default"
             >
               <div class="flex flex-col gap-5">
                 <div class="flex items-center justify-between gap-4 flex-wrap">
                   <div class="flex items-center gap-2">
-                    <UIcon name="i-lucide-flask-conical" class="w-5 h-5 text-amber-500" />
+                    <UIcon name="i-lucide-flask-conical" class="w-5 h-5 text-muted" />
                     <div class="flex flex-col">
                       <h3 class="text-base font-semibold text-highlighted">
                         {{ t('detail_facts_title') }}
@@ -2350,9 +2337,9 @@
 
                 <div
                   v-if="!analysisFactsOpen"
-                  class="rounded-xl bg-amber-50/70 dark:bg-amber-950/20 p-4 border border-amber-100 dark:border-amber-900/40"
+                  class="rounded-xl bg-warning/10 p-4 border border-warning/25"
                 >
-                  <div class="text-xs font-semibold text-amber-700 dark:text-amber-400 mb-2">
+                  <div class="text-xs font-semibold text-warning mb-2">
                     {{ t('detail_collapsed_summary') }}
                   </div>
                   <div class="flex flex-wrap gap-2">
@@ -2443,7 +2430,7 @@
               {{ t('sections_streams') }}
             </h2>
             <div
-              class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-default flex flex-wrap gap-2.5"
+              class="bg-default rounded-none sm:rounded-xl p-6 border-x-0 sm:border-x border-y border-default flex flex-wrap gap-2.5"
             >
               <UBadge
                 v-for="stream in availableStreams"
@@ -2451,7 +2438,7 @@
                 color="neutral"
                 variant="subtle"
                 size="sm"
-                class="cursor-pointer hover:bg-primary-50 dark:hover:bg-primary-950 transition-colors font-semibold text-xs px-2.5 py-1"
+                class="cursor-pointer hover:bg-primary/10 transition-colors font-semibold text-xs px-2.5 py-1"
                 @click="
                   () => {
                     void openStreamModal({
@@ -2494,23 +2481,20 @@
               {{ t('version_header') }}
             </h2>
             <div
-              class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-default"
+              class="bg-default rounded-none sm:rounded-xl p-6 border-x-0 sm:border-x border-y border-default"
             >
               <!-- Case 1: This is a duplicate -->
               <div
                 v-if="workout.isDuplicate"
-                class="bg-yellow-50 dark:bg-yellow-900/20 p-4 rounded-lg border border-yellow-200 dark:border-yellow-800"
+                class="bg-warning/10 p-4 rounded-lg border border-warning/25"
               >
                 <div class="flex items-start gap-3">
-                  <UIcon
-                    name="i-lucide-info"
-                    class="w-6 h-6 text-yellow-600 dark:text-yellow-400 flex-shrink-0"
-                  />
+                  <UIcon name="i-lucide-info" class="w-6 h-6 text-muted flex-shrink-0" />
                   <div>
-                    <h3 class="text-base font-semibold text-yellow-900 dark:text-yellow-100">
+                    <h3 class="text-base font-semibold text-warning">
                       {{ t('version_duplicate_title') }}
                     </h3>
-                    <p class="text-sm text-yellow-800 dark:text-yellow-200 mt-1">
+                    <p class="text-sm text-warning mt-1">
                       {{ t('version_duplicate_desc') }}
                     </p>
 
@@ -2593,7 +2577,7 @@
                       </div>
                     </div>
 
-                    <div class="mt-4 pt-4 border-t border-yellow-200 dark:border-yellow-800/50">
+                    <div class="mt-4 pt-4 border-t border-warning/25">
                       <UButton
                         size="xs"
                         color="warning"
@@ -2617,10 +2601,7 @@
               <!-- Case 2: This is the original, but has duplicates -->
               <div v-else-if="workout.duplicates && workout.duplicates.length > 0">
                 <div class="flex items-start gap-3 mb-4">
-                  <UIcon
-                    name="i-lucide-copy"
-                    class="w-6 h-6 text-blue-600 dark:text-blue-400 flex-shrink-0"
-                  />
+                  <UIcon name="i-lucide-copy" class="w-6 h-6 text-muted flex-shrink-0" />
                   <div>
                     <h3 class="text-base font-semibold text-highlighted">
                       {{ t('version_linked_duplicates') }}
@@ -2719,10 +2700,7 @@
               <!-- Linked Planned Workout -->
               <div v-if="workout.plannedWorkout" class="mt-6 pt-6 border-t border-default">
                 <div class="flex items-start gap-3 mb-4">
-                  <UIcon
-                    name="i-lucide-calendar"
-                    class="w-6 h-6 text-primary-600 dark:text-primary-400 flex-shrink-0"
-                  />
+                  <UIcon name="i-lucide-calendar" class="w-6 h-6 text-muted flex-shrink-0" />
                   <div>
                     <h3 class="text-base font-semibold text-highlighted">
                       {{ t('version_prescribed_plan') }}
@@ -2735,7 +2713,7 @@
 
                 <NuxtLink
                   :to="`/workouts/planned/${workout.plannedWorkout.id}`"
-                  class="block p-4 bg-primary-50 dark:bg-primary-950/20 rounded-xl border border-primary-100 dark:border-primary-900/50 hover:border-primary-500 dark:hover:border-primary-500 transition-all shadow-sm"
+                  class="block p-4 bg-primary/10 rounded-xl border border-primary/25 hover:border-primary transition-all"
                 >
                   <div
                     class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4"
@@ -2825,19 +2803,14 @@
   >
     <template #body>
       <div class="space-y-4">
-        <div
-          class="bg-yellow-50 dark:bg-yellow-900/20 p-4 rounded-lg border border-yellow-200 dark:border-yellow-800"
-        >
+        <div class="bg-warning/10 p-4 rounded-lg border border-warning/25">
           <div class="flex items-start gap-3">
-            <UIcon
-              name="i-lucide-triangle-alert"
-              class="w-6 h-6 text-yellow-600 dark:text-yellow-400 flex-shrink-0"
-            />
+            <UIcon name="i-lucide-triangle-alert" class="w-6 h-6 text-warning flex-shrink-0" />
             <div>
-              <h3 class="text-base font-semibold text-yellow-900 dark:text-yellow-100">
+              <h3 class="text-base font-semibold text-warning">
                 {{ t('modal_promote_sure') }}
               </h3>
-              <p class="text-sm text-yellow-800 dark:text-yellow-200 mt-1">
+              <p class="text-sm text-warning mt-1">
                 {{ t('modal_promote_action_desc') }}
               </p>
             </div>
@@ -2967,19 +2940,14 @@
   >
     <template #body>
       <div class="space-y-4">
-        <div
-          class="bg-red-50 dark:bg-red-900/20 p-4 rounded-lg border border-red-200 dark:border-red-800"
-        >
+        <div class="bg-error/10 p-4 rounded-lg border border-error/25">
           <div class="flex items-start gap-3">
-            <UIcon
-              name="i-lucide-triangle-alert"
-              class="w-6 h-6 text-red-600 dark:text-red-400 flex-shrink-0"
-            />
+            <UIcon name="i-lucide-triangle-alert" class="w-6 h-6 text-error flex-shrink-0" />
             <div>
-              <h3 class="text-base font-semibold text-red-900 dark:text-red-100">
+              <h3 class="text-base font-semibold text-error">
                 {{ t('modal_delete_sure') }}
               </h3>
-              <p class="text-sm text-red-800 dark:text-red-200 mt-1">
+              <p class="text-sm text-error mt-1">
                 {{ t('modal_delete_action_desc') }}
               </p>
             </div>
@@ -2988,18 +2956,15 @@
 
         <div
           v-if="shouldShowSyncSourceNote(workout)"
-          class="bg-orange-50 dark:bg-orange-900/20 p-4 rounded-lg border border-orange-200 dark:border-orange-800"
+          class="bg-warning/10 p-4 rounded-lg border border-warning/25"
         >
           <div class="flex items-start gap-3">
-            <UIcon
-              name="i-lucide-refresh-cw"
-              class="w-6 h-6 text-orange-600 dark:text-orange-400 flex-shrink-0"
-            />
+            <UIcon name="i-lucide-refresh-cw" class="w-6 h-6 text-muted flex-shrink-0" />
             <div>
-              <h3 class="text-base font-semibold text-orange-900 dark:text-orange-100">
+              <h3 class="text-base font-semibold text-warning">
                 {{ t('modal_delete_sync_note_title') }}
               </h3>
-              <p class="text-xs text-orange-800 dark:text-orange-200 mt-1">
+              <p class="text-xs text-warning mt-1">
                 {{
                   t('modal_delete_sync_note_desc', {
                     source: getWorkoutSourceLabel(workout)
@@ -4004,7 +3969,7 @@
   }
 
   function getPromptDecisionValueClass(path: string) {
-    return getPromptDecisionInclude(path) ? 'text-emerald-700 dark:text-emerald-300' : 'text-muted'
+    return getPromptDecisionInclude(path) ? 'text-success' : 'text-muted'
   }
 
   const splitWorkoutTags = (tags: unknown) => {
@@ -5178,10 +5143,10 @@
 
   function getIntensityColorClass(intensity: number | null, type: 'text' | 'bg' = 'text') {
     const val = intensity || 0
-    if (val < 0.75) return type === 'text' ? 'text-[#00DC82]' : 'bg-[#00DC82]'
-    if (val < 0.85) return type === 'text' ? 'text-yellow-500' : 'bg-yellow-500'
-    if (val < 0.95) return type === 'text' ? 'text-orange-500' : 'bg-orange-500'
-    return type === 'text' ? 'text-red-500' : 'bg-red-500'
+    if (val < 0.75) return type === 'text' ? 'text-primary' : 'bg-primary'
+    if (val < 0.85) return type === 'text' ? 'text-warning' : 'bg-yellow-500'
+    if (val < 0.95) return type === 'text' ? 'text-warning' : 'bg-orange-500'
+    return type === 'text' ? 'text-error' : 'bg-red-500'
   }
 
   function formatDistance(meters: number) {
@@ -5215,10 +5180,10 @@
   }
 
   function getScoreCircleClass(score: number) {
-    if (score >= 8) return 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
-    if (score >= 6) return 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200'
-    if (score >= 4) return 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'
-    return 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
+    if (score >= 8) return 'bg-success/10 text-success'
+    if (score >= 6) return 'bg-elevated text-default'
+    if (score >= 4) return 'bg-warning/10 text-warning'
+    return 'bg-error/10 text-error'
   }
 
   function shouldShowExercises(workout: any) {
@@ -5391,14 +5356,11 @@
   function getFormClass(form: number | null) {
     if (form === null) return 'bg-elevated border border-default text-muted'
 
-    if (form >= 25)
-      return 'bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-800 text-blue-900 dark:text-blue-100' // Transition
-    if (form >= 5)
-      return 'bg-green-50 dark:bg-green-900/20 border border-green-100 dark:border-green-800 text-green-900 dark:text-green-100' // Fresh
+    if (form >= 25) return 'bg-elevated border border-default text-default' // Transition
+    if (form >= 5) return 'bg-success/10 border border-success/25 text-success' // Fresh
     if (form >= -10) return 'bg-elevated border border-default text-highlighted' // Grey zone / Neutral
-    if (form >= -30)
-      return 'bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-100 dark:border-yellow-800 text-yellow-900 dark:text-yellow-100' // Optimal Training
-    return 'bg-red-50 dark:bg-red-900/20 border border-red-100 dark:border-red-800 text-red-900 dark:text-red-100' // High Risk
+    if (form >= -30) return 'bg-warning/10 border border-warning/25 text-warning' // Optimal Training
+    return 'bg-error/10 border border-error/25 text-error' // High Risk
   }
 
   function highlightTechnicalData(text: string): string {
@@ -5641,25 +5603,25 @@
         label: t.value('detail_calories'),
         value: `${estimatedCalories} kcal`,
         icon: 'i-tabler-flame',
-        iconClass: 'text-orange-500'
+        iconClass: 'text-warning'
       },
       {
         label: t.value('detail_carbs'),
         value: `${estimatedCarbs} g`,
         icon: 'i-tabler-bread',
-        iconClass: 'text-yellow-500'
+        iconClass: 'text-warning'
       },
       {
         label: t.value('detail_fat'),
         value: `${estimatedFat} g`,
         icon: 'i-tabler-droplet',
-        iconClass: 'text-cyan-500'
+        iconClass: 'text-info'
       },
       {
         label: t.value('detail_protein'),
         value: `${estimatedProtein} g`,
         icon: 'i-tabler-egg',
-        iconClass: 'text-blue-500'
+        iconClass: 'text-info'
       }
     ]
   })

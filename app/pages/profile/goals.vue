@@ -467,7 +467,7 @@
           <UCard
             v-if="showSuggestions && !showWizard"
             :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6', header: 'px-4 py-4 sm:px-6' }"
-            class="overflow-hidden border-primary/15 bg-gradient-to-br from-white via-primary-50/30 to-cyan-50/40 dark:from-gray-900 dark:via-primary-950/10 dark:to-cyan-950/10"
+            class="overflow-hidden border-primary/15 bg-default"
           >
             <template #header>
               <div class="flex items-center justify-between">
@@ -504,7 +504,7 @@
             <div v-else-if="suggestions" class="space-y-6">
               <div
                 v-if="suggestions.executive_summary"
-                class="rounded-xl border border-primary/20 bg-default/80 p-4 shadow-sm backdrop-blur"
+                class="rounded-xl border border-primary/20 bg-default/80 p-4 backdrop-blur"
               >
                 <div class="flex items-start gap-3">
                   <div
@@ -537,12 +537,8 @@
                   <div
                     v-for="(suggestion, index) in visibleSuggestions"
                     :key="getSuggestionKey(suggestion, index)"
-                    class="group relative overflow-hidden rounded-xl border border-primary/15 bg-default/90 p-5 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/35"
+                    class="group relative overflow-hidden rounded-xl border border-primary/15 bg-default/90 p-5 transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/35"
                   >
-                    <div
-                      class="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-primary via-cyan-400 to-emerald-400 opacity-80"
-                    />
-
                     <div class="space-y-4">
                       <div class="flex items-start justify-between gap-4">
                         <div class="space-y-3">
@@ -648,9 +644,9 @@
 
                         <div
                           v-if="suggestion.success_indicators?.length"
-                          class="rounded-xl border border-dashed border-emerald-300/80 bg-emerald-50/60 p-3 dark:border-emerald-900 dark:bg-emerald-950/10"
+                          class="rounded-xl border border-dashed border-success/25 bg-success/10 p-3"
                         >
-                          <p class="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                          <p class="text-xs font-semibold text-success">
                             {{ t('page_on_track_signals') }}
                           </p>
                           <div class="mt-2 space-y-1.5">
@@ -685,7 +681,7 @@
           <UCard
             v-if="showReview && !showWizard"
             :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6', header: 'px-4 py-4 sm:px-6' }"
-            class="overflow-hidden border-primary/15 bg-gradient-to-br from-white via-emerald-50/25 to-primary-50/35 dark:from-gray-900 dark:via-emerald-950/10 dark:to-primary-950/10"
+            class="overflow-hidden border-primary/15 bg-default"
           >
             <template #header>
               <div class="flex items-center justify-between">
@@ -739,17 +735,15 @@
                   </UBadge>
                 </div>
 
-                <div
-                  class="rounded-xl border border-primary/20 bg-default/85 p-4 shadow-sm backdrop-blur"
-                >
+                <div class="rounded-xl border border-primary/20 bg-default/85 p-4 backdrop-blur">
                   <div class="flex items-start gap-3">
                     <div
-                      class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+                      class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-success/10 text-success"
                     >
                       <UIcon name="i-lucide-shield-check" class="h-4 w-4" />
                     </div>
                     <div class="space-y-1">
-                      <p class="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                      <p class="text-xs font-semibold text-success">
                         {{ t('page_overall_assessment') }}
                       </p>
                       <p class="text-sm leading-6 text-default">
@@ -761,9 +755,9 @@
 
                 <div
                   v-if="review.overall_assessment.key_concerns?.length"
-                  class="rounded-xl border border-amber-200 bg-amber-50/90 p-4 dark:border-amber-800 dark:bg-amber-950/20"
+                  class="rounded-xl border border-warning/25 bg-warning/10 p-4"
                 >
-                  <p class="text-xs font-semibold text-amber-700 dark:text-amber-300">
+                  <p class="text-xs font-semibold text-warning">
                     {{ t('page_key_concerns') }}
                   </p>
                   <div class="mt-3 flex flex-wrap gap-2">
@@ -793,12 +787,8 @@
                   <div
                     v-for="(goalReview, index) in review.goal_reviews"
                     :key="index"
-                    class="relative overflow-hidden rounded-xl border border-primary/10 bg-default/90 p-5 shadow-sm"
+                    class="relative overflow-hidden rounded-xl border border-primary/10 bg-default/90 p-5"
                   >
-                    <div
-                      class="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-emerald-400 via-primary to-amber-400 opacity-80"
-                    />
-
                     <div class="space-y-4">
                       <div class="space-y-3">
                         <div class="flex flex-wrap items-center gap-2">
@@ -829,9 +819,9 @@
 
                       <div
                         v-if="goalReview.progress_analysis"
-                        class="rounded-xl border border-sky-200 bg-sky-50/80 p-4 dark:border-sky-900 dark:bg-sky-950/20"
+                        class="rounded-xl border border-default bg-elevated p-4"
                       >
-                        <p class="text-xs font-semibold text-sky-700 dark:text-sky-300">
+                        <p class="text-xs font-semibold text-default">
                           {{ t('page_progress_read') }}
                         </p>
                         <p class="mt-2 text-sm leading-6 text-default">
@@ -903,9 +893,9 @@
                       >
                         <div
                           v-if="goalReview.recommendations?.length"
-                          class="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-900 dark:bg-emerald-950/10"
+                          class="rounded-xl border border-success/25 bg-success/10 p-4"
                         >
-                          <p class="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                          <p class="text-xs font-semibold text-success">
                             {{ t('page_recommendations') }}
                           </p>
                           <div class="mt-2 space-y-1.5">
@@ -921,9 +911,9 @@
 
                         <div
                           v-if="goalReview.risks?.length"
-                          class="rounded-xl border border-amber-200 bg-amber-50/80 p-4 dark:border-amber-900 dark:bg-amber-950/10"
+                          class="rounded-xl border border-warning/25 bg-warning/10 p-4"
                         >
-                          <p class="text-xs font-semibold text-amber-700 dark:text-amber-300">
+                          <p class="text-xs font-semibold text-warning">
                             {{ t('page_risks') }}
                           </p>
                           <div class="mt-2 flex flex-wrap gap-2">
@@ -964,16 +954,16 @@
 
               <div
                 v-if="review.action_plan"
-                class="rounded-xl border border-emerald-200 bg-emerald-50/80 p-5 dark:border-emerald-900 dark:bg-emerald-950/15"
+                class="rounded-xl border border-success/25 bg-success/10 p-5"
               >
                 <div class="flex items-center gap-3">
                   <div
-                    class="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+                    class="flex h-10 w-10 items-center justify-center rounded-full bg-success/10 text-success"
                   >
                     <UIcon name="i-lucide-map" class="h-4 w-4" />
                   </div>
                   <div>
-                    <p class="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                    <p class="text-xs font-semibold text-success">
                       {{ t('page_action_plan') }}
                     </p>
                     <p class="text-sm text-default">
@@ -985,7 +975,7 @@
                 <div class="mt-4 grid gap-3 lg:grid-cols-2">
                   <div
                     v-if="review.action_plan.immediate_actions?.length"
-                    class="rounded-xl border border-white/60 bg-default/70 p-4 dark:border-gray-800"
+                    class="rounded-xl border bg-default/70 p-4"
                   >
                     <p class="text-xs font-medium text-muted">
                       {{ t('page_immediate_actions') }}
@@ -1003,7 +993,7 @@
 
                   <div
                     v-if="review.action_plan.goals_to_adjust?.length"
-                    class="rounded-xl border border-white/60 bg-default/70 p-4 dark:border-gray-800"
+                    class="rounded-xl border bg-default/70 p-4"
                   >
                     <p class="text-xs font-medium text-muted">
                       {{ t('page_goals_to_adjust') }}
@@ -1022,7 +1012,7 @@
 
                   <div
                     v-if="review.action_plan.goals_to_pause?.length"
-                    class="rounded-xl border border-white/60 bg-default/70 p-4 dark:border-gray-800"
+                    class="rounded-xl border bg-default/70 p-4"
                   >
                     <p class="text-xs font-medium text-muted">
                       {{ t('page_goals_to_pause') }}
@@ -1041,7 +1031,7 @@
 
                   <div
                     v-if="review.action_plan.new_goals_to_consider?.length"
-                    class="rounded-xl border border-white/60 bg-default/70 p-4 dark:border-gray-800"
+                    class="rounded-xl border bg-default/70 p-4"
                   >
                     <p class="text-xs font-medium text-muted">
                       {{ t('page_new_goals') }}

@@ -5,7 +5,7 @@
       :value="ftpData?.summary?.currentFTP || '-'"
       unit="W"
       icon="i-lucide-zap"
-      icon-class="text-blue-500"
+      icon-class="text-info"
       :loading="loadingFTP"
     >
       <template v-if="ftpData?.summary?.improvement != null">
@@ -29,7 +29,7 @@
       :value="pmcData?.summary?.currentCTL?.toFixed(0) || '-'"
       unit="CTL"
       icon="i-lucide-sparkles"
-      icon-class="text-purple-500"
+      icon-class="text-muted"
       :loading="loadingPMC"
     >
       <template v-if="ctlChange !== 0">
@@ -49,7 +49,7 @@
       :value="Math.round(currentWeekTss)"
       :unit="`/ ${Math.round(avgWeeklyTss)}`"
       icon="i-lucide-chart-column"
-      icon-class="text-emerald-500"
+      icon-class="text-success"
       :loading="loadingZones"
     >
       <span class="text-muted">{{
@@ -62,7 +62,7 @@
       :value="avgHRV !== null ? avgHRV.toFixed(0) : '-'"
       unit="ms"
       icon="i-lucide-heart"
-      icon-class="text-amber-500"
+      icon-class="text-warning"
       :loading="loading"
     >
       <template v-if="hrvTrend !== 0">

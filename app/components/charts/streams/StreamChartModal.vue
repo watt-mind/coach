@@ -9,7 +9,7 @@
       <div v-if="loading" class="flex justify-center items-center h-64">
         <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-dimmed" />
       </div>
-      <div v-else-if="error" class="text-center text-red-500 py-8">
+      <div v-else-if="error" class="text-center text-error py-8">
         {{ error }}
       </div>
       <div v-else-if="isGpsStream && gpsCoordinates.length > 1" class="space-y-4">

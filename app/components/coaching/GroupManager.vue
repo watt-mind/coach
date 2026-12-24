@@ -64,9 +64,7 @@
                 <p class="font-semibold text-sm">{{ group.name }}</p>
                 <p class="text-xs text-muted font-medium">
                   {{ athleteCountLabel(group._count?.members || 0) }}
-                  <span v-if="group.team" class="ml-2 text-primary-500"
-                    >• {{ group.team.name }}</span
-                  >
+                  <span v-if="group.team" class="ml-2 text-primary">• {{ group.team.name }}</span>
                 </p>
               </div>
               <div class="flex items-center gap-1">

@@ -500,9 +500,9 @@
   function getStatusColor(status: string) {
     switch (status) {
       case 'COMPLETED':
-        return 'text-green-500'
+        return 'text-success'
       case 'ABANDONED':
-        return 'text-red-500'
+        return 'text-error'
       case 'ARCHIVED':
         return 'text-muted'
       default:

@@ -171,15 +171,15 @@
       (activity.source === 'completed' && activity.plannedWorkoutId) ||
       (activity.source === 'planned' && activity.status === 'completed_plan')
     ) {
-      return 'border-blue-200 bg-blue-50 dark:border-blue-900/30 dark:bg-blue-950/20'
+      return 'border-default bg-elevated'
     }
     if (activity.source === 'planned') {
       return activity.status === 'missed'
-        ? 'border-red-200 bg-red-50 dark:border-red-900/30 dark:bg-red-950/20'
-        : 'border-amber-200 bg-amber-50 dark:border-amber-900/30 dark:bg-amber-950/20'
+        ? 'border-error/25 bg-error/10'
+        : 'border-warning/25 bg-warning/10'
     }
     if (activity.source === 'completed') {
-      return 'border-emerald-200 bg-emerald-50 dark:border-emerald-900/30 dark:bg-emerald-950/20'
+      return 'border-success/25 bg-success/10'
     }
     return 'border-default bg-muted/70'
   }

@@ -62,14 +62,14 @@
               </ul>
             </div>
 
-            <div class="bg-blue-50 dark:bg-blue-950 p-4 rounded-lg">
+            <div class="bg-elevated p-4 rounded-lg">
               <div class="flex gap-3">
-                <UIcon name="i-lucide-info" class="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
+                <UIcon name="i-lucide-info" class="w-5 h-5 text-muted flex-shrink-0 mt-0.5" />
                 <div class="text-sm">
-                  <p class="font-medium text-blue-900 dark:text-blue-100 mb-1">
+                  <p class="font-medium text-default mb-1">
                     {{ secureOAuthTitle() }}
                   </p>
-                  <p class="text-blue-700 dark:text-blue-300">
+                  <p class="text-default">
                     {{
                       p(
                         'redirect',
@@ -87,7 +87,7 @@
               </h3>
               <div class="space-y-2 text-sm text-muted">
                 <div class="flex items-center gap-2">
-                  <UIcon name="i-lucide-circle-check" class="w-4 h-4 text-green-600" />
+                  <UIcon name="i-lucide-circle-check" class="w-4 h-4 text-success" />
                   <span>{{
                     p('perm_metrics', 'Read user metrics (weight, body composition)')
                   }}</span>

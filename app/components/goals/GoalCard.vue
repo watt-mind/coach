@@ -74,7 +74,7 @@
             <div v-if="daysUntil(event.date) > 0" class="text-muted">
               {{ t('card_days_left', { count: daysUntil(event.date) }) }}
             </div>
-            <div v-else class="text-green-600 dark:text-green-400 flex items-center gap-1">
+            <div v-else class="text-success flex items-center gap-1">
               <UIcon name="i-lucide-check" class="w-3 h-3" />
               {{ t('card_done') }}
             </div>
@@ -84,7 +84,7 @@
           <p v-if="daysUntil(effectiveEventDate) > 0" class="text-toned">
             {{ t('card_days_until_event', { count: daysUntil(effectiveEventDate) }) }}
           </p>
-          <p v-else class="text-green-600 dark:text-green-400 flex items-center gap-1">
+          <p v-else class="text-success flex items-center gap-1">
             <UIcon name="i-lucide-circle-check" class="w-4 h-4" />
             {{ t('card_event_completed') }}
           </p>
@@ -136,13 +136,13 @@
   const typeColorClasses = computed(() => {
     switch (props.goal.type) {
       case 'BODY_COMPOSITION':
-        return 'bg-blue-50 text-blue-600 ring-blue-500/10 dark:bg-blue-900/20 dark:text-blue-400 dark:ring-blue-400/20'
+        return 'bg-elevated text-info ring-default'
       case 'EVENT':
-        return 'bg-purple-50 text-purple-600 ring-purple-500/10 dark:bg-purple-900/20 dark:text-purple-400 dark:ring-purple-400/20'
+        return 'bg-elevated text-muted ring-default'
       case 'PERFORMANCE':
-        return 'bg-amber-50 text-amber-600 ring-amber-500/10 dark:bg-amber-900/20 dark:text-amber-400 dark:ring-amber-400/20'
+        return 'bg-warning/10 text-warning ring-warning/25'
       case 'CONSISTENCY':
-        return 'bg-green-50 text-green-600 ring-green-500/10 dark:bg-green-900/20 dark:text-green-400 dark:ring-green-400/20'
+        return 'bg-success/10 text-success ring-success/25'
       default:
         return 'bg-muted text-toned ring-gray-500/10 dark:ring-gray-700'
     }

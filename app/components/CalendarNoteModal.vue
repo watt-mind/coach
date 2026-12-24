@@ -14,7 +14,7 @@
             </UBadge>
             <span
               v-if="note.isWeeklyNote"
-              class="text-xs text-primary-500 font-medium flex items-center gap-1"
+              class="text-xs text-primary font-medium flex items-center gap-1"
             >
               <UIcon name="i-lucide-calendar-days" class="w-4 h-4" />{{ t('note_weekly') }}</span
             >
@@ -25,7 +25,7 @@
         </div>
 
         <!-- Description -->
-        <div v-if="note.description" class="max-w-none border-t dark:border-gray-800 pt-4">
+        <div v-if="note.description" class="max-w-none border-t pt-4">
           <MDC :value="note.description" />
         </div>
         <div v-else class="text-sm text-muted py-4">{{ t('note_no_description') }}</div>

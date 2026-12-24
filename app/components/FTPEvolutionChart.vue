@@ -5,7 +5,7 @@
     </div>
 
     <div v-else-if="error" class="flex items-center justify-center h-full min-h-[400px]">
-      <p class="text-red-600 dark:text-red-400 font-semibold text-xs">
+      <p class="text-error font-semibold text-xs">
         {{ error }}
       </p>
     </div>
@@ -62,7 +62,7 @@
             </div>
             <div
               class="text-xl sm:text-2xl font-bold tracking-tight"
-              :class="ftpData.summary.improvement >= 0 ? 'text-emerald-500' : 'text-red-500'"
+              :class="ftpData.summary.improvement >= 0 ? 'text-success' : 'text-error'"
             >
               {{
                 ftpData.summary.improvement !== null
@@ -101,7 +101,7 @@
 
         <div
           v-if="ftpData?.context?.isConfiguredFlat"
-          class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-200"
+          class="rounded-xl border border-warning/25 bg-warning/10 px-4 py-3 text-warning"
         >
           <div class="flex items-center gap-2">
             <UIcon name="i-lucide-triangle-alert" class="size-4" />
@@ -119,18 +119,12 @@
         </div>
 
         <!-- Info Section -->
-        <div
-          class="p-4 bg-primary-50 dark:bg-primary-950/10 rounded-xl border border-primary-100 dark:border-primary-900/50"
-        >
-          <h4
-            class="text-sm font-semibold text-primary-600 dark:text-primary-400 mb-1 flex items-center gap-2"
-          >
+        <div class="p-4 bg-primary/10 rounded-xl border border-primary/25">
+          <h4 class="text-sm font-semibold text-primary mb-1 flex items-center gap-2">
             <UIcon name="i-lucide-info" class="size-3.5" />
             {{ t('ftp_info_title') }}
           </h4>
-          <p
-            class="text-2xs text-primary-800/80 dark:text-primary-200/60 leading-relaxed font-medium"
-          >
+          <p class="text-2xs text-primary leading-relaxed font-medium">
             {{ t('ftp_info_text') }}
           </p>
         </div>
@@ -291,13 +285,13 @@
   const freshnessClasses = computed(() => {
     const state = ftpData.value?.freshness?.state
     if (state === 'fresh') {
-      return 'bg-blue-50 text-blue-900 border-blue-200 dark:bg-blue-950/20 dark:text-blue-200 dark:border-blue-900/40'
+      return 'bg-elevated text-default border-default'
     }
     if (state === 'aging') {
-      return 'bg-amber-50 text-amber-900 border-amber-200 dark:bg-amber-950/20 dark:text-amber-200 dark:border-amber-900/40'
+      return 'bg-warning/10 text-warning border-warning/25'
     }
     if (state === 'stale') {
-      return 'bg-red-50 text-red-900 border-red-200 dark:bg-red-950/20 dark:text-red-200 dark:border-red-900/40'
+      return 'bg-error/10 text-error border-error/25'
     }
     return 'bg-muted/40 text-highlighted border-default'
   })

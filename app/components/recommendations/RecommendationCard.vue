@@ -1,8 +1,8 @@
 <template>
   <!-- eslint-disable vue/no-v-html -->
   <UCard
-    class="flex flex-col h-full transition-all duration-200 cursor-pointer hover:ring-2 hover:ring-primary-500/50"
-    :class="[recommendation.isPinned ? 'ring-2 ring-primary-500 bg-primary-50/10' : '']"
+    class="flex flex-col h-full transition-all duration-200 cursor-pointer hover:ring-2 hover:ring-primary/25"
+    :class="[recommendation.isPinned ? 'ring-2 ring-primary bg-primary/10' : '']"
     :ui="{
       ...mobileListCardUi,
       header: 'py-3 px-4',
@@ -38,7 +38,7 @@
               color="neutral"
               variant="ghost"
               size="sm"
-              class="hover:text-primary-500 p-1"
+              class="hover:text-primary p-1"
               @click="
                 () => {
                   void $emit('toggle-pin', recommendation)
@@ -104,7 +104,7 @@
                 <UIcon name="i-lucide-check" class="w-5 h-5 group-hover/btn:hidden" />
                 <UIcon
                   name="i-lucide-check"
-                  class="w-5 h-5 hidden group-hover/btn:block text-green-600"
+                  class="w-5 h-5 hidden group-hover/btn:block text-success"
                 />
               </template>
             </UButton>

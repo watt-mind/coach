@@ -205,7 +205,7 @@
 
                   <div
                     v-if="request.athleteSnapshot?.activeCoaches?.length"
-                    class="rounded-xl border border-amber-200/60 dark:border-amber-500/20 bg-amber-50/80 dark:bg-amber-950/20 px-3 py-2 text-sm text-amber-800 dark:text-amber-200"
+                    class="rounded-xl border border-warning/25 bg-warning/10 px-3 py-2 text-sm text-warning"
                   >
                     {{ tr('athletes_already_coaching', 'Already coaching with:') }}
                     {{
@@ -361,7 +361,7 @@
              when we could not even read the roster we already have. -->
         <UCard
           v-if="!listError"
-          class="overflow-hidden border-2 border-primary-500/20 bg-primary-50/30 dark:bg-primary-950/10"
+          class="overflow-hidden border-2 border-primary/25 bg-primary/10"
           :ui="{
             ...mobileListCardUi,
             body: 'p-4 sm:p-6'
@@ -369,7 +369,7 @@
         >
           <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-6">
             <div class="space-y-2 max-w-2xl">
-              <p class="text-xs font-semibold text-primary-700 dark:text-primary-300">
+              <p class="text-xs font-semibold text-primary">
                 {{ tr('athletes_onboarding_label', 'Coach Onboarding') }}
               </p>
               <h2 class="text-lg font-semibold text-highlighted">

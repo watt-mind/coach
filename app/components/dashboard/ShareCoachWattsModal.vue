@@ -12,10 +12,10 @@
         <!-- Hero Section: QR Code -->
         <div class="relative group">
           <div
-            class="floating-card-base grain-overlay rounded-xl p-4 sm:p-8 flex flex-col items-center gap-4 sm:gap-6 !bg-white dark:!bg-[#111111] !border-gray-200 dark:!border-white/5"
+            class="floating-card-base grain-overlay rounded-xl p-4 sm:p-8 flex flex-col items-center gap-4 sm:gap-6 bg-default! border-default!"
           >
             <div
-              class="relative flex items-center justify-center rounded-xl bg-white p-2 sm:p-4 shadow-inner ring-1 ring-gray-900/5 dark:bg-white"
+              class="relative flex items-center justify-center rounded-xl bg-default p-2 sm:p-4 ring-1 ring-default"
             >
               <img
                 v-if="qrCodeDataUrl"
@@ -29,23 +29,23 @@
               />
               <div
                 v-else
-                class="flex h-[72vw] w-[72vw] max-h-72 max-w-72 items-center justify-center rounded-lg bg-gray-50 text-muted sm:h-48 sm:w-48 dark:bg-gray-100"
+                class="flex h-[72vw] w-[72vw] max-h-72 max-w-72 items-center justify-center rounded-lg bg-muted text-muted sm:h-48 sm:w-48"
               >
                 <UIcon name="i-lucide-qr-code" class="h-12 w-12" />
               </div>
 
               <!-- Decorative Corner Accents -->
               <div
-                class="absolute -top-2 -left-2 w-4 h-4 border-t-2 border-l-2 border-primary-500 rounded-tl-sm opacity-40"
+                class="absolute -top-2 -left-2 w-4 h-4 border-t-2 border-l-2 border-primary rounded-tl-sm opacity-40"
               />
               <div
-                class="absolute -top-2 -right-2 w-4 h-4 border-t-2 border-r-2 border-primary-500 rounded-tr-sm opacity-40"
+                class="absolute -top-2 -right-2 w-4 h-4 border-t-2 border-r-2 border-primary rounded-tr-sm opacity-40"
               />
               <div
-                class="absolute -bottom-2 -left-2 w-4 h-4 border-b-2 border-l-2 border-primary-500 rounded-bl-sm opacity-40"
+                class="absolute -bottom-2 -left-2 w-4 h-4 border-b-2 border-l-2 border-primary rounded-bl-sm opacity-40"
               />
               <div
-                class="absolute -bottom-2 -right-2 w-4 h-4 border-b-2 border-r-2 border-primary-500 rounded-br-sm opacity-40"
+                class="absolute -bottom-2 -right-2 w-4 h-4 border-b-2 border-r-2 border-primary rounded-br-sm opacity-40"
               />
             </div>
 
@@ -64,7 +64,7 @@
 
         <div
           v-if="rewardEnabled"
-          class="rounded-xl border border-primary-200 bg-primary-50 px-4 py-3 text-sm text-primary-900 dark:border-primary-900/60 dark:bg-primary-950/30 dark:text-primary-100"
+          class="rounded-xl border border-primary/25 bg-primary/10 px-4 py-3 text-sm text-primary"
         >
           {{ t('share_modal_reward_desc') }}
         </div>

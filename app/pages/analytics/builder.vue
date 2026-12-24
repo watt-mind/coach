@@ -333,7 +333,7 @@
                     variant="ghost"
                     icon="i-lucide-x"
                     size="xs"
-                    class="absolute -top-2 -right-2 hidden group-hover:flex shadow-sm bg-default rounded-full"
+                    class="absolute -top-2 -right-2 hidden group-hover:flex bg-default rounded-full"
                     @click="
                       () => {
                         void removeMetric(index)
@@ -398,7 +398,7 @@
 
             <!-- Preview Chart -->
             <UCard
-              class="flex-1 min-h-[400px] border-2 border-primary-500/10 shadow-sm overflow-hidden"
+              class="flex-1 min-h-[400px] border-2 border-primary/25 overflow-hidden"
               :ui="{ body: 'p-0 h-full' }"
             >
               <div v-if="loadingWidget" class="h-full flex items-center justify-center">

@@ -84,7 +84,7 @@
                 }
               "
             >
-              <UIcon name="i-lucide-bar-chart-3" class="mt-0.5 h-4 w-4 text-primary-500" />
+              <UIcon name="i-lucide-bar-chart-3" class="mt-0.5 h-4 w-4 text-muted" />
               <div>
                 <div class="font-semibold text-highlighted">{{ t('compare_summary') }}</div>
                 <p class="text-sm text-muted">
@@ -101,7 +101,7 @@
                 }
               "
             >
-              <UIcon name="i-lucide-waveform" class="mt-0.5 h-4 w-4 text-primary-500" />
+              <UIcon name="i-lucide-waveform" class="mt-0.5 h-4 w-4 text-muted" />
               <div>
                 <div class="font-semibold text-highlighted">{{ t('compare_stream') }}</div>
                 <p class="text-sm text-muted">
@@ -118,7 +118,7 @@
                 }
               "
             >
-              <UIcon name="i-lucide-split" class="mt-0.5 h-4 w-4 text-primary-500" />
+              <UIcon name="i-lucide-split" class="mt-0.5 h-4 w-4 text-muted" />
               <div>
                 <div class="font-semibold text-highlighted">{{ t('compare_interval') }}</div>
                 <p class="text-sm text-muted">

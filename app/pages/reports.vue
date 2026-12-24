@@ -144,7 +144,7 @@
 
         <!-- Reports Table -->
         <div
-          class="bg-default rounded-none sm:rounded-lg shadow-none sm:shadow overflow-hidden ring-0 sm:ring-1 ring-default border-y sm:border border-default"
+          class="bg-default rounded-none sm:rounded-lg overflow-hidden ring-0 sm:ring-1 ring-default border-y sm:border border-default"
         >
           <div v-if="reportStore.status === 'pending'" class="hidden md:block overflow-x-auto">
             <table class="min-w-full divide-y divide-default">
@@ -192,10 +192,7 @@
             </UCard>
           </div>
 
-          <div
-            v-else-if="reportStore.status === 'error'"
-            class="p-8 text-center text-red-600 dark:text-red-400"
-          >
+          <div v-else-if="reportStore.status === 'error'" class="p-8 text-center text-error">
             <UIcon name="i-lucide-circle-alert" class="w-8 h-8 mx-auto mb-2" />
             <p>{{ t('list_error_title', 'Error loading reports') }}</p>
             <UButton

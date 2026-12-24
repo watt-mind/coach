@@ -35,7 +35,7 @@
         </div>
 
         <div v-if="pending" class="flex justify-center py-24">
-          <UIcon name="i-lucide-refresh-cw" class="w-10 h-10 animate-spin text-primary-500" />
+          <UIcon name="i-lucide-refresh-cw" class="w-10 h-10 animate-spin text-muted" />
         </div>
 
         <div v-else-if="data" class="space-y-12">

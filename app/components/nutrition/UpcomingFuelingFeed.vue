@@ -2,7 +2,7 @@
   <div class="space-y-4">
     <div class="flex items-center justify-between px-4 sm:px-1 pt-4 sm:pt-0">
       <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-        <UIcon name="i-lucide-calendar-clock" class="size-4 text-primary-500" />
+        <UIcon name="i-lucide-calendar-clock" class="size-4 text-primary" />
         {{ t('upcoming_plan') }}
       </h3>
       <UButton
@@ -29,7 +29,7 @@
     <div v-for="day in groupedDays" :key="day.dateKey" class="space-y-2">
       <div class="px-4 sm:px-1">
         <span
-          class="inline-flex w-fit rounded-full bg-primary-50 text-primary-700 dark:bg-primary-900/40 dark:text-primary-300 px-2 py-0.5 text-xs font-semibold"
+          class="inline-flex w-fit rounded-full bg-primary/10 text-primary px-2 py-0.5 text-xs font-semibold"
         >
           {{ formatDay(day.dateKey) }}
         </span>
@@ -54,7 +54,7 @@
                 </span>
               </div>
               <div class="flex items-center gap-3 text-xs font-semibold">
-                <span class="text-primary-600 dark:text-primary-400">
+                <span class="text-primary">
                   {{
                     t('grams_carbs', {
                       grams: window.isLocked ? window.lockedMeal.totals.carbs : window.targetCarbs
@@ -74,10 +74,7 @@
               <p v-if="window.workoutTitle" class="text-2xs font-medium text-muted truncate">
                 ⚓ {{ window.workoutTitle }}
               </p>
-              <p
-                v-else-if="window.lockedMeal"
-                class="text-2xs font-semibold text-success-600 dark:text-success-400 truncate"
-              >
+              <p v-else-if="window.lockedMeal" class="text-2xs font-semibold text-success truncate">
                 🍴 {{ window.lockedMeal.title }}
               </p>
               <NutritionExcludedFoodWarning v-if="window.lockedMeal?.namesExcludedFood" />
@@ -116,7 +113,7 @@
             {{ t('daily_total') }}
           </div>
           <div class="mt-1 flex items-center gap-2">
-            <span class="text-xs font-semibold text-primary-700 dark:text-primary-300">{{
+            <span class="text-xs font-semibold text-primary">{{
               t('grams_carbs', { grams: day.totalCarbs })
             }}</span>
             <span class="text-2xs text-muted">•</span>
@@ -200,7 +197,7 @@
                   </span>
                   <span
                     v-else-if="window.lockedMeal"
-                    class="text-2xs font-semibold text-success-600 dark:text-success-400 truncate max-w-[120px]"
+                    class="text-2xs font-semibold text-success truncate max-w-[120px]"
                   >
                     🍴 {{ window.lockedMeal.title }}
                   </span>
@@ -212,11 +209,7 @@
                   <div class="flex flex-col items-end">
                     <span
                       class="text-xs font-semibold"
-                      :class="
-                        window.isLocked
-                          ? 'text-success-600 dark:text-success-400'
-                          : 'text-primary-600 dark:text-primary-400'
-                      "
+                      :class="window.isLocked ? 'text-success' : 'text-primary'"
                       >{{
                         window.isLocked ? window.lockedMeal.totals.carbs : window.targetCarbs
                       }}g</span
@@ -272,10 +265,9 @@
               </td>
               <td class="px-4 py-3">
                 <div class="mx-auto grid w-[168px] grid-cols-[72px_24px_72px] items-center">
-                  <span
-                    class="text-right text-xs font-semibold text-primary-700 dark:text-primary-300"
-                    >{{ t('grams_carbs', { grams: day.totalCarbs }) }}</span
-                  >
+                  <span class="text-right text-xs font-semibold text-primary">{{
+                    t('grams_carbs', { grams: day.totalCarbs })
+                  }}</span>
                   <span class="text-center text-2xs text-muted">•</span>
                   <span class="text-left text-xs font-semibold text-default">{{
                     t('grams_protein', { grams: day.totalProtein })
@@ -381,13 +373,13 @@
   function getTypeColor(type: string) {
     switch (type) {
       case 'PRE_WORKOUT':
-        return 'text-orange-500'
+        return 'text-warning'
       case 'INTRA_WORKOUT':
-        return 'text-primary-500'
+        return 'text-primary'
       case 'POST_WORKOUT':
-        return 'text-success-500'
+        return 'text-success'
       case 'TRANSITION':
-        return 'text-purple-500'
+        return 'text-muted'
       default:
         return 'text-muted'
     }

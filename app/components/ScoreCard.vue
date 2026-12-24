@@ -1,6 +1,6 @@
 <template>
   <div
-    class="bg-default p-4 rounded-none sm:rounded-xl border-y sm:border border-x-0 sm:border-x border-default shadow-none sm:shadow-sm overflow-hidden relative group transition-all duration-300"
+    class="bg-default p-4 rounded-none sm:rounded-xl border-y sm:border border-x-0 sm:border-x border-default overflow-hidden relative group transition-all duration-300"
     :class="[canClick ? 'cursor-pointer hover:border-accented' : '']"
     @click="
       () => {

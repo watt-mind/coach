@@ -28,7 +28,7 @@
         <div class="space-y-6 max-h-[70vh] overflow-y-auto p-1">
           <!-- Baseline Calculations -->
           <div class="space-y-4">
-            <h4 class="text-sm font-semibold text-primary-500">
+            <h4 class="text-sm font-semibold text-primary">
               {{ t('hrv_modal_baseline_logic') }}
             </h4>
 
@@ -57,7 +57,7 @@
                 <div class="text-sm font-medium text-highlighted">
                   {{ t('hrv_modal_range_width') }}
                 </div>
-                <span class="text-xs font-semibold text-primary-500"
+                <span class="text-xs font-semibold text-primary"
                   >{{ settings.stdDevMultiplier }}x σ</span
                 >
               </div>
@@ -81,7 +81,7 @@
 
           <!-- Visualization -->
           <div class="space-y-4">
-            <h4 class="text-sm font-semibold text-primary-500">
+            <h4 class="text-sm font-semibold text-primary">
               {{ t('hrv_modal_visualization') }}
             </h4>
 
@@ -120,7 +120,7 @@
                 <div class="text-sm font-medium text-highlighted">
                   {{ t('hrv_modal_axis_min') }}
                 </div>
-                <span class="text-xs font-semibold text-primary-500">{{ settings.hrvMin }}ms</span>
+                <span class="text-xs font-semibold text-primary">{{ settings.hrvMin }}ms</span>
               </div>
               <USlider v-model="settings.hrvMin" :min="0" :max="100" :step="5" size="sm" />
             </div>
@@ -199,7 +199,7 @@
 
           <!-- Overlays -->
           <div class="space-y-4">
-            <h4 class="text-sm font-semibold text-primary-500">
+            <h4 class="text-sm font-semibold text-primary">
               {{ t('hrv_modal_overlays') }}
             </h4>
             <div class="flex items-center justify-between">

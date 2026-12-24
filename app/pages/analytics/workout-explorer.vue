@@ -1219,7 +1219,7 @@
                   >
                     <div class="flex items-start gap-3">
                       <div class="rounded-xl border border-default/70 bg-muted/20 p-2">
-                        <UIcon :name="presetIcon(preset)" class="h-4 w-4 text-primary-500" />
+                        <UIcon :name="presetIcon(preset)" class="h-4 w-4 text-primary" />
                       </div>
                       <div class="min-w-0 flex-1">
                         <div class="flex items-center gap-2">
@@ -1249,7 +1249,7 @@
 
         <main class="min-w-0 flex-1 overflow-y-auto bg-muted/10">
           <div class="mx-auto flex w-full max-w-7xl flex-col gap-6 p-6">
-            <div class="rounded-xl border border-default bg-default/90 p-6 shadow-sm">
+            <div class="rounded-xl border border-default bg-default/90 p-6">
               <div class="flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between">
                 <div class="space-y-3">
                   <div class="flex items-center gap-2">

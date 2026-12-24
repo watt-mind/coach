@@ -1,10 +1,10 @@
 <template>
   <div
-    class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-default"
+    class="bg-default rounded-none sm:rounded-xl p-6 border-x-0 sm:border-x border-y border-default"
   >
     <div class="flex items-center justify-between mb-8">
       <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
-        <UIcon name="i-lucide-file-text" class="w-5 h-5 text-primary-500" />
+        <UIcon name="i-lucide-file-text" class="w-5 h-5 text-muted" />
         {{ t('notes_title') }}
       </h2>
       <UButton
@@ -63,7 +63,7 @@
     >
       <div class="text-muted">
         <div
-          class="w-16 h-16 bg-default rounded-full flex items-center justify-center mx-auto mb-4 shadow-sm border border-default"
+          class="w-16 h-16 bg-default rounded-full flex items-center justify-center mx-auto mb-4 border border-default"
         >
           <UIcon name="i-lucide-file-text" class="w-8 h-8 opacity-30" />
         </div>
@@ -110,7 +110,7 @@
 
     <!-- Editor (is editing) -->
     <div v-if="isEditing" class="space-y-4">
-      <div class="rounded-xl border border-default overflow-hidden bg-default shadow-inner">
+      <div class="rounded-xl border border-default overflow-hidden bg-default">
         <!-- Custom Toolbar -->
         <div
           v-if="editor"
@@ -123,10 +123,9 @@
             size="xs"
             color="neutral"
             variant="ghost"
-            class="hover:bg-primary-50 dark:hover:bg-primary-950"
+            class="hover:bg-primary/10"
             :class="{
-              'bg-primary-100 dark:bg-primary-900 text-primary-600 dark:text-primary-400':
-                editor?.isActive('bold')
+              'bg-primary/10 text-primary': editor?.isActive('bold')
             }"
             @click="
               () => {
@@ -141,10 +140,9 @@
             size="xs"
             color="neutral"
             variant="ghost"
-            class="hover:bg-primary-50 dark:hover:bg-primary-950"
+            class="hover:bg-primary/10"
             :class="{
-              'bg-primary-100 dark:bg-primary-900 text-primary-600 dark:text-primary-400':
-                editor?.isActive('')
+              'bg-primary/10 text-primary': editor?.isActive('')
             }"
             @click="
               () => {
@@ -162,10 +160,9 @@
             size="xs"
             color="neutral"
             variant="ghost"
-            class="hover:bg-primary-50 dark:hover:bg-primary-950"
+            class="hover:bg-primary/10"
             :class="{
-              'bg-primary-100 dark:bg-primary-900 text-primary-600 dark:text-primary-400':
-                editor?.isActive('heading', { level: 2 })
+              'bg-primary/10 text-primary': editor?.isActive('heading', { level: 2 })
             }"
             @click="
               () => {
@@ -183,10 +180,9 @@
             size="xs"
             color="neutral"
             variant="ghost"
-            class="hover:bg-primary-50 dark:hover:bg-primary-950"
+            class="hover:bg-primary/10"
             :class="{
-              'bg-primary-100 dark:bg-primary-900 text-primary-600 dark:text-primary-400':
-                editor?.isActive('bulletList')
+              'bg-primary/10 text-primary': editor?.isActive('bulletList')
             }"
             @click="
               () => {
@@ -201,10 +197,9 @@
             size="xs"
             color="neutral"
             variant="ghost"
-            class="hover:bg-primary-50 dark:hover:bg-primary-950"
+            class="hover:bg-primary/10"
             :class="{
-              'bg-primary-100 dark:bg-primary-900 text-primary-600 dark:text-primary-400':
-                editor?.isActive('orderedList')
+              'bg-primary/10 text-primary': editor?.isActive('orderedList')
             }"
             @click="
               () => {
@@ -222,7 +217,7 @@
             size="xs"
             color="neutral"
             variant="ghost"
-            class="hover:bg-primary-50 dark:hover:bg-primary-950"
+            class="hover:bg-primary/10"
             :disabled="!editor?.can().undo()"
             @click="
               () => {
@@ -235,15 +230,13 @@
         <!-- Editor Content -->
         <EditorContent :editor="editor" class="px-6 py-4 min-h-[250px]" />
       </div>
-      <div
-        class="flex items-start gap-3 p-4 bg-blue-50/50 dark:bg-blue-900/10 rounded-xl border border-blue-100 dark:border-blue-900/30"
-      >
-        <UIcon name="i-lucide-info" class="w-4 h-4 mt-0.5 text-blue-500 flex-shrink-0" />
+      <div class="flex items-start gap-3 p-4 bg-elevated rounded-xl border border-default">
+        <UIcon name="i-lucide-info" class="w-4 h-4 mt-0.5 text-muted flex-shrink-0" />
         <div class="space-y-1">
-          <p class="text-xs font-semibold text-blue-900 dark:text-blue-300">
+          <p class="text-xs font-semibold text-default">
             {{ t('notes_format_title') }}
           </p>
-          <p class="text-2xs font-medium text-blue-800 dark:text-blue-200 leading-relaxed">
+          <p class="text-2xs font-medium text-default leading-relaxed">
             {{ t('notes_format_intro') }}
             <span class="font-semibold">CMD+B</span> {{ t('notes_shortcut_bold') }},
             <span class="font-semibold">CMD+I</span> {{ t('notes_shortcut_italic') }},

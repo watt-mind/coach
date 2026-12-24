@@ -1170,7 +1170,7 @@
 
         <section class="flex-1 bg-default/30 lg:min-h-0 lg:overflow-y-auto">
           <div class="mx-auto flex max-w-6xl flex-col gap-6 px-5 py-6">
-            <div class="rounded-xl border border-default bg-default p-6 shadow-sm">
+            <div class="rounded-xl border border-default bg-default p-6">
               <div class="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
                 <div class="space-y-3">
                   <div class="flex flex-wrap items-center gap-2">
@@ -1347,7 +1347,7 @@
               </div>
             </div>
 
-            <div class="rounded-xl border border-default bg-default p-4 shadow-sm">
+            <div class="rounded-xl border border-default bg-default p-4">
               <div
                 v-if="workoutIds.length < 2"
                 class="flex h-[28rem] items-center justify-center rounded-xl border border-dashed border-default/70 bg-muted/10 p-8 text-center"
@@ -1372,7 +1372,7 @@
               </div>
             </div>
 
-            <div class="rounded-xl border border-default bg-default p-6 shadow-sm">
+            <div class="rounded-xl border border-default bg-default p-6">
               <div class="text-xs font-medium text-muted">
                 {{ t('why_use') }}
               </div>

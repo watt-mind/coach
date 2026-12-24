@@ -265,7 +265,7 @@
                     variant="ghost"
                     size="xs"
                     icon="i-tabler-brand-youtube"
-                    class="text-red-400 hover:text-red-500"
+                    class="text-error"
                     @click.stop="openYouTubeSearch(exercise.title)"
                   />
                   <UButton
@@ -312,7 +312,7 @@
 
               <div
                 v-if="getYouTubeEmbedUrl(exercise.videoUrl)"
-                class="overflow-hidden rounded-xl border border-default/70 bg-default shadow-sm"
+                class="overflow-hidden rounded-xl border border-default/70 bg-default"
               >
                 <iframe
                   :src="getYouTubeEmbedUrl(exercise.videoUrl) || undefined"
@@ -587,7 +587,7 @@
                 variant="ghost"
                 size="sm"
                 icon="i-tabler-brand-youtube"
-                class="text-red-400 hover:text-red-500"
+                class="text-error"
                 @click.stop="openYouTubeSearch(previewItem?.title || '')"
               />
               <UButton
@@ -645,7 +645,7 @@
             <div class="text-xs font-medium text-muted">
               {{ t('exercises_video_label') }}
             </div>
-            <div class="overflow-hidden rounded-xl border border-default/70 bg-default shadow-sm">
+            <div class="overflow-hidden rounded-xl border border-default/70 bg-default">
               <iframe
                 :src="previewEmbedUrl"
                 :title="t('exercises_video')"
@@ -665,7 +665,7 @@
 
           <div
             v-if="previewItem"
-            class="overflow-hidden rounded-xl border border-default/70 bg-default shadow-sm"
+            class="overflow-hidden rounded-xl border border-default/70 bg-default"
           >
             <div
               class="grid text-xs font-medium text-muted"
@@ -761,7 +761,7 @@
                       variant="outline"
                       size="sm"
                       icon="i-tabler-brand-youtube"
-                      class="shrink-0 text-red-400 hover:text-red-500"
+                      class="shrink-0 text-error"
                       :disabled="!form.title.trim()"
                       @click="
                         () => {
@@ -819,7 +819,7 @@
                 </div>
               </div>
 
-              <div class="overflow-hidden rounded-xl border border-default/70 bg-default shadow-sm">
+              <div class="overflow-hidden rounded-xl border border-default/70 bg-default">
                 <div
                   class="flex items-center justify-between gap-3 border-b border-default/70 px-4 py-3"
                 >

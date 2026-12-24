@@ -149,7 +149,7 @@
                 <h3
                   class="text-base font-semibold text-highlighted px-4 sm:px-0 flex items-center gap-2"
                 >
-                  <UIcon name="i-lucide-clipboard-list" class="w-6 h-6 text-primary-500" />
+                  <UIcon name="i-lucide-clipboard-list" class="w-6 h-6 text-muted" />
                   {{ t('detail_action_plan') }}
                 </h3>
 
@@ -157,7 +157,7 @@
                   <!-- Strategy Summary -->
                   <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }">
                     <h4 class="text-sm font-semibold text-highlighted mb-2 flex items-center gap-2">
-                      <UIcon name="i-lucide-lightbulb" class="w-5 h-5 text-yellow-500" />
+                      <UIcon name="i-lucide-lightbulb" class="w-5 h-5 text-muted" />
                       {{ t('detail_strategy') }}
                     </h4>
                     <p class="text-default leading-relaxed">
@@ -171,7 +171,7 @@
                       <h4
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
-                        <UIcon name="i-lucide-circle-play" class="w-5 h-5 text-green-500" />
+                        <UIcon name="i-lucide-circle-play" class="w-5 h-5 text-muted" />
                         {{ t('detail_key_actions') }}
                       </h4>
                       <ul class="space-y-2">
@@ -180,7 +180,7 @@
                           :key="i"
                           class="flex items-start gap-2 text-sm text-default"
                         >
-                          <span class="font-semibold text-primary-500">{{ Number(i) + 1 }}.</span>
+                          <span class="font-semibold text-primary">{{ Number(i) + 1 }}.</span>
                           <GlossaryText :text="action" />
                         </li>
                       </ul>
@@ -190,7 +190,7 @@
                       <h4
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
-                        <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-purple-500" />
+                        <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-muted" />
                         {{ t('detail_pro_tips') }}
                       </h4>
                       <ul class="space-y-2">
@@ -201,7 +201,7 @@
                         >
                           <UIcon
                             name="i-lucide-circle-check"
-                            class="w-4 h-4 text-purple-400 mt-0.5 shrink-0"
+                            class="w-4 h-4 text-muted mt-0.5 shrink-0"
                           />
                           <GlossaryText :text="tip" />
                         </li>
@@ -213,12 +213,12 @@
                   <div class="grid grid-cols-1 md:grid-cols-2 gap-0 md:gap-4">
                     <UCard
                       :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }"
-                      class="bg-red-50/50 dark:bg-red-900/10 border-red-100 dark:border-red-900/30"
+                      class="bg-error/10 border-error/25"
                     >
                       <h4
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
-                        <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 text-red-500" />
+                        <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 text-error" />
                         {{ t('detail_watch_out') }}
                       </h4>
                       <ul class="space-y-2">
@@ -227,7 +227,7 @@
                           :key="i"
                           class="flex items-start gap-2 text-sm text-default"
                         >
-                          <UIcon name="i-lucide-x" class="w-4 h-4 text-red-400 mt-0.5 shrink-0" />
+                          <UIcon name="i-lucide-x" class="w-4 h-4 text-muted mt-0.5 shrink-0" />
                           <GlossaryText :text="pitfall" />
                         </li>
                       </ul>
@@ -235,12 +235,12 @@
 
                     <UCard
                       :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }"
-                      class="bg-green-50/50 dark:bg-green-900/10 border-green-100 dark:border-green-900/30"
+                      class="bg-success/10 border-success/25"
                     >
                       <h4
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
-                        <UIcon name="i-lucide-chart-column" class="w-5 h-5 text-green-600" />
+                        <UIcon name="i-lucide-chart-column" class="w-5 h-5 text-muted" />
                         {{ t('detail_success_indicators') }}
                       </h4>
                       <ul class="space-y-2">
@@ -251,7 +251,7 @@
                         >
                           <UIcon
                             name="i-lucide-trending-up"
-                            class="w-4 h-4 text-green-500 mt-0.5 shrink-0"
+                            class="w-4 h-4 text-success mt-0.5 shrink-0"
                           />
                           <GlossaryText :text="metric" />
                         </li>
@@ -280,7 +280,7 @@
                       class="absolute -left-[29px] top-1.5 w-3.5 h-3.5 rounded-full border-2 border-white dark:border-gray-900 bg-gray-400"
                     ></div>
 
-                    <div class="bg-muted/50 rounded-xl p-5 shadow-sm space-y-3">
+                    <div class="bg-muted/50 rounded-xl p-5 space-y-3">
                       <div class="flex items-center justify-between">
                         <span class="text-xs font-mono text-muted">
                           {{ formatDate(item.date) }}
@@ -292,7 +292,7 @@
 
                       <div
                         v-if="item.reason"
-                        class="text-sm font-semibold text-primary-600 dark:text-primary-400 flex items-center gap-1.5"
+                        class="text-sm font-semibold text-primary flex items-center gap-1.5"
                       >
                         <UIcon name="i-lucide-sparkles" class="w-4 h-4" />
                         {{ t('detail_update_reason') }} <GlossaryText :text="item.reason" />

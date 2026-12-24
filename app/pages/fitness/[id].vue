@@ -66,14 +66,12 @@
 
     <template #body>
       <div v-if="loading" class="flex items-center justify-center py-24">
-        <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary-500" />
+        <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-muted" />
       </div>
 
       <div v-else-if="error" class="p-6 text-center">
-        <div
-          class="p-4 bg-error-50 dark:bg-error-950/20 rounded-xl border border-error-100 dark:border-error-900/50"
-        >
-          <p class="text-error-600 dark:text-error-400 font-semibold">{{ error }}</p>
+        <div class="p-4 bg-error/10 rounded-xl border border-error/25">
+          <p class="text-error font-semibold">{{ error }}</p>
           <UButton color="neutral" variant="ghost" to="/fitness" class="mt-4">{{
             t('detail_back')
           }}</UButton>
@@ -101,11 +99,11 @@
           <!-- Recovery -->
           <div
             v-if="wellness.recoveryScore"
-            class="bg-default rounded-xl p-4 border border-default shadow-sm"
+            class="bg-default rounded-xl p-4 border border-default"
           >
             <div class="flex items-center justify-between mb-2">
               <span class="text-xs font-medium text-muted">{{ t('detail_recovery') }}</span>
-              <UIcon name="i-lucide-heart" class="size-3.5 text-green-500" />
+              <UIcon name="i-lucide-heart" class="size-3.5 text-muted" />
             </div>
             <div class="text-3xl font-bold text-highlighted tracking-tight">
               {{ wellness.recoveryScore }}%
@@ -115,17 +113,13 @@
                 :name="getTrend('recoveryScore')!.icon"
                 class="size-3"
                 :class="
-                  getTrend('recoveryScore')!.class.includes('green')
-                    ? 'text-green-500'
-                    : 'text-red-500'
+                  getTrend('recoveryScore')!.class.includes('green') ? 'text-success' : 'text-error'
                 "
               />
               <span
                 class="text-xs font-semibold"
                 :class="
-                  getTrend('recoveryScore')!.class.includes('green')
-                    ? 'text-green-600'
-                    : 'text-red-600'
+                  getTrend('recoveryScore')!.class.includes('green') ? 'text-success' : 'text-error'
                 "
               >
                 {{ t('detail_vs_baseline', { value: getTrend('recoveryScore')!.text }) }}
@@ -134,13 +128,10 @@
           </div>
 
           <!-- Readiness -->
-          <div
-            v-if="wellness.readiness"
-            class="bg-default rounded-xl p-4 border border-default shadow-sm"
-          >
+          <div v-if="wellness.readiness" class="bg-default rounded-xl p-4 border border-default">
             <div class="flex items-center justify-between mb-2">
               <span class="text-xs font-medium text-muted">{{ t('detail_readiness') }}</span>
-              <UIcon name="i-lucide-zap" class="size-3.5 text-blue-500" />
+              <UIcon name="i-lucide-zap" class="size-3.5 text-muted" />
             </div>
             <div class="text-3xl font-bold text-highlighted tracking-tight">
               {{ wellness.readiness }}{{ wellness.readiness > 10 ? '%' : '' }}
@@ -150,13 +141,13 @@
                 :name="getTrend('readiness')!.icon"
                 class="size-3"
                 :class="
-                  getTrend('readiness')!.class.includes('green') ? 'text-green-500' : 'text-red-500'
+                  getTrend('readiness')!.class.includes('green') ? 'text-success' : 'text-error'
                 "
               />
               <span
                 class="text-xs font-semibold"
                 :class="
-                  getTrend('readiness')!.class.includes('green') ? 'text-green-600' : 'text-red-600'
+                  getTrend('readiness')!.class.includes('green') ? 'text-success' : 'text-error'
                 "
               >
                 {{ t('detail_vs_baseline', { value: getTrend('readiness')!.text }) }}
@@ -165,13 +156,10 @@
           </div>
 
           <!-- Sleep -->
-          <div
-            v-if="wellness.sleepHours"
-            class="bg-default rounded-xl p-4 border border-default shadow-sm"
-          >
+          <div v-if="wellness.sleepHours" class="bg-default rounded-xl p-4 border border-default">
             <div class="flex items-center justify-between mb-2">
               <span class="text-xs font-medium text-muted">{{ t('detail_sleep') }}</span>
-              <UIcon name="i-lucide-moon" class="size-3.5 text-indigo-500" />
+              <UIcon name="i-lucide-moon" class="size-3.5 text-muted" />
             </div>
             <div class="text-3xl font-bold text-highlighted tracking-tight">
               {{ wellness.sleepHours.toFixed(1)
@@ -182,17 +170,13 @@
                 :name="getTrend('sleepHours')!.icon"
                 class="size-3"
                 :class="
-                  getTrend('sleepHours')!.class.includes('green')
-                    ? 'text-green-500'
-                    : 'text-red-500'
+                  getTrend('sleepHours')!.class.includes('green') ? 'text-success' : 'text-error'
                 "
               />
               <span
                 class="text-xs font-semibold"
                 :class="
-                  getTrend('sleepHours')!.class.includes('green')
-                    ? 'text-green-600'
-                    : 'text-red-600'
+                  getTrend('sleepHours')!.class.includes('green') ? 'text-success' : 'text-error'
                 "
               >
                 {{ t('detail_vs_baseline', { value: getTrend('sleepHours')!.text }) }}
@@ -201,13 +185,10 @@
           </div>
 
           <!-- HRV -->
-          <div
-            v-if="wellness.hrv"
-            class="bg-default rounded-xl p-4 border border-default shadow-sm"
-          >
+          <div v-if="wellness.hrv" class="bg-default rounded-xl p-4 border border-default">
             <div class="flex items-center justify-between mb-2">
               <span class="text-xs font-medium text-muted">HRV</span>
-              <UIcon name="i-lucide-heart-pulse" class="size-3.5 text-purple-500" />
+              <UIcon name="i-lucide-heart-pulse" class="size-3.5 text-muted" />
             </div>
             <div class="text-3xl font-bold text-highlighted tracking-tight">
               {{ Math.round(wellness.hrv)
@@ -217,15 +198,11 @@
               <UIcon
                 :name="getTrend('hrv')!.icon"
                 class="size-3"
-                :class="
-                  getTrend('hrv')!.class.includes('green') ? 'text-green-500' : 'text-red-500'
-                "
+                :class="getTrend('hrv')!.class.includes('green') ? 'text-success' : 'text-error'"
               />
               <span
                 class="text-xs font-semibold"
-                :class="
-                  getTrend('hrv')!.class.includes('green') ? 'text-green-600' : 'text-red-600'
-                "
+                :class="getTrend('hrv')!.class.includes('green') ? 'text-success' : 'text-error'"
               >
                 {{ t('detail_vs_baseline', { value: getTrend('hrv')!.text }) }}
               </span>
@@ -240,7 +217,7 @@
           <template #header>
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-cpu" class="size-4 text-primary-500" />
+                <UIcon name="i-lucide-cpu" class="size-4 text-muted" />
                 <h2 class="text-lg font-semibold text-highlighted">
                   {{ t('detail_ai_title') }}
                 </h2>
@@ -266,11 +243,9 @@
 
           <div v-if="wellness.aiAnalysisJson" class="space-y-6">
             <!-- Executive Summary -->
-            <div
-              class="p-5 bg-primary-50 dark:bg-primary-950/10 rounded-xl border border-primary-100 dark:border-primary-900/50"
-            >
+            <div class="p-5 bg-primary/10 rounded-xl border border-primary/25">
               <div class="flex items-center justify-between mb-2">
-                <div class="flex items-center gap-2 text-primary-600 dark:text-primary-400">
+                <div class="flex items-center gap-2 text-primary">
                   <UIcon name="i-lucide-lightbulb" class="size-5" />
                   <span class="text-xs font-semibold">{{ t('detail_executive_summary') }}</span>
                 </div>
@@ -283,7 +258,7 @@
                   {{ formatStatus(wellness.aiAnalysisJson.status) }}
                 </UBadge>
               </div>
-              <p class="text-sm leading-relaxed text-primary-900 dark:text-primary-100 font-medium">
+              <p class="text-sm leading-relaxed text-primary font-medium">
                 {{ wellness.aiAnalysisJson.executive_summary }}
               </p>
             </div>
@@ -350,7 +325,7 @@
                     >
                       <UIcon
                         name="i-lucide-chevrons-right"
-                        class="size-3 mt-0.5 text-primary-500 shrink-0"
+                        class="size-3 mt-0.5 text-muted shrink-0"
                       />
                       <span>{{ point }}</span>
                     </li>
@@ -374,14 +349,14 @@
           </div>
 
           <div v-else-if="isProcessing" class="py-12 text-center">
-            <UIcon name="i-lucide-refresh-cw" class="size-8 animate-spin text-primary-500 mb-4" />
+            <UIcon name="i-lucide-refresh-cw" class="size-8 animate-spin text-muted mb-4" />
             <p class="text-xs font-medium text-muted">
               {{ t('detail_analyzing') }}
             </p>
           </div>
 
           <div v-else class="py-12 text-center flex flex-col items-center">
-            <UIcon name="i-lucide-sparkles" class="size-12 text-gray-200 dark:text-gray-800 mb-4" />
+            <UIcon name="i-lucide-sparkles" class="size-12 text-dimmed mb-4" />
             <h3 class="text-base font-semibold text-highlighted">
               {{
                 wellness.aiAnalysisStatus === 'FAILED'
@@ -466,7 +441,7 @@
                 <h3 class="text-base font-semibold text-highlighted">
                   {{ t('detail_sleep_quality') }}
                 </h3>
-                <span v-if="wellness.sleepScore" class="text-xl font-bold text-indigo-500"
+                <span v-if="wellness.sleepScore" class="text-xl font-bold text-highlighted"
                   >{{ wellness.sleepScore }}%</span
                 >
               </div>
@@ -573,7 +548,7 @@
               v-if="wellness.menstrualPhase"
               :label="t('detail_cycle_phase')"
               :value="wellness.menstrualPhase"
-              class="text-purple-500"
+              class="text-muted"
             />
           </div>
         </UCard>
@@ -893,10 +868,10 @@
 
   function getPriorityBorderClass(priority: string) {
     const p = (priority || '').toLowerCase()
-    if (p === 'high' || p === 'critical') return 'border-red-500'
-    if (p === 'medium') return 'border-yellow-500'
+    if (p === 'high' || p === 'critical') return 'border-error'
+    if (p === 'medium') return 'border-warning'
     if (p === 'low') return 'border-blue-500'
-    return 'border-gray-200 dark:border-gray-800'
+    return 'border-default'
   }
 
   function getPriorityBadgeClass(priority: string) {
@@ -951,9 +926,7 @@
     return {
       text: `${Math.round(absPct)}%`,
       icon: isUp ? 'i-lucide-trending-up' : 'i-lucide-trending-down',
-      class: isGood
-        ? 'text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-900/30'
-        : 'text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-900/30'
+      class: isGood ? 'text-success bg-success/10' : 'text-error bg-error/10'
     }
   }
 

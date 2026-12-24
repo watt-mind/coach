@@ -1,12 +1,10 @@
 <template>
   <div
-    class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-default"
+    class="bg-default rounded-none sm:rounded-xl p-6 border-x-0 sm:border-x border-y border-default"
   >
     <!-- Loading State -->
     <div v-if="loading" class="flex flex-col items-center justify-center py-12">
-      <div
-        class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500 mb-4"
-      />
+      <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary mb-4" />
       <p class="text-xs font-medium text-muted">
         {{ t('timeline_loading') }}
       </p>
@@ -14,8 +12,8 @@
 
     <!-- Error State -->
     <div v-else-if="error" class="text-center py-12">
-      <UIcon name="i-lucide-triangle-alert" class="w-12 h-12 text-red-500 mx-auto mb-4" />
-      <p class="text-sm font-semibold text-red-600 dark:text-red-400">
+      <UIcon name="i-lucide-triangle-alert" class="w-12 h-12 text-error mx-auto mb-4" />
+      <p class="text-sm font-semibold text-error">
         {{ error }}
       </p>
     </div>
@@ -25,10 +23,7 @@
       v-else-if="!hasStreamData"
       class="text-center py-12 bg-muted rounded-xl border border-default"
     >
-      <UIcon
-        name="i-lucide-chart-column"
-        class="w-12 h-12 text-gray-300 dark:text-gray-700 mx-auto mb-4"
-      />
+      <UIcon name="i-lucide-chart-column" class="w-12 h-12 text-dimmed mx-auto mb-4" />
       <p class="text-sm font-semibold text-muted">
         {{ t('timeline_pending') }}
       </p>
@@ -76,7 +71,7 @@
               class="text-2xs font-semibold tabular-nums"
             >
               <span class="text-muted">{{ formatTime(streamData.time[hoverIndex]) }} •</span>
-              <span class="text-primary-500 ml-1">{{
+              <span class="text-primary ml-1">{{
                 formatMetricValue(metric, getMetricStreamValues(metric)[hoverIndex])
               }}</span>
               <span class="text-2xs text-muted ml-0.5">{{

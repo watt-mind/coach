@@ -65,24 +65,21 @@
         </div>
       </div>
 
-      <div v-else class="text-center py-4 text-sm text-red-500">
+      <div v-else class="text-center py-4 text-sm text-error">
         {{ t('quotas_load_failed') }}
       </div>
     </div>
 
     <template #footer>
       <div class="space-y-4">
-        <div
-          v-if="isTrialActive"
-          class="p-3 rounded-lg bg-primary-50 dark:bg-primary-950/30 border border-primary-500/50"
-        >
+        <div v-if="isTrialActive" class="p-3 rounded-lg bg-primary/10 border border-primary/25">
           <div class="flex items-center gap-3">
-            <UIcon name="i-lucide-zap" class="w-5 h-5 text-primary-500" />
+            <UIcon name="i-lucide-zap" class="w-5 h-5 text-muted" />
             <div class="flex-1">
-              <p class="text-xs font-semibold text-primary-900 dark:text-primary-100">
+              <p class="text-xs font-semibold text-primary">
                 {{ t('quotas_trial_active_title') }}
               </p>
-              <p class="text-2xs text-primary-700 dark:text-primary-400 leading-tight mt-0.5">
+              <p class="text-2xs text-primary leading-tight mt-0.5">
                 {{ t('quotas_trial_active_desc', { date: trialEndsAtLabel }) }}
               </p>
             </div>
@@ -91,14 +88,14 @@
 
         <div
           v-if="data?.tier === 'FREE' && !isTrialActive"
-          class="p-3 rounded-lg bg-primary-50 dark:bg-primary-950/30 border border-primary-100 dark:border-primary-900"
+          class="p-3 rounded-lg bg-primary/10 border border-primary/25"
         >
           <div class="flex items-center justify-between gap-3">
             <div class="flex-1">
-              <p class="text-xs font-semibold text-primary-700 dark:text-primary-400 mb-0.5">
+              <p class="text-xs font-semibold text-primary mb-0.5">
                 {{ t('quotas_upgrade_title') }}
               </p>
-              <p class="text-2xs text-primary-600 dark:text-primary-500 leading-tight">
+              <p class="text-2xs text-primary leading-tight">
                 {{ t('quotas_upgrade_desc') }}
               </p>
             </div>

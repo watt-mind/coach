@@ -1,10 +1,10 @@
 <template>
-  <section class="flex min-h-0 flex-col rounded-xl border border-default bg-default shadow-sm">
+  <section class="flex min-h-0 flex-col rounded-xl border border-default bg-default">
     <div class="border-b border-default/70 px-4 py-4">
       <div class="flex flex-wrap items-center justify-between gap-4">
         <div class="flex min-w-0 flex-1 items-center gap-3">
           <div
-            class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-default/70 bg-muted/20 shadow-sm"
+            class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-default/70 bg-muted/20"
           >
             <UAvatar
               :src="athlete?.image"

@@ -72,17 +72,17 @@
                 <UIcon
                   v-if="isRunning(run.status)"
                   name="i-lucide-refresh-cw"
-                  class="w-4 h-4 animate-spin text-blue-500 shrink-0"
+                  class="w-4 h-4 animate-spin text-muted shrink-0"
                 />
                 <UIcon
                   v-else-if="run.status === 'COMPLETED'"
                   name="i-lucide-circle-check"
-                  class="w-4 h-4 text-green-500 shrink-0"
+                  class="w-4 h-4 text-success shrink-0"
                 />
                 <UIcon
                   v-else-if="run.status === 'FAILED'"
                   name="i-lucide-circle-x"
-                  class="w-4 h-4 text-red-500 shrink-0"
+                  class="w-4 h-4 text-error shrink-0"
                 />
                 <UIcon v-else name="i-lucide-clock" class="w-4 h-4 text-dimmed shrink-0" />
                 <span class="font-medium text-sm truncate" :title="run.taskIdentifier">
@@ -138,7 +138,7 @@
             <!-- Error Message -->
             <div
               v-if="run.error"
-              class="mt-2 text-xs text-red-600 bg-red-50 dark:bg-red-900/10 p-2 rounded break-words"
+              class="mt-2 text-xs text-error bg-error/10 p-2 rounded break-words"
             >
               {{ run.error.message || t('trigger_monitor_unknown_error') }}
             </div>

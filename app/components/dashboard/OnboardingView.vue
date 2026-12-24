@@ -2,9 +2,9 @@
   <div v-if="status" class="space-y-8">
     <div class="text-center space-y-4 py-4 sm:py-8">
       <div
-        class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary-100 dark:bg-primary-900/30 mb-4"
+        class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary/10 mb-4"
       >
-        <UIcon name="i-lucide-rocket" class="w-8 h-8 text-primary-600 dark:text-primary-400" />
+        <UIcon name="i-lucide-rocket" class="w-8 h-8 text-muted" />
       </div>
       <h1 class="text-2xl font-bold tracking-tight text-highlighted">
         {{ heroTitle }}
@@ -16,23 +16,23 @@
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
       <div class="lg:col-span-2 space-y-6">
-        <UCard v-if="showImportPanel" class="border-2 border-primary-500/20 shadow-sm">
+        <UCard v-if="showImportPanel" class="border-2 border-primary/25">
           <div class="space-y-4">
             <div class="flex items-start gap-3">
               <UIcon
                 v-if="status.importState === 'importing'"
                 name="i-lucide-refresh-cw"
-                class="w-6 h-6 text-primary-500 animate-spin shrink-0 mt-1"
+                class="w-6 h-6 text-muted animate-spin shrink-0 mt-1"
               />
               <UIcon
                 v-else-if="status.importState === 'failed'"
                 name="i-lucide-triangle-alert"
-                class="w-6 h-6 text-red-500 shrink-0 mt-1"
+                class="w-6 h-6 text-error shrink-0 mt-1"
               />
               <UIcon
                 v-else
                 name="i-lucide-circle-check"
-                class="w-6 h-6 text-green-500 shrink-0 mt-1"
+                class="w-6 h-6 text-success shrink-0 mt-1"
               />
               <div>
                 <h3 class="text-base font-semibold text-highlighted">
@@ -63,12 +63,12 @@
         <template v-else>
           <UCard
             v-if="showPrimaryProviderCard"
-            class="border-2 border-primary-500/20 shadow-sm relative overflow-hidden"
+            class="border-2 border-primary/25 relative overflow-hidden"
           >
             <div class="relative z-10 space-y-6">
               <div class="flex items-start gap-4">
                 <div
-                  class="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center flex-shrink-0 overflow-hidden"
+                  class="w-12 h-12 bg-elevated rounded-lg flex items-center justify-center flex-shrink-0 overflow-hidden"
                 >
                   <img
                     :src="primaryProviderLogo"
@@ -124,7 +124,7 @@
                       :alt="provider.label"
                       class="w-5 h-5 object-contain"
                     />
-                    <span v-else class="text-2xs font-semibold text-emerald-700">
+                    <span v-else class="text-2xs font-semibold text-success">
                       {{ provider.label }}
                     </span>
                   </div>
@@ -133,10 +133,7 @@
                 <p class="text-xs text-muted mb-2 min-h-10">
                   {{ t(provider.descriptionKey) }}
                 </p>
-                <p
-                  v-if="provider.disabledReason"
-                  class="text-xs text-amber-600 dark:text-amber-400 mb-3"
-                >
+                <p v-if="provider.disabledReason" class="text-xs text-warning mb-3">
                   {{ provider.disabledReason }}
                 </p>
                 <UButton

@@ -29,14 +29,14 @@
     </template>
 
     <div v-if="pending" class="h-[300px] flex items-center justify-center">
-      <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary-500" />
+      <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-muted" />
     </div>
 
     <div
       v-else-if="error"
       class="h-[300px] flex flex-col items-center justify-center text-center p-4"
     >
-      <UIcon name="i-lucide-triangle-alert" class="w-12 h-12 text-error-500 mb-2" />
+      <UIcon name="i-lucide-triangle-alert" class="w-12 h-12 text-error mb-2" />
       <p class="text-sm text-muted">
         {{ t('monthly_comparison_error', 'Failed to load comparison data') }}
       </p>

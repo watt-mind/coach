@@ -13,7 +13,7 @@
             </h3>
             <div class="flex items-center gap-3 mt-1.5 text-xs text-muted font-medium">
               <div class="flex items-center gap-1.5">
-                <UIcon :name="getActivityIcon(workout.type)" class="w-3.5 h-3.5 text-primary-500" />
+                <UIcon :name="getActivityIcon(workout.type)" class="w-3.5 h-3.5 text-primary" />
                 <span>{{ workout.type || t('quick_activity') }}</span>
               </div>
               <span class="opacity-30">•</span>
@@ -72,7 +72,7 @@
         </div>
 
         <!-- Clean Stats Grid (Top Level) -->
-        <div class="bg-default rounded-xl border border-default overflow-hidden shadow-sm">
+        <div class="bg-default rounded-xl border border-default overflow-hidden">
           <div
             class="grid grid-cols-2 sm:grid-cols-4 divide-x divide-y divide-default border-b border-default"
           >
@@ -87,23 +87,21 @@
 
             <div v-if="workout.tss" class="p-4 bg-muted/30">
               <span class="block text-xs font-medium text-muted mb-1">TSS</span>
-              <span
-                class="text-base font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums"
-                >{{ Math.round(workout.tss) }}</span
-              >
+              <span class="text-base font-semibold text-success tabular-nums">{{
+                Math.round(workout.tss)
+              }}</span>
             </div>
 
             <div v-if="workout.averageHr" class="p-4 bg-muted/30 border-t-0">
               <span class="block text-xs font-medium text-muted mb-1">{{ t('quick_avg_hr') }}</span>
-              <span class="text-base font-semibold text-pink-600 dark:text-pink-400 tabular-nums"
+              <span class="text-base font-semibold text-muted tabular-nums"
                 >{{ workout.averageHr }}<span class="text-xs ml-0.5 opacity-50">bpm</span></span
               >
             </div>
 
             <div v-if="workout.kilojoules" class="p-4 bg-muted/30 border-t-0">
               <span class="block text-xs font-medium text-muted mb-1">{{ t('quick_energy') }}</span>
-              <span
-                class="text-base font-semibold text-orange-600 dark:text-orange-400 tabular-nums"
+              <span class="text-base font-semibold text-warning tabular-nums"
                 >{{ workout.kilojoules }}<span class="text-xs ml-0.5 opacity-50">kJ</span></span
               >
             </div>
@@ -122,8 +120,7 @@
               <span class="block text-xs font-medium text-muted mb-1">{{
                 t('quick_avg_power')
               }}</span>
-              <span
-                class="text-base font-semibold text-purple-600 dark:text-purple-400 tabular-nums"
+              <span class="text-base font-semibold text-muted tabular-nums"
                 >{{ workout.averageWatts }}<span class="text-xs ml-0.5 opacity-50">W</span></span
               >
             </div>
@@ -132,8 +129,7 @@
               <span class="block text-xs font-medium text-muted mb-1">{{
                 t('quick_norm_power')
               }}</span>
-              <span
-                class="text-base font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums"
+              <span class="text-base font-semibold text-info tabular-nums"
                 >{{ workout.normalizedPower }}<span class="text-xs ml-0.5 opacity-50">W</span></span
               >
             </div>
@@ -150,7 +146,7 @@
         <!-- Planned Workout Section -->
         <div
           v-if="workout.plannedWorkout"
-          class="bg-blue-50 dark:bg-blue-900/10 rounded-xl p-5 border border-blue-100 dark:border-blue-900/30 relative group"
+          class="bg-elevated rounded-xl p-5 border border-default relative group"
         >
           <div class="absolute top-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity">
             <UButton
@@ -172,12 +168,12 @@
           <div class="flex items-center justify-between mb-6 pr-8">
             <div class="flex items-center gap-3">
               <div class="p-2 bg-default/50 rounded-lg">
-                <UIcon name="i-lucide-calendar" class="w-5 h-5 text-primary-500" />
+                <UIcon name="i-lucide-calendar" class="w-5 h-5 text-muted" />
               </div>
               <div class="flex flex-col">
                 <NuxtLink
                   :to="`/workouts/planned/${workout.plannedWorkout.id}`"
-                  class="text-sm font-semibold text-blue-900 dark:text-blue-100 hover:text-primary-500 transition-colors flex items-center gap-2 group/link"
+                  class="text-sm font-semibold text-default hover:text-primary transition-colors flex items-center gap-2 group/link"
                 >
                   {{ workout.plannedWorkout.title }}
                   <UIcon
@@ -185,9 +181,7 @@
                     class="w-3.5 h-3.5 opacity-0 group-hover/link:opacity-100 transition-opacity"
                   />
                 </NuxtLink>
-                <div
-                  class="flex gap-2 text-xs font-semibold text-blue-600 dark:text-blue-400 mt-0.5"
-                >
+                <div class="flex gap-2 text-xs font-semibold text-info mt-0.5">
                   <span>{{
                     formatLocalizedDate(workout.plannedWorkout.date, {
                       month: 'short',
@@ -206,7 +200,7 @@
           <!-- Planned vs Actual Grid -->
           <div class="grid grid-cols-1 gap-4">
             <div
-              class="grid grid-cols-3 gap-4 text-xs font-semibold text-blue-700/50 dark:text-blue-300/30 border-b border-blue-100/50 dark:border-blue-800/50 pb-2 px-1"
+              class="grid grid-cols-3 gap-4 text-xs font-semibold text-default border-b border-default pb-2 px-1"
             >
               <span>{{ t('quick_metric') }}</span>
               <span class="text-center">{{ t('quick_prescribed') }}</span>
@@ -215,12 +209,8 @@
 
             <div class="space-y-3 px-1">
               <div class="grid grid-cols-3 gap-4 items-center">
-                <span class="text-xs font-semibold text-blue-800 dark:text-blue-200">{{
-                  t('quick_duration')
-                }}</span>
-                <span
-                  class="text-center text-xs font-semibold text-blue-700/70 dark:text-blue-300/60 tabular-nums"
-                >
+                <span class="text-xs font-semibold text-default">{{ t('quick_duration') }}</span>
+                <span class="text-center text-xs font-semibold text-default tabular-nums">
                   {{
                     workout.plannedWorkout.durationSec
                       ? formatDuration(workout.plannedWorkout.durationSec)
@@ -241,12 +231,8 @@
                 v-if="workout.plannedWorkout.distanceMeters || workout.distanceMeters"
                 class="grid grid-cols-3 gap-4 items-center"
               >
-                <span class="text-xs font-semibold text-blue-800 dark:text-blue-200">{{
-                  t('quick_distance')
-                }}</span>
-                <span
-                  class="text-center text-xs font-semibold text-blue-700/70 dark:text-blue-300/60 tabular-nums"
-                >
+                <span class="text-xs font-semibold text-default">{{ t('quick_distance') }}</span>
+                <span class="text-center text-xs font-semibold text-default tabular-nums">
                   {{
                     workout.plannedWorkout.distanceMeters
                       ? distanceText(workout.plannedWorkout.distanceMeters)
@@ -270,12 +256,8 @@
                 v-if="workout.plannedWorkout.tss || workout.tss"
                 class="grid grid-cols-3 gap-4 items-center"
               >
-                <span class="text-xs font-semibold text-blue-800 dark:text-blue-200">{{
-                  t('quick_load_tss')
-                }}</span>
-                <span
-                  class="text-center text-xs font-semibold text-blue-700/70 dark:text-blue-300/60 tabular-nums"
-                >
+                <span class="text-xs font-semibold text-default">{{ t('quick_load_tss') }}</span>
+                <span class="text-center text-xs font-semibold text-default tabular-nums">
                   {{ workout.plannedWorkout.tss ? Math.round(workout.plannedWorkout.tss) : '—' }}
                 </span>
                 <span
@@ -611,8 +593,8 @@
   ) {
     if (!actual || !planned) return ''
     const ratio = actual / planned
-    if (ratio >= 0.9 && ratio <= 1.1) return 'text-green-600 dark:text-green-400 font-medium'
-    if (ratio >= 0.8 && ratio <= 1.2) return 'text-amber-600 dark:text-amber-400'
-    return 'text-red-600 dark:text-red-400'
+    if (ratio >= 0.9 && ratio <= 1.1) return 'text-success font-medium'
+    if (ratio >= 0.8 && ratio <= 1.2) return 'text-warning'
+    return 'text-error'
   }
 </script>

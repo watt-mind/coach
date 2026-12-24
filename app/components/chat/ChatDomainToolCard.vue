@@ -201,23 +201,23 @@
   const accentClass = computed(() => {
     switch (domain.value) {
       case 'workouts':
-        return 'text-sky-600 dark:text-sky-300'
+        return 'text-info'
       case 'planning':
-        return 'text-indigo-600 dark:text-indigo-300'
+        return 'text-info'
       case 'recommendations':
-        return 'text-amber-600 dark:text-amber-300'
+        return 'text-warning'
       case 'nutrition':
-        return 'text-emerald-600 dark:text-emerald-300'
+        return 'text-success'
       case 'wellness':
-        return 'text-rose-600 dark:text-rose-300'
+        return 'text-error'
       case 'profile':
-        return 'text-violet-600 dark:text-violet-300'
+        return 'text-muted'
       case 'availability':
-        return 'text-cyan-600 dark:text-cyan-300'
+        return 'text-info'
       case 'utility':
-        return 'text-gray-600 dark:text-gray-300'
+        return 'text-toned'
       default:
-        return 'text-primary-600 dark:text-primary-300'
+        return 'text-primary'
     }
   })
 
@@ -982,9 +982,9 @@
     class="my-3 overflow-hidden rounded-lg border"
     :class="
       hasError
-        ? 'border-red-200 bg-red-50/50 dark:border-red-900 dark:bg-red-950/20'
+        ? 'border-error/25 bg-error/10'
         : isCancelled
-          ? 'border-amber-200 bg-amber-50/50 dark:border-amber-900 dark:bg-amber-950/20'
+          ? 'border-warning/25 bg-warning/10'
           : 'border-default bg-default/70'
     "
   >
@@ -1004,7 +1004,7 @@
             hasError ? 'i-lucide-circle-alert' : isCancelled ? 'i-lucide-circle-minus' : iconName
           "
           class="mt-0.5 size-5 shrink-0"
-          :class="hasError ? 'text-red-500' : isCancelled ? 'text-amber-500' : accentClass"
+          :class="hasError ? 'text-error' : isCancelled ? 'text-warning' : accentClass"
         />
         <div class="min-w-0">
           <p class="truncate text-sm font-semibold text-highlighted">
@@ -1012,13 +1012,7 @@
           </p>
           <p
             class="mt-1 text-xs whitespace-pre-wrap break-words"
-            :class="
-              hasError
-                ? 'text-red-700 dark:text-red-300'
-                : isCancelled
-                  ? 'text-amber-700 dark:text-amber-300'
-                  : 'text-toned'
-            "
+            :class="hasError ? 'text-error' : isCancelled ? 'text-warning' : 'text-toned'"
           >
             {{ summaryText }}
           </p>

@@ -8,9 +8,7 @@
     <template #body>
       <div v-if="loading" class="flex items-center justify-center py-12">
         <div class="text-center">
-          <div
-            class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500"
-          />
+          <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
           <p class="mt-4 text-sm text-toned">{{ t('overview_loading') }}</p>
         </div>
       </div>
@@ -20,7 +18,7 @@
         <div class="bg-muted/50 rounded-lg p-4">
           <div class="flex flex-wrap gap-3 text-sm text-toned">
             <div v-if="plan.goal?.title" class="flex items-center gap-1">
-              <UIcon name="i-lucide-trophy" class="w-4 h-4 text-amber-500" />
+              <UIcon name="i-lucide-trophy" class="w-4 h-4 text-warning" />
               {{ t('overview_goal', { title: plan.goal.title }) }}
             </div>
             <div v-if="plan.startDate" class="flex items-center gap-1">
@@ -41,7 +39,7 @@
         <div v-for="block in plan.blocks" :key="block.id" class="space-y-4">
           <div class="flex items-center justify-between">
             <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
-              <UIcon name="i-lucide-box" class="w-6 h-6 text-primary-500" />
+              <UIcon name="i-lucide-box" class="w-6 h-6 text-muted" />
               {{ block.name }}
             </h2>
             <UBadge color="neutral" variant="soft">{{
@@ -53,7 +51,7 @@
             <div
               v-for="week in block.weeks"
               :key="week.id"
-              class="bg-default rounded-lg shadow-sm border border-default overflow-hidden flex flex-col"
+              class="bg-default rounded-lg border border-default overflow-hidden flex flex-col"
             >
               <div
                 class="px-4 py-3 bg-muted/50 border-b border-default flex justify-between items-center"
@@ -116,10 +114,7 @@
                           <UIcon name="i-lucide-clock" class="w-3 h-3" />
                           {{ formatDuration(workout.durationSec) }}
                         </span>
-                        <span
-                          v-if="workout.tss"
-                          class="flex items-center gap-1 text-amber-600 dark:text-amber-500"
-                        >
+                        <span v-if="workout.tss" class="flex items-center gap-1 text-warning">
                           <UIcon name="i-lucide-zap" class="w-3 h-3" />
                           {{ Math.round(workout.tss) }} TSS
                         </span>

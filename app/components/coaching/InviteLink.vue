@@ -70,7 +70,7 @@
     <div
       class="flex items-center gap-2 px-3 py-1.5 bg-default border border-default rounded-lg group"
     >
-      <span class="font-mono font-semibold text-primary-600 dark:text-primary-400">
+      <span class="font-mono font-semibold text-primary">
         {{ code.toUpperCase() }}
       </span>
       <div class="flex items-center border-l border-default ml-2 pl-2 gap-1">
@@ -134,7 +134,7 @@
           </div>
 
           <div
-            class="p-4 bg-white rounded-xl shadow-sm border-4 border-primary-500/10 transition-transform hover:scale-105 duration-300"
+            class="p-4 bg-white rounded-xl border-4 border-primary/25 transition-transform hover:scale-105 duration-300"
           >
             <img
               v-if="qrCodeDataUrl"
@@ -143,7 +143,7 @@
               :alt="t('invite_link_qr_title', 'Invite QR Code')"
             />
             <div v-else class="w-64 h-64 flex items-center justify-center">
-              <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary-500" />
+              <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-muted" />
             </div>
           </div>
 
@@ -151,9 +151,7 @@
             <p class="text-xs font-medium text-muted">
               {{ t('invite_link_join_url_label', 'Join URL') }}
             </p>
-            <p
-              class="text-xs font-mono break-all text-primary-600 dark:text-primary-400 font-semibold px-2"
-            >
+            <p class="text-xs font-mono break-all text-primary font-semibold px-2">
               {{ joinUrl }}
             </p>
           </div>

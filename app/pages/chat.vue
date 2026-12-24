@@ -2383,7 +2383,7 @@
           <!-- Read-only Banner -->
           <div
             v-if="isCurrentRoomReadOnly"
-            class="p-2 sm:p-4 border-b border-warning-200 bg-warning-50 dark:border-warning-900/50 dark:bg-warning-950/20"
+            class="p-2 sm:p-4 border-b border-warning/25 bg-warning/10"
           >
             <UAlert
               color="warning"
@@ -2563,7 +2563,7 @@
                 <div
                   v-for="memory in currentVisibleMemories"
                   :key="memory.id"
-                  class="cursor-pointer rounded-xl border p-4 shadow-sm transition-colors"
+                  class="cursor-pointer rounded-xl border p-4 transition-colors"
                   :class="
                     selectedMemoryId === memory.id
                       ? 'border-primary bg-primary/5 dark:border-primary'
@@ -2608,7 +2608,7 @@
 
           <div class="min-h-0 flex-1 overflow-y-auto">
             <div class="p-4 sm:p-6">
-              <div class="rounded-xl border border-default bg-default/90 p-5 shadow-sm">
+              <div class="rounded-xl border border-default bg-default/90 p-5">
                 <template v-if="editingMemory">
                   <div class="mb-4 flex items-center justify-between gap-3">
                     <div>

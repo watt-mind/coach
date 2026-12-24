@@ -1,6 +1,6 @@
 <template>
   <div
-    class="group/workout relative rounded-xl border bg-default p-3 shadow-sm transition-colors hover:bg-muted/10"
+    class="group/workout relative rounded-xl border bg-default p-3 transition-colors hover:bg-muted/10"
     :class="workoutCardTone(workout)"
   >
     <button
@@ -43,7 +43,7 @@
     <div class="absolute top-3 right-3 flex flex-col items-end gap-2">
       <div
         class="flex h-8 w-8 items-center justify-center rounded-xl"
-        :class="isNote ? 'bg-amber-500/10 text-amber-300' : 'bg-muted/40 text-primary'"
+        :class="isNote ? 'bg-warning/10 text-amber-300' : 'bg-muted/40 text-primary'"
       >
         <UIcon :name="cardIcon" class="h-4 w-4" />
       </div>
@@ -124,13 +124,13 @@
   }
 
   function workoutCardTone(workout: any) {
-    if (workout.category === 'Note' || workout.type === 'Note') return 'border-amber-500/25'
+    if (workout.category === 'Note' || workout.type === 'Note') return 'border-warning/25'
     const type = String(workout.type || '').toUpperCase()
-    if (type.includes('RUN')) return 'border-emerald-500/25'
+    if (type.includes('RUN')) return 'border-success/25'
     if (type.includes('RIDE') || type.includes('BIKE') || type.includes('CYCLE'))
-      return 'border-sky-500/25'
-    if (type.includes('REST') || type.includes('RECOVERY')) return 'border-amber-500/25'
-    if (type.includes('GYM') || type.includes('STRENGTH')) return 'border-fuchsia-500/25'
+      return 'border-default'
+    if (type.includes('REST') || type.includes('RECOVERY')) return 'border-warning/25'
+    if (type.includes('GYM') || type.includes('STRENGTH')) return 'border-default'
     return 'border-default'
   }
 </script>

@@ -11,26 +11,22 @@
         variant: 'link',
         onClick: (e: Event) => e.stopPropagation()
       }"
-      class="mb-6 w-full shadow-sm transition-all duration-200"
+      class="mb-6 w-full transition-all duration-200"
       :class="[
         { 'cursor-pointer': isShare || !!message.targetUrl },
         isAdvert
-          ? '!bg-amber-50/40 lg:!bg-amber-50/20 dark:!bg-[#1c1a17] ring-1 !ring-amber-400/40 dark:!ring-amber-500/40'
+          ? 'bg-warning/10! lg:bg-warning/10! ring-1 ring-warning/25!'
           : isShare
-            ? '!bg-sky-50/60 lg:!bg-sky-50/40 dark:!bg-sky-950/20 ring-1 !ring-sky-400/40 dark:!ring-sky-500/40'
+            ? 'bg-elevated! lg:bg-elevated! ring-1 ring-default!'
             : 'hover:bg-muted/50'
       ]"
       :ui="{
         root: 'rounded-none sm:rounded-lg',
-        icon: isAdvert
-          ? 'text-amber-500 dark:text-amber-500'
-          : isShare
-            ? 'text-sky-600 dark:text-sky-400'
-            : undefined,
+        icon: isAdvert ? 'text-warning' : isShare ? 'text-info' : undefined,
         close: isAdvert
           ? 'text-muted hover:text-highlighted transition-colors'
           : isShare
-            ? 'text-sky-400 dark:text-sky-500 hover:text-sky-700 dark:hover:text-sky-200 transition-colors'
+            ? 'text-info hover:text-default transition-colors'
             : undefined,
         description: 'w-full'
       }"
@@ -53,7 +49,7 @@
                 isAdvert
                   ? 'text-highlighted font-semibold lg:text-base'
                   : isShare
-                    ? 'text-sky-950 dark:text-sky-100 font-semibold lg:text-base'
+                    ? 'text-default font-semibold lg:text-base'
                     : 'text-highlighted'
               "
             >
@@ -63,10 +59,8 @@
             <div
               class="prose dark:prose-invert max-w-none text-sm leading-relaxed"
               :class="{
-                'prose-strong:text-amber-600 dark:prose-strong:text-amber-400 prose-strong:font-semibold':
-                  isAdvert,
-                'prose-strong:text-sky-700 dark:prose-strong:text-sky-300 prose-strong:font-semibold':
-                  isShare
+                'prose-strong:text-warning prose-strong:font-semibold': isAdvert,
+                'prose-strong:text-default prose-strong:font-semibold': isShare
               }"
               v-html="parsedContent"
             ></div>
@@ -100,7 +94,7 @@
             </span>
             <span
               v-else-if="isShare"
-              class="text-2xs text-sky-700/80 dark:text-sky-300/80 font-medium ml-1 mt-0.5 whitespace-nowrap"
+              class="text-2xs text-default font-medium ml-1 mt-0.5 whitespace-nowrap"
             >
               {{ t('system_message_reward') }}
             </span>

@@ -66,7 +66,7 @@
     >
       <template #title>
         <div class="flex items-center gap-2">
-          <UIcon name="i-lucide-sparkles" class="w-6 h-6 text-primary-500" />
+          <UIcon name="i-lucide-sparkles" class="w-6 h-6 text-muted" />
           {{ t('navbar_whats_new') }}
         </div>
       </template>

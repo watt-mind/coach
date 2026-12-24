@@ -238,7 +238,7 @@
         <div class="flex items-center justify-between sm:justify-start w-full sm:w-auto gap-4">
           <div class="flex items-center gap-3">
             <h3
-              class="text-base font-semibold text-highlighted group-hover/day:text-primary-600 dark:group-hover/day:text-primary-400 transition-colors"
+              class="text-base font-semibold text-highlighted group-hover/day:text-primary transition-colors"
             >
               {{ days[day.dayOfWeek === 0 ? 6 : day.dayOfWeek - 1] }}
             </h3>
@@ -372,12 +372,12 @@
           <div
             v-for="(slot, idx) in day.slots"
             :key="slot.id"
-            class="bg-default border border-default rounded-xl p-4 sm:p-5 shadow-sm group/slot transition-all hover:ring-1 hover:ring-primary-500/20 hover:border-primary-500/50"
+            class="bg-default border border-default rounded-xl p-4 sm:p-5 group/slot transition-all hover:ring-1 hover:ring-primary/25 hover:border-primary/25"
           >
             <div class="space-y-4">
               <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 flex-1">
-                  <UIcon name="i-lucide-calendar-range" class="size-4 text-primary-500" />
+                  <UIcon name="i-lucide-calendar-range" class="size-4 text-muted" />
                   <UInput
                     v-model="slot.name"
                     size="sm"
@@ -471,7 +471,7 @@
       <div class="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-4">
         <div class="flex items-center gap-3">
           <div
-            class="size-8 rounded-lg bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center text-primary-600 dark:text-primary-400"
+            class="size-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary"
           >
             <UIcon name="i-lucide-zap" class="size-5" />
           </div>

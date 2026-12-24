@@ -122,10 +122,7 @@
           v-else-if="notifications.length === 0 && !error"
           class="py-24 text-center px-4 sm:px-0"
         >
-          <UIcon
-            name="i-lucide-bell-off"
-            class="w-16 h-16 text-gray-200 dark:text-gray-800 mx-auto mb-4"
-          />
+          <UIcon name="i-lucide-bell-off" class="w-16 h-16 text-dimmed mx-auto mb-4" />
           <h2 class="text-lg font-semibold text-highlighted">
             {{ tr('notifications_empty_title', 'All caught up!') }}
           </h2>
@@ -139,10 +136,9 @@
             v-for="notification in notifications"
             :key="notification.id"
             :ui="mobileListCardUi"
-            class="transition-all cursor-pointer hover:ring-2 hover:ring-primary-500/50"
+            class="transition-all cursor-pointer hover:ring-2 hover:ring-primary/25"
             :class="{
-              'bg-primary-50/20 dark:bg-primary-900/5 ring-1 ring-primary-100 dark:ring-primary-900/50':
-                !notification.read
+              'bg-primary/10 ring-1 ring-primary/25': !notification.read
             }"
             @click="
               () => {
@@ -153,11 +149,7 @@
             <div class="flex gap-4 items-start">
               <div
                 class="flex items-center justify-center w-10 h-10 rounded-full shrink-0"
-                :class="
-                  notification.read
-                    ? 'bg-elevated text-muted'
-                    : 'bg-primary-100 dark:bg-primary-900/50 text-primary-600 dark:text-primary-400'
-                "
+                :class="notification.read ? 'bg-elevated text-muted' : 'bg-primary/10 text-primary'"
               >
                 <UIcon :name="notification.icon || 'i-lucide-bell'" class="w-5 h-5" />
               </div>
@@ -197,7 +189,7 @@
               </div>
 
               <div v-if="!notification.read" class="shrink-0 pt-1">
-                <div class="w-3 h-3 bg-primary-500 rounded-full shadow-sm animate-pulse" />
+                <div class="w-3 h-3 bg-primary rounded-full animate-pulse" />
               </div>
             </div>
           </UCard>

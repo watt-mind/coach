@@ -1,11 +1,11 @@
 <template>
   <UCard
     v-if="!hasReports && integrationStore.intervalsConnected"
-    class="bg-primary-50 dark:bg-primary-900/10 ring-primary-500/20"
+    class="bg-primary/10 ring-primary/25"
   >
     <template #header>
       <div class="flex items-center gap-2">
-        <UIcon name="i-lucide-list" class="w-5 h-5 text-primary-600 dark:text-primary-400" />
+        <UIcon name="i-lucide-list" class="w-5 h-5 text-muted" />
         <h3 class="text-base font-semibold text-highlighted">
           {{ t('analysis_progress_title') }}
         </h3>
@@ -13,7 +13,7 @@
     </template>
     <ul class="space-y-4">
       <li class="flex items-start gap-3">
-        <UIcon name="i-lucide-circle-check" class="w-5 h-5 text-primary-500 mt-0.5 flex-shrink-0" />
+        <UIcon name="i-lucide-circle-check" class="w-5 h-5 text-primary mt-0.5 flex-shrink-0" />
         <span class="text-sm font-semibold text-default">
           {{ t('analysis_progress_account') }}
         </span>
@@ -25,7 +25,7 @@
           "
           :class="
             integrationStore.intervalsConnected
-              ? 'text-primary-500 w-5 h-5 mt-0.5 flex-shrink-0'
+              ? 'text-primary w-5 h-5 mt-0.5 flex-shrink-0'
               : 'w-5 h-5 mt-0.5 flex-shrink-0 animate-spin text-dimmed'
           "
         />
@@ -42,7 +42,7 @@
           "
           :class="
             integrationStore.intervalsConnected
-              ? 'text-primary-500 w-5 h-5 mt-0.5 flex-shrink-0'
+              ? 'text-primary w-5 h-5 mt-0.5 flex-shrink-0'
               : 'w-5 h-5 mt-0.5 flex-shrink-0 text-dimmed'
           "
         />

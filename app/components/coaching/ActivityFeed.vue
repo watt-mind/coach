@@ -5,7 +5,7 @@
   >
     <template #header>
       <div class="px-4 py-4 sm:px-6 flex items-center gap-2">
-        <UIcon name="i-lucide-clock" class="w-5 h-5 text-primary-500" />
+        <UIcon name="i-lucide-clock" class="w-5 h-5 text-primary" />
         <h3 class="text-base font-semibold text-highlighted">{{ t('feed_title') }}</h3>
       </div>
     </template>
@@ -56,10 +56,10 @@
 
               <NuxtLink
                 :to="item.link"
-                class="block mt-1 p-2 bg-muted/50 rounded-lg border border-default group-hover:border-primary-500/50 transition-colors"
+                class="block mt-1 p-2 bg-muted/50 rounded-lg border border-default group-hover:border-primary/25 transition-colors"
               >
                 <div class="flex items-center gap-2">
-                  <UIcon :name="item.icon" class="w-4 h-4 text-primary-500" />
+                  <UIcon :name="item.icon" class="w-4 h-4 text-primary" />
                   <p class="text-xs font-semibold text-default truncate">
                     {{ item.title }}
                   </p>

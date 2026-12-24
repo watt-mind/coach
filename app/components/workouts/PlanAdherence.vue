@@ -126,8 +126,8 @@
                 class="px-2 py-0.5 rounded border font-semibold text-2xs transition-colors duration-500"
                 :class="[
                   isExtremeDeviation(dev.deviation)
-                    ? 'border-red-500/30 text-red-500 dark:text-red-400 bg-red-500/5'
-                    : 'border-orange-500/30 text-orange-600 dark:text-orange-400 bg-orange-500/5'
+                    ? 'border-error/25 text-error bg-error/10'
+                    : 'border-warning/25 text-warning bg-warning/10'
                 ]"
               >
                 {{ dev.deviation }}
@@ -169,7 +169,7 @@
             :key="idx"
             class="flex items-start gap-4 text-sm text-default font-medium group/rec"
           >
-            <div class="w-1.5 h-1.5 rounded-full bg-primary-500 mt-1.5 shrink-0 transition-all" />
+            <div class="w-1.5 h-1.5 rounded-full bg-primary mt-1.5 shrink-0 transition-all" />
             <span class="leading-relaxed">{{ rec }}</span>
           </div>
         </div>
@@ -183,11 +183,11 @@
     <!-- PENDING SCANNING STATE -->
     <div v-else-if="regenerating" class="flex flex-col items-center justify-center py-20">
       <div class="relative w-24 h-24 mb-8">
-        <div class="absolute inset-0 rounded-full border-2 border-primary-500/20 animate-ping" />
-        <div class="absolute inset-0 rounded-full border-t-2 border-primary-500 animate-spin" />
-        <div class="absolute inset-4 rounded-full border border-primary-500/40 animate-pulse" />
+        <div class="absolute inset-0 rounded-full border-2 border-primary/25 animate-ping" />
+        <div class="absolute inset-0 rounded-full border-t-2 border-primary animate-spin" />
+        <div class="absolute inset-4 rounded-full border border-primary/25 animate-pulse" />
         <div class="absolute inset-0 flex items-center justify-center">
-          <UIcon name="i-lucide-cpu" class="w-8 h-8 text-primary-500" />
+          <UIcon name="i-lucide-cpu" class="w-8 h-8 text-muted" />
         </div>
       </div>
       <p class="text-sm font-semibold text-highlighted animate-pulse">
@@ -201,11 +201,11 @@
     <!-- INITIAL STATE -->
     <div v-else class="flex flex-col items-center justify-center py-20 text-center group">
       <div
-        class="w-20 h-20 bg-default rounded-xl flex items-center justify-center mb-8 border border-default group-hover:border-primary-500/30 transition-colors shadow-sm"
+        class="w-20 h-20 bg-default rounded-xl flex items-center justify-center mb-8 border border-default group-hover:border-primary/25 transition-colors"
       >
         <UIcon
           name="i-lucide-sliders-horizontal"
-          class="w-10 h-10 text-dimmed group-hover:text-primary-500 transition-colors"
+          class="w-10 h-10 text-dimmed group-hover:text-primary transition-colors"
         />
       </div>
       <h3 class="text-base font-semibold text-highlighted mb-2">
@@ -219,7 +219,7 @@
         size="lg"
         color="primary"
         variant="solid"
-        class="mt-10 font-semibold text-xs px-10 py-4 shadow-sm rounded-xl"
+        class="mt-10 font-semibold text-xs px-10 py-4 rounded-xl"
         @click="
           () => {
             void $emit('regenerate')

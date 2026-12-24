@@ -83,15 +83,11 @@ export function getAnalysisStatusColor(status?: string | null): AnalysisStatusCo
  * Keep complete utility names here so Tailwind can discover every class.
  */
 export const ANALYSIS_STATUS_CLASSES = Object.freeze({
-  success:
-    'text-emerald-800 bg-emerald-100 border-emerald-300 dark:text-emerald-200 dark:bg-emerald-950 dark:border-emerald-700 ring-0',
-  warning:
-    'text-amber-800 bg-amber-100 border-amber-300 dark:text-amber-200 dark:bg-amber-950 dark:border-amber-700 ring-0',
-  error:
-    'text-red-800 bg-red-100 border-red-300 dark:text-red-200 dark:bg-red-950 dark:border-red-700 ring-0',
-  info: 'text-blue-800 bg-blue-100 border-blue-300 dark:text-blue-200 dark:bg-blue-950 dark:border-blue-700 ring-0',
-  neutral:
-    'text-zinc-800 bg-zinc-100 border-zinc-300 dark:text-zinc-200 dark:bg-zinc-950 dark:border-zinc-700 ring-0'
+  success: 'text-success bg-success/10 border-success/25 ring-0',
+  warning: 'text-warning bg-warning/10 border-warning/25 ring-0',
+  error: 'text-error bg-error/10 border-error/25 ring-0',
+  info: 'text-default bg-elevated border-default ring-0',
+  neutral: 'text-default bg-elevated border-accented ring-0'
 } satisfies Record<AnalysisStatusColor, string>)
 
 /** Shared theme classes for current, legacy and missing analysis statuses. */

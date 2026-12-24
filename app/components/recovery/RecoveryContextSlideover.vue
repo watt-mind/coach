@@ -38,10 +38,7 @@
         </div>
 
         <div class="flex-1 space-y-5 overflow-y-auto px-5 py-5">
-          <div
-            v-if="selectedItem"
-            class="rounded-xl border border-default bg-default px-4 py-4 shadow-sm"
-          >
+          <div v-if="selectedItem" class="rounded-xl border border-default bg-default px-4 py-4">
             <div class="flex flex-wrap items-center gap-2">
               <UBadge :color="badgeColor" variant="subtle">{{ selectedItem.origin }}</UBadge>
               <UBadge v-if="selectedItem.severity" color="warning" variant="subtle">
@@ -55,17 +52,17 @@
 
           <div v-if="isImported">
             <div
-              class="rounded-xl border border-sky-100 bg-sky-50/70 px-4 py-4 text-sm text-sky-900 dark:border-sky-950/40 dark:bg-sky-950/10 dark:text-sky-100"
+              class="rounded-xl border border-default bg-elevated px-4 py-4 text-sm text-default"
             >
               <div class="flex items-start gap-3">
                 <div
-                  class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-default text-sky-500 dark:text-sky-300"
+                  class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-default text-info"
                 >
                   <UIcon name="i-lucide-cloud-download" class="size-4" />
                 </div>
                 <div>
                   <p class="font-medium">{{ t('recovery_context_imported_title') }}</p>
-                  <p class="mt-1 leading-relaxed text-sky-800/80 dark:text-sky-200/80">
+                  <p class="mt-1 leading-relaxed text-default">
                     {{ t('recovery_context_imported_description') }}
                   </p>
                 </div>
@@ -93,8 +90,8 @@
                     :class="[
                       'rounded-xl border px-4 py-4 text-left transition',
                       isJourneyOptionActive(option)
-                        ? 'border-primary-500 bg-primary-50 shadow-sm dark:bg-primary-950/30'
-                        : 'border-default bg-default shadow-sm hover:border-primary-300 hover:bg-muted'
+                        ? 'border-primary bg-primary/10 shadow-sm'
+                        : 'border-default bg-default shadow-sm hover:border-primary/25 hover:bg-muted'
                     ]"
                     @click="
                       () => {
@@ -107,7 +104,7 @@
                         :class="[
                           'mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl',
                           isJourneyOptionActive(option)
-                            ? 'bg-primary-100 text-primary-700 dark:bg-primary-900/40 dark:text-primary-200'
+                            ? 'bg-primary/10 text-primary'
                             : 'bg-elevated text-toned'
                         ]"
                       >
@@ -152,8 +149,8 @@
                     :class="[
                       'rounded-xl border px-4 py-4 text-left transition',
                       selectedSeverityId === level.id
-                        ? 'border-primary-500 bg-primary-50 shadow-sm dark:bg-primary-950/30'
-                        : 'border-default bg-default shadow-sm hover:border-primary-300 hover:bg-muted'
+                        ? 'border-primary bg-primary/10 shadow-sm'
+                        : 'border-default bg-default shadow-sm hover:border-primary/25 hover:bg-muted'
                     ]"
                     @click="
                       () => {
@@ -167,7 +164,7 @@
                           :class="[
                             'flex size-8 items-center justify-center rounded-lg',
                             selectedSeverityId === level.id
-                              ? 'bg-primary-100 text-primary-700 dark:bg-primary-900/40 dark:text-primary-200'
+                              ? 'bg-primary/10 text-primary'
                               : 'bg-elevated text-muted'
                           ]"
                         >

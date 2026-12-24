@@ -3,7 +3,7 @@
     <article
       v-for="block in sortedBlocks"
       :key="block.id"
-      class="overflow-hidden rounded-none border-y bg-default shadow-sm transition-colors sm:rounded-xl sm:border"
+      class="overflow-hidden rounded-none border-y bg-default transition-colors sm:rounded-xl sm:border"
       :class="blockChrome(block).card"
     >
       <div class="border-b px-4 py-5 sm:p-6" :class="blockChrome(block).header">
@@ -540,21 +540,20 @@
     const type = String(block.type || '').toUpperCase()
     if (type.includes('BUILD'))
       return {
-        card: 'border-emerald-200/80 dark:border-emerald-900/60',
-        header:
-          'border-emerald-200/80 bg-emerald-50/60 dark:border-emerald-900/60 dark:bg-emerald-950/20',
+        card: 'border-success/25',
+        header: 'border-success/25 bg-success/10',
         badgeColor: 'success' as const
       }
     if (type.includes('PEAK'))
       return {
-        card: 'border-sky-200/80 dark:border-sky-900/60',
-        header: 'border-sky-200/80 bg-sky-50/60 dark:border-sky-900/60 dark:bg-sky-950/20',
+        card: 'border-default',
+        header: 'border-default bg-elevated',
         badgeColor: 'info' as const
       }
     if (type.includes('RECOVERY') || type.includes('DELOAD') || type.includes('TAPER'))
       return {
-        card: 'border-amber-200/80 dark:border-amber-900/60',
-        header: 'border-amber-200/80 bg-amber-50/60 dark:border-amber-900/60 dark:bg-amber-950/20',
+        card: 'border-warning/25',
+        header: 'border-warning/25 bg-warning/10',
         badgeColor: 'warning' as const
       }
     return {

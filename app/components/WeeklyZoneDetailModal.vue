@@ -67,7 +67,7 @@
                 <UTooltip
                   v-if="zone.plannedPerc > 0"
                   :text="t('week_zones_planned', { time: formatTime(zone.plannedTime) })"
-                  class="absolute top-0 left-0 h-full bg-gray-300 dark:bg-gray-600 transition-all opacity-50"
+                  class="absolute top-0 left-0 h-full bg-accented transition-all opacity-50"
                   :style="{ width: zone.plannedPerc + '%' }"
                 >
                   <div class="w-full h-full" />

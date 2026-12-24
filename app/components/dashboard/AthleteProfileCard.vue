@@ -430,7 +430,7 @@
               mode="minimal"
             />
             <UTooltip v-if="wellnessStatus.isStale" :text="wellnessStatus.label">
-              <UIcon name="i-lucide-triangle-alert" class="w-4 h-4 text-amber-500" />
+              <UIcon name="i-lucide-triangle-alert" class="w-4 h-4 text-warning" />
             </UTooltip>
           </div>
           <UIcon
@@ -1099,9 +1099,9 @@
 
   function getTSBTextColor(tsb: number | undefined) {
     const val = tsb ?? 0
-    if (val >= 5) return 'text-green-600 dark:text-green-400'
-    if (val < -30) return 'text-red-600 dark:text-red-400'
-    if (val < -10) return 'text-orange-600 dark:text-orange-400'
+    if (val >= 5) return 'text-success'
+    if (val < -30) return 'text-error'
+    if (val < -10) return 'text-warning'
     return 'text-highlighted'
   }
 

@@ -96,7 +96,7 @@
 
         <!-- Secondary Controls -->
         <div
-          class="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 border-b dark:border-gray-800 bg-muted/30"
+          class="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 border-b bg-muted/30"
         >
           <div class="flex min-w-0 items-center gap-4 flex-wrap">
             <UiGarminCredit class="mt-0!" />
@@ -221,9 +221,7 @@
             />
 
             <!-- View Switcher -->
-            <div
-              class="flex items-center bg-elevated rounded-xl p-1 shadow-inner border border-default/50"
-            >
+            <div class="flex items-center bg-elevated rounded-xl p-1 border border-default/50">
               <UButton
                 icon="i-lucide-calendar"
                 :color="viewMode === 'calendar' ? 'primary' : 'neutral'"
@@ -254,7 +252,7 @@
 
             <!-- Month Navigation -->
             <div
-              class="flex items-center gap-1 bg-elevated rounded-xl p-1 shadow-inner border border-default/50"
+              class="flex items-center gap-1 bg-elevated rounded-xl p-1 border border-default/50"
             >
               <UButton
                 v-if="!isCurrentMonth"
@@ -307,7 +305,7 @@
           class="flex-1 overflow-hidden p-4"
           :class="viewMode === 'calendar' && isWorkoutDrawerVisible ? 'pb-28 lg:pb-36' : ''"
         >
-          <div v-if="status === 'error'" class="p-4 text-red-500 bg-red-50 rounded-lg">
+          <div v-if="status === 'error'" class="p-4 text-error bg-error/10 rounded-lg">
             {{ t('errors_load_failed') }}
           </div>
 
@@ -361,9 +359,7 @@
                     <div
                       class="text-xs font-semibold"
                       :class="
-                        week[0] && isCurrentWeek(week[0].date)
-                          ? 'text-green-600 dark:text-green-400'
-                          : 'text-muted'
+                        week[0] && isCurrentWeek(week[0].date) ? 'text-success' : 'text-muted'
                       "
                     >
                       W{{ week[0] ? getWeekNumber(week[0].date) : '' }}
@@ -406,7 +402,7 @@
                         <span class="font-semibold text-muted text-right">{{
                           Math.round(summary.tss + summary.plannedTss)
                         }}</span>
-                        <span class="font-semibold text-green-600 dark:text-green-400 text-right">{{
+                        <span class="font-semibold text-success text-right">{{
                           Math.round(summary.tss)
                         }}</span>
                       </div>
@@ -415,7 +411,7 @@
                       <div v-if="summary.ctl !== null" class="pt-1 mt-1 border-t border-default">
                         <div class="flex items-center justify-between text-2xs">
                           <span class="text-muted">{{ t('page_summary_fitness') }}</span>
-                          <span class="font-semibold text-blue-600">{{
+                          <span class="font-semibold text-info">{{
                             Math.round(summary.ctl!)
                           }}</span>
                         </div>
@@ -493,11 +489,7 @@
                   >
                     <span
                       class="text-xs font-semibold"
-                      :class="
-                        week[0] && isCurrentWeek(week[0].date)
-                          ? 'text-green-600 dark:text-green-400'
-                          : ''
-                      "
+                      :class="week[0] && isCurrentWeek(week[0].date) ? 'text-success' : ''"
                     >
                       {{
                         t('page_week_number', { week: week[0] ? getWeekNumber(week[0].date) : '' })
@@ -510,7 +502,7 @@
                         )
                       }}</span>
                       <span>{{ formatWeekDistance(getWeekSummary(week).distance) }}</span>
-                      <span class="text-green-600 font-semibold"
+                      <span class="text-success font-semibold"
                         >{{
                           Math.round(getWeekSummary(week).tss || getWeekSummary(week).plannedTss)
                         }}
@@ -532,7 +524,7 @@
                       :data-mobile-day-key="getDateKey(day.date)"
                       class="flex gap-2 rounded-lg"
                       :class="{
-                        'ring-2 ring-primary-500/40 ring-inset':
+                        'ring-2 ring-primary/25 ring-inset':
                           mobileDragTargetDateKey === getDateKey(day.date) && mobileDraggingActivity
                       }"
                     >
@@ -543,7 +535,7 @@
                         <div
                           class="w-8 h-8 mx-auto flex items-center justify-center rounded-full text-sm font-semibold mt-0.5"
                           :class="[
-                            isTodayDate(day.date) ? 'bg-primary-500 text-white' : 'text-default',
+                            isTodayDate(day.date) ? 'bg-primary text-inverted' : 'text-default',
                             day.isOtherMonth ? 'opacity-30' : ''
                           ]"
                         >
@@ -559,7 +551,7 @@
                         >
                           <div
                             v-if="day.activities.find((a) => a.wellness)?.wellness?.recoveryScore"
-                            class="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-2xs font-semibold text-blue-600 dark:text-blue-400 cursor-pointer"
+                            class="px-1.5 py-0.5 rounded bg-elevated text-2xs font-semibold text-info cursor-pointer"
                             @click="
                               () => {
                                 void openWellnessModal(day.date)
@@ -574,7 +566,7 @@
                               nutritionEnabled &&
                               day.activities.find((a) => a.nutrition)?.nutrition?.calories
                             "
-                            class="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-900/30 text-2xs font-semibold text-amber-600 dark:text-amber-400 cursor-pointer"
+                            class="px-1.5 py-0.5 rounded bg-warning/10 text-2xs font-semibold text-warning cursor-pointer"
                             @click="
                               () => {
                                 void openNutrition(day.date)
@@ -596,7 +588,7 @@
                             (a) => a.id && a.type !== 'wellness'
                           )"
                           :key="activity.id"
-                          class="py-1 pl-2 pr-1 min-h-14 rounded-lg border dark:border-gray-800 bg-default shadow-sm flex items-center justify-between gap-2"
+                          class="py-1 pl-2 pr-1 min-h-14 rounded-lg border bg-default flex items-center justify-between gap-2"
                           :class="{
                             'opacity-50': mobileDraggingActivity?.id === activity.id
                           }"
@@ -611,8 +603,8 @@
                               :name="getActivityIcon(activity.type || '')"
                               class="w-5 h-5 mt-0.5 shrink-0"
                               :class="{
-                                'text-green-500': activity.source === 'completed',
-                                'text-amber-500': activity.source === 'planned',
+                                'text-success': activity.source === 'completed',
+                                'text-warning': activity.source === 'planned',
                                 'text-dimmed': activity.source === 'note'
                               }"
                             />
@@ -626,7 +618,7 @@
                                       activity.tss || activity.plannedTss
                                         ? {
                                             label: `${Math.round(activity.tss || activity.plannedTss || 0)} TSS`,
-                                            class: 'text-green-600 font-medium'
+                                            class: 'text-success font-medium'
                                           }
                                         : null,
                                       activity.duration || activity.plannedDuration
@@ -701,7 +693,7 @@
                             mobileDraggingActivity &&
                             day.activities.filter((a) => a.id && a.type !== 'wellness').length === 0
                           "
-                          class="p-2 rounded-lg border border-dashed border-primary-300/70 text-2xs text-primary-600 dark:text-primary-400"
+                          class="p-2 rounded-lg border border-dashed border-primary/25 text-2xs text-primary"
                         >
                           {{ t('page_drop_workout') }}
                         </div>
@@ -715,7 +707,7 @@
             <!-- List View -->
             <div
               v-else
-              class="bg-white dark:bg-[oklch(14%_0.018_155)] rounded-xl border border-default shadow overflow-x-auto h-full flex flex-col"
+              class="bg-default rounded-xl border border-default overflow-x-auto h-full flex flex-col"
             >
               <UTable
                 ref="table"
@@ -728,7 +720,7 @@
                 :ui="{
                   root: 'w-full',
                   base: 'w-full table-auto',
-                  th: 'text-left text-xs font-medium text-muted sticky top-0 bg-gray-50 dark:bg-[oklch(14%_0.018_155)] z-10 px-4 py-3 border-b border-default',
+                  th: 'text-left text-xs font-medium text-muted sticky top-0 bg-muted z-10 px-4 py-3 border-b border-default',
                   td: 'text-sm text-highlighted cursor-pointer px-4 py-3',
                   tbody: 'divide-y divide-default'
                 }"
@@ -804,10 +796,7 @@
                 </template>
 
                 <template #averageHr-cell="{ row }">
-                  <span
-                    v-if="row.original.averageHr"
-                    class="flex items-center gap-1 text-red-500 dark:text-red-400"
-                  >
+                  <span v-if="row.original.averageHr" class="flex items-center gap-1 text-error">
                     <UIcon name="i-lucide-heart" class="w-3.5 h-3.5" />
                     <span class="font-medium">{{ Math.round(row.original.averageHr) }}</span>
                   </span>
@@ -1885,11 +1874,11 @@
   }
 
   function getTSBColor(tsb: number | null): string {
-    if (tsb === null) return 'text-gray-400'
-    if (tsb >= 5) return 'text-green-600 dark:text-green-400'
-    if (tsb >= -10) return 'text-yellow-600 dark:text-yellow-400'
-    if (tsb >= -25) return 'text-blue-600 dark:text-blue-400'
-    return 'text-red-600 dark:text-red-400'
+    if (tsb === null) return 'text-muted'
+    if (tsb >= 5) return 'text-success'
+    if (tsb >= -10) return 'text-warning'
+    if (tsb >= -25) return 'text-info'
+    return 'text-error'
   }
 
   function getFormStatusText(tsb: number | null): string {

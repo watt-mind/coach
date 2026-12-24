@@ -19,7 +19,7 @@
     <!-- Unified Template Header (Architect Style) -->
     <section
       v-else-if="template"
-      class="rounded-xl border border-default/80 bg-default/95 p-5 shadow-sm sm:p-6"
+      class="rounded-xl border border-default/80 bg-default/95 p-5 sm:p-6"
     >
       <!-- Top Row: Title & Stats -->
       <div
@@ -123,7 +123,7 @@
         :generating="generating"
         :allow-edit="allowEdit"
         is-blueprint
-        class="shadow-none border-none"
+        class="border-none"
         @save="$emit('save', $event)"
         @regenerate="$emit('regenerate')"
         @view="$emit('view')"

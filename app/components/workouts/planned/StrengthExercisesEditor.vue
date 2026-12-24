@@ -64,7 +64,7 @@
       <div
         v-for="(block, blockIndex) in localBlocks"
         :key="block.id"
-        class="overflow-hidden rounded-xl border border-default/70 bg-default/70 shadow-sm"
+        class="overflow-hidden rounded-xl border border-default/70 bg-default/70"
       >
         <div class="border-b border-default/70 bg-muted/20 px-4 py-4 sm:px-5">
           <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">

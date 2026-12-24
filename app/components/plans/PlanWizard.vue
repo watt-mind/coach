@@ -19,7 +19,7 @@
         <div class="flex items-center flex-shrink-0">
           <div
             class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
-            :class="step >= 1 ? 'bg-primary text-white' : 'bg-accented text-muted'"
+            :class="step >= 1 ? 'bg-primary text-inverted' : 'bg-accented text-muted'"
           >
             1
           </div>
@@ -38,7 +38,7 @@
         <div class="flex items-center flex-shrink-0">
           <div
             class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
-            :class="step >= 2 ? 'bg-primary text-white' : 'bg-accented text-muted'"
+            :class="step >= 2 ? 'bg-primary text-inverted' : 'bg-accented text-muted'"
           >
             2
           </div>
@@ -57,7 +57,7 @@
         <div class="flex items-center flex-shrink-0">
           <div
             class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
-            :class="step >= 3 ? 'bg-primary text-white' : 'bg-accented text-muted'"
+            :class="step >= 3 ? 'bg-primary text-inverted' : 'bg-accented text-muted'"
           >
             3
           </div>
@@ -76,7 +76,7 @@
         <div class="flex items-center flex-shrink-0">
           <div
             class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
-            :class="step >= 4 ? 'bg-primary text-white' : 'bg-accented text-muted'"
+            :class="step >= 4 ? 'bg-primary text-inverted' : 'bg-accented text-muted'"
           >
             4
           </div>
@@ -95,7 +95,7 @@
         <div class="flex items-center flex-shrink-0">
           <div
             class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
-            :class="step >= 5 ? 'bg-primary text-white' : 'bg-accented text-muted'"
+            :class="step >= 5 ? 'bg-primary text-inverted' : 'bg-accented text-muted'"
           >
             5
           </div>
@@ -114,7 +114,7 @@
         <div class="flex items-center flex-shrink-0">
           <div
             class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
-            :class="step >= 6 ? 'bg-primary text-white' : 'bg-accented text-muted'"
+            :class="step >= 6 ? 'bg-primary text-inverted' : 'bg-accented text-muted'"
           >
             6
           </div>
@@ -201,7 +201,7 @@
                         <UIcon
                           name="i-lucide-flag"
                           class="w-3 h-3"
-                          :class="event.priority === 'A' ? 'text-amber-500' : 'text-dimmed'"
+                          :class="event.priority === 'A' ? 'text-warning' : 'text-dimmed'"
                         />
                         <span class="text-2xs font-medium">{{ event.title }}</span>
                         <span class="text-2xs text-muted">• {{ formatDay(event.date) }}</span>
@@ -562,7 +562,7 @@
               "
             >
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-green-500" />
+                <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-muted" />
                 <span class="font-semibold text-sm">{{ t('wizard_fresh_start') }}</span>
               </div>
               <div class="text-xs text-muted">
@@ -584,7 +584,7 @@
               "
             >
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-trending-up" class="w-5 h-5 text-amber-500" />
+                <UIcon name="i-lucide-trending-up" class="w-5 h-5 text-warning" />
                 <span class="font-semibold text-sm">{{ t('wizard_development_ready') }}</span>
               </div>
               <div class="text-xs text-muted">
@@ -606,7 +606,7 @@
               "
             >
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-trophy" class="w-5 h-5 text-red-500" />
+                <UIcon name="i-lucide-trophy" class="w-5 h-5 text-error" />
                 <span class="font-semibold text-sm">{{ t('wizard_competition_ready') }}</span>
               </div>
               <div class="text-xs text-muted">
@@ -792,9 +792,7 @@
           </div>
 
           <div v-else-if="independentWorkouts.length > 0" class="space-y-4">
-            <div
-              class="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-lg text-sm text-blue-800 dark:text-blue-200"
-            >
+            <div class="bg-elevated p-4 rounded-lg text-sm text-default">
               <p>
                 <template
                   v-for="(part, index) in boldParts(
@@ -966,9 +964,7 @@
             </div>
           </div>
 
-          <div
-            class="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-lg text-sm text-blue-800 dark:text-blue-200"
-          >
+          <div class="bg-elevated p-4 rounded-lg text-sm text-default">
             <template
               v-for="(part, index) in boldParts(
                 t('wizard_summary', {
@@ -986,9 +982,7 @@
           </div>
 
           <!-- Add a note about background generation -->
-          <div
-            class="bg-yellow-50 dark:bg-yellow-900/20 p-4 rounded-lg text-sm text-yellow-800 dark:text-yellow-200 flex items-start gap-2"
-          >
+          <div class="bg-warning/10 p-4 rounded-lg text-sm text-warning flex items-start gap-2">
             <UIcon name="i-lucide-info" class="w-5 h-5 flex-shrink-0 mt-0.5" />
             <div>
               <strong>{{ t('wizard_note_label') }}</strong> {{ t('wizard_note_text') }}

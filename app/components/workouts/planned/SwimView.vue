@@ -41,7 +41,7 @@
           color="neutral"
           variant="ghost"
           icon="i-lucide-square-pen"
-          :class="{ 'bg-primary-50 dark:bg-primary-900/20 text-primary': activeTab === 'edit' }"
+          :class="{ 'bg-primary/10 text-primary': activeTab === 'edit' }"
           @click="
             () => {
               activeTab = activeTab === 'edit' ? 'view' : 'edit'
@@ -87,7 +87,7 @@
           class="flex items-center p-3 bg-muted rounded-lg"
         >
           <div
-            class="w-8 h-8 rounded-full bg-cyan-100 dark:bg-cyan-900 text-cyan-600 dark:text-cyan-300 flex items-center justify-center font-semibold text-sm mr-4"
+            class="w-8 h-8 rounded-full bg-elevated text-info flex items-center justify-center font-semibold text-sm mr-4"
           >
             {{ Number(index) + 1 }}
           </div>

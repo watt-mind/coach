@@ -1,5 +1,5 @@
 <template>
-  <div class="bg-default rounded-lg shadow border border-default p-4">
+  <div class="bg-default rounded-lg border border-default p-4">
     <h3 class="text-base font-semibold text-highlighted mb-4">
       {{ t('zone_week_title') }}
     </h3>

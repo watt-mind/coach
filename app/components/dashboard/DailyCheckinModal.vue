@@ -14,7 +14,7 @@
         <!-- Header with Refreshing State -->
         <div
           v-if="isPending && localQuestions.length > 0"
-          class="flex items-center justify-center gap-2 text-primary-500 bg-primary-50 dark:bg-primary-900/10 p-2 rounded-md mb-2"
+          class="flex items-center justify-center gap-2 text-primary bg-primary/10 p-2 rounded-md mb-2"
         >
           <UIcon name="i-lucide-refresh-cw" class="w-4 h-4 animate-spin" />
           <span class="text-xs font-medium">{{
@@ -26,7 +26,7 @@
           v-if="loading || (isPending && localQuestions.length === 0)"
           class="flex flex-col items-center justify-center py-8 space-y-4"
         >
-          <UIcon name="i-lucide-refresh-cw" class="w-10 h-10 animate-spin text-primary-500" />
+          <UIcon name="i-lucide-refresh-cw" class="w-10 h-10 animate-spin text-muted" />
 
           <div class="h-6 relative w-full text-center">
             <Transition
@@ -59,8 +59,8 @@
         </div>
 
         <div v-else-if="error || checkin?.status === 'FAILED'" class="text-center py-8">
-          <UIcon name="i-lucide-circle-alert" class="w-10 h-10 text-red-500 mx-auto mb-2" />
-          <p class="text-red-500">
+          <UIcon name="i-lucide-circle-alert" class="w-10 h-10 text-error mx-auto mb-2" />
+          <p class="text-error">
             {{
               error || checkin?.error || tr('daily_checkin_generation_failed', 'Generation failed')
             }}
@@ -81,14 +81,14 @@
         <div v-else-if="localQuestions.length > 0" class="space-y-4">
           <div
             v-if="completedAnswersSummary.length || userNotes"
-            class="rounded-xl border border-teal-100 bg-teal-50/70 p-4 dark:border-teal-900/40 dark:bg-teal-950/20"
+            class="rounded-xl border border-success/25 bg-success/10 p-4"
           >
             <div class="flex items-center justify-between gap-3">
               <div>
-                <p class="text-sm font-semibold text-teal-900 dark:text-teal-100">
+                <p class="text-sm font-semibold text-success">
                   {{ tr('daily_checkin_today_submission', "Today's submission") }}
                 </p>
-                <p class="mt-1 text-xs text-teal-800/80 dark:text-teal-200/80">
+                <p class="mt-1 text-xs text-success">
                   {{
                     tr(
                       'daily_checkin_today_submission_desc',
@@ -113,25 +113,19 @@
                 {{ tr('daily_checkin_delete', 'Delete') }}
               </UButton>
             </div>
-            <ul
-              v-if="completedAnswersSummary.length"
-              class="mt-3 space-y-1 text-sm text-teal-900 dark:text-teal-100"
-            >
+            <ul v-if="completedAnswersSummary.length" class="mt-3 space-y-1 text-sm text-success">
               <li v-for="entry in completedAnswersSummary" :key="entry">{{ entry }}</li>
             </ul>
-            <p v-if="userNotes" class="mt-3 text-sm text-teal-900 dark:text-teal-100">
+            <p v-if="userNotes" class="mt-3 text-sm text-success">
               {{ tr('daily_checkin_notes_prefix', 'Notes:') }} {{ userNotes }}
             </p>
           </div>
 
           <div
             v-if="checkin?.openingRemark"
-            class="text-sm text-default bg-primary-50/50 dark:bg-primary-900/10 p-4 rounded-lg border border-primary-100 dark:border-primary-800 flex gap-3 items-start shadow-sm"
+            class="text-sm text-default bg-primary/10 p-4 rounded-lg border border-primary/25 flex gap-3 items-start"
           >
-            <UIcon
-              name="i-lucide-message-square-text"
-              class="w-6 h-6 text-primary-500 shrink-0 mt-0.5"
-            />
+            <UIcon name="i-lucide-message-square-text" class="w-6 h-6 text-muted shrink-0 mt-0.5" />
             <div class="leading-relaxed">
               {{ checkin.openingRemark }}
             </div>
@@ -141,8 +135,8 @@
             v-for="q in localQuestions"
             :key="q.id"
             :ui="{ body: 'p-3 sm:p-6' }"
-            class="cursor-pointer transition-all hover:ring-2 hover:ring-primary-500/20"
-            :class="{ 'ring-2 ring-primary-500/10': isExpanded(q.id) }"
+            class="cursor-pointer transition-all hover:ring-2 hover:ring-primary/25"
+            :class="{ 'ring-2 ring-primary/25': isExpanded(q.id) }"
             @click="
               () => {
                 void toggleExpand(q.id)
@@ -169,7 +163,7 @@
               v-if="isExpanded(q.id)"
               class="mt-3 text-sm text-toned bg-elevated/50 p-3 rounded-md flex gap-2.5 items-start border border-default"
             >
-              <UIcon name="i-lucide-lightbulb" class="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
+              <UIcon name="i-lucide-lightbulb" class="w-5 h-5 text-muted shrink-0 mt-0.5" />
               <div class="flex-1 leading-relaxed">
                 <span class="font-medium text-highlighted block mb-0.5">
                   {{ tr('daily_checkin_coach_reasoning', "Coach's Reasoning") }}
@@ -277,7 +271,7 @@
               v-for="entry in recentCheckins"
               :key="entry.id"
               type="button"
-              class="w-full rounded-xl border border-default px-4 py-3 text-left transition hover:border-primary-300"
+              class="w-full rounded-xl border border-default px-4 py-3 text-left transition hover:border-primary/25"
               @click="
                 () => {
                   void loadCheckinIntoEditor(entry)

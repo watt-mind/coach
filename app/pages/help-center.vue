@@ -121,11 +121,11 @@
         <div class="grid grid-cols-1 md:grid-cols-3 gap-0 md:gap-6">
           <UCard
             :ui="{ ...mobileListCardUi, body: 'p-0' }"
-            class="hover:ring-2 hover:ring-primary-500/50 transition-all group"
+            class="hover:ring-2 hover:ring-primary/25 transition-all group"
           >
             <button
               type="button"
-              class="w-full text-left p-4 sm:p-6 rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+              class="w-full text-left p-4 sm:p-6 rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               @click="
                 () => {
                   showReportModal = true
@@ -134,9 +134,9 @@
             >
               <div class="flex items-center gap-4">
                 <div
-                  class="p-3 bg-primary-50 dark:bg-primary-950/20 rounded-xl group-hover:bg-primary-100 dark:group-hover:bg-primary-900/40 transition-colors"
+                  class="p-3 bg-primary/10 rounded-xl group-hover:bg-primary/20 transition-colors"
                 >
-                  <UIcon name="i-lucide-bug" class="size-8 text-primary-500" />
+                  <UIcon name="i-lucide-bug" class="size-8 text-muted" />
                 </div>
                 <div>
                   <h3 class="text-base font-semibold text-highlighted">
@@ -150,11 +150,11 @@
 
           <UCard
             :ui="{ ...mobileListCardUi, body: 'p-0' }"
-            class="hover:ring-2 hover:ring-primary-500/50 transition-all group"
+            class="hover:ring-2 hover:ring-primary/25 transition-all group"
           >
             <button
               type="button"
-              class="w-full text-left p-4 sm:p-6 rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+              class="w-full text-left p-4 sm:p-6 rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               @click="
                 () => {
                   void navigateTo('/issues')
@@ -163,9 +163,9 @@
             >
               <div class="flex items-center gap-4">
                 <div
-                  class="p-3 bg-primary-50 dark:bg-primary-950/20 rounded-xl group-hover:bg-primary-100 dark:group-hover:bg-primary-900/40 transition-colors"
+                  class="p-3 bg-primary/10 rounded-xl group-hover:bg-primary/20 transition-colors"
                 >
-                  <UIcon name="i-lucide-ticket" class="size-8 text-primary-500" />
+                  <UIcon name="i-lucide-ticket" class="size-8 text-muted" />
                 </div>
                 <div>
                   <h3 class="text-base font-semibold text-highlighted">
@@ -179,11 +179,11 @@
 
           <UCard
             :ui="{ ...mobileListCardUi, body: 'p-0' }"
-            class="hover:ring-2 hover:ring-primary-500/50 transition-all group"
+            class="hover:ring-2 hover:ring-primary/25 transition-all group"
           >
             <button
               type="button"
-              class="w-full text-left p-4 sm:p-6 rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+              class="w-full text-left p-4 sm:p-6 rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               @click="
                 () => {
                   void openChatWithMessage(aiTicketDraftMessage)
@@ -192,9 +192,9 @@
             >
               <div class="flex items-center gap-4">
                 <div
-                  class="p-3 bg-primary-50 dark:bg-primary-950/20 rounded-xl group-hover:bg-primary-100 dark:group-hover:bg-primary-900/40 transition-colors"
+                  class="p-3 bg-primary/10 rounded-xl group-hover:bg-primary/20 transition-colors"
                 >
-                  <UIcon name="i-lucide-sparkles" class="size-8 text-primary-500" />
+                  <UIcon name="i-lucide-sparkles" class="size-8 text-muted" />
                 </div>
                 <div>
                   <h3 class="text-base font-semibold text-highlighted">
@@ -210,14 +210,11 @@
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-0 md:gap-6">
-          <UCard
-            :ui="mobileListCardUi"
-            class="md:col-span-2 border-primary-200 dark:border-primary-800/60 bg-primary-50/60 dark:bg-primary-950/20"
-          >
+          <UCard :ui="mobileListCardUi" class="md:col-span-2 border-primary/25 bg-primary/10">
             <div class="space-y-3">
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-lightbulb" class="size-5 text-primary-500" />
-                <h2 class="text-lg font-semibold text-primary-700 dark:text-primary-300">
+                <UIcon name="i-lucide-lightbulb" class="size-5 text-muted" />
+                <h2 class="text-lg font-semibold text-primary">
                   {{ t('help_ai_assistant_title') }}
                 </h2>
               </div>
@@ -265,11 +262,11 @@
 
           <UCard
             :ui="{ ...mobileListCardUi, body: 'p-0' }"
-            class="md:col-span-1 hover:ring-2 hover:ring-primary-500/50 transition-all group"
+            class="md:col-span-1 hover:ring-2 hover:ring-primary/25 transition-all group"
           >
             <button
               type="button"
-              class="w-full h-full text-left p-4 sm:p-6 rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+              class="w-full h-full text-left p-4 sm:p-6 rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               @click="
                 () => {
                   void openChatWithMessage(ticketCommandsMessage)
@@ -280,7 +277,7 @@
                 <div class="space-y-2">
                   <UIcon
                     name="i-lucide-square-terminal"
-                    class="size-6 text-primary-500 group-hover:scale-105 transition-transform"
+                    class="size-6 text-muted group-hover:scale-105 transition-transform"
                   />
                   <h3 class="text-base font-semibold text-highlighted">
                     {{ t('help_ticket_commands_title') }}
@@ -290,7 +287,7 @@
                   </p>
                 </div>
                 <span
-                  class="inline-flex items-center gap-2 text-sm font-medium text-primary-600 dark:text-primary-400 self-start"
+                  class="inline-flex items-center gap-2 text-sm font-medium text-primary self-start"
                 >
                   {{ t('help_ticket_commands_button') }}
                   <UIcon name="i-lucide-arrow-right" class="size-4" />
@@ -314,7 +311,7 @@
               >
                 <button
                   type="button"
-                  class="w-full text-left p-4 sm:p-6 rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                  class="w-full text-left p-4 sm:p-6 rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   @click="
                     () => {
                       void navigateTo(link.to, { external: link.external })
@@ -322,9 +319,9 @@
                   "
                 >
                   <div class="space-y-2">
-                    <UIcon :name="link.icon" class="size-5 text-primary-500" />
+                    <UIcon :name="link.icon" class="size-5 text-primary" />
                     <h4
-                      class="text-sm font-semibold text-highlighted group-hover:text-primary-500 transition-colors"
+                      class="text-sm font-semibold text-highlighted group-hover:text-primary transition-colors"
                     >
                       {{ link.title }}
                     </h4>
@@ -355,7 +352,7 @@
             >
               <button
                 type="button"
-                class="w-full text-left p-4 sm:p-6 rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                class="w-full text-left p-4 sm:p-6 rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 @click="
                   () => {
                     void copyUserId()
@@ -365,10 +362,10 @@
                 <div class="space-y-2">
                   <UIcon
                     name="i-lucide-id-card"
-                    class="size-5 text-primary-500 group-hover:scale-110 transition-transform"
+                    class="size-5 text-muted group-hover:scale-110 transition-transform"
                   />
                   <h4
-                    class="text-sm font-semibold text-highlighted group-hover:text-primary-500 transition-colors"
+                    class="text-sm font-semibold text-highlighted group-hover:text-primary transition-colors"
                   >
                     {{ t('help_diagnostics_id_title') }}
                   </h4>

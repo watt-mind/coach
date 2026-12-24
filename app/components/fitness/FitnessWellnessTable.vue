@@ -1,5 +1,5 @@
 <template>
-  <div class="bg-default rounded-xl shadow border border-default overflow-hidden">
+  <div class="bg-default rounded-xl border border-default overflow-hidden">
     <div class="overflow-x-auto">
       <table class="min-w-full divide-y divide-default">
         <thead class="bg-muted">

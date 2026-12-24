@@ -213,7 +213,7 @@
                   </span>
                   <span
                     v-if="showCadenceColumn && step.cadence"
-                    class="px-1.5 py-0.5 rounded bg-elevated text-blue-500"
+                    class="px-1.5 py-0.5 rounded bg-elevated text-info"
                   >
                     {{ step.cadence }} SPM
                   </span>
@@ -255,19 +255,19 @@
                   class="text-center text-sm text-muted whitespace-nowrap"
                 >
                   <span v-if="getStepDistanceLabel(step)">{{ getStepDistanceLabel(step) }}</span>
-                  <span v-else class="text-gray-300 dark:text-gray-700">-</span>
+                  <span v-else class="text-dimmed">-</span>
                 </div>
                 <div
                   v-if="showPowerColumn"
                   class="text-center text-sm font-semibold whitespace-nowrap"
                 >
                   <span v-if="hasMetricTarget(step.power)">{{ getPowerLabel(step) }}</span>
-                  <span v-else class="text-gray-300 dark:text-gray-700">-</span>
+                  <span v-else class="text-dimmed">-</span>
                 </div>
                 <div v-if="showHrColumn" class="text-center">
                   <div class="text-sm font-semibold whitespace-nowrap">
                     <span v-if="hasMetricTarget(step.heartRate)">{{ getHrZoneLabel(step) }}</span>
-                    <span v-else class="text-gray-300 dark:text-gray-700">-</span>
+                    <span v-else class="text-dimmed">-</span>
                   </div>
                   <div
                     v-if="hasMetricTarget(step.heartRate) && getStepBpmLabel(step)"
@@ -281,14 +281,14 @@
                   class="text-center text-sm font-semibold whitespace-nowrap"
                 >
                   <span v-if="hasMetricTarget(step.pace)">{{ getPaceLabel(step) }}</span>
-                  <span v-else class="text-gray-300 dark:text-gray-700">-</span>
+                  <span v-else class="text-dimmed">-</span>
                 </div>
                 <div
                   v-if="showCadenceColumn"
-                  class="text-sm text-blue-500 font-semibold text-center whitespace-nowrap"
+                  class="text-sm text-info font-semibold text-center whitespace-nowrap"
                 >
                   <span v-if="step.cadence">{{ step.cadence }} SPM</span>
-                  <span v-else class="text-gray-300 dark:text-gray-700">-</span>
+                  <span v-else class="text-dimmed">-</span>
                 </div>
               </div>
             </div>

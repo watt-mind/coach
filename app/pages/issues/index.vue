@@ -179,8 +179,8 @@
           </UCard>
           <UCard :ui="mobileStatCardUi">
             <div class="flex items-center gap-3">
-              <div class="p-2 bg-warning-50 dark:bg-warning-900/20 rounded-lg">
-                <UIcon name="i-lucide-clock" class="size-5 text-warning-500" />
+              <div class="p-2 bg-warning/10 rounded-lg">
+                <UIcon name="i-lucide-clock" class="size-5 text-warning" />
               </div>
               <div>
                 <p class="text-xs font-medium text-muted">
@@ -192,14 +192,14 @@
           </UCard>
           <UCard :ui="mobileStatCardUi">
             <div class="flex items-center gap-3">
-              <div class="p-2 bg-success-50 dark:bg-success-900/20 rounded-lg">
-                <UIcon name="i-lucide-circle-check" class="size-5 text-success-500" />
+              <div class="p-2 bg-success/10 rounded-lg">
+                <UIcon name="i-lucide-circle-check" class="size-5 text-success" />
               </div>
               <div>
                 <p class="text-xs font-medium text-muted">
                   {{ tr('issues_resolved_label', 'Resolved') }}
                 </p>
-                <p class="text-xl font-bold text-success-600 dark:text-success-400">
+                <p class="text-xl font-bold text-success">
                   {{ stats.resolved }}
                 </p>
               </div>
@@ -257,10 +257,7 @@
           v-else-if="!filteredReports.length"
           class="py-24 text-center bg-default rounded-none sm:rounded-xl border-y sm:border border-dashed border-default"
         >
-          <UIcon
-            name="i-lucide-ticket"
-            class="w-12 h-12 text-gray-200 dark:text-gray-800 mx-auto mb-4"
-          />
+          <UIcon name="i-lucide-ticket" class="w-12 h-12 text-dimmed mx-auto mb-4" />
           <h2 class="text-lg font-semibold text-highlighted">
             {{ tr('issues_empty_title', 'No issues found') }}
           </h2>
@@ -274,7 +271,7 @@
             <UCard
               v-for="report in filteredReports"
               :key="report.id"
-              class="flex flex-col relative group hover:ring-2 hover:ring-primary-500/50 transition-all cursor-pointer"
+              class="flex flex-col relative group hover:ring-2 hover:ring-primary/25 transition-all cursor-pointer"
               :ui="{
                 ...mobileListCardUi,
                 body: 'flex-1 flex flex-col p-4 sm:p-5',
@@ -305,7 +302,7 @@
                   </p>
                 </div>
                 <h3
-                  class="text-base font-semibold text-highlighted group-hover:text-primary-500 transition-colors line-clamp-2"
+                  class="text-base font-semibold text-highlighted group-hover:text-primary transition-colors line-clamp-2"
                   :title="report.title"
                 >
                   {{ report.title }}

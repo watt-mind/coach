@@ -69,7 +69,7 @@
         <div
           v-for="(step, index) in localTemplate.structuredWorkout.steps"
           :key="index"
-          class="flex items-center gap-2 bg-default p-3 rounded-lg border border-default shadow-sm group"
+          class="flex items-center gap-2 bg-default p-3 rounded-lg border border-default group"
         >
           <div class="flex-none text-2xs font-semibold text-muted w-4">
             {{ Number(index) + 1 }}

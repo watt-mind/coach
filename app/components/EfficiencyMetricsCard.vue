@@ -1,9 +1,9 @@
 <template>
   <div
-    class="efficiency-metrics-card bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-default"
+    class="efficiency-metrics-card bg-default rounded-none sm:rounded-xl p-6 border-x-0 sm:border-x border-y border-default"
   >
     <h3 class="text-base font-semibold text-highlighted mb-8 flex items-center gap-2">
-      <UIcon name="i-lucide-cpu" class="w-4 h-4 text-blue-500" />
+      <UIcon name="i-lucide-cpu" class="w-4 h-4 text-muted" />
       {{ t('efficiency_title') }}
     </h3>
 
@@ -11,7 +11,7 @@
       <!-- Variability Index -->
       <div
         v-if="metrics.variabilityIndex !== null && metrics.variabilityIndex !== undefined"
-        class="bg-muted border border-default rounded-xl p-5 group transition-all hover:border-primary-500/30 cursor-pointer active:scale-[0.98]"
+        class="bg-muted border border-default rounded-xl p-5 group transition-all hover:border-primary/25 cursor-pointer active:scale-[0.98]"
         @click="
           () => {
             emit('open-metric', {
@@ -64,7 +64,7 @@
       <!-- Efficiency Factor -->
       <div
         v-if="metrics.efficiencyFactor !== null && metrics.efficiencyFactor !== undefined"
-        class="bg-muted border border-default rounded-xl p-5 group transition-all hover:border-primary-500/30 cursor-pointer active:scale-[0.98]"
+        class="bg-muted border border-default rounded-xl p-5 group transition-all hover:border-primary/25 cursor-pointer active:scale-[0.98]"
         @click="
           () => {
             emit('open-metric', {
@@ -117,7 +117,7 @@
       <!-- Decoupling -->
       <div
         v-if="metrics.decoupling !== null && metrics.decoupling !== undefined"
-        class="bg-muted border border-default rounded-xl p-5 group transition-all hover:border-primary-500/30 cursor-pointer active:scale-[0.98]"
+        class="bg-muted border border-default rounded-xl p-5 group transition-all hover:border-primary/25 cursor-pointer active:scale-[0.98]"
         @click="
           () => {
             emit('open-metric', {
@@ -171,7 +171,7 @@
       <!-- Power/HR Ratio -->
       <div
         v-if="metrics.powerHrRatio !== null && metrics.powerHrRatio !== undefined"
-        class="bg-muted border border-default rounded-xl p-5 group transition-all hover:border-primary-500/30 cursor-pointer active:scale-[0.98]"
+        class="bg-muted border border-default rounded-xl p-5 group transition-all hover:border-primary/25 cursor-pointer active:scale-[0.98]"
         @click="
           () => {
             emit('open-metric', {
@@ -212,7 +212,7 @@
       <!-- Polarization Index -->
       <div
         v-if="metrics.polarizationIndex !== null && metrics.polarizationIndex !== undefined"
-        class="bg-muted border border-default rounded-xl p-5 group transition-all hover:border-primary-500/30 cursor-pointer active:scale-[0.98]"
+        class="bg-muted border border-default rounded-xl p-5 group transition-all hover:border-primary/25 cursor-pointer active:scale-[0.98]"
         @click="
           () => {
             emit('open-metric', {
@@ -253,7 +253,7 @@
       <!-- L/R Balance -->
       <div
         v-if="metrics.lrBalance !== null && metrics.lrBalance !== undefined"
-        class="bg-muted border border-default rounded-xl p-5 group transition-all hover:border-primary-500/30 cursor-pointer active:scale-[0.98]"
+        class="bg-muted border border-default rounded-xl p-5 group transition-all hover:border-primary/25 cursor-pointer active:scale-[0.98]"
         @click="
           () => {
             emit('open-metric', {
@@ -318,14 +318,11 @@
     </div>
 
     <!-- Info Section -->
-    <div
-      v-if="hasMetrics"
-      class="mt-8 p-6 bg-blue-50/50 dark:bg-blue-900/10 rounded-xl border border-blue-100 dark:border-blue-900/30"
-    >
-      <h4 class="text-sm font-semibold text-blue-900 dark:text-blue-300 mb-4">
+    <div v-if="hasMetrics" class="mt-8 p-6 bg-elevated rounded-xl border border-default">
+      <h4 class="text-sm font-semibold text-default mb-4">
         {{ t('efficiency_method') }}
       </h4>
-      <ul class="text-xs font-medium text-blue-800 dark:text-blue-200 space-y-3">
+      <ul class="text-xs font-medium text-default space-y-3">
         <li class="flex gap-2">
           <span class="font-semibold opacity-40">01</span>
           <span

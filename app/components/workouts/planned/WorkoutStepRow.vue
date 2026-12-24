@@ -71,11 +71,11 @@
               size="xs"
               variant="none"
               placeholder="--"
-              class="w-12 p-0 text-blue-500 font-semibold text-center text-sm"
+              class="w-12 p-0 text-info font-semibold text-center text-sm"
               :ui="{ base: 'px-0 py-0' }"
               @update:model-value="emitUpdate"
             />
-            <span class="text-xs text-blue-400 font-semibold">{{ cadenceUnit }}</span>
+            <span class="text-xs text-info font-semibold">{{ cadenceUnit }}</span>
           </div>
         </div>
 
@@ -281,10 +281,10 @@
               v-model.number="localCadence"
               type="number"
               size="xs"
-              class="w-16 text-center font-semibold text-blue-500"
+              class="w-16 text-center font-semibold text-info"
               @update:model-value="emitUpdate"
             />
-            <span class="text-xs text-blue-400 font-semibold">{{ cadenceUnit }}</span>
+            <span class="text-xs text-info font-semibold">{{ cadenceUnit }}</span>
           </div>
         </div>
         <!-- For repeats on mobile, just show the type/reps if it has children -->
@@ -313,7 +313,7 @@
     </div>
 
     <!-- Nested Steps -->
-    <div v-if="hasNestedSteps" class="ml-2 border-l border-primary-500/20 pl-2 mt-1 space-y-1">
+    <div v-if="hasNestedSteps" class="ml-2 border-l border-primary/25 pl-2 mt-1 space-y-1">
       <draggable
         :model-value="step.steps"
         item-key="uid"

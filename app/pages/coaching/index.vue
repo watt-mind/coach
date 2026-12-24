@@ -165,7 +165,7 @@
               <UCard
                 v-for="athlete in overviewData.athletes.slice(0, 8)"
                 :key="athlete.id"
-                class="hover:ring-2 hover:ring-primary-500 transition-all cursor-pointer group"
+                class="hover:ring-2 hover:ring-primary transition-all cursor-pointer group"
                 :ui="mobileStatCardUi"
                 @click="
                   () => {
@@ -177,7 +177,7 @@
                   <UAvatar :src="athlete.image" :alt="athlete.name" size="md" />
                   <div class="flex-1 min-w-0">
                     <p
-                      class="font-semibold text-sm truncate group-hover:text-primary-600 transition-colors"
+                      class="font-semibold text-sm truncate group-hover:text-primary transition-colors"
                     >
                       {{ athlete.name }}
                     </p>

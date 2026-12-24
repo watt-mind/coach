@@ -132,7 +132,7 @@
             <div v-else class="space-y-6 pb-32">
               <!-- Unified Header & Analytics Section -->
               <section
-                class="rounded-none border-y border-default/80 bg-default/95 px-4 py-5 shadow-sm sm:rounded-xl sm:border sm:p-6"
+                class="rounded-none border-y border-default/80 bg-default/95 px-4 py-5 sm:rounded-xl sm:border sm:p-6"
               >
                 <!-- Top Row: Title & Stats -->
                 <div
@@ -593,11 +593,11 @@
       <div v-if="editingWorkout" class="space-y-6">
         <div
           class="-mx-4 flex items-start gap-3 rounded-none border-y border-default/70 bg-muted/15 px-4 py-4 sm:mx-0 sm:rounded-xl sm:border sm:p-4"
-          :class="isEditingNote ? 'border-amber-500/20 bg-amber-500/5' : ''"
+          :class="isEditingNote ? 'border-warning/25 bg-warning/10' : ''"
         >
           <div
             class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-            :class="isEditingNote ? 'bg-amber-500/10 text-amber-300' : 'bg-primary/10 text-primary'"
+            :class="isEditingNote ? 'bg-warning/10 text-amber-300' : 'bg-primary/10 text-primary'"
           >
             <UIcon :name="isEditingNote ? 'i-lucide-file-text' : 'i-tabler-bike'" class="h-5 w-5" />
           </div>

@@ -26,7 +26,7 @@
                 <div class="flex items-center gap-3">
                   <UIcon
                     :name="data.success ? 'i-lucide-circle-check' : 'i-lucide-circle-x'"
-                    :class="data.success ? 'text-success-500' : 'text-error-500'"
+                    :class="data.success ? 'text-success' : 'text-error'"
                     class="w-6 h-6"
                   />
                   <div>
@@ -107,7 +107,7 @@
           <UCard v-if="!data.success">
             <template #header>
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 text-red-500" />
+                <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 text-error" />
                 <h2 class="text-lg font-semibold text-highlighted">
                   {{ t('ai_logs_error_details') }}
                 </h2>
@@ -124,9 +124,7 @@
 
               <div v-if="data.errorMessage">
                 <div class="text-sm text-muted mb-1">{{ t('ai_logs_error_message') }}</div>
-                <div
-                  class="p-4 bg-red-50 dark:bg-red-900/10 border border-red-200 dark:border-red-800 rounded-lg"
-                >
+                <div class="p-4 bg-error/10 border border-error/25 rounded-lg">
                   <pre class="text-sm whitespace-pre-wrap font-mono">{{ data.errorMessage }}</pre>
                 </div>
               </div>
@@ -137,14 +135,12 @@
           <UCard v-if="data.promptFull || data.promptPreview">
             <template #header>
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-message-square" class="w-5 h-5 text-blue-500" />
+                <UIcon name="i-lucide-message-square" class="w-5 h-5 text-muted" />
                 <h2 class="text-lg font-semibold text-highlighted">{{ t('ai_logs_prompt') }}</h2>
               </div>
             </template>
 
-            <div
-              class="p-4 bg-blue-50 dark:bg-blue-900/10 border border-blue-200 dark:border-blue-800 rounded-lg max-h-96 overflow-y-auto"
-            >
+            <div class="p-4 bg-elevated border border-default rounded-lg max-h-96 overflow-y-auto">
               <pre class="text-sm whitespace-pre-wrap">{{
                 data.promptFull || data.promptPreview
               }}</pre>
@@ -158,13 +154,13 @@
           <UCard v-if="data.responseFull || data.responsePreview">
             <template #header>
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-messages-square" class="w-5 h-5 text-green-500" />
+                <UIcon name="i-lucide-messages-square" class="w-5 h-5 text-muted" />
                 <h2 class="text-lg font-semibold text-highlighted">{{ t('ai_logs_response') }}</h2>
               </div>
             </template>
 
             <div
-              class="p-4 bg-green-50 dark:bg-green-900/10 border border-green-200 dark:border-green-800 rounded-lg max-h-96 overflow-y-auto"
+              class="p-4 bg-success/10 border border-success/25 rounded-lg max-h-96 overflow-y-auto"
             >
               <pre class="text-sm whitespace-pre-wrap">{{
                 data.responseFull || data.responsePreview
@@ -179,7 +175,7 @@
         <!-- Error State -->
         <UCard v-else>
           <div class="text-center py-8">
-            <UIcon name="i-lucide-circle-alert" class="w-12 h-12 mx-auto text-red-500 mb-4" />
+            <UIcon name="i-lucide-circle-alert" class="w-12 h-12 mx-auto text-error mb-4" />
             <h2 class="text-lg font-semibold text-highlighted mb-2">
               {{ t('ai_logs_not_found_title') }}
             </h2>

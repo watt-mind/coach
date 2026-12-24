@@ -208,7 +208,7 @@
             >
               <template #header>
                 <div class="flex items-center gap-2">
-                  <UIcon name="i-lucide-swatch-book" class="size-4 text-blue-500" />
+                  <UIcon name="i-lucide-swatch-book" class="size-4 text-muted" />
                   <h3 class="text-base font-semibold text-highlighted">
                     {{ t('index_execution_balance') }}
                   </h3>
@@ -237,7 +237,7 @@
             <!-- Scoreboard (Stacked) -->
             <div class="grid grid-cols-1 gap-3">
               <div class="flex items-center gap-2 px-1">
-                <UIcon name="i-lucide-chart-line" class="size-4 text-amber-500" />
+                <UIcon name="i-lucide-chart-line" class="size-4 text-muted" />
                 <h3 class="text-base font-semibold text-highlighted">
                   {{ t('index_scoreboard') }}
                 </h3>
@@ -1566,9 +1566,9 @@
 
   const relativeEffortStatusClass = computed(() => {
     if (!hasRelativeEffortRange.value) return 'text-muted'
-    if (relativeEffortStatus.value === 'below') return 'text-amber-500'
-    if (relativeEffortStatus.value === 'above') return 'text-red-500'
-    return 'text-emerald-500'
+    if (relativeEffortStatus.value === 'below') return 'text-warning'
+    if (relativeEffortStatus.value === 'above') return 'text-error'
+    return 'text-success'
   })
 
   const relativeEffortExplainTitle = computed(() =>

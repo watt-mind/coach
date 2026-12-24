@@ -2,7 +2,7 @@
   <div v-bind="attrs" class="relative pl-8 pb-10 border-l border-default last:border-0 last:pb-0">
     <!-- Timeline Icon -->
     <div
-      class="absolute left-[-11px] top-0 w-5 h-5 rounded-full border-2 bg-default z-10 flex items-center justify-center shadow-sm"
+      class="absolute left-[-11px] top-0 w-5 h-5 rounded-full border-2 bg-default z-10 flex items-center justify-center"
       :class="statusBorderClass"
     >
       <UIcon :name="windowIcon" class="w-3 h-3" :class="statusTextClass" />
@@ -71,12 +71,12 @@
             <UIcon
               v-if="compliance === 'HIT'"
               name="i-lucide-circle-check"
-              class="w-3.5 h-3.5 text-green-500"
+              class="w-3.5 h-3.5 text-success"
             />
             <UIcon
               v-else-if="compliance === 'PARTIAL'"
               name="i-lucide-clock"
-              class="w-3.5 h-3.5 text-amber-500"
+              class="w-3.5 h-3.5 text-warning"
             />
           </button>
           <div v-if="targetProtein > 0" class="flex items-center gap-1.5 py-1">
@@ -93,12 +93,9 @@
           >
             <UTooltip v-for="supp in supplements" :key="supp" :text="supp">
               <div
-                class="w-6 h-6 rounded-full bg-purple-100 dark:bg-purple-900/30 flex items-center justify-center border border-purple-200 dark:border-purple-800"
+                class="w-6 h-6 rounded-full bg-elevated flex items-center justify-center border border-default"
               >
-                <UIcon
-                  :name="getSupplementIcon(supp)"
-                  class="w-3.5 h-3.5 text-purple-600 dark:text-purple-400"
-                />
+                <UIcon :name="getSupplementIcon(supp)" class="w-3.5 h-3.5 text-muted" />
               </div>
             </UTooltip>
           </div>
@@ -121,15 +118,13 @@
             compliance !== 'HIT' &&
             !(chartSettings.hidePastSuggestions && isPastWindow)
           "
-          class="bg-amber-50 dark:bg-amber-950/20 rounded-xl p-4 border border-amber-100 dark:border-amber-900/50"
+          class="bg-warning/10 rounded-xl p-4 border border-warning/25"
         >
           <div class="flex items-center justify-between mb-2">
             <div class="flex items-center gap-2">
-              <UIcon name="i-lucide-file-text" class="w-4 h-4 text-amber-600 dark:text-amber-400" />
+              <UIcon name="i-lucide-file-text" class="w-4 h-4 text-muted" />
 
-              <span class="text-xs font-semibold text-amber-600 dark:text-amber-400">{{
-                t('intra_script')
-              }}</span>
+              <span class="text-xs font-semibold text-warning">{{ t('intra_script') }}</span>
             </div>
 
             <UBadge
@@ -144,7 +139,7 @@
             </UBadge>
           </div>
 
-          <p class="text-xs font-semibold text-amber-800 dark:text-amber-200">
+          <p class="text-xs font-semibold text-warning">
             {{
               t('carbs_per_hour', {
                 grams: Math.round(
@@ -159,23 +154,23 @@
           <!-- Fueling Checklist -->
           <div
             v-if="intraScriptItems.length > 0"
-            class="mt-4 space-y-3 border-t border-amber-200/50 dark:border-amber-800/30 pt-4"
+            class="mt-4 space-y-3 border-t border-warning/25 pt-4"
           >
             <div
               v-for="item in intraScriptItems"
               :key="item.time"
-              class="flex items-center gap-3 p-2 rounded-lg bg-default/50 border border-amber-200/30 dark:border-amber-800/30 shadow-sm"
+              class="flex items-center gap-3 p-2 rounded-lg bg-default/50 border border-warning/25"
             >
               <UCheckbox
                 :label="item.label"
                 color="primary"
                 :ui="{
-                  label: 'text-xs font-semibold text-amber-900 dark:text-amber-100',
+                  label: 'text-xs font-semibold text-warning',
                   container: 'flex items-center gap-2'
                 }"
               />
               <div
-                class="ml-auto text-2xs font-semibold px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-900 text-amber-600 dark:text-amber-400"
+                class="ml-auto text-2xs font-semibold px-2 py-0.5 rounded bg-warning/10 text-warning"
               >
                 {{ item.time }}
               </div>
@@ -226,7 +221,7 @@
         class="bg-muted/50 rounded-xl p-4 border border-dashed border-default"
       >
         <div class="flex items-center gap-2 mb-2">
-          <UIcon name="i-lucide-sparkles" class="w-4 h-4 text-primary-500" />
+          <UIcon name="i-lucide-sparkles" class="w-4 h-4 text-muted" />
           <span class="text-xs font-medium text-muted">{{ t('coach_suggests') }}</span>
         </div>
         <p class="text-xs text-toned leading-relaxed">
@@ -333,14 +328,12 @@
       <div class="p-6 space-y-5">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <UIcon name="i-tabler-bread" class="w-5 h-5 text-yellow-500" />
+            <UIcon name="i-tabler-bread" class="w-5 h-5 text-muted" />
             <h3 class="text-base font-semibold text-highlighted">
               {{ t('carb_breakdown') }}
             </h3>
           </div>
-          <span class="text-lg font-semibold text-yellow-600 dark:text-yellow-400">
-            {{ Math.round(targetCarbs) }}g
-          </span>
+          <span class="text-lg font-semibold text-warning"> {{ Math.round(targetCarbs) }}g </span>
         </div>
 
         <div class="bg-muted/50 p-4 rounded-xl border border-default space-y-2">
@@ -364,9 +357,9 @@
               class="font-semibold text-xs"
               :class="
                 compliance === 'HIT'
-                  ? 'text-green-600 dark:text-green-400'
+                  ? 'text-success'
                   : compliance === 'PARTIAL'
-                    ? 'text-amber-600 dark:text-amber-400'
+                    ? 'text-warning'
                     : 'text-muted'
               "
             >
@@ -377,12 +370,12 @@
 
         <div
           v-if="type === 'INTRA_WORKOUT'"
-          class="bg-primary-50 dark:bg-primary-950/20 p-4 rounded-xl border border-primary-100 dark:border-primary-900"
+          class="bg-primary/10 p-4 rounded-xl border border-primary/25"
         >
-          <p class="text-xs font-semibold text-primary-700 dark:text-primary-300 mb-1">
+          <p class="text-xs font-semibold text-primary mb-1">
             {{ t('why_number') }}
           </p>
-          <p class="text-sm text-primary-700 dark:text-primary-300 leading-relaxed">
+          <p class="text-sm text-primary leading-relaxed">
             {{ t('why_number_desc') }}
           </p>
         </div>
@@ -502,17 +495,17 @@
   const windowRemainingCarbs = computed(() => Math.max(0, props.targetCarbs - actualCarbs.value))
   const carbChipClass = computed(() => {
     if (compliance.value === 'HIT') {
-      return 'bg-green-50 dark:bg-green-900/20 border-green-100 dark:border-green-900/50'
+      return 'bg-success/10 border-success/25'
     }
     if (compliance.value === 'PARTIAL') {
-      return 'bg-amber-50 dark:bg-amber-900/20 border-amber-100 dark:border-amber-900/50'
+      return 'bg-warning/10 border-warning/25'
     }
-    return 'bg-yellow-50 dark:bg-yellow-900/20 border-yellow-100 dark:border-yellow-900/50'
+    return 'bg-warning/10 border-warning/25'
   })
   const carbChipTextClass = computed(() => {
-    if (compliance.value === 'HIT') return 'text-green-700 dark:text-green-400'
-    if (compliance.value === 'PARTIAL') return 'text-amber-700 dark:text-amber-400'
-    return 'text-yellow-700 dark:text-yellow-400'
+    if (compliance.value === 'HIT') return 'text-success'
+    if (compliance.value === 'PARTIAL') return 'text-warning'
+    return 'text-warning'
   })
 
   const strategyLabel = computed(() => {
@@ -597,14 +590,14 @@
   })
 
   const statusBorderClass = computed(() => {
-    if (compliance.value === 'HIT') return 'border-green-500 bg-green-50 dark:bg-green-950'
-    if (props.items.length > 0) return 'border-orange-400 bg-orange-50 dark:bg-orange-950'
+    if (compliance.value === 'HIT') return 'border-success bg-success/10'
+    if (props.items.length > 0) return 'border-warning/25 bg-warning/10'
     return 'border-default'
   })
 
   const statusTextClass = computed(() => {
-    if (compliance.value === 'HIT') return 'text-green-600 dark:text-green-400'
-    if (props.items.length > 0) return 'text-orange-500 dark:text-orange-400'
+    if (compliance.value === 'HIT') return 'text-success'
+    if (props.items.length > 0) return 'text-warning'
     return 'text-muted'
   })
 

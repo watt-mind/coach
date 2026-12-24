@@ -52,7 +52,7 @@
                 <div class="flex items-center gap-2">
                   <UIcon
                     :name="getActivityIcon(plannedWorkout.type)"
-                    class="w-4 h-4 text-primary-500"
+                    class="w-4 h-4 text-primary"
                   />
                   <span class="text-sm font-semibold text-highlighted">{{
                     plannedWorkout.type || t('modal_activity')
@@ -72,7 +72,7 @@
                 <div class="flex items-center gap-2">
                   <UIcon
                     name="i-lucide-pencil"
-                    class="w-3.5 h-3.5 text-primary-500 opacity-0 group-hover:opacity-100 transition-opacity"
+                    class="w-3.5 h-3.5 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
                   />
                   <span class="text-sm font-semibold text-highlighted">{{
                     formatScheduledDate(plannedWorkout.date)
@@ -92,7 +92,7 @@
                 <div class="flex items-center gap-2">
                   <UIcon
                     name="i-lucide-pencil"
-                    class="w-3.5 h-3.5 text-primary-500 opacity-0 group-hover:opacity-100 transition-opacity"
+                    class="w-3.5 h-3.5 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
                   />
                   <span class="text-sm font-semibold text-highlighted tabular-nums">{{
                     plannedWorkout.startTime || t('modal_set_time')
@@ -128,10 +128,9 @@
                 class="px-5 py-3.5 flex justify-between items-center group"
               >
                 <span class="text-xs font-medium text-muted">{{ t('modal_intensity_tss') }}</span>
-                <span
-                  class="text-sm font-semibold text-green-600 dark:text-green-400 tabular-nums"
-                  >{{ Math.round(plannedWorkout.tss) }}</span
-                >
+                <span class="text-sm font-semibold text-success tabular-nums">{{
+                  Math.round(plannedWorkout.tss)
+                }}</span>
               </div>
 
               <div class="px-5 py-3 flex justify-between items-center group">
@@ -146,7 +145,7 @@
                   variant="none"
                   class="min-w-[120px] text-right"
                   :ui="{
-                    base: 'text-primary-600 dark:text-primary-400 font-semibold text-xs hover:bg-elevated rounded-md px-2 py-1.5 transition-colors'
+                    base: 'text-primary font-semibold text-xs hover:bg-elevated rounded-md px-2 py-1.5 transition-colors'
                   }"
                   :loading="updatingStrategy"
                 />
@@ -171,20 +170,17 @@
         <!-- Coach Instructions -->
         <div
           v-if="plannedWorkout.structuredWorkout?.coachInstructions"
-          class="bg-blue-50 dark:bg-blue-900/10 rounded-xl p-5 border border-blue-100 dark:border-blue-900/30"
+          class="bg-elevated rounded-xl p-5 border border-default"
         >
           <div class="flex items-start gap-4">
             <div class="p-3 bg-default/50 rounded-xl">
-              <UIcon
-                name="i-lucide-message-square-text"
-                class="w-6 h-6 text-blue-600 dark:text-blue-400"
-              />
+              <UIcon name="i-lucide-message-square-text" class="w-6 h-6 text-muted" />
             </div>
             <div>
-              <h4 class="text-sm font-semibold text-blue-900 dark:text-blue-300 mb-1">
+              <h4 class="text-sm font-semibold text-default mb-1">
                 {{ t('modal_coach_notes') }}
               </h4>
-              <p class="text-sm text-blue-800 dark:text-blue-200 font-medium leading-relaxed">
+              <p class="text-sm text-default font-medium leading-relaxed">
                 "{{ plannedWorkout.structuredWorkout.coachInstructions }}"
               </p>
             </div>
@@ -259,7 +255,7 @@
                 <div class="border-b border-default bg-muted px-4 py-3">
                   <div class="flex items-center justify-between gap-3">
                     <div>
-                      <div class="text-xs font-semibold text-primary-500">
+                      <div class="text-xs font-semibold text-primary">
                         {{ strengthBlockTypeLabel(block.type) }}
                       </div>
                       <div class="text-sm font-semibold text-highlighted">
@@ -434,7 +430,7 @@
               class="w-full text-left p-3 rounded-lg border-2 transition-colors"
               :class="[
                 selectedWorkoutId === workout.id
-                  ? 'border-green-500 bg-green-50 dark:bg-green-900/20'
+                  ? 'border-success bg-success/10'
                   : 'border-default hover:border-accented',
                 loading ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
               ]"
@@ -469,7 +465,7 @@
                   </div>
                 </div>
                 <div v-if="selectedWorkoutId === workout.id" class="ml-2">
-                  <UIcon name="i-lucide-circle-check" class="w-5 h-5 text-green-500" />
+                  <UIcon name="i-lucide-circle-check" class="w-5 h-5 text-success" />
                 </div>
               </div>
             </button>
@@ -553,14 +549,14 @@
 
           <div class="space-y-2">
             <label class="block text-sm font-medium text-default">
-              {{ t('modal_field_title') }} <span class="text-red-500">*</span>
+              {{ t('modal_field_title') }} <span class="text-error">*</span>
             </label>
             <UInput v-model="manualWorkout.title" :placeholder="t('modal_title_placeholder')" />
           </div>
 
           <div class="space-y-2">
             <label class="block text-sm font-medium text-default">
-              {{ t('detail_duration_minutes') }} <span class="text-red-500">*</span>
+              {{ t('detail_duration_minutes') }} <span class="text-error">*</span>
             </label>
             <UInput v-model="manualWorkout.durationMinutes" type="number" placeholder="60" />
           </div>

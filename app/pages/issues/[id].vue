@@ -333,10 +333,7 @@
       <div class="max-w-4xl mx-auto w-full p-0 sm:p-6 pb-24">
         <div v-if="loading" class="flex items-center justify-center py-24">
           <div class="text-center">
-            <UIcon
-              name="i-lucide-refresh-cw"
-              class="size-8 animate-spin text-primary-500 mx-auto"
-            />
+            <UIcon name="i-lucide-refresh-cw" class="size-8 animate-spin text-muted mx-auto" />
             <p class="mt-4 text-xs font-medium text-muted">
               {{ tr('issues_detail_loading', 'Loading Issue...') }}
             </p>
@@ -345,7 +342,7 @@
 
         <div v-else-if="report" class="space-y-6">
           <!-- 0. Hero Header Card -->
-          <UCard class="border-primary-100 dark:border-primary-900 shadow-sm overflow-hidden">
+          <UCard class="border-primary/25 overflow-hidden">
             <div class="flex flex-col gap-1">
               <div class="flex items-center gap-2 flex-wrap">
                 <h1 class="text-2xl font-bold tracking-tight text-highlighted break-words">
@@ -480,12 +477,9 @@
                   <!-- Auto-generated: Reported Event -->
                   <div class="flex gap-4 relative">
                     <div
-                      class="size-8 rounded-full bg-primary-100 dark:bg-primary-900 flex items-center justify-center shrink-0 ring-4 ring-white dark:ring-gray-950 z-10"
+                      class="size-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0 ring-4 ring-white dark:ring-gray-950 z-10"
                     >
-                      <UIcon
-                        name="i-lucide-flag"
-                        class="size-4 text-primary-600 dark:text-primary-400"
-                      />
+                      <UIcon name="i-lucide-flag" class="size-4 text-muted" />
                     </div>
                     <div class="pt-1">
                       <p class="text-xs font-semibold">
@@ -569,11 +563,11 @@
                         />
                       </div>
                       <div
-                        class="px-4 py-2 rounded-xl text-sm shadow-sm"
+                        class="px-4 py-2 rounded-xl text-sm"
                         :class="
                           comment.isAdmin
                             ? 'bg-elevated text-highlighted rounded-tl-none border border-default'
-                            : 'bg-primary-600 text-white rounded-tr-none'
+                            : 'bg-primary text-inverted rounded-tr-none'
                         "
                       >
                         <MDC :value="comment.content" class="max-w-none" />
@@ -673,10 +667,7 @@
               </div>
 
               <!-- Reply Area -->
-              <UCard
-                v-if="report.status !== 'CLOSED'"
-                class="bg-primary-50/20 dark:bg-primary-950/10 border-primary-100 dark:border-primary-900/50"
-              >
+              <UCard v-if="report.status !== 'CLOSED'" class="bg-primary/10 border-primary/25">
                 <div class="flex gap-3">
                   <UTextarea
                     v-model="newComment"
@@ -716,7 +707,7 @@
                     class="text-2xs text-right"
                     :class="
                       newCommentLength >= ISSUE_COMMENT_WARNING_LENGTH
-                        ? 'font-semibold text-error-500'
+                        ? 'font-semibold text-error'
                         : 'text-muted'
                     "
                   >
@@ -863,7 +854,7 @@
               class="text-2xs text-right"
               :class="
                 editingCommentLength >= ISSUE_COMMENT_WARNING_LENGTH
-                  ? 'font-semibold text-error-500'
+                  ? 'font-semibold text-error'
                   : 'text-muted'
               "
             >

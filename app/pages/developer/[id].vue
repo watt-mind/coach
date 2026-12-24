@@ -197,10 +197,7 @@
                   "
                 />
               </div>
-              <div
-                v-if="generatedSecret"
-                class="mt-2 text-xs font-semibold text-yellow-600 dark:text-yellow-400"
-              >
+              <div v-if="generatedSecret" class="mt-2 text-xs font-semibold text-warning">
                 {{ t('copy_now') }}
               </div>
             </UFormField>
@@ -232,7 +229,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
           <UCard>
             <div class="flex items-center gap-4">
-              <div class="p-3 bg-primary-50 dark:bg-primary-900/20 rounded-xl">
+              <div class="p-3 bg-primary/10 rounded-xl">
                 <UIcon name="i-lucide-users" class="w-6 h-6 text-primary" />
               </div>
               <div>
@@ -322,10 +319,7 @@
                   "
                 />
               </div>
-              <div
-                v-if="generatedWebhookSecret"
-                class="mt-2 text-xs font-semibold text-yellow-600 dark:text-yellow-400"
-              >
+              <div v-if="generatedWebhookSecret" class="mt-2 text-xs font-semibold text-warning">
                 {{ t('copy_now') }}
               </div>
             </UFormField>
@@ -492,7 +486,7 @@
     <template #body>
       <p class="text-sm text-toned font-medium">
         {{ t('regen_client_question') }}
-        <strong class="text-red-500">{{ t('old_secret_stops') }}</strong>
+        <strong class="text-error">{{ t('old_secret_stops') }}</strong>
         {{ t('update_with_new_secret') }}
       </p>
     </template>
@@ -531,7 +525,7 @@
     <template #body>
       <p class="text-sm text-toned font-medium">
         {{ app?.hasWebhookSecret ? t('regen_webhook_question') : t('generate_webhook_question') }}
-        <span v-if="app?.hasWebhookSecret" class="text-red-500 font-semibold">{{
+        <span v-if="app?.hasWebhookSecret" class="text-error font-semibold">{{
           t('old_secret_stops')
         }}</span>
       </p>

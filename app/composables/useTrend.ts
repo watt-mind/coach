@@ -39,31 +39,31 @@ export function useTrend() {
 
     // Determine styling based on type
     let icon = 'i-lucide-minus'
-    let color = 'text-gray-500 dark:text-gray-400'
+    let color = 'text-muted'
     let label = 'Stable'
 
     if (direction === 'up') {
       icon = 'i-lucide-trending-up'
       if (type === 'higher-is-better') {
-        color = 'text-green-600 dark:text-green-400'
+        color = 'text-success'
         label = 'Improving'
       } else if (type === 'lower-is-better') {
-        color = 'text-red-600 dark:text-red-400'
+        color = 'text-error'
         label = 'Increasing' // Negative context
       } else {
-        color = 'text-blue-600 dark:text-blue-400'
+        color = 'text-info'
         label = 'Increasing'
       }
     } else if (direction === 'down') {
       icon = 'i-lucide-trending-down'
       if (type === 'higher-is-better') {
-        color = 'text-red-600 dark:text-red-400'
+        color = 'text-error'
         label = 'Declining'
       } else if (type === 'lower-is-better') {
-        color = 'text-green-600 dark:text-green-400'
+        color = 'text-success'
         label = 'Improving'
       } else {
-        color = 'text-blue-600 dark:text-blue-400'
+        color = 'text-info'
         label = 'Decreasing'
       }
     }

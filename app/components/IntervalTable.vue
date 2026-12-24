@@ -5,15 +5,15 @@
         {{ title }}
       </h3>
       <div
-        class="px-2 py-0.5 rounded border border-white/10 bg-white/5 font-medium text-2xs text-muted"
+        class="px-2 py-0.5 rounded border border-default bg-elevated font-medium text-2xs text-muted"
       >
         {{ t('interval_segments', { count: intervals.length }) }}
       </div>
     </div>
 
-    <div class="overflow-x-auto rounded-xl border border-default shadow-sm">
-      <table class="min-w-full divide-y divide-white/5">
-        <thead class="bg-white/[0.03] dark:bg-black">
+    <div class="overflow-x-auto rounded-xl border border-default">
+      <table class="min-w-full divide-y divide-default">
+        <thead class="bg-default">
           <tr>
             <th scope="col" class="px-6 py-4 text-left text-xs font-medium text-muted">
               {{ t('interval_metric') }}
@@ -35,7 +35,7 @@
             </th>
           </tr>
         </thead>
-        <tbody class="bg-white dark:bg-[#09090B] divide-y divide-white/5">
+        <tbody class="bg-default divide-y divide-default">
           <tr
             v-for="(interval, index) in intervals"
             :key="index"
@@ -46,7 +46,7 @@
                   ? 'bg-cyan-500/[0.02]'
                   : ''
             "
-            class="hover:bg-white/[0.02] transition-colors cursor-pointer"
+            class="hover:bg-elevated/50 transition-colors cursor-pointer"
             @mouseenter="$emit('interval-hover', interval)"
             @mouseleave="$emit('interval-leave', interval)"
           >
@@ -57,9 +57,9 @@
                   interval.type === 'WORK'
                     ? `border-${props.color}-500/30 text-${props.color}-500 bg-${props.color}-500/5`
                     : interval.type === 'STEADY'
-                      ? 'border-cyan-500/30 text-cyan-700 dark:text-cyan-400 bg-cyan-500/5'
+                      ? 'border-default text-default bg-elevated'
                       : interval.type === 'RECOVERY'
-                        ? 'border-blue-500/30 text-blue-400 bg-blue-500/5'
+                        ? 'border-default text-info bg-elevated'
                         : 'border-zinc-500/30 text-muted bg-zinc-500/5'
                 ]"
               >

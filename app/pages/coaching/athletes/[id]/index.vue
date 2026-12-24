@@ -125,7 +125,7 @@
                 </UBadge>
                 <span
                   v-if="athlete.stats.overduePlannedCount"
-                  class="text-xs text-orange-500 font-semibold"
+                  class="text-xs text-warning font-semibold"
                 >
                   {{
                     t('athlete_detail_overdue_badge', {
@@ -162,7 +162,7 @@
                       {{ t('athlete_detail_fitness_ctl') }}
                     </h3>
                   </template>
-                  <p class="text-3xl font-bold text-blue-600">
+                  <p class="text-3xl font-bold text-highlighted">
                     {{ formatMetricNumber(currentCTL) }}
                   </p>
                 </UCard>
@@ -173,7 +173,7 @@
                       {{ t('athlete_detail_fatigue_atl') }}
                     </h3>
                   </template>
-                  <p class="text-3xl font-bold text-rose-500">
+                  <p class="text-3xl font-bold text-error">
                     {{ formatMetricNumber(currentATL) }}
                   </p>
                 </UCard>
@@ -222,8 +222,8 @@
                     :class="
                       athlete.stats.adherence7d != null
                         ? athlete.stats.adherence7d >= 80
-                          ? 'text-green-600'
-                          : 'text-orange-500'
+                          ? 'text-success'
+                          : 'text-warning'
                         : 'text-muted'
                     "
                   >
@@ -353,7 +353,7 @@
                     <div
                       v-for="workout in athlete.plannedWorkouts"
                       :key="workout.id"
-                      class="flex items-center gap-3 p-3 rounded-lg border border-default cursor-pointer hover:border-primary-500/50 transition-colors"
+                      class="flex items-center gap-3 p-3 rounded-lg border border-default cursor-pointer hover:border-primary/25 transition-colors"
                       @click="
                         () => {
                           openPlannedWorkout(workout)
@@ -398,7 +398,7 @@
                     <div
                       v-for="workout in athlete.workouts"
                       :key="workout.id"
-                      class="flex items-center gap-3 p-3 rounded-lg border border-default cursor-pointer hover:border-primary-500/50 transition-colors"
+                      class="flex items-center gap-3 p-3 rounded-lg border border-default cursor-pointer hover:border-primary/25 transition-colors"
                       @click="
                         () => {
                           void openCompletedWorkout(workout)
@@ -490,13 +490,13 @@
                     <div
                       v-for="event in athlete.events"
                       :key="event.id"
-                      class="rounded-lg border border-orange-200 dark:border-orange-900/30 bg-orange-50 dark:bg-orange-950/20 p-4"
+                      class="rounded-lg border border-warning/25 bg-warning/10 p-4"
                     >
-                      <p class="text-xs font-semibold text-orange-500">
+                      <p class="text-xs font-semibold text-warning">
                         {{ t('athlete_detail_days_out', { count: getDaysUntil(event.date) }) }}
                       </p>
                       <p class="mt-2 font-semibold">{{ event.title }}</p>
-                      <p class="text-sm text-orange-700 dark:text-orange-300 mt-1">
+                      <p class="text-sm text-warning mt-1">
                         {{ formatLongDate(event.date) }}
                       </p>
                     </div>
@@ -518,7 +518,7 @@
                     <div
                       v-for="workout in athlete.plannedWorkouts"
                       :key="workout.id"
-                      class="rounded-lg border border-default p-4 cursor-pointer hover:border-primary-500/50 transition-colors"
+                      class="rounded-lg border border-default p-4 cursor-pointer hover:border-primary/25 transition-colors"
                       @click="
                         () => {
                           openPlannedWorkout(workout)
@@ -554,7 +554,7 @@
                     <div
                       v-for="workout in athlete.workouts"
                       :key="workout.id"
-                      class="rounded-lg border border-default p-4 cursor-pointer hover:border-primary-500/50 transition-colors"
+                      class="rounded-lg border border-default p-4 cursor-pointer hover:border-primary/25 transition-colors"
                       @click="
                         () => {
                           void openCompletedWorkout(workout)
@@ -891,11 +891,11 @@
   })
 
   const getTSBColor = (tsb: number | null) => {
-    if (tsb === null) return 'text-gray-500'
-    if (tsb > 5) return 'text-green-500'
-    if (tsb < -25) return 'text-red-500'
-    if (tsb < -10) return 'text-orange-500'
-    return 'text-gray-900 dark:text-white'
+    if (tsb === null) return 'text-muted'
+    if (tsb > 5) return 'text-success'
+    if (tsb < -25) return 'text-error'
+    if (tsb < -10) return 'text-warning'
+    return 'text-highlighted'
   }
 
   const getFormBadgeColor = (color: string | null | undefined) => {

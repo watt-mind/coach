@@ -162,7 +162,7 @@
               <span :class="tankColorClass">{{ tankPercentage }}%</span>
             </div>
             <div
-              class="h-2 w-full bg-elevated rounded-full overflow-hidden ring-primary-500/0 group-hover:ring-2 transition-all duration-300"
+              class="h-2 w-full bg-elevated rounded-full overflow-hidden ring-primary group-hover:ring-2 transition-all duration-300"
             >
               <div
                 class="h-full transition-all duration-1000 relative"
@@ -173,11 +173,11 @@
             <p class="text-xs text-muted flex justify-between items-center">
               {{ tankAdvice }}
               <span
-                class="text-xs font-semibold text-primary-500 opacity-0 group-hover:opacity-100 transition-opacity"
+                class="text-xs font-semibold text-primary opacity-0 group-hover:opacity-100 transition-opacity"
                 >{{ t('nutrition_fueling_show_breakdown') }}</span
               >
             </p>
-            <p v-if="isChainCalibrating" class="text-2xs text-amber-600 dark:text-amber-400">
+            <p v-if="isChainCalibrating" class="text-2xs text-warning">
               {{
                 t('nutrition_fueling_calibration_note', { current: chainAnchoredDays, total: 7 })
               }}
@@ -219,27 +219,27 @@
               >
                 <div class="flex gap-3">
                   <span class="flex items-center gap-1"
-                    ><span class="w-1.5 h-1.5 rounded-full bg-primary-500"></span>
+                    ><span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
                     {{ t('nutrition_fueling_actual') }}</span
                   >
                   <span class="flex items-center gap-1"
                     ><span
-                      class="w-1.5 h-1.5 rounded-full border border-primary-500 border-dashed"
+                      class="w-1.5 h-1.5 rounded-full border border-primary border-dashed"
                     ></span>
                     {{ t('nutrition_fueling_predicted') }}</span
                   >
                   <span v-if="ghostPoints.length > 0" class="flex items-center gap-1">
-                    <span class="w-1.5 h-1.5 border border-purple-400 border-dashed"></span>
+                    <span class="w-1.5 h-1.5 border border-default border-dashed"></span>
                     {{ t('nutrition_fueling_ghost') }}
                   </span>
                 </div>
                 <div class="flex gap-3">
                   <span class="flex items-center gap-1">
-                    <UIcon name="i-tabler-tools-kitchen-2" class="w-3 h-3 text-green-500" />
+                    <UIcon name="i-tabler-tools-kitchen-2" class="w-3 h-3 text-muted" />
                     {{ t('nutrition_fueling_meal') }}
                   </span>
                   <span class="flex items-center gap-1">
-                    <UIcon name="i-tabler-bike" class="w-3 h-3 text-red-500" />
+                    <UIcon name="i-tabler-bike" class="w-3 h-3 text-muted" />
                     {{ t('nutrition_fueling_workout') }}
                   </span>
                 </div>
@@ -836,9 +836,9 @@
   })
 
   const tankColorClass = computed(() => {
-    if (tankPercentage.value > 70) return 'text-green-500'
-    if (tankPercentage.value > 30) return 'text-orange-500'
-    return 'text-red-500 font-bold animate-pulse'
+    if (tankPercentage.value > 70) return 'text-success'
+    if (tankPercentage.value > 30) return 'text-warning'
+    return 'text-error font-bold animate-pulse'
   })
 
   const tankBarClass = computed(() => {

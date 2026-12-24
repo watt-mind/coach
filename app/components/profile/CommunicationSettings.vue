@@ -208,7 +208,7 @@
         <UCard :ui="profileSettingsCardUi">
           <template #header>
             <div class="flex items-center gap-2">
-              <UIcon name="i-lucide-ban" class="w-5 h-5 text-error-500" />
+              <UIcon name="i-lucide-ban" class="w-5 h-5 text-muted" />
               <h3 class="text-base font-semibold text-highlighted">
                 {{ t('comm_header_override') }}
               </h3>
@@ -229,7 +229,7 @@
         <UCard :ui="profileSettingsCardUi">
           <template #header>
             <div class="flex items-center gap-2">
-              <UIcon name="i-lucide-graduation-cap" class="w-5 h-5 text-primary-500" />
+              <UIcon name="i-lucide-graduation-cap" class="w-5 h-5 text-muted" />
               <h3 class="text-base font-semibold text-highlighted">
                 {{ t('comm_header_insights') }}
               </h3>
@@ -329,7 +329,7 @@
         <UCard :ui="profileSettingsCardUi">
           <template #header>
             <div class="flex items-center gap-2">
-              <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-warning-500" />
+              <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-muted" />
               <h3 class="text-base font-semibold text-highlighted">
                 {{ t('comm_header_product_marketing') }}
               </h3>
@@ -401,6 +401,6 @@
     </UForm>
   </div>
   <div v-else class="flex justify-center p-12">
-    <UIcon name="i-lucide-refresh-cw" class="w-10 h-10 animate-spin text-primary-500" />
+    <UIcon name="i-lucide-refresh-cw" class="w-10 h-10 animate-spin text-muted" />
   </div>
 </template>

@@ -1320,7 +1320,7 @@
         <UButton
           color="primary"
           variant="subtle"
-          class="flex items-start justify-start p-4 gap-4 text-left h-auto w-full group border-2 border-primary-500/20"
+          class="flex items-start justify-start p-4 gap-4 text-left h-auto w-full group border-2 border-primary/25"
           to="/analytics/browse"
           @click="
             () => {
@@ -1328,8 +1328,8 @@
             }
           "
         >
-          <div class="p-2 bg-primary-100 dark:bg-primary-900/40 rounded-lg">
-            <UIcon name="i-lucide-monitor-play" class="w-5 h-5 text-primary-600" />
+          <div class="p-2 bg-primary/10 rounded-lg">
+            <UIcon name="i-lucide-monitor-play" class="w-5 h-5 text-muted" />
           </div>
           <div class="flex-1 min-w-0">
             <p class="text-sm font-semibold text-highlighted transition-colors truncate">
@@ -1339,7 +1339,7 @@
               {{ t('hub_go_explorer_hint') }}
             </p>
           </div>
-          <UIcon name="i-lucide-arrow-right" class="w-4 h-4 text-primary-400 self-center" />
+          <UIcon name="i-lucide-arrow-right" class="w-4 h-4 text-muted self-center" />
         </UButton>
 
         <UButton
@@ -1426,7 +1426,7 @@
         <div class="space-y-6 max-h-[50vh] overflow-y-auto pr-1">
           <!-- Custom Widgets Section -->
           <div v-if="filteredCustomWidgets?.length" class="space-y-2">
-            <h4 class="text-sm font-semibold text-primary-500">
+            <h4 class="text-sm font-semibold text-primary">
               {{ t('hub_my_visualizations') }}
             </h4>
             <div class="grid grid-cols-1 gap-3">
@@ -1443,11 +1443,11 @@
                 "
               >
                 <div class="p-2 bg-default rounded-lg">
-                  <UIcon name="i-lucide-gavel" class="w-5 h-5 text-primary-500" />
+                  <UIcon name="i-lucide-gavel" class="w-5 h-5 text-muted" />
                 </div>
                 <div class="flex-1 min-w-0">
                   <p
-                    class="text-sm font-semibold text-highlighted group-hover:text-primary-600 transition-colors truncate"
+                    class="text-sm font-semibold text-highlighted group-hover:text-primary transition-colors truncate"
                   >
                     {{ presetText(widget.name) }}
                   </p>
@@ -1482,12 +1482,12 @@
                     :name="
                       preset.visualType === 'line' ? 'i-lucide-line-chart' : 'i-lucide-bar-chart'
                     "
-                    class="w-5 h-5 text-primary-500"
+                    class="w-5 h-5 text-primary"
                   />
                 </div>
                 <div class="flex-1 min-w-0">
                   <p
-                    class="text-sm font-semibold text-highlighted group-hover:text-primary-600 transition-colors truncate"
+                    class="text-sm font-semibold text-highlighted group-hover:text-primary transition-colors truncate"
                   >
                     {{ presetText(preset.name) }}
                   </p>

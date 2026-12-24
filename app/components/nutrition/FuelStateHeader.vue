@@ -3,13 +3,13 @@
     <!-- Fuel State Banner -->
     <div
       v-if="!hideBanner"
-      class="rounded-xl p-4 sm:p-6 shadow-sm border transition-all duration-500"
+      class="rounded-xl p-4 sm:p-6 border transition-all duration-500"
       :class="[
         fuelState === 3
-          ? 'bg-red-50 dark:bg-red-950/20 border-red-100 dark:border-red-900/50'
+          ? 'bg-error/10 border-error/25'
           : fuelState === 2
-            ? 'bg-orange-50 dark:bg-orange-950/20 border-orange-100 dark:border-orange-900/50'
-            : 'bg-blue-50 dark:bg-blue-950/20 border-blue-100 dark:border-blue-900/50'
+            ? 'bg-warning/10 border-warning/25'
+            : 'bg-elevated border-default'
       ]"
     >
       <div class="flex items-start justify-between">
@@ -18,11 +18,7 @@
             <h2
               class="text-lg font-semibold"
               :class="[
-                fuelState === 3
-                  ? 'text-red-600 dark:text-red-400'
-                  : fuelState === 2
-                    ? 'text-orange-600 dark:text-orange-400'
-                    : 'text-blue-600 dark:text-blue-400'
+                fuelState === 3 ? 'text-error' : fuelState === 2 ? 'text-warning' : 'text-info'
               ]"
             >
               {{ t('fuel_state_banner', { state: fuelState, label: stateLabel }) }}
@@ -57,7 +53,7 @@
       <div
         v-for="macro in macros"
         :key="macro.label"
-        class="bg-default p-3 sm:p-4 rounded-xl border border-default shadow-sm overflow-hidden relative group cursor-pointer hover:border-primary-300 dark:hover:border-primary-700 transition-colors"
+        class="bg-default p-3 sm:p-4 rounded-xl border border-default overflow-hidden relative group cursor-pointer hover:border-primary/25 transition-colors"
         @click="
           () => {
             void showMacroExplain(macro)
@@ -96,7 +92,7 @@
 
         <!-- Hover indicator -->
         <div
-          class="absolute bottom-0 left-0 h-0.5 bg-primary-500 w-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"
+          class="absolute bottom-0 left-0 h-0.5 bg-primary w-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"
         />
       </div>
     </div>
@@ -186,7 +182,7 @@
       target: props.targets.calories,
       unit: '',
       icon: 'i-tabler-flame',
-      iconColor: 'text-orange-500',
+      iconColor: 'text-warning',
       barColor: 'bg-orange-500',
       percentage: Math.round((props.actuals.calories / props.targets.calories) * 100) || 0,
       statusColor: getStatusColor(props.actuals.calories / props.targets.calories)
@@ -197,7 +193,7 @@
       target: props.targets.carbs,
       unit: 'g',
       icon: 'i-tabler-bread',
-      iconColor: 'text-yellow-500',
+      iconColor: 'text-warning',
       barColor: 'bg-yellow-500',
       percentage: Math.round((props.actuals.carbs / props.targets.carbs) * 100) || 0,
       statusColor: getStatusColor(props.actuals.carbs / props.targets.carbs)
@@ -208,7 +204,7 @@
       target: props.targets.protein,
       unit: 'g',
       icon: 'i-tabler-egg',
-      iconColor: 'text-blue-500',
+      iconColor: 'text-info',
       barColor: 'bg-blue-500',
       percentage: Math.round((props.actuals.protein / props.targets.protein) * 100) || 0,
       statusColor: getStatusColor(props.actuals.protein / props.targets.protein)
@@ -219,7 +215,7 @@
       target: props.targets.fat,
       unit: 'g',
       icon: 'i-tabler-droplet',
-      iconColor: 'text-green-500',
+      iconColor: 'text-success',
       barColor: 'bg-green-500',
       percentage: Math.round((props.actuals.fat / props.targets.fat) * 100) || 0,
       statusColor: getStatusColor(props.actuals.fat / props.targets.fat)
@@ -227,9 +223,9 @@
   ])
 
   function getStatusColor(ratio: number) {
-    if (ratio > 1.1) return 'text-red-500'
-    if (ratio > 0.9) return 'text-green-500'
-    if (ratio > 0.7) return 'text-orange-500'
+    if (ratio > 1.1) return 'text-error'
+    if (ratio > 0.9) return 'text-success'
+    if (ratio > 0.7) return 'text-warning'
     return 'text-muted'
   }
 </script>

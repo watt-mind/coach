@@ -209,7 +209,7 @@
             base: 'w-full table-auto',
             th: 'text-left text-xs font-medium text-muted px-4 py-3',
             td: 'text-sm text-highlighted px-4 py-3 align-top',
-            tbody: 'divide-y divide-gray-200 dark:divide-gray-800'
+            tbody: 'divide-y divide-default'
           }"
         >
           <template #metricKey-cell="{ row }">

@@ -1,12 +1,10 @@
 <template>
   <div
-    class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-default"
+    class="bg-default rounded-none sm:rounded-xl p-6 border-x-0 sm:border-x border-y border-default"
   >
     <!-- Loading State -->
     <div v-if="loading" class="flex flex-col items-center justify-center py-12">
-      <div
-        class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500 mb-4"
-      />
+      <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary mb-4" />
       <p class="text-xs font-medium text-muted">
         {{ t('intervals_card_loading') }}
       </p>
@@ -14,8 +12,8 @@
 
     <!-- Error State -->
     <div v-else-if="error" class="text-center py-12">
-      <UIcon name="i-lucide-triangle-alert" class="w-12 h-12 text-red-500 mx-auto mb-4" />
-      <p class="text-sm font-semibold text-red-600 dark:text-red-400">
+      <UIcon name="i-lucide-triangle-alert" class="w-12 h-12 text-error mx-auto mb-4" />
+      <p class="text-sm font-semibold text-error">
         {{ error }}
       </p>
     </div>
@@ -27,9 +25,7 @@
         <h3 class="text-base font-semibold text-highlighted">
           {{ t('intervals_card_chart_title') }}
         </h3>
-        <div
-          class="h-64 relative bg-white/[0.02] dark:bg-black rounded-xl border border-white/5 p-4 shadow-inner"
-        >
+        <div class="h-64 relative bg-default rounded-xl border border-default p-4">
           <Line
             v-if="isChartActive"
             :data="chartConfig.data"
@@ -44,11 +40,11 @@
       <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
         <!-- Intervals Count -->
         <div
-          class="bg-white/[0.02] dark:bg-black rounded-xl p-6 border border-white/5 shadow-inner group transition-all hover:bg-white/[0.04]"
+          class="bg-default rounded-xl p-6 border border-default group transition-all hover:bg-elevated/50"
         >
           <div
             class="text-xs font-semibold mb-4"
-            :class="isSteadySession ? 'text-cyan-700 dark:text-cyan-400' : 'text-primary-500'"
+            :class="isSteadySession ? 'text-default' : 'text-primary'"
           >
             {{ effortCardLabel }}
           </div>
@@ -61,7 +57,7 @@
           <div v-if="!isSteadySession" class="text-xs font-medium text-muted mt-2">
             {{ t('intervals_card_duration', { duration: formatDuration(effortCardDuration) }) }}
           </div>
-          <div v-else class="text-xs font-semibold text-cyan-700 dark:text-cyan-400 mt-2">
+          <div v-else class="text-xs font-semibold text-default mt-2">
             {{ steadySubLabel }}
           </div>
         </div>
@@ -69,9 +65,9 @@
         <!-- Best Effort (Context Aware) -->
         <div
           v-if="bestEffort"
-          class="bg-white/[0.02] dark:bg-black rounded-xl p-6 border border-white/5 shadow-inner group transition-all hover:bg-white/[0.04]"
+          class="bg-default rounded-xl p-6 border border-default group transition-all hover:bg-elevated/50"
         >
-          <div class="text-xs font-semibold text-amber-500 mb-4">
+          <div class="text-xs font-semibold text-warning mb-4">
             {{ t('intervals_card_peak_5min') }}
           </div>
           <div class="text-3xl font-bold text-highlighted tabular-nums tracking-tight">
@@ -88,9 +84,9 @@
         <!-- HR Recovery -->
         <div
           v-if="data.recovery"
-          class="bg-white/[0.02] dark:bg-black rounded-xl p-6 border border-white/5 shadow-inner group transition-all hover:bg-white/[0.04]"
+          class="bg-default rounded-xl p-6 border border-default group transition-all hover:bg-elevated/50"
         >
-          <div class="text-xs font-semibold text-emerald-500 mb-4">
+          <div class="text-xs font-semibold text-success mb-4">
             {{ t('intervals_card_recovery') }}
           </div>
           <div class="flex items-baseline gap-2">
@@ -121,19 +117,19 @@
             </h3>
             <UIcon
               :name="showTable ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
-              class="w-4 h-4 text-muted group-hover:text-primary-500 transition-colors"
+              class="w-4 h-4 text-muted group-hover:text-primary transition-colors"
             />
           </div>
           <div
-            class="px-2 py-0.5 rounded border border-white/10 bg-white/5 font-medium text-2xs text-muted"
+            class="px-2 py-0.5 rounded border border-default bg-elevated font-medium text-2xs text-muted"
           >
             {{ t('intervals_card_audit_mode', { metric: metricName(data.detectionMetric) }) }}
           </div>
         </div>
 
-        <div v-if="showTable" class="overflow-hidden rounded-xl border border-white/5 shadow-sm">
-          <table class="min-w-full divide-y divide-white/5">
-            <thead class="bg-white/[0.03] dark:bg-black">
+        <div v-if="showTable" class="overflow-hidden rounded-xl border border-default">
+          <table class="min-w-full divide-y divide-default">
+            <thead class="bg-default">
               <tr>
                 <th scope="col" class="px-6 py-4 text-left text-xs font-medium text-muted">
                   {{ t('intervals_card_metric') }}
@@ -152,29 +148,29 @@
                 </th>
               </tr>
             </thead>
-            <tbody class="bg-white dark:bg-[#09090B] divide-y divide-white/5">
+            <tbody class="bg-default divide-y divide-default">
               <tr
                 v-for="(interval, index) in data.intervals"
                 :key="index"
                 :class="
                   interval.type === 'WORK'
-                    ? 'bg-primary-500/[0.02]'
+                    ? 'bg-primary/[0.02]'
                     : interval.type === 'STEADY'
                       ? 'bg-cyan-500/[0.02]'
                       : ''
                 "
-                class="hover:bg-white/[0.02] transition-colors"
+                class="hover:bg-elevated/50 transition-colors"
               >
                 <td class="px-6 py-4 whitespace-nowrap">
                   <div
                     class="inline-block px-2 py-0.5 rounded border font-semibold text-2xs"
                     :class="[
                       interval.type === 'WORK'
-                        ? 'border-primary-500/30 text-primary-500 bg-primary-500/5'
+                        ? 'border-primary/25 text-primary bg-primary/5'
                         : interval.type === 'STEADY'
-                          ? 'border-cyan-500/30 text-cyan-700 dark:text-cyan-400 bg-cyan-500/5'
+                          ? 'border-default text-default bg-elevated'
                           : interval.type === 'RECOVERY'
-                            ? 'border-blue-500/30 text-blue-400 bg-blue-500/5'
+                            ? 'border-default text-info bg-elevated'
                             : 'border-zinc-500/30 text-muted bg-zinc-500/5'
                     ]"
                   >
@@ -216,7 +212,7 @@
       </div>
 
       <!-- Peak Efforts Grid -->
-      <div v-if="peakEfforts.length > 0" class="pt-10 border-t border-white/5">
+      <div v-if="peakEfforts.length > 0" class="pt-10 border-t border-default">
         <h3 class="text-base font-semibold text-highlighted mb-8">
           {{ t('intervals_card_peaks') }}
         </h3>
@@ -224,10 +220,10 @@
           <div
             v-for="peak in peakEfforts"
             :key="peak.duration"
-            class="p-5 bg-white/[0.01] dark:bg-black border border-white/5 rounded-xl shadow-inner transition-all hover:bg-white/[0.03] group"
+            class="p-5 bg-default border border-default rounded-xl transition-all hover:bg-elevated/50 group"
           >
             <div
-              class="text-2xs font-medium text-muted mb-3 group-hover:text-primary-500 transition-colors"
+              class="text-2xs font-medium text-muted mb-3 group-hover:text-primary transition-colors"
             >
               {{ peak.duration_label }}
             </div>

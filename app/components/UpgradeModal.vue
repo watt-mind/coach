@@ -23,7 +23,7 @@
         <!-- Momentum Header -->
         <div
           v-if="shownFeature || shownDescription"
-          class="bg-primary-50 dark:bg-primary-950/20 border border-primary-100 dark:border-primary-900/50 rounded-xl p-4 sm:p-6"
+          class="bg-primary/10 border border-primary/25 rounded-xl p-4 sm:p-6"
         >
           <div>
             <h4 class="text-sm font-semibold text-highlighted">
@@ -32,10 +32,7 @@
             <p class="text-xs sm:text-sm text-toned mt-1 font-medium leading-relaxed">
               {{ shownDescription }}
             </p>
-            <p
-              v-if="quotaResetLabel"
-              class="text-xs text-primary-700 dark:text-primary-300 mt-2 font-semibold"
-            >
+            <p v-if="quotaResetLabel" class="text-xs text-primary mt-2 font-semibold">
               {{ quotaResetLabel }}
             </p>
           </div>
@@ -45,7 +42,7 @@
             <div
               v-for="bullet in shownBullets"
               :key="bullet"
-              class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-primary-100/50 dark:bg-primary-900/30 text-xs font-semibold text-primary-700 dark:text-primary-300"
+              class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-primary/10 text-xs font-semibold text-primary"
             >
               <UIcon name="i-lucide-check" class="w-3 h-3 shrink-0" />
               {{ bullet }}
@@ -69,7 +66,7 @@
                 class="px-3 py-1.5 rounded-md text-xs font-semibold capitalize transition-all"
                 :class="
                   billingInterval === interval
-                    ? 'bg-default shadow-sm text-primary-600 dark:text-primary-400'
+                    ? 'bg-default shadow-sm text-primary'
                     : 'text-muted hover:text-highlighted'
                 "
                 @click="
@@ -79,7 +76,7 @@
                 "
               >
                 {{ tp(`billing.${interval}`) }}
-                <span v-if="interval === 'annual' && toggleSavings" class="ml-1 text-green-500">
+                <span v-if="interval === 'annual' && toggleSavings" class="ml-1 text-success">
                   -{{ toggleSavings }}%
                 </span>
               </button>
@@ -92,7 +89,7 @@
                 class="px-3 py-1.5 rounded-md text-xs font-semibold transition-all"
                 :class="
                   currency === curr
-                    ? 'bg-default shadow-sm text-primary-600 dark:text-primary-400'
+                    ? 'bg-default shadow-sm text-primary'
                     : 'text-muted hover:text-highlighted'
                 "
                 @click="

@@ -405,7 +405,7 @@
       <!-- Fallback Debug (ignore step-start) -->
       <div
         v-else-if="part.type !== 'step-start'"
-        class="text-2xs text-red-500 border border-red-200 p-1 my-1 rounded bg-red-50 font-mono overflow-auto max-h-40"
+        class="text-2xs text-error border border-error/25 p-1 my-1 rounded bg-error/10 font-mono overflow-auto max-h-40"
       >
         <div>Unknown part type: {{ part.type }}</div>
         <pre>{{ JSON.stringify(part, null, 2) }}</pre>

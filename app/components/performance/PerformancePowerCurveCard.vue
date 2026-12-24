@@ -79,8 +79,8 @@
       <template #content>
         <div class="p-6 space-y-4">
           <div class="flex items-center gap-3">
-            <div class="p-2 rounded-lg bg-blue-50 dark:bg-blue-900/20">
-              <UIcon name="i-lucide-zap" class="size-5 text-blue-500" />
+            <div class="p-2 rounded-lg bg-elevated">
+              <UIcon name="i-lucide-zap" class="size-5 text-muted" />
             </div>
             <div>
               <h3 class="text-base font-semibold text-highlighted">
@@ -101,17 +101,15 @@
           <div class="p-4 bg-muted/50 rounded-xl border border-default">
             <p class="text-sm leading-relaxed text-default font-medium">
               {{ t('power_curve_freshness_intro') }}
-              <span class="font-semibold text-blue-500"> {{ t('power_curve_fresh') }}</span>
+              <span class="font-semibold text-info"> {{ t('power_curve_fresh') }}</span>
               (0-30d),
-              <span class="font-semibold text-amber-500"> {{ t('power_curve_aging') }}</span>
+              <span class="font-semibold text-warning"> {{ t('power_curve_aging') }}</span>
               (31-90d),
-              <span class="font-semibold text-red-500"> {{ t('power_curve_stale') }}</span> (90d+).
+              <span class="font-semibold text-error"> {{ t('power_curve_stale') }}</span> (90d+).
             </p>
           </div>
 
-          <div
-            class="p-4 bg-primary-50/50 dark:bg-primary-900/10 rounded-xl border border-primary-100 dark:border-primary-900/30"
-          >
+          <div class="p-4 bg-primary/10 rounded-xl border border-primary/25">
             <p class="text-xs text-toned leading-relaxed">
               {{ t('power_curve_tip') }}
             </p>

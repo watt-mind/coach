@@ -1,12 +1,10 @@
 <template>
   <div
-    class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-default"
+    class="bg-default rounded-none sm:rounded-xl p-6 border-x-0 sm:border-x border-y border-default"
   >
     <!-- Loading State -->
     <div v-if="loading" class="flex flex-col items-center justify-center py-12">
-      <div
-        class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500 mb-4"
-      />
+      <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary mb-4" />
       <p class="text-xs font-medium text-muted">
         {{ t('advanced_loading') }}
       </p>
@@ -17,7 +15,7 @@
       <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
         <!-- 1. Aerobic Decoupling (Drift) & EF Decay -->
         <div
-          class="bg-muted rounded-xl p-5 border border-default border-l-4 cursor-pointer hover:border-primary-500/50 transition-all active:scale-[0.98] group"
+          class="bg-muted rounded-xl p-5 border border-default border-l-4 cursor-pointer hover:border-primary/25 transition-all active:scale-[0.98] group"
           :class="getDriftColor(data.advanced.decoupling)"
           @click="
             () => {
@@ -56,14 +54,10 @@
               {{ (data.advanced.decoupling || 0).toFixed(1) }}%
             </div>
             <div class="text-xs font-semibold mt-2">
-              <span
-                v-if="data.advanced.decoupling < 5"
-                class="text-emerald-600 dark:text-emerald-400"
-                >{{ t('advanced_finish_good') }}</span
-              >
-              <span v-else class="text-amber-600 dark:text-amber-400">{{
-                t('advanced_finish_drift')
+              <span v-if="data.advanced.decoupling < 5" class="text-success">{{
+                t('advanced_finish_good')
               }}</span>
+              <span v-else class="text-warning">{{ t('advanced_finish_drift') }}</span>
             </div>
 
             <!-- EF Decay Chart -->
@@ -87,7 +81,7 @@
 
         <!-- 2. W' Balance (Anaerobic Battery) -->
         <div
-          class="bg-muted rounded-xl p-5 border border-default border-l-4 border-purple-500 cursor-pointer hover:border-purple-500/50 transition-all active:scale-[0.98] group"
+          class="bg-muted rounded-xl p-5 border border-default border-l-4 border-purple-500 cursor-pointer hover:border-default transition-all active:scale-[0.98] group"
           @click="
             () => {
               emit('open-metric', {
@@ -104,10 +98,7 @@
               <h3 class="text-base font-semibold text-highlighted">
                 {{ t('advanced_wprime_title') }}
               </h3>
-              <div
-                v-if="data.advanced.ftpUsed"
-                class="text-2xs text-purple-500/70 font-semibold mt-0.5"
-              >
+              <div v-if="data.advanced.ftpUsed" class="text-2xs text-muted font-semibold mt-0.5">
                 {{ t('advanced_wprime_model', { ftp: data.advanced.ftpUsed }) }}
               </div>
             </div>
@@ -122,7 +113,7 @@
               </UPopover>
               <UIcon
                 name="i-lucide-search"
-                class="w-4 h-4 text-purple-400 opacity-0 group-hover:opacity-100 transition-opacity"
+                class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
               />
             </div>
           </div>
@@ -132,7 +123,7 @@
               {{ Math.round(data.advanced.wPrime.minWPrimeBalance / 1000) }}
               <span class="text-xs font-medium text-muted">kJ</span>
             </div>
-            <div class="text-xs font-semibold text-purple-500 mt-2">
+            <div class="text-xs font-semibold text-muted mt-2">
               {{ t('advanced_wprime_peak') }}
             </div>
 
@@ -157,7 +148,7 @@
 
         <!-- 3. Quadrant Analysis (Pedaling Style) -->
         <div
-          class="bg-muted rounded-xl p-5 border border-default border-l-4 border-orange-500 cursor-pointer hover:border-orange-500/50 transition-all active:scale-[0.98] group"
+          class="bg-muted rounded-xl p-5 border border-default border-l-4 border-warning cursor-pointer hover:border-warning/25 transition-all active:scale-[0.98] group"
           @click="
             () => {
               void emit('open-metric', {
@@ -183,7 +174,7 @@
               </UPopover>
               <UIcon
                 name="i-lucide-search"
-                class="w-4 h-4 text-orange-400 opacity-0 group-hover:opacity-100 transition-opacity"
+                class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
               />
             </div>
           </div>
@@ -255,7 +246,7 @@
 
         <!-- 4. Coasting Analysis -->
         <div
-          class="bg-muted rounded-xl p-5 border border-default border-l-4 border-blue-500 cursor-pointer hover:border-blue-500/50 transition-all active:scale-[0.98] group"
+          class="bg-muted rounded-xl p-5 border border-default border-l-4 border-blue-500 cursor-pointer hover:border-default transition-all active:scale-[0.98] group"
           @click="
             () => {
               data.advanced.coasting &&
@@ -284,7 +275,7 @@
               </UPopover>
               <UIcon
                 name="i-lucide-search"
-                class="w-4 h-4 text-blue-400 opacity-0 group-hover:opacity-100 transition-opacity"
+                class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
               />
             </div>
           </div>
@@ -294,7 +285,7 @@
               <span class="text-3xl font-bold text-highlighted tabular-nums tracking-tight">
                 {{ formatDuration(data.advanced.coasting.totalTime) }}
               </span>
-              <span class="text-xs font-semibold text-blue-500">
+              <span class="text-xs font-semibold text-info">
                 ({{ (data.advanced.coasting.percentTime || 0).toFixed(1) }}%)
               </span>
             </div>
@@ -317,7 +308,7 @@
 
         <!-- 5. Matches Burnt -->
         <div
-          class="bg-muted rounded-xl p-5 border border-default border-l-4 border-red-500 cursor-pointer hover:border-red-500/50 transition-all active:scale-[0.98] group"
+          class="bg-muted rounded-xl p-5 border border-default border-l-4 border-error cursor-pointer hover:border-error/25 transition-all active:scale-[0.98] group"
           @click="
             () => {
               void emit('open-metric', {
@@ -343,7 +334,7 @@
               </UPopover>
               <UIcon
                 name="i-lucide-search"
-                class="w-4 h-4 text-red-400 opacity-0 group-hover:opacity-100 transition-opacity"
+                class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
               />
             </div>
           </div>
@@ -353,7 +344,7 @@
               <div class="text-3xl font-bold text-highlighted tabular-nums tracking-tight">
                 {{ data.advanced.surges.length }}
               </div>
-              <div class="text-xs font-semibold text-red-500">
+              <div class="text-xs font-semibold text-error">
                 {{ t('advanced_surges_matches') }}
               </div>
             </div>
@@ -377,7 +368,7 @@
 
         <!-- 6. Fatigue Sensitivity (Late Fade) -->
         <div
-          class="bg-muted rounded-xl p-5 border border-default border-l-4 cursor-pointer hover:border-primary-500/50 transition-all active:scale-[0.98] group"
+          class="bg-muted rounded-xl p-5 border border-default border-l-4 cursor-pointer hover:border-primary/25 transition-all active:scale-[0.98] group"
           :class="getFadeColor(data.advanced.fatigueSensitivity?.decay)"
           @click="
             () => {
@@ -417,19 +408,13 @@
               {{ data.advanced.fatigueSensitivity.decay.toFixed(1) }}%
             </div>
             <div class="text-xs font-semibold mt-2">
-              <span
-                v-if="data.advanced.fatigueSensitivity.decay < 5"
-                class="text-emerald-600 dark:text-emerald-400"
-                >{{ t('advanced_fade_elite') }}</span
-              >
-              <span
-                v-else-if="data.advanced.fatigueSensitivity.decay < 10"
-                class="text-amber-600 dark:text-amber-400"
-                >{{ t('advanced_fade_moderate') }}</span
-              >
-              <span v-else class="text-red-600 dark:text-red-400">{{
-                t('advanced_fade_critical')
+              <span v-if="data.advanced.fatigueSensitivity.decay < 5" class="text-success">{{
+                t('advanced_fade_elite')
               }}</span>
+              <span v-else-if="data.advanced.fatigueSensitivity.decay < 10" class="text-warning">{{
+                t('advanced_fade_moderate')
+              }}</span>
+              <span v-else class="text-error">{{ t('advanced_fade_critical') }}</span>
             </div>
           </div>
           <div v-else class="text-muted text-xs font-medium py-4">
@@ -440,7 +425,7 @@
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6 pt-6 border-t border-default">
         <!-- 7. Stability Metrics -->
-        <div class="bg-muted rounded-xl p-6 border border-default border-l-4 border-emerald-500">
+        <div class="bg-muted rounded-xl p-6 border border-default border-l-4 border-success">
           <div class="flex items-center justify-between mb-8">
             <h3 class="text-base font-semibold text-highlighted">
               {{ t('advanced_stability_title') }}
@@ -481,7 +466,7 @@
                   data.advanced.powerStability || data.advanced.paceStability
                 ).intervalStability.slice(0, 10)"
                 :key="i.index"
-                class="flex-1 rounded-sm shadow-sm transition-all hover:scale-y-110 cursor-help"
+                class="flex-1 rounded-sm transition-all hover:scale-y-110 cursor-help"
                 :class="i.cov < 5 ? 'bg-emerald-500' : i.cov < 10 ? 'bg-amber-500' : 'bg-red-500'"
                 :title="t('advanced_stability_bar', { label: i.label, value: i.cov.toFixed(1) })"
               />
@@ -498,7 +483,7 @@
         <!-- 8. Recovery Rate Trend -->
         <div
           v-if="data.advanced.recoveryTrend && data.advanced.recoveryTrend.length > 0"
-          class="bg-muted rounded-xl p-6 border border-default border-l-4 border-emerald-400"
+          class="bg-muted rounded-xl p-6 border border-default border-l-4 border-success/25"
         >
           <div class="flex items-center justify-between mb-8">
             <h3 class="text-base font-semibold text-highlighted">
@@ -514,7 +499,7 @@
             </UPopover>
           </div>
 
-          <div class="h-40 bg-default/50 rounded-xl p-3 border border-default shadow-inner">
+          <div class="h-40 bg-default/50 rounded-xl p-3 border border-default">
             <Line
               v-if="isChartActive"
               :data="getRecoveryTrendChartData()"
@@ -542,7 +527,7 @@
             </h3>
             <UIcon
               :name="showMatches ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
-              class="w-4 h-4 text-dimmed group-hover:text-primary-500 transition-colors"
+              class="w-4 h-4 text-dimmed group-hover:text-primary transition-colors"
             />
           </div>
         </div>
@@ -583,7 +568,7 @@
                   {{ surge.duration }}<span class="text-xs ml-0.5 opacity-50 font-semibold">s</span>
                 </td>
                 <td
-                  class="px-5 py-4 whitespace-nowrap text-xs text-amber-600 font-semibold tabular-nums"
+                  class="px-5 py-4 whitespace-nowrap text-xs text-warning font-semibold tabular-nums"
                 >
                   {{ surge.avg_power
                   }}<span class="text-xs ml-0.5 opacity-50 font-semibold">W</span>
@@ -674,16 +659,16 @@
 
   function getDriftColor(val: number | null) {
     if (val === null) return 'border-default'
-    if (val < 5) return 'border-green-500' // Good
-    if (val < 10) return 'border-yellow-500' // Moderate
-    return 'border-red-500' // High
+    if (val < 5) return 'border-success' // Good
+    if (val < 10) return 'border-warning' // Moderate
+    return 'border-error' // High
   }
 
   function getFadeColor(val: number | null | undefined) {
     if (val === undefined || val === null) return 'border-default'
-    if (val < 5) return 'border-green-500' // Excellent
-    if (val < 10) return 'border-amber-500' // Warning
-    return 'border-red-500' // Heavy Fade
+    if (val < 5) return 'border-success' // Excellent
+    if (val < 10) return 'border-warning' // Warning
+    return 'border-error' // Heavy Fade
   }
 
   function formatDuration(seconds: number) {

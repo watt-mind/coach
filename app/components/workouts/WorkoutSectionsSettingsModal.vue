@@ -45,15 +45,12 @@
                       name="i-lucide-grip-vertical"
                       class="drag-handle w-4 h-4 text-dimmed cursor-move"
                     />
-                    <UIcon :name="section.icon" class="w-4 h-4 text-primary-500" />
+                    <UIcon :name="section.icon" class="w-4 h-4 text-primary" />
                     <div class="flex flex-col min-w-0">
                       <span class="text-sm font-medium text-highlighted truncate">
                         {{ section.label }}
                       </span>
-                      <span
-                        v-if="!section.available"
-                        class="text-2xs text-amber-600 dark:text-amber-400 font-mono"
-                      >
+                      <span v-if="!section.available" class="text-2xs text-warning font-mono">
                         {{ t('sections_modal_unavailable') }}
                       </span>
                     </div>

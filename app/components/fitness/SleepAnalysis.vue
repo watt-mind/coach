@@ -3,7 +3,7 @@
     <!-- Header -->
     <div class="flex items-center justify-between">
       <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-        <UIcon name="i-lucide-moon" class="w-5 h-5 text-indigo-500" />
+        <UIcon name="i-lucide-moon" class="w-5 h-5 text-muted" />
         {{ t('sleep_title') }}
       </h3>
       <UBadge
@@ -225,8 +225,8 @@
   }
 
   function getScoreTextColor(score: number): string {
-    if (score >= 85) return 'text-green-600 dark:text-green-400'
-    if (score >= 70) return 'text-blue-600 dark:text-blue-400'
-    return 'text-red-600 dark:text-red-400'
+    if (score >= 85) return 'text-success'
+    if (score >= 70) return 'text-info'
+    return 'text-error'
   }
 </script>

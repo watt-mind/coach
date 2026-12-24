@@ -29,7 +29,7 @@
                 y2="25"
                 stroke="currentColor"
                 stroke-width="0.5"
-                class="text-gray-200 dark:text-gray-700"
+                class="text-dimmed"
               />
               <line
                 x1="0"
@@ -38,7 +38,7 @@
                 y2="50"
                 stroke="currentColor"
                 stroke-width="0.5"
-                class="text-gray-200 dark:text-gray-700"
+                class="text-dimmed"
               />
               <line
                 x1="0"
@@ -47,7 +47,7 @@
                 y2="75"
                 stroke="currentColor"
                 stroke-width="0.5"
-                class="text-gray-200 dark:text-gray-700"
+                class="text-dimmed"
               />
 
               <!-- Bar chart -->

@@ -90,7 +90,7 @@
             <div class="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
               <div class="space-y-3">
                 <div>
-                  <p class="text-xs font-semibold text-primary-500">
+                  <p class="text-xs font-semibold text-primary">
                     {{ t('share_preview') }}
                   </p>
                   <h1 class="text-2xl font-bold tracking-tight text-highlighted">

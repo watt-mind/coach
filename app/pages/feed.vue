@@ -50,7 +50,7 @@
           <UCard
             v-if="showFilters"
             :ui="{ body: 'p-4' }"
-            class="border-primary-100 dark:border-primary-900/30 bg-primary-50/10 dark:bg-primary-900/5 mt-4 sm:mt-0"
+            class="border-primary/25 bg-primary/10 mt-4 sm:mt-0"
           >
             <div class="flex flex-wrap items-center gap-4">
               <USelectMenu
@@ -104,10 +104,7 @@
         </div>
 
         <div v-else-if="status === 'error'" class="text-center py-24 px-4">
-          <UIcon
-            name="i-lucide-triangle-alert"
-            class="w-16 h-16 text-red-400 dark:text-red-500 mx-auto mb-4"
-          />
+          <UIcon name="i-lucide-triangle-alert" class="w-16 h-16 text-error mx-auto mb-4" />
           <h3 class="text-base font-semibold text-highlighted">
             {{ t('feed_error_title') }}
           </h3>
@@ -129,10 +126,7 @@
         </div>
 
         <div v-else-if="filteredWorkouts.length === 0" class="text-center py-24">
-          <UIcon
-            name="i-lucide-archive"
-            class="w-16 h-16 text-gray-300 dark:text-gray-700 mx-auto mb-4"
-          />
+          <UIcon name="i-lucide-archive" class="w-16 h-16 text-dimmed mx-auto mb-4" />
           <h3 class="text-base font-semibold text-highlighted">
             {{ t('feed_empty_title') }}
           </h3>

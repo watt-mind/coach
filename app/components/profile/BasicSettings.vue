@@ -429,7 +429,7 @@
             <div>
               <p class="font-semibold text-highlighted">{{ method.name }}</p>
               <div v-if="method.isConnected" class="flex flex-col">
-                <p class="text-xs text-green-500 font-medium">
+                <p class="text-xs text-success font-medium">
                   {{ t('basic_login_methods_connected') }}
                   <span v-if="method.linkedAt" class="text-muted font-normal">
                     {{
@@ -440,10 +440,10 @@
                   </span>
                 </p>
               </div>
-              <p v-else-if="method.needsReconnect" class="text-xs text-amber-500 font-medium">
+              <p v-else-if="method.needsReconnect" class="text-xs text-warning font-medium">
                 {{ t('basic_login_methods_reconnect') }}
               </p>
-              <p v-else-if="method.isIntegrated" class="text-xs text-amber-500 font-medium">
+              <p v-else-if="method.isIntegrated" class="text-xs text-warning font-medium">
                 {{ t('basic_login_methods_linked') }}
               </p>
               <p v-else class="text-xs text-muted">
@@ -965,7 +965,7 @@
 
   function sectionHighlightClass(sectionId: string) {
     return props.highlightSections?.includes(sectionId)
-      ? 'ring-2 ring-amber-400 dark:ring-amber-500 ring-offset-2 ring-offset-white dark:ring-offset-gray-950 transition-shadow'
+      ? 'ring-2 ring-warning/25 ring-offset-2 ring-offset-white dark:ring-offset-gray-950 transition-shadow'
       : ''
   }
 

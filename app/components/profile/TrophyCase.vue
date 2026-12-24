@@ -128,13 +128,13 @@
         <div
           v-for="pb in pbsByCategory[cat.id]"
           :key="pb.id"
-          class="relative overflow-hidden p-4 sm:p-6 rounded-xl flex flex-col justify-between h-full group bg-default border border-default shadow-xs"
+          class="relative overflow-hidden p-4 sm:p-6 rounded-xl flex flex-col justify-between h-full group bg-default border border-default"
         >
           <div class="relative">
             <!-- Top Header: Icon + Badge -->
             <div class="flex items-start justify-between mb-6">
               <div class="p-2.5 rounded-lg bg-elevated">
-                <UIcon :name="getSportIcon(pb)" class="w-6 h-6 text-primary-500" />
+                <UIcon :name="getSportIcon(pb)" class="w-6 h-6 text-primary" />
               </div>
 
               <UBadge
@@ -149,7 +149,7 @@
 
               <div
                 v-else-if="heroTypes.includes(pb.type)"
-                class="w-12 h-12 rounded-full border border-amber-400/40 text-amber-500 flex items-center justify-center bg-amber-400/5"
+                class="w-12 h-12 rounded-full border border-warning/25 text-warning flex items-center justify-center bg-warning/10"
               >
                 <UIcon name="i-lucide-trophy" class="w-6 h-6" />
               </div>
@@ -179,9 +179,9 @@
                 class="flex items-center gap-2 group/stat"
               >
                 <div
-                  class="w-9 h-9 rounded-lg bg-elevated/50 flex items-center justify-center border border-default group-hover/stat:border-red-500/30 transition-colors"
+                  class="w-9 h-9 rounded-lg bg-elevated/50 flex items-center justify-center border border-default group-hover/stat:border-error/25 transition-colors"
                 >
-                  <UIcon name="i-lucide-heart" class="w-6 h-6 text-red-500/60" />
+                  <UIcon name="i-lucide-heart" class="w-6 h-6 text-muted" />
                 </div>
                 <div>
                   <div class="text-xs font-medium text-muted mb-0.5">
@@ -198,9 +198,9 @@
                 class="flex items-center gap-2 group/stat"
               >
                 <div
-                  class="w-9 h-9 rounded-lg bg-elevated/50 flex items-center justify-center border border-default group-hover/stat:border-blue-500/30 transition-colors"
+                  class="w-9 h-9 rounded-lg bg-elevated/50 flex items-center justify-center border border-default group-hover/stat:border-default transition-colors"
                 >
-                  <UIcon name="i-lucide-rotate-cw" class="w-6 h-6 text-blue-500/60" />
+                  <UIcon name="i-lucide-rotate-cw" class="w-6 h-6 text-muted" />
                 </div>
                 <div>
                   <div class="text-xs font-medium text-muted mb-0.5">
@@ -247,9 +247,9 @@
       class="text-center py-32 bg-muted/50 backdrop-blur-md rounded-xl border-2 border-dashed border-default max-w-2xl mx-auto"
     >
       <div
-        class="w-24 h-24 bg-default rounded-xl shadow-sm flex items-center justify-center mx-auto mb-8 transform -rotate-12 border border-default"
+        class="w-24 h-24 bg-default rounded-xl flex items-center justify-center mx-auto mb-8 transform -rotate-12 border border-default"
       >
-        <UIcon name="i-lucide-trophy" class="w-12 h-12 text-gray-200" />
+        <UIcon name="i-lucide-trophy" class="w-12 h-12 text-dimmed" />
       </div>
       <h3 class="text-base font-semibold text-highlighted">
         {{ t('trophy_empty_title') }}
@@ -261,7 +261,7 @@
         color="primary"
         variant="solid"
         size="xl"
-        class="mt-10 font-semibold rounded-xl px-10 py-4 shadow-sm"
+        class="mt-10 font-semibold rounded-xl px-10 py-4"
         to="/activities"
       >
         {{ t('trophy_empty_cta') }}

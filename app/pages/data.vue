@@ -131,7 +131,7 @@
         <!-- Data Summary -->
         <div id="summary" class="scroll-mt-20" />
         <div
-          class="bg-default rounded-none sm:rounded-lg shadow-none sm:shadow ring-0 sm:ring-1 ring-default border-y sm:border border-default p-4 sm:p-6"
+          class="bg-default rounded-none sm:rounded-lg ring-0 sm:ring-1 ring-default border-y sm:border border-default p-4 sm:p-6"
         >
           <h2 class="text-lg font-semibold text-highlighted mb-4">
             {{ tr('data_summary_title', 'Data Summary') }}
@@ -139,7 +139,7 @@
 
           <div class="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-6">
             <div class="text-center p-4 bg-muted/50 rounded-lg">
-              <div class="text-3xl font-bold text-blue-600 dark:text-blue-400">
+              <div class="text-3xl font-bold text-highlighted">
                 {{ dataSummary.workouts }}
               </div>
               <div class="text-sm text-toned mt-1">
@@ -148,7 +148,7 @@
             </div>
 
             <div class="text-center p-4 bg-muted/50 rounded-lg">
-              <div class="text-3xl font-bold text-green-600 dark:text-green-400">
+              <div class="text-3xl font-bold text-success">
                 {{ dataSummary.wellness }}
               </div>
               <div class="text-sm text-toned mt-1">
@@ -157,7 +157,7 @@
             </div>
 
             <div class="text-center p-4 bg-muted/50 rounded-lg">
-              <div class="text-3xl font-bold text-purple-600 dark:text-purple-400">
+              <div class="text-3xl font-bold text-highlighted">
                 {{ dataSummary.plannedWorkouts }}
               </div>
               <div class="text-sm text-toned mt-1">
@@ -166,7 +166,7 @@
             </div>
 
             <div class="text-center p-4 bg-muted/50 rounded-lg">
-              <div class="text-3xl font-bold text-orange-600 dark:text-orange-400">
+              <div class="text-3xl font-bold text-warning">
                 {{ dataSummary.nutrition }}
               </div>
               <div class="text-sm text-toned mt-1">
@@ -179,7 +179,7 @@
         <!-- Fitness Data Table (WHOOP & Wellness) -->
         <div id="fitness" class="scroll-mt-20" />
         <div
-          class="bg-default rounded-none sm:rounded-lg shadow-none sm:shadow ring-0 sm:ring-1 ring-default border-y sm:border border-default overflow-hidden"
+          class="bg-default rounded-none sm:rounded-lg ring-0 sm:ring-1 ring-default border-y sm:border border-default overflow-hidden"
         >
           <div class="px-6 py-4 border-b border-default">
             <h2 class="text-lg font-semibold text-highlighted">
@@ -317,7 +317,7 @@
         <!-- Planned Workouts Section -->
         <div id="planned" class="scroll-mt-20" />
         <div
-          class="bg-default rounded-none sm:rounded-lg shadow-none sm:shadow ring-0 sm:ring-1 ring-default border-y sm:border border-default overflow-hidden"
+          class="bg-default rounded-none sm:rounded-lg ring-0 sm:ring-1 ring-default border-y sm:border border-default overflow-hidden"
         >
           <div class="px-6 py-4 border-b border-default">
             <h2 class="text-lg font-semibold text-highlighted">
@@ -383,8 +383,8 @@
                     <span
                       :class="
                         workout.completed
-                          ? 'px-2 py-1 rounded text-xs font-medium bg-green-100 text-green-800'
-                          : 'px-2 py-1 rounded text-xs font-medium bg-yellow-100 text-yellow-800'
+                          ? 'px-2 py-1 rounded text-xs font-medium bg-success/10 text-success'
+                          : 'px-2 py-1 rounded text-xs font-medium bg-warning/10 text-warning'
                       "
                     >
                       {{
@@ -430,7 +430,7 @@
         <!-- Racing Events Section -->
         <div id="events" class="scroll-mt-20" />
         <div
-          class="bg-default rounded-none sm:rounded-lg shadow-none sm:shadow ring-0 sm:ring-1 ring-default border-y sm:border border-default overflow-hidden"
+          class="bg-default rounded-none sm:rounded-lg ring-0 sm:ring-1 ring-default border-y sm:border border-default overflow-hidden"
         >
           <div class="px-6 py-4 border-b border-default">
             <h2 class="text-lg font-semibold text-highlighted">
@@ -510,7 +510,7 @@
         <!-- Recent Workouts Table -->
         <div id="workouts" class="scroll-mt-20" />
         <div
-          class="bg-default rounded-none sm:rounded-lg shadow-none sm:shadow ring-0 sm:ring-1 ring-default border-y sm:border border-default overflow-hidden"
+          class="bg-default rounded-none sm:rounded-lg ring-0 sm:ring-1 ring-default border-y sm:border border-default overflow-hidden"
         >
           <div class="px-6 py-4 border-b border-default flex justify-between items-center">
             <h2 class="text-lg font-semibold text-highlighted">
@@ -638,7 +638,7 @@
                   <td class="px-6 py-4 whitespace-nowrap text-sm">
                     <span
                       v-if="workout.streams?.id || workout.streams?.length"
-                      class="text-green-600 dark:text-green-400 flex items-center gap-1"
+                      class="text-success flex items-center gap-1"
                     >
                       <UIcon name="i-lucide-circle-check" class="w-4 h-4" />
                       <span>{{ tr('data_yes', 'Yes') }}</span>
@@ -696,7 +696,7 @@
         <!-- Nutrition Data Table -->
         <div id="nutrition" class="scroll-mt-20" />
         <div
-          class="bg-default rounded-none sm:rounded-lg shadow-none sm:shadow ring-0 sm:ring-1 ring-default border-y sm:border border-default overflow-hidden"
+          class="bg-default rounded-none sm:rounded-lg ring-0 sm:ring-1 ring-default border-y sm:border border-default overflow-hidden"
         >
           <div class="px-6 py-4 border-b border-default">
             <div class="flex justify-between items-center">

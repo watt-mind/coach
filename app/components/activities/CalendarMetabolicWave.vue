@@ -13,7 +13,7 @@
           <span class="text-2xs text-muted">{{ t('metabolic_actual') }}</span>
         </div>
         <div class="flex items-center gap-1">
-          <span class="w-2 h-0.5 border-t border-slate-400 border-dashed"></span>
+          <span class="w-2 h-0.5 border-t border-accented border-dashed"></span>
           <span class="text-2xs text-muted">{{ t('metabolic_plan') }}</span>
         </div>
       </div>

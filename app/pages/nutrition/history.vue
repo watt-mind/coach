@@ -76,28 +76,28 @@
             :label="t('history_stat_total_days')"
             :value="totalNutrition"
             icon="i-lucide-calendar"
-            icon-class="text-blue-500"
+            icon-class="text-info"
             :loading="loading"
           />
           <UiStatCard
             :label="t('history_stat_analyzed')"
             :value="analyzedNutrition"
             icon="i-lucide-sparkles"
-            icon-class="text-emerald-500"
+            icon-class="text-success"
             :loading="loading"
           />
           <UiStatCard
             :label="t('history_stat_avg_score')"
             :value="avgScore !== null ? avgScore.toFixed(1) : '-'"
             icon="i-lucide-star"
-            icon-class="text-amber-500"
+            icon-class="text-warning"
             :loading="loading"
           />
           <UiStatCard
             :label="t('history_stat_avg_calories')"
             :value="avgCalories ? Math.round(avgCalories) : '-'"
             icon="i-lucide-flame"
-            icon-class="text-purple-500"
+            icon-class="text-muted"
             :loading="loading"
           />
         </div>
@@ -256,7 +256,7 @@
                 >
                   <template #header>
                     <div class="flex items-center gap-2">
-                      <UIcon name="i-lucide-chart-line" class="size-4 text-primary-500" />
+                      <UIcon name="i-lucide-chart-line" class="size-4 text-muted" />
                       <h3 class="text-base font-semibold text-highlighted">
                         {{ t('fueling_trajectory') }}
                       </h3>
@@ -278,7 +278,7 @@
                 >
                   <template #header>
                     <div class="flex items-center gap-2">
-                      <UIcon name="i-lucide-swatch-book" class="size-4 text-blue-500" />
+                      <UIcon name="i-lucide-swatch-book" class="size-4 text-muted" />
                       <h3 class="text-base font-semibold text-highlighted">
                         {{ t('metabolic_balance') }}
                       </h3>
@@ -323,7 +323,7 @@
           >
             <template #header>
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-flame" class="size-4 text-orange-500" />
+                <UIcon name="i-lucide-flame" class="size-4 text-muted" />
                 <h3 class="text-base font-semibold text-highlighted">
                   {{ t('calorie_tracking') }}
                 </h3>
@@ -343,7 +343,7 @@
           >
             <template #header>
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-scale" class="size-4 text-blue-500" />
+                <UIcon name="i-lucide-scale" class="size-4 text-muted" />
                 <h3 class="text-base font-semibold text-highlighted">
                   {{ t('macro_distribution') }}
                 </h3>
@@ -363,7 +363,7 @@
           >
             <template #header>
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-sparkles" class="size-4 text-purple-500" />
+                <UIcon name="i-lucide-sparkles" class="size-4 text-muted" />
                 <h3 class="text-base font-semibold text-highlighted">
                   {{ t('nutrition_scores') }}
                 </h3>
@@ -383,7 +383,7 @@
           >
             <template #header>
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-flask-conical" class="size-4 text-cyan-500" />
+                <UIcon name="i-lucide-flask-conical" class="size-4 text-muted" />
                 <h3 class="text-base font-semibold text-highlighted">
                   {{ t('hydration_tracking') }}
                 </h3>
@@ -437,7 +437,7 @@
         </UCard>
 
         <!-- Nutrition Table -->
-        <div class="bg-default rounded-lg shadow overflow-hidden">
+        <div class="bg-default rounded-lg overflow-hidden">
           <div class="overflow-x-auto">
             <table class="min-w-full divide-y divide-default">
               <thead class="bg-muted border-b border-default">
@@ -571,7 +571,7 @@
         >
           <template #header>
             <div class="flex items-center gap-2">
-              <UIcon name="i-lucide-sparkles" class="size-4 text-primary-500" />
+              <UIcon name="i-lucide-sparkles" class="size-4 text-muted" />
               <h3 class="text-base font-semibold text-highlighted">
                 {{ t('ai_recs_title') }}
               </h3>
@@ -588,12 +588,9 @@
               :key="index"
               class="border rounded-lg p-4"
               :class="{
-                'border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-900/20':
-                  rec.priority === 'high',
-                'border-yellow-200 bg-yellow-50 dark:border-yellow-800 dark:bg-yellow-900/20':
-                  rec.priority === 'medium',
-                'border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-900/20':
-                  rec.priority === 'low'
+                'border-error/25 bg-error/10': rec.priority === 'high',
+                'border-warning/25 bg-warning/10': rec.priority === 'medium',
+                'border-default bg-elevated': rec.priority === 'low'
               }"
             >
               <div class="flex items-start gap-3">
@@ -601,9 +598,9 @@
                   <span
                     class="inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-semibold"
                     :class="{
-                      'bg-red-500 text-white': rec.priority === 'high',
-                      'bg-yellow-500 text-white': rec.priority === 'medium',
-                      'bg-blue-500 text-white': rec.priority === 'low'
+                      'bg-error/10 text-error': rec.priority === 'high',
+                      'bg-warning/10 text-warning': rec.priority === 'medium',
+                      'bg-elevated text-toned': rec.priority === 'low'
                     }"
                   >
                     {{ rec.priority === 'high' ? 'H' : rec.priority === 'medium' ? 'M' : 'L' }}
@@ -613,9 +610,9 @@
                   <h4
                     class="text-sm font-semibold mb-2"
                     :class="{
-                      'text-red-900 dark:text-red-100': rec.priority === 'high',
-                      'text-yellow-900 dark:text-yellow-100': rec.priority === 'medium',
-                      'text-blue-900 dark:text-blue-100': rec.priority === 'low'
+                      'text-error': rec.priority === 'high',
+                      'text-warning': rec.priority === 'medium',
+                      'text-default': rec.priority === 'low'
                     }"
                   >
                     {{ rec.title }}
@@ -623,9 +620,9 @@
                   <p
                     class="text-sm"
                     :class="{
-                      'text-red-700 dark:text-red-300': rec.priority === 'high',
-                      'text-yellow-700 dark:text-yellow-300': rec.priority === 'medium',
-                      'text-blue-700 dark:text-blue-300': rec.priority === 'low'
+                      'text-error': rec.priority === 'high',
+                      'text-warning': rec.priority === 'medium',
+                      'text-default': rec.priority === 'low'
                     }"
                   >
                     {{ rec.description }}

@@ -1,7 +1,7 @@
 <template>
   <UCard
     :ui="{
-      root: 'rounded-none sm:rounded-lg shadow-none sm:shadow border border-rose-100/80 bg-gradient-to-br from-white via-rose-50/60 to-amber-50/60 dark:border-rose-950/40 dark:from-gray-950 dark:via-rose-950/10 dark:to-amber-950/10',
+      root: 'rounded-none sm:rounded-lg shadow-none sm:shadow border border-error/25 bg-default',
       body: 'p-4 sm:p-5'
     }"
     class="overflow-hidden"
@@ -9,12 +9,10 @@
     <div class="flex items-start justify-between gap-4">
       <div class="max-w-2xl">
         <div class="flex items-center gap-2">
-          <div
-            class="flex size-9 items-center justify-center rounded-xl bg-rose-100 text-rose-600 dark:bg-rose-950/30 dark:text-rose-300"
-          >
+          <div class="flex size-9 items-center justify-center rounded-xl bg-error/10 text-error">
             <UIcon name="i-lucide-heart-handshake" class="size-4.5" />
           </div>
-          <p class="text-xs font-semibold text-rose-500/80">
+          <p class="text-xs font-semibold text-error">
             {{ t('recovery_context_label') }}
           </p>
         </div>
@@ -30,10 +28,7 @@
       </div>
     </div>
 
-    <div
-      v-if="items.length"
-      class="mt-4 flex flex-wrap gap-2 border-t border-rose-100/80 pt-4 dark:border-rose-950/40"
-    >
+    <div v-if="items.length" class="mt-4 flex flex-wrap gap-2 border-t border-error/25 pt-4">
       <button
         v-for="item in items"
         :key="item.id"
@@ -57,10 +52,10 @@
       </button>
     </div>
 
-    <div v-else class="mt-4 border-t border-rose-100/80 pt-4 dark:border-rose-950/40">
-      <div class="flex items-start gap-3 rounded-xl bg-rose-50/70 px-1 py-1 dark:bg-rose-950/10">
+    <div v-else class="mt-4 border-t border-error/25 pt-4">
+      <div class="flex items-start gap-3 rounded-xl bg-error/10 px-1 py-1">
         <div
-          class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-default text-rose-500 dark:text-rose-300"
+          class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-default text-error"
         >
           <UIcon name="i-lucide-notebook-pen" class="size-4" />
         </div>
@@ -100,11 +95,11 @@
 
   function chipClass(sourceType: RecoveryContextSourceType) {
     if (sourceType === 'imported') {
-      return 'border-sky-200 bg-default text-sky-900 hover:border-sky-300 hover:text-sky-700 dark:border-sky-950/60 dark:text-sky-100'
+      return 'border-default bg-default text-default hover:border-default hover:text-default'
     }
     if (sourceType === 'manual_event') {
-      return 'border-amber-200 bg-default text-amber-900 hover:border-amber-300 hover:text-amber-700 dark:border-amber-950/60 dark:text-amber-100'
+      return 'border-warning/25 bg-default text-warning hover:border-warning/25'
     }
-    return 'border-teal-200 bg-default text-teal-900 hover:border-teal-300 hover:text-teal-700 dark:border-teal-950/60 dark:text-teal-100'
+    return 'border-success/25 bg-default text-success hover:border-success/25'
   }
 </script>

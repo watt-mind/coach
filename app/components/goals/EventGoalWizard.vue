@@ -131,7 +131,7 @@
               <div class="text-sm text-muted mt-1 flex items-center gap-2">
                 <UIcon name="i-lucide-calendar" class="w-4 h-4" />
                 {{ formatDay(event.date) }}
-                <span class="w-1 h-1 rounded-full bg-gray-300 dark:bg-gray-600" />
+                <span class="w-1 h-1 rounded-full bg-accented" />
                 {{ eventTypeLabel(tEvents, event.type) }}
               </div>
             </div>
@@ -139,7 +139,7 @@
               class="w-6 h-6 rounded-full border flex items-center justify-center transition-colors"
               :class="
                 form.eventIds.includes(event.id)
-                  ? 'bg-primary border-primary text-white'
+                  ? 'bg-primary border-primary text-inverted'
                   : 'border-accented group-hover:border-primary'
               "
             >
@@ -583,28 +583,28 @@
       label: t.value('type_event'),
       description: t.value('type_event_desc'),
       icon: 'i-lucide-calendar',
-      color: 'bg-purple-100 text-purple-600 dark:bg-purple-900/30'
+      color: 'bg-elevated text-muted'
     },
     {
       id: 'BODY_COMPOSITION',
       label: t.value('type_body_composition'),
       description: t.value('type_body_composition_desc'),
       icon: 'i-lucide-scale',
-      color: 'bg-blue-100 text-blue-600 dark:bg-blue-900/30'
+      color: 'bg-elevated text-info'
     },
     {
       id: 'PERFORMANCE',
       label: t.value('type_performance'),
       description: t.value('type_performance_desc'),
       icon: 'i-lucide-zap',
-      color: 'bg-amber-100 text-amber-600 dark:bg-amber-900/30'
+      color: 'bg-warning/10 text-warning'
     },
     {
       id: 'CONSISTENCY',
       label: t.value('type_consistency'),
       description: t.value('type_consistency_desc'),
       icon: 'i-lucide-refresh-cw',
-      color: 'bg-green-100 text-green-600 dark:bg-green-900/30'
+      color: 'bg-success/10 text-success'
     }
   ])
 
@@ -647,21 +647,21 @@
       label: 'High Priority',
       description: 'This goal takes precedence over others in your training plan.',
       icon: 'i-lucide-arrow-up',
-      color: 'text-red-500'
+      color: 'text-error'
     },
     {
       value: 'MEDIUM',
       label: 'Medium Priority',
       description: 'Important, but balanced with other objectives.',
       icon: 'i-lucide-minus',
-      color: 'text-amber-500'
+      color: 'text-warning'
     },
     {
       value: 'LOW',
       label: 'Low Priority',
       description: 'Nice to have, but flexible if conflicts arise.',
       icon: 'i-lucide-arrow-down',
-      color: 'text-green-500'
+      color: 'text-success'
     }
   ]
 

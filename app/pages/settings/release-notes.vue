@@ -40,7 +40,7 @@
     </div>
 
     <div v-else-if="error" class="py-12 text-center">
-      <UIcon name="i-lucide-circle-alert" class="w-12 h-12 text-red-500 mx-auto mb-4" />
+      <UIcon name="i-lucide-circle-alert" class="w-12 h-12 text-error mx-auto mb-4" />
       <p class="text-highlighted font-semibold">{{ t('release_notes_load_failed') }}</p>
       <UButton
         :label="t('release_notes_try_again')"
@@ -52,10 +52,7 @@
     </div>
 
     <div v-else-if="!data || data.length === 0" class="py-12 text-center">
-      <UIcon
-        name="i-lucide-sparkles"
-        class="w-12 h-12 text-gray-300 dark:text-gray-700 mx-auto mb-4"
-      />
+      <UIcon name="i-lucide-sparkles" class="w-12 h-12 text-dimmed mx-auto mb-4" />
       <p class="text-muted">{{ t('release_notes_empty') }}</p>
     </div>
 
@@ -64,7 +61,7 @@
         <template #header>
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2">
-              <UIcon name="i-lucide-tag" class="w-5 h-5 text-primary-500" />
+              <UIcon name="i-lucide-tag" class="w-5 h-5 text-muted" />
               <h3 class="text-base font-semibold text-highlighted">
                 {{ release.version }}
               </h3>

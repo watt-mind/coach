@@ -93,7 +93,7 @@
 
         <!-- 2. Invite Section -->
         <UCard
-          class="overflow-hidden border-2 border-primary-500/20 bg-primary-50/30 dark:bg-primary-950/10"
+          class="overflow-hidden border-2 border-primary/25 bg-primary/10"
           :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }"
         >
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
@@ -117,7 +117,7 @@
               </div>
               <div
                 v-else-if="loadingInvite"
-                class="h-14 w-48 bg-gray-200 animate-pulse rounded-lg"
+                class="h-14 w-48 bg-accented animate-pulse rounded-lg"
               />
 
               <UButton
@@ -233,7 +233,7 @@
               v-for="membership in teams"
               :key="membership.id"
               :ui="mobileListCardUi"
-              class="hover:ring-2 hover:ring-primary-500 transition-all cursor-pointer group"
+              class="hover:ring-2 hover:ring-primary transition-all cursor-pointer group"
               @click="
                 () => {
                   void viewTeam(membership.team.id)
@@ -243,7 +243,7 @@
               <div class="flex items-start justify-between">
                 <div class="space-y-1">
                   <h3
-                    class="text-base font-semibold text-highlighted group-hover:text-primary-600 transition-colors"
+                    class="text-base font-semibold text-highlighted group-hover:text-primary transition-colors"
                   >
                     {{ membership.team.name }}
                   </h3>

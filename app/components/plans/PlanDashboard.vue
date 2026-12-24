@@ -105,9 +105,7 @@
     >
       <template #body>
         <div class="p-6 space-y-4">
-          <div
-            class="bg-red-50 dark:bg-red-900/20 p-4 rounded-lg text-sm text-red-800 dark:text-red-200 flex gap-3"
-          >
+          <div class="bg-error/10 p-4 rounded-lg text-sm text-error flex gap-3">
             <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 flex-shrink-0" />
             <div>
               <p class="font-semibold">{{ t('dashboard_cannot_undo') }}</p>
@@ -298,7 +296,7 @@
       </div>
 
       <div
-        class="relative w-full h-14 bg-elevated/50 rounded-xl overflow-hidden flex shadow-inner border border-default group/timeline"
+        class="relative w-full h-14 bg-elevated/50 rounded-xl overflow-hidden flex border border-default group/timeline"
       >
         <div
           v-for="block in plan.blocks"
@@ -318,11 +316,7 @@
             <div class="flex flex-col min-w-0 justify-center">
               <span
                 class="text-xs font-semibold truncate"
-                :class="
-                  selectedBlockId === block.id
-                    ? 'text-primary-600 dark:text-primary-400'
-                    : 'text-toned'
-                "
+                :class="selectedBlockId === block.id ? 'text-primary' : 'text-toned'"
               >
                 {{ block.name.split(' ')[0] }}
               </span>
@@ -368,14 +362,14 @@
           <!-- Selection Glow -->
           <div
             v-if="selectedBlockId === block.id"
-            class="absolute inset-0 ring-2 ring-inset ring-primary-500/20 pointer-events-none"
+            class="absolute inset-0 ring-2 ring-inset ring-primary/25 pointer-events-none"
           />
         </div>
 
         <!-- Event Markers -->
         <template v-for="event in eventMarkers" :key="event.id">
           <div
-            class="absolute bottom-1 w-px z-20 pointer-events-auto shadow-sm group/event transition-all duration-300"
+            class="absolute bottom-1 w-px z-20 pointer-events-auto group/event transition-all duration-300"
             :style="{
               left: `${event.position}%`,
               top: '30px',
@@ -384,7 +378,7 @@
             }"
           >
             <div
-              class="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full border border-white dark:border-gray-900 shadow-sm transition-transform group-hover/timeline:scale-110"
+              class="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full border border-white dark:border-gray-900 transition-transform group-hover/timeline:scale-110"
               :style="{
                 backgroundColor:
                   event.priority === 'A'
@@ -399,7 +393,7 @@
               class="absolute -top-6 left-1/2 -translate-x-1/2 opacity-0 group-hover/timeline:opacity-100 transition-all duration-300 pointer-events-none"
             >
               <div
-                class="text-2xs text-white px-1.5 py-0.5 rounded shadow-sm font-semibold whitespace-nowrap"
+                class="text-2xs text-white px-1.5 py-0.5 rounded font-semibold whitespace-nowrap"
                 :style="{
                   backgroundColor:
                     event.priority === 'A'
@@ -432,7 +426,7 @@
             class="absolute -top-6 left-1/2 -translate-x-1/2 opacity-0 group-hover/timeline:opacity-100 transition-opacity duration-200 pointer-events-none"
           >
             <div
-              class="bg-blue-600 text-2xs text-white px-1.5 py-0.5 rounded shadow-sm font-semibold whitespace-nowrap"
+              class="bg-blue-600 text-2xs text-white px-1.5 py-0.5 rounded font-semibold whitespace-nowrap"
             >
               {{ t('dashboard_today') }}
             </div>
@@ -442,7 +436,7 @@
     </div>
 
     <!-- Active Week View -->
-    <div v-if="selectedBlock" class="bg-default rounded-lg shadow border border-default">
+    <div v-if="selectedBlock" class="bg-default rounded-lg border border-default">
       <!-- Header -->
       <div
         class="p-3 sm:p-4 border-b border-default flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-4"
@@ -519,7 +513,7 @@
           class="py-12 text-center space-y-4"
         >
           <div
-            class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-amber-50 dark:bg-amber-900/20 text-amber-500 mb-2"
+            class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-warning/10 text-warning mb-2"
           >
             <UIcon name="i-lucide-circle-alert" class="w-10 h-10" />
           </div>
@@ -553,7 +547,7 @@
             <!-- 1. Focus Tuning -->
             <UPopover :ui="{ content: 'w-64 p-4' }">
               <div
-                class="p-3 bg-muted rounded-lg cursor-pointer hover:ring-1 hover:ring-primary-500/50 transition-all group"
+                class="p-3 bg-muted rounded-lg cursor-pointer hover:ring-1 hover:ring-primary/25 transition-all group"
               >
                 <div class="flex justify-between items-center mb-0.5">
                   <div class="text-xs font-medium text-muted">
@@ -561,7 +555,7 @@
                   </div>
                   <UIcon
                     name="i-lucide-pencil"
-                    class="w-3 h-3 text-primary-500 opacity-0 group-hover:opacity-100"
+                    class="w-3 h-3 text-muted opacity-0 group-hover:opacity-100"
                   />
                 </div>
                 <div class="font-semibold text-sm sm:text-base truncate">
@@ -592,7 +586,7 @@
             <!-- 2. Volume Tuning -->
             <UPopover :ui="{ content: 'w-48 p-4' }">
               <div
-                class="p-3 bg-muted rounded-lg cursor-pointer hover:ring-1 hover:ring-primary-500/50 transition-all group"
+                class="p-3 bg-muted rounded-lg cursor-pointer hover:ring-1 hover:ring-primary/25 transition-all group"
               >
                 <div class="flex justify-between items-center mb-0.5">
                   <div class="text-xs font-medium text-muted">
@@ -600,7 +594,7 @@
                   </div>
                   <UIcon
                     name="i-lucide-pencil"
-                    class="w-3 h-3 text-primary-500 opacity-0 group-hover:opacity-100"
+                    class="w-3 h-3 text-muted opacity-0 group-hover:opacity-100"
                   />
                 </div>
                 <div class="font-semibold text-sm sm:text-base tabular-nums">
@@ -635,13 +629,13 @@
             <!-- 3. TSS Tuning -->
             <UPopover :ui="{ content: 'w-48 p-4' }">
               <div
-                class="p-3 bg-muted rounded-lg cursor-pointer hover:ring-1 hover:ring-primary-500/50 transition-all group"
+                class="p-3 bg-muted rounded-lg cursor-pointer hover:ring-1 hover:ring-primary/25 transition-all group"
               >
                 <div class="flex justify-between items-center mb-0.5">
                   <div class="text-xs font-medium text-muted">TSS</div>
                   <UIcon
                     name="i-lucide-pencil"
-                    class="w-3 h-3 text-primary-500 opacity-0 group-hover:opacity-100"
+                    class="w-3 h-3 text-muted opacity-0 group-hover:opacity-100"
                   />
                 </div>
                 <div class="font-semibold text-sm sm:text-base tabular-nums">
@@ -669,7 +663,7 @@
 
             <!-- 4. Type Tuning -->
             <div
-              class="p-3 bg-muted rounded-lg cursor-pointer hover:ring-1 hover:ring-primary-500/50 transition-all group select-none"
+              class="p-3 bg-muted rounded-lg cursor-pointer hover:ring-1 hover:ring-primary/25 transition-all group select-none"
               @click="
                 () => {
                   void toggleWeekRecovery()
@@ -682,16 +676,12 @@
                 </div>
                 <UIcon
                   name="i-lucide-arrow-left-right"
-                  class="w-3 h-3 text-primary-500 opacity-0 group-hover:opacity-100"
+                  class="w-3 h-3 text-muted opacity-0 group-hover:opacity-100"
                 />
               </div>
               <div
                 class="font-semibold text-sm sm:text-base"
-                :class="
-                  selectedWeek.isRecovery
-                    ? 'text-green-500'
-                    : 'text-primary-600 dark:text-primary-400'
-                "
+                :class="selectedWeek.isRecovery ? 'text-success' : 'text-primary'"
               >
                 {{ selectedWeek.isRecovery ? t('dashboard_recovery') : t('dashboard_training') }}
               </div>
@@ -895,7 +885,7 @@
               :class="{
                 'bg-independent-stripes border-dashed': workout.isIndependent,
                 'opacity-60 grayscale text-muted': workout.type === 'Rest',
-                'ring-2 ring-primary-500/40': mobileDropTargetId === workout.id && draggingId,
+                'ring-2 ring-primary/25': mobileDropTargetId === workout.id && draggingId,
                 'opacity-50': draggingId === workout.id
               }"
               @click="
@@ -1044,7 +1034,7 @@
           >
             <div
               v-if="isGenerating"
-              class="flex flex-col items-center justify-center space-y-2 text-yellow-600 py-8"
+              class="flex flex-col items-center justify-center space-y-2 text-warning py-8"
             >
               <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin" />
               <span class="font-medium animate-pulse">{{

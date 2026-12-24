@@ -58,7 +58,7 @@
     <template #body>
       <div class="max-w-4xl mx-auto w-full p-0 sm:p-6 pb-24">
         <div v-if="loading" class="flex items-center justify-center py-24">
-          <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary-500" />
+          <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-muted" />
         </div>
 
         <div v-else-if="error" class="p-6 text-center">
@@ -85,13 +85,13 @@
             :ui="{
               root: 'rounded-none sm:rounded-xl shadow-none sm:shadow border-x-0 sm:border-x'
             }"
-            class="shadow-sm overflow-hidden"
+            class="overflow-hidden"
             :class="[
               fuelState === 3
-                ? 'border-red-200 dark:border-red-900/50'
+                ? 'border-error/25'
                 : fuelState === 2
-                  ? 'border-orange-200 dark:border-orange-900/50'
-                  : 'border-blue-200 dark:border-blue-900/50'
+                  ? 'border-warning/25'
+                  : 'border-default'
             ]"
           >
             <div class="flex items-center gap-2 sm:justify-between relative z-10">
@@ -138,10 +138,10 @@
                         class="text-lg font-semibold"
                         :class="[
                           fuelState === 3
-                            ? 'text-red-600 dark:text-red-400'
+                            ? 'text-error'
                             : fuelState === 2
-                              ? 'text-orange-600 dark:text-orange-400'
-                              : 'text-blue-600 dark:text-blue-400'
+                              ? 'text-warning'
+                              : 'text-info'
                         ]"
                       >
                         {{ stateLabel }}
@@ -210,13 +210,13 @@
 
           <!-- Mobile-only Banner (Duplicate for mobile logic simplicity) -->
           <div
-            class="md:hidden rounded-none sm:rounded-xl p-4 shadow-none sm:shadow border-y sm:border border-default transition-all duration-500"
+            class="md:hidden rounded-none sm:rounded-xl p-4 border-y sm:border border-default transition-all duration-500"
             :class="[
               fuelState === 3
-                ? 'bg-red-50 dark:bg-red-950/20 border-red-100 dark:border-red-900/50'
+                ? 'bg-error/10 border-error/25'
                 : fuelState === 2
-                  ? 'bg-orange-50 dark:bg-orange-950/20 border-orange-100 dark:border-orange-900/50'
-                  : 'bg-blue-50 dark:bg-blue-950/20 border-blue-100 dark:border-blue-900/50'
+                  ? 'bg-warning/10 border-warning/25'
+                  : 'bg-elevated border-default'
             ]"
           >
             <div class="flex items-start justify-between">
@@ -226,10 +226,10 @@
                     class="text-lg font-semibold"
                     :class="[
                       fuelState === 3
-                        ? 'text-red-600 dark:text-red-400'
+                        ? 'text-error'
                         : fuelState === 2
-                          ? 'text-orange-600 dark:text-orange-400'
-                          : 'text-blue-600 dark:text-blue-400'
+                          ? 'text-warning'
+                          : 'text-info'
                     ]"
                   >
                     {{ t('fuel_state_banner', { state: fuelState, label: stateLabel }) }}
@@ -253,12 +253,12 @@
 
           <!-- 1.5 LIVE ENERGY CHART -->
           <div
-            class="bg-default rounded-none sm:rounded-xl border-y sm:border border-default p-4 sm:p-6 shadow-none sm:shadow"
+            class="bg-default rounded-none sm:rounded-xl border-y sm:border border-default p-4 sm:p-6"
           >
             <div class="flex items-center justify-between mb-4">
               <div class="flex items-center gap-1.5">
                 <h4 class="text-sm font-semibold text-highlighted flex items-center gap-1.5">
-                  <UIcon name="i-lucide-zap" class="w-3.5 h-3.5 text-primary-500" />
+                  <UIcon name="i-lucide-zap" class="w-3.5 h-3.5 text-muted" />
                   {{ t('live_energy') }}
                 </h4>
               </div>
@@ -312,7 +312,7 @@
                     {{ t('detail_missing_start_single') }}
                     <NuxtLink
                       :to="`/workouts/planned/${missingPlannedStartActivities[0].id}`"
-                      class="font-semibold underline hover:text-warning-600 transition-colors"
+                      class="font-semibold underline hover:text-warning transition-colors"
                     >
                       {{ missingPlannedStartActivities[0].title }}
                     </NuxtLink>
@@ -329,7 +329,7 @@
                     >
                       <NuxtLink
                         :to="`/workouts/planned/${activity.id}`"
-                        class="font-semibold underline hover:text-warning-600 transition-colors"
+                        class="font-semibold underline hover:text-warning transition-colors"
                       >
                         {{ activity.title }}
                       </NuxtLink>
@@ -345,27 +345,27 @@
             <div class="flex items-center justify-between text-xs font-medium text-muted px-1 mt-4">
               <div class="flex gap-3">
                 <span class="flex items-center gap-1"
-                  ><span class="w-1.5 h-1.5 rounded-full bg-primary-500"></span>
+                  ><span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
                   {{ t('legend_actual') }}</span
                 >
                 <span class="flex items-center gap-1"
                   ><span
-                    class="w-1.5 h-1.5 rounded-full border border-primary-500 border-dashed"
+                    class="w-1.5 h-1.5 rounded-full border border-primary border-dashed"
                   ></span>
                   {{ t('legend_predicted') }}</span
                 >
                 <span v-if="ghostPoints.length > 0" class="flex items-center gap-1">
-                  <span class="w-1.5 h-1.5 border border-purple-400 border-dashed"></span>
+                  <span class="w-1.5 h-1.5 border border-default border-dashed"></span>
                   {{ t('legend_ghost') }}
                 </span>
               </div>
               <div class="flex gap-3">
                 <span class="flex items-center gap-1">
-                  <UIcon name="i-tabler-tools-kitchen-2" class="w-3 h-3 text-green-500" />
+                  <UIcon name="i-tabler-tools-kitchen-2" class="w-3 h-3 text-muted" />
                   {{ t('horizon_legend_meal') }}
                 </span>
                 <span class="flex items-center gap-1">
-                  <UIcon name="i-tabler-bike" class="w-3 h-3 text-red-500" />
+                  <UIcon name="i-tabler-bike" class="w-3 h-3 text-muted" />
                   {{ t('horizon_legend_workout') }}
                 </span>
               </div>
@@ -445,12 +445,12 @@
                 root: 'rounded-none sm:rounded-xl shadow-none sm:shadow border-x-0 sm:border-x',
                 body: 'p-4 sm:p-6'
               }"
-              class="mt-4 sm:mt-8 overflow-hidden border-primary-100 dark:border-primary-900 shadow-sm"
+              class="mt-4 sm:mt-8 overflow-hidden border-primary/25"
             >
               <template #header>
                 <div class="flex items-center justify-between">
                   <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
-                    <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-primary-500" />
+                    <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-muted" />
                     {{ t('detail_coach_analysis') }}
                   </h2>
                   <UButton
@@ -491,10 +491,7 @@
                         :key="point"
                         class="text-xs flex items-start gap-2"
                       >
-                        <UIcon
-                          name="i-lucide-chevron-right"
-                          class="w-3 h-3 mt-0.5 text-primary-500"
-                        />
+                        <UIcon name="i-lucide-chevron-right" class="w-3 h-3 mt-0.5 text-muted" />
                         {{ point }}
                       </li>
                     </ul>
@@ -514,7 +511,7 @@
               <template #header>
                 <div class="flex items-center justify-between">
                   <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
-                    <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-primary-500" />
+                    <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-muted" />
                     {{ t('detail_coach_analysis') }}
                   </h2>
                 </div>
@@ -522,7 +519,7 @@
               <div class="flex flex-col items-center justify-center py-8 text-center space-y-4">
                 <p
                   v-if="nutrition.aiAnalysisStatus === 'FAILED' && !isAnalyzingNutrition"
-                  class="text-sm font-semibold text-error-500 max-w-md"
+                  class="text-sm font-semibold text-error max-w-md"
                 >
                   {{ t('detail_analyze_failed_title') }}
                 </p>
