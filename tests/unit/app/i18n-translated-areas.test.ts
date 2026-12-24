@@ -21,6 +21,7 @@ const AREAS = [
   ['dashboard', 'training_recommendation_'],
   ['dashboard', 'analysis_progress_'],
   ['dashboard', 'activity_card_'],
+  ['dashboard', 'wellness_modal_'],
   ['activities', 'page_'],
   ['goals', ''],
   ['events', ''],
