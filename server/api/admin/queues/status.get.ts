@@ -18,14 +18,7 @@ export default defineEventHandler(async (event) => {
   await requireAdmin(event)
 
   const getQueueStats = async (queue: any, name: string) => {
-    const counts = await queue.getJobCounts(
-      'waiting',
-      'active',
-      'completed',
-      'failed',
-      'delayed',
-      'paused'
-    )
+    const counts = await queue.getJobCounts('waiting', 'active', 'completed', 'failed', 'delayed')
     const workers = await queue.getWorkers()
 
     return {

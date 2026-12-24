@@ -42,7 +42,7 @@
     "ai": "^7.0.172",
     "bcrypt": "^6.0.0",
     "better-sqlite3": "^13.2.0",
-    "bullmq": "^5.79.3",
+    "bullmq": "^6.9.0",
     "chalk": "^6.0.1",
     "chart.js": "^4.6.3",
     "chartjs-adapter-date-fns": "^3.0.0",

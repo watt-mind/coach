@@ -15,8 +15,7 @@ export const statusCommand = new Command('status')
         'active',
         'completed',
         'failed',
-        'delayed',
-        'paused'
+        'delayed'
       )
 
       console.log(chalk.white.bold('\nWebhook Queue Metrics:'))
@@ -25,7 +24,7 @@ export const statusCommand = new Command('status')
       console.log(`  ${chalk.blue('Completed:')} ${counts.completed}`)
       console.log(`  ${chalk.red('Failed:')}    ${counts.failed}`)
       console.log(`  ${chalk.yellow('Delayed:')}   ${counts.delayed}`)
-      console.log(`  ${chalk.gray('Paused:')}    ${counts.paused}`)
+      console.log(`  ${chalk.gray('Paused:')}    ${(await webhookQueue.isPaused()) ? 'yes' : 'no'}`)
 
       const workers = await webhookQueue.getWorkers()
       console.log(chalk.white.bold(`  Workers: ${workers.length}`))
@@ -36,8 +35,7 @@ export const statusCommand = new Command('status')
         'active',
         'completed',
         'failed',
-        'delayed',
-        'paused'
+        'delayed'
       )
 
       console.log(chalk.white.bold('\nPing Queue Metrics:'))
@@ -46,7 +44,7 @@ export const statusCommand = new Command('status')
       console.log(`  ${chalk.blue('Completed:')} ${pingCounts.completed}`)
       console.log(`  ${chalk.red('Failed:')}    ${pingCounts.failed}`)
       console.log(`  ${chalk.yellow('Delayed:')}   ${pingCounts.delayed}`)
-      console.log(`  ${chalk.gray('Paused:')}    ${pingCounts.paused}`)
+      console.log(`  ${chalk.gray('Paused:')}    ${(await pingQueue.isPaused()) ? 'yes' : 'no'}`)
 
       const pingWorkers = await pingQueue.getWorkers()
       console.log(chalk.white.bold(`  Workers: ${pingWorkers.length}`))
@@ -57,8 +55,7 @@ export const statusCommand = new Command('status')
         'active',
         'completed',
         'failed',
-        'delayed',
-        'paused'
+        'delayed'
       )
 
       console.log(chalk.white.bold('\nStreams Queue Metrics:'))
@@ -67,7 +64,7 @@ export const statusCommand = new Command('status')
       console.log(`  ${chalk.blue('Completed:')} ${streamCounts.completed}`)
       console.log(`  ${chalk.red('Failed:')}    ${streamCounts.failed}`)
       console.log(`  ${chalk.yellow('Delayed:')}   ${streamCounts.delayed}`)
-      console.log(`  ${chalk.gray('Paused:')}    ${streamCounts.paused}`)
+      console.log(`  ${chalk.gray('Paused:')}    ${(await streamsQueue.isPaused()) ? 'yes' : 'no'}`)
 
       const streamWorkers = await streamsQueue.getWorkers()
       console.log(chalk.white.bold(`  Workers: ${streamWorkers.length}`))

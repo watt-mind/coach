@@ -390,31 +390,10 @@ export const startCommand = new Command('start')
       if (req.url === '/api/health' && req.method === 'GET') {
         try {
           const [webhookCounts, pingCounts, streamCounts, mainTaskCounts] = await Promise.all([
-            webhookQueue.getJobCounts(
-              'waiting',
-              'active',
-              'completed',
-              'failed',
-              'delayed',
-              'paused'
-            ),
-            pingQueue.getJobCounts('waiting', 'active', 'completed', 'failed', 'delayed', 'paused'),
-            streamsQueue.getJobCounts(
-              'waiting',
-              'active',
-              'completed',
-              'failed',
-              'delayed',
-              'paused'
-            ),
-            mainTaskQueue.getJobCounts(
-              'waiting',
-              'active',
-              'completed',
-              'failed',
-              'delayed',
-              'paused'
-            )
+            webhookQueue.getJobCounts('waiting', 'active', 'completed', 'failed', 'delayed'),
+            pingQueue.getJobCounts('waiting', 'active', 'completed', 'failed', 'delayed'),
+            streamsQueue.getJobCounts('waiting', 'active', 'completed', 'failed', 'delayed'),
+            mainTaskQueue.getJobCounts('waiting', 'active', 'completed', 'failed', 'delayed')
           ])
 
           const status = {
