@@ -11,7 +11,7 @@ import { workoutRepository } from '../../../../../server/utils/repositories/work
 
 vi.mock('../../../../../server/utils/db', () => {
   const prisma: any = {
-    workout: { findFirst: vi.fn(), deleteMany: vi.fn() },
+    workout: { findFirst: vi.fn(), findMany: vi.fn(async () => []), deleteMany: vi.fn() },
     integration: { findUnique: vi.fn(async () => ({ ingestWorkouts: true, settings: {} })) },
     personalBest: { findMany: vi.fn(async () => []) }
   }

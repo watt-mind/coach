@@ -24,7 +24,11 @@ import {
   getTimestampDateKey,
   daysUntilStoredDay
 } from '../server/utils/date'
-import { calculateProjectedPMC, getCurrentFitnessSummary } from '../server/utils/training-stress'
+import {
+  addOpenLoad,
+  calculateProjectedPMC,
+  getCurrentFitnessSummary
+} from '../server/utils/training-stress'
 import { analyzeWellness } from '../server/utils/services/wellness-analysis'
 import { getCheckinHistoryContext } from '../server/utils/services/checkin-service'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
@@ -531,11 +535,13 @@ export async function runRecommendTodayActivity(
     })
 
     // Calculate Projected PMC Trends
+    // The current values cover today's completed workouts; the projection also needs the open ones.
+    const endOfToday = addOpenLoad(currentFitness, plannedWorkouts)
     const projectedMetrics = calculateProjectedPMC(
-      today,
+      new Date(today.getTime() + 24 * 60 * 60 * 1000),
       new Date(today.getTime() + 14 * 24 * 60 * 60 * 1000),
-      currentFitness.ctl,
-      currentFitness.atl,
+      endOfToday.ctl,
+      endOfToday.atl,
       futureWorkouts
     )
 

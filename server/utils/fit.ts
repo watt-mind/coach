@@ -428,8 +428,8 @@ export function reconstructSessionFromRecords(records: any[]) {
 
   const startTime = firstRecord.timestamp ? new Date(firstRecord.timestamp) : new Date()
 
-  // Use elapsed_time from last record if available, otherwise calc diff
-  let totalTimerTime = lastRecord.elapsed_time || 0
+  // Use the last record's timer (which leaves out pauses) if available, otherwise calc diff
+  let totalTimerTime = lastRecord.timer_time || lastRecord.elapsed_time || 0
   if (!totalTimerTime && lastRecord.timestamp && firstRecord.timestamp) {
     totalTimerTime =
       (new Date(lastRecord.timestamp).getTime() - new Date(firstRecord.timestamp).getTime()) / 1000

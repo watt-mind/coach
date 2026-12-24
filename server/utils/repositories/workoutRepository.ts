@@ -4,6 +4,7 @@ import { queueWorkoutInsightEmail } from '../workout-insight-email'
 import { publishActivityEvent } from '../activity-realtime'
 import { resetPlanWithoutActivities } from '../planned-workout-linking'
 import { recalculateStressAfterMove } from '../calculate-workout-stress'
+import { promoteBestDuplicate } from '../duplicate-promotion'
 import { pbDetectionService } from '../services/pbDetectionService'
 
 export const workoutRepository = {
@@ -394,16 +395,19 @@ export const workoutRepository = {
   },
 
   /**
-   * Delete a workout by ID
+   * Delete a workout by ID. A copy that was hidden behind it takes its place; the caller
+   * recalculates the training load from `recalculateFrom`.
    */
   async delete(id: string, userId: string) {
-    const { deleted, pbTypes } = await prisma.$transaction(async (tx) => {
+    const { deleted, pbTypes, recalculateFrom } = await prisma.$transaction(async (tx) => {
+      const workout = await tx.workout.findFirst({ where: { id, userId } })
+      const recalculateFrom = workout && (await promoteBestDuplicate(tx, workout))
       const pbTypes = await pbDetectionService.removeForWorkout(userId, id, tx)
       const deleted = await tx.workout.delete({
         where: { id, userId }
       })
       await resetPlanWithoutActivities(tx, deleted.plannedWorkoutId)
-      return { deleted, pbTypes }
+      return { deleted, pbTypes, recalculateFrom }
     })
     await pbDetectionService.rebuildPBs(userId, pbTypes)
 
@@ -414,6 +418,6 @@ export const workoutRepository = {
       reason: 'deleted'
     })
 
-    return deleted
+    return { ...deleted, recalculateFrom }
   }
 }

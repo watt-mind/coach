@@ -29,6 +29,9 @@ vi.mock('../../../../../server/utils/nutrition/feature', () => ({
 }))
 vi.mock('../../../../../server/utils/services/metabolicService', () => ({ metabolicService: {} }))
 
+vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
+  attachStreamsToWorkouts: vi.fn(async (rows: any[]) => rows)
+}))
 vi.mock('../../../../../server/utils/db', () => {
   const byId = async ({ where }: any) => {
     const row = db.workouts.find((w) => w.id === where.id)
@@ -40,6 +43,9 @@ vi.mock('../../../../../server/utils/db', () => {
     workout: {
       findFirst: vi.fn(byId),
       findUnique: vi.fn(byId),
+      findMany: vi.fn(async ({ where }) =>
+        db.workouts.filter((w) => w.duplicateOf === where.duplicateOf)
+      ),
       update: vi.fn(async ({ where, data }) => ({
         ...Object.assign(
           db.workouts.find((w) => w.id === where.id),
@@ -96,6 +102,20 @@ describe('training load after workout changes', () => {
     expect(vi.mocked(recalculateStressAfterDate).mock.calls).toEqual([['user-1', from]])
   })
 
+  it('recalculates when the load of a workout without TSS changes', async () => {
+    Object.assign(db.workouts[0], { tss: null, trainingLoad: 40 })
+
+    await patch({ trainingLoad: 70 })
+
+    expect(vi.mocked(recalculateStressAfterDate).mock.calls).toEqual([['user-1', date]])
+  })
+
+  it('does not recalculate for a training load that TSS overrides', async () => {
+    await patch({ trainingLoad: 70 })
+
+    expect(recalculateStressAfterDate).not.toHaveBeenCalled()
+  })
+
   it('returns the recalculated loads', async () => {
     vi.mocked(recalculateStressAfterDate).mockImplementation(async () => {
       Object.assign(db.workouts[0], { ctl: 11, atl: 22 })
@@ -119,11 +139,20 @@ describe('training load after workout changes', () => {
     expect(db.workouts[0].title).toBeUndefined()
   })
 
-  it('recalculates after the workout is deleted', async () => {
+  it('shows the hidden copy of a deleted workout and recalculates from the earlier of both', async () => {
     vi.mocked(recalculateStressAfterDate).mockImplementation(async () => {
       expect(db.workouts.map((w) => w.id)).toEqual(['copy'])
       return 1
     })
+
+    await call(deleteHandler, 'w')
+
+    expect(db.workouts).toMatchObject([{ id: 'copy', isDuplicate: false, duplicateOf: null }])
+    expect(vi.mocked(recalculateStressAfterDate).mock.calls).toEqual([['user-1', earlier]])
+  })
+
+  it('recalculates from its own day after a workout without copies is deleted', async () => {
+    db.workouts = db.workouts.slice(0, 1)
 
     await call(deleteHandler, 'w')
 

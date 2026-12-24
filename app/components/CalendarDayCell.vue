@@ -354,6 +354,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { isSameMonth } from 'date-fns'
   import type { CalendarActivity } from '~/types/calendar'
+  import { getStressScore } from '~~/shared/training-load'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import MiniZoneChart from '~/components/MiniZoneChart.vue'
   import { getSportSettingsForActivity } from '~/utils/sportSettings'
@@ -738,14 +739,17 @@
   function activityMetrics(activity: CalendarActivity): string[] {
     const duration = activity.duration || activity.plannedDuration
     const distance = activity.distance || activity.plannedDistance
-    const stress = activity.tss ?? activity.plannedTss
-    const load = stress ? `${Math.round(stress)} TSS` : ''
-    const heartRateLoad = activity.trimp ? `${Math.round(activity.trimp)} TRIMP` : ''
+    const counted = getStressScore(activity)
+    const stress = counted || activity.plannedTss
+    // A load that comes from TRIMP alone keeps its own unit.
+    const isTrimp =
+      counted > 0 && activity.tss == null && !activity.trainingLoad && !activity.hrLoad
+    const load = stress ? `${Math.round(stress)} ${isTrimp ? 'TRIMP' : 'TSS'}` : ''
     return [
       activity.source === 'planned' && activity.startTime ? formatTime(activity.startTime) : '',
       duration ? formatDuration(duration) : '',
       distance ? formatDistance(distance) : '',
-      load || heartRateLoad
+      load
     ].filter(Boolean)
   }
 

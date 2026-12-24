@@ -130,7 +130,8 @@ vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({
 vi.mock('../../../../../server/utils/ai-user-settings', () => ({
   getUserAiSettings: vi.fn().mockResolvedValue({})
 }))
-vi.mock('../../../../../server/utils/training-stress', () => ({
+vi.mock('../../../../../server/utils/training-stress', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../server/utils/training-stress')>()),
   getCurrentFitnessSummary: vi.fn().mockResolvedValue({ ctl: 0, atl: 0 }),
   calculateProjectedPMC: vi.fn().mockReturnValue([])
 }))
@@ -176,6 +177,9 @@ describe('check-in stream context', () => {
       date: new Date('2026-03-15')
     })
     expect(result.success).toBe(true)
+    // The current values cover the 15th, so the projection starts on the next day.
+    const [from, to] = vi.mocked(calculateProjectedPMC).mock.calls[0]!
+    expect([from, to]).toEqual([new Date('2026-03-16'), new Date('2026-03-22')])
     expect(prisma.workoutStreamV2.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { workoutId: { in: ['ride'] } },

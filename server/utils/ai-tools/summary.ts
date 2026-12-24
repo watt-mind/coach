@@ -11,6 +11,43 @@ import {
 import { activityRecommendationRepository } from '../repositories/activityRecommendationRepository'
 import { recommendationRepository } from '../repositories/recommendationRepository'
 import { workoutRepository } from '../repositories/workoutRepository'
+import {
+  addDays,
+  calculatePMCForDateRange,
+  getCurrentFitnessSummary,
+  getInitialPMCValues,
+  getLoadTimezone,
+  startOfLoadDay
+} from '../training-stress'
+
+const round = (value: number) => Math.round(value * 10) / 10
+
+/** The loads of a calendar day, as the dashboard and the chart show them. */
+async function getDayLoads(userId: string, timezone: string, day: Date) {
+  const today = getUserLocalDate(timezone)
+  if (day > today) return null
+
+  if (day.getTime() === today.getTime()) {
+    const summary = await getCurrentFitnessSummary(userId, undefined, {
+      adjustForTodayUncompletedPlannedTSS: true,
+      timezone
+    })
+    return summary.day ? summary : null
+  }
+
+  const initial = await getInitialPMCValues(userId, day)
+  const [metrics] = await calculatePMCForDateRange(
+    day,
+    day,
+    userId,
+    initial.ctl,
+    initial.atl,
+    undefined,
+    { timezone }
+  )
+  // All zero: nothing is recorded up to that day.
+  return metrics && (metrics.ctl || metrics.atl) ? metrics : null
+}
 
 export const summaryTools = (userId: string, timezone: string) => ({
   get_daily_summary: tool({
@@ -24,6 +61,8 @@ export const summaryTools = (userId: string, timezone: string) => ({
       const dateStr = date || formatDateUTC(queryDate)
       const start = getStartOfDayUTC(timezone, queryDate)
       const end = getEndOfDayUTC(timezone, queryDate)
+      const loadDay = new Date(`${dateStr}T00:00:00Z`)
+      const loadTimezone = await getLoadTimezone(userId, prisma, timezone)
 
       const now = new Date()
       const hourOfDay = parseInt(
@@ -34,7 +73,7 @@ export const summaryTools = (userId: string, timezone: string) => ({
       else if (hourOfDay >= 17 && hourOfDay < 21) timeOfDay = 'evening'
       else if (hourOfDay >= 21 || hourOfDay < 5) timeOfDay = 'late night'
 
-      const [plannedWorkouts, wellness, activityRec, pendingRecs, latestWorkout] =
+      const [plannedWorkouts, wellness, activityRec, pendingRecs, latestWorkout, loads] =
         await Promise.all([
           prisma.plannedWorkout.findMany({
             where: { userId, date: queryDate },
@@ -68,15 +107,14 @@ export const summaryTools = (userId: string, timezone: string) => ({
           recommendationRepository.list(userId, { status: 'ACTIVE', limit: 5 }),
           workoutRepository.getForUser(userId, {
             limit: 1,
+            where: { date: { lt: startOfLoadDay(addDays(loadDay, 1), loadTimezone) } },
             orderBy: { date: 'desc' },
-            select: { id: true, ctl: true, atl: true, date: true, title: true, tss: true }
-          })
+            select: { id: true, date: true, title: true }
+          }),
+          getDayLoads(userId, loadTimezone, loadDay)
         ])
 
       const loadWorkout = latestWorkout[0]
-      const ctl = loadWorkout?.ctl ?? null
-      const atl = loadWorkout?.atl ?? null
-      const tsb = ctl !== null && atl !== null ? Math.round((ctl - atl) * 10) / 10 : null
 
       return {
         date: dateStr,
@@ -114,14 +152,14 @@ export const summaryTools = (userId: string, timezone: string) => ({
         })),
         wellness: wellness || null,
         training_load: {
-          ctl,
-          atl,
-          tsb,
+          ctl: loads ? round(loads.ctl) : null,
+          atl: loads ? round(loads.atl) : null,
+          tsb: loads ? round(loads.tsb) : null,
           as_of_workout: loadWorkout
             ? {
                 id: loadWorkout.id,
                 title: loadWorkout.title,
-                date: formatDateUTC(loadWorkout.date)
+                date: formatUserDate(loadWorkout.date, timezone, 'yyyy-MM-dd')
               }
             : null
         },
