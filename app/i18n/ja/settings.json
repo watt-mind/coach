@@ -539,7 +539,6 @@
   "danger_toast_nutrition_failed": "栄養ログを消去できませんでした。",
   "danger_toast_delete_failed": "アカウントを削除できませんでした。もう一度お試しください。",
   "toast_ai_save_failed_desc": "AI設定を保存できませんでした",
-  "changelog_meta_title": "変更履歴",
   "settings_meta_title": "設定",
   "settings_meta_description": "連携アプリ、AIの設定、コーチング設定を管理します。",
   "dev_meta_title": "開発者設定",

@@ -539,7 +539,6 @@
   "danger_toast_nutrition_failed": "Ernährungsprotokolle konnten nicht gelöscht werden.",
   "danger_toast_delete_failed": "Konto konnte nicht gelöscht werden. Bitte versuche es erneut.",
   "toast_ai_save_failed_desc": "KI-Einstellungen konnten nicht gespeichert werden",
-  "changelog_meta_title": "Changelog",
   "settings_meta_title": "Einstellungen",
   "settings_meta_description": "Verwalte deine verbundenen Apps, KI-Präferenzen und Coaching-Einstellungen.",
   "dev_meta_title": "Entwickler-Einstellungen",

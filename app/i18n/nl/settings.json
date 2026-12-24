@@ -539,7 +539,6 @@
   "danger_toast_nutrition_failed": "Voedingslogboeken konden niet worden gewist.",
   "danger_toast_delete_failed": "Account kon niet worden verwijderd. Probeer het opnieuw.",
   "toast_ai_save_failed_desc": "AI-instellingen opslaan mislukt",
-  "changelog_meta_title": "Wijzigingslogboek",
   "settings_meta_title": "Instellingen",
   "settings_meta_description": "Beheer je gekoppelde apps, AI-voorkeuren en coachinginstellingen.",
   "dev_meta_title": "Ontwikkelaarsinstellingen",
