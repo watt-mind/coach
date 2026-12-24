@@ -80,6 +80,8 @@
   "basic_localization_distance_units": "Távolság mértékegységei",
   "basic_localization_language": "Nyelv",
   "basic_localization_temperature_units": "Hőmérsékleti mértékegységek",
+  "basic_training_default_start_time": "Edzések alapértelmezett kezdési ideje",
+  "basic_training_default_start_time_help": "Az új edzések ezt az időpontot kapják, ha nem választasz másikat. A már betervezett edzések nem változnak. Hagyd üresen, ha nem kérsz alapértelmezést.",
   "basic_localization_timezone": "Időzóna",
   "basic_localization_title": "Lokalizáció és beállítások",
   "basic_localization_ui_language": "Felület nyelve",

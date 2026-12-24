@@ -16,6 +16,14 @@ import {
 } from '../../../../../server/utils/planned-workout-manual-structure-edit'
 import { publishPlannedWorkoutToIntervals } from '../../../../../server/utils/planned-workout-intervals-publish'
 
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: {
+    integration: { findFirst: async () => null },
+    plannedWorkout: { findUnique: async () => null },
+    user: { findUnique: async () => ({ defaultWorkoutStartTime: '06:00' }) }
+  }
+}))
+
 vi.mock('../../../../../server/utils/planned-workout-intervals-publish', () => ({
   publishPlannedWorkoutToIntervals: vi.fn()
 }))
@@ -1157,4 +1165,32 @@ describe('planned workout duration bounds', () => {
       expect(field.safeParse(90).success).toBe(true)
     }
   )
+})
+
+describe('create_planned_workout start time', () => {
+  it.each([
+    ['the default', undefined, '06:00'],
+    ['the time from the chat', '17:30', '17:30']
+  ])('uses %s', async (_name, time_of_day, startTime) => {
+    vi.mocked(plannedWorkoutRepository.create)
+      .mockReset()
+      .mockResolvedValue({ id: 'new' } as any)
+
+    const tool = planningTools('user-1', 'UTC', {} as any).create_planned_workout as any
+    await tool.execute(
+      {
+        date: '2027-01-04',
+        time_of_day,
+        title: 'Ride',
+        type: 'Ride',
+        duration_minutes: 60,
+        generate_structure: false
+      },
+      { toolCallId: '1', messages: [] }
+    )
+
+    expect(vi.mocked(plannedWorkoutRepository.create).mock.calls[0]![0]).toMatchObject({
+      startTime
+    })
+  })
 })

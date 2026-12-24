@@ -2,6 +2,10 @@ import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { prisma } from '../../utils/db'
 import {
+  getDefaultWorkoutStartTime,
+  resolveNewWorkoutStartTime
+} from '../../utils/default-start-time'
+import {
   syncPlannedWorkoutToIntervals,
   autoUploadPlannedWorkoutToIntervalsIfEnabled
 } from '../../utils/intervals-sync'
@@ -1147,7 +1151,11 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
       const workout = await plannedWorkoutRepository.create({
         userId,
         date: parsedDate.date,
-        startTime: args.time_of_day,
+        startTime: resolveNewWorkoutStartTime(
+          args.time_of_day,
+          args.type,
+          args.time_of_day ? null : await getDefaultWorkoutStartTime(userId)
+        ),
         title: args.title,
         description: args.description || args.intensity,
         type: args.type,

@@ -80,6 +80,8 @@
   "basic_localization_distance_units": "距离单位",
   "basic_localization_language": "语言",
   "basic_localization_temperature_units": "温度单位",
+  "basic_training_default_start_time": "默认训练开始时间",
+  "basic_training_default_start_time_help": "新训练将使用此时间，除非你另行选择。已计划的训练不会改变。留空则不设默认时间。",
   "basic_localization_timezone": "时区",
   "basic_localization_title": "本地化和偏好设置",
   "basic_localization_ui_language": "接口语言",

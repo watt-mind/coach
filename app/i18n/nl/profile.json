@@ -80,6 +80,8 @@
   "basic_localization_distance_units": "Afstandseenheden",
   "basic_localization_language": "Taal",
   "basic_localization_temperature_units": "Temperatuureenheden",
+  "basic_training_default_start_time": "Standaard starttijd voor trainingen",
+  "basic_training_default_start_time_help": "Nieuwe trainingen krijgen deze tijd, tenzij je een andere kiest. Al geplande trainingen veranderen niet. Laat leeg voor geen standaardtijd.",
   "basic_localization_timezone": "Tijdzone",
   "basic_localization_title": "Lokalisatie & voorkeuren",
   "basic_localization_ui_language": "Interfacetaal",

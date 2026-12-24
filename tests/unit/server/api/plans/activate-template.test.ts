@@ -36,6 +36,7 @@ const db = vi.hoisted(() => {
         }
       }
     },
+    user: { findUnique: async () => ({ defaultWorkoutStartTime: '06:00' }) },
     plannedWorkout: { updateMany: vi.fn(), deleteMany: vi.fn() }
   }
   const prisma = {
@@ -133,5 +134,18 @@ describe('activating a template', () => {
     expect(structured).toMatchObject(load)
     expect(estimated.tss).toBeCloseTo(49, 0)
     expect(plain).toMatchObject({ ...load, workIntensity: 0.7 })
+  })
+
+  it("starts workouts at the template's time, else at the athlete's default", async () => {
+    template([
+      { dayIndex: 0, title: 'No time', type: 'Ride' },
+      { dayIndex: 1, title: 'Evening', type: 'Ride', startTime: '17:30' },
+      { dayIndex: 2, title: 'Rest', type: 'Rest' }
+    ])
+
+    await activate(event)
+
+    const workouts = db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
+    expect(workouts.map((w: any) => w.startTime)).toEqual(['06:00', '17:30', null])
   })
 })

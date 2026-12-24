@@ -298,6 +298,14 @@
             :ui="{ content: 'w-full min-w-[var(--reka-popper-anchor-width)]' }"
           />
         </UFormField>
+
+        <UFormField
+          :label="t('basic_training_default_start_time')"
+          name="defaultWorkoutStartTime"
+          :help="t('basic_training_default_start_time_help')"
+        >
+          <UInput v-model="localProfile.defaultWorkoutStartTime" type="time" class="w-full" />
+        </UFormField>
       </div>
     </UCard>
 
@@ -872,6 +880,7 @@
     'timezone',
     'distanceUnits',
     'temperatureUnits',
+    'defaultWorkoutStartTime',
     'city',
     'state',
     'country',

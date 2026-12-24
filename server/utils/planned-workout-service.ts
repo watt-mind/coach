@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from './db'
+import { getDefaultWorkoutStartTime, resolveNewWorkoutStartTime } from './default-start-time'
 import {
   createIntervalsPlannedWorkout,
   deleteIntervalsPlannedWorkout,
@@ -106,6 +107,11 @@ export async function createPlannedWorkoutForUser(userId: string, body: any) {
   }
 
   const forcedDate = normalizePlannedWorkoutDate(body.date)
+  const startTime = resolveNewWorkoutStartTime(
+    body.startTime,
+    body.type,
+    body.startTime ? null : await getDefaultWorkoutStartTime(userId)
+  )
   const structureSettings = body.structuredWorkout
     ? await sportSettingsRepository.getForActivityType(userId, body.type || 'Ride')
     : null
@@ -153,7 +159,7 @@ export async function createPlannedWorkoutForUser(userId: string, body: any) {
     try {
       intervalsWorkout = await createIntervalsPlannedWorkout(integration, {
         date: forcedDate,
-        startTime: body.startTime,
+        startTime,
         title: body.title,
         description: body.description,
         type: body.type || 'Ride',
@@ -178,7 +184,7 @@ export async function createPlannedWorkoutForUser(userId: string, body: any) {
     userId,
     externalId,
     date: forcedDate,
-    startTime: body.startTime,
+    startTime,
     title: body.title,
     description: body.description || '',
     type: body.type || 'Ride',

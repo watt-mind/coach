@@ -1,4 +1,5 @@
 import { prisma } from './db'
+import { getDefaultWorkoutStartTime, resolveNewWorkoutStartTime } from './default-start-time'
 import {
   syncPlannedWorkoutToIntervals,
   autoUploadPlannedWorkoutToIntervalsIfEnabled
@@ -110,6 +111,7 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
         userId,
         externalId: `recommendation-${recommendationId}`,
         date: recommendation.date,
+        startTime: resolveNewWorkoutStartTime(null, type, await getDefaultWorkoutStartTime(userId)),
         title,
         description: newDescription,
         type,

@@ -171,6 +171,7 @@ export const PROFILE_FIELDS = [
   'heightUnits',
   'weightUnits',
   'temperatureUnits',
+  'defaultWorkoutStartTime',
   'language',
   'uiLanguage',
   'timezone',

@@ -7,6 +7,7 @@ import {
   WORKOUT_STRUCTURE_AI_TIMEOUT_MS
 } from '../server/utils/workout-ai-timeouts'
 import { prisma } from '../server/utils/db'
+import { resolveNewWorkoutStartTime } from '../server/utils/default-start-time'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
@@ -123,7 +124,14 @@ export async function runGenerateAdHocWorkout(
       }),
       prisma.user.findUnique({
         where: { id: userId },
-        select: { ftp: true, weight: true, maxHr: true, aiPersona: true, distanceUnits: true }
+        select: {
+          ftp: true,
+          weight: true,
+          maxHr: true,
+          aiPersona: true,
+          distanceUnits: true,
+          defaultWorkoutStartTime: true
+        }
       }),
       prisma.report.findFirst({
         where: { userId, type: 'ATHLETE_PROFILE', status: 'COMPLETED' },
@@ -254,6 +262,7 @@ export async function runGenerateAdHocWorkout(
     id: workoutId,
     userId,
     date: today, // Correctly aligned to user's local day start (UTC)
+    startTime: resolveNewWorkoutStartTime(null, suggestion.type, user?.defaultWorkoutStartTime),
     title: suggestion.title,
     description: `${suggestion.description}\n\nObjective: ${suggestion.objective}\n${
       Array.isArray(suggestion.executionCues) && suggestion.executionCues.length > 0

@@ -15,6 +15,7 @@ vi.mock('../../../../../server/utils/db', () => ({
           ? { id: where.id }
           : null
     },
+    user: { findUnique: async () => ({ defaultWorkoutStartTime: null }) },
     integration: { findFirst: async () => ({ id: 'integration-1', settings: {} }) },
     plannedWorkout: {
       findUnique: async () => ({ id: 'workout-1', userId: 'user-1' }),

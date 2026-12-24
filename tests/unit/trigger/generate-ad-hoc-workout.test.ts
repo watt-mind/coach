@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { prisma } from '../../../server/utils/db'
 
 import { runGenerateAdHocWorkout } from '../../../trigger/generate-ad-hoc-workout'
 
@@ -58,6 +59,14 @@ describe('ad-hoc workout structure allowance (CW-1150)', () => {
     vi.clearAllMocks()
     h.create.mockResolvedValue({ id: 'pw-1' })
     h.enqueue.mockResolvedValue({ status: 'queued', runId: 'run-1' })
+  })
+
+  it("saves the workout at the athlete's default start time", async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      defaultWorkoutStartTime: '06:15'
+    } as any)
+    await run()
+    expect(h.create.mock.calls[0]![0].data.startTime).toBe('06:15')
   })
 
   it('reserves a unit when it queues the structure run', async () => {
