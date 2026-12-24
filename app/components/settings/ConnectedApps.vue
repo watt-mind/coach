@@ -1169,6 +1169,23 @@
           </UFormField>
 
           <UFormField
+            :label="t('apps_intervals_nutrition_label')"
+            :description="t('apps_intervals_nutrition_desc')"
+          >
+            <UCheckbox
+              :model-value="getProviderSettings('intervals')?.exportNutrition === true"
+              :label="t('apps_intervals_nutrition_checkbox')"
+              @update:model-value="
+                (checked: any) =>
+                  $emit('updateSetting', 'intervals', 'settings', {
+                    ...getProviderSettings('intervals'),
+                    exportNutrition: !!checked
+                  })
+              "
+            />
+          </UFormField>
+
+          <UFormField
             :label="t('apps_intervals_sports_label')"
             :description="t('apps_intervals_sports_desc')"
           >

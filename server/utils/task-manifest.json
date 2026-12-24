@@ -120,6 +120,13 @@
     }
   },
   {
+    "id": "export-intervals-nutrition-cron",
+    "schedule": {
+      "cron": "*/15 * * * *",
+      "timezone": "UTC"
+    }
+  },
+  {
     "id": "trial-ending-reminder-cron",
     "schedule": {
       "cron": "0 9 * * *",

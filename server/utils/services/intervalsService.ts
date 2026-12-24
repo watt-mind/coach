@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { prisma } from '../db'
 import { withoutDeletedSportProfiles } from '../deleted-sport-profiles'
 import {
@@ -193,6 +194,25 @@ async function buildIntervalsWellnessContext(userId: string) {
     baselineRawReadiness,
     historicalEndLocal
   }
+}
+
+/**
+ * Whether a wellness record only differs from the imported one in calories and macros, which are
+ * not imported. Coach Watts may have sent them itself (see intervalsNutritionExport.ts).
+ */
+async function isNutritionOnlyWellnessChange(userId: string, record: any) {
+  const date = parseIntervalsWellnessDate(record?.id)
+  if (!date) return false
+  const existing = await wellnessRepository.getByDate(userId, date)
+  const imported = existing?.rawJson as Record<string, any> | null | undefined
+  if (!imported) return false
+
+  const ignored = ['updated', 'kcalConsumed', 'carbohydrates', 'protein', 'fatTotal']
+  const relevant = (source: Record<string, any>) =>
+    Object.fromEntries(
+      Object.entries(source).filter(([key, value]) => value != null && !ignored.includes(key))
+    )
+  return isDeepStrictEqual(relevant(imported), relevant(record))
 }
 
 async function upsertIntervalsWellnessSnapshot(
@@ -1122,6 +1142,10 @@ export const IntervalsService = {
 
     let upsertedCount = 0
     for (const record of sortedRecords) {
+      if (options.mode !== 'fitness' && (await isNutritionOnlyWellnessChange(userId, record))) {
+        continue
+      }
+
       const isNew =
         options.mode === 'fitness'
           ? await upsertIntervalsFitnessSnapshot(userId, record, context)

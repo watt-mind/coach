@@ -173,6 +173,11 @@ interface IntervalsWellness {
   respiration?: number
   bloodGlucose?: number
   menstrualPhase?: string
+  kcalConsumed?: number | null
+  carbohydrates?: number | null
+  protein?: number | null
+  fatTotal?: number | null
+  locked?: boolean | null
   tags?: string[]
   alcohol?: number
   [key: string]: any
@@ -947,6 +952,30 @@ export async function fetchIntervalsWellness(
   // Intervals returns an array of wellness objects.
   // Each has an 'id' field which is the date string 'YYYY-MM-DD'.
   return Array.isArray(data) ? data : []
+}
+
+/** Changes only the given fields of a day's wellness record. -1 clears a number. */
+export async function updateIntervalsWellness(
+  integration: Integration,
+  date: string,
+  values: Record<string, number>
+): Promise<IntervalsWellness> {
+  const athleteId = getIntervalsAthleteId(integration)
+  const response = await fetchWithRetry(
+    `https://intervals.icu/api/v1/athlete/${athleteId}/wellness/${date}`,
+    {
+      method: 'PUT',
+      headers: { ...getIntervalsHeaders(integration), 'Content-Type': 'application/json' },
+      body: JSON.stringify(values)
+    }
+  )
+
+  if (!response.ok) {
+    throwIfIntervalsAuthFailure(response.status, integration.id)
+    throw new Error(`Intervals API error: ${response.status} ${response.statusText}`)
+  }
+
+  return await response.json()
 }
 
 function parseFiniteNumber(value: unknown): number | null {
