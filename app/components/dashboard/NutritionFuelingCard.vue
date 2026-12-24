@@ -75,10 +75,10 @@
           class="block rounded-md text-left text-sm text-muted hover:text-default focus-visible:outline-2 focus-visible:outline-primary"
           @click="showExplainModal = true"
         >
-          <span class="tabular-nums">
+          <span v-if="!chainCalibration?.isCalibrating" class="tabular-nums">
             {{ t('nutrition_fueling_estimated_level', { percent: nutrition.percentage }) }}
           </span>
-          <span v-if="chainCalibration?.isCalibrating" class="ml-1">
+          <span v-else>
             {{
               t('nutrition_fueling_calibration_note', {
                 current: chainCalibration.anchoredDays,
