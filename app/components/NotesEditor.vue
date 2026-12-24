@@ -3,7 +3,7 @@
     <div class="flex items-center justify-between gap-3 mb-4">
       <h2 class="text-base font-semibold text-highlighted flex items-center gap-2">
         <UIcon name="i-ph-file-text-bold" class="w-5 h-5 text-primary" />
-        {{ t('notes_title') }}
+        {{ title || t('notes_title') }}
       </h2>
       <UButton
         v-if="!isEditing"
@@ -261,6 +261,7 @@
     modelValue?: string | null
     notesUpdatedAt?: string | Date | null
     apiEndpoint: string
+    title?: string
   }>()
 
   // Initialize Turndown for HTML to Markdown conversion
@@ -299,7 +300,7 @@
     editable: true,
     editorProps: {
       attributes: () => ({
-        'aria-label': t.value('notes_title'),
+        'aria-label': props.title || t.value('notes_title'),
         'aria-multiline': 'true',
         class: 'prose prose-sm dark:prose-invert max-w-none focus:outline-none min-h-[300px]'
       }),

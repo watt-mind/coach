@@ -112,7 +112,9 @@ describe('accessibility of the templates', () => {
       if (!FIELDS.test(node.tag) || hasAny(node, [...NAMES, 'label', 'legend'])) return false
       if (/hidden|submit/.test(attributeText(node, 'type'))) return false
       if (/(^|\s)hidden(\s|$)/.test(attributeText(node, 'class'))) return false
-      if (attributeText(node, 'aria-hidden') === 'true') return false
+      // Spam traps: out of reach for the keyboard and for screen readers.
+      if (attributeText(node, 'aria-hidden') === 'true' && attributeText(node, 'tabindex') === '-1')
+        return false
       if (ancestors.some((parent) => parent.tag === 'label')) return false
       if (ancestors.some((parent) => parent.tag === 'UFormField' && hasAny(parent, ['label'])))
         return false
