@@ -144,6 +144,20 @@ export async function recordStripeSubscription(
   })
 }
 
+/**
+ * Whether a plan stored without its source is one from an app store. A store plan that has ended
+ * says nothing about another plan of its tier, unless the end date shows they are the same.
+ */
+function isStorePlan(rows: ProviderSubscription[], tier: SubscriptionTier, end: Date | null) {
+  return rows.some(
+    (item) =>
+      item.provider !== 'STRIPE' &&
+      item.tier === tier &&
+      (!ENDED.includes(item.status) ||
+        (end !== null && item.entitlementEnd?.getTime() === end.getTime()))
+  )
+}
+
 type EarlierPlan = { externalId: string; tier: SubscriptionTier; isActive: boolean }
 
 /** The stored plan that Stripe would have to know about, unless it is from the earlier account. */
@@ -175,7 +189,8 @@ async function findStoredStripePlan(userId: string, subscriptions: Stripe.Subscr
   const row = rows.find((item) => item.provider === 'STRIPE' && item.externalId === id)
   const tier = row?.tier ?? user.subscriptionTier
   const isCopied = !row || row.productId.startsWith('legacy:')
-  if (isCopied && rows.some((item) => item.provider !== 'STRIPE' && item.tier === tier)) return null
+  const end = row ? row.entitlementEnd : user.subscriptionPeriodEnd
+  if (isCopied && isStorePlan(rows, tier, end)) return null
 
   if (row) {
     const isActive = row.status === 'ACTIVE'
@@ -184,7 +199,8 @@ async function findStoredStripePlan(userId: string, subscriptions: Stripe.Subscr
   }
 
   // A paid user we know nothing else about.
-  if (!id && (rows.length > 0 || subscriptions.length > 0)) return null
+  const hasStripeData = subscriptions.length > 0 || rows.some((item) => item.provider === 'STRIPE')
+  if (!id && hasStripeData) return null
   return {
     externalId: id ?? `sub_old_account_${userId}`,
     tier,

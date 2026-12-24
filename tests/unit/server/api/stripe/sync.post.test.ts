@@ -366,12 +366,29 @@ describe('POST /api/stripe/sync', () => {
         [lapsed],
         [lapsed, { ...oldRow, tier: 'SUPPORTER', status: 'CANCELED' }],
         // Copied from the store plan by an earlier version.
-        [lapsed, { ...oldRow, productId: 'legacy:pro' }]
+        [lapsed, { ...oldRow, productId: 'legacy:pro' }],
+        [
+          { ...lapsed, status: 'EXPIRED' as const },
+          { ...oldRow, productId: 'legacy:pro', entitlementEnd: lapsed.entitlementEnd }
+        ]
       ]) {
         db.seed({ ...earlier, subscriptionPeriodEnd: at(now - 5) }, rows)
         await expect(sync()).resolves.toEqual({ status: 'synced_empty' })
         expect(db.users[0]).toMatchObject(none)
       }
+    })
+
+    it.each([
+      ['a copied row', 'sub_old', [{ ...oldRow, productId: 'legacy:pro' }]],
+      ['no row', 'sub_old', []],
+      ['no row and no id', null, []]
+    ])('is kept after an ended store plan of its tier, with %s', async (_name, id, rows) => {
+      const ended = { ...storeRow, status: 'EXPIRED' as const, entitlementEnd: at(now - 90 * DAY) }
+      db.seed({ ...earlier, stripeSubscriptionId: id }, [ended, ...rows])
+      stripeReports()
+
+      await expect(sync()).resolves.toEqual({ status: 'kept_earlier_plan' })
+      expect(db.users[0]).toMatchObject({ subscriptionTier: 'PRO', subscriptionStatus: 'ACTIVE' })
     })
 
     it('does not displace a subscription paid while Stripe was asked', async () => {
