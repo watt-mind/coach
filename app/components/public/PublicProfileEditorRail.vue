@@ -52,6 +52,7 @@
                 type="button"
                 class="mt-4 flex min-h-11 w-full items-center gap-2 rounded-lg border px-3 py-2 text-left"
                 :class="sectionButtonClass(heroSection?.id)"
+                :aria-pressed="heroSection?.id === selectedSectionId"
                 @click="
                   () => {
                     void selectSection(heroSection?.id)
@@ -85,6 +86,7 @@
                     <button
                       type="button"
                       class="min-w-0 flex-1 self-stretch py-2 text-left text-sm font-medium text-highlighted"
+                      :aria-pressed="element.id === selectedSectionId"
                       @click="
                         () => {
                           void selectSection(element.id)
@@ -265,6 +267,7 @@
                     >
                       <PublicRichTextEditor
                         v-model="profile.settings.bio"
+                        :label="role === 'coach' ? t('pp_about_philosophy') : t('pp_story')"
                         :placeholder="
                           role === 'coach'
                             ? t('pp_bio_coach_placeholder')
@@ -294,6 +297,7 @@
                     <UFormField :label="t('pp_spotlight_note')">
                       <PublicRichTextEditor
                         v-model="credibilityContent.spotlightBody"
+                        :label="t('pp_spotlight_note')"
                         :placeholder="t('pp_spotlight_note_placeholder')"
                       />
                     </UFormField>
@@ -776,6 +780,7 @@
                                       </div>
                                       <PublicRichTextEditor
                                         v-model="element.coachNote"
+                                        :label="t('pp_coach_note')"
                                         :placeholder="t('pp_coach_note_placeholder')"
                                       />
                                     </div>

@@ -50,6 +50,7 @@
                 type="button"
                 class="mt-4 flex min-h-11 w-full items-center gap-2 rounded-lg border px-3 py-2 text-left"
                 :class="sectionButtonClass(heroSection?.id)"
+                :aria-pressed="heroSection?.id === selectedSection?.id"
                 @click="
                   () => {
                     void selectSection(heroSection?.id)
@@ -83,6 +84,7 @@
                     <button
                       type="button"
                       class="min-w-0 flex-1 self-stretch py-2 text-left text-sm font-medium text-highlighted"
+                      :aria-pressed="element.id === selectedSection?.id"
                       @click="
                         () => {
                           void selectSection(element.id)
@@ -229,6 +231,7 @@
                     <UFormField :label="t('pp_welcome_intro_copy')">
                       <PublicRichTextEditor
                         v-model="startPage.introBody"
+                        :label="t('pp_welcome_intro_copy')"
                         :placeholder="t('pp_welcome_intro_placeholder')"
                       />
                     </UFormField>
@@ -284,6 +287,7 @@
                     <UFormField :label="t('pp_trust_message')">
                       <PublicRichTextEditor
                         v-model="proofContent.body"
+                        :label="t('pp_trust_message')"
                         :placeholder="t('pp_trust_message_placeholder')"
                       />
                     </UFormField>
@@ -420,6 +424,7 @@
                       <UFormField :label="t('pp_reassurance_copy')">
                         <PublicRichTextEditor
                           v-model="noCommitmentContent.body"
+                          :label="t('pp_reassurance_copy')"
                           :placeholder="t('pp_reassurance_placeholder')"
                         />
                       </UFormField>

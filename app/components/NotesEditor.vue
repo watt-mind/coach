@@ -298,9 +298,11 @@
     content: '',
     editable: true,
     editorProps: {
-      attributes: {
+      attributes: () => ({
+        'aria-label': t.value('notes_title'),
+        'aria-multiline': 'true',
         class: 'prose prose-sm dark:prose-invert max-w-none focus:outline-none min-h-[300px]'
-      },
+      }),
       // Runs before TipTap's keymap, so Cmd/Ctrl+Enter adds no line break.
       handleKeyDown: (_view, event) => {
         if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return false
