@@ -105,9 +105,6 @@
 
   const fallbackTextClasses = computed(() => {
     const classes = []
-    if (!rule.value) {
-      classes.push('', '')
-    }
     if (props.mode === 'overlay') classes.push('text-2xs', 'font-semibold')
     else if (props.mode === 'minimal') classes.push('text-2xs', 'font-semibold')
     else classes.push('text-xs', 'font-semibold')

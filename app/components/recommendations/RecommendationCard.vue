@@ -181,7 +181,7 @@
   const topicLabel = computed(() => {
     const { sourceType, metric } = props.recommendation
     const parts = [...new Set([sourceType, metric].filter(Boolean))] as string[]
-    return parts.map(enumLabel).join(' / ')
+    return parts.map(metricLabel).join(' / ')
   })
 
   const priorityColor = computed(() => {

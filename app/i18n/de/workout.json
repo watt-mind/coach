@@ -498,7 +498,7 @@
   "detail_surplus": "Überschuss",
   "detail_success": "Erfolg",
   "detail_sync_completed": "Analyse-Sync abgeschlossen • {date}",
-  "detail_tags_count": "{count} tags",
+  "detail_tags_count": "{count} Tags",
   "detail_tags_failed": "Tags konnten nicht aktualisiert werden",
   "detail_tags_local_title": "Workout-Tags (lokal)",
   "detail_tags_saved": "Workout-Tags wurden gespeichert.",

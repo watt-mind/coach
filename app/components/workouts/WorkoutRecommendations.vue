@@ -39,7 +39,7 @@
           </div>
           <div class="flex-1 space-y-2">
             <h4
-              class="text-sm font-semibold text-highlighted"
+              class="text-sm font-semibold"
               :class="{
                 'text-red-900 dark:text-red-100': rec.priority === 'high',
                 'text-amber-900 dark:text-amber-100': rec.priority === 'medium',
@@ -66,9 +66,7 @@
                 'border-blue-200/50 dark:border-blue-800/50': rec.priority === 'low'
               }"
             >
-              <span class="text-xs font-semibold capitalize opacity-60">{{
-                enumLabel(rec.metric)
-              }}</span>
+              <span class="text-xs font-semibold opacity-60">{{ metricLabel(rec.metric) }}</span>
               <span
                 class="text-xs font-semibold text-right"
                 :class="{

@@ -248,7 +248,7 @@
                       {{ formatTimeOnly(workout.date) }}
                     </span>
                   </div>
-                  <div class="h-8 w-px bg-accented/10" />
+                  <div class="h-8 w-px bg-accented" />
                   <div class="flex items-center gap-2">
                     <UButton
                       :aria-label="$t({ key: 'a11y_previous', ns: 'common' })"
@@ -256,7 +256,7 @@
                       color="neutral"
                       variant="subtle"
                       size="xs"
-                      class="rounded-lg bg-elevated/5 border-default hover:bg-accented/10"
+                      class="rounded-lg bg-elevated border-default hover:bg-accented"
                       @click="
                         () => {
                           void navigateDate(-1)
@@ -269,7 +269,7 @@
                       color="neutral"
                       variant="subtle"
                       size="xs"
-                      class="rounded-lg bg-elevated/5 border-default hover:bg-accented/10"
+                      class="rounded-lg bg-elevated border-default hover:bg-accented"
                       @click="
                         () => {
                           void navigateDate(1)
@@ -552,7 +552,7 @@
                   <span class="text-xs font-medium text-muted opacity-50">{{ distanceUnit }}</span>
                 </div>
               </div>
-              <div class="w-px h-12 bg-elevated/5" />
+              <div class="w-px h-12 bg-accented" />
               <div class="flex-1 flex flex-col items-center gap-1">
                 <span class="text-xs font-medium text-muted">{{ t('detail_time') }}</span>
                 <span
@@ -561,7 +561,7 @@
                   {{ formatDurationShort(workout.durationSec) }}
                 </span>
               </div>
-              <div class="w-px h-12 bg-elevated/5" />
+              <div class="w-px h-12 bg-accented" />
               <div
                 v-if="workout.tss || workout.trainingLoad"
                 class="flex-1 flex flex-col items-center gap-1"
@@ -577,7 +577,7 @@
             </div>
 
             <!-- SECONDARY GROUP DIVIDER -->
-            <div class="w-px bg-elevated/10 my-4" />
+            <div class="w-px bg-accented my-4" />
 
             <!-- Secondary Group: Power, HR, Gain -->
             <div
@@ -824,7 +824,7 @@
                     color="neutral"
                     variant="subtle"
                     size="xs"
-                    class="rounded-lg bg-elevated/5 border-default"
+                    class="rounded-lg bg-elevated border-default"
                     @click="
                       () => {
                         void navigateDate(-1)
@@ -845,7 +845,7 @@
                     color="neutral"
                     variant="subtle"
                     size="xs"
-                    class="rounded-lg bg-elevated/5 border-default"
+                    class="rounded-lg bg-elevated border-default"
                     @click="
                       () => {
                         void navigateDate(1)
@@ -1230,7 +1230,7 @@
                   :items="[{ label: t('impact_calc_title'), slot: 'explanation' }]"
                   :ui="{
                     trigger: 'text-highlighted font-semibold text-xs',
-                    root: 'bg-elevated/5 rounded-lg border border-default shadow-sm'
+                    root: 'bg-elevated rounded-lg border border-default shadow-sm'
                   }"
                   variant="ghost"
                   size="xs"
@@ -2000,7 +2000,7 @@
                   </div>
 
                   <div
-                    class="relative h-4 w-full bg-accented/5 rounded-full overflow-hidden border border-accented"
+                    class="relative h-4 w-full bg-accented rounded-full overflow-hidden border border-accented"
                   >
                     <!-- Progress Bar -->
                     <div
@@ -2042,7 +2042,7 @@
                       :class="[
                         stomachFeel === i
                           ? 'bg-[#00DC82] text-black scale-110 z-20'
-                          : 'bg-elevated/5 text-toned hover:bg-accented/10'
+                          : 'bg-elevated text-toned hover:bg-accented'
                       ]"
                       @click="
                         () => {
@@ -2310,7 +2310,7 @@
                         <span
                           v-if="rec.priority"
                           :class="getPriorityBadgeClass(rec.priority)"
-                          class="text-2xs px-2 py-0.5 rounded-full font-semibold capitalize border border-default bg-elevated/5"
+                          class="text-2xs px-2 py-0.5 rounded-full font-semibold capitalize border border-default bg-elevated"
                         >
                           {{ rec.priority }}
                         </span>
@@ -2339,9 +2339,7 @@
                     >
                       <UIcon name="i-heroicons-bolt" class="w-20 h-20 text-[#00DC82]" />
                     </div>
-                    <h3
-                      class="text-base font-semibold text-highlighted text-[#00DC82] mb-6 flex items-center gap-2"
-                    >
+                    <h3 class="text-base font-semibold text-[#00DC82] mb-6 flex items-center gap-2">
                       {{ t('detail_performance_strengths') }}
                     </h3>
                     <ul class="space-y-4">
@@ -2423,7 +2421,7 @@
                 class="text-center py-24 relative z-10"
               >
                 <UIcon name="i-heroicons-exclamation-triangle" class="w-10 h-10 text-error-500" />
-                <p class="text-sm font-semibold text-white mt-4 mb-2">
+                <p class="text-sm font-semibold text-highlighted mt-4 mb-2">
                   {{ t('analyzing_failed_title') }}
                 </p>
                 <p class="text-xs text-muted max-w-sm mx-auto leading-relaxed">
@@ -2453,7 +2451,7 @@
                     class="w-10 h-10 text-toned opacity-40 group-hover:text-primary-500 transition-colors"
                   />
                 </div>
-                <p class="text-sm font-semibold text-white mb-2">
+                <p class="text-sm font-semibold text-highlighted mb-2">
                   {{ t('detail_audit_pending') }}
                 </p>
                 <p class="text-xs text-muted max-w-sm mx-auto leading-relaxed">
@@ -2487,7 +2485,7 @@
                     class="absolute inset-0 m-auto w-8 h-8 text-primary-500 animate-pulse"
                   />
                 </div>
-                <p class="text-sm text-white font-semibold animate-pulse">
+                <p class="text-sm text-highlighted font-semibold animate-pulse">
                   {{ t('analysis_analyzing') }}
                 </p>
                 <p class="text-xs text-muted mt-2">

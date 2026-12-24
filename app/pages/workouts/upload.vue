@@ -203,7 +203,7 @@
             </div>
             <div class="flex-1">
               <h3
-                class="text-base font-semibold text-highlighted mb-1"
+                class="text-base font-semibold mb-1"
                 :class="
                   uploadResult.success
                     ? 'text-green-900 dark:text-green-100'

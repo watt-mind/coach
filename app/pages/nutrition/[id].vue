@@ -135,7 +135,7 @@
                   <div class="space-y-1">
                     <div class="flex items-center gap-2">
                       <h2
-                        class="text-lg font-semibold text-highlighted"
+                        class="text-lg font-semibold"
                         :class="[
                           fuelState === 3
                             ? 'text-red-600 dark:text-red-400'
@@ -223,7 +223,7 @@
               <div class="space-y-1">
                 <div class="flex items-center gap-2">
                   <h2
-                    class="text-lg font-semibold text-highlighted"
+                    class="text-lg font-semibold"
                     :class="[
                       fuelState === 3
                         ? 'text-red-600 dark:text-red-400'

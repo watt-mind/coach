@@ -1152,7 +1152,7 @@
                               {{ t('flagship') }}
                             </UBadge>
                             <UBadge color="neutral" variant="outline" size="xs">
-                              {{ enumLabel(preset.visualType) }}
+                              {{ chartTypeLabel(preset.visualType) }}
                             </UBadge>
                           </div>
                           <p class="mt-1 text-sm text-muted">
@@ -1184,7 +1184,7 @@
                       {{ selectedCategoryLabel }}
                     </UBadge>
                     <UBadge color="neutral" variant="outline">
-                      {{ enumLabel(selectedPreset.visualType) }}
+                      {{ chartTypeLabel(selectedPreset.visualType) }}
                     </UBadge>
                   </div>
                   <p class="max-w-3xl text-sm leading-6 text-muted">

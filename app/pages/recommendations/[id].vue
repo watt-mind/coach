@@ -71,7 +71,7 @@
                         {{ upperFirst(formatPriority(rec.priority)) }}
                       </UBadge>
                       <UBadge color="neutral" variant="soft">
-                        {{ enumLabel(rec.sourceType) }} / {{ enumLabel(rec.metric) }}
+                        {{ enumLabel(rec.sourceType) }} / {{ metricLabel(rec.metric) }}
                       </UBadge>
                     </div>
                     <div class="text-xs text-muted">
@@ -350,7 +350,7 @@
                     <div class="text-xs font-medium text-muted mb-1">
                       {{ t('detail_metric') }}
                     </div>
-                    <div class="font-medium text-sm">{{ enumLabel(rec.metric) }}</div>
+                    <div class="font-medium text-sm">{{ metricLabel(rec.metric) }}</div>
                   </div>
                   <div>
                     <div class="text-xs font-medium text-muted mb-1">

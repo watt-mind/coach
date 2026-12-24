@@ -30,15 +30,15 @@
       </div>
 
       <div v-if="pending" class="space-y-6">
-        <USkeleton class="h-28 w-full rounded-xl" />
-        <USkeleton class="h-[520px] w-full rounded-xl" />
+        <USkeleton class="h-28 w-full rounded-[2rem]" />
+        <USkeleton class="h-[520px] w-full rounded-[2rem]" />
       </div>
 
       <div
         v-else-if="!plan"
-        class="rounded-xl border border-default/70 bg-default/80 p-12 text-center"
+        class="rounded-[2rem] border border-default/70 bg-default/80 p-12 text-center"
       >
-        <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+        <h1 class="text-2xl font-black tracking-tight text-highlighted">
           {{ t('public_plan_not_found') }}
         </h1>
         <p class="mt-3 text-sm text-muted">
@@ -50,7 +50,9 @@
       </div>
 
       <div v-else class="space-y-8">
-        <section class="overflow-hidden rounded-xl border border-default/70 bg-default shadow-sm">
+        <section
+          class="overflow-hidden rounded-[2.2rem] border border-default/70 bg-default shadow-sm"
+        >
           <div class="p-6 sm:p-8 lg:p-10">
             <div class="flex flex-wrap gap-2">
               <UBadge color="primary" variant="soft">{{ sportLabel }}</UBadge>
@@ -68,54 +70,64 @@
               }}</UBadge>
             </div>
 
-            <h1 class="text-2xl font-bold tracking-tight text-highlighted mt-4 max-w-4xl">
+            <h1
+              class="mt-4 max-w-4xl text-3xl font-black tracking-tight text-highlighted sm:text-4xl lg:text-5xl"
+            >
               {{ plan.name }}
             </h1>
             <p
               v-if="plan.publicHeadline"
-              class="mt-3 max-w-3xl leading-7 sm:text-lg text-sm text-muted"
+              class="mt-3 max-w-3xl text-base leading-7 text-muted sm:text-lg"
             >
               {{ plan.publicHeadline }}
             </p>
 
             <div class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div
-                class="rounded-xl border border-default/60 bg-muted/5 p-3 transition-colors hover:bg-muted/10"
+                class="rounded-2xl border border-default/60 bg-muted/5 p-3 transition-colors hover:bg-muted/10"
               >
-                <div class="text-xs font-medium text-muted leading-none">
+                <div
+                  class="text-[9px] font-black uppercase tracking-[0.18em] text-muted leading-none"
+                >
                   {{ t('public_length') }}
                 </div>
-                <div class="mt-1.5 text-base font-semibold text-highlighted">
+                <div class="mt-1.5 text-base font-bold text-highlighted">
                   {{ t('architect_weeks_lower', { count: plan.lengthWeeks || 0 }) }}
                 </div>
               </div>
               <div
-                class="rounded-xl border border-default/60 bg-muted/5 p-3 transition-colors hover:bg-muted/10"
+                class="rounded-2xl border border-default/60 bg-muted/5 p-3 transition-colors hover:bg-muted/10"
               >
-                <div class="text-xs font-medium text-muted leading-none">
+                <div
+                  class="text-[9px] font-black uppercase tracking-[0.18em] text-muted leading-none"
+                >
                   {{ t('public_days_week') }}
                 </div>
-                <div class="mt-1.5 text-base font-semibold text-highlighted">
+                <div class="mt-1.5 text-base font-bold text-highlighted">
                   {{ plan.daysPerWeek || t('public_flexible') }}
                 </div>
               </div>
               <div
-                class="rounded-xl border border-default/60 bg-muted/5 p-3 transition-colors hover:bg-muted/10"
+                class="rounded-2xl border border-default/60 bg-muted/5 p-3 transition-colors hover:bg-muted/10"
               >
-                <div class="text-xs font-medium text-muted leading-none">
+                <div
+                  class="text-[9px] font-black uppercase tracking-[0.18em] text-muted leading-none"
+                >
                   {{ t('public_skill') }}
                 </div>
-                <div class="mt-1.5 text-base font-semibold text-highlighted">
+                <div class="mt-1.5 text-base font-bold text-highlighted">
                   {{ skillLabel || t('public_not_specified') }}
                 </div>
               </div>
               <div
-                class="rounded-xl border border-default/60 bg-muted/5 p-3 transition-colors hover:bg-muted/10"
+                class="rounded-2xl border border-default/60 bg-muted/5 p-3 transition-colors hover:bg-muted/10"
               >
-                <div class="text-xs font-medium text-muted leading-none">
+                <div
+                  class="text-[9px] font-black uppercase tracking-[0.18em] text-muted leading-none"
+                >
                   {{ t('public_language') }}
                 </div>
-                <div class="mt-1.5 text-base font-semibold text-highlighted">
+                <div class="mt-1.5 text-base font-bold text-highlighted">
                   {{ label('language', plan.planLanguage || 'English') }}
                 </div>
               </div>
@@ -126,17 +138,19 @@
         <div class="grid gap-8 xl:grid-cols-[minmax(0,1.6fr)_360px]">
           <div class="space-y-6">
             <!-- Progression Chart -->
-            <section class="rounded-xl border border-default/70 bg-default p-6 shadow-sm sm:p-8">
+            <section
+              class="rounded-[2rem] border border-default/70 bg-default p-6 shadow-sm sm:p-8"
+            >
               <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-6">
                 <div>
-                  <h2 class="text-lg font-semibold text-highlighted">
+                  <h2 class="text-2xl font-black tracking-tight text-highlighted">
                     {{ t('public_progression') }}
                   </h2>
                   <p class="mt-1 text-sm text-muted">{{ t('public_progression_help') }}</p>
                 </div>
                 <div class="flex rounded-lg border border-default/70 p-1 bg-muted/5">
                   <button
-                    class="px-3 py-1 text-xs font-semibold rounded-md transition-colors"
+                    class="px-3 py-1 text-xs font-bold rounded-md transition-colors"
                     :class="
                       chartMetric === 'tss'
                         ? 'bg-default text-primary shadow-sm'
@@ -151,7 +165,7 @@
                     TSS
                   </button>
                   <button
-                    class="px-3 py-1 text-xs font-semibold rounded-md transition-colors"
+                    class="px-3 py-1 text-xs font-bold rounded-md transition-colors"
                     :class="
                       chartMetric === 'minutes'
                         ? 'bg-default text-primary shadow-sm'
@@ -179,10 +193,12 @@
             </section>
 
             <!-- Detailed Schedule -->
-            <section class="rounded-xl border border-default/70 bg-default p-6 shadow-sm sm:p-8">
+            <section
+              class="rounded-[2rem] border border-default/70 bg-default p-6 shadow-sm sm:p-8"
+            >
               <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <h2 class="text-lg font-semibold text-highlighted">
+                  <h2 class="text-2xl font-black tracking-tight text-highlighted">
                     {{ plan.previewMode ? t('public_sample_weeks') : t('public_plan_structure') }}
                   </h2>
                   <p class="mt-1 text-sm text-muted">
@@ -228,7 +244,7 @@
                 <div
                   v-for="block in plan.blocks"
                   :key="block.id"
-                  class="overflow-hidden rounded-xl border border-default/70"
+                  class="overflow-hidden rounded-[1.5rem] border border-default/70"
                 >
                   <button
                     class="flex w-full items-center justify-between p-5 text-left transition-colors hover:bg-muted/5"
@@ -249,7 +265,7 @@
                         :style="{ backgroundColor: getBlockTypeColor(block.type) }"
                       />
                       <div>
-                        <h3 class="text-base font-semibold text-highlighted">{{ block.name }}</h3>
+                        <h3 class="text-xl font-bold text-highlighted">{{ block.name }}</h3>
                         <div class="flex items-center gap-2 text-sm text-muted">
                           <span>{{ blockTypeLabel(block.type) }}</span>
                           <span>•</span>
@@ -261,7 +277,7 @@
                     </div>
                     <div class="flex items-center gap-4">
                       <div class="hidden text-right sm:block">
-                        <div class="text-xs font-medium text-muted">
+                        <div class="text-xs font-bold uppercase tracking-wider text-muted">
                           {{ t('public_block_totals') }}
                         </div>
                         <div class="text-sm font-medium text-highlighted">
@@ -296,11 +312,11 @@
                       <template #content>
                         <div
                           v-if="getSelectedWeek(block)"
-                          class="mt-4 rounded-xl border border-default/60 bg-default p-5 shadow-sm"
+                          class="mt-4 rounded-[1.25rem] border border-default/60 bg-default p-5 shadow-sm"
                         >
                           <div class="flex items-center justify-between gap-3">
                             <div>
-                              <div class="text-lg font-semibold text-highlighted">
+                              <div class="text-lg font-bold text-highlighted">
                                 {{
                                   t('public_week_overview', {
                                     number: getSelectedWeek(block).weekNumber
@@ -319,7 +335,7 @@
                               >
                                 {{ t('public_sample_week') }}
                               </UBadge>
-                              <div class="text-sm font-semibold text-primary tabular-nums">
+                              <div class="text-sm font-black text-primary tabular-nums">
                                 {{ getSelectedWeek(block).tssTarget }} TSS
                               </div>
                             </div>
@@ -343,12 +359,14 @@
                                   :name="getWorkoutIcon(workout.type)"
                                   class="h-5 w-5 text-primary"
                                 />
-                                <div class="text-xs font-medium text-muted">
+                                <div
+                                  class="text-[10px] font-black uppercase tracking-wider text-muted"
+                                >
                                   {{ dayLabel(workout.dayIndex) }}
                                 </div>
                               </div>
 
-                              <div class="font-semibold text-highlighted leading-tight mb-2">
+                              <div class="font-bold text-highlighted leading-tight mb-2">
                                 {{ workout.title }}
                               </div>
 
@@ -374,8 +392,10 @@
               </div>
             </section>
 
-            <section class="rounded-xl border border-default/70 bg-default p-6 shadow-sm sm:p-8">
-              <h2 class="text-lg font-semibold text-highlighted">
+            <section
+              class="rounded-[2rem] border border-default/70 bg-default p-6 shadow-sm sm:p-8"
+            >
+              <h2 class="text-2xl font-black tracking-tight text-highlighted">
                 {{ t('dashboard_overview') }}
               </h2>
               <p class="mt-4 whitespace-pre-wrap text-base leading-8 text-muted">
@@ -385,9 +405,9 @@
 
             <section
               v-if="plan.methodology"
-              class="rounded-xl border border-default/70 bg-default p-6 shadow-sm sm:p-8"
+              class="rounded-[2rem] border border-default/70 bg-default p-6 shadow-sm sm:p-8"
             >
-              <h2 class="text-lg font-semibold text-highlighted">
+              <h2 class="text-2xl font-black tracking-tight text-highlighted">
                 {{ t('public_methodology') }}
               </h2>
               <p class="mt-4 whitespace-pre-wrap text-base leading-8 text-muted">
@@ -397,9 +417,9 @@
 
             <section
               v-if="plan.whoItsFor || plan.equipmentTags?.length"
-              class="rounded-xl border border-default/70 bg-default p-6 shadow-sm sm:p-8"
+              class="rounded-[2rem] border border-default/70 bg-default p-6 shadow-sm sm:p-8"
             >
-              <h2 class="text-lg font-semibold text-highlighted">
+              <h2 class="text-2xl font-black tracking-tight text-highlighted">
                 {{ t('public_who_this_is_for') }}
               </h2>
               <p
@@ -417,9 +437,9 @@
 
             <section
               v-if="plan.accessState === 'RESTRICTED'"
-              class="rounded-xl border border-warning/40 bg-warning/10 p-6 shadow-sm"
+              class="rounded-[2rem] border border-warning/40 bg-warning/10 p-6 shadow-sm"
             >
-              <h2 class="text-lg font-semibold text-highlighted">
+              <h2 class="text-xl font-black tracking-tight text-highlighted">
                 {{ t('public_restricted_preview') }}
               </h2>
               <p class="mt-3 text-sm leading-7 text-muted">
@@ -429,9 +449,9 @@
 
             <section
               v-if="plan.faq"
-              class="rounded-xl border border-default/70 bg-default p-6 shadow-sm sm:p-8"
+              class="rounded-[2rem] border border-default/70 bg-default p-6 shadow-sm sm:p-8"
             >
-              <h2 class="text-lg font-semibold text-highlighted">
+              <h2 class="text-2xl font-black tracking-tight text-highlighted">
                 {{ t('public_faq') }}
               </h2>
               <p class="mt-4 whitespace-pre-wrap text-base leading-8 text-muted">{{ plan.faq }}</p>
@@ -439,9 +459,9 @@
 
             <section
               v-if="plan.extraContent"
-              class="rounded-xl border border-default/70 bg-default p-6 shadow-sm sm:p-8"
+              class="rounded-[2rem] border border-default/70 bg-default p-6 shadow-sm sm:p-8"
             >
-              <h2 class="text-lg font-semibold text-highlighted">
+              <h2 class="text-2xl font-black tracking-tight text-highlighted">
                 {{ t('public_more_details') }}
               </h2>
               <p class="mt-4 whitespace-pre-wrap text-base leading-8 text-muted">
@@ -455,10 +475,10 @@
             <component
               :is="coachPath ? NuxtLink : 'div'"
               :to="coachPath || undefined"
-              class="group block rounded-xl border border-default/70 bg-default p-5 shadow-sm transition-all hover:border-primary/40"
+              class="group block rounded-[1.75rem] border border-default/70 bg-default p-5 shadow-sm transition-all hover:border-primary/40 hover:shadow-md"
             >
               <div
-                class="text-xs font-semibold text-primary group-hover:text-primary-500 transition-colors"
+                class="text-xs font-black uppercase tracking-[0.22em] text-primary group-hover:text-primary-500 transition-colors"
               >
                 {{ t('public_coach') }}
               </div>
@@ -472,7 +492,7 @@
                 />
                 <div class="min-w-0">
                   <div
-                    class="truncate text-base font-semibold text-highlighted group-hover:text-primary transition-colors"
+                    class="truncate text-base font-bold text-highlighted group-hover:text-primary transition-colors"
                   >
                     {{ plan.author?.displayName }}
                   </div>
@@ -504,7 +524,7 @@
                 <div
                   v-for="link in authorSocialLinks"
                   :key="`${link.label}-${link.url}`"
-                  class="rounded-full border border-default/60 px-2.5 py-1 text-2xs font-medium text-muted transition-colors group-hover:border-primary/20"
+                  class="rounded-full border border-default/60 px-2.5 py-1 text-[10px] font-medium text-muted transition-colors group-hover:border-primary/20"
                 >
                   {{ link.label }}
                 </div>
@@ -512,7 +532,7 @@
 
               <div
                 v-if="coachPath"
-                class="mt-5 flex items-center justify-center gap-2 text-xs font-semibold text-primary opacity-0 translate-y-2 transition-all group-hover:opacity-100 group-hover:translate-y-0"
+                class="mt-5 flex items-center justify-center gap-2 text-xs font-bold text-primary opacity-0 translate-y-2 transition-all group-hover:opacity-100 group-hover:translate-y-0"
               >
                 <span>{{ t('public_view_profile') }}</span>
                 <UIcon name="i-heroicons-arrow-right" class="h-3.5 w-3.5" />
@@ -522,35 +542,33 @@
             <UCard class="border border-default/70 bg-default shadow-sm">
               <template #header>
                 <div>
-                  <div class="text-lg font-semibold text-highlighted">
-                    {{ t('public_snapshot') }}
-                  </div>
+                  <div class="text-lg font-bold text-highlighted">{{ t('public_snapshot') }}</div>
                   <p class="mt-1 text-sm text-muted">{{ t('public_snapshot_help') }}</p>
                 </div>
               </template>
 
               <dl class="space-y-4">
                 <div class="flex items-center justify-between gap-4">
-                  <dt class="text-xs font-medium text-muted">
+                  <dt class="text-xs font-black uppercase tracking-widest text-muted">
                     {{ t('public_intensity') }}
                   </dt>
-                  <dd class="text-right text-sm font-semibold text-highlighted capitalize">
+                  <dd class="text-right text-sm font-bold text-highlighted capitalize">
                     {{ volumeLabel || t('public_standard') }}
                   </dd>
                 </div>
                 <div class="flex items-center justify-between gap-4">
-                  <dt class="text-xs font-medium text-muted">
+                  <dt class="text-xs font-black uppercase tracking-widest text-muted">
                     {{ t('public_total_sessions') }}
                   </dt>
-                  <dd class="text-right text-sm font-semibold text-highlighted">
+                  <dd class="text-right text-sm font-bold text-highlighted">
                     {{ totalSessionCount }}
                   </dd>
                 </div>
                 <div class="flex items-center justify-between gap-4">
-                  <dt class="text-xs font-medium text-muted">
+                  <dt class="text-xs font-black uppercase tracking-widest text-muted">
                     {{ t('public_weekly_avg') }}
                   </dt>
-                  <dd class="text-right text-sm font-semibold text-highlighted">
+                  <dd class="text-right text-sm font-bold text-highlighted">
                     {{
                       t('public_per_week_short', {
                         value: (totalSessionCount / plan.lengthWeeks).toFixed(1)
@@ -560,7 +578,7 @@
                 </div>
 
                 <div class="pt-4 border-t border-default/10">
-                  <div class="text-xs font-semibold text-primary mb-3">
+                  <div class="text-[10px] font-black uppercase tracking-[0.2em] text-primary mb-3">
                     {{ t('public_sport_involvement') }}
                   </div>
                   <div class="space-y-2.5">
@@ -580,8 +598,8 @@
                         >
                       </div>
                       <div class="flex items-center gap-2">
-                        <div class="text-xs font-semibold text-highlighted">{{ sport.count }}</div>
-                        <div class="text-2xs font-medium text-muted tabular-nums">
+                        <div class="text-xs font-bold text-highlighted">{{ sport.count }}</div>
+                        <div class="text-[10px] font-medium text-muted tabular-nums">
                           ({{ ((sport.count / totalSessionCount) * 100).toFixed(0) }}%)
                         </div>
                       </div>
@@ -594,7 +612,7 @@
             <UCard class="border border-default/70 bg-default shadow-sm">
               <template #header>
                 <div>
-                  <div class="text-lg font-semibold text-highlighted">
+                  <div class="text-lg font-bold text-highlighted">
                     {{ t('public_volume_breakdown') }}
                   </div>
                   <p class="mt-1 text-sm text-muted">
@@ -608,7 +626,7 @@
                 :data="averageWeeklyBreakdown"
                 :metric="chartMetric"
               />
-              <div v-else class="py-10 text-center text-xs text-muted">
+              <div v-else class="py-10 text-center text-xs text-muted italic">
                 {{ t('public_breakdown_empty') }}
               </div>
             </UCard>

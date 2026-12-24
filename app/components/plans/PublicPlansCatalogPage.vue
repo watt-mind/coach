@@ -23,16 +23,18 @@
         </template>
       </div>
 
-      <div class="rounded-xl border border-default/70 bg-default p-6 shadow-sm sm:p-8 lg:p-10">
+      <div class="rounded-[2rem] border border-default/70 bg-default p-6 shadow-sm sm:p-8 lg:p-10">
         <div class="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div class="max-w-3xl">
-            <p class="text-xs font-semibold text-primary">
+            <p class="text-xs font-black uppercase tracking-[0.28em] text-primary">
               {{ t('public_marketplace_beta') }}
             </p>
-            <h1 class="text-2xl font-bold tracking-tight text-highlighted mt-4">
+            <h1
+              class="mt-4 text-4xl font-black tracking-tight text-highlighted sm:text-5xl lg:text-6xl"
+            >
               {{ t('public_catalog_title') }}
             </h1>
-            <p class="mt-4 max-w-2xl leading-7 sm:text-lg text-sm text-muted">
+            <p class="mt-4 max-w-2xl text-base leading-7 text-muted sm:text-lg">
               {{ t('public_catalog_subtitle') }}
             </p>
           </div>
@@ -44,9 +46,7 @@
           <UCard class="border border-default/70 bg-default shadow-sm">
             <template #header>
               <div>
-                <div class="text-lg font-semibold text-highlighted">
-                  {{ t('architect_filters') }}
-                </div>
+                <div class="text-lg font-bold text-highlighted">{{ t('architect_filters') }}</div>
                 <p class="mt-1 text-sm text-muted">
                   {{ t('public_filters_help') }}
                 </p>
@@ -163,14 +163,16 @@
             </div>
           </UCard>
 
-          <div class="rounded-xl border border-default/60 bg-slate-900 p-6 text-white shadow-sm">
-            <div class="text-xs font-semibold text-primary-300">
+          <div
+            class="rounded-[1.75rem] border border-default/60 bg-slate-900 p-6 text-white shadow-xl"
+          >
+            <div class="text-xs font-black uppercase tracking-[0.24em] text-primary-300">
               {{ t('public_coach_pages') }}
             </div>
-            <h2 class="text-lg font-semibold text-highlighted mt-3">
+            <h2 class="mt-3 text-2xl font-black tracking-tight">
               {{ t('public_authored_title') }}
             </h2>
-            <p class="mt-3 text-sm leading-6 text-dimmed">
+            <p class="mt-3 text-sm leading-6 text-slate-300">
               {{ t('public_authored_text') }}
             </p>
           </div>
@@ -178,13 +180,13 @@
 
         <div class="space-y-6">
           <div
-            class="flex flex-col gap-4 rounded-xl border border-default/70 bg-default p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between"
+            class="flex flex-col gap-4 rounded-[1.75rem] border border-default/70 bg-default p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between"
           >
             <div>
               <p class="text-sm text-muted">
                 {{ t('public_plan_count', { count: plans.length }) }}
               </p>
-              <h2 class="text-lg font-semibold text-highlighted mt-1">
+              <h2 class="mt-1 text-2xl font-black tracking-tight text-highlighted">
                 {{
                   label('subtype', activeSubtypeLabel) ||
                   label('sport', activeSportMeta?.value) ||
@@ -213,14 +215,14 @@
 
           <div class="space-y-6">
             <div v-if="pending" class="space-y-6">
-              <USkeleton v-for="i in 4" :key="i" class="h-64 w-full rounded-xl" />
+              <USkeleton v-for="i in 4" :key="i" class="h-64 w-full rounded-[2.2rem]" />
             </div>
 
             <div
               v-else-if="plans.length === 0"
-              class="rounded-xl border border-dashed border-default/80 bg-default/70 p-12 text-center"
+              class="rounded-[2rem] border border-dashed border-default/80 bg-default/70 p-12 text-center"
             >
-              <h2 class="text-lg font-semibold text-highlighted">
+              <h2 class="text-2xl font-black tracking-tight text-highlighted">
                 {{ t('public_no_match_title') }}
               </h2>
               <p class="mt-3 text-sm text-muted">

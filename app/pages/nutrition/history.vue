@@ -614,7 +614,7 @@
                 </div>
                 <div class="flex-1">
                   <h4
-                    class="text-sm font-semibold text-highlighted mb-2"
+                    class="text-sm font-semibold mb-2"
                     :class="{
                       'text-red-900 dark:text-red-100': rec.priority === 'high',
                       'text-yellow-900 dark:text-yellow-100': rec.priority === 'medium',

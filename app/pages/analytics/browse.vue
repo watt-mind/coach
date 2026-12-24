@@ -558,7 +558,7 @@
                       selectedCategoryLabel
                     }}</UBadge>
                     <UBadge color="neutral" variant="outline" size="xs">{{
-                      enumLabel(selectedWidget.visualType)
+                      chartTypeLabel(selectedWidget.visualType)
                     }}</UBadge>
                   </div>
                 </div>

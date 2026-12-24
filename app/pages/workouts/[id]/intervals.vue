@@ -113,7 +113,7 @@
           >
             <template #header>
               <div class="flex items-center justify-between px-4 py-2">
-                <h3 class="text-base font-semibold text-highlighted">
+                <h3 class="text-base font-semibold text-white">
                   {{ t('intervals_telemetry') }}
                 </h3>
               </div>

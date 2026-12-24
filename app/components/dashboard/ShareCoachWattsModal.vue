@@ -15,7 +15,7 @@
             class="floating-card-base grain-overlay rounded-xl p-4 sm:p-8 flex flex-col items-center gap-4 sm:gap-6 !bg-white dark:!bg-[#111111] !border-gray-200 dark:!border-white/5"
           >
             <div
-              class="relative flex items-center justify-center rounded-xl bg-default p-2 sm:p-4 shadow-inner ring-1 ring-gray-900/5"
+              class="relative flex items-center justify-center rounded-xl bg-white p-2 sm:p-4 shadow-inner ring-1 ring-gray-900/5 dark:bg-white"
             >
               <img
                 v-if="qrCodeDataUrl"

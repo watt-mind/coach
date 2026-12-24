@@ -19,7 +19,10 @@
       <span v-if="unit" class="text-xs font-medium text-muted">{{ unit }}</span>
       <slot name="badge" />
     </div>
-    <div v-if="$slots.default && !loading" class="mt-1 flex items-center gap-1 text-xs font-medium">
+    <div
+      v-if="$slots.default && !loading"
+      class="mt-1 flex items-center gap-1 text-xs font-medium empty:hidden"
+    >
       <slot />
     </div>
   </component>

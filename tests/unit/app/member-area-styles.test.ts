@@ -8,6 +8,7 @@ const APP = join(__dirname, '../../../app')
 const OTHER_LOOK = [
   /^components\/(admin|brand|docs|landing|public|share)\//,
   /^components\/PricingPlanCard\.vue$/,
+  /^components\/(events\/PublicEventLanding|layout\/PublicFooter|plans\/Public\w+)\.vue$/,
   /^pages\/(admin|auth|athlete|calendar|coach|coaches|debug|documentation|join|oauth|partners|share|training-plans)\//,
   /^pages\/(architecture|brand-manual|cookies|index|login|pricing|privacy|stories|support|terms|unsubscribe|works-with)\.vue$/,
   /^layouts\/(admin|docs|home|public|share|simple)\.vue$/

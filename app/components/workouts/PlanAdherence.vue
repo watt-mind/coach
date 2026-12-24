@@ -176,7 +176,7 @@
                   <span class="text-muted text-2xs mb-0.5">{{ t('adherence_planned') }}</span>
                   <span class="text-toned">{{ dev.planned }}</span>
                 </div>
-                <div class="w-px h-6 bg-elevated/5" />
+                <div class="w-px h-6 bg-accented" />
                 <div class="flex flex-col">
                   <span class="text-muted text-2xs mb-0.5">{{ t('adherence_actual') }}</span>
                   <span class="text-highlighted">{{ dev.actual }}</span>

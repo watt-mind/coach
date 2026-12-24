@@ -169,7 +169,7 @@
 
       <div
         class="mt-3 h-2 overflow-hidden rounded-full"
-        :class="embeddedPlain ? 'bg-elevated/10' : 'bg-default/80'"
+        :class="embeddedPlain ? 'bg-elevated' : 'bg-default/80'"
       >
         <div
           class="h-full rounded-full bg-linear-to-r from-blue-500 to-cyan-400 transition-all duration-300"

@@ -9,3 +9,14 @@ export function enumLabel(value: string | null | undefined): string {
 export function upperFirst(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1)
 }
+
+/** Label of a recommendation metric. The AI writes these, so "HRV" or "Zone 2 Time" keep their case. */
+export function metricLabel(value: string | null | undefined): string {
+  return upperFirst((value ?? '').replaceAll('_', ' '))
+}
+
+/** Chart types are camelCase: "stackedBar" reads "Stacked bar". MMP is an abbreviation. */
+export function chartTypeLabel(value: string | null | undefined): string {
+  if (value === 'mmp') return 'MMP'
+  return enumLabel(value?.replace(/([a-z])([A-Z])/g, '$1 $2'))
+}
