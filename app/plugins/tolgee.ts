@@ -13,6 +13,7 @@ import enHowItWorks from '../i18n/en/how-it-works.json'
 import enArchitecture from '../i18n/en/architecture.json'
 import enBento from '../i18n/en/bento.json'
 import enGoals from '../i18n/en/goals.json'
+import enEvents from '../i18n/en/events.json'
 import enCommunity from '../i18n/en/community.json'
 import enPricing from '../i18n/en/pricing.json'
 import enAuth from '../i18n/en/auth.json'
@@ -57,6 +58,7 @@ import esHowItWorks from '../i18n/es/how-it-works.json'
 import esArchitecture from '../i18n/es/architecture.json'
 import esBento from '../i18n/es/bento.json'
 import esGoals from '../i18n/es/goals.json'
+import esEvents from '../i18n/es/events.json'
 import esCommunity from '../i18n/es/community.json'
 import esPricing from '../i18n/es/pricing.json'
 import esAuth from '../i18n/es/auth.json'
@@ -88,6 +90,7 @@ import huHowItWorks from '../i18n/hu/how-it-works.json'
 import huArchitecture from '../i18n/hu/architecture.json'
 import huBento from '../i18n/hu/bento.json'
 import huGoals from '../i18n/hu/goals.json'
+import huEvents from '../i18n/hu/events.json'
 import huCommunity from '../i18n/hu/community.json'
 import huPricing from '../i18n/hu/pricing.json'
 import huAuth from '../i18n/hu/auth.json'
@@ -117,6 +120,7 @@ import deHowItWorks from '../i18n/de/how-it-works.json'
 import deArchitecture from '../i18n/de/architecture.json'
 import deBento from '../i18n/de/bento.json'
 import deGoals from '../i18n/de/goals.json'
+import deEvents from '../i18n/de/events.json'
 import deCommunity from '../i18n/de/community.json'
 import dePricing from '../i18n/de/pricing.json'
 import deAuth from '../i18n/de/auth.json'
@@ -145,6 +149,7 @@ import frHowItWorks from '../i18n/fr/how-it-works.json'
 import frArchitecture from '../i18n/fr/architecture.json'
 import frBento from '../i18n/fr/bento.json'
 import frGoals from '../i18n/fr/goals.json'
+import frEvents from '../i18n/fr/events.json'
 import frCommunity from '../i18n/fr/community.json'
 import frPricing from '../i18n/fr/pricing.json'
 import frAuth from '../i18n/fr/auth.json'
@@ -173,6 +178,7 @@ import itHowItWorks from '../i18n/it/how-it-works.json'
 import itArchitecture from '../i18n/it/architecture.json'
 import itBento from '../i18n/it/bento.json'
 import itGoals from '../i18n/it/goals.json'
+import itEvents from '../i18n/it/events.json'
 import itCommunity from '../i18n/it/community.json'
 import itPricing from '../i18n/it/pricing.json'
 import itAuth from '../i18n/it/auth.json'
@@ -201,6 +207,7 @@ import nlHowItWorks from '../i18n/nl/how-it-works.json'
 import nlArchitecture from '../i18n/nl/architecture.json'
 import nlBento from '../i18n/nl/bento.json'
 import nlGoals from '../i18n/nl/goals.json'
+import nlEvents from '../i18n/nl/events.json'
 import nlCommunity from '../i18n/nl/community.json'
 import nlPricing from '../i18n/nl/pricing.json'
 import nlAuth from '../i18n/nl/auth.json'
@@ -229,6 +236,7 @@ import ruHowItWorks from '../i18n/ru/how-it-works.json'
 import ruArchitecture from '../i18n/ru/architecture.json'
 import ruBento from '../i18n/ru/bento.json'
 import ruGoals from '../i18n/ru/goals.json'
+import ruEvents from '../i18n/ru/events.json'
 import ruCommunity from '../i18n/ru/community.json'
 import ruPricing from '../i18n/ru/pricing.json'
 import ruAuth from '../i18n/ru/auth.json'
@@ -257,6 +265,7 @@ import jaHowItWorks from '../i18n/ja/how-it-works.json'
 import jaArchitecture from '../i18n/ja/architecture.json'
 import jaBento from '../i18n/ja/bento.json'
 import jaGoals from '../i18n/ja/goals.json'
+import jaEvents from '../i18n/ja/events.json'
 import jaCommunity from '../i18n/ja/community.json'
 import jaPricing from '../i18n/ja/pricing.json'
 import jaAuth from '../i18n/ja/auth.json'
@@ -285,6 +294,7 @@ import zhHowItWorks from '../i18n/zh/how-it-works.json'
 import zhArchitecture from '../i18n/zh/architecture.json'
 import zhBento from '../i18n/zh/bento.json'
 import zhGoals from '../i18n/zh/goals.json'
+import zhEvents from '../i18n/zh/events.json'
 import zhCommunity from '../i18n/zh/community.json'
 import zhPricing from '../i18n/zh/pricing.json'
 import zhAuth from '../i18n/zh/auth.json'
@@ -428,6 +438,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'en:architecture': enArchitecture,
       'en:bento': enBento,
       'en:goals': enGoals,
+      'en:events': enEvents,
       'en:community': enCommunity,
       'en:pricing': enPricing,
       'en:auth': enAuth,
@@ -462,6 +473,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'es:architecture': esArchitecture,
       'es:bento': esBento,
       'es:goals': esGoals,
+      'es:events': esEvents,
       'es:community': esCommunity,
       'es:pricing': esPricing,
       'es:auth': esAuth,
@@ -495,6 +507,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'hu:architecture': huArchitecture,
       'hu:bento': huBento,
       'hu:goals': huGoals,
+      'hu:events': huEvents,
       'hu:community': huCommunity,
       'hu:pricing': huPricing,
       'hu:auth': huAuth,
@@ -525,6 +538,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'de:architecture': deArchitecture,
       'de:bento': deBento,
       'de:goals': deGoals,
+      'de:events': deEvents,
       'de:community': deCommunity,
       'de:pricing': dePricing,
       'de:auth': deAuth,
@@ -555,6 +569,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'fr:architecture': frArchitecture,
       'fr:bento': frBento,
       'fr:goals': frGoals,
+      'fr:events': frEvents,
       'fr:community': frCommunity,
       'fr:pricing': frPricing,
       'fr:auth': frAuth,
@@ -585,6 +600,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'it:architecture': itArchitecture,
       'it:bento': itBento,
       'it:goals': itGoals,
+      'it:events': itEvents,
       'it:community': itCommunity,
       'it:pricing': itPricing,
       'it:auth': itAuth,
@@ -615,6 +631,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'nl:architecture': nlArchitecture,
       'nl:bento': nlBento,
       'nl:goals': nlGoals,
+      'nl:events': nlEvents,
       'nl:community': nlCommunity,
       'nl:pricing': nlPricing,
       'nl:auth': nlAuth,
@@ -645,6 +662,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'ru:architecture': ruArchitecture,
       'ru:bento': ruBento,
       'ru:goals': ruGoals,
+      'ru:events': ruEvents,
       'ru:community': ruCommunity,
       'ru:pricing': ruPricing,
       'ru:auth': ruAuth,
@@ -675,6 +693,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'ja:architecture': jaArchitecture,
       'ja:bento': jaBento,
       'ja:goals': jaGoals,
+      'ja:events': jaEvents,
       'ja:community': jaCommunity,
       'ja:pricing': jaPricing,
       'ja:auth': jaAuth,
@@ -705,6 +724,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'zh:architecture': zhArchitecture,
       'zh:bento': zhBento,
       'zh:goals': zhGoals,
+      'zh:events': zhEvents,
       'zh:community': zhCommunity,
       'zh:pricing': zhPricing,
       'zh:auth': zhAuth,

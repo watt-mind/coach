@@ -10,7 +10,8 @@ const read = (locale: string, ns: string): Record<string, string> =>
 const AREAS = [
   ['dashboard', 'recovery_context_'],
   ['dashboard', 'monthly_comparison_'],
-  ['activities', 'page_']
+  ['activities', 'page_'],
+  ['events', '']
 ] as const
 
 describe('translated areas', () => {

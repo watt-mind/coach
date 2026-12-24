@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="events">
     <template #header>
-      <UDashboardNavbar :title="tr('events_page_title', 'Events')">
+      <UDashboardNavbar :title="t('page_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -19,8 +19,8 @@
                 }
               "
             >
-              <span class="hidden sm:inline">{{ tr('events_add', 'Add Event') }}</span>
-              <span class="sm:hidden">{{ tr('events_add_short', 'Add') }}</span>
+              <span class="hidden sm:inline">{{ t('page_add') }}</span>
+              <span class="sm:hidden">{{ t('page_add_short') }}</span>
             </UButton>
           </div>
         </template>
@@ -32,12 +32,12 @@
         <!-- Page Header -->
         <div class="px-4 sm:px-0">
           <h1 class="text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tight">
-            {{ tr('events_page_title', 'Events') }}
+            {{ t('page_title') }}
           </h1>
           <p
             class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-[0.2em] mt-1 italic"
           >
-            {{ tr('events_subtitle', 'Training Milestones & Racing Calendar') }}
+            {{ t('page_subtitle') }}
           </p>
         </div>
 
@@ -57,16 +57,8 @@
       <!-- Event Form Modal -->
       <UModal
         v-model:open="isEventFormOpen"
-        :title="
-          editingEvent
-            ? tr('events_edit_title', 'Edit Event')
-            : tr('events_add_title', 'Add New Event')
-        "
-        :description="
-          editingEvent
-            ? tr('events_edit_desc', 'Update event details.')
-            : tr('events_add_desc', 'Create a new race or event record.')
-        "
+        :title="editingEvent ? t('page_edit_title') : t('page_add_title')"
+        :description="editingEvent ? t('page_edit_desc') : t('page_add_desc')"
       >
         <template #body>
           <EventForm
@@ -80,14 +72,14 @@
       <!-- Delete Confirmation Modal -->
       <UModal
         v-model:open="isDeleteModalOpen"
-        title="Delete Event"
-        description="Are you sure you want to delete this event? This action cannot be undone."
+        :title="t('page_delete_title')"
+        :description="t('page_delete_desc')"
       >
         <template #body>
           <div class="space-y-4">
             <p>
-              Are you sure you want to delete <strong>{{ eventToDelete?.title }}</strong
-              >?
+              {{ deleteConfirmParts[0] }}<strong>{{ eventToDelete?.title }}</strong
+              >{{ deleteConfirmParts[1] }}
             </p>
             <div class="flex justify-end gap-2">
               <UButton
@@ -98,7 +90,7 @@
                     isDeleteModalOpen = false
                   }
                 "
-                >Cancel</UButton
+                >{{ t('page_cancel') }}</UButton
               >
               <UButton
                 color="error"
@@ -109,7 +101,7 @@
                     void deleteEvent()
                   }
                 "
-                >Delete</UButton
+                >{{ $t({ key: 'a11y_delete', ns: 'common' }) }}</UButton
               >
             </div>
           </div>
@@ -129,17 +121,14 @@
     layout: 'default'
   })
 
-  const { t } = useTranslate('activities')
-  const tr = (key: string, fallback: string) => {
-    if (typeof t.value !== 'function') return fallback
-    const translated = t.value(key)
-    return translated === key ? fallback : translated
-  }
+  const { t } = useTranslate('events')
 
-  useHead({
-    title: () => tr('events_page_title', 'Events'),
-    meta: [{ name: 'description', content: 'Manage your racing calendar and training milestones.' }]
-  })
+  useHead(
+    computed(() => ({
+      title: t.value('page_title'),
+      meta: [{ name: 'description', content: t.value('page_meta_description') }]
+    }))
+  )
 
   const toast = useToast()
   const loading = ref(true)
@@ -149,6 +138,11 @@
   const isDeleteModalOpen = ref(false)
   const eventToDelete = ref<any>(null)
   const deleting = ref(false)
+
+  // The title is rendered in bold, so split the sentence around it.
+  const deleteConfirmParts = computed(() =>
+    t.value('page_delete_confirm', { title: '\u0000' }).split('\u0000')
+  )
 
   // Pagination
   const currentPage = ref(1)
@@ -180,8 +174,8 @@
     } catch (error) {
       console.error('Error fetching events:', error)
       toast.add({
-        title: 'Error',
-        description: 'Failed to load events',
+        title: t.value('page_toast_error'),
+        description: t.value('page_toast_load_failed'),
         color: 'error'
       })
     } finally {
@@ -203,8 +197,10 @@
     isEventFormOpen.value = false
     fetchEvents()
     toast.add({
-      title: 'Success',
-      description: editingEvent.value ? 'Event updated successfully' : 'Event created successfully',
+      title: t.value('page_toast_success'),
+      description: editingEvent.value
+        ? t.value('page_toast_updated')
+        : t.value('page_toast_created'),
       color: 'success'
     })
   }
@@ -224,16 +220,16 @@
       })
 
       toast.add({
-        title: 'Success',
-        description: 'Event deleted successfully',
+        title: t.value('page_toast_success'),
+        description: t.value('page_toast_deleted'),
         color: 'success'
       })
       fetchEvents()
     } catch (error) {
       console.error('Error deleting event:', error)
       toast.add({
-        title: 'Error',
-        description: 'Failed to delete event',
+        title: t.value('page_toast_error'),
+        description: t.value('page_toast_delete_failed'),
         color: 'error'
       })
     } finally {

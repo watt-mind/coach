@@ -2,55 +2,63 @@
   <UForm :state="state" :schema="schema" class="space-y-6" @submit="onSubmit">
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
       <!-- Title & Type -->
-      <UFormField label="Event Title" name="title" required>
-        <UInput v-model="state.title" placeholder="e.g. London Marathon" class="w-full" />
+      <UFormField :label="t('form_title')" name="title" required>
+        <UInput v-model="state.title" :placeholder="t('form_title_placeholder')" class="w-full" />
       </UFormField>
 
-      <UFormField label="Event Type" name="type">
+      <UFormField :label="t('form_type')" name="type">
         <USelect
           v-model="state.type"
           :items="typeOptions"
-          placeholder="Select type"
+          :placeholder="t('form_type_placeholder')"
           class="w-full"
         />
       </UFormField>
 
-      <UFormField label="Sub-Type" name="subType">
+      <UFormField :label="t('form_sub_type')" name="subType">
         <USelect
           v-model="state.subType"
           :items="subTypeOptions"
-          placeholder="Select sub-type"
+          :placeholder="t('form_sub_type_placeholder')"
           class="w-full"
         />
       </UFormField>
 
       <!-- Date & Priority -->
-      <UFormField label="Date" name="date" required>
+      <UFormField :label="t('form_date')" name="date" required>
         <UInput v-model="state.date" type="date" class="w-full" />
       </UFormField>
 
-      <UFormField label="Start Time" name="startTime">
+      <UFormField :label="t('form_start_time')" name="startTime">
         <UInput v-model="state.startTime" type="time" class="w-full" />
       </UFormField>
 
-      <UFormField label="Race Priority" name="priority">
+      <UFormField :label="t('form_priority')" name="priority">
         <USelect v-model="state.priority" :items="priorityOptions" class="w-full" />
       </UFormField>
 
       <!-- Location -->
-      <UFormField label="City" name="city">
-        <UInput v-model="state.city" placeholder="e.g. London" class="w-full" />
+      <UFormField :label="t('form_city')" name="city">
+        <UInput v-model="state.city" :placeholder="t('form_city_placeholder')" class="w-full" />
       </UFormField>
 
-      <UFormField label="Country" name="country">
-        <UInput v-model="state.country" placeholder="e.g. United Kingdom" class="w-full" />
+      <UFormField :label="t('form_country')" name="country">
+        <UInput
+          v-model="state.country"
+          :placeholder="t('form_country_placeholder')"
+          class="w-full"
+        />
       </UFormField>
 
-      <UFormField label="Location/Venue" name="location">
-        <UInput v-model="state.location" placeholder="e.g. Greenwich Park" class="w-full" />
+      <UFormField :label="t('form_venue')" name="location">
+        <UInput
+          v-model="state.location"
+          :placeholder="t('form_venue_placeholder')"
+          class="w-full"
+        />
       </UFormField>
 
-      <UFormField label="Website URL" name="websiteUrl">
+      <UFormField :label="t('form_website')" name="websiteUrl">
         <UInput v-model="state.websiteUrl" placeholder="https://..." class="w-full" />
       </UFormField>
 
@@ -58,22 +66,22 @@
       <div class="flex items-center gap-6 pt-4">
         <UCheckbox
           v-model="state.isVirtual"
-          label="Virtual Event"
+          :label="t('form_virtual')"
           :ui="{ label: 'whitespace-nowrap' }"
         />
         <UCheckbox
           v-model="state.isPublic"
-          label="Public Event"
+          :label="t('form_public')"
           :ui="{ label: 'whitespace-nowrap' }"
         />
       </div>
     </div>
 
     <!-- Description -->
-    <UFormField label="Description" name="description">
+    <UFormField :label="t('form_description')" name="description">
       <UTextarea
         v-model="state.description"
-        placeholder="Additional details about the event..."
+        :placeholder="t('form_description_placeholder')"
         class="w-full"
       />
     </UFormField>
@@ -81,10 +89,10 @@
     <!-- Course Profile -->
     <div class="space-y-4">
       <h4 class="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-tight">
-        Course Profile
+        {{ t('form_course_profile') }}
       </h4>
       <div class="grid grid-cols-2 md:grid-cols-4 gap-6">
-        <UFormField :label="`Distance (${distanceUnit})`" name="distance">
+        <UFormField :label="t('form_distance', { unit: distanceUnit })" name="distance">
           <UInputNumber
             v-model="state.distance"
             :step-snapping="false"
@@ -93,7 +101,7 @@
           />
         </UFormField>
 
-        <UFormField :label="`Elevation (${elevationUnit})`" name="elevation">
+        <UFormField :label="t('form_elevation', { unit: elevationUnit })" name="elevation">
           <UInputNumber
             v-model="state.elevation"
             :placeholder="String(elevationInputValue(4230, units))"
@@ -101,7 +109,7 @@
           />
         </UFormField>
 
-        <UFormField label="Duration (h)" name="expectedDuration">
+        <UFormField :label="t('form_duration')" name="expectedDuration">
           <UInputNumber
             v-model="state.expectedDuration"
             placeholder="6.5"
@@ -110,30 +118,26 @@
           />
         </UFormField>
 
-        <UFormField label="Terrain" name="terrain">
-          <USelect
-            v-model="state.terrain"
-            :items="['Flat', 'Rolling', 'Hilly', 'Mountainous', 'Technical']"
-            class="w-full"
-          />
+        <UFormField :label="t('form_terrain')" name="terrain">
+          <USelect v-model="state.terrain" :items="terrainOptions" class="w-full" />
         </UFormField>
       </div>
     </div>
 
     <!-- Goals Link -->
-    <UFormField label="Link to Goals" name="goalIds">
+    <UFormField :label="t('form_link_goals')" name="goalIds">
       <USelect
         v-model="state.goalIds"
         :items="goalOptions"
         multiple
-        placeholder="Select goals to link"
+        :placeholder="t('form_link_goals_placeholder')"
         class="w-full"
       />
     </UFormField>
 
     <div class="flex justify-end gap-3 pt-4">
       <UButton
-        label="Cancel"
+        :label="t('form_cancel')"
         color="neutral"
         variant="ghost"
         @click="
@@ -144,7 +148,7 @@
       />
       <UButton
         type="submit"
-        :label="isEditing ? 'Update Event' : 'Create Event'"
+        :label="isEditing ? t('form_update') : t('form_create')"
         color="primary"
         :loading="loading"
       />
@@ -153,6 +157,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { z } from 'zod'
   import {
     distanceInputToKm,
@@ -160,6 +165,7 @@
     elevationInputToMeters,
     elevationInputValue
   } from '~/utils/display-units'
+  import { eventTypeLabel } from '~/utils/event-labels'
 
   const props = defineProps<{
     initialData?: any
@@ -169,6 +175,7 @@
 
   const loading = ref(false)
   const toast = useToast()
+  const { t } = useTranslate('events')
   const { getUserLocalDate, getUserDateFromLocal, formatUserDate, timezone } = useFormat()
   const { units, distanceUnit, elevationUnit } = useDistanceUnits()
 
@@ -253,60 +260,56 @@
     state.elevation = elevationInputValue(props.initialData.elevation, units.value)
   })
 
-  const schema = z.object({
-    title: z.string().min(1, 'Title is required'),
-    date: z.string().min(1, 'Date is required'),
-    websiteUrl: z.string().url('Must be a valid URL').optional().or(z.literal(''))
+  const schema = computed(() =>
+    z.object({
+      title: z.string().min(1, t.value('form_title_required')),
+      date: z.string().min(1, t.value('form_date_required')),
+      websiteUrl: z.string().url(t.value('form_url_invalid')).optional().or(z.literal(''))
+    })
+  )
+
+  const terrainOptions = computed(() =>
+    ['Flat', 'Rolling', 'Hilly', 'Mountainous', 'Technical'].map((value) => ({
+      label: t.value(`terrain_${value.toLowerCase()}`),
+      value
+    }))
+  )
+
+  const toOption = (value: string) => ({
+    label:
+      value === 'Cyclotour' ? t.value('type_cyclotour_toertocht') : eventTypeLabel(t.value, value),
+    value
   })
 
-  const typeOptions = [
-    { label: 'Run', value: 'Run' },
-    { label: 'Ride', value: 'Ride' },
-    { label: 'Swim', value: 'Swim' },
-    { label: 'Triathlon', value: 'Triathlon' },
-    { label: 'Other', value: 'Other' }
-  ]
+  const typeOptions = computed(() => ['Run', 'Ride', 'Swim', 'Triathlon', 'Other'].map(toOption))
 
-  const subTypesByMainType: Record<string, { label: string; value: string }[]> = {
-    Run: [
-      { label: 'Running (5k)', value: 'Running (5k)' },
-      { label: 'Running (10k)', value: 'Running (10k)' },
-      { label: 'Half Marathon', value: 'Half Marathon' },
-      { label: 'Marathon', value: 'Marathon' },
-      { label: 'Ultra', value: 'Ultra' },
-      { label: 'Trail Run', value: 'Trail Run' }
-    ],
+  const subTypesByMainType: Record<string, string[]> = {
+    Run: ['Running (5k)', 'Running (10k)', 'Half Marathon', 'Marathon', 'Ultra', 'Trail Run'],
     Ride: [
-      { label: 'Road Race', value: 'Road Race' },
-      { label: 'Criterium', value: 'Criterium' },
-      { label: 'Time Trial', value: 'Time Trial' },
-      { label: 'Gran Fondo', value: 'Gran Fondo' },
-      { label: 'MTB (XC)', value: 'MTB (XC)' },
-      { label: 'MTB (Marathon)', value: 'MTB (Marathon)' },
-      { label: 'Gravel', value: 'Gravel' },
-      { label: 'Cyclocross', value: 'Cyclocross' },
-      { label: 'Social Ride', value: 'Social Ride' },
-      { label: 'Cyclotour (Toertocht)', value: 'Cyclotour' }
+      'Road Race',
+      'Criterium',
+      'Time Trial',
+      'Gran Fondo',
+      'MTB (XC)',
+      'MTB (Marathon)',
+      'Gravel',
+      'Cyclocross',
+      'Social Ride',
+      'Cyclotour'
     ],
-    Swim: [
-      { label: 'Pool Race', value: 'Pool Race' },
-      { label: 'Open Water', value: 'Open Water' }
-    ],
+    Swim: ['Pool Race', 'Open Water'],
     Triathlon: [
-      { label: 'Triathlon (Sprint)', value: 'Triathlon (Sprint)' },
-      { label: 'Triathlon (Olympic)', value: 'Triathlon (Olympic)' },
-      { label: 'Triathlon (70.3)', value: 'Triathlon (70.3)' },
-      { label: 'Triathlon (Full)', value: 'Triathlon (Full)' },
-      { label: 'Duathlon', value: 'Duathlon' },
-      { label: 'Aquathlon', value: 'Aquathlon' }
+      'Triathlon (Sprint)',
+      'Triathlon (Olympic)',
+      'Triathlon (70.3)',
+      'Triathlon (Full)',
+      'Duathlon',
+      'Aquathlon'
     ],
-    Other: [{ label: 'Other', value: 'Other' }]
+    Other: ['Other']
   }
 
-  const subTypeOptions = computed(() => {
-    if (!state.type) return subTypesByMainType['Other']
-    return subTypesByMainType[state.type] || subTypesByMainType['Other']
-  })
+  const subTypeOptions = computed(() => (subTypesByMainType[state.type] || ['Other']).map(toOption))
 
   // Watch type change to reset subType if not compatible
   watch(
@@ -316,18 +319,18 @@
       // Only reset if not editing or if type actually changed by user interaction
       // We check if current subType is valid for new type
       const options = subTypesByMainType[newType] || []
-      if (!options.find((o) => o.value === state.subType)) {
-        state.subType = options[0]?.value || ''
+      if (!options.includes(state.subType)) {
+        state.subType = options[0] || ''
       }
     }
   )
 
-  const priorityOptions = [
-    { label: 'None', value: 'NONE' },
-    { label: 'A Race (Main Goal)', value: 'A' },
-    { label: 'B Race (Preparation)', value: 'B' },
-    { label: 'C Race (Training)', value: 'C' }
-  ]
+  const priorityOptions = computed(() => [
+    { label: t.value('form_priority_none'), value: 'NONE' },
+    { label: t.value('form_priority_a'), value: 'A' },
+    { label: t.value('form_priority_b'), value: 'B' },
+    { label: t.value('form_priority_c'), value: 'C' }
+  ])
 
   const goalOptions = ref<{ label: string; value: string }[]>([])
 
@@ -382,8 +385,8 @@
     } catch (error: any) {
       console.error('Error saving event:', error)
       toast.add({
-        title: 'Error',
-        description: error.data?.message || 'Failed to save event',
+        title: t.value('form_error'),
+        description: error.data?.message || t.value('form_save_failed'),
         color: 'error'
       })
     } finally {
