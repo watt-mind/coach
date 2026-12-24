@@ -1,7 +1,7 @@
 <script setup lang="ts">
   import { useTranslate, useTolgee } from '@tolgee/vue'
-  import type { NavigationMenuItem } from '@nuxt/ui'
   import { useAppLogout } from '#imports'
+  import { getAppNavigation, navPageLocation } from '~/utils/app-navigation'
   import { useCoachingRole } from '~/components/navigation/useCoachingRole'
 
   const { t } = useTranslate('common')
@@ -31,12 +31,6 @@
   // Background Task Monitor State
   const { isOpen: showTriggerMonitor } = useTriggerMonitor()
 
-  const buildVersionDisplay = computed(
-    () =>
-      (config.public.buildVersion as string) ||
-      `v${config.public.version}+${config.public.buildDate}.${config.public.commitHash}.${config.public.buildCodename}`
-  )
-
   const sidebarVersionDisplay = computed(() => {
     return `v${config.public.version}+${config.public.buildCodename}`
   })
@@ -51,32 +45,8 @@
 
   const { trackNavClick } = useAnalytics()
 
-  // CW-103: role-aware Coaching nav — pure athletes (connected to a coach but
-  // never coaching anyone themselves) see a simplified "My Coaches" entry
-  // instead of the full coach roster/teams suite.
-  const { showFullCoachingSuite } = useCoachingRole()
-
-  function wrapNavItems(items: NavigationMenuItem[]): NavigationMenuItem[] {
-    return items.map((item) => {
-      const path =
-        typeof item.to === 'string'
-          ? item.to
-          : item.to && typeof item.to === 'object' && 'path' in item.to
-            ? String(item.to.path)
-            : '/'
-      const label = String(item.label || path)
-      const originalOnSelect = item.onSelect
-
-      return {
-        ...item,
-        onSelect: (event: Event) => {
-          trackNavClick(path, label)
-          originalOnSelect?.(event)
-        },
-        children: item.children ? wrapNavItems(item.children) : undefined
-      }
-    })
-  }
+  // CW-103: only coaches get the Coaching section; everybody else finds coaching in the account menu.
+  const { isCoachForAnyone, isPureAthlete } = useCoachingRole()
 
   // Ensure user data (including subscription) is loaded
   await callOnce(async () => {
@@ -140,621 +110,25 @@
     return !translated || translated === key ? fallback : translated
   }
 
-  // Navigation Items
-  const links = computed<NavigationMenuItem[][]>(() => {
-    // Force re-evaluation on language change or ready state
-    const ready = isTReady.value && typeof t.value === 'function'
-    const lang = tolgee.value.getLanguage()
+  const navSections = computed(() =>
+    getAppNavigation(
+      { nutritionEnabled: nutritionEnabled.value, isCoach: isCoachForAnyone.value },
+      route.path
+    )
+  )
 
-    const primaryLinks: any[] = [
-      {
-        label: navLabel('navigation_dashboard', 'Dashboard'),
-        icon: 'i-lucide-layout-dashboard',
-        to: '/dashboard',
-        active: route.path === '/dashboard' && !route.query.focus,
-        onSelect: () => {
-          open.value = false
-        }
-      },
-      {
-        label: navLabel('navigation_morning_checkin', 'Morning Check-in'),
-        icon: 'i-lucide-sunrise',
-        to: {
-          path: '/dashboard',
-          query: { focus: 'checkin' }
-        },
-        active: route.path === '/dashboard' && route.query.focus === 'checkin',
-        onSelect: () => {
-          open.value = false
-        }
-      },
-      {
-        label: navLabel('navigation_todays_wellness', "Today's Wellness"),
-        icon: 'i-lucide-heart-pulse',
-        to: {
-          path: '/dashboard',
-          query: { focus: 'wellness' }
-        },
-        active: route.path === '/dashboard' && route.query.focus === 'wellness',
-        onSelect: () => {
-          open.value = false
-        }
-      },
-      {
-        label: navLabel('navigation_activities', 'Activities'),
-        icon: 'i-lucide-calendar-days',
-        to: '/activities',
-        onSelect: () => {
-          open.value = false
-        }
-      },
-      ...(nutritionEnabled.value
-        ? [
-            {
-              label: navLabel('navigation_nutrition', 'Nutrition'),
-              icon: 'i-lucide-utensils',
-              to: '/nutrition',
-              onSelect: () => {
-                open.value = false
-              }
-            }
-          ]
-        : []),
-      {
-        label: navLabel('navigation_performance', 'Performance'),
-        icon: 'i-lucide-trending-up',
-        to: '/performance',
-        onSelect: () => {
-          open.value = false
-        }
-      },
-      {
-        label: navLabel('navigation_recommendations', 'Recommendations'),
-        icon: 'i-lucide-sparkles',
-        to: '/recommendations',
-        onSelect: () => {
-          open.value = false
-        }
-      },
-      {
-        label: navLabel('navigation_training_plan', 'Training Plan'),
-        icon: 'i-lucide-calendar',
-        to: '/plan',
-        onSelect: () => {
-          open.value = false
-        }
-      },
-      {
-        label: navLabel('navigation_workouts', 'Workouts'),
-        icon: 'i-lucide-activity',
-        to: '/workouts',
-        onSelect: () => {
-          open.value = false
-        }
-      },
-      {
-        label: navLabel('navigation_fitness', 'Fitness'),
-        icon: 'i-lucide-heart-pulse',
-        to: '/fitness',
-        onSelect: () => {
-          open.value = false
-        }
-      },
-      {
-        label: navLabel('navigation_goals', 'Goals'),
-        icon: 'i-lucide-trophy',
-        to: '/profile/goals',
-        onSelect: () => {
-          open.value = false
-        }
-      },
-      {
-        label: navLabel('navigation_events', 'Events'),
-        icon: 'i-lucide-flag',
-        to: '/events',
-        onSelect: () => {
-          open.value = false
-        }
-      },
-      {
-        label: navLabel('navigation_reports', 'Reports'),
-        icon: 'i-lucide-file-text',
-        to: '/reports',
-        onSelect: () => {
-          open.value = false
-        }
-      },
-      {
-        label: navLabel('navigation_chat', 'AI Chat'),
-        icon: 'i-lucide-message-circle',
-        to: '/chat',
-        onSelect: () => {
-          open.value = false
-        }
-      },
-      {
-        label: navLabel('navigation_library', 'Library'),
-        icon: 'i-lucide-library',
-        defaultOpen: route.path.includes('library') || route.path.includes('analytics/browse'),
-        children: [
-          {
-            label: navLabel('navigation_workouts', 'Workouts'),
-            icon: 'i-lucide-activity',
-            to: '/library/workouts',
-            onSelect: () => {
-              open.value = false
-            }
-          },
-          {
-            label: navLabel('navigation_library_exercises', 'Exercises'),
-            icon: 'i-lucide-dumbbell',
-            to: '/library/exercises',
-            onSelect: () => {
-              open.value = false
-            }
-          },
-          {
-            label: navLabel('navigation_library_plans', 'Plans'),
-            icon: 'i-lucide-scroll-text',
-            to: '/library/plans',
-            onSelect: () => {
-              open.value = false
-            }
-          },
-          {
-            label: navLabel('navigation_charts', 'Charts'),
-            icon: 'i-lucide-area-chart',
-            to: '/analytics/browse',
-            onSelect: () => {
-              open.value = false
-            }
-          }
-        ]
-      },
-      ...(showFullCoachingSuite.value
-        ? [
-            {
-              label: navLabel('navigation_coaching', 'Coaching'),
-              icon: 'i-lucide-users',
-              defaultOpen: route.path.startsWith('/coaching'),
-              children: [
-                {
-                  label: navLabel('navigation_coaching_overview', 'Overview'),
-                  icon: 'i-lucide-layout-dashboard',
-                  to: '/coaching',
-                  exact: true,
-                  onSelect: () => {
-                    open.value = false
-                  }
-                },
-                {
-                  label: navLabel('navigation_coaching_calendar', 'Calendar'),
-                  icon: 'i-lucide-calendar-days',
-                  to: '/coaching/calendar',
-                  onSelect: () => {
-                    open.value = false
-                  }
-                },
-                {
-                  label: navLabel('navigation_coaching_athletes', 'Athletes'),
-                  icon: 'i-lucide-users-round',
-                  to: '/coaching/athletes',
-                  onSelect: () => {
-                    open.value = false
-                  }
-                },
-                {
-                  label: navLabel('navigation_analytics', 'Analytics'),
-                  icon: 'i-lucide-bar-chart-3',
-                  to: '/analytics',
-                  onSelect: () => {
-                    open.value = false
-                  }
-                },
-                {
-                  label: navLabel('navigation_my_coaches', 'My Coaches'),
-                  icon: 'i-lucide-building-2',
-                  to: '/coaching/team',
-                  onSelect: () => {
-                    open.value = false
-                  }
-                }
-              ]
-            }
-          ]
-        : [
-            {
-              label: navLabel('navigation_my_coaches', 'My Coaches'),
-              icon: 'i-lucide-users',
-              to: '/coaching/team',
-              onSelect: () => {
-                open.value = false
-              }
-            }
-          ]),
-      {
-        label: navLabel('navigation_help_center', 'Help Center'),
-        icon: 'i-heroicons-question-mark-circle',
-        to: '/help-center',
-        onSelect: () => {
-          open.value = false
-        }
-      }
-    ]
-
-    if ((user.value as any)?.isAdmin) {
-      primaryLinks.push({
-        label: navLabel('navigation_admin', 'Admin'),
-        icon: 'i-lucide-shield-check',
-        to: '/admin',
-        onSelect: () => {
-          open.value = false
-        }
-      })
-    }
-
-    primaryLinks.push({
-      label: navLabel('navigation_settings_title', 'Settings'),
-      icon: 'i-lucide-settings',
-      defaultOpen: route.path.includes('settings'),
-      children: [
-        {
-          label: navLabel('navigation_settings_profile', 'Profile'),
-          icon: 'i-lucide-user',
-          to: '/profile/settings',
-          onSelect: () => {
-            open.value = false
-          }
-        },
-        {
-          label: navLabel('navigation_settings_ai_coach', 'AI Coach'),
-          icon: 'i-lucide-sparkles',
-          to: '/settings/ai',
-          onSelect: () => {
-            open.value = false
-          }
-        },
-        ...(config.public.stripePublishableKey
-          ? [
-              {
-                label: navLabel('navigation_settings_billing', 'Billing'),
-                icon: 'i-lucide-credit-card',
-                to: '/settings/billing',
-                onSelect: () => {
-                  open.value = false
-                }
-              }
-            ]
-          : []),
-        {
-          label: navLabel('navigation_settings_apps', 'Apps'),
-          icon: 'i-lucide-layout-grid',
-          to: '/settings/apps',
-          onSelect: () => {
-            open.value = false
-          }
-        },
-        {
-          label: navLabel('navigation_settings_developer', 'Developer'),
-          icon: 'i-lucide-code-2',
-          to: '/settings/developer',
-          onSelect: () => {
-            open.value = false
-          }
-        },
-        {
-          label: navLabel('navigation_settings_danger_zone', 'Danger Zone'),
-          icon: 'i-lucide-trash-2',
-          to: '/settings/danger',
-          onSelect: () => {
-            open.value = false
-          }
-        }
-      ]
-    })
-
-    return [wrapNavItems(primaryLinks)]
+  // Without a Coaching section, coaching stays reachable from the account menu.
+  const coachingLink = computed(() => {
+    if (navSections.value.some((section) => section.id === 'coaching')) return null
+    return isPureAthlete.value
+      ? { label: navLabel('navigation_my_coaches', 'My Coaches'), to: '/coaching/team' }
+      : { label: navLabel('navigation_coaching', 'Coaching'), to: '/coaching' }
   })
 
-  const mobileNavSections = computed(() => {
-    const label = navLabel
-    const closeSidebar = () => {
-      open.value = false
-    }
-    const item = (entry: NavigationMenuItem): NavigationMenuItem => {
-      const path =
-        typeof entry.to === 'string'
-          ? entry.to
-          : entry.to && typeof entry.to === 'object' && 'path' in entry.to
-            ? String(entry.to.path)
-            : '/'
-      const itemLabel = String(entry.label || path)
-      const originalOnSelect = entry.onSelect
-
-      return {
-        ...entry,
-        onSelect: (event: Event) => {
-          trackNavClick(path, itemLabel)
-          originalOnSelect?.(event)
-          closeSidebar()
-        },
-        children: entry.children
-          ? entry.children.map((child) => item(child as NavigationMenuItem))
-          : undefined
-      }
-    }
-    const sectionItems = (entries: NavigationMenuItem[]) => entries.map((entry) => item(entry))
-
-    const sections: Array<{
-      id: string
-      label: string
-      defaultOpen?: boolean
-      items: NavigationMenuItem[]
-    }> = [
-      {
-        id: 'primary',
-        label: label('navigation_section_primary', 'Main'),
-        defaultOpen: true,
-        items: sectionItems([
-          {
-            label: label('navigation_dashboard', 'Dashboard'),
-            icon: 'i-lucide-layout-dashboard',
-            to: '/dashboard'
-          },
-          {
-            label: label('navigation_activities', 'Activities'),
-            icon: 'i-lucide-calendar-days',
-            to: '/activities'
-          },
-          ...(nutritionEnabled.value
-            ? [
-                {
-                  label: label('navigation_nutrition', 'Nutrition'),
-                  icon: 'i-lucide-utensils',
-                  to: '/nutrition'
-                }
-              ]
-            : []),
-          {
-            label: label('navigation_training_plan', 'Training Plan'),
-            icon: 'i-lucide-calendar',
-            to: '/plan'
-          },
-          {
-            label: label('navigation_workouts', 'Workouts'),
-            icon: 'i-lucide-activity',
-            to: '/workouts'
-          },
-          {
-            label: label('navigation_chat', 'AI Chat'),
-            icon: 'i-lucide-message-circle',
-            to: '/chat'
-          }
-        ])
-      },
-      {
-        id: 'today',
-        label: label('navigation_section_today', 'Today'),
-        defaultOpen: route.query.focus === 'checkin' || route.query.focus === 'wellness',
-        items: sectionItems([
-          {
-            label: label('navigation_morning_checkin', 'Morning Check-in'),
-            icon: 'i-lucide-sunrise',
-            to: { path: '/dashboard', query: { focus: 'checkin' } },
-            active: route.path === '/dashboard' && route.query.focus === 'checkin'
-          },
-          {
-            label: label('navigation_todays_wellness', "Today's Wellness"),
-            icon: 'i-lucide-heart-pulse',
-            to: { path: '/dashboard', query: { focus: 'wellness' } },
-            active: route.path === '/dashboard' && route.query.focus === 'wellness'
-          }
-        ])
-      },
-      {
-        id: 'analysis',
-        label: label('navigation_section_analysis', 'Analysis'),
-        defaultOpen: [
-          '/performance',
-          '/fitness',
-          '/reports',
-          '/recommendations',
-          '/profile/goals',
-          '/events'
-        ].some((path) => route.path.startsWith(path)),
-        items: sectionItems([
-          {
-            label: label('navigation_performance', 'Performance'),
-            icon: 'i-lucide-trending-up',
-            to: '/performance'
-          },
-          {
-            label: label('navigation_fitness', 'Fitness'),
-            icon: 'i-lucide-heart-pulse',
-            to: '/fitness'
-          },
-          {
-            label: label('navigation_reports', 'Reports'),
-            icon: 'i-lucide-file-text',
-            to: '/reports'
-          },
-          {
-            label: label('navigation_recommendations', 'Recommendations'),
-            icon: 'i-lucide-sparkles',
-            to: '/recommendations'
-          },
-          {
-            label: label('navigation_goals', 'Goals'),
-            icon: 'i-lucide-trophy',
-            to: '/profile/goals'
-          },
-          {
-            label: label('navigation_events', 'Events'),
-            icon: 'i-lucide-flag',
-            to: '/events'
-          }
-        ])
-      },
-      {
-        id: 'library',
-        label: label('navigation_library', 'Library'),
-        defaultOpen: route.path.includes('library') || route.path.includes('analytics/browse'),
-        items: sectionItems([
-          {
-            label: label('navigation_library', 'Library'),
-            icon: 'i-lucide-library',
-            defaultOpen: route.path.includes('library') || route.path.includes('analytics/browse'),
-            children: [
-              {
-                label: navLabel('navigation_workouts', 'Workouts'),
-                icon: 'i-lucide-activity',
-                to: '/library/workouts'
-              },
-              {
-                label: navLabel('navigation_library_exercises', 'Exercises'),
-                icon: 'i-lucide-dumbbell',
-                to: '/library/exercises'
-              },
-              {
-                label: label('navigation_library_plans', 'Plans'),
-                icon: 'i-lucide-scroll-text',
-                to: '/library/plans'
-              },
-              {
-                label: label('navigation_charts', 'Charts'),
-                icon: 'i-lucide-area-chart',
-                to: '/analytics/browse'
-              }
-            ]
-          }
-        ])
-      },
-      {
-        id: 'coaching',
-        label: label('navigation_coaching', 'Coaching'),
-        defaultOpen: route.path.startsWith('/coaching') || route.path === '/analytics',
-        items: sectionItems(
-          showFullCoachingSuite.value
-            ? [
-                {
-                  label: label('navigation_coaching', 'Coaching'),
-                  icon: 'i-lucide-users',
-                  defaultOpen: route.path.startsWith('/coaching') || route.path === '/analytics',
-                  children: [
-                    {
-                      label: label('navigation_coaching_overview', 'Overview'),
-                      icon: 'i-lucide-layout-dashboard',
-                      to: '/coaching',
-                      exact: true
-                    },
-                    {
-                      label: label('navigation_coaching_calendar', 'Calendar'),
-                      icon: 'i-lucide-calendar-days',
-                      to: '/coaching/calendar'
-                    },
-                    {
-                      label: label('navigation_coaching_athletes', 'Athletes'),
-                      icon: 'i-lucide-users-round',
-                      to: '/coaching/athletes'
-                    },
-                    {
-                      label: label('navigation_analytics', 'Analytics'),
-                      icon: 'i-lucide-bar-chart-3',
-                      to: '/analytics'
-                    },
-                    {
-                      label: label('navigation_my_coaches', 'My Coaches'),
-                      icon: 'i-lucide-building-2',
-                      to: '/coaching/team'
-                    }
-                  ]
-                }
-              ]
-            : [
-                {
-                  label: label('navigation_my_coaches', 'My Coaches'),
-                  icon: 'i-lucide-users',
-                  to: '/coaching/team'
-                }
-              ]
-        )
-      },
-      {
-        id: 'account',
-        label: label('navigation_section_account', 'Account'),
-        defaultOpen:
-          route.path.includes('settings') ||
-          route.path.includes('help-center') ||
-          route.path.startsWith('/admin'),
-        items: sectionItems([
-          {
-            label: label('navigation_help_center', 'Help Center'),
-            icon: 'i-heroicons-question-mark-circle',
-            to: '/help-center'
-          },
-          ...((user.value as any)?.isAdmin
-            ? [
-                {
-                  label: label('navigation_admin', 'Admin'),
-                  icon: 'i-lucide-shield-check',
-                  to: '/admin'
-                }
-              ]
-            : []),
-          {
-            label: label('navigation_settings_title', 'Settings'),
-            icon: 'i-lucide-settings',
-            defaultOpen: route.path.includes('settings') || route.path.includes('profile/settings'),
-            children: [
-              {
-                label: label('navigation_settings_profile', 'Profile'),
-                icon: 'i-lucide-user',
-                to: '/profile/settings'
-              },
-              {
-                label: label('navigation_settings_ai_coach', 'AI Coach'),
-                icon: 'i-lucide-sparkles',
-                to: '/settings/ai'
-              },
-              ...(config.public.stripePublishableKey
-                ? [
-                    {
-                      label: label('navigation_settings_billing', 'Billing'),
-                      icon: 'i-lucide-credit-card',
-                      to: '/settings/billing'
-                    }
-                  ]
-                : []),
-              {
-                label: label('navigation_settings_apps', 'Apps'),
-                icon: 'i-lucide-layout-grid',
-                to: '/settings/apps'
-              },
-              {
-                label: label('navigation_settings_developer', 'Developer'),
-                icon: 'i-lucide-code-2',
-                to: '/settings/developer'
-              },
-              {
-                label: label('navigation_settings_danger_zone', 'Danger Zone'),
-                icon: 'i-lucide-trash-2',
-                to: '/settings/danger'
-              }
-            ]
-          }
-        ])
-      }
-    ]
-
-    return sections
-  })
-
-  const mobileSidebarNavRef = ref<{ refresh: () => void } | null>(null)
-
-  watch(open, (isOpen) => {
-    if (!isOpen) return
-    nextTick(() => mobileSidebarNavRef.value?.refresh())
-  })
+  function onNavigate(path: string, label: string) {
+    trackNavClick(path, label)
+    open.value = false
+  }
 
   // Command Palette Groups
   const groups = computed(() => {
@@ -874,7 +248,16 @@
     searchGroups.push({
       id: 'links',
       label: navLabel('navigation_search_go_to', 'Go to'),
-      items: links.value.flat()
+      items: navSections.value.flatMap((section) =>
+        section.pages.map((page) => ({
+          id: `nav-${page.labelKey}-${section.id}`,
+          label: navLabel(page.labelKey, page.label),
+          suffix: section.pages.length > 1 ? navLabel(section.labelKey, section.label) : undefined,
+          icon: page.icon,
+          to: navPageLocation(page),
+          onSelect: () => (open.value = false)
+        }))
+      )
     })
 
     // 6. Settings Group (Deep Links)
@@ -1194,7 +577,7 @@
       collapsible
       resizable
       class="bg-muted border-r border-default print:hidden"
-      :ui="{ footer: 'lg:border-t lg:border-default', body: 'flex min-h-0 flex-col' }"
+      :ui="{ footer: 'border-t border-default', body: 'flex min-h-0 flex-col' }"
       :title="navLabel('navigation_sidebar_title', 'Navigation')"
       :description="navLabel('navigation_sidebar_description', 'Browse Coach Watts destinations')"
       :menu="{
@@ -1205,8 +588,8 @@
       <template #header="{ collapsed }">
         <NuxtLink
           to="/dashboard"
-          class="flex items-center w-full overflow-hidden shrink-0"
-          :class="collapsed ? 'p-1 justify-center' : 'p-4 justify-start lg:justify-center'"
+          class="flex min-w-0 items-center"
+          :class="collapsed ? 'justify-center' : 'px-2.5'"
         >
           <img
             v-if="!collapsed"
@@ -1216,7 +599,7 @@
             height="135"
             loading="eager"
             decoding="async"
-            class="h-8 lg:h-10 w-auto object-contain"
+            class="h-7 w-auto object-contain"
           />
           <img
             v-else
@@ -1226,7 +609,7 @@
             height="537"
             loading="eager"
             decoding="async"
-            class="size-12 object-contain"
+            class="size-10 object-contain"
           />
         </NuxtLink>
       </template>
@@ -1235,32 +618,29 @@
         <UDashboardSearchButton
           :collapsed="collapsed"
           :label="navLabel('navigation_search_button', 'Search...')"
-          :aria-label="
-            isTReady && t('navigation_search_title') !== 'navigation_search_title'
-              ? t('navigation_search_title')
-              : 'Search'
-          "
-          class="mb-4 shrink-0 bg-transparent ring-default"
+          :aria-label="navLabel('navigation_search_title', 'Search')"
+          class="mb-2 shrink-0 bg-transparent ring-default"
         />
 
-        <div class="hidden min-h-0 flex-1 lg:block">
-          <UNavigationMenu
-            :collapsed="collapsed"
-            :items="links[0]"
-            orientation="vertical"
-            tooltip
-          />
-        </div>
-
-        <LayoutMobileSidebarNav ref="mobileSidebarNavRef" :sections="mobileNavSections" />
+        <LayoutSidebarNav
+          :sections="navSections"
+          :collapsed="collapsed"
+          :label="navLabel"
+          @navigate="onNavigate"
+        />
       </template>
 
       <template #footer="{ collapsed }">
-        <LayoutMobileSidebarFooter
+        <LayoutSidebarAccount
           :user="user"
+          :collapsed="collapsed"
+          :version="sidebarVersionDisplay"
+          :show-billing="Boolean(config.public.stripePublishableKey)"
+          :coaching-link="coachingLink"
           :impersonated-email="impersonatedEmail"
           :stopping-impersonation="stoppingImpersonation"
-          :sidebar-version-display="sidebarVersionDisplay"
+          :label="navLabel"
+          @navigate="onNavigate"
           @logout="
             () => {
               void logout('/login')
@@ -1272,152 +652,6 @@
             }
           "
         />
-
-        <div class="hidden w-full lg:block">
-          <div v-if="!collapsed" class="px-4 pb-2">
-            <div class="flex items-center justify-center gap-4 mb-4">
-              <NuxtLink
-                to="https://www.strava.com/clubs/2004142"
-                target="_blank"
-                class="hover:opacity-100 transition-opacity"
-              >
-                <img
-                  src="/images/logos/strava_powered_by_black.png"
-                  alt="Powered by Strava"
-                  width="176"
-                  height="60"
-                  loading="lazy"
-                  decoding="async"
-                  class="h-6 w-auto opacity-75 hover:opacity-100 dark:hidden"
-                />
-                <img
-                  src="/images/logos/strava_powered_by.png"
-                  alt="Powered by Strava"
-                  width="176"
-                  height="60"
-                  loading="lazy"
-                  decoding="async"
-                  class="h-6 w-auto opacity-75 hover:opacity-100 hidden dark:block"
-                />
-              </NuxtLink>
-              <NuxtLink
-                to="https://www.garmin.com"
-                target="_blank"
-                class="hover:opacity-100 transition-opacity"
-              >
-                <img
-                  src="/images/logos/WorksWithGarmin-Black.svg"
-                  alt="Works with Garmin"
-                  width="221"
-                  height="127"
-                  loading="lazy"
-                  decoding="async"
-                  class="h-6 w-auto opacity-75 hover:opacity-100 dark:hidden"
-                />
-                <img
-                  src="/images/logos/WorksWithGarmin-White.svg"
-                  alt="Works with Garmin"
-                  width="221"
-                  height="127"
-                  loading="lazy"
-                  decoding="async"
-                  class="h-6 w-auto opacity-75 hover:opacity-100 hidden dark:block"
-                />
-              </NuxtLink>
-            </div>
-            <USeparator class="mb-4" />
-            <div class="flex items-center justify-center gap-2">
-              <UButton
-                to="https://discord.gg/dPYkzg49T9"
-                target="_blank"
-                color="neutral"
-                variant="ghost"
-                icon="i-simple-icons-discord"
-                size="xs"
-                class="flex-1 justify-center"
-              >
-                Discord
-              </UButton>
-              <USeparator orientation="vertical" class="h-4" />
-              <UButton
-                to="https://github.com/newpush/coach"
-                target="_blank"
-                color="neutral"
-                variant="ghost"
-                icon="i-simple-icons-github"
-                size="xs"
-                class="flex-1 justify-center"
-              >
-                GitHub
-              </UButton>
-            </div>
-            <USeparator class="my-2" />
-          </div>
-
-          <div v-if="!collapsed" class="p-4 flex items-center gap-3">
-            <UAvatar v-if="user" :alt="user.name || user.email || ''" size="md" />
-            <div class="flex-1 min-w-0 flex flex-col items-start gap-0.5">
-              <UTooltip :text="impersonatedEmail || user?.email || ''" :content="{ side: 'right' }">
-                <p class="text-sm font-medium truncate text-highlighted">
-                  {{ user?.name || impersonatedEmail || user?.email }}
-                </p>
-              </UTooltip>
-              <UButton
-                v-if="impersonatedEmail"
-                variant="link"
-                color="warning"
-                size="xs"
-                :padded="false"
-                class="p-0 h-auto font-normal text-yellow-600 hover:text-yellow-700 dark:text-yellow-400 dark:hover:text-yellow-300"
-                :loading="stoppingImpersonation"
-                @click="
-                  () => {
-                    void stopImpersonation()
-                  }
-                "
-              >
-                {{ isTReady ? t('navigation_admin_nav_stop_impersonating') : 'Stop impersonating' }}
-              </UButton>
-              <UButton
-                v-else
-                variant="link"
-                color="neutral"
-                size="xs"
-                :padded="false"
-                class="p-0 h-auto font-normal text-muted hover:text-default"
-                @click="
-                  () => {
-                    void logout('/login')
-                  }
-                "
-              >
-                {{ isTReady ? t('navigation_admin_nav_sign_out') : 'Sign out' }}
-              </UButton>
-            </div>
-            <ColorModeButton />
-          </div>
-
-          <div v-if="!collapsed" class="px-4 pb-0 flex justify-center">
-            <UButton
-              to="/settings/changelog"
-              variant="link"
-              color="neutral"
-              size="xs"
-              :padded="false"
-              class="text-muted font-normal hover:text-toned transition-colors text-2xs"
-            >
-              {{ sidebarVersionDisplay }}
-            </UButton>
-          </div>
-
-          <div v-if="collapsed" class="flex justify-center pb-0">
-            <UTooltip :text="buildVersionDisplay" :popper="{ placement: 'right' }">
-              <span class="text-2xs text-muted font-mono cursor-default">
-                {{ config.public.version }}
-              </span>
-            </UTooltip>
-          </div>
-        </div>
       </template>
     </UDashboardSidebar>
 
