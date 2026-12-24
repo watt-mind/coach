@@ -1,90 +1,402 @@
 <template>
-  <div
-    class="min-h-screen bg-[radial-gradient(circle_at_top,#174033,transparent_18%),radial-gradient(circle_at_top_right,#1e293b,transparent_24%),linear-gradient(180deg,#050816,#0b1120_40%,#050816)] text-gray-100"
-  >
-    <div class="mx-auto max-w-7xl px-0 py-4 sm:px-6 sm:py-8 lg:px-8">
-      <div v-if="pending" class="space-y-6">
-        <USkeleton class="mx-4 h-24 rounded-[1.5rem] sm:mx-0 sm:rounded-[2rem]" />
-        <USkeleton class="mx-4 h-[560px] rounded-[1.5rem] sm:mx-0 sm:rounded-[2rem]" />
-      </div>
+  <div v-if="pending" class="public-wrap space-y-6 py-10">
+    <USkeleton class="h-72 rounded-xl" />
+    <USkeleton class="h-96 rounded-xl" />
+  </div>
+
+  <PublicPageMissing
+    v-else-if="!publicProfile"
+    :title="notFoundTitle"
+    :text="t('pp_page_unavailable')"
+  />
+
+  <!-- While editing, the page stays readable beside the editor. -->
+  <div v-else :class="ownerMode ? 'xl:pe-160' : ''">
+    <PublicOwnerBar v-if="viewer?.isOwner" :editing="ownerMode" :path="route.path">
+      <UButton
+        v-if="ownerMode"
+        color="neutral"
+        variant="outline"
+        class="min-h-11"
+        @click="
+          () => {
+            previewMode = previewMode === 'desktop' ? 'mobile' : 'desktop'
+          }
+        "
+      >
+        {{ previewMode === 'desktop' ? t('pp_mobile_preview') : t('pp_desktop_preview') }}
+      </UButton>
+    </PublicOwnerBar>
+
+    <!-- The sections follow the width of this container, so that the phone preview is true. -->
+    <div class="@container" :class="previewMode === 'mobile' ? 'mx-auto max-w-md' : ''">
+      <PublicPageHero
+        :title="settings.displayName || author?.name || t('pp_public_profile')"
+        :name="settings.displayName || author?.name || t('pp_public_profile')"
+        :avatar="author?.image"
+        :details="heroDetails"
+        :lead="settings.headline"
+        :cover-url="coverImage?.url"
+        :cover-alt="coverImage?.alt || settings.displayName"
+      >
+        <UButton v-if="coachJoinUrl" :to="coachJoinUrl" size="xl" class="mt-8 min-h-12 px-6">
+          {{ t('pp_work_with_me') }}
+        </UButton>
+      </PublicPageHero>
 
       <div
-        v-else-if="!publicProfile"
-        class="mx-4 rounded-[1.5rem] border border-white/10 bg-white/5 p-8 text-center shadow-sm shadow-black/20 sm:mx-0 sm:rounded-[2rem] sm:p-12"
+        v-for="(section, index) in visibleSections"
+        :key="section.id"
+        :class="index % 2 ? 'bg-default' : 'bg-canvas'"
       >
-        <h1 class="text-2xl font-black tracking-tight text-white">
-          {{ role === 'coach' ? t('pp_coach_not_found') : t('pp_athlete_not_found') }}
-        </h1>
-        <p class="mt-3 text-sm text-gray-400">{{ t('pp_page_unavailable') }}</p>
-      </div>
-
-      <div v-else class="space-y-6">
-        <div
-          class="mx-4 flex flex-col gap-3 rounded-[1.5rem] border border-white/10 bg-white/5 p-4 shadow-sm shadow-black/20 sm:mx-0 sm:rounded-[2rem] sm:flex-row sm:items-center sm:justify-between"
+        <p
+          v-if="ownerMode"
+          class="public-wrap border-t-2 border-dashed border-primary pt-2 text-sm font-medium text-primary"
         >
-          <div>
-            <div class="text-xs font-black uppercase tracking-[0.2em] text-emerald-300">
-              {{ role === 'coach' ? t('pp_coach_minisite') : t('pp_athlete_page') }}
-            </div>
-            <div class="mt-1 text-sm text-gray-400">
-              {{ ownerMode ? t('start_owner_hint') : t('pp_public_view') }}
-            </div>
-          </div>
-          <div class="flex flex-wrap gap-2">
+          {{ formatSectionLabel(section.type) }}
+        </p>
+
+        <PublicPageSection
+          v-if="section.type === 'credibility'"
+          :eyebrow="section.content?.eyebrow"
+          :title="sectionTitle(section, 'pp_trust_title')"
+          :intro="section.intro || ownerHint('pp_trust_intro')"
+        >
+          <template v-if="coachJoinUrl" #aside>
             <UButton
-              v-if="viewer?.isOwner && !ownerMode"
-              :to="`${route.path}?edit=1`"
-              color="primary"
-            >
-              {{ t('start_edit') }}
-            </UButton>
-            <UButton
-              v-if="viewer?.isOwner && ownerMode"
-              :to="route.path"
-              color="neutral"
-              variant="soft"
-            >
-              {{ t('start_exit_edit') }}
-            </UButton>
-            <UButton
-              v-if="viewer?.isOwner && ownerMode"
+              :to="coachJoinUrl"
               color="neutral"
               variant="outline"
-              @click="
-                () => {
-                  previewMode = previewMode === 'desktop' ? 'mobile' : 'desktop'
-                }
+              size="xl"
+              class="mt-6 min-h-12 px-5"
+            >
+              {{ t('pp_start_conversation') }}
+            </UButton>
+          </template>
+
+          <div class="space-y-10">
+            <div v-if="shows(section, 'showSpotlight')" class="space-y-6">
+              <div v-if="section.content?.spotlightBody || ownerMode">
+                <h3 class="text-xl font-semibold text-highlighted">
+                  {{ section.content?.spotlightTitle || t('pp_spotlight_title') }}
+                </h3>
+                <PublicRichText
+                  :text="section.content?.spotlightBody || t('pp_spotlight_body')"
+                  class="mt-3"
+                />
+              </div>
+              <dl v-if="facts.length" class="grid gap-6 @lg:grid-cols-2">
+                <div v-for="fact in facts" :key="fact.label" class="border-t border-accented pt-3">
+                  <dt class="text-sm font-medium text-muted">{{ fact.label }}</dt>
+                  <dd class="mt-1 text-xl font-semibold text-highlighted">{{ fact.value }}</dd>
+                </div>
+              </dl>
+            </div>
+            <p v-else-if="ownerMode" class="text-muted">{{ t('pp_enable_spotlight_hint') }}</p>
+
+            <div v-if="section.content?.trustBullets?.length || ownerMode">
+              <h3 class="mb-3 text-xl font-semibold text-highlighted">
+                {{ t('pp_trust_markers') }}
+              </h3>
+              <PublicLineList
+                :items="
+                  section.content?.trustBullets?.length
+                    ? section.content.trustBullets
+                    : [t('pp_trust_markers_empty')]
+                "
+              />
+            </div>
+
+            <div
+              v-if="
+                shows(section, 'showSpecialties') &&
+                !hasOwnSection('specialties') &&
+                (settings.specialties?.length || ownerMode)
               "
             >
-              {{ previewMode === 'desktop' ? t('pp_mobile_preview') : t('pp_desktop_preview') }}
+              <h3 class="mb-3 text-xl font-semibold text-highlighted">{{ t('specialties') }}</h3>
+              <PublicTagList
+                :items="
+                  settings.specialties?.length
+                    ? settings.specialties.slice(0, 6)
+                    : [t('pp_add_specialties_hint')]
+                "
+              />
+            </div>
+
+            <div
+              v-if="
+                shows(section, 'showCredentials') &&
+                !hasOwnSection('credentials') &&
+                (settings.credentials?.length || ownerMode)
+              "
+            >
+              <h3 class="mb-3 text-xl font-semibold text-highlighted">{{ t('credentials') }}</h3>
+              <PublicLineList
+                :items="
+                  settings.credentials?.length
+                    ? settings.credentials.slice(0, 4)
+                    : [t('pp_add_credentials_hint')]
+                "
+              />
+            </div>
+
+            <template v-if="shows(section, 'showSocialProof') && !hasOwnSection('testimonials')">
+              <PublicQuote
+                v-if="testimonials.length"
+                :quote="testimonials[0].quote"
+                :name="testimonials[0].authorName || t('pp_athlete')"
+                :role="testimonials[0].authorRole"
+              />
+              <p v-else-if="ownerMode" class="text-muted">{{ t('pp_add_testimonial_hint') }}</p>
+            </template>
+          </div>
+        </PublicPageSection>
+
+        <PublicPageSection
+          v-else-if="section.type === 'about' || section.type === 'story'"
+          :title="sectionTitle(section, section.type === 'about' ? 'pp_sec_about' : 'pp_story')"
+          :intro="section.intro"
+        >
+          <PublicRichText :text="settings.bio || t('empty_section')" />
+        </PublicPageSection>
+
+        <PublicPageSection
+          v-else-if="section.type === 'specialties'"
+          :title="sectionTitle(section, 'specialties')"
+          :intro="section.intro"
+        >
+          <PublicTagList
+            :items="settings.specialties?.length ? settings.specialties : [t('pp_add_items_hint')]"
+          />
+        </PublicPageSection>
+
+        <PublicPageSection
+          v-else-if="section.type === 'credentials'"
+          :title="sectionTitle(section, 'credentials')"
+          :intro="section.intro"
+        >
+          <PublicLineList
+            :items="settings.credentials?.length ? settings.credentials : [t('pp_add_items_hint')]"
+          />
+        </PublicPageSection>
+
+        <PublicPageSection
+          v-else-if="section.type === 'faq'"
+          :title="sectionTitle(section, 'faq')"
+          :intro="section.intro"
+        >
+          <PublicFaqList
+            :items="
+              section.content?.items?.length
+                ? section.content.items
+                : [{ question: t('pp_faq_empty_q'), answer: t('pp_faq_empty_a') }]
+            "
+          />
+        </PublicPageSection>
+
+        <PublicPageSection
+          v-else-if="section.type === 'testimonials'"
+          wide
+          :title="sectionTitle(section, 'pp_testimonials')"
+          :intro="section.intro"
+        >
+          <div v-if="testimonials.length" class="grid gap-8 @2xl:grid-cols-2">
+            <PublicQuote
+              v-for="item in testimonials"
+              :key="item.id"
+              :quote="item.quote"
+              :name="item.authorName || t('pp_client')"
+              :role="item.authorRole"
+            />
+          </div>
+          <p v-else class="text-muted">{{ t('pp_testimonials_empty_quote') }}</p>
+        </PublicPageSection>
+
+        <PublicPageSection
+          v-else-if="section.type === 'gallery'"
+          wide
+          :title="sectionTitle(section, 'pp_gallery')"
+          :intro="section.intro"
+        >
+          <div v-if="galleryImages.length" class="grid gap-6 @lg:grid-cols-2 @4xl:grid-cols-3">
+            <figure v-for="item in galleryImages" :key="item.id">
+              <img
+                :src="item.url"
+                :alt="item.alt || sectionTitle(section, 'pp_gallery')"
+                loading="lazy"
+                class="aspect-[4/3] w-full rounded-xl object-cover"
+              />
+              <figcaption v-if="item.caption" class="mt-2 text-sm break-words text-muted">
+                {{ item.caption }}
+              </figcaption>
+            </figure>
+          </div>
+          <p v-else class="text-muted">{{ t('pp_gallery_empty_caption') }}</p>
+        </PublicPageSection>
+
+        <PublicPageSection
+          v-else-if="section.type === 'videoIntro'"
+          :title="sectionTitle(section, 'pp_video_intro')"
+          :intro="section.intro"
+        >
+          <iframe
+            v-if="videoEmbedUrl(section)"
+            :src="videoEmbedUrl(section)!"
+            :title="sectionTitle(section, 'pp_video_intro')"
+            class="aspect-video w-full rounded-xl bg-black"
+            allow="
+              accelerometer;
+              autoplay;
+              clipboard-write;
+              encrypted-media;
+              gyroscope;
+              picture-in-picture;
+              web-share;
+            "
+            allowfullscreen
+            referrerpolicy="strict-origin-when-cross-origin"
+          />
+          <p v-else class="text-muted">{{ t('pp_video_empty') }}</p>
+          <p v-if="section.content?.caption" class="mt-4 text-muted">
+            {{ section.content.caption }}
+          </p>
+        </PublicPageSection>
+
+        <PublicPageSection
+          v-else-if="section.type === 'featuredPlans'"
+          wide
+          :title="sectionTitle(section, 'pp_featured_plans')"
+          :intro="section.intro"
+        >
+          <PublicFeaturedPlanShowcase v-if="featuredPlans.length" :plans="featuredPlans" />
+          <p v-else class="text-muted">
+            {{ t('pp_select_plans_hint') }}
+          </p>
+        </PublicPageSection>
+
+        <PublicPageSection
+          v-else-if="section.type === 'allPlans'"
+          :title="sectionTitle(section, 'pp_all_plans')"
+          :intro="section.intro"
+        >
+          <ul v-if="remainingPlans.length">
+            <li
+              v-for="plan in remainingPlans"
+              :key="plan.id"
+              class="border-t border-default last:border-b"
+            >
+              <NuxtLink
+                :to="plan.slug ? buildPublicPlanPath(plan) : '#'"
+                class="group flex items-center justify-between gap-4 py-5"
+              >
+                <span class="min-w-0">
+                  <span
+                    class="block text-lg font-semibold break-words text-highlighted underline-offset-4 group-hover:underline"
+                    >{{ plan.name }}</span
+                  >
+                  <span
+                    v-if="plan.publicHeadline || plan.publicDescription"
+                    class="mt-1 block break-words text-muted"
+                    >{{ plan.publicHeadline || plan.publicDescription }}</span
+                  >
+                </span>
+                <UIcon name="i-ph-arrow-right-bold" class="size-5 shrink-0 text-primary" />
+              </NuxtLink>
+            </li>
+          </ul>
+          <p v-else class="text-muted">{{ t('pp_select_plans_hint') }}</p>
+        </PublicPageSection>
+
+        <PublicClosingBand
+          v-else-if="section.type === 'footerCta'"
+          :title="section.headline || t('footer_title')"
+          :intro="section.intro || ownerHint('pp_footer_coach_intro')"
+        >
+          <UButton v-if="coachJoinUrl" :to="coachJoinUrl" size="xl" class="min-h-12 px-6">
+            {{ section.content?.buttonLabel || t('pp_work_with_me') }}
+          </UButton>
+        </PublicClosingBand>
+
+        <PublicPageSection
+          v-else-if="section.type === 'highlights'"
+          wide
+          :title="sectionTitle(section, 'pp_highlights')"
+          :intro="section.intro"
+        >
+          <dl v-if="highlights.length" class="grid gap-8 @lg:grid-cols-2 @4xl:grid-cols-3">
+            <div
+              v-for="item in highlights"
+              :key="item.id"
+              class="border-t-2 border-inverted pt-4 break-words"
+            >
+              <dt class="font-semibold" :class="item.value ? 'text-muted' : 'text-highlighted'">
+                {{ item.title }}
+              </dt>
+              <dd v-if="item.value" class="mt-1 text-3xl font-semibold text-highlighted">
+                {{ item.value }}
+              </dd>
+              <dd v-if="item.description" class="mt-2 text-muted">{{ item.description }}</dd>
+            </div>
+          </dl>
+          <p v-else class="text-muted">{{ t('pp_highlights_empty_title') }}</p>
+        </PublicPageSection>
+
+        <PublicPageSection
+          v-else-if="section.type === 'achievements'"
+          :title="sectionTitle(section, 'pp_achievements')"
+          :intro="section.intro"
+        >
+          <ul v-if="achievements.length">
+            <li
+              v-for="item in achievements"
+              :key="item.id"
+              class="flex gap-5 border-t border-default py-4"
+            >
+              <span class="w-12 shrink-0 pt-0.5 font-medium break-words text-muted tabular-nums">{{
+                item.year
+              }}</span>
+              <div class="min-w-0 break-words">
+                <h3 class="text-lg font-semibold text-highlighted">{{ item.title }}</h3>
+                <p v-if="item.description" class="mt-1 text-muted">{{ item.description }}</p>
+              </div>
+            </li>
+          </ul>
+          <p v-else class="text-muted">{{ t('pp_achievements_empty_title') }}</p>
+        </PublicPageSection>
+
+        <PublicPageSection
+          v-else-if="section.type === 'links' || section.type === 'socials'"
+          :title="sectionTitle(section, section.type === 'links' ? 'pp_links' : 'pp_socials')"
+          :intro="section.intro"
+        >
+          <div v-if="linksOf(section).length" class="flex flex-wrap gap-3">
+            <UButton
+              v-for="link in linksOf(section)"
+              :key="link.url"
+              :href="link.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              color="neutral"
+              variant="outline"
+              size="xl"
+              class="min-h-12 max-w-full px-5"
+            >
+              {{ link.label }}
             </UButton>
           </div>
-        </div>
+          <p v-else class="text-muted">{{ t('pp_add_links_hint') }}</p>
+        </PublicPageSection>
 
-        <div class="transition-all" :class="previewMode === 'mobile' ? 'mx-auto max-w-md' : ''">
-          <div class="space-y-6">
-            <section
-              v-for="section in visibleSections"
-              :key="section.id"
-              class="relative"
-              :class="
-                ownerMode
-                  ? 'border-y-2 border-dashed border-emerald-400/40 bg-white/5 py-2 sm:rounded-[2rem] sm:border-2 sm:px-2 sm:py-2'
-                  : ''
-              "
-            >
-              <div
-                v-if="ownerMode"
-                class="mb-2 flex items-center justify-between rounded-xl bg-emerald-400/10 px-3 py-2 text-xs font-semibold text-emerald-300"
-              >
-                <span>{{ formatSectionLabel(section.type) }}</span>
-                <span>{{ section.enabled ? t('section_visible') : t('section_hidden') }}</span>
-              </div>
-
-              <component :is="renderSection(section)" />
-            </section>
-          </div>
-        </div>
+        <PublicContactSection
+          v-else-if="section.type === 'contact'"
+          :role="role"
+          :slug="slug"
+          :title="sectionTitle(section, 'pp_contact')"
+          :intro="section.intro"
+          :content="section.content || {}"
+          :owner-mode="ownerMode"
+        />
       </div>
     </div>
 
@@ -106,24 +418,33 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { h } from 'vue'
   import { buildPublicCoachStartPath } from '#shared/public-presence'
   import { buildPublicPlanPath } from '#shared/public-plans'
-  import { renderSafeMarkdown } from '~/utils/publicRichText'
   import {
     formatPublicPresenceApiError,
     getFirstValidationMessage,
     validatePublicProfileDraft
   } from '~/utils/publicPresenceValidation'
   import { getYouTubeEmbedUrl } from '~/utils/strengthExerciseLibrary'
+  import PublicClosingBand from './PublicClosingBand.vue'
   import PublicContactSection from './PublicContactSection.vue'
+  import PublicFaqList from './PublicFaqList.vue'
   import PublicFeaturedPlanShowcase from './PublicFeaturedPlanShowcase.vue'
+  import PublicLineList from './PublicLineList.vue'
+  import PublicOwnerBar from './PublicOwnerBar.vue'
+  import PublicPageHero from './PublicPageHero.vue'
+  import PublicPageMissing from './PublicPageMissing.vue'
+  import PublicPageSection from './PublicPageSection.vue'
   import PublicProfileEditorRail from './PublicProfileEditorRail.vue'
+  import PublicQuote from './PublicQuote.vue'
+  import PublicRichText from './PublicRichText.vue'
+  import PublicTagList from './PublicTagList.vue'
 
   const { serverError, serverText } = useServerMessage()
 
   const { t } = useTranslate('public-coach')
   const { t: tCommon } = useTranslate('common')
+  const { enumLabel } = useEnumLabel()
   const validationText = (key: string) => tCommon.value(key)
 
   const props = defineProps<{
@@ -155,6 +476,9 @@
     key: () => `${props.role}-public-profile-${slug.value}`
   })
 
+  const notFoundTitle = computed(() =>
+    t.value(props.role === 'coach' ? 'pp_coach_not_found' : 'pp_athlete_not_found')
+  )
   const publicProfile = computed(() => (data.value as any)?.profile || null)
   const viewer = computed(() => (data.value as any)?.viewer || null)
   const author = computed(() => (data.value as any)?.author || null)
@@ -213,11 +537,14 @@
   const coachJoinUrl = computed(() =>
     props.role === 'coach' ? buildPublicCoachStartPath(resolvedProfile.value?.settings?.slug) : null
   )
-  const visibleSections = computed(() =>
-    [...(resolvedProfile.value?.sections || [])]
-      .filter((section: any) => section.enabled)
+  const visibleSections = computed(() => {
+    const sections = [...(resolvedProfile.value?.sections || [])]
+      .filter((section: any) => section.enabled && section.type !== 'hero')
+      .filter((section: any) => ownerMode.value || hasContent(section))
       .sort((a: any, b: any) => a.order - b.order)
-  )
+    // Right under the hero, the closing button would only repeat the one above it.
+    return !ownerMode.value && sections[0]?.type === 'footerCta' ? sections.slice(1) : sections
+  })
 
   const coverImage = computed(
     () => resolvedProfile.value?.media?.find((image: any) => image.kind === 'cover') || null
@@ -227,25 +554,17 @@
       .filter((image: any) => image.kind === 'gallery')
       .sort((a: any, b: any) => a.order - b.order)
   )
-  const sectionSurfaceClass =
-    'rounded-none border-y border-white/10 bg-[#0f172a]/85 p-5 shadow-sm shadow-black/30 backdrop-blur sm:rounded-[2rem] sm:border sm:p-6'
-  const sectionSurfaceSoftClass =
-    'rounded-none border-y border-white/10 bg-[#09101d]/75 p-5 shadow-sm shadow-black/30 backdrop-blur sm:rounded-[2rem] sm:border sm:p-6'
-  const sectionGradientClass =
-    'rounded-none border-y border-white/10 bg-[linear-gradient(135deg,rgba(16,185,129,0.08),rgba(15,23,42,0.96))] p-5 shadow-sm shadow-black/30 backdrop-blur sm:rounded-[2rem] sm:border sm:p-8'
-  const heroSurfaceClass =
-    'overflow-hidden rounded-none border-y border-white/10 bg-[#0f172a]/90 shadow-sm shadow-black/30 backdrop-blur sm:rounded-[2.4rem] sm:border'
-  const footerSurfaceClass =
-    'rounded-none border-y border-default/70 bg-[linear-gradient(135deg,#052e16,#14532d)] p-6 text-white shadow-sm sm:rounded-[2.2rem] sm:border sm:p-8'
-
   const canonicalUrl = computed(
-    () => `${runtimeConfig.public.siteUrl || requestUrl.origin}/${props.role}/${slug.value}`
+    () =>
+      `${String(runtimeConfig.public.siteUrl || requestUrl.origin).replace(/\/$/, '')}/${props.role}/${slug.value}`
   )
 
   useSeoMeta({
     title: () =>
       resolvedProfile.value?.settings?.seoTitle ||
-      `${resolvedProfile.value?.settings?.displayName || author.value?.name || t.value('pp_profile')} | Coach Watts`,
+      resolvedProfile.value?.settings?.displayName ||
+      author.value?.name ||
+      notFoundTitle.value,
     description: () =>
       resolvedProfile.value?.settings?.seoDescription ||
       resolvedProfile.value?.settings?.bio ||
@@ -283,941 +602,109 @@
     )
   }
 
-  function renderSection(section: any) {
-    const settings = resolvedProfile.value?.settings || {}
+  const settings = computed(() => resolvedProfile.value?.settings || {})
+  const testimonials = computed(() => resolvedProfile.value?.testimonials || [])
+  const highlights = computed(() => resolvedProfile.value?.highlights || [])
+  const achievements = computed(() => resolvedProfile.value?.achievements || [])
 
-    if (section.type === 'hero') {
-      return h('section', { class: heroSurfaceClass }, [
-        coverImage.value
-          ? h('img', {
-              src: coverImage.value.url,
-              alt: coverImage.value.alt || settings.displayName || t.value('pp_cover_image'),
-              class: 'h-56 w-full object-cover'
-            })
-          : h('div', {
-              class: 'h-56 w-full bg-[linear-gradient(135deg,#064e3b_0%,#0f172a_45%,#3f2a13_100%)]'
-            }),
-        h(
-          'div',
-          { class: 'grid gap-6 p-5 sm:p-6 md:grid-cols-[auto_minmax(0,1fr)_auto] md:items-start' },
-          [
-            h(
-              'div',
-              { class: 'flex justify-center md:justify-start' },
-              h(resolveComponent('UAvatar'), {
-                src: author.value?.image || undefined,
-                alt: settings.displayName || author.value?.name,
-                size: '3xl',
-                class: 'border-4 border-white/10 shadow-lg shadow-black/30'
-              })
-            ),
-            h('div', { class: 'min-w-0' }, [
-              h(
-                'p',
-                { class: 'text-xs font-black uppercase tracking-[0.22em] text-emerald-300' },
-                props.role === 'coach' ? t.value('pp_coach_profile') : t.value('pp_athlete_profile')
-              ),
-              h(
-                'h1',
-                { class: 'mt-3 text-3xl font-black tracking-tight text-white sm:text-5xl' },
-                settings.displayName || author.value?.name || t.value('pp_public_profile')
-              ),
-              settings.coachingBrand
-                ? h(
-                    'p',
-                    { class: 'mt-2 text-xl font-semibold text-slate-300' },
-                    settings.coachingBrand
-                  )
-                : null,
-              settings.headline
-                ? h(
-                    'p',
-                    { class: 'mt-4 max-w-3xl text-lg leading-8 text-slate-300' },
-                    settings.headline
-                  )
-                : null,
-              h('div', { class: 'mt-5 flex flex-wrap gap-2' }, [
-                settings.location
-                  ? h(
-                      'span',
-                      {
-                        class:
-                          'rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-slate-300'
-                      },
-                      settings.location
-                    )
-                  : null,
-                ...(props.role === 'athlete'
-                  ? (settings.focusSports || []).map((sport: string) =>
-                      h(
-                        'span',
-                        {
-                          class:
-                            'rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-slate-300'
-                        },
-                        sport
-                      )
-                    )
-                  : [])
-              ])
-            ]),
-            props.role === 'coach' && coachJoinUrl.value
-              ? h(
-                  'div',
-                  { class: 'flex md:justify-end' },
-                  h(
-                    resolveComponent('NuxtLink'),
-                    {
-                      to: coachJoinUrl.value,
-                      class:
-                        'inline-flex items-center justify-center rounded-full bg-emerald-400 px-5 py-3 text-sm font-semibold text-emerald-950 shadow-sm transition hover:opacity-90'
-                    },
-                    () => t.value('pp_work_with_me')
-                  )
-                )
-              : null
-          ]
-        )
-      ])
-    }
-
-    if (section.type === 'credibility') {
-      return renderCredibilitySection(section)
-    }
-
-    if (section.type === 'about' || section.type === 'story') {
-      return renderTextSection(
-        section.headline ||
-          section.title ||
-          (section.type === 'about' ? t.value('pp_sec_about') : t.value('pp_story')),
-        settings.bio,
-        section.intro
-      )
-    }
-
-    if (section.type === 'specialties') {
-      return renderTagSection(
-        section.headline || section.title || t.value('specialties'),
-        settings.specialties || [],
-        section.intro
-      )
-    }
-
-    if (section.type === 'credentials') {
-      return renderTagSection(
-        section.headline || section.title || t.value('credentials'),
-        settings.credentials || [],
-        section.intro
-      )
-    }
-
-    if (section.type === 'faq') {
-      return renderFaqSection(
-        section.headline || section.title || t.value('faq'),
-        section.content?.items || [],
-        section.intro
-      )
-    }
-
-    if (section.type === 'testimonials') {
-      return renderQuoteSection(
-        section.headline || section.title || t.value('pp_testimonials'),
-        resolvedProfile.value?.testimonials || [],
-        section.intro
-      )
-    }
-
-    if (section.type === 'gallery') {
-      return renderGallerySection(
-        section.headline || section.title || t.value('pp_gallery'),
-        galleryImages.value,
-        section.intro
-      )
-    }
-
-    if (section.type === 'videoIntro') {
-      return renderVideoSection(
-        section.headline || section.title || t.value('pp_video_intro'),
-        section.content || {},
-        section.intro
-      )
-    }
-
-    if (section.type === 'featuredPlans') {
-      if (!featuredPlans.value.length && !ownerMode.value) return h('div')
-      return h('section', { class: 'space-y-5' }, [
-        section.headline || section.intro
-          ? h(
-              'div',
-              { class: 'px-4 sm:px-2' },
-              renderSectionHeading(
-                section.headline || section.title || t.value('pp_featured_plans'),
-                section.intro
-              )
-            )
-          : null,
-        h(PublicFeaturedPlanShowcase, {
-          plans: featuredPlans.value
-        })
-      ])
-    }
-
-    if (section.type === 'allPlans') {
-      return renderPlanSection(
-        section.headline || section.title || t.value('pp_all_plans'),
-        remainingPlans.value,
-        section.intro
-      )
-    }
-
-    if (section.type === 'footerCta') {
-      return renderFooterCta(
-        props.role === 'coach' ? coachJoinUrl.value : settings.ctaUrl,
-        section.headline,
-        section.intro,
-        section.content?.buttonLabel
-      )
-    }
-
-    if (section.type === 'highlights') {
-      return renderHighlightSection(
-        section.headline || section.title || t.value('pp_highlights'),
-        resolvedProfile.value?.highlights || [],
-        section.intro
-      )
-    }
-
-    if (section.type === 'achievements') {
-      return renderAchievementSection(
-        section.headline || section.title || t.value('pp_achievements'),
-        resolvedProfile.value?.achievements || [],
-        section.intro
-      )
-    }
-
-    if (section.type === 'links') {
-      return renderLinksSection(
-        settings.socialLinks || [],
-        settings.websiteUrl,
-        section.headline || section.title || t.value('pp_links'),
-        section.intro,
-        section.content?.websiteLabel
-      )
-    }
-
-    if (section.type === 'socials') {
-      return renderLinksSection(
-        settings.socialLinks || [],
-        settings.websiteUrl,
-        section.headline || section.title || t.value('pp_socials'),
-        section.intro || t.value('pp_socials_intro'),
-        section.content?.websiteLabel
-      )
-    }
-
-    if (section.type === 'contact') {
-      return h(PublicContactSection, {
-        role: props.role,
-        slug: slug.value,
-        title: section.headline || section.title || t.value('pp_contact'),
-        intro: section.intro,
-        content: section.content || {},
-        ownerMode: ownerMode.value
-      })
-    }
-
-    return h('div')
-  }
-
-  function renderCardSection(title: string, cards: any[], intro?: string | null) {
-    if (!cards.length && !ownerMode.value) return h('div')
-    return h('section', { class: sectionSurfaceClass }, [
-      ...renderSectionHeading(title, intro),
-      h('div', { class: 'mt-5 grid gap-4 md:grid-cols-3' }, cards)
-    ])
-  }
-
-  function formatEnumLabel(value?: string | null) {
-    if (!value) return null
-    return value
-      .toLowerCase()
-      .split('_')
-      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-      .join(' ')
-  }
-
-  function renderCredibilitySection(section: any) {
-    const settings = resolvedProfile.value?.settings || {}
-    const testimonials = resolvedProfile.value?.testimonials || []
-    const specialties = settings.specialties || []
-    const credentials = settings.credentials || []
-    const eyebrow = section.content?.eyebrow || t.value('pp_proof_points')
-    const spotlightTitle = section.content?.spotlightTitle || t.value('pp_spotlight_title')
-    const spotlightBody = section.content?.spotlightBody || t.value('pp_spotlight_body')
-    const trustBullets = Array.isArray(section.content?.trustBullets)
-      ? section.content.trustBullets
-      : []
-    const showSpotlight = section.content?.showSpotlight !== false
-    const showSpecialties = section.content?.showSpecialties !== false
-    const showCredentials = section.content?.showCredentials !== false
-    const showSocialProof = section.content?.showSocialProof !== false
-    const title = section.headline || section.title || t.value('pp_trust_title')
-    const intro = section.intro || t.value('pp_trust_intro')
-    const sportsCovered = [
-      ...new Set(
-        availablePlans.value
-          .map((plan: any) => formatEnumLabel(plan.primarySport) || plan.primarySport)
-          .filter(Boolean)
-      )
+  const heroDetails = computed(() =>
+    [
+      settings.value.coachingBrand,
+      settings.value.location,
+      ...(props.role === 'athlete' ? settings.value.focusSports || [] : [])
     ]
-    const metrics = [
-      {
-        label: t.value('pp_published_plans'),
-        value: availablePlans.value.length.toString(),
-        blurb: availablePlans.value.length
-          ? t.value('pp_published_plans_blurb')
-          : t.value('pp_published_plans_empty')
-      },
-      {
-        label: t.value('pp_sports_covered'),
-        value: sportsCovered.length.toString(),
-        blurb: sportsCovered.length
-          ? sportsCovered.slice(0, 3).join(' • ')
-          : t.value('pp_sports_covered_empty')
-      },
-      {
-        label: t.value('pp_testimonials'),
-        value: testimonials.length.toString(),
-        blurb: testimonials.length
-          ? t.value('pp_testimonials_blurb')
-          : t.value('pp_testimonials_empty_blurb')
-      }
+      .filter(Boolean)
+      .join(' · ')
+  )
+
+  const facts = computed(() => {
+    const plans = availablePlans.value
+    const sports = [
+      ...new Set(plans.map((plan: any) => enumLabel(plan.primarySport)).filter(Boolean))
     ]
-
-    const hasContent =
-      metrics.some((metric) => Number(metric.value) > 0) ||
-      (showSpecialties && specialties.length > 0) ||
-      (showCredentials && credentials.length > 0) ||
-      (showSocialProof && testimonials.length > 0) ||
-      (showSpotlight && Boolean(spotlightBody)) ||
-      trustBullets.length > 0
-
-    if (!hasContent && !ownerMode.value) return h('div')
-
-    return h(
-      'section',
-      {
-        class: sectionGradientClass
-      },
-      [
-        h('div', { class: 'flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between' }, [
-          h('div', { class: 'max-w-2xl' }, [
-            eyebrow
-              ? h(
-                  'div',
-                  { class: 'text-xs font-black uppercase tracking-[0.22em] text-emerald-300' },
-                  eyebrow
-                )
-              : null,
-            h('h2', { class: 'mt-2 text-3xl font-black tracking-tight text-white' }, title),
-            intro ? h('p', { class: 'mt-3 text-sm leading-7 text-slate-300' }, intro) : null
-          ]),
-          coachJoinUrl.value
-            ? h(
-                resolveComponent('NuxtLink'),
-                {
-                  to: coachJoinUrl.value,
-                  class:
-                    'inline-flex items-center justify-center rounded-full border border-emerald-400/30 bg-emerald-400/10 px-4 py-2 text-sm font-semibold text-emerald-200 transition hover:border-emerald-300/50 hover:bg-emerald-400/15'
-                },
-                () => t.value('pp_start_conversation')
-              )
-            : null
-        ]),
-        h(
-          'div',
-          { class: 'mt-6 grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(340px,0.85fr)]' },
-          [
-            h('div', { class: 'space-y-4' }, [
-              showSpotlight || ownerMode.value
-                ? h(
-                    'div',
-                    {
-                      class:
-                        'rounded-[1.4rem] border border-emerald-300/15 bg-black/20 p-5 sm:rounded-[1.8rem] sm:p-6'
-                    },
-                    [
-                      h(
-                        'div',
-                        {
-                          class: 'flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between'
-                        },
-                        [
-                          h('div', { class: 'max-w-2xl' }, [
-                            h(
-                              'div',
-                              {
-                                class:
-                                  'text-[10px] font-black uppercase tracking-[0.18em] text-emerald-300/90'
-                              },
-                              spotlightTitle
-                            ),
-                            showSpotlight
-                              ? h('div', { class: 'mt-3 text-sm leading-7 text-slate-200' }, [
-                                  renderRichTextBlock(spotlightBody)
-                                ])
-                              : ownerMode.value
-                                ? h(
-                                    'p',
-                                    { class: 'mt-3 text-sm leading-6 text-slate-400' },
-                                    t.value('pp_enable_spotlight_hint')
-                                  )
-                                : null
-                          ]),
-                          h(
-                            'div',
-                            {
-                              class: 'grid min-w-0 gap-3 sm:grid-cols-3 lg:w-[360px] lg:grid-cols-1'
-                            },
-                            metrics.map((metric) =>
-                              h(
-                                'div',
-                                {
-                                  class:
-                                    'rounded-[1.4rem] border border-white/10 bg-white/[0.03] px-4 py-4'
-                                },
-                                [
-                                  h(
-                                    'div',
-                                    {
-                                      class:
-                                        'text-[10px] font-black uppercase tracking-[0.18em] text-slate-400'
-                                    },
-                                    metric.label
-                                  ),
-                                  h(
-                                    'div',
-                                    { class: 'mt-2 text-3xl font-black tracking-tight text-white' },
-                                    metric.value
-                                  ),
-                                  h(
-                                    'p',
-                                    { class: 'mt-2 text-sm leading-6 text-slate-300' },
-                                    metric.blurb
-                                  )
-                                ]
-                              )
-                            )
-                          )
-                        ]
-                      )
-                    ]
-                  )
-                : null,
-              trustBullets.length || ownerMode.value
-                ? h('div', { class: 'rounded-[1.6rem] border border-white/10 bg-black/20 p-5' }, [
-                    h(
-                      'div',
-                      {
-                        class: 'text-[10px] font-black uppercase tracking-[0.18em] text-slate-400'
-                      },
-                      t.value('pp_trust_markers')
-                    ),
-                    h(
-                      'div',
-                      { class: 'mt-4 grid gap-3 sm:grid-cols-2' },
-                      (trustBullets.length
-                        ? trustBullets
-                        : [t.value('pp_trust_markers_empty')]
-                      ).map((item: string) =>
-                        h(
-                          'div',
-                          {
-                            class:
-                              'rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm leading-6 text-slate-200'
-                          },
-                          [
-                            h('div', { class: 'flex items-start gap-3' }, [
-                              h('span', {
-                                class: 'mt-1 inline-flex h-2.5 w-2.5 rounded-full bg-emerald-300/80'
-                              }),
-                              h('span', item)
-                            ])
-                          ]
-                        )
-                      )
-                    )
-                  ])
-                : null
-            ]),
-            h('div', { class: 'space-y-4' }, [
-              (showSpecialties && specialties.length) || ownerMode.value
-                ? h('div', { class: 'rounded-[1.6rem] border border-white/10 bg-black/20 p-5' }, [
-                    h(
-                      'div',
-                      {
-                        class: 'text-[10px] font-black uppercase tracking-[0.18em] text-slate-400'
-                      },
-                      t.value('specialties')
-                    ),
-                    h(
-                      'div',
-                      { class: 'mt-4 flex flex-wrap gap-2' },
-                      (showSpecialties && specialties.length
-                        ? specialties.slice(0, 6)
-                        : [t.value('pp_add_specialties_hint')]
-                      ).map((item: string) =>
-                        h(
-                          'span',
-                          {
-                            class:
-                              'rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-sm font-medium text-slate-200'
-                          },
-                          item
-                        )
-                      )
-                    )
-                  ])
-                : null,
-              (showCredentials && credentials.length) ||
-              (showSocialProof && testimonials.length) ||
-              ownerMode.value
-                ? h('div', { class: 'rounded-[1.6rem] border border-white/10 bg-black/20 p-5' }, [
-                    h(
-                      'div',
-                      {
-                        class:
-                          'grid gap-4 md:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] md:items-start'
-                      },
-                      [
-                        showCredentials || ownerMode.value
-                          ? h('div', { class: 'space-y-3' }, [
-                              h(
-                                'div',
-                                {
-                                  class:
-                                    'text-[10px] font-black uppercase tracking-[0.18em] text-slate-400'
-                                },
-                                t.value('credentials')
-                              ),
-                              ...(showCredentials && credentials.length
-                                ? credentials.slice(0, 4).map((credential: string) =>
-                                    h(
-                                      'div',
-                                      {
-                                        class:
-                                          'rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm font-medium text-slate-200'
-                                      },
-                                      credential
-                                    )
-                                  )
-                                : ownerMode.value && showCredentials
-                                  ? [
-                                      h(
-                                        'p',
-                                        { class: 'text-sm leading-6 text-slate-400' },
-                                        t.value('pp_add_credentials_hint')
-                                      )
-                                    ]
-                                  : [])
-                            ])
-                          : null,
-                        showSocialProof || ownerMode.value
-                          ? h('div', { class: 'space-y-3' }, [
-                              h(
-                                'div',
-                                {
-                                  class:
-                                    'text-[10px] font-black uppercase tracking-[0.18em] text-slate-400'
-                                },
-                                t.value('social_proof')
-                              ),
-                              showSocialProof && testimonials.length
-                                ? h(
-                                    'blockquote',
-                                    {
-                                      class:
-                                        'rounded-2xl border border-emerald-400/15 bg-emerald-400/5 p-4'
-                                    },
-                                    [
-                                      h(
-                                        'p',
-                                        { class: 'text-sm leading-7 text-slate-200' },
-                                        `“${testimonials[0].quote}”`
-                                      ),
-                                      h(
-                                        'footer',
-                                        { class: 'mt-3 text-sm font-semibold text-white' },
-                                        testimonials[0].authorName || t.value('pp_athlete')
-                                      ),
-                                      testimonials[0].authorRole
-                                        ? h(
-                                            'div',
-                                            { class: 'text-xs text-slate-400' },
-                                            testimonials[0].authorRole
-                                          )
-                                        : null
-                                    ]
-                                  )
-                                : ownerMode.value && showSocialProof
-                                  ? h(
-                                      'p',
-                                      { class: 'text-sm leading-6 text-slate-400' },
-                                      t.value('pp_add_testimonial_hint')
-                                    )
-                                  : null
-                            ])
-                          : null
-                      ]
-                    )
-                  ])
-                : null
-            ])
-          ]
-        )
-      ]
-    )
-  }
-
-  function renderSectionHeading(title: string, intro?: string | null) {
     return [
-      h('h2', { class: 'text-2xl font-black tracking-tight text-white' }, title),
-      intro ? h('p', { class: 'mt-3 max-w-3xl text-sm leading-7 text-slate-400' }, intro) : null
-    ]
+      plans.length ? { label: t.value('pp_published_plans'), value: String(plans.length) } : null,
+      sports.length ? { label: t.value('pp_sports_covered'), value: sports.join(', ') } : null
+    ].filter((fact) => fact !== null)
+  })
+
+  function sectionTitle(section: any, fallbackKey: string) {
+    return section.headline || section.title || t.value(fallbackKey)
   }
 
-  function renderRichTextBlock(text?: string | null) {
-    const html = renderSafeMarkdown(text)
-    return h('div', {
-      class:
-        'prose prose-invert prose-p:text-slate-300 prose-headings:text-white prose-strong:text-white prose-li:text-slate-300 prose-img:my-6 prose-img:rounded-2xl prose-img:border prose-img:border-white/10 prose-img:shadow-sm prose-img:shadow-black/30 max-w-none leading-8',
-      innerHTML: html || `<p>${t.value('empty_section')}</p>`
-    })
+  /** Advice for the owner in place of a text they have not written. Visitors never see it. */
+  function ownerHint(key: string) {
+    return ownerMode.value ? t.value(key) : null
   }
 
-  function renderTextSection(title: string, text?: string | null, intro?: string | null) {
-    if (!text && !ownerMode.value) return h('div')
-    return h('section', { class: sectionSurfaceClass }, [
-      ...renderSectionHeading(title, intro),
-      h('div', { class: 'mt-4' }, [renderRichTextBlock(text)])
-    ])
+  function shows(section: any, setting: string) {
+    return section.content?.[setting] !== false
   }
 
-  function renderTagSection(title: string, items: string[], intro?: string | null) {
-    if (!items.length && !ownerMode.value) return h('div')
-    return h('section', { class: sectionSurfaceClass }, [
-      ...renderSectionHeading(title, intro),
-      h(
-        'div',
-        { class: 'mt-4 flex flex-wrap gap-2' },
-        (items.length ? items : [t.value('pp_add_items_hint')]).map((item) =>
-          h(
-            'span',
-            {
-              class:
-                'rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-slate-300'
-            },
-            item
-          )
+  /** Visitors see each list once: in its own section, when the page has one. */
+  function hasOwnSection(type: string) {
+    return !ownerMode.value && visibleSections.value.some((section: any) => section.type === type)
+  }
+
+  function videoEmbedUrl(section: any) {
+    return getYouTubeEmbedUrl(section.content?.videoUrl)
+  }
+
+  function linksOf(section: any): Array<{ label: string; url: string }> {
+    const { websiteUrl, socialLinks } = settings.value
+    const website = websiteUrl
+      ? [{ label: section.content?.websiteLabel || t.value('pp_website'), url: websiteUrl }]
+      : []
+    return [...website, ...(socialLinks || [])]
+  }
+
+  /** The owner sees every switched-on section, visitors only those with something in them. */
+  function hasContent(section: any): boolean {
+    const content = section.content || {}
+    switch (section.type) {
+      case 'credibility':
+        return Boolean(
+          (shows(section, 'showSpotlight') && (content.spotlightBody || facts.value.length)) ||
+          (shows(section, 'showSpecialties') && settings.value.specialties?.length) ||
+          (shows(section, 'showCredentials') && settings.value.credentials?.length) ||
+          (shows(section, 'showSocialProof') && testimonials.value.length) ||
+          content.trustBullets?.length ||
+          section.headline ||
+          section.intro
         )
-      )
-    ])
-  }
-
-  function renderFaqSection(title: string, items: any[], intro?: string | null) {
-    if (!items.length && !ownerMode.value) return h('div')
-    return h('section', { class: sectionSurfaceClass }, [
-      ...renderSectionHeading(title, intro),
-      h(
-        'div',
-        { class: 'mt-5 space-y-3' },
-        (items.length
-          ? items
-          : [
-              {
-                question: t.value('pp_faq_empty_q'),
-                answer: t.value('pp_faq_empty_a')
-              }
-            ]
-        ).map((item: any) =>
-          h('details', { class: 'rounded-2xl border border-white/10 bg-white/5 p-5 group' }, [
-            h(
-              'summary',
-              { class: 'cursor-pointer list-none text-base font-semibold text-white' },
-              item.question
-            ),
-            h('div', { class: 'mt-3 text-sm leading-7 text-slate-300' }, [
-              renderRichTextBlock(item.answer)
-            ])
-          ])
-        )
-      )
-    ])
-  }
-
-  function renderQuoteSection(title: string, items: any[], intro?: string | null) {
-    if (!items.length && !ownerMode.value) return h('div')
-    return h('section', { class: sectionSurfaceClass }, [
-      ...renderSectionHeading(title, intro),
-      h(
-        'div',
-        { class: 'mt-5 grid gap-4 md:grid-cols-2' },
-        (items.length
-          ? items
-          : [{ quote: t.value('pp_testimonials_empty_quote'), authorName: t.value('pp_you') }]
-        ).map((item: any) =>
-          h('blockquote', { class: 'rounded-2xl border border-white/10 bg-white/5 p-5' }, [
-            h('p', { class: 'text-base leading-7 text-slate-300' }, `“${item.quote}”`),
-            h(
-              'footer',
-              { class: 'mt-4 text-sm font-semibold text-white' },
-              item.authorName || t.value('pp_client')
-            ),
-            item.authorRole ? h('div', { class: 'text-xs text-slate-400' }, item.authorRole) : null
-          ])
-        )
-      )
-    ])
-  }
-
-  function renderGallerySection(title: string, items: any[], intro?: string | null) {
-    if (!items.length && !ownerMode.value) return h('div')
-    return h('section', { class: sectionSurfaceClass }, [
-      ...renderSectionHeading(title, intro),
-      h(
-        'div',
-        { class: 'mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3' },
-        (items.length
-          ? items
-          : [{ url: '/images/screenshots/image.png', caption: t.value('pp_gallery_empty_caption') }]
-        ).map((item: any) =>
-          h('figure', { class: 'overflow-hidden rounded-2xl border border-white/10 bg-white/5' }, [
-            h('img', { src: item.url, alt: item.alt || title, class: 'h-48 w-full object-cover' }),
-            item.caption
-              ? h('figcaption', { class: 'px-4 py-3 text-sm text-slate-300' }, item.caption)
-              : null
-          ])
-        )
-      )
-    ])
-  }
-
-  function renderVideoSection(title: string, content: any, intro?: string | null) {
-    const embedUrl = getYouTubeEmbedUrl(content?.videoUrl)
-    const caption = typeof content?.caption === 'string' ? content.caption : null
-    if (!embedUrl && !ownerMode.value) return h('div')
-    return h('section', { class: sectionSurfaceClass }, [
-      ...renderSectionHeading(title, intro),
-      embedUrl
-        ? h(
-            'div',
-            { class: 'mt-5 overflow-hidden rounded-[1.6rem] border border-white/10 bg-black' },
-            [
-              h('div', { class: 'aspect-video w-full' }, [
-                h('iframe', {
-                  src: embedUrl,
-                  title: title,
-                  class: 'h-full w-full',
-                  allow:
-                    'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share',
-                  allowfullscreen: true,
-                  referrerpolicy: 'strict-origin-when-cross-origin'
-                })
-              ])
-            ]
-          )
-        : h(
-            'div',
-            {
-              class:
-                'mt-5 rounded-[1.6rem] border border-dashed border-white/15 bg-white/[0.03] px-4 py-10 text-center text-sm text-slate-400'
-            },
-            t.value('pp_video_empty')
-          ),
-      caption ? h('p', { class: 'mt-4 text-sm leading-7 text-slate-300' }, caption) : null
-    ])
-  }
-
-  function renderPlanSection(title: string, plans: any[], intro?: string | null) {
-    if (!plans.length && !ownerMode.value) return h('div')
-    return h('section', { class: sectionSurfaceSoftClass }, [
-      h('div', { class: 'flex items-center justify-between gap-3' }, [
-        h('div', { class: 'space-y-2' }, [...renderSectionHeading(title, intro)]),
-        h(
-          'span',
-          { class: 'text-sm font-semibold text-slate-400' },
-          t.value('pp_plans_count', { count: plans.length })
-        )
-      ]),
-      h(
-        'div',
-        { class: 'mt-5 space-y-4' },
-        (plans.length
-          ? plans
-          : [
-              {
-                name: t.value('pp_select_plans_hint'),
-                publicHeadline: t.value('pp_select_plans_desc')
-              }
-            ]
-        ).map((plan: any) =>
-          h(
-            resolveComponent('NuxtLink'),
-            {
-              to: plan.slug ? buildPublicPlanPath(plan) : '#',
-              class:
-                'block rounded-2xl border border-white/8 bg-white/[0.03] p-5 transition hover:border-emerald-400/40'
-            },
-            () => [
-              h('div', { class: 'text-lg font-bold text-white' }, plan.name),
-              h(
-                'p',
-                { class: 'mt-2 text-sm text-slate-300' },
-                plan.publicHeadline || plan.publicDescription || t.value('pp_no_summary')
-              )
-            ]
-          )
-        )
-      )
-    ])
-  }
-
-  function renderFooterCta(
-    ctaUrl?: string | null,
-    headline?: string | null,
-    intro?: string | null,
-    buttonLabel?: string | null
-  ) {
-    if (!ctaUrl && !ownerMode.value) return h('div')
-    return h('section', { class: footerSurfaceClass }, [
-      h(
-        'h2',
-        { class: 'text-3xl font-black tracking-tight' },
-        headline ||
-          (props.role === 'coach' ? t.value('footer_title') : t.value('pp_stay_connected'))
-      ),
-      h(
-        'p',
-        { class: 'mt-3 max-w-2xl text-sm text-emerald-50/90' },
-        intro ||
-          (props.role === 'coach'
-            ? t.value('pp_footer_coach_intro')
-            : t.value('pp_footer_athlete_intro'))
-      ),
-      ctaUrl
-        ? h(
-            'a',
-            {
-              href: ctaUrl,
-              target: '_blank',
-              rel: 'noopener noreferrer',
-              class:
-                'mt-5 inline-flex rounded-full bg-white px-5 py-3 text-sm font-semibold text-emerald-950'
-            },
-            buttonLabel || t.value('pp_open_link')
-          )
-        : null
-    ])
-  }
-
-  function renderHighlightSection(title: string, items: any[], intro?: string | null) {
-    if (!items.length && !ownerMode.value) return h('div')
-    return renderCardSection(
-      title,
-      (items.length
-        ? items
-        : [
-            {
-              title: t.value('pp_highlights_empty_title'),
-              value: '',
-              description: t.value('pp_highlights_empty_desc')
-            }
-          ]
-      ).map((item: any) =>
-        h('div', { class: 'rounded-2xl border border-white/10 bg-white/5 p-5' }, [
-          h('div', { class: 'text-sm font-semibold text-white' }, item.title),
-          item.value
-            ? h('div', { class: 'mt-2 text-3xl font-black text-white' }, item.value)
-            : null,
-          item.description
-            ? h('div', { class: 'mt-2 text-sm text-slate-300' }, item.description)
-            : null
-        ])
-      ),
-      intro
-    )
-  }
-
-  function renderAchievementSection(title: string, items: any[], intro?: string | null) {
-    if (!items.length && !ownerMode.value) return h('div')
-    return h('section', { class: sectionSurfaceClass }, [
-      ...renderSectionHeading(title, intro),
-      h(
-        'div',
-        { class: 'mt-5 space-y-3' },
-        (items.length
-          ? items
-          : [
-              {
-                title: t.value('pp_achievements_empty_title'),
-                year: '',
-                description: t.value('pp_achievements_empty_desc')
-              }
-            ]
-        ).map((item: any) =>
-          h('div', { class: 'rounded-2xl border border-white/10 bg-white/5 p-5' }, [
-            h('div', { class: 'flex items-center justify-between gap-3' }, [
-              h('div', { class: 'text-lg font-bold text-white' }, item.title),
-              item.year
-                ? h(
-                    'div',
-                    { class: 'text-xs font-semibold uppercase tracking-[0.18em] text-slate-400' },
-                    item.year
-                  )
-                : null
-            ]),
-            item.description
-              ? h('p', { class: 'mt-2 text-sm text-slate-300' }, item.description)
-              : null
-          ])
-        )
-      )
-    ])
-  }
-
-  function renderLinksSection(
-    links: any[],
-    websiteUrl?: string | null,
-    title = t.value('pp_links'),
-    intro?: string | null,
-    websiteLabel?: string | null
-  ) {
-    const allLinks = [...links]
-    if (websiteUrl) {
-      allLinks.unshift({ label: websiteLabel || t.value('pp_website'), url: websiteUrl })
+      case 'about':
+      case 'story':
+        return Boolean(settings.value.bio)
+      case 'specialties':
+        return Boolean(settings.value.specialties?.length)
+      case 'credentials':
+        return Boolean(settings.value.credentials?.length)
+      case 'faq':
+        return Boolean(content.items?.length)
+      case 'testimonials':
+        return testimonials.value.length > 0
+      case 'gallery':
+        return galleryImages.value.length > 0
+      case 'videoIntro':
+        return Boolean(videoEmbedUrl(section))
+      case 'featuredPlans':
+        return featuredPlans.value.length > 0
+      case 'allPlans':
+        return remainingPlans.value.length > 0
+      case 'footerCta':
+        return Boolean(coachJoinUrl.value)
+      case 'highlights':
+        return highlights.value.length > 0
+      case 'achievements':
+        return achievements.value.length > 0
+      case 'links':
+      case 'socials':
+        return linksOf(section).length > 0
+      case 'contact':
+        return Boolean(content.formEnabled || content.methods?.some((item: any) => item?.value))
+      default:
+        return false
     }
-    if (!allLinks.length && !ownerMode.value) return h('div')
-    return h('section', { class: sectionSurfaceClass }, [
-      ...renderSectionHeading(title, intro),
-      h(
-        'div',
-        { class: 'mt-4 flex flex-wrap gap-2' },
-        (allLinks.length ? allLinks : [{ label: t.value('pp_add_links_hint'), url: '#' }]).map(
-          (link: any) =>
-            h(
-              'a',
-              {
-                href: link.url,
-                target: link.url === '#' ? undefined : '_blank',
-                rel: 'noopener noreferrer',
-                class:
-                  'rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-slate-300'
-              },
-              link.label
-            )
-        )
-      )
-    ])
   }
 
   async function saveProfile() {

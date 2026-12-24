@@ -100,6 +100,15 @@ describe('Fit Utils', () => {
       expect(session.max_cadence).toBe(90)
     })
 
+    it('leaves pauses out of the timer time', () => {
+      const session = reconstructSessionFromRecords([
+        { timestamp: '2023-01-01T10:00:00Z', elapsed_time: 0, timer_time: 0 },
+        { timestamp: '2023-01-01T11:00:00Z', elapsed_time: 3600, timer_time: 3000 }
+      ])
+
+      expect(session!.total_timer_time).toBe(3000)
+    })
+
     it('returns null for empty records', () => {
       expect(reconstructSessionFromRecords([])).toBeNull()
     })

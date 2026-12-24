@@ -10,7 +10,7 @@
     <!-- Popular Badge -->
     <div
       v-if="showPopular && plan.popular"
-      class="absolute top-0 right-0 bg-primary text-white text-xs font-bold px-3 py-1 rounded-bl-lg"
+      class="absolute top-0 right-0 bg-primary text-inverted text-xs font-semibold px-3 py-1 rounded-bl-lg"
     >
       {{ t('plan_card_popular') }}
     </div>
@@ -18,27 +18,24 @@
     <!-- Current Plan Badge -->
     <div
       v-if="isCurrentPlan"
-      class="absolute top-0 left-0 bg-blue-500 text-white text-xs font-bold px-3 py-1 rounded-br-lg"
+      class="absolute top-0 left-0 bg-inverted text-inverted text-xs font-semibold px-3 py-1 rounded-br-lg"
     >
       {{ t('plan_card_current') }}
     </div>
 
     <template #header>
-      <h3 :class="compact ? 'text-lg' : 'text-xl'" class="font-bold">
+      <h3 :class="compact ? 'text-lg' : 'text-xl'" class="font-semibold">
         {{ t(`plan.${plan.key}.name`) }}
       </h3>
       <div :class="compact ? 'mt-2' : 'mt-4'" class="flex items-baseline gap-1">
-        <span :class="compact ? 'text-2xl' : 'text-4xl'" class="font-extrabold">
+        <span :class="compact ? 'text-2xl' : 'text-4xl'" class="font-semibold tabular-nums">
           {{ formatPrice(priceFor(plan, interval, currency), currency) }}
         </span>
-        <span class="text-sm text-gray-500 dark:text-gray-400">
+        <span class="text-sm text-muted">
           {{ interval === 'annual' ? t('billing.per_year') : t('billing.per_month') }}
         </span>
       </div>
-      <p
-        :class="compact ? 'mt-1 text-xs' : 'mt-2 text-sm'"
-        class="text-gray-500 dark:text-gray-400"
-      >
+      <p :class="compact ? 'mt-1 text-xs' : 'mt-2 text-sm'" class="text-muted">
         {{ t(`plan.${plan.key}.description`) }}
       </p>
     </template>
@@ -127,7 +124,7 @@
   })
 
   const displayFeatures = computed(() => {
-    const features = props.plan.features.map((_, index) =>
+    const features = Array.from({ length: props.plan.featureCount }, (_, index) =>
       t.value(`plan.${props.plan.key}.feature_${index + 1}`)
     )
     return props.compact ? features.slice(0, 3) : features

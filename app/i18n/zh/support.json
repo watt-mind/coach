@@ -1,12 +1,12 @@
 {
   "community": {
     "btn": "加入我们的 Discord",
-    "desc": "加入我们的 Discord 服务器，提出问题、分享反馈并与其他用户交流。这是获得帮助的最快方式。",
+    "desc": "提问、分享反馈、与其他用户交流。这是获得帮助的最快方式。",
     "title": "社区支持"
   },
   "email": {
     "btn": "联系客服",
-    "desc": "遇到具体问题或需要私下协助？给我们发邮件，我们会尽快回复。",
+    "desc": "如果涉及你的账户或私人内容，请写信给我们。我们会尽快回复。",
     "title": "电子邮件支持"
   },
   "form": {
@@ -24,18 +24,16 @@
   },
   "github": {
     "btn": "提交问题",
-    "desc": "发现漏洞或有功能建议？请在我们的 GitHub 代码仓库中提交 issue，以便跟踪进度并做出贡献。",
+    "desc": "报告漏洞或提出功能建议，并跟踪后续进展。",
     "title": "GitHub 问题"
   },
-  "subtitle": "我们随时为你提供帮助。请选择最适合你的渠道。",
+  "subtitle": "在 Discord 上提问、给我们发消息，或在 GitHub 上提交 issue。",
   "title": "支持",
-  "meta_title": "支持 | Coach Watts",
+  "meta_title": "支持",
   "meta_description": "获取 Coach Watts 帮助。加入我们的 Discord 社区或联系支持团队。",
   "toast": {
     "error": "消息发送失败",
-    "missing_content": "主题和正文必须填写。",
-    "missing_fields": "姓名和电子邮件地址为必填项",
-    "success": "消息发送成功！",
+    "success": "消息已发送",
     "unknown_error": "未知错误"
   }
 }

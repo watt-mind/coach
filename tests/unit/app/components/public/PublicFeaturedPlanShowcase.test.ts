@@ -8,6 +8,7 @@ import en from '../../../../../app/i18n/en/public-coach.json'
 
 vi.mock('@tolgee/vue', async (importOriginal) => ({
   ...(await importOriginal<object>()),
+  useTolgee: () => ref({ getLanguage: () => 'en' }),
   useTranslate: () => ({
     t: ref((key: keyof typeof en, params?: Record<string, unknown>) =>
       en[key].replace(/\{(\w+)\}/g, (_match, name) => String(params?.[name]))
@@ -33,14 +34,14 @@ describe('PublicFeaturedPlanShowcase', () => {
 
     expect(wrapper.text()).toContain('Marathon Build')
     expect(wrapper.text()).toContain('Stats')
-    expect(wrapper.text()).not.toContain('Sample Week')
+    expect(wrapper.text()).not.toContain('Sample workouts')
     expect(wrapper.text()).not.toContain('Recovery day')
   })
 
   it('shows the sample week block when there is one', async () => {
     const wrapper = await mountWith([{ id: 'w1', weekNumber: 1, workouts: [] }])
 
-    expect(wrapper.text()).toContain('Sample Workouts - Week 1')
+    expect(wrapper.text()).toContain('Sample workouts, week 1')
     expect(wrapper.text()).toContain('Recovery day')
   })
 })

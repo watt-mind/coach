@@ -1,420 +1,287 @@
 <template>
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-    <div v-if="pending" class="flex items-center justify-center py-12">
-      <div class="text-center">
-        <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500" />
-        <p class="mt-4 text-sm text-gray-600 dark:text-gray-400">{{ t('profile_loading') }}</p>
-      </div>
-    </div>
+  <div>
+    <SharePageState v-if="pending" loading :message="t('profile_loading')" />
+    <SharePageState v-else-if="error" :message="t('profile_unavailable_description')" />
 
-    <div v-else-if="error" class="text-center py-12">
-      <div class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-8 max-w-md mx-auto">
-        <UIcon name="i-ph-warning-bold" class="w-12 h-12 text-red-500 mx-auto mb-4" />
-        <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-2">
-          {{ t('common_unavailable') }}
-        </h3>
-        <p class="text-gray-600 dark:text-gray-400 mb-6">
-          {{ t('profile_unavailable_description') }}
-        </p>
-        <UButton to="/" color="primary" variant="solid">{{ t('common_go_home') }}</UButton>
-      </div>
-    </div>
+    <template v-else-if="profile">
+      <SharePageHeader
+        :byline="t('profile_owner', { name: sharedData?.user?.name || t('common_default_user') })"
+        :image="sharedData?.user?.image || null"
+        :name="sharedData?.user?.name || t('common_user')"
+        :title="profile.analysisJson?.title || t('profile_title')"
+      >
+        <span>{{ t('profile_generated', { date: formatDate(profile.createdAt) }) }}</span>
+      </SharePageHeader>
 
-    <div v-else-if="profile" class="space-y-6">
-      <!-- Header Section: Profile Info (2/3) + Status Cards (1/3) -->
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <!-- Main Content Column -->
-        <div class="lg:col-span-2 space-y-6">
-          <!-- Profile Info Card -->
-          <div
-            class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-200 dark:border-gray-700"
-          >
-            <div class="flex items-start justify-between mb-4">
-              <div class="flex-1">
-                <div class="flex items-center gap-3 mb-2">
-                  <UAvatar
-                    v-if="sharedData?.user?.image"
-                    :src="sharedData.user.image"
-                    :alt="sharedData.user.name || t('common_user')"
-                    size="xs"
-                  />
-                  <span class="text-sm text-gray-500 dark:text-gray-400">
-                    {{
-                      t('profile_owner', {
-                        name: sharedData?.user?.name || t('common_default_user')
-                      })
-                    }}
-                  </span>
-                </div>
-                <h1 class="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-                  {{ profile.analysisJson?.title || t('profile_title') }}
-                </h1>
-                <div class="flex flex-wrap gap-3 text-sm text-gray-600 dark:text-gray-400">
-                  <div class="flex items-center gap-1">
-                    <UIcon name="i-ph-calendar-blank-bold" class="w-4 h-4" />
-                    {{ t('profile_generated', { date: formatDate(profile.createdAt) }) }}
-                  </div>
-                </div>
-              </div>
-              <div>
-                <UBadge color="success" size="md" variant="subtle">
-                  {{ t('profile_public_view') }}
-                </UBadge>
-              </div>
-            </div>
-
-            <!-- Executive Summary (Quick Take style) -->
+      <div class="public-wrap py-6 lg:py-10">
+        <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
+          <div class="space-y-6 lg:col-span-2">
             <div
               v-if="profile.analysisJson?.executive_summary"
-              class="mt-6 bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 rounded-lg p-6 border border-blue-200 dark:border-blue-800"
+              class="rounded-xl border border-default bg-default p-4 sm:p-6"
             >
-              <h3
-                class="text-base font-semibold text-blue-900 dark:text-blue-100 mb-4 flex items-center gap-2"
-              >
-                <UIcon name="i-ph-lightbulb-bold" class="w-5 h-5" />
+              <h2 class="text-lg font-semibold text-highlighted">
                 {{ t('profile_executive_summary') }}
-              </h3>
-              <p class="text-base text-gray-800 dark:text-gray-200 leading-relaxed">
+              </h2>
+              <p class="mt-3 text-lg leading-relaxed text-highlighted">
                 {{ profile.analysisJson.executive_summary }}
               </p>
             </div>
-          </div>
 
-          <!-- Training Characteristics -->
-          <div
-            v-if="profile.analysisJson?.training_characteristics"
-            class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-200 dark:border-gray-700"
-          >
-            <h2
-              class="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2"
-            >
-              <UIcon name="i-ph-graduation-cap-bold" class="w-5 h-5 text-primary-500" />
-              {{ t('profile_training_characteristics') }}
-            </h2>
-            <p class="text-gray-700 dark:text-gray-300 leading-relaxed mb-6">
-              {{ profile.analysisJson.training_characteristics.training_style }}
-            </p>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <!-- Strengths -->
-              <div
-                class="bg-green-50 dark:bg-green-900/20 rounded-lg p-5 border border-green-200 dark:border-green-800"
-              >
-                <h3
-                  class="text-base font-semibold text-green-900 dark:text-green-100 mb-3 flex items-center gap-2"
-                >
-                  <UIcon name="i-ph-check-circle-bold" class="w-5 h-5" />
-                  {{ t('profile_strengths') }}
-                </h3>
-                <ul class="space-y-2">
-                  <li
-                    v-for="strength in profile.analysisJson.training_characteristics.strengths"
-                    :key="strength"
-                    class="flex items-start gap-2 text-sm text-green-800 dark:text-green-200"
-                  >
-                    <UIcon name="i-ph-plus-circle-bold" class="w-4 h-4 mt-0.5 flex-shrink-0" />
-                    <span>{{ strength }}</span>
-                  </li>
-                </ul>
-              </div>
-
-              <!-- Areas for Development -->
-              <div
-                class="bg-orange-50 dark:bg-orange-900/20 rounded-lg p-5 border border-orange-200 dark:border-orange-800"
-              >
-                <h3
-                  class="text-base font-semibold text-orange-900 dark:text-orange-100 mb-3 flex items-center gap-2"
-                >
-                  <UIcon name="i-ph-trend-up-bold" class="w-5 h-5" />
-                  {{ t('profile_development_areas') }}
-                </h3>
-                <ul class="space-y-2">
-                  <li
-                    v-for="area in profile.analysisJson.training_characteristics
-                      .areas_for_development"
-                    :key="area"
-                    class="flex items-start gap-2 text-sm text-orange-800 dark:text-orange-200"
-                  >
-                    <UIcon name="i-ph-warning-circle-bold" class="w-4 h-4 mt-0.5 flex-shrink-0" />
-                    <span>{{ area }}</span>
-                  </li>
-                </ul>
-              </div>
-            </div>
-          </div>
-
-          <!-- Recovery & Nutrition Grid -->
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <!-- Recovery Profile -->
             <div
-              v-if="profile.analysisJson?.recovery_profile"
-              class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-200 dark:border-gray-700 h-full"
+              v-if="profile.analysisJson?.training_characteristics"
+              class="rounded-xl border border-default bg-default p-4 sm:p-6"
             >
-              <h2
-                class="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2"
-              >
-                <UIcon name="i-ph-heart-bold" class="w-5 h-5 text-pink-500" />
-                {{ t('profile_recovery_profile') }}
+              <h2 class="text-lg font-semibold text-highlighted">
+                {{ t('profile_training_characteristics') }}
               </h2>
-              <div class="space-y-4">
-                <div v-if="profile.analysisJson.recovery_profile.recovery_pattern">
-                  <h4 class="text-xs font-semibold uppercase text-gray-500 dark:text-gray-400 mb-1">
-                    {{ t('profile_recovery_pattern') }}
-                  </h4>
-                  <p class="text-sm text-gray-900 dark:text-gray-100">
-                    {{ profile.analysisJson.recovery_profile.recovery_pattern }}
-                  </p>
-                </div>
-                <div v-if="profile.analysisJson.recovery_profile.hrv_trend">
-                  <h4 class="text-xs font-semibold uppercase text-gray-500 dark:text-gray-400 mb-1">
-                    {{ t('profile_hrv_trend') }}
-                  </h4>
-                  <p class="text-sm text-gray-900 dark:text-gray-100">
-                    {{ profile.analysisJson.recovery_profile.hrv_trend }}
-                  </p>
-                </div>
-                <div
-                  v-if="profile.analysisJson.recovery_profile.key_observations?.length"
-                  class="pt-3 border-t border-gray-100 dark:border-gray-700"
-                >
-                  <ul class="space-y-2">
+              <p class="mt-3 leading-relaxed text-toned">
+                {{ profile.analysisJson.training_characteristics.training_style }}
+              </p>
+              <div class="mt-4 grid grid-cols-1 gap-6 border-t border-default pt-4 md:grid-cols-2">
+                <div>
+                  <h3 class="text-base font-semibold text-highlighted">
+                    {{ t('profile_strengths') }}
+                  </h3>
+                  <ul class="mt-2 space-y-1.5">
                     <li
-                      v-for="(obs, idx) in profile.analysisJson.recovery_profile.key_observations"
+                      v-for="(entry, idx) in profile.analysisJson.training_characteristics
+                        .strengths"
                       :key="idx"
-                      class="flex items-start gap-2 text-sm text-gray-600 dark:text-gray-300"
+                      class="flex items-start gap-2 text-sm text-toned"
+                    >
+                      <UIcon name="i-ph-check-bold" class="mt-0.5 size-4 shrink-0 text-success" />
+                      <span>{{ entry }}</span>
+                    </li>
+                  </ul>
+                </div>
+                <div>
+                  <h3 class="text-base font-semibold text-highlighted">
+                    {{ t('profile_development_areas') }}
+                  </h3>
+                  <ul class="mt-2 space-y-1.5">
+                    <li
+                      v-for="(entry, idx) in profile.analysisJson.training_characteristics
+                        .areas_for_development"
+                      :key="idx"
+                      class="flex items-start gap-2 text-sm text-toned"
                     >
                       <UIcon
-                        name="i-ph-caret-right-bold"
-                        class="w-4 h-4 mt-0.5 text-pink-500 flex-shrink-0"
+                        name="i-ph-trend-up-bold"
+                        class="mt-0.5 size-4 shrink-0 text-warning"
                       />
-                      <span>{{ obs }}</span>
+                      <span>{{ entry }}</span>
                     </li>
                   </ul>
                 </div>
               </div>
             </div>
 
-            <!-- Nutrition Profile -->
-            <div
-              v-if="profile.analysisJson?.nutrition_profile"
-              class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-200 dark:border-gray-700 h-full"
-            >
-              <h2
-                class="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2"
+            <div class="grid grid-cols-1 gap-6 empty:hidden md:grid-cols-2">
+              <div
+                v-if="profile.analysisJson?.recovery_profile"
+                class="rounded-xl border border-default bg-default p-4 sm:p-6"
               >
-                <UIcon name="i-ph-fork-knife-bold" class="w-5 h-5 text-green-500" />
-                {{ t('profile_nutrition_profile') }}
-              </h2>
-              <div class="space-y-4">
-                <div v-if="profile.analysisJson.nutrition_profile.nutrition_pattern">
-                  <h4 class="text-xs font-semibold uppercase text-gray-500 dark:text-gray-400 mb-1">
-                    {{ t('profile_pattern') }}
-                  </h4>
-                  <p class="text-sm text-gray-900 dark:text-gray-100">
-                    {{ profile.analysisJson.nutrition_profile.nutrition_pattern }}
-                  </p>
+                <h2 class="text-lg font-semibold text-highlighted mb-4">
+                  {{ t('profile_recovery_profile') }}
+                </h2>
+                <div class="space-y-4">
+                  <div v-if="profile.analysisJson.recovery_profile.recovery_pattern">
+                    <h3 class="text-xs font-medium text-muted">
+                      {{ t('profile_recovery_pattern') }}
+                    </h3>
+                    <p class="mt-1 text-sm text-default">
+                      {{ profile.analysisJson.recovery_profile.recovery_pattern }}
+                    </p>
+                  </div>
+                  <div v-if="profile.analysisJson.recovery_profile.hrv_trend">
+                    <h3 class="text-xs font-medium text-muted">{{ t('profile_hrv_trend') }}</h3>
+                    <p class="mt-1 text-sm text-default">
+                      {{ profile.analysisJson.recovery_profile.hrv_trend }}
+                    </p>
+                  </div>
+                  <ul
+                    v-if="profile.analysisJson.recovery_profile.key_observations?.length"
+                    class="list-disc space-y-1.5 border-t border-default pl-5 pt-3 text-sm text-toned"
+                  >
+                    <li
+                      v-for="(obs, idx) in profile.analysisJson.recovery_profile.key_observations"
+                      :key="idx"
+                    >
+                      {{ obs }}
+                    </li>
+                  </ul>
                 </div>
-                <div v-if="profile.analysisJson.nutrition_profile.caloric_balance">
-                  <h4 class="text-xs font-semibold uppercase text-gray-500 dark:text-gray-400 mb-1">
-                    {{ t('profile_caloric_balance') }}
-                  </h4>
-                  <p class="text-sm text-gray-900 dark:text-gray-100">
-                    {{ profile.analysisJson.nutrition_profile.caloric_balance }}
-                  </p>
-                </div>
-                <div v-if="profile.analysisJson.nutrition_profile.macro_distribution">
-                  <h4 class="text-xs font-semibold uppercase text-gray-500 dark:text-gray-400 mb-1">
-                    {{ t('profile_macro_distribution') }}
-                  </h4>
-                  <p class="text-sm text-gray-900 dark:text-gray-100">
-                    {{ profile.analysisJson.nutrition_profile.macro_distribution }}
-                  </p>
+              </div>
+
+              <div
+                v-if="profile.analysisJson?.nutrition_profile"
+                class="rounded-xl border border-default bg-default p-4 sm:p-6"
+              >
+                <h2 class="text-lg font-semibold text-highlighted mb-4">
+                  {{ t('profile_nutrition_profile') }}
+                </h2>
+                <div class="space-y-4">
+                  <div v-if="profile.analysisJson.nutrition_profile.nutrition_pattern">
+                    <h3 class="text-xs font-medium text-muted">{{ t('profile_pattern') }}</h3>
+                    <p class="mt-1 text-sm text-default">
+                      {{ profile.analysisJson.nutrition_profile.nutrition_pattern }}
+                    </p>
+                  </div>
+                  <div v-if="profile.analysisJson.nutrition_profile.caloric_balance">
+                    <h3 class="text-xs font-medium text-muted">
+                      {{ t('profile_caloric_balance') }}
+                    </h3>
+                    <p class="mt-1 text-sm text-default">
+                      {{ profile.analysisJson.nutrition_profile.caloric_balance }}
+                    </p>
+                  </div>
+                  <div v-if="profile.analysisJson.nutrition_profile.macro_distribution">
+                    <h3 class="text-xs font-medium text-muted">
+                      {{ t('profile_macro_distribution') }}
+                    </h3>
+                    <p class="mt-1 text-sm text-default">
+                      {{ profile.analysisJson.nutrition_profile.macro_distribution }}
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
 
-          <!-- Planning Context -->
-          <div
-            v-if="profile.analysisJson?.planning_context"
-            class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-200 dark:border-gray-700"
-          >
-            <h2
-              class="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2"
-            >
-              <UIcon name="i-ph-calendar-blank-bold" class="w-5 h-5 text-indigo-500" />
-              {{ t('profile_planning_context') }}
-            </h2>
             <div
-              class="mb-4 bg-indigo-50 dark:bg-indigo-900/20 p-4 rounded-lg border border-indigo-100 dark:border-indigo-800"
+              v-if="profile.analysisJson?.planning_context"
+              class="rounded-xl border border-default bg-default p-4 sm:p-6"
             >
-              <h4 class="text-sm font-semibold text-indigo-900 dark:text-indigo-200 mb-1">
-                {{ t('profile_current_focus') }}
-              </h4>
-              <p class="text-indigo-800 dark:text-indigo-300">
+              <h2 class="text-lg font-semibold text-highlighted mb-4">
+                {{ t('profile_planning_context') }}
+              </h2>
+              <h3 class="text-xs font-medium text-muted">{{ t('profile_current_focus') }}</h3>
+              <p class="mt-1 text-default">
                 {{ profile.analysisJson.planning_context.current_focus }}
               </p>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div v-if="profile.analysisJson.planning_context.limitations?.length">
-                <h4 class="text-sm font-semibold text-gray-900 dark:text-white mb-2">
-                  {{ t('profile_limitations') }}
-                </h4>
-                <ul class="space-y-1">
-                  <li
-                    v-for="limit in profile.analysisJson.planning_context.limitations"
-                    :key="limit"
-                    class="flex items-start gap-2 text-sm text-gray-600 dark:text-gray-400"
-                  >
-                    <span class="w-1.5 h-1.5 rounded-full bg-orange-400 mt-1.5 flex-shrink-0" />
-                    <span>{{ limit }}</span>
-                  </li>
-                </ul>
-              </div>
-              <div v-if="profile.analysisJson.planning_context.opportunities?.length">
-                <h4 class="text-sm font-semibold text-gray-900 dark:text-white mb-2">
-                  {{ t('profile_opportunities') }}
-                </h4>
-                <ul class="space-y-1">
-                  <li
-                    v-for="opp in profile.analysisJson.planning_context.opportunities"
-                    :key="opp"
-                    class="flex items-start gap-2 text-sm text-gray-600 dark:text-gray-400"
-                  >
-                    <span class="w-1.5 h-1.5 rounded-full bg-green-400 mt-1.5 flex-shrink-0" />
-                    <span>{{ opp }}</span>
-                  </li>
-                </ul>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Sidebar Column -->
-        <div class="lg:col-span-1 space-y-6">
-          <!-- Current Fitness Card -->
-          <div
-            v-if="profile.analysisJson?.current_fitness"
-            class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-200 dark:border-gray-700"
-          >
-            <h2
-              class="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2"
-            >
-              <UIcon name="i-ph-lightning-bold" class="w-5 h-5 text-yellow-500" />
-              {{ t('profile_current_fitness') }}
-            </h2>
-
-            <div class="flex items-center justify-between mb-4">
-              <span class="text-sm text-gray-500">{{ t('profile_status') }}</span>
-              <UBadge
-                :color="getStatusBadgeColor(profile.analysisJson.current_fitness.status) as any"
-                size="md"
-              >
-                {{ profile.analysisJson.current_fitness.status_label }}
-              </UBadge>
-            </div>
-
-            <div class="space-y-3">
-              <div
-                v-for="(point, idx) in profile.analysisJson.current_fitness.key_points"
-                :key="idx"
-                class="flex items-start gap-3 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg"
-              >
-                <UIcon
-                  name="i-ph-check-bold"
-                  class="w-4 h-4 text-primary-500 mt-0.5 flex-shrink-0"
-                />
-                <p class="text-sm text-gray-700 dark:text-gray-300">{{ point }}</p>
-              </div>
-            </div>
-          </div>
-
-          <!-- Recent Performance Card -->
-          <div
-            v-if="profile.analysisJson?.recent_performance"
-            class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-200 dark:border-gray-700"
-          >
-            <h2
-              class="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2"
-            >
-              <UIcon name="i-ph-chart-bar-bold" class="w-5 h-5 text-blue-500" />
-              {{ t('profile_recent_performance') }}
-            </h2>
-
-            <div class="flex items-center justify-between mb-4">
-              <span class="text-sm text-gray-500">{{ t('profile_trend') }}</span>
-              <UBadge
-                :color="getTrendBadgeColor(profile.analysisJson.recent_performance.trend) as any"
-                size="md"
-              >
-                {{ formatTrend(profile.analysisJson.recent_performance.trend) }}
-              </UBadge>
-            </div>
-
-            <div
-              v-if="profile.analysisJson.recent_performance.notable_workouts?.length"
-              class="space-y-3"
-            >
-              <h4 class="text-xs font-semibold uppercase text-gray-500 mt-4 mb-2">
-                {{ t('profile_notable_workouts') }}
-              </h4>
-              <div
-                v-for="workout in profile.analysisJson.recent_performance.notable_workouts"
-                :key="workout.date"
-                class="border-l-2 border-blue-500 pl-3 py-1"
-              >
-                <div class="flex justify-between items-start">
-                  <span class="font-medium text-sm text-gray-900 dark:text-white">{{
-                    workout.title
-                  }}</span>
-                  <span class="text-xs text-gray-500">{{ formatShortDate(workout.date) }}</span>
+              <div class="mt-4 grid grid-cols-1 gap-6 border-t border-default pt-4 md:grid-cols-2">
+                <div v-if="profile.analysisJson.planning_context.limitations?.length">
+                  <h3 class="text-sm font-semibold text-highlighted">
+                    {{ t('profile_limitations') }}
+                  </h3>
+                  <ul class="mt-2 list-disc space-y-1 pl-5 text-sm text-toned">
+                    <li
+                      v-for="limit in profile.analysisJson.planning_context.limitations"
+                      :key="limit"
+                    >
+                      {{ limit }}
+                    </li>
+                  </ul>
                 </div>
-                <p class="text-xs text-gray-600 dark:text-gray-400 mt-1">
-                  {{ workout.key_insight }}
-                </p>
+                <div v-if="profile.analysisJson.planning_context.opportunities?.length">
+                  <h3 class="text-sm font-semibold text-highlighted">
+                    {{ t('profile_opportunities') }}
+                  </h3>
+                  <ul class="mt-2 list-disc space-y-1 pl-5 text-sm text-toned">
+                    <li
+                      v-for="opp in profile.analysisJson.planning_context.opportunities"
+                      :key="opp"
+                    >
+                      {{ opp }}
+                    </li>
+                  </ul>
+                </div>
               </div>
             </div>
           </div>
 
-          <!-- Coaching Insights (Recommendations) -->
-          <div
-            v-if="profile.analysisJson?.recommendations_summary"
-            class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-200 dark:border-gray-700"
-          >
-            <h2
-              class="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2"
+          <div class="space-y-6">
+            <div
+              v-if="profile.analysisJson?.current_fitness"
+              class="rounded-xl border border-default bg-default p-4 sm:p-6"
             >
-              <UIcon name="i-ph-sparkle-bold" class="w-5 h-5 text-purple-500" />
-              {{ t('profile_coaching_insights') }}
-            </h2>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-lg font-semibold text-highlighted">
+                  {{ t('profile_current_fitness') }}
+                </h2>
+                <UBadge
+                  :color="getStatusBadgeColor(profile.analysisJson.current_fitness.status) as any"
+                  variant="subtle"
+                >
+                  {{ profile.analysisJson.current_fitness.status_label }}
+                </UBadge>
+              </div>
+              <ul class="mt-3 list-disc space-y-1.5 pl-5 text-sm text-toned">
+                <li
+                  v-for="(point, idx) in profile.analysisJson.current_fitness.key_points"
+                  :key="idx"
+                >
+                  {{ point }}
+                </li>
+              </ul>
+            </div>
 
             <div
-              v-if="profile.analysisJson.recommendations_summary.action_items?.length"
-              class="space-y-3"
+              v-if="profile.analysisJson?.recent_performance"
+              class="rounded-xl border border-default bg-default p-4 sm:p-6"
             >
-              <div
-                v-for="(item, idx) in profile.analysisJson.recommendations_summary.action_items"
-                :key="idx"
-                class="p-3 rounded-lg border text-sm"
-                :class="getActionItemClass(item.priority)"
-              >
-                <div class="flex items-center gap-2 mb-1">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-lg font-semibold text-highlighted">
+                  {{ t('profile_recent_performance') }}
+                </h2>
+                <UBadge
+                  :color="getTrendBadgeColor(profile.analysisJson.recent_performance.trend) as any"
+                  variant="subtle"
+                >
+                  {{ formatTrend(profile.analysisJson.recent_performance.trend) }}
+                </UBadge>
+              </div>
+              <template v-if="profile.analysisJson.recent_performance.notable_workouts?.length">
+                <h3 class="mt-4 text-xs font-medium text-muted">
+                  {{ t('profile_notable_workouts') }}
+                </h3>
+                <ul class="mt-1 divide-y divide-default">
+                  <li
+                    v-for="workout in profile.analysisJson.recent_performance.notable_workouts"
+                    :key="workout.date"
+                    class="py-3"
+                  >
+                    <div class="flex items-baseline justify-between gap-3">
+                      <span class="text-sm font-medium text-highlighted">{{ workout.title }}</span>
+                      <span class="shrink-0 text-xs text-muted">
+                        {{ formatShortDate(workout.date) }}
+                      </span>
+                    </div>
+                    <p class="mt-1 text-sm text-muted">{{ workout.key_insight }}</p>
+                  </li>
+                </ul>
+              </template>
+            </div>
+
+            <div
+              v-if="profile.analysisJson?.recommendations_summary?.action_items?.length"
+              class="rounded-xl border border-default bg-default p-4 sm:p-6"
+            >
+              <h2 class="flex items-center gap-2 text-lg font-semibold text-highlighted">
+                <UIcon name="i-ph-sparkle-bold" class="size-5 text-primary" />
+                {{ t('profile_coaching_insights') }}
+              </h2>
+              <ul class="mt-2 divide-y divide-default">
+                <li
+                  v-for="(item, idx) in profile.analysisJson.recommendations_summary.action_items"
+                  :key="idx"
+                  class="py-3"
+                >
                   <UBadge
                     :color="getPriorityBadgeColor(item.priority) as any"
-                    size="xs"
+                    size="sm"
                     variant="subtle"
                   >
-                    {{ formatPriority(item.priority) }}
+                    {{ upperFirst(formatPriority(item.priority)) }}
                   </UBadge>
-                </div>
-                <p class="text-gray-800 dark:text-gray-200">{{ item.action }}</p>
-              </div>
+                  <p class="mt-1 text-sm text-default">{{ item.action }}</p>
+                </li>
+              </ul>
             </div>
           </div>
         </div>
       </div>
-    </div>
+    </template>
   </div>
 </template>
 
@@ -474,7 +341,12 @@
   })
 
   useHead({
-    title: pageTitle,
+    title: () =>
+      profile.value
+        ? t.value('profile_owner', {
+            name: sharedData.value?.user?.name || t.value('profile_athlete')
+          })
+        : t.value('profile_meta_title_fallback'),
     meta: [
       { name: 'description', content: pageDescription },
       { property: 'og:title', content: pageTitle },
@@ -530,15 +402,6 @@
       low: 'success'
     }
     return colors[priority] || 'neutral'
-  }
-
-  const getActionItemClass = (priority: string) => {
-    const classes: Record<string, string> = {
-      high: 'bg-red-50 dark:bg-red-900/10 border-red-200 dark:border-red-800',
-      medium: 'bg-yellow-50 dark:bg-yellow-900/10 border-yellow-200 dark:border-yellow-800',
-      low: 'bg-green-50 dark:bg-green-900/10 border-green-200 dark:border-green-800'
-    }
-    return classes[priority] || 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700'
   }
 
   const formatTrend = (trend: string) => {

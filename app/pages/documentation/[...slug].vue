@@ -5,9 +5,7 @@
 
   // We disable the automatic layout to use NuxtLayout component for multi-slot support
   definePageMeta({
-    layout: false,
-    // The docs background is always dark. This forces the mode without changing the saved choice.
-    colorMode: 'dark'
+    layout: false
   })
 
   const route = useRoute()
@@ -38,7 +36,7 @@
 
 <template>
   <NuxtLayout name="docs">
-    <div v-if="page">
+    <div v-if="page" class="max-w-[75ch]">
       <!-- Breadcrumbs -->
       <div class="mb-6">
         <UBreadcrumb
@@ -47,11 +45,11 @@
       </div>
 
       <!-- Title & Description -->
-      <header class="mb-12 border-b border-gray-100 dark:border-gray-900 pb-8">
-        <h1 class="text-4xl font-extrabold text-gray-900 dark:text-white mb-4 tracking-tight">
+      <header class="mb-10 border-b border-default pb-8">
+        <h1 class="text-3xl font-semibold tracking-tight text-balance text-highlighted lg:text-4xl">
           {{ page.title }}
         </h1>
-        <p v-if="page.description" class="text-xl text-gray-500 dark:text-gray-400">
+        <p v-if="page.description" class="mt-3 text-lg text-muted">
           {{ page.description }}
         </p>
       </header>
@@ -63,16 +61,22 @@
 
       <!-- Footer Pagination -->
       <div
-        class="mt-16 pt-8 border-t border-gray-200 dark:border-gray-800 flex justify-between items-center"
+        class="mt-16 flex flex-wrap items-center justify-between gap-2 border-t border-default pt-8"
       >
-        <UButton to="/documentation" color="neutral" variant="ghost" icon="i-ph-arrow-left-bold">{{
-          t('docs_back_to_index')
-        }}</UButton>
+        <UButton
+          to="/documentation"
+          color="neutral"
+          variant="ghost"
+          icon="i-ph-arrow-left"
+          class="min-h-11"
+          >{{ t('docs_back_to_index') }}</UButton
+        >
 
         <UButton
           variant="link"
           color="neutral"
-          icon="i-ph-arrow-up-bold"
+          icon="i-ph-arrow-up"
+          class="min-h-11"
           @click="
             () => {
               void scrollToTop()

@@ -565,9 +565,9 @@
                                 <div class="flex flex-wrap items-center gap-1 text-xs text-muted">
                                   <template
                                     v-for="(item, i) in [
-                                      activity.tss || activity.plannedTss
+                                      getStressScore(activity) || activity.plannedTss
                                         ? {
-                                            label: `${Math.round(activity.tss || activity.plannedTss || 0)} TSS`
+                                            label: `${Math.round(getStressScore(activity) || activity.plannedTss || 0)} TSS`
                                           }
                                         : null,
                                       activity.duration || activity.plannedDuration
@@ -852,8 +852,8 @@
                 </template>
 
                 <template #tss-cell="{ row }">
-                  <span v-if="row.original.tss || row.original.plannedTss">
-                    {{ Math.round(row.original.tss || row.original.plannedTss || 0) }}
+                  <span v-if="getStressScore(row.original) || row.original.plannedTss">
+                    {{ Math.round(getStressScore(row.original) || row.original.plannedTss || 0) }}
                   </span>
                   <span v-else class="text-muted">-</span>
                 </template>
@@ -1223,6 +1223,7 @@
   import { useStorage } from '@vueuse/core'
   import { CalendarDate, getLocalTimeZone, type DateValue } from '@internationalized/date'
   import type { CalendarActivity } from '~/types/calendar'
+  import { getStressScore } from '~~/shared/training-load'
   import { getWeekSummary } from '~/composables/useWeekSummary'
   import WorkoutMatcher from '~/components/workouts/WorkoutMatcher.vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'

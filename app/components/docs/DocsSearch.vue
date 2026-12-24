@@ -6,36 +6,48 @@
   const isOpen = ref(false)
   const query = ref('')
 
-  // Search documentation using Nuxt Content v3 search
-  const { data: results } = await useAsyncData(
-    `docs-search-${query.value}`,
-    () => {
-      if (!query.value) return Promise.resolve([])
-      return queryCollection('content').all()
-    },
-    {
-      watch: [query]
-    }
+  // The text of all pages, read once the search opens for the first time.
+  const { data: sections, execute: loadSections } = useAsyncData(
+    'docs-search',
+    () => queryCollectionSearchSections('content'),
+    { immediate: false, server: false }
   )
-
-  const groups = computed(() => {
-    const items = (results.value as any[]) || []
-    if (!items.length) return []
-
-    return [
-      {
-        id: 'docs',
-        label: t.value('docs_search_results'),
-        items: items.map((item) => ({
-          id: item.id,
-          label: item.title,
-          suffix: item.description,
-          to: item.path,
-          icon: 'i-ph-file-text-bold'
-        }))
-      }
-    ]
+  watch(isOpen, (open) => {
+    if (open && !sections.value) void loadSections()
   })
+
+  const groups = computed(() =>
+    query.value.trim() && sections.value
+      ? [
+          {
+            id: 'docs',
+            label: t.value('docs_search_results'),
+            items: sections.value.map((section) => ({
+              id: section.id,
+              label: section.title,
+              description: section.titles[0] || section.content.slice(0, 160),
+              content: section.content,
+              to: section.id,
+              icon: 'i-ph-file-text-bold'
+            }))
+          }
+        ]
+      : []
+  )
+  const fuse = {
+    resultLimit: 12,
+    fuseOptions: {
+      // Every word has to appear, in any order.
+      useExtendedSearch: true,
+      ignoreLocation: true,
+      threshold: 0.1,
+      keys: [
+        { name: 'label', weight: 3 },
+        { name: 'description', weight: 2 },
+        { name: 'content', weight: 1 }
+      ]
+    }
+  }
 
   function onSelect(item: any) {
     isOpen.value = false
@@ -54,8 +66,10 @@
     <UButton
       icon="i-ph-magnifying-glass-bold"
       color="neutral"
-      variant="ghost"
-      class="text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white"
+      variant="outline"
+      size="lg"
+      class="min-h-11"
+      :aria-label="t('docs_search_placeholder')"
       @click="
         () => {
           isOpen = true
@@ -63,16 +77,20 @@
       "
     >
       <span class="hidden sm:inline-block">{{ t('docs_search_placeholder') }}</span>
-      <UKbd class="hidden sm:inline-flex ml-2">K</UKbd>
+      <UKbd class="ml-2 hidden sm:inline-flex">K</UKbd>
     </UButton>
 
-    <UModal v-model:open="isOpen" :title="t('docs_search_placeholder')">
+    <UModal
+      v-model:open="isOpen"
+      :title="t('docs_search_placeholder')"
+      :ui="{ content: 'public-site' }"
+    >
       <template #content>
         <UCommandPalette
-          v-model:search-query="query"
+          v-model:search-term="query"
           :placeholder="t('docs_search_placeholder')"
           :groups="groups"
-          :fuse="{}"
+          :fuse="fuse"
           class="h-[400px]"
           @update:model-value="onSelect"
         />

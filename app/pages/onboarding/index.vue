@@ -1,10 +1,6 @@
 <template>
   <div>
     <div class="mb-10 text-center">
-      <div class="flex justify-center mb-8">
-        <BrandLettering size-class="h-5" />
-      </div>
-
       <h1 class="text-2xl font-semibold tracking-tight text-highlighted mb-3">
         {{ consentTitle }}
       </h1>

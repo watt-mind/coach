@@ -2,16 +2,6 @@
   "attribution_garmin": "Powered by Garmin",
   "banner_exit": "Esci",
   "coaching_banner_active": "Visualizzazione come {name}",
-  "cta": {
-    "description": "Unisciti agli atleti endurance che usano Coach Watts per allenarsi in modo più intelligente e alimentarsi con sicurezza ogni giorno.",
-    "headline": "Pronto a raggiungere la vetta?",
-    "primary": "Inizia gratis",
-    "secondary": "Leggi le storie di successo"
-  },
-  "cta_description": "Unisciti agli atleti endurance che usano Coach Watts per allenarsi in modo più intelligente e alimentarsi con sicurezza ogni giorno.",
-  "cta_headline": "Pronto a raggiungere la vetta?",
-  "cta_primary": "Inizia gratis",
-  "cta_secondary": "Leggi le storie di successo",
   "footer": {
     "architecture": "Architettura",
     "cookies": "Cookie",
@@ -28,7 +18,8 @@
     "product": "Prodotto",
     "support": "Assistenza",
     "tagline": "Coaching per l’endurance basato sull'IA che si adatta alla tua vita, al tuo recupero e ai tuoi obiettivi.",
-    "terms": "Termini"
+    "terms": "Termini",
+    "whats_new": "Novità"
   },
   "footer_architecture": "Architettura",
   "footer_cookies": "Cookie",
@@ -117,13 +108,17 @@
   "impersonation_toast_stopped_title": "Impersonificazione interrotta",
   "nav": {
     "dashboard": "Dashboard",
-    "get_started": "Inizia",
+    "get_started": "Inizia gratis",
     "how_it_works": "Come funziona",
-    "integrations": "Integrazioni",
+    "integrations": "Connessioni",
     "pricing": "Prezzi",
-    "pricing_badge": "Gratis",
     "sign_in": "Accedi",
-    "stories": "Storie"
+    "menu": "Menu",
+    "training_plans": "Piani di allenamento",
+    "skip_to_content": "Vai al contenuto",
+    "language": "Lingua",
+    "get_started_short": "Inizia",
+    "more_pages": "Altre pagine"
   },
   "seo": {
     "home_title": "Coaching di endurance con IA",
@@ -137,7 +132,6 @@
   "nav_pricing": "Prezzi",
   "nav_pricing_badge": "Gratis",
   "nav_sign_in": "Accedi",
-  "nav_stories": "Storie",
   "navigation_activities": "Attività",
   "navigation_admin": "Amministrazione",
   "navigation_analytics": "Analisi",
@@ -409,7 +403,7 @@
   "docs_hub_title": "Centro documentazione",
   "docs_hub_description": "Benvenuto nel centro documentazione di Coach Watts.",
   "docs_index_heading": "Documentazione di Coach Watts",
-  "docs_index_intro": "Benvenuto nel nostro centro documentazione. Abbiamo organizzato le risorse in quattro sezioni principali per aiutarti a trovare ciò che ti serve.",
+  "docs_index_intro": "Guide per atleti, coach e sviluppatori, e assistenza per il tuo account.",
   "docs_index_athletes": "Atleti",
   "docs_index_athletes_desc": "Scopri come configurare l'account, sincronizzare i dispositivi (Strava, Garmin, Oura), collegare assistenti IA tramite MCP e interpretare i tuoi punteggi.",
   "docs_index_browse_athletes": "Guida per atleti",
@@ -465,6 +459,7 @@
   "validation_url": "Inserisci un URL http o https valido.",
   "validation_youtube": "Inserisci un URL di YouTube valido.",
   "validation_email": "Inserisci un indirizzo email valido.",
+  "validation_required": "Compila questo campo.",
   "validation_phone": "Inserisci un numero di telefono valido.",
   "validation_review_fields": "Controlla i campi evidenziati.",
   "enum_pending": "In attesa",
@@ -540,9 +535,13 @@
   "enum_holiday": "Ferie",
   "enum_sick": "Malattia",
   "enum_injured": "Infortunio",
+  "error_page_missing_title": "Questa pagina non esiste",
+  "error_page_missing_text": "Forse c'è un errore nell'indirizzo, oppure la pagina è stata spostata.",
+  "error_page_failed_title": "Impossibile caricare questa pagina",
+  "error_page_failed_text": "Riprova tra un momento. Se succede di nuovo, scrivici.",
+  "error_page_reload": "Ricarica la pagina",
+  "error_page_home": "Vai alla pagina iniziale",
   "share_link_failed": "Impossibile creare il link di condivisione. Riprova.",
   "quick_capture_error_desc": "Impossibile connettersi al coach. Riprova.",
-  "share_generated_by": "Creato con",
-  "share_tagline": "Coaching adattivo per l’endurance",
   "please_try_again": "Riprova."
 }

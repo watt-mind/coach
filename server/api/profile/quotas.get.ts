@@ -93,7 +93,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'User not found' })
   }
 
-  const quotas = await getQuotaSummary(userId)
+  // Clients show every entry as a limit, so allowances that are only measured stay out.
+  const quotas = (await getQuotaSummary(userId)).filter((quota) => quota.enforcement === 'STRICT')
   const effectiveTier = resolveEffectiveTier(user)
   const enrichedQuotas = enrichQuotasWithNextTier(quotas, effectiveTier)
   const isTrialActive = Boolean(user.trialEndsAt && new Date(user.trialEndsAt) > new Date())

@@ -7,7 +7,8 @@ const state = vi.hoisted(() => ({
   watts: null as number[] | null,
   workoutFtp: null as number | null,
   datedFtp: null as number | null,
-  altitude: 0
+  altitude: 0,
+  loads: {} as { hrLoad?: number; trimp?: number; trainingLoad?: number }
 }))
 
 vi.mock('../../../../server/utils/db', () => ({
@@ -21,7 +22,8 @@ vi.mock('../../../../server/utils/db', () => ({
         trimp: null,
         hrLoad: null,
         ftp: state.workoutFtp,
-        date: new Date('2024-05-01T00:00:00Z')
+        date: new Date('2024-05-01T00:00:00Z'),
+        ...state.loads
       })),
       update: vi.fn()
     },
@@ -72,7 +74,8 @@ describe('normalizeTSS power load', () => {
       watts: Array(3600).fill(200),
       workoutFtp: null,
       datedFtp: null,
-      altitude: 0
+      altitude: 0,
+      loads: {}
     })
     // The profile FTP of today, which must not decide an older workout's load.
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ ftp: 300 } as any)
@@ -105,6 +108,14 @@ describe('normalizeTSS power load', () => {
     expect((await normalizeTSS('w-1', 'user-1', true)).source).toBe('calculated_hr')
     state.heartrate = Array(3600).fill(0)
     expect((await normalizeTSS('w-1', 'user-1', true)).source).toBe('estimated')
+  })
+
+  it('uses the heart rate load of the source before TRIMP', async () => {
+    Object.assign(state, { watts: null, loads: { hrLoad: 70, trimp: 110 } })
+
+    expect(await normalizeTSS('w-1', 'user-1')).toMatchObject({ tss: 70, source: 'hr_load' })
+    state.loads.trainingLoad = 80
+    expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(80)
   })
 
   it('does not assume an FTP when none is known', async () => {

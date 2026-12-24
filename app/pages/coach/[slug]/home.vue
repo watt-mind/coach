@@ -6,6 +6,7 @@
   import PublicProfilePage from '~/components/public/PublicProfilePage.vue'
 
   definePageMeta({
-    layout: false
+    layout: 'public',
+    startInPage: true
   })
 </script>

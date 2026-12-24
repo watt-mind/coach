@@ -1,6 +1,6 @@
 <template>
   <div class="h-[320px] w-full">
-    <Chart type="bar" :data="chartData" :options="chartOptions" />
+    <Chart type="bar" :aria-label="label" :data="chartData" :options="chartOptions" />
   </div>
 </template>
 
@@ -42,6 +42,8 @@
   type ChartMetric = 'tss' | 'minutes'
 
   const props = defineProps<{
+    /** What the chart shows, for screen readers. */
+    label?: string
     metric: ChartMetric
     selectedWeekId?: string | null
     weeks: Array<{
@@ -260,12 +262,9 @@
             acc[`block-label-${block.blockId}`] = {
               type: 'label',
               xValue: (block.startIndex + block.endIndex) / 2,
-              yValue: 0,
-              yAdjust: -16,
-              content: [
-                block.blockName,
-                `${props.weeks[block.startIndex]?.weekNumber ?? ''}-${props.weeks[block.endIndex]?.weekNumber ?? ''}`
-              ],
+              yValue: (ctx: any) => ctx.chart.scales.y.max,
+              yAdjust: 12,
+              content: block.blockName,
               color: axisColor,
               font: {
                 size: 12,
@@ -275,7 +274,7 @@
               textStrokeColor: 'transparent',
               padding: 0,
               textAlign: 'center',
-              drawTime: 'beforeDatasetsDraw'
+              drawTime: 'afterDatasetsDraw'
             }
             if (props.selectedWeekId) {
               const selectedIndex = props.weeks.findIndex(
@@ -319,6 +318,8 @@
         y: {
           stacked: true,
           beginAtZero: true,
+          // Room above the bars for the block names.
+          grace: '20%',
           grid: {
             drawTicks: false
           },

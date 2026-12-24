@@ -1,5 +1,6 @@
 import { tool } from 'ai'
 import { z } from 'zod/v3'
+import { getStressScore } from '../../../shared/training-load'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { dispatchTask } from '../task-dispatcher'
 import { prisma } from '../../utils/db'
@@ -34,12 +35,18 @@ const estimateTssFromWorkoutType = (durationMinutes: number, type?: string | nul
 
 const resolveWorkoutTss = (workout: {
   tss?: number | null
+  trainingLoad?: number | null
+  hrLoad?: number | null
+  trimp?: number | null
   durationSec?: number | null
   type?: string | null
 }) => {
   if (typeof workout.tss === 'number' && Number.isFinite(workout.tss)) {
     return workout.tss
   }
+
+  const load = getStressScore(workout)
+  if (load > 0) return load
 
   if (typeof workout.durationSec === 'number' && workout.durationSec > 0) {
     return estimateTssFromWorkoutType(workout.durationSec / 60, workout.type)
@@ -177,13 +184,16 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
               select: {
                 date: true,
                 tss: true,
+                trainingLoad: true,
+                hrLoad: true,
+                trimp: true,
                 durationSec: true,
                 type: true
               },
               orderBy: { date: 'asc' }
             })
           ).map((workout) => ({
-            date: workout.date,
+            date: getUserLocalDate(timezone, workout.date),
             tss: resolveWorkoutTss(workout)
           }))
         : []

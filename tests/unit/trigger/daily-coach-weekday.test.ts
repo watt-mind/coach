@@ -77,7 +77,8 @@ vi.mock('../../../server/utils/repositories/availabilityRepository', () => ({
   }
 }))
 
-vi.mock('../../../server/utils/training-stress', () => ({
+vi.mock('../../../server/utils/training-stress', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../server/utils/training-stress')>()),
   calculateProjectedPMC: vi.fn(() => []),
   getCurrentFitnessSummary: vi.fn().mockResolvedValue({
     ctl: 50,

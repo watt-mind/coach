@@ -2,16 +2,6 @@
   "attribution_garmin": "Propulsé par Garmin",
   "banner_exit": "Quitter",
   "coaching_banner_active": "Affichage en tant que {name}",
-  "cta": {
-    "description": "Rejoignez les athlètes d'endurance qui utilisent Coach Watts pour s'entraîner plus intelligemment et s'alimenter en toute confiance chaque jour.",
-    "headline": "Prêt à atteindre votre sommet ?",
-    "primary": "Commencer gratuitement",
-    "secondary": "Lire les témoignages de réussite"
-  },
-  "cta_description": "Rejoignez les athlètes d'endurance qui utilisent Coach Watts pour s'entraîner plus intelligemment et s'alimenter en toute confiance chaque jour.",
-  "cta_headline": "Prêt à atteindre votre sommet ?",
-  "cta_primary": "Commencer gratuitement",
-  "cta_secondary": "Lire les témoignages de réussite",
   "footer": {
     "architecture": "Architecture",
     "cookies": "Cookies",
@@ -28,7 +18,8 @@
     "product": "Produit",
     "support": "Support",
     "tagline": "Coaching d'endurance propulsé par l'IA qui s'adapte à votre vie, votre récupération et vos objectifs.",
-    "terms": "Conditions"
+    "terms": "Conditions",
+    "whats_new": "Nouveautés"
   },
   "footer_architecture": "Architecture",
   "footer_cookies": "Cookies",
@@ -117,13 +108,17 @@
   "impersonation_toast_stopped_title": "Emprunt d'identité terminé",
   "nav": {
     "dashboard": "Tableau de bord",
-    "get_started": "Commencer",
-    "how_it_works": "Comment ça marche",
-    "integrations": "Intégrations",
+    "get_started": "Commencer gratuitement",
+    "how_it_works": "Fonctionnement",
+    "integrations": "Connexions",
     "pricing": "Tarifs",
-    "pricing_badge": "Gratuit",
     "sign_in": "Se connecter",
-    "stories": "Témoignages"
+    "menu": "Menu",
+    "training_plans": "Plans d’entraînement",
+    "skip_to_content": "Aller au contenu",
+    "language": "Langue",
+    "get_started_short": "Essayer",
+    "more_pages": "Autres pages"
   },
   "seo": {
     "home_title": "Coaching d'endurance par IA",
@@ -137,7 +132,6 @@
   "nav_pricing": "Tarifs",
   "nav_pricing_badge": "Gratuit",
   "nav_sign_in": "Se connecter",
-  "nav_stories": "Témoignages",
   "navigation_activities": "Activités",
   "navigation_admin": "Admin",
   "navigation_analytics": "Analyses",
@@ -409,7 +403,7 @@
   "docs_hub_title": "Centre de documentation",
   "docs_hub_description": "Bienvenue dans le centre de documentation de Coach Watts.",
   "docs_index_heading": "Documentation Coach Watts",
-  "docs_index_intro": "Bienvenue dans notre centre de documentation. Nos ressources sont organisées en quatre grandes sections pour vous aider à trouver ce qu'il vous faut.",
+  "docs_index_intro": "Des guides pour les athlètes, les coachs et les développeurs, et de l'aide pour votre compte.",
   "docs_index_athletes": "Athlètes",
   "docs_index_athletes_desc": "Apprenez à configurer votre compte, synchroniser vos appareils (Strava, Garmin, Oura), connecter des assistants IA via MCP et interpréter vos scores.",
   "docs_index_browse_athletes": "Consulter la doc athlètes",
@@ -465,6 +459,7 @@
   "validation_url": "Saisissez une URL http ou https valide.",
   "validation_youtube": "Saisissez une URL YouTube valide.",
   "validation_email": "Saisissez une adresse e-mail valide.",
+  "validation_required": "Veuillez remplir ce champ.",
   "validation_phone": "Saisissez un numéro de téléphone valide.",
   "validation_review_fields": "Vérifiez les champs signalés.",
   "enum_pending": "En attente",
@@ -540,9 +535,13 @@
   "enum_holiday": "Vacances",
   "enum_sick": "Maladie",
   "enum_injured": "Blessure",
+  "error_page_missing_title": "Cette page n'existe pas",
+  "error_page_missing_text": "L'adresse contient peut-être une erreur, ou la page a été déplacée.",
+  "error_page_failed_title": "Cette page n'a pas pu être chargée",
+  "error_page_failed_text": "Réessayez dans un instant. Si cela se reproduit, écrivez-nous.",
+  "error_page_reload": "Recharger la page",
+  "error_page_home": "Aller à la page d'accueil",
   "share_link_failed": "Impossible de créer le lien de partage. Veuillez réessayer.",
   "quick_capture_error_desc": "Impossible de joindre le coach. Veuillez réessayer.",
-  "share_generated_by": "Créé avec",
-  "share_tagline": "Coaching d’endurance adaptatif",
   "please_try_again": "Veuillez réessayer."
 }

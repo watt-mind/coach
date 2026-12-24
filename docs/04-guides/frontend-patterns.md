@@ -57,6 +57,16 @@ Change a value there, not in a page.
 - Dark mode uses dark green surfaces, one step lighter per level: `canvas`, `default`, `muted`, `elevated`.
 - Never write a fixed palette step (`text-gray-500`, `bg-blue-100`) or a hex or rgba value in a page or component.
 
+## Public Pages
+
+Signed-out pages follow the same text, surface, colour and icon rules, in light and dark mode. They use the `public` layout (or `share`, `docs`, `simple`) and the classes in `app/assets/css/public.css`:
+
+- `.public-wrap` sets the width and the side margins, `.public-section` the space above and below.
+- `.public-title` is the one `h1`, `.public-heading` an `h2`, `.public-lead` the paragraph under either.
+- A page opens with a dark green band (`<section class="brand-surface bg-default">`) that joins the header. `.brand-surface` redefines the theme tokens, so ordinary classes work inside it.
+- A page with its own "Start free" at the top sets `startInPage: true` in `definePageMeta`, and the header leaves out its button.
+- Say only what the code backs. The limits on `/pricing` are tested against the server's quotas.
+
 ## Accessibility
 
 The goal is WCAG 2.2 AA. `tests/unit/app/accessibility.test.ts` checks the templates, `e2e/tests/accessibility.spec.ts` runs axe on the main pages.

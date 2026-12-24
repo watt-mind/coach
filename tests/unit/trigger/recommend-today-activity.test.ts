@@ -83,7 +83,8 @@ vi.mock('../../../server/utils/repositories/availabilityRepository', () => ({
   }
 }))
 
-vi.mock('../../../server/utils/training-stress', () => ({
+vi.mock('../../../server/utils/training-stress', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../server/utils/training-stress')>()),
   calculateProjectedPMC: vi.fn(() => []),
   getCurrentFitnessSummary: vi.fn().mockResolvedValue({
     ctl: 50,
@@ -198,6 +199,26 @@ describe('recommendTodayActivityTask', () => {
     })
   })
 
+  it('starts the projection from the loads including the workout still open today', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    vi.mocked(prisma.plannedWorkout.findMany).mockImplementation((async ({ where }: any) =>
+      where.date?.gt ? [] : [{ id: 'planned-1', title: 'Intervals', tss: 84 }]) as any)
+    const { recommendTodayActivityTask } = await import('../../../trigger/recommend-today-activity')
+
+    await expect(
+      (recommendTodayActivityTask as any).run({
+        userId: 'user-1',
+        date: new Date('2026-03-10T00:00:00.000Z'),
+        recommendationId: 'rec-1'
+      })
+    ).rejects.toThrow('Gemini unavailable')
+
+    const { calculateProjectedPMC } = await import('../../../server/utils/training-stress')
+    const [, , ctl, atl] = vi.mocked(calculateProjectedPMC).mock.lastCall!
+    // 50 + 84 / 42 and 40 + 84 / 7
+    expect([ctl, atl]).toEqual([52, 52])
+  })
+
   describe.each([
     ['update', 'rec-1', activityRecommendationUpdate, 2],
     ['create', undefined, activityRecommendationCreate, 0]
@@ -226,6 +247,10 @@ describe('recommendTodayActivityTask', () => {
         recommendationId
       })
 
+      // The current values cover the 10th, so the projection starts on the next day.
+      const { calculateProjectedPMC } = await import('../../../server/utils/training-stress')
+      const [from, to] = vi.mocked(calculateProjectedPMC).mock.lastCall!
+      expect([from, to]).toEqual([new Date('2026-03-11'), new Date('2026-03-24')])
       expect(prisma.plannedWorkout.findFirst).toHaveBeenCalledWith({
         where: { id: 'planned-1', userId: 'user-1' },
         select: { id: true }

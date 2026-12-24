@@ -327,14 +327,12 @@ export function buildDefaultCoachPublicProfile(): CoachPublicProfile {
         {
           id: 'coach-start-step-request',
           title: 'Tell the coach what you need',
-          description:
-            'Answer the short intake questions so the coach understands your goals and context.'
+          description: 'Answer a few questions about your goals and your training.'
         },
         {
           id: 'coach-start-step-account',
           title: 'Create your account or log in',
-          description:
-            'Finish with a Coach Watts account so your request and future coaching context live in one place.'
+          description: 'You need a Coach Watts account to send the request.'
         },
         {
           id: 'coach-start-step-review',
@@ -346,12 +344,12 @@ export function buildDefaultCoachPublicProfile(): CoachPublicProfile {
       faq: [],
       trustNote: null,
       noCommitmentBody:
-        'Sending a request is free, it does not start billing, and it does not lock you into coaching. This is simply the first step to see if there is a fit on both sides.',
+        'Sending a request is free. It does not start billing and does not commit you to coaching.',
       noCommitmentBullets: [
         'Submitting a request is free',
         'No payment is taken at this stage',
         'There is no obligation to continue',
-        'The coach reviews fit first'
+        'The coach reviews your request first'
       ],
       pricing: {
         note: null,
@@ -359,7 +357,7 @@ export function buildDefaultCoachPublicProfile(): CoachPublicProfile {
       },
       form: {
         title: 'Request coaching',
-        intro: 'Share a few details so the coach knows how to follow up with you.',
+        intro: 'The coach reads your answers before replying.',
         fields: [
           {
             id: 'coach-start-goal',
@@ -411,20 +409,17 @@ export function buildDefaultCoachPublicProfile(): CoachPublicProfile {
         {
           id: 'coach-join-step-account',
           title: 'Create your account',
-          description:
-            'Start with a Coach Watts account so your training, messaging, and progress all live in one place.'
+          description: 'Your training and your plans are kept in your Coach Watts account.'
         },
         {
           id: 'coach-join-step-connect',
           title: 'Join under your coach',
-          description:
-            'We will connect your athlete account to this coach using their current public join link.'
+          description: 'We connect your account to this coach.'
         },
         {
           id: 'coach-join-step-start',
           title: 'Start working together',
-          description:
-            'Finish onboarding and begin training with the context, plans, and communication your coach has set up.'
+          description: 'Finish the setup and start training with your coach.'
         }
       ],
       faq: []
