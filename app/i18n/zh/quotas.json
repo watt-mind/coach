@@ -1,0 +1,10 @@
+{
+  "meter_used_calendar_day": "今日已用 {used}/{limit}",
+  "meter_used_window": "已用 {used}/{limit}",
+  "meter_resets_at": "{time}重置",
+  "meter_resets_midnight": "午夜重置",
+  "meter_next_tier_supporter": "Supporter：每 {window} {limit} 次",
+  "meter_next_tier_pro": "Pro：每 {window} {limit} 次",
+  "meter_exhausted": "已达今日上限",
+  "meter_upgrade_link": "升级获取更多"
+}

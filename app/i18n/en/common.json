@@ -343,5 +343,6 @@
   "library_use_session_confirm": "Add to calendar",
   "library_use_session_done": "Added to calendar",
   "library_use_session_failed": "Could not add to calendar",
-  "retry": "Retry"
+  "retry": "Retry",
+  "navigation_search_go_to": "Go to"
 }

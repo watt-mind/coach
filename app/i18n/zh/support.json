@@ -11,6 +11,7 @@
   },
   "form": {
     "email": "电子邮件",
+    "email_placeholder": "your@email.com",
     "message": "信息",
     "message_placeholder": "请描述您的问题或反馈……",
     "name": "姓名",
@@ -28,10 +29,13 @@
   },
   "subtitle": "我们随时为您提供帮助。请选择最适合您的渠道。",
   "title": "支持",
+  "meta_title": "支持 | Coach Watts",
+  "meta_description": "获取 Coach Watts 帮助。加入我们的 Discord 社区或联系支持团队。",
   "toast": {
     "error": "消息发送失败",
     "missing_content": "主题和正文必须填写。",
     "missing_fields": "姓名和电子邮件地址为必填项",
-    "success": "信息发送成功！"
+    "success": "信息发送成功！",
+    "unknown_error": "未知错误"
   }
 }

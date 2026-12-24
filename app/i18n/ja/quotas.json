@@ -1,0 +1,10 @@
+{
+  "meter_used_calendar_day": "今日は{limit}回中{used}回使用",
+  "meter_used_window": "{limit}回中{used}回使用",
+  "meter_resets_at": "{time}にリセット",
+  "meter_resets_midnight": "午前0時にリセット",
+  "meter_next_tier_supporter": "Supporter：{window}ごとに{limit}回",
+  "meter_next_tier_pro": "Pro：{window}ごとに{limit}回",
+  "meter_exhausted": "本日の上限に達しました",
+  "meter_upgrade_link": "アップグレードして増やす"
+}
