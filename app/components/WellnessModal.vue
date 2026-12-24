@@ -109,10 +109,7 @@
           </div>
 
           <!-- Resting HR -->
-          <div
-            v-if="wellnessData.restingHr != null"
-            class="p-4 bg-error/10 rounded-xl ring-1 ring-inset ring-error/25"
-          >
+          <div v-if="wellnessData.restingHr != null" class="p-4 bg-error/5 rounded-xl">
             <div class="flex items-center gap-2 mb-2">
               <UIcon name="i-lucide-heart" class="w-4 h-4 text-muted" />
               <span class="text-xs font-semibold text-error">RHR</span>
@@ -132,10 +129,7 @@
           </div>
 
           <!-- Recovery Score -->
-          <div
-            v-if="wellnessData.recoveryScore != null"
-            class="p-4 bg-success/10 rounded-xl ring-1 ring-inset ring-success/25"
-          >
+          <div v-if="wellnessData.recoveryScore != null" class="p-4 bg-muted rounded-xl">
             <div class="flex items-center gap-2 mb-2">
               <UIcon name="i-lucide-zap" class="w-4 h-4 text-muted" />
               <span class="text-xs font-semibold text-success">{{
@@ -231,7 +225,7 @@
           <!-- Blood Pressure -->
           <div
             v-if="wellnessData.systolic != null && wellnessData.diastolic != null"
-            class="p-4 bg-error/10 rounded-xl ring-1 ring-inset ring-error/25"
+            class="p-4 bg-error/5 rounded-xl"
           >
             <div class="flex items-center gap-2 mb-2">
               <UIcon name="i-lucide-activity" class="w-4 h-4 text-muted" />
@@ -255,10 +249,7 @@
           </div>
 
           <!-- Stress -->
-          <div
-            v-if="wellnessData.stress != null"
-            class="p-4 bg-warning/10 rounded-xl ring-1 ring-inset ring-warning/25"
-          >
+          <div v-if="wellnessData.stress != null" class="p-4 bg-warning/5 rounded-xl">
             <div class="flex items-center gap-2 mb-2">
               <UIcon name="i-lucide-flame" class="w-4 h-4 text-muted" />
               <span class="text-xs font-semibold text-warning">{{
@@ -283,10 +274,7 @@
           </div>
 
           <!-- Mood -->
-          <div
-            v-if="wellnessData.mood != null"
-            class="p-4 bg-warning/10 rounded-xl ring-1 ring-inset ring-warning/25"
-          >
+          <div v-if="wellnessData.mood != null" class="p-4 bg-warning/5 rounded-xl">
             <div class="flex items-center gap-2 mb-2">
               <UIcon name="i-lucide-smile" class="w-4 h-4 text-muted" />
               <span class="text-xs font-semibold text-warning">{{

@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-5">
-    <div class="rounded-xl border border-primary/15 bg-primary/5 p-4">
+    <div class="rounded-xl bg-muted p-4">
       <div class="flex flex-col gap-4">
         <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>

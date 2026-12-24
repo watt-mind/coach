@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="my-plans">
     <template #header>
-      <UDashboardNavbar :title="t('page_my_plans')" />
+      <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="t('page_my_plans')" />
     </template>
 
     <template #body>

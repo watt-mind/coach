@@ -56,7 +56,7 @@
                 <div class="text-xs font-medium text-muted mb-1">
                   {{ t('intervals_active_detection') }}
                 </div>
-                <div class="text-2xl font-bold capitalize text-primary">
+                <div class="text-2xl font-bold capitalize text-highlighted">
                   {{ data.detectionMetric }}
                 </div>
               </template>
@@ -66,7 +66,7 @@
                 <div class="text-xs font-medium text-muted mb-1">
                   {{ t('intervals_engine_metric') }}
                 </div>
-                <div class="text-2xl font-bold capitalize text-warning">
+                <div class="text-2xl font-bold capitalize text-highlighted">
                   {{ data.audit?.autoDetectionMetric || t('detail_none') }}
                 </div>
               </template>
@@ -87,11 +87,11 @@
                   {{ t('intervals_counts') }}
                 </div>
                 <div class="text-2xl font-bold flex gap-2">
-                  <span class="text-primary" :title="t('intervals_active')">{{
+                  <span class="text-highlighted" :title="t('intervals_active')">{{
                     data.intervals.length
                   }}</span>
                   <span class="text-muted">/</span>
-                  <span class="text-warning" :title="t('intervals_engine')">{{
+                  <span class="text-highlighted" :title="t('intervals_engine')">{{
                     data.audit?.detected.length
                   }}</span>
                 </div>
@@ -103,11 +103,10 @@
           <UCard
             v-if="data.chartData && data.chartData.time.length > 0"
             :ui="{ body: 'p-0 overflow-hidden' }"
-            class="bg-zinc-900 ring-zinc-800"
           >
             <template #header>
               <div class="flex items-center justify-between px-4 py-2">
-                <h3 class="text-base font-semibold text-white">
+                <h3 class="text-base font-semibold text-highlighted">
                   {{ t('intervals_telemetry') }}
                 </h3>
               </div>
@@ -220,6 +219,7 @@
   const data = ref<any>(null)
 
   useHead(computed(() => ({ title: t.value('intervals_head_title') })))
+  const { isDark } = useTheme()
   const loading = ref(true)
   const error = ref<string | null>(null)
 
@@ -258,7 +258,7 @@
       datasets.push({
         label: t.value('intervals_smoothed_power'),
         data: data.value.chartData.smoothedPower,
-        color: '#fef3c7', // amber-100/200-ish
+        color: isDark.value ? '#fef3c7' : '#b45309',
         unit: 'W'
       })
     }

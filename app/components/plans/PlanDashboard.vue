@@ -105,7 +105,7 @@
     >
       <template #body>
         <div class="p-6 space-y-4">
-          <div class="bg-error/10 p-4 rounded-lg text-sm text-error flex gap-3">
+          <div class="bg-error/5 p-4 rounded-lg text-sm text-error flex gap-3">
             <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 flex-shrink-0" />
             <div>
               <p class="font-semibold">{{ t('dashboard_cannot_undo') }}</p>
@@ -546,9 +546,7 @@
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-4 mb-3 sm:mb-4">
             <!-- 1. Focus Tuning -->
             <UPopover :ui="{ content: 'w-64 p-4' }">
-              <div
-                class="p-3 bg-muted rounded-lg cursor-pointer hover:ring-1 hover:ring-primary/25 transition-all group"
-              >
+              <div class="p-3 rounded-lg cursor-pointer hover:bg-muted transition-colors group">
                 <div class="flex justify-between items-center mb-0.5">
                   <div class="text-xs font-medium text-muted">
                     {{ t('dashboard_focus') }}
@@ -585,9 +583,7 @@
 
             <!-- 2. Volume Tuning -->
             <UPopover :ui="{ content: 'w-48 p-4' }">
-              <div
-                class="p-3 bg-muted rounded-lg cursor-pointer hover:ring-1 hover:ring-primary/25 transition-all group"
-              >
+              <div class="p-3 rounded-lg cursor-pointer hover:bg-muted transition-colors group">
                 <div class="flex justify-between items-center mb-0.5">
                   <div class="text-xs font-medium text-muted">
                     {{ t('dashboard_volume') }}
@@ -628,9 +624,7 @@
 
             <!-- 3. TSS Tuning -->
             <UPopover :ui="{ content: 'w-48 p-4' }">
-              <div
-                class="p-3 bg-muted rounded-lg cursor-pointer hover:ring-1 hover:ring-primary/25 transition-all group"
-              >
+              <div class="p-3 rounded-lg cursor-pointer hover:bg-muted transition-colors group">
                 <div class="flex justify-between items-center mb-0.5">
                   <div class="text-xs font-medium text-muted">TSS</div>
                   <UIcon
@@ -663,7 +657,7 @@
 
             <!-- 4. Type Tuning -->
             <div
-              class="p-3 bg-muted rounded-lg cursor-pointer hover:ring-1 hover:ring-primary/25 transition-all group select-none"
+              class="p-3 rounded-lg cursor-pointer hover:bg-muted transition-colors group select-none"
               @click="
                 () => {
                   void toggleWeekRecovery()
@@ -1073,10 +1067,7 @@
       />
 
       <!-- Week Explanation / Coach's Note -->
-      <div
-        v-if="selectedWeek?.explanation"
-        class="mt-4 p-4 bg-primary/5 rounded-lg border border-primary/20"
-      >
+      <div v-if="selectedWeek?.explanation" class="mt-4 p-4 bg-muted rounded-lg">
         <div class="flex items-center gap-2 mb-2 text-primary font-semibold">
           <UIcon name="i-lucide-messages-square" class="w-5 h-5" />
           <h3 class="text-base font-semibold text-highlighted">{{ t('dashboard_coach_note') }}</h3>

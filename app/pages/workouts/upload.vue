@@ -1,7 +1,10 @@
 <template>
   <UDashboardPanel id="upload">
     <template #header>
-      <UDashboardNavbar :title="t('upload_nav_title', 'Upload Workouts')">
+      <UDashboardNavbar
+        :ui="{ title: 'hidden!' }"
+        :title="t('upload_nav_title', 'Upload Workouts')"
+      >
         <template #leading>
           <UDashboardSidebarCollapse />
           <UButton to="/data" color="neutral" variant="ghost" icon="i-lucide-arrow-left">

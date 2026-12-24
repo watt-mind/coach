@@ -252,7 +252,7 @@
         </div>
 
         <!-- Goal Type Specific Targets -->
-        <div class="p-4 bg-primary/5 rounded-xl border border-primary/10 space-y-6">
+        <div class="p-4 bg-muted rounded-xl space-y-6">
           <div v-if="selectedType === 'EVENT'" class="space-y-6">
             <UFormField>
               <template #label>

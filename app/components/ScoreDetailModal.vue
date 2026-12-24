@@ -141,7 +141,7 @@
             <div
               v-for="(action, index) in improvementActions"
               :key="index"
-              class="flex items-start gap-3 p-3 rounded-lg bg-primary/10 border border-primary/25"
+              class="flex items-start gap-3 p-3 rounded-lg bg-muted"
             >
               <UIcon name="i-lucide-badge-check" class="w-5 h-5 text-primary flex-shrink-0" />
               <span class="text-sm text-default font-medium leading-tight">{{ action }}</span>

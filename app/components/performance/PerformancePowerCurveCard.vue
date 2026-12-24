@@ -109,7 +109,7 @@
             </p>
           </div>
 
-          <div class="p-4 bg-primary/10 rounded-xl border border-primary/25">
+          <div class="p-4 bg-muted rounded-xl">
             <p class="text-xs text-toned leading-relaxed">
               {{ t('power_curve_tip') }}
             </p>

@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="dashboard">
     <template #header>
-      <UDashboardNavbar :ui="{ title: 'lg:hidden!' }" :title="t('dashboard_title')">
+      <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="t('dashboard_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>

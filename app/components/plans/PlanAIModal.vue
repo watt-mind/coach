@@ -7,10 +7,7 @@
   >
     <template #body>
       <div class="p-6 space-y-4">
-        <div
-          v-if="weekLabel"
-          class="flex items-center gap-2 p-3 bg-primary/5 text-primary rounded-lg border border-primary/10"
-        >
+        <div v-if="weekLabel" class="flex items-center gap-2 p-3 bg-muted text-primary rounded-lg">
           <UIcon name="i-lucide-calendar" class="w-5 h-5 flex-shrink-0" />
           <div>
             <div class="text-xs font-semibold opacity-70">{{ t('ai_planning_for') }}</div>

@@ -89,7 +89,7 @@
         <!-- Error / Warning Alert -->
         <div
           v-if="errorMessage"
-          class="p-3 text-sm rounded-lg bg-error/10 border border-error/25 text-error flex items-center gap-2"
+          class="p-3 text-sm rounded-lg bg-error/5 text-error flex items-center gap-2"
         >
           <UIcon name="i-lucide-triangle-alert" class="w-4 h-4 shrink-0" />
           <span>{{ errorMessage }}</span>
@@ -143,10 +143,7 @@
         </div>
 
         <!-- Portion Size Calculator -->
-        <div
-          v-if="selectedItem"
-          class="p-4 rounded-xl border border-primary/25 bg-primary/10 space-y-3"
-        >
+        <div v-if="selectedItem" class="p-4 rounded-xl bg-muted space-y-3">
           <div class="flex items-center justify-between">
             <h4 class="text-sm font-semibold text-primary flex items-center gap-1.5">
               <UIcon name="i-lucide-calculator" class="w-4 h-4" />

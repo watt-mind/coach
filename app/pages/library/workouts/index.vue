@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="workout-library">
     <template #header>
-      <UDashboardNavbar :title="tl('workouts_title')">
+      <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="tl('workouts_title')">
         <template #leading><UDashboardSidebarCollapse /></template>
         <template #right>
           <UButton
@@ -190,7 +190,7 @@
 
             <div
               v-if="librarySource !== 'all' && selectedTemplateIds.length"
-              class="flex flex-wrap items-center justify-between gap-3 rounded-none border-y border-primary/20 bg-primary/5 px-4 py-4 sm:rounded-xl sm:border sm:p-4"
+              class="flex flex-wrap items-center justify-between gap-3 rounded-none border-y bg-muted px-4 py-4 sm:rounded-xl sm:p-4"
             >
               <div class="text-sm font-medium text-highlighted">
                 {{ tl('workouts_selected', { count: selectedTemplateIds.length }) }}

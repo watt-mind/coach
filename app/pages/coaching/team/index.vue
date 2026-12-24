@@ -92,10 +92,7 @@
         </div>
 
         <!-- 2. Invite Section -->
-        <UCard
-          class="overflow-hidden border-2 border-primary/25 bg-primary/10"
-          :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }"
-        >
+        <UCard class="overflow-hidden" :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }">
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div class="space-y-1">
               <h3 class="text-base font-semibold text-highlighted">

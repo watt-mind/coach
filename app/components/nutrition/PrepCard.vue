@@ -1,8 +1,5 @@
 <template>
-  <div
-    v-bind="attrs"
-    class="bg-warning/10 rounded-xl p-4 sm:p-6 border border-warning/25 space-y-4"
-  >
+  <div v-bind="attrs" class="bg-warning/5 rounded-xl p-4 sm:p-6 space-y-4">
     <div class="flex items-center justify-between">
       <div class="flex items-center gap-3">
         <div class="p-2 bg-warning/10 rounded-full flex-shrink-0">
@@ -248,7 +245,7 @@
           </div>
         </div>
 
-        <div class="bg-primary/10 p-4 rounded-xl border border-primary/25">
+        <div class="bg-muted p-4 rounded-xl">
           <p class="text-xs font-semibold text-primary">
             {{ t('what_to_change') }}
           </p>

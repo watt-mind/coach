@@ -45,11 +45,11 @@
           </template>
 
           <div class="space-y-6">
-            <div v-if="error" class="p-4 bg-error/10 rounded-lg">
+            <div v-if="error" class="p-4 bg-error/5 rounded-lg">
               <p class="text-sm text-error">{{ error }}</p>
             </div>
 
-            <div v-if="success" class="p-4 bg-success/10 rounded-lg">
+            <div v-if="success" class="p-4 bg-muted rounded-lg">
               <p class="text-sm text-success">
                 {{ p('success', 'Successfully connected to Yazio!') }}
               </p>

@@ -1320,7 +1320,7 @@
         <UButton
           color="primary"
           variant="subtle"
-          class="flex items-start justify-start p-4 gap-4 text-left h-auto w-full group border-2 border-primary/25"
+          class="flex items-start justify-start p-4 gap-4 text-left h-auto w-full group"
           to="/analytics/browse"
           @click="
             () => {

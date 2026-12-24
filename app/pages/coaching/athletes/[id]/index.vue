@@ -353,7 +353,7 @@
                     <div
                       v-for="workout in athlete.plannedWorkouts"
                       :key="workout.id"
-                      class="flex items-center gap-3 p-3 rounded-lg border border-default cursor-pointer hover:border-primary/25 transition-colors"
+                      class="flex items-center gap-3 -mx-3 px-3 py-2.5 rounded-lg cursor-pointer hover:bg-muted transition-colors"
                       @click="
                         () => {
                           openPlannedWorkout(workout)
@@ -398,7 +398,7 @@
                     <div
                       v-for="workout in athlete.workouts"
                       :key="workout.id"
-                      class="flex items-center gap-3 p-3 rounded-lg border border-default cursor-pointer hover:border-primary/25 transition-colors"
+                      class="flex items-center gap-3 -mx-3 px-3 py-2.5 rounded-lg cursor-pointer hover:bg-muted transition-colors"
                       @click="
                         () => {
                           void openCompletedWorkout(workout)
@@ -490,7 +490,7 @@
                     <div
                       v-for="event in athlete.events"
                       :key="event.id"
-                      class="rounded-lg bg-warning/10 p-4"
+                      class="rounded-lg bg-warning/5 p-4"
                     >
                       <p class="text-xs font-semibold text-warning">
                         {{ t('athlete_detail_days_out', { count: getDaysUntil(event.date) }) }}
@@ -518,7 +518,7 @@
                     <div
                       v-for="workout in athlete.plannedWorkouts"
                       :key="workout.id"
-                      class="rounded-lg border border-default p-4 cursor-pointer hover:border-primary/25 transition-colors"
+                      class="-mx-3 rounded-lg px-3 py-2.5 cursor-pointer hover:bg-muted transition-colors"
                       @click="
                         () => {
                           openPlannedWorkout(workout)
@@ -554,7 +554,7 @@
                     <div
                       v-for="workout in athlete.workouts"
                       :key="workout.id"
-                      class="rounded-lg border border-default p-4 cursor-pointer hover:border-primary/25 transition-colors"
+                      class="-mx-3 rounded-lg px-3 py-2.5 cursor-pointer hover:bg-muted transition-colors"
                       @click="
                         () => {
                           void openCompletedWorkout(workout)
@@ -682,7 +682,7 @@
           </div>
         </div>
         <div class="grid grid-cols-2 gap-3">
-          <div class="rounded-xl border border-default/70 p-3">
+          <div>
             <div class="text-xs font-medium text-muted">
               {{ t('preview_duration') }}
             </div>
@@ -690,7 +690,7 @@
               {{ formatDurationMinutes(selectedWorkout.durationSec) }}
             </div>
           </div>
-          <div class="rounded-xl border border-default/70 p-3">
+          <div>
             <div class="text-xs font-medium text-muted">TSS</div>
             <div class="mt-1 text-base font-semibold">
               {{ Math.round(selectedWorkout.tss || 0) }}

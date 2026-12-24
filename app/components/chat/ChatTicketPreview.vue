@@ -64,7 +64,7 @@
 </script>
 
 <template>
-  <div class="rounded-lg border border-primary/25 bg-primary/10 p-3">
+  <div class="rounded-lg bg-muted p-3">
     <div class="flex items-start justify-between gap-2">
       <div class="min-w-0">
         <p class="text-xs font-semibold text-primary">

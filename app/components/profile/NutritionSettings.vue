@@ -428,7 +428,7 @@
       </template>
 
       <div class="space-y-8">
-        <div class="bg-primary/10 p-4 rounded-lg">
+        <div class="bg-muted p-4 rounded-lg">
           <div class="flex justify-between items-center mb-2">
             <label class="text-sm font-semibold text-primary">
               {{

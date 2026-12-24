@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="nutrition-strategy">
     <template #header>
-      <UDashboardNavbar :title="t('history_page_title')">
+      <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="t('history_page_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -125,7 +125,7 @@
               <div id="top-section" class="lg:col-span-2 space-y-4 sm:space-y-6">
                 <UCard
                   :ui="{
-                    root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
+                    root: 'rounded-none sm:rounded-xl',
                     body: 'p-4 sm:p-6'
                   }"
                 >
@@ -264,7 +264,7 @@
                   </UAlert>
                 </UCard>
 
-                <UCard :ui="{ root: 'rounded-none sm:rounded-lg shadow-none sm:shadow' }">
+                <UCard :ui="{ root: 'rounded-none sm:rounded-xl' }">
                   <template #header>
                     <h3 class="text-base font-semibold text-highlighted">
                       {{ t('periodization_header') }}
@@ -298,7 +298,7 @@
                 <UCard
                   color="primary"
                   variant="subtle"
-                  :ui="{ root: 'rounded-none sm:rounded-lg shadow-none sm:shadow' }"
+                  :ui="{ root: 'rounded-none sm:rounded-xl' }"
                 >
                   <template #header>
                     <div class="flex items-center gap-2">
@@ -318,7 +318,7 @@
                   </p>
                 </UCard>
 
-                <UCard :ui="{ root: 'rounded-none sm:rounded-lg shadow-none sm:shadow' }">
+                <UCard :ui="{ root: 'rounded-none sm:rounded-xl' }">
                   <template #header>
                     <div class="flex items-center justify-between gap-3">
                       <div class="flex items-center gap-2">
@@ -376,7 +376,7 @@
                 </UCard>
 
                 <!-- Hydration Debt Card -->
-                <UCard :ui="{ root: 'rounded-none sm:rounded-lg shadow-none sm:shadow' }">
+                <UCard :ui="{ root: 'rounded-none sm:rounded-xl' }">
                   <template #header>
                     <div class="flex items-center gap-2">
                       <UIcon name="i-lucide-droplets" class="size-5 text-muted" />
@@ -401,7 +401,7 @@
                     </div>
                     <p class="text-sm text-muted mt-3">{{ t('hydration_status_debt') }}</p>
 
-                    <div class="mt-4 p-3 bg-info/10 rounded-lg text-xs text-info">
+                    <div class="mt-4 p-3 bg-muted rounded-lg text-xs text-info">
                       {{ hydrationAdvice }}
                     </div>
 
@@ -518,7 +518,7 @@
                 </UButton>
               </div>
 
-              <div class="p-4 bg-primary/10 rounded-xl border border-primary/25">
+              <div class="p-4 bg-muted rounded-xl">
                 <div class="flex flex-wrap items-baseline gap-3">
                   <span class="text-3xl font-bold text-primary">
                     {{ groceryData.totals.ingredients }}
@@ -567,7 +567,7 @@
                 </li>
               </ul>
 
-              <div class="p-3 bg-primary/10 rounded-lg text-xs text-primary">
+              <div class="p-3 bg-muted rounded-lg text-xs text-primary">
                 <strong>{{ t('grocery_tip_title') }}</strong> {{ t('grocery_rows_note') }}
               </div>
             </div>

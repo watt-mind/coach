@@ -868,7 +868,7 @@
                   <div
                     v-for="workout in selectedWorkoutDetails"
                     :key="workout.id"
-                    class="flex items-start justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 p-3"
+                    class="flex items-start justify-between gap-3 rounded-xl bg-muted p-3"
                   >
                     <div
                       class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-default/60"

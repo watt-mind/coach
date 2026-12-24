@@ -1,7 +1,10 @@
 <template>
   <UDashboardPanel id="recovery-history">
     <template #header>
-      <UDashboardNavbar :title="tr('recovery_page_title', 'Recovery History')">
+      <UDashboardNavbar
+        :ui="{ title: 'hidden!' }"
+        :title="tr('recovery_page_title', 'Recovery History')"
+      >
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>

@@ -682,7 +682,7 @@
           <!-- AI Rationale -->
           <div
             v-if="generatedPlan.description"
-            class="bg-primary/5 p-4 rounded-lg flex items-start gap-3 border border-primary/10"
+            class="bg-muted p-4 rounded-lg flex items-start gap-3"
           >
             <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-primary mt-0.5 flex-shrink-0" />
             <div class="text-sm text-primary/90 leading-relaxed">
@@ -922,7 +922,7 @@
             />
           </UFormField>
 
-          <div class="bg-primary/5 p-4 rounded-lg flex items-start gap-3">
+          <div class="bg-muted p-4 rounded-lg flex items-start gap-3">
             <UIcon name="i-lucide-lightbulb" class="w-5 h-5 text-primary mt-0.5" />
             <div class="text-xs text-primary/80 leading-relaxed">
               <strong>{{ t('wizard_tip_label') }}</strong> {{ t('wizard_tip_text') }}
@@ -952,7 +952,7 @@
           <!-- AI Rationale -->
           <div
             v-if="generatedPlan.description"
-            class="bg-primary/5 p-4 rounded-lg flex items-start gap-3 border border-primary/10"
+            class="bg-muted p-4 rounded-lg flex items-start gap-3"
           >
             <UIcon name="i-lucide-sparkles" class="w-5 h-5 text-primary mt-0.5 flex-shrink-0" />
             <div class="text-sm text-primary/90 leading-relaxed">
@@ -978,7 +978,7 @@
           </div>
 
           <!-- Add a note about background generation -->
-          <div class="bg-warning/10 p-4 rounded-lg text-sm text-warning flex items-start gap-2">
+          <div class="bg-warning/5 p-4 rounded-lg text-sm text-warning flex items-start gap-2">
             <UIcon name="i-lucide-info" class="w-5 h-5 flex-shrink-0 mt-0.5" />
             <div>
               <strong>{{ t('wizard_note_label') }}</strong> {{ t('wizard_note_text') }}

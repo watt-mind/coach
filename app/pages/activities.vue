@@ -305,7 +305,7 @@
           class="flex-1 overflow-hidden p-4"
           :class="viewMode === 'calendar' && isWorkoutDrawerVisible ? 'pb-28 lg:pb-36' : ''"
         >
-          <div v-if="status === 'error'" class="p-4 text-error bg-error/10 rounded-lg">
+          <div v-if="status === 'error'" class="p-4 text-error bg-error/5 rounded-lg">
             {{ t('errors_load_failed') }}
           </div>
 

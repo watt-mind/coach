@@ -650,7 +650,7 @@
                   {{ generationExplanation.note }}
                 </p>
 
-                <div class="rounded-xl bg-primary/10 p-4">
+                <div class="rounded-xl bg-muted p-4">
                   <div
                     class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6"
                   >
@@ -1120,7 +1120,7 @@
   >
     <template #body>
       <div class="p-6 space-y-4">
-        <div class="bg-warning/10 p-4 rounded-lg flex items-start gap-3">
+        <div class="bg-warning/5 p-4 rounded-lg flex items-start gap-3">
           <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 text-warning flex-shrink-0" />
           <div class="text-sm text-warning">
             <p class="font-medium">{{ t('detail_eject_warning') }}</p>
@@ -1152,7 +1152,7 @@
   >
     <template #body>
       <div class="p-6 space-y-4">
-        <div class="bg-error/10 p-4 rounded-lg flex items-start gap-3">
+        <div class="bg-error/5 p-4 rounded-lg flex items-start gap-3">
           <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 text-error flex-shrink-0" />
           <div class="text-error">
             <p class="font-medium">{{ t('detail_delete_confirm') }}</p>
@@ -1381,7 +1381,7 @@
           :description="t('detail_warning_only')"
         />
 
-        <div class="rounded-xl border border-warning/30 bg-warning/5 p-4">
+        <div class="rounded-xl bg-warning/5 p-4">
           <div class="text-sm font-semibold text-highlighted">
             {{ generationWarningTitle }}
           </div>

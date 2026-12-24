@@ -133,7 +133,7 @@
 
     <div
       v-if="loadError"
-      class="m-3 flex items-center justify-between gap-3 rounded-lg bg-error/10 p-3 text-sm text-error"
+      class="m-3 flex items-center justify-between gap-3 rounded-lg bg-error/5 p-3 text-sm text-error"
     >
       <span>{{ t('week_load_error') }}</span>
       <UButton size="xs" color="error" variant="soft" icon="i-lucide-refresh-cw" @click="refresh">

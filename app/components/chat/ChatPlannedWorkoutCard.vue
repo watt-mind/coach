@@ -736,7 +736,7 @@
 
       <div
         v-if="generationWarningIssues.length"
-        class="rounded bg-warning/10 p-3 text-xs text-warning space-y-2"
+        class="rounded bg-warning/5 p-3 text-xs text-warning space-y-2"
       >
         <div class="font-semibold">{{ t('planned_target_warning') }}</div>
         <p>

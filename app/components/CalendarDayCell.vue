@@ -35,7 +35,7 @@
           <!-- Fuel State Dot -->
           <div
             v-if="fuelState && settings?.showFuelState !== false"
-            class="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-gray-900"
+            class="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full border-2 border-(--ui-bg)"
             :class="{
               'bg-blue-500': fuelState === 1,
               'bg-orange-500': fuelState === 2,
@@ -48,7 +48,7 @@
         <!-- Wellness Metrics -->
         <button
           v-if="dayWellness && settings?.showWellness !== false"
-          class="flex flex-wrap items-center gap-1.5 text-2xs text-info hover:text-default transition-colors cursor-pointer"
+          class="flex flex-wrap items-center gap-1.5 text-2xs text-muted hover:text-default transition-colors cursor-pointer"
           :title="t('calendar_cell_view_wellness')"
           @click="
             () => {
@@ -190,7 +190,7 @@
                 >
                   <span
                     v-if="getActivityStartTime(activity)"
-                    class="inline-flex items-center gap-0.5 text-primary font-medium mr-1"
+                    class="inline-flex items-center gap-0.5 text-muted mr-1"
                   >
                     <UIcon name="i-lucide-clock" class="w-2.5 h-2.5" />
                     <span>{{ getActivityStartTime(activity) }}</span>
@@ -216,7 +216,7 @@
                         ? {
                             label: Math.round(activity.averageHr).toString(),
                             icon: 'i-lucide-heart',
-                            class: 'text-error'
+                            class: ''
                           }
                         : null,
                       activity.tss || activity.trimp || activity.plannedTss
@@ -225,8 +225,7 @@
                               activity.tss ?? activity.trimp ?? activity.plannedTss ?? 0
                             ).toString(),
                             dot: true,
-                            dotClass:
-                              activity.source === 'completed' ? 'bg-green-500' : 'bg-amber-500'
+                            dotClass: activity.source === 'completed' ? 'bg-success' : 'bg-warning'
                           }
                         : null
                     ].filter(Boolean)"
@@ -275,9 +274,7 @@
                     "
                   >
                     <span class="flex items-center gap-0.5">
-                      <span class="font-semibold" :class="getTSBColor(activity.ctl - activity.atl)"
-                        >TSB</span
-                      >
+                      <span class="font-semibold">TSB</span>
                       <span :class="getTSBColor(activity.ctl - activity.atl)">
                         {{ activity.ctl - activity.atl > 0 ? '+' : ''
                         }}{{ (activity.ctl - activity.atl).toFixed(0) }}

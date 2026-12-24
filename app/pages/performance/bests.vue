@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="performance-bests">
     <template #header>
-      <UDashboardNavbar :title="t('bests_page_title')">
+      <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="t('bests_page_title')">
         <template #leading>
           <UButton
             icon="i-lucide-arrow-left"

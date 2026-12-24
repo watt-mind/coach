@@ -1,22 +1,19 @@
 <template>
   <div class="space-y-6">
-    <UCard :ui="{ ...profileSettingsCardUi, body: 'hidden' }">
-      <template #header>
-        <h2 class="text-lg font-semibold text-error">
-          {{ t('danger_zone_header') }}
-        </h2>
-        <p class="text-sm text-muted">
-          {{ t('danger_zone_description') }}
-        </p>
-      </template>
-    </UCard>
+    <header class="px-4 sm:px-0">
+      <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+        {{ t('danger_zone_header') }}
+      </h1>
+      <p class="text-sm text-muted">
+        {{ t('danger_zone_description') }}
+      </p>
+    </header>
     <SettingsDangerZone />
   </div>
 </template>
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
 
   const { t } = useTranslate('settings')
 

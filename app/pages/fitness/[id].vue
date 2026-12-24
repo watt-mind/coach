@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="fitness-detail">
     <template #header>
-      <UDashboardNavbar :title="navTitle">
+      <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="navTitle">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -70,7 +70,7 @@
       </div>
 
       <div v-else-if="error" class="p-6 text-center">
-        <div class="p-4 bg-error/10 rounded-xl border border-error/25">
+        <div class="p-4 bg-error/5 rounded-xl">
           <p class="text-error font-semibold">{{ error }}</p>
           <UButton color="neutral" variant="ghost" to="/fitness" class="mt-4">{{
             t('detail_back')
@@ -113,13 +113,17 @@
                 :name="getTrend('recoveryScore')!.icon"
                 class="size-3"
                 :class="
-                  getTrend('recoveryScore')!.class.includes('green') ? 'text-success' : 'text-error'
+                  getTrend('recoveryScore')!.class.includes('text-success')
+                    ? 'text-success'
+                    : 'text-error'
                 "
               />
               <span
                 class="text-xs font-semibold"
                 :class="
-                  getTrend('recoveryScore')!.class.includes('green') ? 'text-success' : 'text-error'
+                  getTrend('recoveryScore')!.class.includes('text-success')
+                    ? 'text-success'
+                    : 'text-error'
                 "
               >
                 {{ t('detail_vs_baseline', { value: getTrend('recoveryScore')!.text }) }}
@@ -141,13 +145,17 @@
                 :name="getTrend('readiness')!.icon"
                 class="size-3"
                 :class="
-                  getTrend('readiness')!.class.includes('green') ? 'text-success' : 'text-error'
+                  getTrend('readiness')!.class.includes('text-success')
+                    ? 'text-success'
+                    : 'text-error'
                 "
               />
               <span
                 class="text-xs font-semibold"
                 :class="
-                  getTrend('readiness')!.class.includes('green') ? 'text-success' : 'text-error'
+                  getTrend('readiness')!.class.includes('text-success')
+                    ? 'text-success'
+                    : 'text-error'
                 "
               >
                 {{ t('detail_vs_baseline', { value: getTrend('readiness')!.text }) }}
@@ -170,13 +178,17 @@
                 :name="getTrend('sleepHours')!.icon"
                 class="size-3"
                 :class="
-                  getTrend('sleepHours')!.class.includes('green') ? 'text-success' : 'text-error'
+                  getTrend('sleepHours')!.class.includes('text-success')
+                    ? 'text-success'
+                    : 'text-error'
                 "
               />
               <span
                 class="text-xs font-semibold"
                 :class="
-                  getTrend('sleepHours')!.class.includes('green') ? 'text-success' : 'text-error'
+                  getTrend('sleepHours')!.class.includes('text-success')
+                    ? 'text-success'
+                    : 'text-error'
                 "
               >
                 {{ t('detail_vs_baseline', { value: getTrend('sleepHours')!.text }) }}
@@ -198,11 +210,15 @@
               <UIcon
                 :name="getTrend('hrv')!.icon"
                 class="size-3"
-                :class="getTrend('hrv')!.class.includes('green') ? 'text-success' : 'text-error'"
+                :class="
+                  getTrend('hrv')!.class.includes('text-success') ? 'text-success' : 'text-error'
+                "
               />
               <span
                 class="text-xs font-semibold"
-                :class="getTrend('hrv')!.class.includes('green') ? 'text-success' : 'text-error'"
+                :class="
+                  getTrend('hrv')!.class.includes('text-success') ? 'text-success' : 'text-error'
+                "
               >
                 {{ t('detail_vs_baseline', { value: getTrend('hrv')!.text }) }}
               </span>
@@ -243,7 +259,7 @@
 
           <div v-if="wellness.aiAnalysisJson" class="space-y-6">
             <!-- Executive Summary -->
-            <div class="p-5 bg-primary/10 rounded-xl">
+            <div class="p-5 bg-muted rounded-xl">
               <div class="flex items-center justify-between mb-2">
                 <div class="flex items-center gap-2 text-primary">
                   <UIcon name="i-lucide-lightbulb" class="size-5" />

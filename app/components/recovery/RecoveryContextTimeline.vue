@@ -1,21 +1,12 @@
 <template>
   <UCard
     :ui="{ root: 'rounded-none sm:rounded-lg shadow-none sm:shadow', body: 'p-4 sm:p-5' }"
-    class="overflow-hidden border border-error/25 bg-default"
+    class="overflow-hidden"
   >
     <div class="flex items-center justify-between gap-4">
       <div class="max-w-2xl">
-        <div class="flex items-center gap-2">
-          <div
-            class="flex size-9 items-center justify-center rounded-xl bg-warning/10 text-warning"
-          >
-            <UIcon name="i-lucide-waypoints" class="size-4.5" />
-          </div>
-          <p class="text-xs font-semibold text-warning">
-            {{ t('recovery_context_timeline_label') }}
-          </p>
-        </div>
-        <h3 class="text-base font-semibold text-highlighted mt-3">
+        <p class="text-xs font-medium text-muted">{{ t('recovery_context_timeline_label') }}</p>
+        <h3 class="mt-0.5 text-base font-semibold text-highlighted">
           {{ t('recovery_context_timeline_title') }}
         </h3>
         <p class="mt-1 text-sm leading-relaxed text-toned">
@@ -36,14 +27,10 @@
 
     <div
       v-if="groupedItems.length === 0"
-      class="mt-4 rounded-xl bg-warning/10 px-4 py-5 text-sm text-toned"
+      class="mt-4 border-t border-default pt-4 text-sm text-toned"
     >
       <div class="flex items-start gap-3">
-        <div
-          class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-default text-warning"
-        >
-          <UIcon name="i-lucide-archive" class="size-4" />
-        </div>
+        <UIcon name="i-lucide-archive" class="mt-0.5 size-5 shrink-0 text-muted" />
         <div>
           <p class="font-medium text-highlighted">
             {{ t('recovery_context_timeline_empty_title') }}
@@ -103,8 +90,7 @@
             v-for="item in visibleItems(group)"
             :key="item.id"
             type="button"
-            class="relative flex w-full items-start justify-between gap-3 rounded-xl border px-4 py-3.5 text-left transition"
-            :class="rowClass(item.sourceType)"
+            class="relative flex w-full items-start justify-between gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-elevated"
             @click="
               () => {
                 void $emit('select', item)
@@ -112,12 +98,12 @@
             "
           >
             <div
-              class="absolute left-0 top-5 h-2.5 w-2.5 -translate-x-[21px] rounded-full border-2 border-white dark:border-gray-950"
+              class="absolute left-0 top-5 h-2.5 w-2.5 -translate-x-[21px] rounded-full border-2 border-(--ui-bg)"
               :style="{ backgroundColor: item.color }"
             />
             <div class="flex min-w-0 items-start gap-3">
               <div
-                class="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset ring-white/60 dark:ring-gray-900/70"
+                class="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl"
                 :style="{ backgroundColor: item.color }"
               >
                 <UIcon :name="item.icon" class="size-4 text-highlighted" />
@@ -225,15 +211,5 @@
     if (sourceType === 'imported') return 'info'
     if (sourceType === 'manual_event') return 'warning'
     return 'success'
-  }
-
-  function rowClass(sourceType: RecoveryContextSourceType) {
-    if (sourceType === 'imported') {
-      return 'border-default bg-elevated hover:border-default hover:bg-accented'
-    }
-    if (sourceType === 'manual_event') {
-      return 'border-warning/25 bg-warning/10 hover:border-warning/25 hover:bg-warning/20'
-    }
-    return 'border-success/25 bg-success/10 hover:border-success/25 hover:bg-success/20'
   }
 </script>

@@ -222,7 +222,7 @@
 
               <UCard
                 v-if="canShareAthleteInvite"
-                class="overflow-hidden border-2 border-primary/25 bg-primary/10"
+                class="overflow-hidden"
                 :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }"
               >
                 <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-6">
@@ -539,7 +539,7 @@
                 <h3 class="text-base font-semibold text-error mb-2">
                   {{ t('team_detail_danger_zone', 'Danger Zone') }}
                 </h3>
-                <UCard class="bg-error/10" :ui="{ ...mobileListCardUi, body: 'p-4' }">
+                <UCard :ui="{ ...mobileListCardUi, body: 'p-4' }">
                   <div class="flex items-center justify-between">
                     <div>
                       <p class="font-semibold text-sm">
@@ -723,9 +723,7 @@
               />
             </UFormField>
 
-            <div
-              class="rounded-xl border border-primary/25 bg-primary/10 p-4 flex flex-col items-center gap-4"
-            >
+            <div class="rounded-xl bg-muted p-4 flex flex-col items-center gap-4">
               <div v-if="shareableAthleteInvite">
                 <CoachingInviteLink :code="shareableAthleteInvite.code" />
               </div>

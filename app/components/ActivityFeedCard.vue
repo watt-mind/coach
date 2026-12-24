@@ -1,7 +1,7 @@
 <template>
   <div
     :id="'workout-' + workout.id"
-    class="group cursor-pointer bg-default border-b border-default transition-all duration-500 overflow-hidden w-full max-w-full relative flex flex-col"
+    class="group cursor-pointer bg-default border-y sm:border sm:rounded-xl border-default transition-colors hover:border-accented overflow-hidden w-full max-w-full relative flex flex-col"
     @click="
       () => {
         void $emit('click')
@@ -19,24 +19,19 @@
     <!-- HEADER SCRIM FOR TITLE POP -->
     <div class="absolute top-0 left-0 right-0 h-32 z-[1] pointer-events-none bg-default" />
 
-    <!-- HOVER GLOW BORDER -->
-    <div
-      class="absolute inset-0 pointer-events-none opacity-0 group-hover:opacity-100 transition-all duration-500 ring-1 ring-inset ring-primary/25 shadow-[inset_0_0_20px_rgba(34,197,94,0.05)] z-[5]"
-    />
-
     <!-- CONTENT LAYER -->
-    <div class="px-4 sm:px-10 py-5 sm:py-6 w-full flex-1 flex flex-col relative z-10">
+    <div class="px-4 sm:px-6 py-5 sm:py-6 w-full flex-1 flex flex-col relative z-10">
       <!-- HEADER: METRIC-FIRST BAR -->
       <div class="flex flex-wrap items-center gap-x-8 gap-y-4 pb-5 border-b border-default/50">
         <!-- Activity Title & Sport Icon -->
         <div class="flex-1 min-w-0 basis-full lg:basis-0">
-          <div class="flex items-center gap-5 min-w-0">
+          <div class="flex items-center gap-3 min-w-0">
             <div
-              class="w-14 h-14 rounded-xl flex items-center justify-center bg-elevated border border-default shrink-0 group-hover:border-primary/25 transition-colors duration-500"
+              class="size-11 rounded-xl flex items-center justify-center bg-elevated border border-default shrink-0 group-hover:border-primary/25 transition-colors duration-500"
             >
               <UIcon
                 :name="getWorkoutIcon(workout.type)"
-                class="w-7 h-7"
+                class="size-5"
                 :class="getWorkoutColorClass(workout.type)"
               />
             </div>
@@ -65,7 +60,7 @@
             <span class="text-xs font-medium text-muted">{{ t('feed_card_distance') }}</span>
             <div class="flex items-baseline gap-1">
               <span
-                class="text-2xl sm:text-3xl font-bold tabular-nums transition-all duration-300 text-highlighted"
+                class="text-xl sm:text-2xl font-semibold tabular-nums transition-all duration-300 text-highlighted"
               >
                 {{ distanceValue(workout.distanceMeters) }}
               </span>
@@ -76,7 +71,7 @@
           <!-- Time (Duration) -->
           <div class="flex flex-col items-start sm:items-center gap-1 shrink-0">
             <span class="text-xs font-medium text-muted">{{ t('feed_card_time') }}</span>
-            <span class="text-2xl sm:text-3xl font-bold tabular-nums text-highlighted">
+            <span class="text-xl sm:text-2xl font-semibold tabular-nums text-highlighted">
               {{ formatDuration(workout.durationSec) }}
             </span>
           </div>
@@ -88,10 +83,7 @@
           >
             <span class="text-xs font-medium text-muted">TSS</span>
             <div class="flex items-baseline gap-1">
-              <span
-                class="text-2xl sm:text-3xl font-bold tabular-nums transition-all duration-300"
-                :class="getIntensityColorClass(workout.intensity, 'text')"
-              >
+              <span class="text-xl sm:text-2xl font-semibold tabular-nums text-highlighted">
                 {{ Math.round(workout.tss) }}
               </span>
             </div>
@@ -110,7 +102,7 @@
               t('feed_card_avg_power')
             }}</span>
             <div class="flex items-baseline gap-1 truncate">
-              <span class="text-xl sm:text-2xl font-bold text-highlighted tabular-nums">{{
+              <span class="text-base sm:text-lg font-semibold text-highlighted tabular-nums">{{
                 workout.averageWatts
               }}</span>
               <span class="text-xs font-medium text-muted opacity-65">W</span>
@@ -123,7 +115,7 @@
               t('feed_card_max_power')
             }}</span>
             <div class="flex items-baseline gap-1 truncate">
-              <span class="text-xl sm:text-2xl font-bold text-highlighted tabular-nums">{{
+              <span class="text-base sm:text-lg font-semibold text-highlighted tabular-nums">{{
                 workout.maxWatts
               }}</span>
               <span class="text-xs font-medium text-muted opacity-65">W</span>
@@ -136,7 +128,7 @@
               t('feed_card_heart_rate')
             }}</span>
             <div class="flex items-baseline gap-1 truncate">
-              <span class="text-xl sm:text-2xl font-bold text-highlighted tabular-nums">{{
+              <span class="text-base sm:text-lg font-semibold text-highlighted tabular-nums">{{
                 workout.averageHr
               }}</span>
               <span class="text-xs font-medium text-muted opacity-65">bpm</span>
@@ -149,7 +141,7 @@
               t('feed_card_elev_gain')
             }}</span>
             <div class="flex items-baseline gap-1 truncate">
-              <span class="text-xl sm:text-2xl font-bold text-highlighted tabular-nums">{{
+              <span class="text-base sm:text-lg font-semibold text-highlighted tabular-nums">{{
                 elevationGainValue(workout.elevationGain)
               }}</span>
               <span class="text-xs font-medium text-muted opacity-65">{{
@@ -164,7 +156,7 @@
               t('feed_card_cadence')
             }}</span>
             <div class="flex items-baseline gap-1 truncate">
-              <span class="text-xl sm:text-2xl font-bold text-highlighted tabular-nums">{{
+              <span class="text-base sm:text-lg font-semibold text-highlighted tabular-nums">{{
                 workout.averageCadence
               }}</span>
               <span class="text-xs font-medium text-muted opacity-65">rpm</span>

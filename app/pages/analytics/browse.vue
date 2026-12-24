@@ -567,7 +567,7 @@
                 </p>
                 <div
                   v-if="compareContextCopy"
-                  class="max-w-3xl rounded-xl bg-primary/5 p-3 text-xs text-muted sm:p-4 sm:text-sm"
+                  class="max-w-3xl rounded-xl bg-muted p-3 text-xs text-muted sm:p-4 sm:text-sm"
                 >
                   {{ compareContextCopy }}
                 </div>

@@ -101,7 +101,7 @@
 
         <div
           v-if="ftpData?.context?.isConfiguredFlat"
-          class="rounded-xl border border-warning/25 bg-warning/10 px-4 py-3 text-warning"
+          class="rounded-xl bg-warning/5 px-4 py-3 text-warning"
         >
           <div class="flex items-center gap-2">
             <UIcon name="i-lucide-triangle-alert" class="size-4" />
@@ -119,7 +119,7 @@
         </div>
 
         <!-- Info Section -->
-        <div class="p-4 bg-primary/10 rounded-xl border border-primary/25">
+        <div class="p-4 bg-muted rounded-xl">
           <h4 class="text-sm font-semibold text-primary mb-1 flex items-center gap-2">
             <UIcon name="i-lucide-info" class="size-3.5" />
             {{ t('ftp_info_title') }}

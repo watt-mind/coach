@@ -1,29 +1,27 @@
 <template>
   <div class="space-y-6">
-    <UCard :ui="{ ...profileSettingsCardUi, body: 'hidden' }">
-      <template #header>
-        <div class="flex items-start justify-between gap-4">
-          <div>
-            <h2 class="text-lg font-semibold text-highlighted">{{ t('apps_header') }}</h2>
-            <p class="text-sm text-muted">
-              {{ t('apps_header_desc') }}
-            </p>
-          </div>
-          <UButton
-            color="neutral"
-            variant="outline"
-            icon="i-lucide-sliders-horizontal"
-            @click="
-              () => {
-                void openIngestionSettingsModal()
-              }
-            "
-          >
-            {{ tr('apps_ingestion_settings', 'Ingestion Settings') }}
-          </UButton>
+    <header class="px-4 sm:px-0">
+      <div class="flex items-start justify-between gap-4">
+        <div>
+          <h1 class="text-2xl font-bold tracking-tight text-highlighted">{{ t('apps_header') }}</h1>
+          <p class="text-sm text-muted">
+            {{ t('apps_header_desc') }}
+          </p>
         </div>
-      </template>
-    </UCard>
+        <UButton
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-sliders-horizontal"
+          @click="
+            () => {
+              void openIngestionSettingsModal()
+            }
+          "
+        >
+          {{ tr('apps_ingestion_settings', 'Ingestion Settings') }}
+        </UButton>
+      </div>
+    </header>
     <UAlert
       v-if="intervalsConnected && !intervalsStravaWarningDismissed"
       :title="t('apps_strava_sync_title')"

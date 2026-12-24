@@ -47,7 +47,7 @@
           <USelect v-model="mealType" :items="mealTypes" size="xs" color="neutral" variant="soft" />
         </div>
 
-        <div v-if="error" class="p-3 bg-error/10 rounded-lg border border-error/25">
+        <div v-if="error" class="p-3 bg-error/5 rounded-lg">
           <p class="text-xs text-error font-semibold">{{ error }}</p>
         </div>
       </div>

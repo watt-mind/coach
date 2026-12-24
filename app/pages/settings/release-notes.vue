@@ -1,27 +1,25 @@
 <template>
   <div class="space-y-6">
-    <UCard :ui="{ ...profileSettingsCardUi, body: 'hidden' }">
-      <template #header>
-        <div class="flex items-center gap-4">
-          <UButton
-            :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            to="/settings/developer"
-            color="neutral"
-            variant="ghost"
-            icon="i-lucide-arrow-left"
-            size="sm"
-          />
-          <div>
-            <h2 class="text-lg font-semibold text-highlighted">
-              {{ t('release_notes_header') }}
-            </h2>
-            <p class="text-sm text-muted">
-              {{ t('release_notes_description') }}
-            </p>
-          </div>
+    <header class="px-4 sm:px-0">
+      <div class="flex items-center gap-4">
+        <UButton
+          :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
+          to="/settings/developer"
+          color="neutral"
+          variant="ghost"
+          icon="i-lucide-arrow-left"
+          size="sm"
+        />
+        <div>
+          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+            {{ t('release_notes_header') }}
+          </h1>
+          <p class="text-sm text-muted">
+            {{ t('release_notes_description') }}
+          </p>
         </div>
-      </template>
-    </UCard>
+      </div>
+    </header>
 
     <div v-if="pending" class="space-y-6">
       <UCard v-for="i in 3" :key="i" :ui="profileSettingsCardUi">

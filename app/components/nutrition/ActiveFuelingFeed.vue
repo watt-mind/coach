@@ -68,7 +68,7 @@
         </div>
 
         <!-- Locked / Planned Meal Display -->
-        <div v-if="feed.nextWindow.lockedMeal" class="p-3 bg-success/10 rounded-lg">
+        <div v-if="feed.nextWindow.lockedMeal" class="p-3 bg-muted rounded-lg">
           <div class="flex items-center justify-between mb-2">
             <div class="flex items-center gap-2">
               <UIcon name="i-lucide-lock" class="size-4 text-success" />
@@ -113,7 +113,7 @@
           </div>
         </div>
 
-        <div v-else-if="displayRecommendation" class="p-3 bg-primary/10 rounded-lg">
+        <div v-else-if="displayRecommendation" class="p-3 bg-muted rounded-lg">
           <div class="flex items-center gap-2 mb-2">
             <UIcon name="i-lucide-sparkles" class="size-4 text-muted" />
             <span class="text-xs font-semibold text-primary">{{ t('ai_suggestion') }}</span>
@@ -165,10 +165,7 @@
           </UButton>
         </div>
 
-        <div
-          v-else-if="isTimingOnlyWindow || dailyCarbReached"
-          class="p-3 bg-warning/10 rounded-lg"
-        >
+        <div v-else-if="isTimingOnlyWindow || dailyCarbReached" class="p-3 bg-warning/5 rounded-lg">
           <div class="flex items-center gap-2 mb-1">
             <UIcon name="i-lucide-info" class="size-4 text-muted" />
             <span class="text-xs font-semibold text-warning">{{ t('daily_target_reached') }}</span>

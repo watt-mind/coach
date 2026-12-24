@@ -92,7 +92,7 @@
 <template>
   <UDashboardPanel id="help-center">
     <template #header>
-      <UDashboardNavbar :title="t('help_header')">
+      <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="t('help_header')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -120,8 +120,8 @@
         <!-- Primary Actions -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-0 md:gap-6">
           <UCard
-            :ui="{ ...mobileListCardUi, body: 'p-0' }"
-            class="hover:ring-2 hover:ring-primary/25 transition-all group"
+            :ui="{ ...mobileListCardUi, body: 'p-0 sm:p-0' }"
+            class="hover:ring-accented transition-shadow group"
           >
             <button
               type="button"
@@ -133,10 +133,8 @@
               "
             >
               <div class="flex items-center gap-4">
-                <div
-                  class="p-3 bg-primary/10 rounded-xl group-hover:bg-primary/20 transition-colors"
-                >
-                  <UIcon name="i-lucide-bug" class="size-8 text-muted" />
+                <div class="shrink-0">
+                  <UIcon name="i-lucide-bug" class="size-6 text-muted" />
                 </div>
                 <div>
                   <h3 class="text-base font-semibold text-highlighted">
@@ -149,8 +147,8 @@
           </UCard>
 
           <UCard
-            :ui="{ ...mobileListCardUi, body: 'p-0' }"
-            class="hover:ring-2 hover:ring-primary/25 transition-all group"
+            :ui="{ ...mobileListCardUi, body: 'p-0 sm:p-0' }"
+            class="hover:ring-accented transition-shadow group"
           >
             <button
               type="button"
@@ -162,10 +160,8 @@
               "
             >
               <div class="flex items-center gap-4">
-                <div
-                  class="p-3 bg-primary/10 rounded-xl group-hover:bg-primary/20 transition-colors"
-                >
-                  <UIcon name="i-lucide-ticket" class="size-8 text-muted" />
+                <div class="shrink-0">
+                  <UIcon name="i-lucide-ticket" class="size-6 text-muted" />
                 </div>
                 <div>
                   <h3 class="text-base font-semibold text-highlighted">
@@ -178,8 +174,8 @@
           </UCard>
 
           <UCard
-            :ui="{ ...mobileListCardUi, body: 'p-0' }"
-            class="hover:ring-2 hover:ring-primary/25 transition-all group"
+            :ui="{ ...mobileListCardUi, body: 'p-0 sm:p-0' }"
+            class="hover:ring-accented transition-shadow group"
           >
             <button
               type="button"
@@ -191,10 +187,8 @@
               "
             >
               <div class="flex items-center gap-4">
-                <div
-                  class="p-3 bg-primary/10 rounded-xl group-hover:bg-primary/20 transition-colors"
-                >
-                  <UIcon name="i-lucide-sparkles" class="size-8 text-muted" />
+                <div class="shrink-0">
+                  <UIcon name="i-lucide-sparkles" class="size-6 text-muted" />
                 </div>
                 <div>
                   <h3 class="text-base font-semibold text-highlighted">
@@ -210,7 +204,7 @@
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-0 md:gap-6">
-          <UCard :ui="mobileListCardUi" class="md:col-span-2 bg-primary/10">
+          <UCard :ui="mobileListCardUi" class="md:col-span-2">
             <div class="space-y-3">
               <div class="flex items-center gap-2">
                 <UIcon name="i-lucide-lightbulb" class="size-5 text-muted" />
@@ -261,8 +255,8 @@
           </UCard>
 
           <UCard
-            :ui="{ ...mobileListCardUi, body: 'p-0' }"
-            class="md:col-span-1 hover:ring-2 hover:ring-primary/25 transition-all group"
+            :ui="{ ...mobileListCardUi, body: 'p-0 sm:p-0' }"
+            class="md:col-span-1 hover:ring-accented transition-shadow group"
           >
             <button
               type="button"
@@ -306,7 +300,7 @@
             <template v-for="link in helpLinks" :key="link.title">
               <UCard
                 v-if="!link.disabled"
-                :ui="{ ...mobileListCardUi, body: 'p-0' }"
+                :ui="{ ...mobileListCardUi, body: 'p-0 sm:p-0' }"
                 class="hover:bg-muted/50 transition-colors group"
               >
                 <button
@@ -347,7 +341,7 @@
           </h2>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-0 sm:gap-4">
             <UCard
-              :ui="{ ...mobileListCardUi, body: 'p-0' }"
+              :ui="{ ...mobileListCardUi, body: 'p-0 sm:p-0' }"
               class="hover:bg-muted/50 transition-colors group"
             >
               <button

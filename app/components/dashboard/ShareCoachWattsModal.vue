@@ -60,10 +60,7 @@
 
         <div class="w-full border-b border-dashed border-default" />
 
-        <div
-          v-if="rewardEnabled"
-          class="rounded-xl border border-primary/25 bg-primary/10 px-4 py-3 text-sm text-primary"
-        >
+        <div v-if="rewardEnabled" class="rounded-xl bg-muted px-4 py-3 text-sm text-primary">
           {{ t('share_modal_reward_desc') }}
         </div>
 

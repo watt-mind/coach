@@ -2,7 +2,7 @@
   <!-- eslint-disable vue/no-v-html -->
   <UCard
     class="flex flex-col h-full transition-all duration-200 cursor-pointer hover:ring-2 hover:ring-primary/25"
-    :class="[recommendation.isPinned ? 'ring-2 ring-primary bg-primary/10' : '']"
+    :class="[recommendation.isPinned ? 'ring-primary/60' : '']"
     :ui="{
       ...mobileListCardUi,
       header: 'py-3 px-4',

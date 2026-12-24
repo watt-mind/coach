@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="ai-log-detail">
     <template #header>
-      <UDashboardNavbar :title="t('ai_logs_detail_title')">
+      <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="t('ai_logs_detail_title')">
         <template #leading>
           <UButton icon="i-lucide-arrow-left" color="neutral" variant="ghost" to="/ai/logs">{{
             t('ai_logs_back')
@@ -124,7 +124,7 @@
 
               <div v-if="data.errorMessage">
                 <div class="text-sm text-muted mb-1">{{ t('ai_logs_error_message') }}</div>
-                <div class="p-4 bg-error/10 rounded-lg">
+                <div class="p-4 bg-error/5 rounded-lg">
                   <pre class="text-sm whitespace-pre-wrap font-mono">{{ data.errorMessage }}</pre>
                 </div>
               </div>
@@ -159,7 +159,7 @@
               </div>
             </template>
 
-            <div class="p-4 bg-success/10 rounded-lg max-h-96 overflow-y-auto">
+            <div class="p-4 bg-muted rounded-lg max-h-96 overflow-y-auto">
               <pre class="text-sm whitespace-pre-wrap">{{
                 data.responseFull || data.responsePreview
               }}</pre>

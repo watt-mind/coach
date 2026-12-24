@@ -62,7 +62,7 @@
           </div>
         </div>
 
-        <div class="bg-primary/10 p-4 rounded-xl border border-primary/25">
+        <div class="bg-muted p-4 rounded-xl">
           <p class="text-sm font-semibold text-primary flex items-center gap-2">
             <UIcon name="i-lucide-lightbulb" class="w-4 h-4" />
             {{ t('hydration_modal_insight') }}

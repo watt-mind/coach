@@ -212,7 +212,7 @@
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4">
-                  <div class="bg-success/10 p-4 rounded-lg">
+                  <div class="bg-muted p-4 rounded-lg">
                     <h4 class="text-sm font-semibold text-success mb-2 flex items-center gap-2">
                       <UIcon name="i-lucide-circle-check" class="w-5 h-5" />
                       {{ t('athlete_strengths') }}

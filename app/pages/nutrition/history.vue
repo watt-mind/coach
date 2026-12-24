@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="nutrition">
     <template #header>
-      <UDashboardNavbar :title="t('history_page_title')">
+      <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="t('history_page_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>

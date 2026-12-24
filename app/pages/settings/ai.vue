@@ -1,13 +1,11 @@
 <template>
   <div class="space-y-6">
-    <UCard :ui="{ ...profileSettingsCardUi, body: 'hidden' }">
-      <template #header>
-        <h2 class="text-lg font-semibold text-highlighted">{{ t('ai_coach_header') }}</h2>
-        <p class="text-sm text-muted">
-          {{ t('ai_coach_description') }}
-        </p>
-      </template>
-    </UCard>
+    <header class="px-4 sm:px-0">
+      <h1 class="text-2xl font-bold tracking-tight text-highlighted">{{ t('ai_coach_header') }}</h1>
+      <p class="text-sm text-muted">
+        {{ t('ai_coach_description') }}
+      </p>
+    </header>
 
     <UCard
       v-if="showUpgradeBanner && !hasSuccessBypass && !userStore.hasMinimumTier('SUPPORTER')"

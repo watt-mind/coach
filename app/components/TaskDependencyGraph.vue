@@ -64,7 +64,7 @@
       </div>
 
       <!-- Error Display -->
-      <div v-if="errorMessage" class="mb-4 p-4 bg-error/10 rounded-lg">
+      <div v-if="errorMessage" class="mb-4 p-4 bg-error/5 rounded-lg">
         <div class="flex items-start gap-2">
           <svg class="w-5 h-5 text-error mt-0.5" fill="currentColor" viewBox="0 0 20 20">
             <path

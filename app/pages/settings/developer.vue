@@ -1,15 +1,13 @@
 <template>
   <div class="space-y-6">
-    <UCard :ui="{ ...profileSettingsCardUi, body: 'hidden' }">
-      <template #header>
-        <h2 class="text-lg font-semibold text-highlighted">
-          {{ t('dev_header') }}
-        </h2>
-        <p class="text-sm text-muted">
-          {{ t('dev_description') }}
-        </p>
-      </template>
-    </UCard>
+    <header class="px-4 sm:px-0">
+      <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+        {{ t('dev_header') }}
+      </h1>
+      <p class="text-sm text-muted">
+        {{ t('dev_description') }}
+      </p>
+    </header>
 
     <!-- Version History Link -->
     <UCard :ui="profileSettingsCardUi">
@@ -286,7 +284,7 @@
           />
         </UFormField>
 
-        <div v-if="generatedKey" class="mt-6 p-4 bg-warning/10 border border-warning/25 rounded-lg">
+        <div v-if="generatedKey" class="mt-6 p-4 bg-warning/5 rounded-lg">
           <div class="flex items-start gap-3">
             <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 text-warning mt-0.5" />
             <div>

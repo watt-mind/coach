@@ -88,7 +88,7 @@
           </p>
         </div>
 
-        <div class="bg-primary/10 p-4 rounded-xl border border-primary/25">
+        <div class="bg-muted p-4 rounded-xl">
           <p class="text-xs font-semibold text-primary">
             {{ t('coach_note') }}
           </p>

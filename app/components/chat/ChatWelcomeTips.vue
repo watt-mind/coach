@@ -38,9 +38,7 @@
       </div>
 
       <!-- Disclaimer -->
-      <div
-        class="mt-4 flex items-center gap-2 p-3 rounded-lg bg-warning/10 border border-warning/25 text-warning"
-      >
+      <div class="mt-4 flex items-center gap-2 p-3 rounded-lg bg-warning/5 text-warning">
         <UIcon name="i-lucide-triangle-alert" class="w-4 h-4 shrink-0" />
         <span class="text-2xs leading-tight text-left">{{ t('welcome_disclaimer') }}</span>
       </div>

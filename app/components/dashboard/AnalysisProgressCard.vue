@@ -1,8 +1,5 @@
 <template>
-  <UCard
-    v-if="!hasReports && integrationStore.intervalsConnected"
-    class="bg-primary/10 ring-primary/25"
-  >
+  <UCard v-if="!hasReports && integrationStore.intervalsConnected">
     <template #header>
       <div class="flex items-center gap-2">
         <UIcon name="i-lucide-list" class="w-5 h-5 text-muted" />

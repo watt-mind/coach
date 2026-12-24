@@ -138,7 +138,7 @@
             :ui="mobileListCardUi"
             class="transition-all cursor-pointer hover:ring-2 hover:ring-primary/25"
             :class="{
-              'bg-primary/10 ring-1 ring-primary/25': !notification.read
+              'ring-accented': !notification.read
             }"
             @click="
               () => {

@@ -47,7 +47,7 @@
       <div class="max-w-3xl mx-auto py-0 sm:py-6 space-y-0 px-0 overflow-x-hidden max-w-full">
         <!-- Optional Filters Row -->
         <div class="px-4 sm:px-6 mb-6">
-          <UCard v-if="showFilters" :ui="{ body: 'p-4' }" class="bg-primary/10 mt-4 sm:mt-0">
+          <UCard v-if="showFilters" :ui="{ body: 'p-4' }" class="mt-4 sm:mt-0">
             <div class="flex flex-wrap items-center gap-4">
               <USelectMenu
                 v-model="selectedSport"

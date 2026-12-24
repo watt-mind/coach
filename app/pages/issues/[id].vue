@@ -667,7 +667,7 @@
               </div>
 
               <!-- Reply Area -->
-              <UCard v-if="report.status !== 'CLOSED'" class="bg-primary/10">
+              <UCard v-if="report.status !== 'CLOSED'">
                 <div class="flex gap-3">
                   <UTextarea
                     v-model="newComment"

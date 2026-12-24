@@ -2381,10 +2381,7 @@
         <!-- Chat Area -->
         <div class="flex-1 flex min-w-0 min-h-0 flex-col overflow-hidden">
           <!-- Read-only Banner -->
-          <div
-            v-if="isCurrentRoomReadOnly"
-            class="p-2 sm:p-4 border-b border-warning/25 bg-warning/10"
-          >
+          <div v-if="isCurrentRoomReadOnly" class="p-2 sm:p-4 border-b bg-warning/5">
             <UAlert
               color="warning"
               variant="subtle"

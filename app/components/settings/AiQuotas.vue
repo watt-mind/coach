@@ -72,7 +72,7 @@
 
     <template #footer>
       <div class="space-y-4">
-        <div v-if="isTrialActive" class="p-3 rounded-lg bg-primary/10">
+        <div v-if="isTrialActive" class="p-3 rounded-lg bg-muted">
           <div class="flex items-center gap-3">
             <UIcon name="i-lucide-zap" class="w-5 h-5 text-muted" />
             <div class="flex-1">
@@ -86,7 +86,7 @@
           </div>
         </div>
 
-        <div v-if="data?.tier === 'FREE' && !isTrialActive" class="p-3 rounded-lg bg-primary/10">
+        <div v-if="data?.tier === 'FREE' && !isTrialActive" class="p-3 rounded-lg bg-muted">
           <div class="flex items-center justify-between gap-3">
             <div class="flex-1">
               <p class="text-xs font-semibold text-primary mb-0.5">

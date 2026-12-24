@@ -79,10 +79,7 @@
         </div>
 
         <div v-else-if="localQuestions.length > 0" class="space-y-4">
-          <div
-            v-if="completedAnswersSummary.length || userNotes"
-            class="rounded-xl border border-success/25 bg-success/10 p-4"
-          >
+          <div v-if="completedAnswersSummary.length || userNotes" class="rounded-xl bg-muted p-4">
             <div class="flex items-center justify-between gap-3">
               <div>
                 <p class="text-sm font-semibold text-success">
@@ -123,7 +120,7 @@
 
           <div
             v-if="checkin?.openingRemark"
-            class="text-sm text-default bg-primary/10 p-4 rounded-lg border border-primary/25 flex gap-3 items-start"
+            class="text-sm text-default bg-muted p-4 rounded-lg flex gap-3 items-start"
           >
             <UIcon name="i-lucide-message-square-text" class="w-6 h-6 text-muted shrink-0 mt-0.5" />
             <div class="leading-relaxed">

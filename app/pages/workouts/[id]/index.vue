@@ -2,7 +2,7 @@
   <UDashboardPanel id="workout-detail" :ui="{ body: 'p-0' }">
     <template #header>
       <UDashboardNavbar
-        :ui="{ title: 'lg:hidden!' }"
+        :ui="{ title: 'hidden!' }"
         :title="workout ? t('detail_page_title', { title: workout.title }) : t('details_title')"
       >
         <template #leading>
@@ -1739,7 +1739,7 @@
                 <div class="flex items-center gap-3">
                   <div
                     v-if="workout.aiAnalysisStatus === 'QUOTA_EXCEEDED' && !workout.aiAnalysis"
-                    class="rounded-xl bg-warning/10 px-4 py-3 text-left max-w-md"
+                    class="rounded-xl bg-warning/5 px-4 py-3 text-left max-w-md"
                   >
                     <p class="text-xs font-semibold text-warning">
                       {{ t('analysis_quota_skipped_title') }}
@@ -2330,7 +2330,7 @@
                   </div>
                 </div>
 
-                <div v-if="!analysisFactsOpen" class="rounded-xl bg-warning/10 p-4">
+                <div v-if="!analysisFactsOpen" class="rounded-xl bg-warning/5 p-4">
                   <div class="text-xs font-semibold text-warning mb-2">
                     {{ t('detail_collapsed_summary') }}
                   </div>
@@ -2476,7 +2476,7 @@
               class="bg-default rounded-none sm:rounded-xl p-6 border-x-0 sm:border-x border-y border-default"
             >
               <!-- Case 1: This is a duplicate -->
-              <div v-if="workout.isDuplicate" class="bg-warning/10 p-4 rounded-lg">
+              <div v-if="workout.isDuplicate" class="bg-warning/5 p-4 rounded-lg">
                 <div class="flex items-start gap-3">
                   <UIcon name="i-lucide-info" class="w-6 h-6 text-muted flex-shrink-0" />
                   <div>
@@ -2792,7 +2792,7 @@
   >
     <template #body>
       <div class="space-y-4">
-        <div class="bg-warning/10 p-4 rounded-lg border border-warning/25">
+        <div class="bg-warning/5 p-4 rounded-lg">
           <div class="flex items-start gap-3">
             <UIcon name="i-lucide-triangle-alert" class="w-6 h-6 text-warning flex-shrink-0" />
             <div>
@@ -2929,7 +2929,7 @@
   >
     <template #body>
       <div class="space-y-4">
-        <div class="bg-error/10 p-4 rounded-lg border border-error/25">
+        <div class="bg-error/5 p-4 rounded-lg">
           <div class="flex items-start gap-3">
             <UIcon name="i-lucide-triangle-alert" class="w-6 h-6 text-error flex-shrink-0" />
             <div>
@@ -2943,10 +2943,7 @@
           </div>
         </div>
 
-        <div
-          v-if="shouldShowSyncSourceNote(workout)"
-          class="bg-warning/10 p-4 rounded-lg border border-warning/25"
-        >
+        <div v-if="shouldShowSyncSourceNote(workout)" class="bg-warning/5 p-4 rounded-lg">
           <div class="flex items-start gap-3">
             <UIcon name="i-lucide-refresh-cw" class="w-6 h-6 text-muted flex-shrink-0" />
             <div>

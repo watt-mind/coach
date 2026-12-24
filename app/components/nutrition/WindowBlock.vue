@@ -118,7 +118,7 @@
             compliance !== 'HIT' &&
             !(chartSettings.hidePastSuggestions && isPastWindow)
           "
-          class="bg-warning/10 rounded-xl p-4 border border-warning/25"
+          class="bg-warning/5 rounded-xl p-4"
         >
           <div class="flex items-center justify-between mb-2">
             <div class="flex items-center gap-2">
@@ -368,10 +368,7 @@
           </div>
         </div>
 
-        <div
-          v-if="type === 'INTRA_WORKOUT'"
-          class="bg-primary/10 p-4 rounded-xl border border-primary/25"
-        >
+        <div v-if="type === 'INTRA_WORKOUT'" class="bg-muted p-4 rounded-xl">
           <p class="text-xs font-semibold text-primary mb-1">
             {{ t('why_number') }}
           </p>

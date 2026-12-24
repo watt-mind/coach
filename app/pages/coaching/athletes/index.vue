@@ -205,7 +205,7 @@
 
                   <div
                     v-if="request.athleteSnapshot?.activeCoaches?.length"
-                    class="rounded-xl bg-warning/10 px-3 py-2 text-sm text-warning"
+                    class="rounded-xl bg-warning/5 px-3 py-2 text-sm text-warning"
                   >
                     {{ tr('athletes_already_coaching', 'Already coaching with:') }}
                     {{
@@ -358,7 +358,7 @@
              when we could not even read the roster we already have. -->
         <UCard
           v-if="!listError"
-          class="overflow-hidden border-2 border-primary/25 bg-primary/10"
+          class="overflow-hidden"
           :ui="{
             ...mobileListCardUi,
             body: 'p-4 sm:p-6'

@@ -503,30 +503,27 @@
 
 <template>
   <div class="space-y-6">
-    <UCard
-      v-if="isPremium || showSuccessMessage"
-      :ui="{ ...profileSettingsCardUi, body: 'hidden' }"
-    >
-      <template #header>
-        <div class="flex items-center justify-between">
-          <div>
-            <h2 class="text-lg font-semibold text-highlighted">{{ t('billing_header') }}</h2>
-            <p class="text-sm text-muted">
-              {{ t('billing_description') }}
-            </p>
-          </div>
-          <div v-if="userStore.user?.subscriptionStatus" class="hidden sm:block">
-            <UBadge
-              :color="getStatusColor(userStore.user?.subscriptionStatus) as any"
-              class="font-semibold"
-            >
-              {{ formatTier(userStore.user?.subscriptionTier) }} •
-              {{ formatStatus(userStore.user?.subscriptionStatus) }}
-            </UBadge>
-          </div>
+    <header v-if="isPremium || showSuccessMessage" class="px-4 sm:px-0">
+      <div class="flex items-center justify-between">
+        <div>
+          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+            {{ t('billing_header') }}
+          </h1>
+          <p class="text-sm text-muted">
+            {{ t('billing_description') }}
+          </p>
         </div>
-      </template>
-    </UCard>
+        <div v-if="userStore.user?.subscriptionStatus" class="hidden sm:block">
+          <UBadge
+            :color="getStatusColor(userStore.user?.subscriptionStatus) as any"
+            variant="subtle"
+          >
+            {{ formatTier(userStore.user?.subscriptionTier) }} •
+            {{ formatStatus(userStore.user?.subscriptionStatus) }}
+          </UBadge>
+        </div>
+      </div>
+    </header>
 
     <!-- Success/Canceled Alerts -->
     <div class="space-y-4">
@@ -608,7 +605,7 @@
           </div>
 
           <div class="grid gap-2 sm:grid-cols-3">
-            <div class="rounded-lg bg-success/5 p-3">
+            <div class="rounded-lg bg-muted p-3">
               <div class="text-xs text-success">
                 {{ t('billing_success_card_automations') }}
               </div>
@@ -616,7 +613,7 @@
                 {{ t('billing_success_card_automations_desc') }}
               </div>
             </div>
-            <div class="rounded-lg bg-success/5 p-3">
+            <div class="rounded-lg bg-muted p-3">
               <div class="text-xs text-success">
                 {{ t('billing_success_card_models') }}
               </div>
@@ -624,7 +621,7 @@
                 {{ t('billing_success_card_models_desc') }}
               </div>
             </div>
-            <div class="rounded-lg bg-success/5 p-3">
+            <div class="rounded-lg bg-muted p-3">
               <div class="text-xs text-success">
                 {{ t('billing_success_card_proactive') }}
               </div>
@@ -956,7 +953,11 @@
           <div class="space-y-4">
             <div class="flex items-center justify-between pb-2 border-b border-default">
               <span class="text-sm">{{ t('billing_entitlements_sync_mode') }}</span>
-              <UBadge :color="entitlements?.autoSync ? 'success' : 'neutral'" size="xs">
+              <UBadge
+                :color="entitlements?.autoSync ? 'success' : 'neutral'"
+                variant="subtle"
+                size="sm"
+              >
                 {{
                   entitlements?.autoSync
                     ? t('billing_entitlements_automatic')
@@ -966,7 +967,11 @@
             </div>
             <div class="flex items-center justify-between pb-2 border-b border-default">
               <span class="text-sm">{{ t('billing_entitlements_analysis') }}</span>
-              <UBadge :color="entitlements?.autoAnalysis ? 'success' : 'neutral'" size="xs">
+              <UBadge
+                :color="entitlements?.autoAnalysis ? 'success' : 'neutral'"
+                variant="subtle"
+                size="sm"
+              >
                 {{
                   entitlements?.autoAnalysis
                     ? t('billing_entitlements_always_on')
@@ -976,7 +981,11 @@
             </div>
             <div class="flex items-center justify-between pb-2 border-b border-default">
               <span class="text-sm">{{ t('billing_entitlements_ai_engine') }}</span>
-              <UBadge :color="entitlements?.aiModel === 'pro' ? 'primary' : 'info'" size="xs">
+              <UBadge
+                :color="entitlements?.aiModel === 'pro' ? 'primary' : 'neutral'"
+                variant="subtle"
+                size="sm"
+              >
                 {{
                   entitlements?.aiModel === 'pro'
                     ? t('billing_feature_deep')
@@ -986,7 +995,11 @@
             </div>
             <div class="flex items-center justify-between pb-2 border-b border-default">
               <span class="text-sm">{{ t('billing_entitlements_priority') }}</span>
-              <UBadge :color="entitlements?.priorityProcessing ? 'success' : 'neutral'" size="xs">
+              <UBadge
+                :color="entitlements?.priorityProcessing ? 'success' : 'neutral'"
+                variant="subtle"
+                size="sm"
+              >
                 {{
                   entitlements?.priorityProcessing
                     ? t('billing_feature_yes')
@@ -996,7 +1009,11 @@
             </div>
             <div class="flex items-center justify-between">
               <span class="text-sm">{{ t('billing_entitlements_proactive_ai') }}</span>
-              <UBadge :color="entitlements?.proactivity ? 'success' : 'neutral'" size="xs">
+              <UBadge
+                :color="entitlements?.proactivity ? 'success' : 'neutral'"
+                variant="subtle"
+                size="sm"
+              >
                 {{ entitlements?.proactivity ? t('billing_feature_yes') : t('billing_feature_no') }}
               </UBadge>
             </div>

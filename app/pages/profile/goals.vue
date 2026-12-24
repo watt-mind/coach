@@ -389,7 +389,7 @@
 <template>
   <UDashboardPanel id="goals">
     <template #header>
-      <UDashboardNavbar :title="t('page_title')">
+      <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="t('page_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -577,7 +577,7 @@
                         </UButton>
                       </div>
 
-                      <div class="rounded-xl bg-primary/5 p-4">
+                      <div class="rounded-xl bg-muted p-4">
                         <p class="text-xs font-semibold text-primary/80">
                           {{ t('page_why_goal') }}
                         </p>
@@ -630,7 +630,7 @@
 
                         <div
                           v-if="suggestion.success_indicators?.length"
-                          class="rounded-xl bg-success/10 p-3"
+                          class="rounded-xl bg-muted p-3"
                         >
                           <p class="text-xs font-semibold text-success">
                             {{ t('page_on_track_signals') }}
@@ -741,7 +741,7 @@
 
                 <div
                   v-if="review.overall_assessment.key_concerns?.length"
-                  class="rounded-xl bg-warning/10 p-4"
+                  class="rounded-xl bg-warning/5 p-4"
                 >
                   <p class="text-xs font-semibold text-warning">
                     {{ t('page_key_concerns') }}
@@ -846,7 +846,7 @@
                         </div>
                         <div
                           v-if="goalReview.suggested_adjustments?.reasoning"
-                          class="rounded-xl bg-primary/5 p-3 sm:col-span-2"
+                          class="rounded-xl bg-muted p-3 sm:col-span-2"
                         >
                           <p class="text-xs font-semibold text-primary/80">
                             {{ t('page_adjustment_reasoning') }}
@@ -867,7 +867,7 @@
                       >
                         <div
                           v-if="goalReview.recommendations?.length"
-                          class="rounded-xl bg-success/10 p-4"
+                          class="rounded-xl bg-muted p-4"
                         >
                           <p class="text-xs font-semibold text-success">
                             {{ t('page_recommendations') }}
@@ -883,7 +883,7 @@
                           </div>
                         </div>
 
-                        <div v-if="goalReview.risks?.length" class="rounded-xl bg-warning/10 p-4">
+                        <div v-if="goalReview.risks?.length" class="rounded-xl bg-warning/5 p-4">
                           <p class="text-xs font-semibold text-warning">
                             {{ t('page_risks') }}
                           </p>
@@ -920,7 +920,7 @@
                 </div>
               </div>
 
-              <div v-if="review.action_plan" class="rounded-xl bg-success/10 p-5">
+              <div v-if="review.action_plan" class="rounded-xl bg-muted p-5">
                 <div class="flex items-center gap-3">
                   <div
                     class="flex h-10 w-10 items-center justify-center rounded-full bg-success/10 text-success"

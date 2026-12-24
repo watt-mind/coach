@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="fitness">
     <template #header>
-      <UDashboardNavbar :title="t('branding_title')">
+      <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="t('branding_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>

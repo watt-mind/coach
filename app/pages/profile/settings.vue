@@ -139,7 +139,7 @@
           <div
             v-for="warning in sportSettingsSaveWarnings"
             :key="warning.id"
-            class="rounded-xl border border-warning/30 bg-warning/5 p-4"
+            class="rounded-xl bg-warning/5 p-4"
           >
             <div class="text-sm font-semibold text-highlighted">
               {{ warning.name }}

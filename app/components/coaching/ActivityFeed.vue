@@ -54,10 +54,7 @@
                 </span>
               </div>
 
-              <NuxtLink
-                :to="item.link"
-                class="block mt-1 p-2 bg-muted/50 rounded-lg border border-default group-hover:border-primary/25 transition-colors"
-              >
+              <NuxtLink :to="item.link" class="block mt-1 hover:underline">
                 <div class="flex items-center gap-2">
                   <UIcon :name="item.icon" class="w-4 h-4 text-primary" />
                   <p class="text-xs font-semibold text-default truncate">

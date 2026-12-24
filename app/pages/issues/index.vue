@@ -122,7 +122,7 @@
 <template>
   <UDashboardPanel id="user-issues">
     <template #header>
-      <UDashboardNavbar :title="tr('issues_header', 'Issues')">
+      <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="tr('issues_header', 'Issues')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>

@@ -1,7 +1,10 @@
 <template>
   <UDashboardPanel id="data">
     <template #header>
-      <UDashboardNavbar :title="tr('data_page_title', 'Data Management')">
+      <UDashboardNavbar
+        :ui="{ title: 'hidden!' }"
+        :title="tr('data_page_title', 'Data Management')"
+      >
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
