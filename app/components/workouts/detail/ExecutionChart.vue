@@ -12,7 +12,7 @@
     type ChartOptions
   } from 'chart.js'
   import type { ChartMetric } from '#shared/workout-render-model'
-  import { chartAlpha, chartColors, type ChartColor } from '~/utils/chart-colors'
+  import { chartAlpha, chartLineColor, type ChartColor } from '~/utils/chart-colors'
   import { getPlannedValueAt, smoothOverTime, type PlannedBlock } from '~/utils/workout-execution'
 
   ChartJS.register(Filler, LinearScale, LineElement, PointElement, Tooltip)
@@ -83,7 +83,8 @@
   })
 
   const METRIC_COLOR: Record<ChartMetric, ChartColor> = { power: 'purple', hr: 'red', pace: 'blue' }
-  const color = computed(() => chartColors[METRIC_COLOR[props.metric]])
+  const lineColor = (name: ChartColor) => chartLineColor(name, theme.isDark.value)
+  const color = computed(() => lineColor(METRIC_COLOR[props.metric]))
 
   const metricLabel = computed(
     () =>
@@ -113,7 +114,7 @@
                   label: t.value('intervals_card_hr'),
                   data: time.value.map((x, index) => ({ x, y: heartRate.value[index] as number })),
                   yAxisID: 'heartRate',
-                  borderColor: chartColors.red,
+                  borderColor: lineColor('red'),
                   borderWidth: 1,
                   pointRadius: 0,
                   tension: 0.2,
@@ -215,7 +216,7 @@
                   position: 'right',
                   grace: '10%',
                   grid: { display: false },
-                  ticks: { maxTicksLimit: 4, color: chartColors.red, precision: 0 }
+                  ticks: { maxTicksLimit: 4, color: lineColor('red'), precision: 0 }
                 }
               }
             : {})

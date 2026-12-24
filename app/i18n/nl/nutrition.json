@@ -687,6 +687,7 @@
   "no_start_time": "Geen starttijd",
   "fuel_levels_title": "Geschatte energievoorraad",
   "fuel_level_now": "Nu ongeveer {percent}%",
+  "fuel_level_calibrating": "Nog lerend: log je eten om deze schatting betrouwbaar te maken",
   "range_hours": "{count} uur",
   "range_days": "{count, plural, one {# dag} other {# dagen}}",
   "today_timeline": "Plan voor vandaag",
@@ -695,5 +696,6 @@
   "week_unit": "g per dag",
   "tab_today": "Vandaag",
   "day_summary": "Dagoverzicht",
-  "next_carbs": "{grams} g koolhydraten"
+  "next_carbs": "{grams} g koolhydraten",
+  "fuel_level_show_estimate": "Schatting tonen"
 }

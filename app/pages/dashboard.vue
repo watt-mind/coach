@@ -64,13 +64,6 @@
                   }
                 "
               />
-              <LayoutNavbarIconButton
-                to="/chat"
-                icon="i-ph-chat-circle-dots-bold"
-                :label="t('header_new_chat')"
-                color="primary"
-                variant="solid"
-              />
             </template>
           </LayoutPageNavbarActions>
         </template>

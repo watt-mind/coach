@@ -55,11 +55,6 @@
                 :loading="loading"
                 @click="refresh"
               />
-              <LayoutNavbarIconButton
-                to="/chat"
-                icon="i-ph-chat-circle-dots-bold"
-                :label="t('nav_new_chat')"
-              />
             </template>
           </LayoutPageNavbarActions>
         </template>

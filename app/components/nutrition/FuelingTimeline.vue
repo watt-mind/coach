@@ -21,6 +21,7 @@
         :title="windowName(window)"
         :start-time="window.startTime"
         :end-time="window.endTime"
+        :untimed="isUntimed(window)"
         :target-carbs="window.targetCarbs"
         :target-protein="window.targetProtein"
         :target-fat="window.targetFat"
@@ -90,6 +91,14 @@
       return (a.startTime.getTime() - b.startTime.getTime()) * direction
     })
   })
+
+  function isUntimed(window: any): boolean {
+    return (
+      /^(PRE|INTRA|POST)_WORKOUT$/.test(window.type) &&
+      !!window.workout &&
+      !window.workout.startTime
+    )
+  }
 
   function getWorkoutFuelState(workout: any) {
     if (!workout) return 1

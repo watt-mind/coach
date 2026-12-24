@@ -687,6 +687,7 @@
   "no_start_time": "開始時刻なし",
   "fuel_levels_title": "推定エネルギー残量",
   "fuel_level_now": "現在 約{percent}%",
+  "fuel_level_calibrating": "学習中です。食事を記録すると推定の精度が上がります",
   "range_hours": "{count}時間",
   "range_days": "{count, plural, other {#日間}}",
   "today_timeline": "今日の予定",
@@ -695,5 +696,6 @@
   "week_unit": "g/日",
   "tab_today": "今日",
   "day_summary": "1日のまとめ",
-  "next_carbs": "炭水化物 {grams} g"
+  "next_carbs": "炭水化物 {grams} g",
+  "fuel_level_show_estimate": "推定を表示"
 }

@@ -687,6 +687,7 @@
   "no_start_time": "没有开始时间",
   "fuel_levels_title": "预估能量水平",
   "fuel_level_now": "现在约 {percent}%",
+  "fuel_level_calibrating": "仍在学习：记录饮食可让估算更可靠",
   "range_hours": "{count} 小时",
   "range_days": "{count, plural, other {# 天}}",
   "today_timeline": "今日计划",
@@ -695,5 +696,6 @@
   "week_unit": "克/天",
   "tab_today": "今天",
   "day_summary": "当日总结",
-  "next_carbs": "{grams} 克碳水"
+  "next_carbs": "{grams} 克碳水",
+  "fuel_level_show_estimate": "显示估算"
 }

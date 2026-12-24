@@ -155,6 +155,7 @@
   "page_summary_plan": "План",
   "page_summary_actual": "Факт",
   "page_summary_distance": "Дист.:",
+  "page_personal_bests": "Личные рекорды: {count}",
   "page_summary_fitness": "Тренир.:",
   "page_summary_form": "Форма:",
   "page_summary_time": "Время:",

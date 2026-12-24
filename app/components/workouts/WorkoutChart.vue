@@ -8,6 +8,11 @@
     </div>
 
     <div v-else class="space-y-4">
+      <div v-if="mainSet">
+        <h2 class="text-2xl font-semibold tabular-nums text-highlighted">{{ mainSet.work }}</h2>
+        <p v-if="mainSet.rest" class="text-base tabular-nums text-muted">{{ mainSet.rest }}</p>
+      </div>
+
       <!-- Legend -->
       <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
         <div class="flex items-center gap-2">
@@ -23,14 +28,14 @@
             })
           }}</span>
         </div>
-        <div class="flex items-center gap-1.5">
-          <div class="w-3 h-1 bg-data-blue/50 border border-default border-dashed" />
+        <div v-if="cadencePath" class="flex items-center gap-1.5">
+          <div class="h-0.5 w-3 bg-data-blue" />
           <span class="text-muted">{{ t('detail_cadence') }}</span>
         </div>
       </div>
 
       <!-- Chart -->
-      <div class="relative bg-muted rounded-lg p-4 border border-default">
+      <div class="relative">
         <!-- Y-axis labels -->
         <div class="flex">
           <div
@@ -43,7 +48,7 @@
           <div class="flex-1 relative min-w-0 h-[140px] sm:h-[200px]">
             <!-- Grid lines -->
             <div class="absolute inset-0 flex flex-col justify-between">
-              <div v-for="i in 6" :key="i" class="border-t border-default" />
+              <div v-for="label in yAxisLabels" :key="label" class="border-t border-default" />
             </div>
 
             <!-- Power bars -->
@@ -115,29 +120,23 @@
 
             <!-- Cadence Line Overlay -->
             <svg
-              class="absolute inset-0 pointer-events-none z-10"
+              v-if="cadencePath"
+              class="pointer-events-none absolute inset-0 z-10 size-full"
               preserveAspectRatio="none"
               viewBox="0 0 1000 100"
             >
               <path
-                :d="cadencePaths.merged"
+                :d="cadencePath"
                 fill="none"
                 stroke="var(--color-data-blue)"
                 stroke-width="2"
-                stroke-dasharray="4,2"
-                class="drop-shadow-sm opacity-90"
-              />
-              <path
-                :d="cadencePaths.explicit"
-                fill="none"
-                stroke="white"
-                stroke-width="2"
-                class="drop-shadow-sm opacity-70"
+                vector-effect="non-scaling-stroke"
               />
             </svg>
           </div>
           <!-- Cadence Y-axis labels -->
           <div
+            v-if="cadencePath"
             class="flex flex-col justify-between text-xs text-muted w-8 sm:w-12 pl-1 sm:pl-2 text-left h-[140px] sm:h-[200px]"
           >
             <span v-for="label in cadenceAxisLabels" :key="label">{{ label }}</span>
@@ -145,7 +144,7 @@
         </div>
 
         <!-- X-axis (time) -->
-        <div class="mx-8 mt-2 flex sm:mx-12">
+        <div class="ml-8 mt-2 flex sm:ml-12" :class="{ 'mr-8 sm:mr-12': cadencePath }">
           <div class="flex flex-1 justify-between whitespace-nowrap text-xs text-muted">
             <span>0:00</span>
             <span class="max-sm:hidden">{{ formatDuration(totalDuration / 4) }}</span>
@@ -219,7 +218,9 @@
                         'text-default': getStepCadenceMeta(step).inferred
                       }"
                     >
-                      {{ Math.round(getStepCadenceMeta(step).value) }} rpm
+                      <template v-if="!getStepCadenceMeta(step).inferred"
+                        >{{ Math.round(getStepCadenceMeta(step).value) }} rpm</template
+                      >
                     </span>
                   </div>
 
@@ -267,7 +268,9 @@
                   'text-default': getStepCadenceMeta(step).inferred
                 }"
               >
-                <span>{{ Math.round(getStepCadenceMeta(step).value) }} rpm</span>
+                <span v-if="!getStepCadenceMeta(step).inferred"
+                  >{{ Math.round(getStepCadenceMeta(step).value) }} rpm</span
+                >
               </div>
               <div class="text-right">
                 <div class="text-sm font-semibold whitespace-nowrap">
@@ -325,22 +328,13 @@
         </div>
 
         <!-- Legend -->
-        <div class="grid grid-cols-3 sm:grid-cols-6 gap-2 text-xs">
-          <div
-            v-for="zone in zoneDistribution"
-            :key="zone.name"
-            class="flex flex-col p-1.5 bg-muted rounded-lg"
-          >
-            <div class="flex items-center gap-1.5 mb-1">
-              <div
-                class="w-2 h-2 rounded-full flex-shrink-0"
-                :style="{ backgroundColor: zone.color }"
-              />
-              <span class="font-medium text-muted">{{ zone.name }}</span>
-            </div>
-            <span class="font-semibold pl-3.5">{{ formatDuration(zone.duration) }}</span>
-            <span class="text-2xs text-muted pl-3.5"
-              >{{ Math.round((zone.duration / totalDuration) * 100) }}%</span
+        <div class="flex flex-wrap gap-x-6 gap-y-1 text-sm tabular-nums">
+          <div v-for="zone in usedZones" :key="zone.name" class="flex items-center gap-1.5">
+            <div class="size-2 shrink-0 rounded-full" :style="{ backgroundColor: zone.color }" />
+            <span class="font-medium text-highlighted">{{ zone.name }}</span>
+            <span class="text-muted"
+              >{{ formatDuration(zone.duration) }} ·
+              {{ Math.round((zone.duration / totalDuration) * 100) }}%</span
             >
           </div>
         </div>
@@ -392,6 +386,7 @@
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
+  import { findMainSet } from '~/utils/main-set'
   import { formatCompactDuration } from '~/utils/duration'
   import { ZONE_COLORS } from '~/utils/zone-colors'
   import {
@@ -605,6 +600,10 @@
     )
   })
 
+  function axisStep(max: number) {
+    return max > 1.5 ? 0.5 : 0.25
+  }
+
   const chartMaxPower = computed(() => {
     if (!normalizedSteps.value.length) return 1.5
     let max = 0
@@ -613,13 +612,14 @@
       const val = target?.range ? target.range.end : target?.value || 0
       if (val > max) max = val
     })
-    return Math.max(1.0, max * 1.1)
+    // Up to the next line of the axis, so that its labels are round numbers.
+    return Math.max(1, Math.ceil(max / axisStep(max)) * axisStep(max))
   })
 
   const yAxisLabels = computed(() => {
-    const max = chartMaxPower.value * 100
-    const step = max / 5
-    return Array.from({ length: 6 }, (_, i) => Math.round(max - i * step))
+    const step = axisStep(chartMaxPower.value)
+    const lines = Math.round(chartMaxPower.value / step)
+    return Array.from({ length: lines + 1 }, (_, i) => Math.round((lines - i) * step * 100))
   })
 
   const avgPower = computed(() => {
@@ -643,46 +643,61 @@
   })
 
   const cadenceAxisLabels = computed(() => {
-    return [120, 100, 80, 60, 40, 0]
+    return [120, 96, 72, 48, 24, 0]
   })
 
-  const cadencePaths = computed(() => {
-    if (!normalizedSteps.value.length || totalDuration.value === 0) {
-      return { merged: '', explicit: '' }
-    }
-
-    let mergedPath = ''
-    let explicitPath = ''
+  /** Drawn only from cadence the workout asks for; a guess would read as an instruction. */
+  const cadencePath = computed(() => {
+    let path = ''
     let currentTime = 0
-
-    normalizedSteps.value.forEach((step: any) => {
-      const stepDuration = Number(step.durationSeconds || step.duration || 0)
-      if (stepDuration <= 0) return
-
-      const cadenceMeta = getStepCadenceMeta(step)
+    let connected = false
+    for (const step of normalizedSteps.value) {
+      const seconds = Number(step.durationSeconds || step.duration || 0)
+      if (seconds <= 0) continue
+      const cadence = getStepCadenceMeta(step)
       const startX = (currentTime / totalDuration.value) * 1000
-      const endX = ((currentTime + stepDuration) / totalDuration.value) * 1000
-      const y = 100 - (Math.max(0, Math.min(cadenceMeta.value, 120)) / 120) * 100
-
-      if (mergedPath === '') {
-        mergedPath = `M ${startX} ${y} L ${endX} ${y}`
-      } else {
-        mergedPath += ` L ${startX} ${y} L ${endX} ${y}`
-      }
-
-      if (!cadenceMeta.inferred) {
-        if (explicitPath === '') {
-          explicitPath = `M ${startX} ${y} L ${endX} ${y}`
-        } else {
-          explicitPath += ` L ${startX} ${y} L ${endX} ${y}`
-        }
-      }
-
-      currentTime += stepDuration
-    })
-
-    return { merged: mergedPath, explicit: explicitPath }
+      const endX = ((currentTime + seconds) / totalDuration.value) * 1000
+      const y = 100 - (Math.max(0, Math.min(cadence.value, 120)) / 120) * 100
+      if (!cadence.inferred) path += `${connected ? 'L' : 'M'} ${startX} ${y} L ${endX} ${y} `
+      connected = !cadence.inferred
+      currentTime += seconds
+    }
+    return path
   })
+
+  /** "4 × 8 min at 257 W": what the workout asks for, before any chart. */
+  const mainSet = computed(() => {
+    const seconds = (step: any) => Number(step.durationSeconds || step.duration || 0)
+    const set = findMainSet<any>(normalizedSteps.value, (step) => ({
+      seconds: seconds(step),
+      intensity: getStepIntensity(step)
+    }))
+    if (!set || !seconds(set.work)) return null
+    // "8 min" next to a wattage, where "8m" reads as a distance.
+    const duration = (step: any) =>
+      seconds(step) % 60 === 0 && seconds(step) < 3600
+        ? `${seconds(step) / 60} min`
+        : formatDuration(seconds(step))
+    const target = (step: any) =>
+      hasRefValue.value && absUnit.value
+        ? `${getAvgValue(step)} ${absUnit.value}`
+        : formatPowerTarget(step)
+    return {
+      work: t.value('chart_main_set', {
+        count: set.count,
+        duration: duration(set.work),
+        target: target(set.work)
+      }),
+      rest:
+        set.rest &&
+        t.value('chart_main_set_rest', {
+          duration: duration(set.rest),
+          target: target(set.rest)
+        })
+    }
+  })
+
+  const usedZones = computed(() => zoneDistribution.value.filter((zone) => zone.duration > 0))
 
   const zoneDistribution = computed(() => {
     // Default zones if settings are missing

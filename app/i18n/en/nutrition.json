@@ -687,6 +687,7 @@
   "no_start_time": "No start time",
   "fuel_levels_title": "Estimated fuel levels",
   "fuel_level_now": "About {percent}% now",
+  "fuel_level_calibrating": "Still learning: log your food to make this estimate reliable",
   "range_hours": "{count} h",
   "range_days": "{count, plural, one {# day} other {# days}}",
   "today_timeline": "Today’s plan",
@@ -695,5 +696,6 @@
   "week_unit": "g per day",
   "tab_today": "Today",
   "day_summary": "Day summary",
-  "next_carbs": "{grams} g carbs"
+  "next_carbs": "{grams} g carbs",
+  "fuel_level_show_estimate": "Show estimate"
 }

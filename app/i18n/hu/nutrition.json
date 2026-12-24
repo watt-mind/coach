@@ -687,6 +687,7 @@
   "no_start_time": "Nincs kezdési idő",
   "fuel_levels_title": "Becsült energiaszint",
   "fuel_level_now": "Most kb. {percent}%",
+  "fuel_level_calibrating": "Még tanul: naplózd az étkezéseid, hogy a becslés megbízható legyen",
   "range_hours": "{count} óra",
   "range_days": "{count, plural, other {# nap}}",
   "today_timeline": "Mai terv",
@@ -695,5 +696,6 @@
   "week_unit": "g naponta",
   "tab_today": "Ma",
   "day_summary": "A nap összegzése",
-  "next_carbs": "{grams} g szénhidrát"
+  "next_carbs": "{grams} g szénhidrát",
+  "fuel_level_show_estimate": "Becslés megjelenítése"
 }

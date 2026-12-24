@@ -290,9 +290,6 @@
                     @click="kpi.onEdit?.()"
                   />
                 </dd>
-                <dd class="text-sm text-muted">
-                  {{ [kpi.status, kpi.detail].filter(Boolean).join(' · ') }}
-                </dd>
               </div>
             </dl>
 
@@ -1973,7 +1970,6 @@
   })
 
   const workoutKpis = computed(() => {
-    const durationMin = Math.round(displayDuration.value / 60)
     const rawIntensity = workout.value?.workIntensity || 0
     const intensity = rawIntensity > 5 ? rawIntensity / 100 : rawIntensity
     const fallbackTssFromIntensity =
@@ -1988,27 +1984,19 @@
       {
         label: t.value('detail_col_duration'),
         actual: formatDuration(displayDuration.value),
-        unit: '',
-        status: getDurationBand(durationMin),
-        detail: ''
+        unit: ''
       },
       {
         label: t.value('detail_kpi_stress'),
         actual: tss,
         unit: '',
-        status: getTssBand(tss),
-        statusColor: getTssBandColor(tss),
-        detail: '',
         editable: true,
         onEdit: openTssModal
       },
       {
         label: t.value('detail_intensity'),
         actual: intensityPct,
-        unit: '%',
-        status: getIntensityBand(intensity),
-        statusColor: getIntensityBandColor(intensity),
-        detail: t.value('detail_kpi_if', { value: intensity.toFixed(2) })
+        unit: '%'
       }
     ]
   })
@@ -2180,41 +2168,6 @@
       settingsPrompt
     }
   })
-
-  function getDurationBand(minutes: number) {
-    if (minutes >= 180) return t.value('detail_band_very_long')
-    if (minutes >= 120) return t.value('detail_band_long')
-    if (minutes >= 75) return t.value('detail_band_medium')
-    return t.value('detail_band_short')
-  }
-
-  function getTssBand(tss: number) {
-    if (tss >= 110) return t.value('detail_band_very_hard')
-    if (tss >= 80) return t.value('detail_band_hard')
-    if (tss >= 50) return t.value('detail_band_moderate')
-    return t.value('detail_band_easy')
-  }
-
-  function getTssBandColor(tss: number) {
-    if (tss >= 110) return 'text-error'
-    if (tss >= 80) return 'text-warning'
-    if (tss >= 50) return 'text-warning'
-    return 'text-success'
-  }
-
-  function getIntensityBand(intensity: number) {
-    if (intensity >= 0.9) return t.value('detail_band_very_hard')
-    if (intensity >= 0.8) return t.value('detail_band_hard')
-    if (intensity >= 0.65) return t.value('detail_band_moderate')
-    return t.value('detail_band_easy')
-  }
-
-  function getIntensityBandColor(intensity: number) {
-    if (intensity >= 0.9) return 'text-error'
-    if (intensity >= 0.8) return 'text-warning'
-    if (intensity >= 0.65) return 'text-warning'
-    return 'text-success'
-  }
 
   async function deleteWorkout() {
     if (!workout.value?.id) return

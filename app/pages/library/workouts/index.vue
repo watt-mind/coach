@@ -289,7 +289,7 @@
                         >
                           {{ template.title }}
                         </div>
-                        <div class="mt-2 flex min-h-6 flex-wrap items-center gap-1.5">
+                        <div class="mt-2 flex flex-wrap items-center gap-1.5 empty:hidden">
                           <UBadge
                             v-if="isCoachingMode && template.ownerScope"
                             color="primary"
@@ -386,15 +386,18 @@
                     <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                       <div class="flex items-center gap-1 whitespace-nowrap">
                         <UIcon name="i-ph-clock-bold" class="h-3.5 w-3.5" />
-                        {{ Math.round(template.durationSec / 60) }}m
+                        {{ formatDuration(template.durationSec) }}
                       </div>
                       <div v-if="template.tss" class="flex items-center gap-1 whitespace-nowrap">
                         <UIcon name="i-ph-gauge-bold" class="h-3.5 w-3.5" />
                         {{ Math.round(template.tss) }} TSS
                       </div>
-                      <div class="flex items-center gap-1 whitespace-nowrap">
+                      <div
+                        v-if="template.usageCount"
+                        class="flex items-center gap-1 whitespace-nowrap"
+                      >
                         <UIcon name="i-ph-calendar-blank-bold" class="h-3.5 w-3.5" />
-                        {{ tl('workouts_uses', { count: template.usageCount || 0 }) }}
+                        {{ tl('workouts_uses', { count: template.usageCount }) }}
                       </div>
                     </div>
 
@@ -467,7 +470,7 @@
                             >
                               {{ template.title }}
                             </div>
-                            <div class="mt-2 flex min-h-6 flex-wrap items-center gap-1.5">
+                            <div class="mt-2 flex flex-wrap items-center gap-1.5 empty:hidden">
                               <UBadge
                                 v-if="isCoachingMode"
                                 color="primary"
@@ -516,7 +519,7 @@
                         <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                           <div class="flex items-center gap-1 whitespace-nowrap">
                             <UIcon name="i-ph-clock-bold" class="h-3.5 w-3.5" />
-                            {{ Math.round(template.durationSec / 60) }}m
+                            {{ formatDuration(template.durationSec) }}
                           </div>
                           <div
                             v-if="template.tss"
@@ -826,6 +829,7 @@
   const selectedDuration = ref('all')
   const sortBy = ref('updated')
   const toast = useToast()
+  const { formatDuration } = useFormat()
   const { t } = useTranslate('common')
   const { t: tl } = useTranslate('library')
   useHead(computed(() => ({ title: tl.value('workouts_title') })))

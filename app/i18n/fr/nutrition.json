@@ -687,6 +687,7 @@
   "no_start_time": "Pas d’heure de début",
   "fuel_levels_title": "Réserves d’énergie estimées",
   "fuel_level_now": "Environ {percent} % maintenant",
+  "fuel_level_calibrating": "Encore en apprentissage : notez vos repas pour fiabiliser l’estimation",
   "range_hours": "{count} h",
   "range_days": "{count, plural, one {# jour} other {# jours}}",
   "today_timeline": "Plan du jour",
@@ -695,5 +696,6 @@
   "week_unit": "g par jour",
   "tab_today": "Aujourd’hui",
   "day_summary": "Résumé du jour",
-  "next_carbs": "{grams} g de glucides"
+  "next_carbs": "{grams} g de glucides",
+  "fuel_level_show_estimate": "Afficher l’estimation"
 }

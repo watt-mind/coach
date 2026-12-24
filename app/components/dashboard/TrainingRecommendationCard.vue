@@ -208,9 +208,10 @@
 
     <template #footer>
       <div class="space-y-3 border-t border-default pt-4">
-        <p v-if="!checkinStore.isCompleted" class="text-base font-semibold text-highlighted">
-          {{ t('training_recommendation_checkin_question') }}
-        </p>
+        <div v-if="nextStep">
+          <p class="text-lg font-semibold text-highlighted">{{ nextStep.title }}</p>
+          <p class="max-w-prose text-base text-muted">{{ nextStep.hint }}</p>
+        </div>
         <div class="flex flex-wrap items-center gap-2">
           <UButton
             v-if="canAccept && !recommendationStore.generating"
@@ -225,7 +226,7 @@
             {{ t('training_recommendation_accept_button') }}
           </UButton>
           <UButton
-            v-if="!checkinStore.isCompleted"
+            v-if="!checkinStore.isCompleted && !allDone"
             icon="i-ph-clipboard-text-bold"
             size="lg"
             :color="canAccept ? 'neutral' : 'primary'"
@@ -235,6 +236,7 @@
             {{ t('training_recommendation_daily_checkin_button') }}
           </UButton>
           <UButton
+            v-if="showAdviceButton"
             size="lg"
             :color="checkinStore.isCompleted && !canAccept && !decision ? 'primary' : 'neutral'"
             :variant="checkinStore.isCompleted && !canAccept && !decision ? 'solid' : 'outline'"
@@ -259,11 +261,27 @@
           >
             {{ getButtonLabel() }}
           </UButton>
-          <UBadge v-if="isRecommendationLocked" color="warning" variant="subtle" size="xs">
+          <UButton
+            v-if="mayHaveTrained"
+            size="lg"
+            color="neutral"
+            variant="link"
+            class="px-0 sm:px-2"
+            :loading="integrationStore.syncingData"
+            @click="syncActivities"
+          >
+            {{ t('training_recommendation_already_trained') }}
+          </UButton>
+          <UBadge
+            v-if="showAdviceButton && isRecommendationLocked"
+            color="warning"
+            variant="subtle"
+            size="xs"
+          >
             {{ lockedTierLabel }}
           </UBadge>
           <UBadge
-            v-else-if="recommendationRemainingLabel"
+            v-else-if="showAdviceButton && recommendationRemainingLabel"
             color="neutral"
             variant="subtle"
             size="xs"
@@ -305,6 +323,7 @@
   import RecoveryContextSlideover from '~/components/recovery/RecoveryContextSlideover.vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
+  import { formatCompactDuration } from '~/utils/duration'
   import { getDefaultSportSettings, getSportSettingsForActivity } from '~/utils/sportSettings'
   import type { RecoveryContextItem, RecoveryContextSourceType } from '~/types/recovery-context'
 
@@ -315,7 +334,7 @@
   function workoutMeta(workout: any): string {
     if (workout.type === 'Rest') return t.value('training_recommendation_rest_day')
     return [
-      workout.durationSec && `${Math.round(workout.durationSec / 60)}m`,
+      workout.durationSec && formatCompactDuration(Math.round(workout.durationSec / 60) * 60),
       workout.tss && `${Math.round(workout.tss)} TSS`,
       activityTypeLabel(workout.type)
     ]
@@ -397,8 +416,68 @@
     return getRecommendationLabel(recommendation.recommendation)
   })
 
+  const { getUserLocalTime } = useFormat()
+
+  const plannedToday = computed(() =>
+    recommendationStore.todayWorkouts.filter((workout: any) => workout.type !== 'Rest')
+  )
+  const allDone = computed(
+    () => plannedToday.value.length > 0 && plannedToday.value.every((w: any) => w.completed)
+  )
+  const isMorning = computed(() => getUserLocalTime() < '11:00')
+
+  /** A planned workout that is still open late in the day may only be missing its upload. */
+  const mayHaveTrained = computed(
+    () => !isMorning.value && plannedToday.value.some((workout: any) => !workout.completed)
+  )
+
+  /** The one thing to do before the coach can give advice. */
+  const nextStep = computed(() => {
+    if (decision.value) return null
+    if (allDone.value) {
+      return {
+        title: t.value('training_recommendation_done_title'),
+        hint: t.value('training_recommendation_done_hint')
+      }
+    }
+    if (checkinStore.isCompleted) {
+      return {
+        title: t.value('training_recommendation_ready_title'),
+        hint: t.value('training_recommendation_ready_hint')
+      }
+    }
+    const isLate = !isMorning.value && plannedToday.value.length > 0
+    return {
+      title: t.value(
+        isLate
+          ? 'training_recommendation_checkin_question_later'
+          : 'training_recommendation_checkin_question'
+      ),
+      hint: t.value('training_recommendation_checkin_hint')
+    }
+  })
+
+  // Before the check-in the advice waits in the menu, so that the card asks for one thing.
+  const showAdviceButton = computed(
+    () => !!recommendationStore.todayRecommendation || (checkinStore.isCompleted && !allDone.value)
+  )
+
+  async function syncActivities() {
+    await integrationStore.syncAllData()
+    await recommendationStore.fetchTodayWorkout()
+  }
+
   const moreItems = computed(() => [
     [
+      ...(!showAdviceButton.value && !allDone.value
+        ? [
+            {
+              label: getButtonLabel(),
+              icon: 'i-ph-sparkle-bold',
+              onSelect: () => void handleAnalyzeClick()
+            }
+          ]
+        : []),
       ...(recommendationStore.todayRecommendation
         ? [
             {
@@ -639,7 +718,7 @@
     if (recommendationStore.generating) return t.value('training_recommendation_thinking')
     if (recommendationStore.todayRecommendation)
       return t.value('training_recommendation_refine_button')
-    return t.value('training_recommendation_analyze_readiness_button')
+    return t.value('training_recommendation_get_advice')
   }
 
   function getLoadingText() {

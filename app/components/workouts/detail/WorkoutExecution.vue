@@ -29,7 +29,9 @@
 
   function formatDifference(value: number, reference: number): string {
     const isPace = props.metric === 'pace'
-    const difference = Math.round(isPace ? (value / reference - 1) * 100 : value - reference)
+    const difference = isPace
+      ? Math.round((value / reference - 1) * 100)
+      : Math.round(value) - Math.round(reference)
     const sign = difference > 0 ? '+' : difference < 0 ? '−' : '±'
     const unit = { power: ' W', hr: ' bpm', pace: '%' }[props.metric]
     return `${sign}${Math.abs(difference)}${unit}`

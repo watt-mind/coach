@@ -687,6 +687,7 @@
   "no_start_time": "Nessun orario di inizio",
   "fuel_levels_title": "Riserve di energia stimate",
   "fuel_level_now": "Ora circa {percent}%",
+  "fuel_level_calibrating": "Ancora in apprendimento: registra i pasti per rendere affidabile la stima",
   "range_hours": "{count} h",
   "range_days": "{count, plural, one {# giorno} other {# giorni}}",
   "today_timeline": "Il piano di oggi",
@@ -695,5 +696,6 @@
   "week_unit": "g al giorno",
   "tab_today": "Oggi",
   "day_summary": "Riepilogo del giorno",
-  "next_carbs": "{grams} g di carboidrati"
+  "next_carbs": "{grams} g di carboidrati",
+  "fuel_level_show_estimate": "Mostra stima"
 }

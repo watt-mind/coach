@@ -1,6 +1,37 @@
 <template>
   <div class="bg-default rounded-lg overflow-hidden">
-    <div class="overflow-x-auto">
+    <!-- Phones: one row says it all -->
+    <div class="sm:hidden">
+      <div v-if="loading" class="space-y-4 p-4">
+        <USkeleton v-for="i in 6" :key="i" class="h-12 w-full" />
+      </div>
+      <p v-else-if="workouts.length === 0" class="p-8 text-center text-toned">
+        {{ t('table_empty') }}
+      </p>
+      <ul v-else class="divide-y divide-default">
+        <li v-for="workout in workouts" :key="workout.id">
+          <NuxtLink
+            :to="`/workouts/${workout.id}`"
+            class="flex min-h-16 items-center gap-3 px-4 py-3 active:bg-muted"
+          >
+            <UiSportIcon :type="workout.type" />
+            <span class="min-w-0 flex-1">
+              <span class="line-clamp-2 text-base font-medium leading-snug text-highlighted">
+                {{ workout.title }}
+              </span>
+              <span class="block truncate text-sm tabular-nums text-muted">
+                {{ rowSummary(workout) }}
+              </span>
+            </span>
+            <span v-if="workout.overallScore" :class="getScoreBadgeClass(workout.overallScore)">
+              {{ workout.overallScore }}/10
+            </span>
+          </NuxtLink>
+        </li>
+      </ul>
+    </div>
+
+    <div class="overflow-x-auto max-sm:hidden">
       <table class="min-w-full divide-y divide-default">
         <thead class="bg-muted border-b border-default">
           <tr>
@@ -185,7 +216,7 @@
 
   defineEmits(['update:currentPage', 'navigate'])
 
-  const { formatDate, formatTime, timezone } = useFormat()
+  const { formatDate, formatTime, formatDuration, timezone } = useFormat()
   const { formatLocalizedDate } = useLocalizedDate()
   const toast = useToast()
   const comparisonStore = useWorkoutComparisonStore()
@@ -234,13 +265,20 @@
     })
   }
 
-  function formatDuration(seconds: number) {
-    const hours = Math.floor(seconds / 3600)
-    const minutes = Math.floor((seconds % 3600) / 60)
-    if (hours > 0) {
-      return `${hours}h ${minutes}m`
-    }
-    return `${minutes}m`
+  function rowSummary(workout: any): string {
+    const load = workout.tss || workout.trainingLoad
+    return [
+      formatLocalizedDate(workout.date, {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        timeZone: timezone.value
+      }),
+      workout.durationSec && formatDuration(workout.durationSec),
+      load && `${Math.round(load)} TSS`
+    ]
+      .filter(Boolean)
+      .join(' · ')
   }
 
   function getScoreBadgeClass(score: number) {
