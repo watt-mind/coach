@@ -99,7 +99,7 @@ describe('mealRecommendationService', () => {
     })
 
     expect(result.status).toBe('ready')
-    expect(result.source).toBe('catalog')
+    expect((result as any).source).toBe('catalog')
     expect(Array.isArray((result as any).recommendations)).toBe(true)
     expect((result as any).recommendations.length).toBeGreaterThanOrEqual(2)
     expect(prisma.userNutritionSettings.findUnique).toHaveBeenCalledWith({
@@ -171,7 +171,7 @@ describe('mealRecommendationService', () => {
       where: { windowType: 'BASE' }
     })
     expect(result.status).toBe('ready')
-    expect(result.source).toBe('catalog')
+    expect((result as any).source).toBe('catalog')
     expect((result as any).recommendations[0].totals.carbs).toBeGreaterThan(0)
   })
 

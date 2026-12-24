@@ -55,14 +55,14 @@ describe('GET /api/wellness', () => {
     const after = Date.now()
     expect(wellnessRepository.getForUser).toHaveBeenCalledTimes(1)
     const [, options] = vi.mocked(wellnessRepository.getForUser).mock.calls[0]
-    expect(options.orderBy).toEqual({ date: 'desc' })
-    expect(options.limit).toBeUndefined()
+    expect(options!.orderBy).toEqual({ date: 'desc' })
+    expect(options!.limit).toBeUndefined()
 
     const spanDays =
-      (options.endDate!.getTime() - options.startDate!.getTime()) / (24 * 60 * 60 * 1000)
+      (options!.endDate!.getTime() - options!.startDate!.getTime()) / (24 * 60 * 60 * 1000)
     expect(spanDays).toBe(90)
-    expect(options.endDate!.getTime()).toBeGreaterThanOrEqual(before - 1000)
-    expect(options.endDate!.getTime()).toBeLessThanOrEqual(after + 1000)
+    expect(options!.endDate!.getTime()).toBeGreaterThanOrEqual(before - 1000)
+    expect(options!.endDate!.getTime()).toBeLessThanOrEqual(after + 1000)
   })
 
   it('forwards custom startDate and endDate to the repository', async () => {
@@ -102,9 +102,9 @@ describe('GET /api/wellness', () => {
 
     const [, options] = vi.mocked(wellnessRepository.getForUser).mock.calls[0]
     const spanDays =
-      (options.endDate!.getTime() - options.startDate!.getTime()) / (24 * 60 * 60 * 1000)
+      (options!.endDate!.getTime() - options!.startDate!.getTime()) / (24 * 60 * 60 * 1000)
     expect(spanDays).toBeGreaterThan(90)
-    expect(options.limit).toBeUndefined()
+    expect(options!.limit).toBeUndefined()
   })
 
   it('rejects invalid dates', async () => {

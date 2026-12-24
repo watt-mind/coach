@@ -56,7 +56,7 @@ describe('GET /api/share/workouts/[token]/streams pace unit handling', () => {
     workoutFindUnique.mockResolvedValue(makeRawSplitsWorkout('Kilometers'))
 
     const mod = await import('../../../../../server/api/share/workouts/[token]/streams.get')
-    const result = await mod.default({ context: { params: { token: 'share-token' } } })
+    const result: any = await mod.default({ context: { params: { token: 'share-token' } } } as any)
 
     expect(result.lapSplits[0].pace).toBe('5:00/km')
     expect(result.lapSplits[1].pace).toBe('5:30/km')
@@ -66,7 +66,7 @@ describe('GET /api/share/workouts/[token]/streams pace unit handling', () => {
     workoutFindUnique.mockResolvedValue(makeRawSplitsWorkout('Miles'))
 
     const mod = await import('../../../../../server/api/share/workouts/[token]/streams.get')
-    const result = await mod.default({ context: { params: { token: 'share-token' } } })
+    const result: any = await mod.default({ context: { params: { token: 'share-token' } } } as any)
 
     expect(result.lapSplits[0].pace).toBe('8:03/mi')
     expect(result.lapSplits[1].pace).toBe('8:51/mi')
@@ -76,7 +76,7 @@ describe('GET /api/share/workouts/[token]/streams pace unit handling', () => {
     workoutFindUnique.mockResolvedValue(makeRawSplitsWorkout(null))
 
     const mod = await import('../../../../../server/api/share/workouts/[token]/streams.get')
-    const result = await mod.default({ context: { params: { token: 'share-token' } } })
+    const result: any = await mod.default({ context: { params: { token: 'share-token' } } } as any)
 
     expect(result.lapSplits[0].pace).toBe('5:00/km')
   })
@@ -93,7 +93,7 @@ describe('GET /api/share/workouts/[token]/streams pace unit handling', () => {
     })
 
     const mod = await import('../../../../../server/api/share/workouts/[token]/streams.get')
-    const result = await mod.default({ context: { params: { token: 'share-token' } } })
+    const result: any = await mod.default({ context: { params: { token: 'share-token' } } } as any)
 
     expect(result.lapSplits.map((split: any) => split.pace)).toEqual(['8:03/mi', '8:51/mi'])
   })

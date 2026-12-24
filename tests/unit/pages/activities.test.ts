@@ -1,4 +1,3 @@
-
 import { describe, it, expect } from 'vitest'
 import { getWeekSummary } from '~/composables/useWeekSummary'
 import type { CalendarActivity } from '~/types/calendar'
@@ -8,24 +7,73 @@ describe('getWeekSummary', () => {
     const week: { activities: CalendarActivity[] }[] = [
       {
         activities: [
-          { source: 'completed', status: 'completed', duration: 3600, distance: 10000, tss: 50, ctl: 10, atl: 15, id: '', title: '', date: '' },
-          { source: 'planned', status: 'planned', plannedDuration: 1800, plannedDistance: 5000, plannedTss: 25, id: '', title: '', date: '' },
-        ],
+          {
+            source: 'completed',
+            status: 'completed',
+            duration: 3600,
+            distance: 10000,
+            tss: 50,
+            ctl: 10,
+            atl: 15,
+            id: '',
+            title: '',
+            date: ''
+          },
+          {
+            source: 'planned',
+            status: 'planned',
+            plannedDuration: 1800,
+            plannedDistance: 5000,
+            plannedTss: 25,
+            id: '',
+            title: '',
+            date: ''
+          }
+        ]
       },
       {
         activities: [
-          { source: 'completed', status: 'completed', duration: 7200, distance: 20000, tss: 100, ctl: 12, atl: 18, id: '', title: '', date: '' },
-        ],
+          {
+            source: 'completed',
+            status: 'completed',
+            duration: 7200,
+            distance: 20000,
+            tss: 100,
+            ctl: 12,
+            atl: 18,
+            id: '',
+            title: '',
+            date: ''
+          }
+        ]
       },
       {
         activities: [
-          { source: 'planned', status: 'planned', plannedDuration: 3600, plannedDistance: 10000, plannedTss: 50, id: '', title: '', date: '' },
-          { source: 'planned', status: 'completed_plan', plannedDuration: 1000, plannedDistance: 1000, plannedTss: 10, id: '', title: '', date: '' },
-        ],
-      },
+          {
+            source: 'planned',
+            status: 'planned',
+            plannedDuration: 3600,
+            plannedDistance: 10000,
+            plannedTss: 50,
+            id: '',
+            title: '',
+            date: ''
+          },
+          {
+            source: 'planned',
+            status: 'completed_plan',
+            plannedDuration: 1000,
+            plannedDistance: 1000,
+            plannedTss: 10,
+            id: '',
+            title: '',
+            date: ''
+          }
+        ]
+      }
     ]
 
-    const summary = getWeekSummary(week)
+    const summary = getWeekSummary(week as any)
 
     expect(summary.duration).toBe(10800) // 3600 + 7200
     expect(summary.distance).toBe(30000) // 10000 + 20000
@@ -39,7 +87,7 @@ describe('getWeekSummary', () => {
 
   it('should return zero for an empty week', () => {
     const week = [{ activities: [] }, { activities: [] }]
-    const summary = getWeekSummary(week)
+    const summary = getWeekSummary(week as any)
 
     expect(summary.duration).toBe(0)
     expect(summary.distance).toBe(0)
@@ -55,12 +103,18 @@ describe('getWeekSummary', () => {
     const week = [
       {
         activities: [
-          { source: 'planned', status: 'completed_plan', plannedDuration: 3600, plannedDistance: 10000, plannedTss: 50 },
-        ],
-      },
+          {
+            source: 'planned',
+            status: 'completed_plan',
+            plannedDuration: 3600,
+            plannedDistance: 10000,
+            plannedTss: 50
+          }
+        ]
+      }
     ]
 
-    const summary = getWeekSummary(week)
+    const summary = getWeekSummary(week as any)
 
     expect(summary.plannedDuration).toBe(0)
     expect(summary.plannedDistance).toBe(0)

@@ -311,8 +311,8 @@ describe('POST /api/nutrition/:id/log', () => {
     expect(data.snacks).toHaveLength(1)
     expect(data).toMatchObject({ calories: 0, protein: 0, carbs: 0, fat: 0, waterMl: 500 })
     expect(result.itemsAdded).toHaveLength(1)
-    expect(result.itemsAdded[0]).toMatchObject({ calories: 0, water_ml: 500 })
-    expect(result.hydration[0]).toMatchObject({ fluidMl: 500 })
+    expect(result.itemsAdded![0]).toMatchObject({ calories: 0, water_ml: 500 })
+    expect(result.hydration![0]).toMatchObject({ fluidMl: 500 })
   })
 
   it('returns 409 on a concurrent beverage create without reconciling', async () => {
@@ -386,8 +386,8 @@ describe('POST /api/nutrition/:id/log', () => {
       expect(loggedAtOf(result)).toBe(expected)
       const payload = vi.mocked(nutritionRepository.create).mock.calls[0]![0]
       expect(payload.date).toEqual(new Date(`${dateStr}T00:00:00Z`))
-      expect(payload.breakfast[0]).toMatchObject({ logged_at: expected })
-      expect(result.itemsAdded[0]).toMatchObject({ logged_at: expected })
+      expect((payload.breakfast! as any)[0]).toMatchObject({ logged_at: expected })
+      expect(result.itemsAdded![0]).toMatchObject({ logged_at: expected })
     })
 
     it.each([
@@ -427,7 +427,7 @@ describe('POST /api/nutrition/:id/log', () => {
         expect(loggedAtOf(result)).toBe(expected)
         const payload = vi.mocked(nutritionRepository.create).mock.calls[0]![0]
         expect(payload.date).toEqual(new Date(`${dateStr}T00:00:00Z`))
-        expect(payload.breakfast[0]).toMatchObject({ logged_at: expected })
+        expect((payload.breakfast! as any)[0]).toMatchObject({ logged_at: expected })
       }
     )
 
@@ -468,7 +468,7 @@ describe('POST /api/nutrition/:id/log', () => {
       expect(loggedAtOf(result)).toBe(expected)
       const payload = vi.mocked(nutritionRepository.create).mock.calls[0]![0]
       expect(payload.date).toEqual(new Date(`${dateStr}T00:00:00Z`))
-      expect(payload.snacks[0]).toMatchObject({ logged_at: expected, water_ml: 500 })
+      expect((payload.snacks! as any)[0]).toMatchObject({ logged_at: expected, water_ml: 500 })
       expect(result.hydration).toEqual([expect.objectContaining({ date: dateStr, fluidMl: 500 })])
     })
 

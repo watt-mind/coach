@@ -92,7 +92,7 @@ describe('GET /api/share/workouts/[token]/image', () => {
     } as any)
     vi.mocked(imageGenerator.generateWorkoutImage).mockResolvedValue(pngBuffer)
 
-    const result = await handler({ params: { token: 'share-123' } })
+    const result = await handler({ params: { token: 'share-123' } } as any)
 
     expect(workoutRepository.getById).toHaveBeenCalledWith('workout-1', 'user-1')
     expect(imageGenerator.generateWorkoutImage).toHaveBeenCalledWith(expect.anything(), {
@@ -142,7 +142,7 @@ describe('GET /api/share/workouts/[token]/image', () => {
     const result = await handler({
       params: { token: 'share-123' },
       query: { variant: 'transparent', style: 'pulse', ratio: 'square' }
-    })
+    } as any)
 
     expect(result).toBe(pngBuffer)
     expect(imageGenerator.generateWorkoutImage).toHaveBeenCalledWith(
@@ -174,7 +174,7 @@ describe('GET /api/share/workouts/[token]/image', () => {
     } as any)
     vi.mocked(getCachedWorkoutImage).mockResolvedValue(cachedPng)
 
-    const result = await handler({ params: { token: 'share-123' } })
+    const result = await handler({ params: { token: 'share-123' } } as any)
 
     expect(result).toBe(cachedPng)
     expect(imageGenerator.generateWorkoutImage).not.toHaveBeenCalled()
@@ -197,7 +197,7 @@ describe('GET /api/share/workouts/[token]/image', () => {
       expiresAt: new Date('2026-03-07T00:00:00Z')
     } as any)
 
-    await expect(handler({ params: { token: 'share-123' } })).rejects.toMatchObject({
+    await expect(handler({ params: { token: 'share-123' } } as any)).rejects.toMatchObject({
       message: 'Share link has expired',
       statusCode: 410
     })
@@ -208,7 +208,7 @@ describe('GET /api/share/workouts/[token]/image', () => {
 
     vi.mocked(prismaMock.shareToken.findUnique).mockResolvedValue(null)
 
-    await expect(handler({ params: { token: 'missing' } })).rejects.toMatchObject({
+    await expect(handler({ params: { token: 'missing' } } as any)).rejects.toMatchObject({
       message: 'Workout share link not found',
       statusCode: 404
     })
@@ -247,7 +247,7 @@ describe('GET /api/share/workouts/[token]/image', () => {
         async () => (await slowly(Buffer.from('png')))!
       )
 
-      await handler({ params: { token: 'share-123' } })
+      await handler({ params: { token: 'share-123' } } as any)
 
       expect(setResponseHeaderMock).toHaveBeenCalledWith(expect.anything(), 'Cache-Control', header)
     })

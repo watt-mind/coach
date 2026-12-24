@@ -169,7 +169,7 @@ describe('calendar reconciliation with skipExisting', () => {
       vi.mocked(fetchIntervalsPlannedWorkouts).mockResolvedValue(remote as any)
 
       // Return skip-existing matches separately from reconciliation candidates.
-      vi.mocked(prisma.plannedWorkout.findMany).mockImplementation(async (args: any) => {
+      vi.mocked(prisma.plannedWorkout.findMany).mockImplementation((async (args: any) => {
         if (args.where.externalId) {
           return ['101', '102']
             .filter((id) => args.where.externalId.in.includes(id))
@@ -183,18 +183,26 @@ describe('calendar reconciliation with skipExisting', () => {
           { externalId: 'ai-local', completed: false },
           { externalId: null, completed: false }
         ] as any
-      })
+      }) as any)
       vi.mocked(prisma.calendarNote.findMany).mockImplementation(
-        async (args: any) =>
+        (async (args: any) =>
           (args.where.externalId
             ? [{ externalId: '103' }]
-            : [{ externalId: '103' }, { externalId: '202' }, { externalId: 'local-note' }]) as any
+            : [
+                { externalId: '103' },
+                { externalId: '202' },
+                { externalId: 'local-note' }
+              ]) as any) as any
       )
       vi.mocked(prisma.event.findMany).mockImplementation(
-        async (args: any) =>
+        (async (args: any) =>
           (args.where.externalId
             ? [{ externalId: '104' }]
-            : [{ externalId: '104' }, { externalId: '203' }, { externalId: 'local-race' }]) as any
+            : [
+                { externalId: '104' },
+                { externalId: '203' },
+                { externalId: 'local-race' }
+              ]) as any) as any
       )
 
       const result = await IntervalsService.syncPlannedWorkouts(userId, start, end, {

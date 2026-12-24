@@ -48,7 +48,7 @@ describe('plan publication team authorization', () => {
       blocks: [{ weeks: [{ id: 'week' }] }]
     }
     vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'owner' } } as any)
-    vi.mocked(prisma.trainingPlan.findFirst).mockImplementation(async () => plan)
+    vi.mocked(prisma.trainingPlan.findFirst).mockImplementation((async () => plan) as any)
     vi.mocked(prisma.teamMember.findFirst).mockResolvedValue(null)
     vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(prisma))
     vi.mocked(prisma.trainingPlan.update).mockResolvedValue(plan)
@@ -57,7 +57,7 @@ describe('plan publication team authorization', () => {
     'rejects %s membership before writes',
     async (membership) => {
       // Simulate the filtered database query, including memberships in other teams.
-      vi.mocked(prisma.teamMember.findFirst).mockImplementation(async ({ where }: any) => {
+      vi.mocked(prisma.teamMember.findFirst).mockImplementation((async ({ where }: any) => {
         const member =
           membership === 'missing' || membership === 'unknown-team'
             ? null
@@ -70,7 +70,7 @@ describe('plan publication team authorization', () => {
           Object.entries(where).every(([key, value]) => (member as any)[key] === value)
           ? (member as any)
           : null
-      })
+      }) as any)
       await expect(
         handler({ ...metadata, visibility: 'TEAM', teamId: 'target', sampleWeekIds: ['week'] })
       ).rejects.toMatchObject({ statusCode: 403 })

@@ -133,12 +133,14 @@ describe('Performance Metrics Utils', () => {
       expect(result!.intervalStability[0].cov).toBe(0)
     })
 
-    // Compile-time contract (documentation — `tests/` is not part of the
-    // `tsconfig.server.json` project, so this is not enforced by
-    // `pnpm typecheck:server`; the enforcement lives in the type itself):
-    //
-    //   // @ts-expect-error — start_index is required
-    //   const bad: StabilityInterval = { type: 'WORK', end_index: 2 }
+    // Checked by `pnpm typecheck` (CW-523). The directives fail it if the type turns loose.
+    it('should only accept intervals with a start and an end', () => {
+      // @ts-expect-error -- start_index is required
+      const noStart: StabilityInterval = { type: 'WORK', end_index: 2 }
+      // @ts-expect-error -- end_index is required
+      const noEnd: StabilityInterval = { type: 'WORK', start_index: 0 }
+      expect([noStart, noEnd]).toHaveLength(2)
+    })
   })
 
   describe('calculateWPrimeBalance', () => {

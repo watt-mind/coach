@@ -1148,10 +1148,10 @@ describe('reconcileLoggedMealsForDate stale automatic completion (CW-832)', () =
       snacks: [],
       fuelingPlan: { windows: [window] }
     }
-    vi.mocked(nutritionRepository.getByDate).mockImplementation(async () => nutrition)
-    vi.mocked(prisma.nutritionPlan.findMany).mockImplementation(async () => [{ meals }] as any)
-    vi.mocked(prisma.nutritionPlan.findFirst).mockImplementation(async () => ({ meals }) as any)
-    vi.mocked(prisma.nutrition.findUnique).mockImplementation(async () => nutrition)
+    vi.mocked(nutritionRepository.getByDate).mockImplementation((async () => nutrition) as any)
+    vi.mocked(prisma.nutritionPlan.findMany).mockImplementation((async () => [{ meals }]) as any)
+    vi.mocked(prisma.nutritionPlan.findFirst).mockImplementation((async () => ({ meals })) as any)
+    vi.mocked(prisma.nutrition.findUnique).mockImplementation((async () => nutrition) as any)
     vi.mocked(prisma.nutritionPlanMeal.update).mockImplementation((async ({ where, data }: any) => {
       const meal = meals.find((meal) => meal.id === where.id)
       Object.assign(meal, data)

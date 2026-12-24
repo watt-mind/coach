@@ -56,7 +56,7 @@ describe('recommendNutritionMealTask', () => {
 
     const { recommendNutritionMealTask } = await import('../../../trigger/recommend-nutrition-meal')
 
-    const result = await recommendNutritionMealTask.run({
+    const result = await (recommendNutritionMealTask as any).run({
       userId: 'user-1',
       date: '2026-07-31',
       windowType: 'PRE_WORKOUT',

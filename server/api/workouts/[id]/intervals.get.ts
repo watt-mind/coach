@@ -5,6 +5,7 @@ import { attachStreamToWorkout } from '../../../utils/repositories/workoutStream
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import { calculateRollingNormalizedPower } from '../../../utils/power-metrics'
 import {
+  type Interval,
   findPeakEfforts,
   calculateHeartRateRecovery,
   calculateAerobicDecoupling,
@@ -241,7 +242,7 @@ export default defineEventHandler(async (event) => {
       start_time: i.start_time,
       end_time: i.end_time,
       duration: i.duration || i.end_time - i.start_time,
-      type: resolvedTypes[index] ?? i.type,
+      type: (resolvedTypes[index] ?? i.type) as Interval['type'],
       avg_power: i.average_watts,
       max_power: i.max_watts,
       avg_heartrate: i.average_heartrate,

@@ -368,9 +368,8 @@ describe('POST /api/workouts/[id]/link', () => {
       date: new Date(sameDay)
     } as any)
     const target = kind === 'foreign' ? { id: 'target', userId: 'user-2' } : null
-    vi.mocked(prisma.plannedWorkout.findFirst).mockImplementation(async ({ where }: any) =>
-      target?.id === where.id && target?.userId === where.userId ? (target as any) : null
-    )
+    vi.mocked(prisma.plannedWorkout.findFirst).mockImplementation((async ({ where }: any) =>
+      target?.id === where.id && target?.userId === where.userId ? (target as any) : null) as any)
     await expect(
       handler({
         context: { params: { id: 'workout-1' } },

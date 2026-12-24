@@ -53,7 +53,7 @@ describe('Internal Render API', () => {
       body: { templateKey: 'Welcome', props: { name: 'John' } }
     }
 
-    const result = await handler(event)
+    const result = await handler(event as any)
 
     expect(result.html).toBe('<html></html>')
     expect(result.text).toBe('plain text')
@@ -63,7 +63,7 @@ describe('Internal Render API', () => {
     const handler = await getHandler()
     const event = { headers: { 'x-internal-api-token': 'internal-test-token' }, body: {} }
 
-    await expect(handler(event)).rejects.toThrow('templateKey is required')
+    await expect(handler(event as any)).rejects.toThrow('templateKey is required')
   })
 
   it('should reject unauthorized requests', async () => {
@@ -73,7 +73,7 @@ describe('Internal Render API', () => {
       body: { templateKey: 'Welcome', props: {} }
     }
 
-    await expect(handler(event)).rejects.toThrow('Unauthorized')
+    await expect(handler(event as any)).rejects.toThrow('Unauthorized')
   })
 
   describe('401 diagnostics (CW-290)', () => {

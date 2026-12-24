@@ -155,7 +155,7 @@ describe('planningTools', () => {
 
       const result = await tools.get_planned_workout_structure.execute(
         { workout_id: 'pw-1' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(plannedWorkoutRepository.getById).toHaveBeenCalledWith('pw-1', userId, {
@@ -208,9 +208,9 @@ describe('planningTools', () => {
         }
       } as any)
 
-      const result = await tools.get_planned_workout_structure.execute(
+      const result: any = await tools.get_planned_workout_structure.execute(
         { workout_id: 'pw-1' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result.structured_workout.zoneProfileSnapshot).toBeUndefined()
@@ -225,7 +225,7 @@ describe('planningTools', () => {
 
       const result = await tools.get_planned_workout_structure.execute(
         { workout_id: 'missing' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual({ error: 'Planned workout not found' })
@@ -247,7 +247,7 @@ describe('planningTools', () => {
 
       await tools.update_training_week.execute(
         { week_id: 'tw-1', volume_target_minutes: 600 },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(trainingWeekRepository.update).toHaveBeenCalledWith('tw-1', {
@@ -257,7 +257,7 @@ describe('planningTools', () => {
     })
 
     it('requires approval', async () => {
-      await expect(tools.update_training_week.needsApproval?.()).resolves.toBe(true)
+      await expect((tools.update_training_week.needsApproval as any)?.()).resolves.toBe(true)
     })
 
     it('updates a training week directly by week id', async () => {
@@ -300,7 +300,7 @@ describe('planningTools', () => {
           focus_key: 'threshold',
           focus_label: 'Threshold Build'
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(trainingWeekRepository.getById).toHaveBeenCalledWith('tw-1', {
@@ -376,7 +376,7 @@ describe('planningTools', () => {
           is_recovery: true,
           tss_target: 360
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(plannedWorkoutRepository.getById).toHaveBeenCalledWith('pw-1', userId, {
@@ -410,7 +410,7 @@ describe('planningTools', () => {
         {
           week_id: 'tw-1'
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual(
@@ -473,7 +473,7 @@ describe('planningTools', () => {
         })
         const result: any = await tools.set_planned_workout_structure.execute(
           { workout_id: 'pw-1', structured_workout: { exercises } },
-          { toolCallId: '1', messages: [] }
+          { toolCallId: '1', messages: [], context: {} }
         )
         const call = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.lastCall
         return { result, structure: (call?.[0] as any)?.structure }
@@ -544,7 +544,7 @@ describe('planningTools', () => {
             steps: [{ type: 'Active', name: '4x5m' }]
           }
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(writeCanonicalPlannedWorkoutStructure).toHaveBeenCalledWith(
@@ -591,7 +591,7 @@ describe('planningTools', () => {
           workout_id: 'pw-local',
           structured_workout: { steps: [{ type: 'Warmup', name: '10m' }] }
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual(
@@ -628,7 +628,7 @@ describe('planningTools', () => {
             steps: [{ name: 'Main Set', steps: [{ name: 'On' }], type: 'Repeat', repeat: 4 }]
           }
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(writeCanonicalPlannedWorkoutStructure).toHaveBeenCalledWith(
@@ -667,7 +667,7 @@ describe('planningTools', () => {
             steps: [{ type: 'Active', name: 'Main updated' }]
           }
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(hasActiveStructureGenerationRun).toHaveBeenCalledWith('pw-inflight')
@@ -714,7 +714,7 @@ describe('planningTools', () => {
           workout_id: 'pw-1',
           operations: [{ op: 'replace', path: 'steps.0.name', value: 'Revised warmup' }]
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(writeCanonicalPlannedWorkoutStructure).toHaveBeenCalledWith(
@@ -769,7 +769,7 @@ describe('planningTools', () => {
             { op: 'add', path: 'exercises.1', value: { name: 'Lunge' } }
           ]
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual(
@@ -793,7 +793,7 @@ describe('planningTools', () => {
           workout_id: 'pw-3',
           operations: [{ op: 'replace', path: 'steps.0.name', value: 'x' }]
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual({
@@ -814,7 +814,7 @@ describe('planningTools', () => {
           workout_id: 'pw-4',
           operations: [{ op: 'replace', path: 'steps.99.name', value: 'x' }]
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual(
@@ -855,7 +855,7 @@ describe('planningTools', () => {
           workout_id: 'pw-5',
           operations: [{ op: 'add', path: 'steps.0.repeat', value: 4 }]
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(writeCanonicalPlannedWorkoutStructure).toHaveBeenCalledWith(
@@ -891,7 +891,7 @@ describe('planningTools', () => {
           workout_id: 'pw-inflight',
           operations: [{ op: 'replace', path: 'steps.0.name', value: 'Revised warmup' }]
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(hasActiveStructureGenerationRun).toHaveBeenCalledWith('pw-inflight')
@@ -939,7 +939,7 @@ describe('planningTools', () => {
 
       const result = await tools.get_planned_workout_details.execute(
         { workout_id: 'pw-details' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual(
@@ -966,7 +966,7 @@ describe('planningTools', () => {
 
       const result = await tools.publish_planned_workout.execute(
         { workout_id: 'pw-pub' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(publishPlannedWorkoutToIntervals).toHaveBeenCalledWith(userId, 'pw-pub')
@@ -988,7 +988,7 @@ describe('planningTools', () => {
 
       const result = await tools.publish_planned_workout.execute(
         { workout_id: 'pw-conflict' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual(
@@ -1021,7 +1021,7 @@ describe('planningTools', () => {
           new_date: '2026-02-21',
           new_time_of_day: '09:30'
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(plannedWorkoutRepository.update).toHaveBeenCalledWith(
@@ -1067,7 +1067,7 @@ describe('planningTools', () => {
           title_contains: 'endurance',
           new_date: '2026-02-21'
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual(
@@ -1096,7 +1096,7 @@ describe('planningTools', () => {
 
       const result = await tools.delete_workout.execute(
         { workout_id: 'w-del' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual({ success: true, message: 'Completed workout deleted.' })
@@ -1118,7 +1118,7 @@ describe('planningTools', () => {
 
       const result = await tools.delete_planned_workout.execute(
         { workout_id: 'pw-del' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(plannedWorkoutRepository.getById).toHaveBeenCalledWith('pw-del', userId, {
@@ -1173,7 +1173,7 @@ describe('planningTools', () => {
             { type: 'ADD', name: 'Peak', block_type: 'PEAK', duration_weeks: 2 }
           ]
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(trainingPlanRepository.getById).toHaveBeenCalledWith('plan-1', userId, {
@@ -1202,7 +1202,7 @@ describe('planningTools', () => {
 
       const result = await tools.modify_training_plan_structure.execute(
         { plan_id: 'missing-plan', operations: [] },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual({ success: false, error: 'Plan not found' })
@@ -1221,7 +1221,7 @@ describe('planningTools', () => {
           plan_id: 'plan-2',
           operations: [{ type: 'ADD', name: 'Base', block_type: 'BASE', duration_weeks: 4 }]
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual({ success: false, error: 'Plan not found' })

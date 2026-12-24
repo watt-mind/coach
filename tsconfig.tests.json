@@ -1,0 +1,17 @@
+{
+  "extends": "./.nuxt/tsconfig.app.json",
+  "compilerOptions": {
+    "noUncheckedIndexedAccess": false,
+    "tsBuildInfoFile": "./.nuxt/cache/typecheck/tsconfig.tests.tsbuildinfo"
+  },
+  "include": [
+    "./.nuxt/nuxt.d.ts",
+    "./app/types/**/*.d.ts",
+    "./tests/unit/**/*.ts",
+    "./tests/smoke.test.ts",
+    "./trigger/**/*.test.ts",
+    "./e2e/**/*.ts",
+    "./playwright.config.ts"
+  ],
+  "exclude": []
+}

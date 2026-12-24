@@ -206,14 +206,14 @@ describe('GET /api/workouts/[id]/intervals interval source arbitration (CW-430)'
 
     expect(result.detectionMetric).toBe('intervals.icu')
     expect(result.intervals).toHaveLength(PLAN_SEGMENTS.length)
-    expect(result.audit.intervalSource).toMatchObject({
+    expect(result.audit!.intervalSource).toMatchObject({
       chosen: 'raw',
       arbitrated: 'raw',
       planAvailable: true,
       detectionMetric: 'intervals.icu'
     })
-    expect(result.audit.intervalSource.syncedCount).toBe(PLAN_SEGMENTS.length)
-    expect(result.audit.intervalSource.detectedCount).toBeGreaterThan(0)
+    expect(result.audit!.intervalSource.syncedCount).toBe(PLAN_SEGMENTS.length)
+    expect(result.audit!.intervalSource.detectedCount).toBeGreaterThan(0)
   })
 
   it('switches the chart to the engine segmentation when the provider laps do not match the plan', async () => {
@@ -224,15 +224,15 @@ describe('GET /api/workouts/[id]/intervals interval source arbitration (CW-430)'
     const result = await (await getHandler())(event({ debug: 'true' }) as any)
 
     expect(result.detectionMetric).toBe('power')
-    expect(result.audit.intervalSource).toMatchObject({
+    expect(result.audit!.intervalSource).toMatchObject({
       chosen: 'detected',
       arbitrated: 'detected',
       planAvailable: true,
       detectionMetric: 'power'
     })
-    expect(result.intervals.length).toBe(result.audit.intervalSource.detectedCount)
+    expect(result.intervals.length).toBe(result.audit!.intervalSource.detectedCount)
     // The chart no longer renders the provider's 5-minute blocks.
-    expect(result.intervals.length).not.toBe(result.audit.intervalSource.syncedCount)
+    expect(result.intervals.length).not.toBe(result.audit!.intervalSource.syncedCount)
   })
 
   it('falls back to the provider laps when no plan is linked (nothing to arbitrate against)', async () => {
@@ -241,7 +241,7 @@ describe('GET /api/workouts/[id]/intervals interval source arbitration (CW-430)'
     const result = await (await getHandler())(event({ debug: 'true' }) as any)
 
     expect(result.detectionMetric).toBe('intervals.icu')
-    expect(result.audit.intervalSource).toMatchObject({
+    expect(result.audit!.intervalSource).toMatchObject({
       chosen: 'raw',
       arbitrated: 'raw',
       planAvailable: false,
@@ -255,7 +255,7 @@ describe('GET /api/workouts/[id]/intervals interval source arbitration (CW-430)'
     const result = await (await getHandler())(event({ debug: 'true' }) as any)
 
     expect(result.detectionMetric).toBe('power')
-    expect(result.audit.intervalSource).toMatchObject({
+    expect(result.audit!.intervalSource).toMatchObject({
       chosen: 'detected',
       // Nothing to arbitrate: only one candidate existed.
       arbitrated: null,
@@ -403,7 +403,7 @@ describe('GET /api/workouts/[id]/intervals shared detection candidate (CW-434)',
     const result = await (await getHandler())(event({ debug: 'true' }) as any)
 
     expect(result.detectionMetric).toBe('pace')
-    expect(result.audit.autoDetectionMetric).toBe('pace')
+    expect(result.audit!.autoDetectionMetric).toBe('pace')
     expect(result.intervals.filter((i: any) => i.type === 'WORK')).toHaveLength(3)
 
     // The facts layer, given the same workout, builds the same candidate — same count,

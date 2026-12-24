@@ -54,11 +54,11 @@ describe('Fitbit credential propagation through endpoint helpers', () => {
     vi.stubGlobal('fetch', fetchMock)
     fetchMock.mockReset().mockImplementation(async () => json())
     update.mockReset().mockImplementation(
-      async ({ data }) =>
+      (async ({ data }: any) =>
         ({
           ...integration(),
           ...data
-        }) as Integration
+        }) as Integration) as any
     )
     vi.spyOn(console, 'error').mockImplementation(() => {})
   })

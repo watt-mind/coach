@@ -62,7 +62,7 @@ describe('POST /api/oauth/token MCP resource binding', () => {
         code_verifier: codeVerifier,
         resource: 'https://app.coachwatts.com/api/mcp'
       }
-    })
+    } as any)
 
     expect(result).toMatchObject({
       error: 'invalid_target'
@@ -113,7 +113,7 @@ describe('POST /api/oauth/token MCP resource binding', () => {
         code_verifier: codeVerifier,
         resource: 'https://app.coachwatts.com/mcp'
       }
-    })
+    } as any)
 
     expect(redeemAuthCode).toHaveBeenCalledWith('code-1', {
       appId: 'app-1',
@@ -174,7 +174,7 @@ describe('POST /api/oauth/token MCP resource binding', () => {
           code_verifier: codeVerifier,
           resource
         }
-      })
+      } as any)
 
       expect(redeemAuthCode).toHaveBeenCalledWith('code-1', {
         appId: 'app-1',
@@ -224,7 +224,7 @@ describe('POST /api/oauth/token MCP resource binding', () => {
         client_id: 'client-1',
         code_verifier: 'verifier'
       }
-    })
+    } as any)
 
     expect(result).toMatchObject({ error: 'invalid_grant' })
     expect(redeemAuthCode).not.toHaveBeenCalled()
@@ -257,7 +257,7 @@ describe('POST /api/oauth/token MCP resource binding', () => {
         client_id: 'client-1',
         client_secret: 'secret'
       }
-    })
+    } as any)
 
     expect(result).toMatchObject({ access_token: 'access-1' })
   })
@@ -295,7 +295,7 @@ describe('POST /api/oauth/token MCP resource binding', () => {
         resource
       })
 
-      const result = await handler({
+      const result: any = await handler({
         body: {
           grant_type: 'authorization_code',
           code: 'code-1',
@@ -303,7 +303,7 @@ describe('POST /api/oauth/token MCP resource binding', () => {
           code_verifier: codeVerifier,
           resource
         }
-      })
+      } as any)
 
       expect(redeemAuthCode).toHaveBeenCalledWith(
         'code-1',
@@ -330,7 +330,7 @@ describe('POST /api/oauth/token MCP resource binding', () => {
         client_id: 'client-1',
         resource: 'https://app.coachwatts.com/mcp'
       }
-    })
+    } as any)
 
     expect(rotateRefreshToken).toHaveBeenCalledWith('refresh-1', {
       clientId: 'client-1',

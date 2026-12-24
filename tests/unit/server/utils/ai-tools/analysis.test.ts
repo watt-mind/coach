@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { analysisTools } from '../../../../../server/utils/ai-tools/analysis'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
+import type { AiSettings } from '../../../../../server/utils/ai-user-settings'
 import { prisma } from '../../../../../server/utils/db'
 import {
   getInitialPMCValues,
@@ -46,7 +47,7 @@ describe('analysisTools', () => {
     aiAutoAnalyzeWorkouts: false,
     aiAutoAnalyzeNutrition: false,
     nutritionTrackingEnabled: true
-  }
+  } as AiSettings
   const tools = analysisTools(userId, timezone, mockSettings)
 
   beforeEach(() => {
@@ -63,7 +64,7 @@ describe('analysisTools', () => {
 
       const result = await tools.analyze_training_load.execute(
         { start_date: '2023-01-01' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(workoutRepository.getForUser).toHaveBeenCalled()
@@ -87,7 +88,7 @@ describe('analysisTools', () => {
 
       await laTools.analyze_training_load.execute(
         { start_date: '2025-07-29', end_date: '2025-07-29' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(workoutRepository.getForUser).toHaveBeenCalledWith(
@@ -135,7 +136,7 @@ describe('analysisTools', () => {
           focus_metric: 'CTL',
           planned_workouts: [{ date: '2026-03-20', tss: 75, duration_minutes: 75, type: 'Tempo' }]
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(getInitialPMCValues).toHaveBeenCalledWith(userId, new Date('2026-03-20T00:00:00Z'))
@@ -179,7 +180,7 @@ describe('analysisTools', () => {
           start_date: '2026-03-01',
           end_date: '2026-03-03'
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(prisma.workout.findMany).toHaveBeenCalledWith({
@@ -232,7 +233,7 @@ describe('analysisTools', () => {
           start_date: '2026-03-01',
           end_date: '2026-03-03'
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(prisma.workout.findMany).toHaveBeenCalledWith({
@@ -292,7 +293,7 @@ describe('analysisTools', () => {
           start_date: '2026-03-01',
           end_date: '2026-03-03'
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       // The query window must reach end-of-local-day so the 17:00Z workout
@@ -328,7 +329,7 @@ describe('analysisTools', () => {
           start_date: '2026-02-21',
           end_date: '2026-02-20'
         },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual({ error: 'start_date must be on or before end_date' })
@@ -423,7 +424,8 @@ describe('analysisTools', () => {
 
       const result = await tools.create_chart.execute(args as any, {
         toolCallId: '1',
-        messages: []
+        messages: [],
+        context: {}
       })
 
       expect(result).toEqual({ success: true, ...args })

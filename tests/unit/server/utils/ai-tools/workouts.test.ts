@@ -79,7 +79,7 @@ describe('workoutTools', () => {
 
       const result: any = await tools.get_recent_workouts.execute(
         { days: 60, type: 'Ride' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       const options = vi.mocked(workoutRepository.getForUser).mock.lastCall![1]!
@@ -108,7 +108,7 @@ describe('workoutTools', () => {
 
       const result = await tools.get_recent_workouts.execute(
         { limit: 1 },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(workoutRepository.getForUser).toHaveBeenCalledWith(
@@ -149,7 +149,7 @@ describe('workoutTools', () => {
 
       const result = await tools.get_workout_details.execute(
         { workout_id: 'w1' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(workoutRepository.getById).toHaveBeenCalledWith('w1', userId, {
@@ -182,7 +182,7 @@ describe('workoutTools', () => {
 
       const result = await tools.get_workout_details.execute(
         { workout_id: 'w1' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(prisma.plannedWorkout.findFirst).toHaveBeenCalledWith({
@@ -204,7 +204,7 @@ describe('workoutTools', () => {
 
       const result = await tools.get_workout_details.execute(
         { workout_id: 'w1' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual({ error: 'Workout not found' })
@@ -223,7 +223,7 @@ describe('workoutTools', () => {
 
       const result = await tools.get_workout_details.execute(
         { workout_id: 'w1' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(prisma.workout.findFirst).toHaveBeenCalled()
@@ -255,7 +255,7 @@ describe('workoutTools', () => {
       vi.mocked(attachStreamToWorkout).mockResolvedValueOnce({ ...record, streams } as any)
       return (await tools.get_workout_details.execute(
         { workout_id: 'w1' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )) as any
     }
     const lap = (type: string, start: number, seconds: number, watts: number) => ({
@@ -363,7 +363,10 @@ describe('workoutTools', () => {
       plannedWorkout: planned
     }
     const run = (workout_id: string) =>
-      tools.get_workout_details.execute({ workout_id }, { toolCallId: '1', messages: [] })
+      tools.get_workout_details.execute(
+        { workout_id },
+        { toolCallId: '1', messages: [], context: {} }
+      )
 
     it.each([
       ['primary', false],
@@ -453,7 +456,7 @@ describe('workoutTools', () => {
 
       const result = await tools.search_workouts.execute(
         { date: '2025-07-29', title_search: 'Blur' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(workoutRepository.getForUser).toHaveBeenCalledWith(
@@ -497,7 +500,7 @@ describe('workoutTools', () => {
 
       await laTools.search_workouts.execute(
         { date: '2025-07-29' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(workoutRepository.getForUser).toHaveBeenCalledWith(
@@ -530,7 +533,7 @@ describe('workoutTools', () => {
 
       const result = await tools.get_workout_analysis.execute(
         { workout_id: 'w1' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toMatchObject({
@@ -557,7 +560,7 @@ describe('workoutTools', () => {
 
       const result = await tools.get_workout_analysis.execute(
         { workout_id: 'w1' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toMatchObject({
@@ -580,7 +583,7 @@ describe('workoutTools', () => {
 
       return (await tools.get_workout_analysis.execute(
         { workout_id: 'w1' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )) as any
     }
 
@@ -663,7 +666,7 @@ describe('workoutTools', () => {
 
       const result = await tools.update_workout.execute(
         { workout_id: 'w1', tss: 110 },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toMatchObject({
@@ -685,7 +688,7 @@ describe('workoutTools', () => {
 
       await nyTools.update_workout.execute(
         { workout_id: 'w1', date: '2026-12-20' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(workoutRepository.update).toHaveBeenCalledWith('w1', {
@@ -705,7 +708,7 @@ describe('workoutTools', () => {
 
       await tools.update_workout.execute(
         { workout_id: 'w1', ...change },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(vi.mocked(metabolicService.refreshFuelingPlanForWorkout).mock.calls).toEqual(
@@ -734,7 +737,7 @@ describe('workoutTools', () => {
 
       await tools.update_workout.execute(
         { workout_id: 'w1', ...input },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       const data = vi.mocked(workoutRepository.update).mock.calls[0]![1] as any
@@ -747,7 +750,7 @@ describe('workoutTools', () => {
 
       const result = await tools.update_workout.execute(
         { workout_id: 'planned-1', tss: 80 },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual({

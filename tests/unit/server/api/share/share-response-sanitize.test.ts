@@ -158,7 +158,7 @@ describe('share response sanitizers (CW-147)', () => {
   })
 
   it('sanitizes TRAINING_PLAN share payload and nested workouts', () => {
-    const result = sanitizeSharedTrainingPlan({
+    const result: any = sanitizeSharedTrainingPlan({
       id: 'plan-1',
       userId: 'user-1',
       teamId: 'team-1',

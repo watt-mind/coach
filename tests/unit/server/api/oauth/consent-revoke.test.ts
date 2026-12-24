@@ -93,7 +93,7 @@ beforeEach(() => {
     oAuthConsent: {
       deleteMany: removeMany('consents'),
       delete: async ({ where }: any) => {
-        const { count } = await removeMany('consents')({ where: where.userId_appId })
+        const { count } = await (removeMany('consents') as any)({ where: where.userId_appId })
         if (!count) throw new Error('Record not found')
       },
       upsert: async ({ create }: any) => {

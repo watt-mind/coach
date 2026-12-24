@@ -67,7 +67,7 @@ describe('public contact endpoint', () => {
         subject: 'Coaching inquiry',
         message: 'I would love help preparing for my first marathon.'
       }
-    })
+    } as any)
 
     expect(sendEmail).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -119,7 +119,7 @@ describe('public contact endpoint', () => {
           message: 'Hello there',
           website: 'spam'
         }
-      })
+      } as any)
     ).rejects.toThrow(/invalid submission/i)
   })
 })

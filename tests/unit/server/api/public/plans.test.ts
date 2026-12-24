@@ -110,7 +110,7 @@ describe('public plan APIs', () => {
     findMany.mockResolvedValue([makePlan()])
     const mod = await import('../../../../../server/api/public/plans/index.get')
 
-    const result = await mod.default({})
+    const result = await mod.default({} as any)
 
     expect(findMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -133,7 +133,7 @@ describe('public plan APIs', () => {
     findFirst.mockResolvedValue(makePlan())
     const mod = await import('../../../../../server/api/public/plans/[slug].get')
 
-    const result = await mod.default({ context: { params: { slug: 'starter-marathon' } } })
+    const result = await mod.default({ context: { params: { slug: 'starter-marathon' } } } as any)
 
     expect(result.plan.previewMode).toBe(true)
     expect(result.plan.blocks[0].weeks).toHaveLength(1)
@@ -153,7 +153,7 @@ describe('public plan APIs', () => {
     findFirst.mockResolvedValue(makePlan())
 
     const mod = await import('../../../../../server/api/public/plans/access/[token].get')
-    const result = await mod.default({ context: { params: { token: 'share-token' } } })
+    const result = await mod.default({ context: { params: { token: 'share-token' } } } as any)
 
     expect(result.plan.fullAccess).toBe(true)
     expect(result.plan.previewMode).toBe(false)

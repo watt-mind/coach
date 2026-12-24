@@ -140,11 +140,10 @@ describe('bodyMetricResolver', () => {
           ([key, value]) => value === undefined || key === 'recordedAt' || row[key] === value
         )
       )
-    vi.mocked(prisma.bodyMeasurementEntry.findMany).mockImplementation(async ({ where }: any) =>
-      select(where)
-    )
+    vi.mocked(prisma.bodyMeasurementEntry.findMany).mockImplementation((async ({ where }: any) =>
+      select(where)) as any)
     vi.mocked(prisma.bodyMeasurementEntry.findFirst).mockImplementation(
-      async ({ where }: any) => select(where)[0] || null
+      (async ({ where }: any) => select(where)[0] || null) as any
     )
     const user = {
       weight: 84.5,

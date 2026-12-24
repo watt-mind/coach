@@ -95,7 +95,7 @@ describe('Garmin OAuth State Binding (CW-98)', () => {
 
       const handler = await getAuthorizeHandler()
       const event: any = { setCookies: {} }
-      const res = await handler(event)
+      const res: any = await handler(event)
 
       expect(event.setCookies.garmin_code_verifier).toBe('test-verifier-12345678901234567890')
       expect(event.setCookies.garmin_oauth_state).toBeDefined()
@@ -117,7 +117,7 @@ describe('Garmin OAuth State Binding (CW-98)', () => {
         deletedCookies: []
       }
 
-      const res = await handler(event)
+      const res: any = await handler(event)
 
       expect(res.redirect).toContain('garmin_error=state-mismatch')
       expect(event.deletedCookies).toContain('garmin_code_verifier')
@@ -134,7 +134,7 @@ describe('Garmin OAuth State Binding (CW-98)', () => {
         deletedCookies: []
       }
 
-      const res = await handler(event)
+      const res: any = await handler(event)
       expect(res.redirect).toContain('garmin_error=state-mismatch')
     })
   })

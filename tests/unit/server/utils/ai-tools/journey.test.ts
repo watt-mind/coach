@@ -50,7 +50,7 @@ describe('journeyTools', () => {
           category: 'FATIGUE',
           severity: 5
         } as any,
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(journeyService.recordEvent).toHaveBeenCalledWith(
@@ -73,7 +73,7 @@ describe('journeyTools', () => {
           category: 'FATIGUE',
           severity: 5
         } as any,
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(journeyService.recordEvent).toHaveBeenCalledWith(
@@ -103,7 +103,7 @@ describe('journeyTools', () => {
           category: 'SLEEP',
           severity: 3
         } as any,
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       // 2026-07-27T22:00 local (PDT, UTC-7) => 2026-07-28T05:00:00Z
@@ -120,7 +120,7 @@ describe('journeyTools', () => {
 
       await tools.get_wellness_events.execute(
         { start_date: '2025-07-29' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(prisma.athleteJourneyEvent.findMany).toHaveBeenCalledWith(
@@ -146,7 +146,7 @@ describe('journeyTools', () => {
 
       await tools.get_wellness_events.execute(
         { start_date: '2025-07-29' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(prisma.athleteJourneyEvent.findMany).toHaveBeenCalledWith(
@@ -169,7 +169,7 @@ describe('journeyTools', () => {
 
       const result = await tools.update_wellness_event.execute(
         { id: 'missing' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual({ error: 'Event not found or unauthorized.' })
@@ -196,7 +196,7 @@ describe('journeyTools', () => {
 
       await tools.update_wellness_event.execute(
         { id: 'evt-1', timestamp: '06:30' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       // 2026-07-15T06:30 local (PDT, UTC-7) => 2026-07-15T13:30:00Z
@@ -222,7 +222,7 @@ describe('journeyTools', () => {
 
       const result = await tools.delete_wellness_event.execute(
         { id: 'evt-1' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(prisma.athleteJourneyEvent.delete).toHaveBeenCalledWith({ where: { id: 'evt-1' } })

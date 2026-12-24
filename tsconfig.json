@@ -16,6 +16,9 @@
     },
     {
       "path": "./tsconfig.jobs.json"
+    },
+    {
+      "path": "./tsconfig.tests.json"
     }
   ]
 }

@@ -103,7 +103,7 @@ describe('trialEndingReminderCron', () => {
       .mockResolvedValueOnce({ id: 'run-3' })
 
     const { trialEndingReminderCron } = await import('../../../trigger/trial-ending-reminder')
-    const error = await trialEndingReminderCron.run().catch((err: Error) => err)
+    const error = await (trialEndingReminderCron as any).run().catch((err: Error) => err)
 
     expect(dispatchTask).toHaveBeenCalledTimes(3)
     expect(dispatchTask.mock.calls[0][1]).toEqual(
@@ -128,7 +128,7 @@ describe('trialEndingReminderCron', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date(now))
     const { trialEndingReminderCron } = await import('../../../trigger/trial-ending-reminder')
-    return trialEndingReminderCron.run()
+    return (trialEndingReminderCron as any).run()
   }
   const sentKeys = () => dispatchTask.mock.calls.map((call) => call[1].idempotencyKey)
 

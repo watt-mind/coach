@@ -72,8 +72,8 @@ describe('saving the coach start and join pages at the same time', () => {
     await Promise.all([first, second].map(([save, enabled]) => save({ body: { enabled } })))
 
     const saved = resolveCoachPublicProfile(db.state.user)
-    expect(saved.startPage.enabled).toBe(false)
-    expect(saved.joinPage.enabled).toBe(true)
+    expect(saved.startPage!.enabled).toBe(false)
+    expect(saved.joinPage!.enabled).toBe(true)
   })
 
   it('answers 404 for a missing user', async () => {
@@ -104,8 +104,8 @@ describe('saving the coach profile from an old tab', () => {
 
     const saved = resolveCoachPublicProfile(db.state.user)
     expect(saved.settings.displayName).toBe('New name')
-    expect(saved.startPage.trustNote).toBe('New note')
-    expect(saved.joinPage.enabled).toBe(true)
+    expect(saved.startPage!.trustNote).toBe('New note')
+    expect(saved.joinPage!.enabled).toBe(true)
   })
 
   it('keeps the parts of the page the older route does not know', async () => {

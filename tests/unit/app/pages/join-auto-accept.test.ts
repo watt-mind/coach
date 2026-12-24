@@ -71,7 +71,7 @@ describe('join invite auto-accept (CW-947)', () => {
     vi.stubGlobal(
       '$fetch',
       vi.fn((_url: string, options?: { method?: string }) =>
-        options?.method === 'POST' ? postInvite() : getInvite()
+        options?.method === 'POST' ? (postInvite as any)() : (getInvite as any)()
       )
     )
   })
