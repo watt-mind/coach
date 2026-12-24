@@ -1,3 +1,4 @@
+import { movedEventEnd } from '../../../shared/event-dates'
 import { prisma } from '../../utils/db'
 import { applyGoalRaceType } from '../../utils/goal-race-type'
 import { requireAuth } from '../../utils/auth-guard'
@@ -198,6 +199,7 @@ export default defineEventHandler(async (event) => {
           data: {
             title,
             date: new Date(date),
+            endDate: movedEventEnd(existingEvent, new Date(date)),
             type: details.type,
             subType: details.subType,
             distance: details.distance,

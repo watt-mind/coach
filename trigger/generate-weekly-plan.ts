@@ -1,6 +1,7 @@
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
+import { describeEventDates, multiDayEventGuidance } from '../server/utils/event-schedule'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { prisma } from '../server/utils/db'
 import { resolveNewWorkoutStartTime } from '../server/utils/default-start-time'
@@ -435,7 +436,11 @@ export async function runGenerateWeeklyPlan(payload: {
         eventDate: true,
         eventType: true,
         priority: true,
-        aiContext: true
+        aiContext: true,
+        events: {
+          where: { userId, endDate: { not: null } },
+          select: { title: true, date: true, endDate: true }
+        }
       }
     }),
 
@@ -715,11 +720,14 @@ ${activeGoals
     if (daysToTarget !== null) goalInfo += `\n  Timeline: ${daysToTarget} days remaining`
     if (daysToEvent !== null)
       goalInfo += `\n  Event: ${g.eventType || 'race'} on ${formatStoredDay(g.eventDate!, timezone)} (${daysToEvent} days)`
+    for (const e of g.events)
+      goalInfo += `\n  Event over several days: ${e.title}, ${describeEventDates(e)}`
     if (g.aiContext) goalInfo += `\n  Context: ${g.aiContext}`
 
     return goalInfo
   })
   .join('\n\n')}
+${multiDayEventGuidance(activeGoals.flatMap((g) => g.events))}
 `
   } else {
     athleteContext += `

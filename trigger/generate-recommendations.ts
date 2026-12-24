@@ -2,6 +2,7 @@ import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { v4 as uuidv4 } from 'uuid'
 import { prisma } from '../server/utils/db'
+import { describeEventDates } from '../server/utils/event-schedule'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
 import { formatStoredDay, getUserTimezone, getStartOfDaysAgoUTC } from '../server/utils/date'
 import { getCheckinHistoryContext } from '../server/utils/services/checkin-service'
@@ -282,7 +283,7 @@ export async function runGenerateRecommendations(payload: GenerateRecommendation
         if (g.events && g.events.length > 0) {
           details += `\n  LINKED EVENTS:`
           g.events.forEach((e) => {
-            details += `\n    * ${e.title} (${e.date.toISOString().split('T')[0]}) [Priority: ${e.priority || 'C'}]`
+            details += `\n    * ${e.title} (${describeEventDates(e)}) [Priority: ${e.priority || 'C'}]`
             if (e.distance) details += `, Dist: ${e.distance}km`
             if (e.elevation) details += `, Elev: ${e.elevation}m`
             if (e.type) details += `, Type: ${e.type}`

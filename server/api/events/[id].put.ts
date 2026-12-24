@@ -2,12 +2,14 @@ import { z } from 'zod/v3'
 import { getServerSession } from '../../utils/session'
 import { eventRepository } from '../../utils/repositories/eventRepository'
 import { syncEventToIntervals } from '../../utils/intervals-sync'
+import { parseEventEndDate } from '../../utils/event-schedule'
 import { prisma } from '../../utils/db'
 
 const eventSchema = z.object({
   title: z.string().min(1),
   description: z.string().optional(),
   date: z.string(),
+  endDate: z.string().nullable().optional(),
   startTime: z.string().optional(),
   type: z.string().optional(),
   subType: z.string().optional(),
@@ -41,6 +43,9 @@ export default defineEventHandler(async (event) => {
 
   const userId = (session.user as any).id
 
+  const date = new Date(result.data.date)
+  const endDate = parseEventEndDate(date, result.data.endDate)
+
   try {
     // 1. Fetch integration
     const integration = await prisma.integration.findFirst({
@@ -51,7 +56,8 @@ export default defineEventHandler(async (event) => {
     const updatedEvent = await eventRepository.update(id, userId, {
       ...result.data,
       priority: result.data.priority || null,
-      date: new Date(result.data.date),
+      date,
+      endDate,
       syncStatus: integration ? 'PENDING' : 'LOCAL_ONLY'
     })
 

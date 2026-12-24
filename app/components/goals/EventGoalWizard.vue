@@ -130,7 +130,7 @@
               </div>
               <div class="text-sm text-muted mt-1 flex items-center gap-2">
                 <UIcon name="i-heroicons-calendar" class="w-4 h-4" />
-                {{ formatDay(event.date) }}
+                {{ formatEventDays(event) }}
                 <span class="w-1 h-1 rounded-full bg-gray-300 dark:bg-gray-600" />
                 {{ eventTypeLabel(tEvents, event.type) }}
               </div>
@@ -436,7 +436,7 @@
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 relative z-10">
                 <div>
                   <span class="text-xs text-muted block font-medium">{{ t('wizard_date') }}</span>
-                  <span class="text-sm font-medium">{{ formatDay(event.date) }}</span>
+                  <span class="text-sm font-medium">{{ formatEventDays(event) }}</span>
                 </div>
                 <div>
                   <span class="text-xs text-muted block font-medium">{{ t('wizard_type') }}</span>
@@ -507,6 +507,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { eventLastDay } from '#shared/event-dates'
   import { eventTypeLabel } from '~/utils/event-labels'
   import { sportForRaceType } from '../../../shared/race-types'
 
@@ -521,11 +522,16 @@
 
   const { t } = useTranslate('goals')
   const { t: tEvents } = useTranslate('events')
-  const { formatLocalizedDate } = useLocalizedDate()
+  const { formatLocalizedDateRange } = useLocalizedDate()
 
   // Event dates are calendar days at UTC midnight.
-  const formatDay = (date: string) =>
-    formatLocalizedDate(date, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+  const formatEventDays = (event: any) =>
+    formatLocalizedDateRange(event.date, event.endDate, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC'
+    })
 
   const priorityItems = computed(() => [
     { label: t.value('wizard_option_high'), value: 'HIGH' },
@@ -767,7 +773,7 @@
         }
 
         form.eventDate = new Date(primaryEvent.date).toISOString().split('T')[0]
-        form.targetDate = form.eventDate // Initialize goal deadline with event date
+        form.targetDate = eventLastDay(primaryEvent) // Initialize goal deadline with event date
         form.description = primaryEvent.description || ''
         form.eventId = primaryEvent.id // Keep for compat
 

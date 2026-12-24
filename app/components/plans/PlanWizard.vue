@@ -204,7 +204,7 @@
                           :class="event.priority === 'A' ? 'text-amber-500' : 'text-dimmed'"
                         />
                         <span class="text-2xs font-medium">{{ event.title }}</span>
-                        <span class="text-2xs text-muted">• {{ formatDay(event.date) }}</span>
+                        <span class="text-2xs text-muted">• {{ formatEventDays(event) }}</span>
                         <UBadge
                           v-if="event.priority"
                           size="xs"
@@ -753,7 +753,7 @@
                       <div class="flex-1 min-w-0">
                         <div class="text-xs font-semibold truncate">{{ event.title }}</div>
                         <div class="text-2xs text-muted">
-                          {{ formatDay(event.date, { weekday: 'short' }) }}
+                          {{ formatEventDays(event, { weekday: 'short' }) }}
                         </div>
                       </div>
                     </div>
@@ -1166,6 +1166,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { eventLastDay } from '#shared/event-dates'
   import EventGoalWizard from '~/components/goals/EventGoalWizard.vue'
   import { useUserStore } from '~/stores/user'
   import { TRAINING_BLOCK_FOCUSES } from '~/utils/training-constants'
@@ -1375,7 +1376,9 @@
     selectedGoal.value = goal
     const targetDate = goal.eventDate || goal.targetDate
     if (targetDate) {
-      endDate.value = formatStoredDay(targetDate, timezone.value, 'yyyy-MM-dd')
+      const day = formatStoredDay(targetDate, timezone.value, 'yyyy-MM-dd')
+      const event = goal.events?.find((e: any) => String(e.date).slice(0, 10) === day)
+      endDate.value = event ? eventLastDay(event) : day
       isEventBased.value = true
     } else {
       // Default to 12 weeks if no event date
@@ -1425,9 +1428,18 @@
     return text.split('**').map((part, index) => ({ text: part, bold: index % 2 === 1 }))
   }
 
-  const { formatLocalizedDate } = useLocalizedDate()
+  const { formatLocalizedDate, formatLocalizedDateRange } = useLocalizedDate()
 
   // Plan days are stored at UTC midnight
+  function formatEventDays(event: any, options: Intl.DateTimeFormatOptions = {}) {
+    return formatLocalizedDateRange(event.date, event.endDate, {
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC',
+      ...options
+    })
+  }
+
   function formatDay(date: string | Date, options: Intl.DateTimeFormatOptions = {}) {
     return formatLocalizedDate(date, {
       month: 'short',

@@ -4,7 +4,13 @@ import { prisma } from '../../../../../server/utils/db'
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
-    event: { findMany: vi.fn(), findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
+    event: {
+      findMany: vi.fn(),
+      findUnique: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      upsert: vi.fn()
+    },
     goal: { findMany: vi.fn() }
   }
 }))
@@ -99,5 +105,36 @@ describe('eventRepository goal ownership', () => {
       [{ id: 'own-1', title: 'Mine', status: 'ACTIVE' }],
       [{ id: 'foreign', title: 'Theirs', status: 'ACTIVE' }]
     ])
+  })
+})
+
+describe('eventRepository events over several days (CW-1219)', () => {
+  const date = new Date('2026-06-10T07:00:00Z')
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.event.findUnique).mockResolvedValue({
+      userId: 'user-1',
+      date: new Date('2026-05-01T00:00:00Z'),
+      endDate: new Date('2026-05-03T00:00:00Z')
+    } as any)
+  })
+
+  it('keeps the length when only the date is sent, and takes a new end as sent', async () => {
+    await eventRepository.update('ev-1', 'user-1', { date })
+    await eventRepository.update('ev-1', 'user-1', { date, endDate: null })
+
+    const ends = vi.mocked(prisma.event.update).mock.calls.map(([{ data }]) => data.endDate)
+    expect(ends).toEqual([new Date('2026-06-12T00:00:00Z'), null])
+  })
+
+  it('keeps the length when Intervals.icu moves the event', async () => {
+    await eventRepository.upsertExternal('user-1', 'intervals', '1', { title: 'Tour', date })
+
+    expect(vi.mocked(prisma.event.upsert).mock.calls[0]![0].update).toEqual({
+      title: 'Tour',
+      date,
+      endDate: new Date('2026-06-12T00:00:00Z')
+    })
   })
 })

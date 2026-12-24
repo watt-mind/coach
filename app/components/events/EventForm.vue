@@ -29,6 +29,10 @@
         <UInput v-model="state.date" type="date" class="w-full" />
       </UFormField>
 
+      <UFormField :label="t('form_end_date')" :help="t('form_end_date_help')" name="endDate">
+        <UInput v-model="state.endDate" type="date" :min="state.date" class="w-full" />
+      </UFormField>
+
       <UFormField :label="t('form_start_time')" name="startTime">
         <UInput v-model="state.startTime" type="time" class="w-full" />
       </UFormField>
@@ -166,6 +170,7 @@
     elevationInputValue
   } from '~/utils/display-units'
   import { eventTypeLabel } from '~/utils/event-labels'
+  import { eventDayCount, eventLastDay } from '#shared/event-dates'
 
   const props = defineProps<{
     initialData?: any
@@ -183,6 +188,7 @@
     title: '',
     description: '',
     date: getUserLocalDate().toISOString().split('T')[0],
+    endDate: '',
     startTime: '',
     type: 'Run',
     subType: '',
@@ -212,6 +218,7 @@
         state.date = newData.date
           ? formatUserDate(newData.date, timezone.value, 'yyyy-MM-dd')
           : getUserLocalDate().toISOString().split('T')[0]
+        state.endDate = eventDayCount(newData) > 1 ? eventLastDay(newData) : ''
         state.startTime = newData.startTime || ''
         state.type = newData.type || 'Run'
         state.subType = newData.subType || ''
@@ -233,6 +240,7 @@
         state.title = ''
         state.description = ''
         state.date = getUserLocalDate().toISOString().split('T')[0]
+        state.endDate = ''
         state.startTime = ''
         state.type = 'Run'
         state.subType = ''
@@ -262,6 +270,10 @@
 
   const schema = computed(() =>
     z.object({
+      endDate: z
+        .string()
+        .refine((end) => !end || !state.date || end >= state.date, t.value('form_end_date_early'))
+        .optional(),
       title: z.string().min(1, t.value('form_title_required')),
       date: z.string().min(1, t.value('form_date_required')),
       websiteUrl: z.string().url(t.value('form_url_invalid')).optional().or(z.literal(''))
@@ -362,6 +374,7 @@
       const payload = {
         ...state,
         date: eventDate,
+        endDate: state.endDate || null,
         distance: distanceInputToKm(state.distance, units.value, props.initialData?.distance),
         elevation: elevationInputToMeters(
           state.elevation,

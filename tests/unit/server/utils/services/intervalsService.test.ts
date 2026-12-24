@@ -834,6 +834,7 @@ describe('a race changed into a regular workout on Intervals (CW-840)', () => {
     } as any)
     ;(prisma as any).calendarNote = { findMany: vi.fn(async () => []) }
     ;(prisma as any).event = {
+      findUnique: vi.fn().mockResolvedValue(null),
       findMany: vi.fn(async () => []),
       deleteMany: vi.fn(async ({ where }: any) => {
         events = events.filter((row) => !matches(row, where))

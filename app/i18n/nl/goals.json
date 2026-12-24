@@ -222,5 +222,6 @@
   "metric_pace_5k": "5km-tempo (min/km)",
   "metric_pace_10k": "10km-tempo (min/km)",
   "metric_vo2max": "VO2 Max",
-  "metric_workouts": "Trainingen"
+  "metric_workouts": "Trainingen",
+  "card_running": "Bezig"
 }

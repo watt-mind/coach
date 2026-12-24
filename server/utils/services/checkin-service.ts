@@ -1,3 +1,4 @@
+import { describeEventDates, notEndedEventWhere } from '../event-schedule'
 import type { Prisma } from '@prisma/client'
 import { attachStreamsToWorkouts } from '../repositories/workoutStreamRepository'
 import { dailyCheckinRepository } from '../repositories/dailyCheckinRepository'
@@ -371,10 +372,8 @@ export async function runGenerateDailyCheckin(
       prisma.event.findMany({
         where: {
           userId,
-          date: {
-            gte: today,
-            lte: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000)
-          }
+          ...notEndedEventWhere(today),
+          date: { lte: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000) }
         },
         orderBy: { date: 'asc' }
       }),
@@ -519,7 +518,7 @@ ATHLETE CONTEXT:
     if (upcomingEvents.length > 0) {
       prompt += `\nUPCOMING EVENTS:\n`
       upcomingEvents.forEach((e) => {
-        prompt += `- ${formatDateUTC(e.date, 'yyyy-MM-dd')}: ${e.title}${e.type ? ` [${e.type}]` : ''}\n`
+        prompt += `- ${describeEventDates(e)}: ${e.title}${e.type ? ` [${e.type}]` : ''}\n`
       })
     }
 

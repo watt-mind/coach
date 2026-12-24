@@ -77,7 +77,7 @@
                     formatDayName(event.date)
                   }}</span>
                   <span class="text-sm font-semibold text-highlighted">{{
-                    formatMonthDay(event.date)
+                    formatMonthDay(event)
                   }}</span>
                   <span class="text-2xs text-muted">{{ formatYear(event.date) }}</span>
                 </div>
@@ -100,6 +100,12 @@
                   class="tabular-nums font-semibold text-amber-600 dark:text-amber-400"
                 >
                   {{ t('table_days_left', { count: daysUntil(event.date) }) }}
+                </span>
+                <span
+                  v-else-if="isRunning(event)"
+                  class="font-semibold text-amber-600 dark:text-amber-400"
+                >
+                  {{ t('table_running') }}
                 </span>
                 <span
                   v-else
@@ -215,7 +221,7 @@
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
               <p class="text-xs font-medium text-muted">
-                {{ formatDayName(event.date) }} · {{ formatMonthDay(event.date) }}
+                {{ formatDayName(event.date) }} · {{ formatMonthDay(event) }}
                 {{ formatYear(event.date) }}
               </p>
               <h3 class="text-base font-semibold text-highlighted mt-1">{{ event.title }}</h3>
@@ -233,6 +239,9 @@
             >
               {{ t('table_days_left', { count: daysUntil(event.date) }) }}
             </span>
+            <span v-else-if="isRunning(event)" class="font-semibold text-amber-600">{{
+              t('table_running')
+            }}</span>
             <span v-else class="text-green-600">{{ t('table_done') }}</span>
             <span v-if="event.distance"
               >{{ eventDistanceValue(event.distance) }} {{ distanceUnit }}</span
@@ -304,6 +313,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { eventTypeLabel } from '~/utils/event-labels'
+  import { isMultiDayEventRunning } from '#shared/event-dates'
 
   const { distanceUnit, elevationUnit, eventDistanceValue, elevationValue } = useDistanceUnits()
   const props = defineProps<{
@@ -317,7 +327,7 @@
 
   const { getUserLocalDate } = useFormat()
   const { t } = useTranslate('events')
-  const { formatLocalizedDate } = useLocalizedDate()
+  const { formatLocalizedDate, formatLocalizedDateRange } = useLocalizedDate()
 
   // Event dates are calendar days at UTC midnight.
   const formatDate = (date: string, options: Intl.DateTimeFormatOptions) =>
@@ -329,8 +339,12 @@
     return formatDate(date, { weekday: 'long' })
   }
 
-  function formatMonthDay(date: string) {
-    return formatDate(date, { month: 'short', day: 'numeric' })
+  function formatMonthDay(event: any) {
+    return formatLocalizedDateRange(event.date, event.endDate, {
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC'
+    })
   }
 
   function formatYear(date: string) {
@@ -344,6 +358,10 @@
     // Both are UTC midnight or relative.
     const diffTime = target.getTime() - today.getTime()
     return Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+  }
+
+  function isRunning(event: any) {
+    return isMultiDayEventRunning(event, getUserLocalDate().toISOString().slice(0, 10))
   }
 
   function getPriorityBadgeClass(priority: string) {

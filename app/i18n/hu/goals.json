@@ -222,5 +222,6 @@
   "metric_pace_5k": "5 km-es tempó (min/km)",
   "metric_pace_10k": "10 km-es tempó (min/km)",
   "metric_vo2max": "VO2 max",
-  "metric_workouts": "Edzések"
+  "metric_workouts": "Edzések",
+  "card_running": "Folyamatban"
 }

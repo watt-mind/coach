@@ -137,5 +137,9 @@
   "type_gran_fondo": "Gran Fondo",
   "type_gravel": "Gravel",
   "type_pool_race": "Medencés verseny",
-  "type_aquathlon": "Aquatlon"
+  "type_aquathlon": "Aquatlon",
+  "form_end_date": "Utolsó nap",
+  "form_end_date_help": "Csak több napos eseményeknél",
+  "form_end_date_early": "Az utolsó nap nem lehet korábbi az elsőnél",
+  "table_running": "Folyamatban"
 }

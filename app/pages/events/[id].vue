@@ -76,7 +76,7 @@
                   <!-- Title Section -->
                   <div class="md:col-span-2">
                     <div class="text-xs font-medium text-muted mb-1">
-                      {{ formatLongDate(event.date) }}
+                      {{ formatLongDate(event) }}
                     </div>
                     <h1 class="text-2xl font-bold tracking-tight text-highlighted truncate">
                       {{ event.title }}
@@ -342,11 +342,11 @@
   const toast = useToast()
   const { timezone } = useFormat()
   const { t } = useTranslate('events')
-  const { formatLocalizedDate } = useLocalizedDate()
+  const { formatLocalizedDate, formatLocalizedDateRange } = useLocalizedDate()
 
   // Event dates are calendar days at UTC midnight.
-  const formatLongDate = (date: string) =>
-    formatLocalizedDate(date, {
+  const formatLongDate = (event: any) =>
+    formatLocalizedDateRange(event.date, event.endDate, {
       weekday: 'long',
       month: 'long',
       day: 'numeric',

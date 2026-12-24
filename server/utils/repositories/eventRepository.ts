@@ -1,4 +1,5 @@
 import { createError } from 'h3'
+import { movedEventEnd } from '../../../shared/event-dates'
 import { prisma } from '../db'
 
 /**
@@ -101,7 +102,7 @@ export const eventRepository = {
     // Verify ownership
     const existing = await prisma.event.findUnique({
       where: { id },
-      select: { userId: true }
+      select: { userId: true, date: true, endDate: true }
     })
 
     if (!existing || existing.userId !== userId) {
@@ -115,6 +116,10 @@ export const eventRepository = {
       where: { id },
       data: {
         ...eventData,
+        endDate:
+          eventData.date && eventData.endDate === undefined && existing.endDate
+            ? movedEventEnd(existing, eventData.date)
+            : eventData.endDate,
         goals: ownedGoalIds
           ? {
               set: ownedGoalIds.map((id: string) => ({ id }))
@@ -147,15 +152,16 @@ export const eventRepository = {
    * Upsert an external event (from Intervals/Strava)
    */
   async upsertExternal(userId: string, source: string, externalId: string, data: any) {
+    const where = { userId_source_externalId: { userId, source, externalId } }
+    // Races on Intervals.icu take one day, so a longer event keeps its length from here.
+    const existing = await prisma.event.findUnique({
+      where,
+      select: { date: true, endDate: true }
+    })
+
     return prisma.event.upsert({
-      where: {
-        userId_source_externalId: {
-          userId,
-          source,
-          externalId
-        }
-      },
-      update: data,
+      where,
+      update: existing?.endDate ? { ...data, endDate: movedEventEnd(existing, data.date) } : data,
       create: {
         ...data,
         userId,
