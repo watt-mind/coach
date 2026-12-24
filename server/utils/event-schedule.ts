@@ -1,6 +1,8 @@
 import { createError } from 'h3'
 import { eventDayCount, eventLastDay, type EventDates } from '../../shared/event-dates'
 
+const MAX_EVENT_DAYS = 366
+
 /** The last day to store. Null for an event on one day, undefined when none was sent. */
 export function parseEventEndDate(
   date: Date,
@@ -15,7 +17,14 @@ export function parseEventEndDate(
   if (lastDay < firstDay) {
     throw createError({ statusCode: 400, message: 'The event cannot end before it starts' })
   }
-  return lastDay === firstDay ? null : new Date(`${lastDay}T00:00:00Z`)
+  const stored = new Date(`${lastDay}T00:00:00Z`)
+  if (eventDayCount({ date, endDate: stored }) > MAX_EVENT_DAYS) {
+    throw createError({
+      statusCode: 400,
+      message: `An event can take at most ${MAX_EVENT_DAYS} days`
+    })
+  }
+  return lastDay === firstDay ? null : stored
 }
 
 /** Events that have not ended before `today`, including those under way. */

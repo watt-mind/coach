@@ -1,7 +1,7 @@
 import type { PublicEvent } from '@prisma/client'
 import { prisma } from './db'
+import { eventLastDay } from '../../shared/event-dates'
 import { isValidSlug, normalizeSlug } from '../../shared/slug'
-import { toStoredDay } from './date'
 import { eventRepository } from './repositories/eventRepository'
 
 export const PUBLIC_EVENT_SOURCE = 'coachwatts_catalog'
@@ -261,7 +261,7 @@ export async function joinPublicEventAsGoal(
         description:
           publicEvent.description ||
           `Training preparation for ${publicEvent.title}. This is a Coach Watts training goal, not official race registration.`,
-        targetDate: toStoredDay(publicEvent.date, 'UTC'),
+        targetDate: new Date(eventLastDay({ ...publicEvent, endDate: userEvent.endDate })),
         priority,
         phase,
         aiContext: `Goal: ${publicEvent.title}. Type: EVENT. Organizer: ${publicEvent.organizerName}. Source: coachwatts_catalog.`,

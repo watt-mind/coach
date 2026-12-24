@@ -91,6 +91,7 @@ describe('POST /api/events', () => {
     await post('2026-05-01')
     expect(create.mock.calls[1]![1].endDate).toBeNull()
     await expect(post('2026-04-30')).rejects.toMatchObject({ statusCode: 400 })
+    await expect(post('9999-05-01')).rejects.toMatchObject({ statusCode: 400 })
     await expect(post('soon')).rejects.toMatchObject({ statusCode: 400 })
     expect(create).toHaveBeenCalledTimes(2)
   })
