@@ -21,7 +21,7 @@
 
         <template #title>
           <ClientOnly>
-            <span v-if="draftPlan">{{ draftPlan.name }}</span>
+            <span>{{ draftPlan?.name || t('architect_title') }}</span>
             <template #fallback>
               <span>{{ t('architect_title') }}</span>
             </template>
