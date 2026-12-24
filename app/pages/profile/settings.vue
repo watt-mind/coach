@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="profile-settings">
     <template #header>
-      <UDashboardNavbar :title="t('settings_title')">
+      <UDashboardNavbar :title="t('settings_title')" :ui="{ title: 'hidden!' }">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -18,8 +18,12 @@
     </template>
 
     <template #body>
-      <div class="flex-1 overflow-y-auto">
-        <div class="mx-auto max-w-4xl space-y-6 px-1 pt-3 sm:px-0">
+      <div class="w-full max-w-4xl pt-3 sm:pt-5">
+        <div class="space-y-6">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+            {{ activeTabLabel }}
+          </h1>
+
           <UAlert
             v-if="route.query.error === 'OAuthAccountNotLinked'"
             role="alert"
@@ -291,6 +295,9 @@
   const route = useRoute()
   const router = useRouter()
   const activeTab = ref((route.query.tab as string) || 'basic')
+  const activeTabLabel = computed(
+    () => tabs.value.find((tab) => tab.id === activeTab.value)?.label ?? t.value('settings_title')
+  )
   const focusSection = ref<MissingProfileSectionId | null>(null)
   const focusRequestId = ref(0)
   const highlightedSections = ref<MissingProfileSectionId[]>([])

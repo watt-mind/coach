@@ -1,7 +1,7 @@
 <template>
-  <UDashboardPanel id="feed" class="overflow-x-hidden" :ui="{ body: 'p-0' }">
+  <UDashboardPanel id="feed" class="overflow-x-hidden">
     <template #header>
-      <UDashboardNavbar :title="t('feed_title')">
+      <UDashboardNavbar :title="t('feed_title')" :ui="{ title: 'hidden!' }">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -44,9 +44,13 @@
     </template>
 
     <template #body>
-      <div class="mx-auto w-full max-w-3xl px-3 py-3 sm:py-6">
+      <div class="mx-auto w-full max-w-3xl space-y-4">
+        <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+          {{ t('feed_title') }}
+        </h1>
+
         <!-- Optional Filters Row -->
-        <div v-if="showFilters" class="mb-4">
+        <div v-if="showFilters">
           <UCard :ui="{ body: 'p-4' }">
             <div class="flex flex-wrap items-center gap-4">
               <USelectMenu
@@ -135,7 +139,7 @@
           </UButton>
         </UiEmptyState>
 
-        <div v-else class="space-y-4 pb-24">
+        <div v-else class="space-y-4">
           <ActivityFeedCard
             v-for="workout in filteredWorkouts"
             :key="workout.id"
