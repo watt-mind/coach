@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   adjustCalendarDate,
   getEndOfDayUTC,
+  getEndOfLocalDateUTC,
   getStartOfDayUTC,
+  getStartOfLocalDateUTC,
   parseCalendarDate,
   parseIsoDateOrTimestamp,
   resolveRelativeDateReference
@@ -75,6 +77,12 @@ describe('day bounds', () => {
   it('falls back to the UTC day for an invalid stored timezone', () => {
     expect(getStartOfDayUTC('Europe/Berln', date).toISOString()).toBe('2026-03-29T00:00:00.000Z')
     expect(getEndOfDayUTC('Europe/Berln', date).toISOString()).toBe('2026-03-29T23:59:59.999Z')
+    expect(getStartOfLocalDateUTC('Europe/Berln', '2026-03-29').toISOString()).toBe(
+      '2026-03-29T00:00:00.000Z'
+    )
+    expect(getEndOfLocalDateUTC('Europe/Berln', '2026-03-29').toISOString()).toBe(
+      '2026-03-29T23:59:59.999Z'
+    )
   })
 
   it('keeps DST-aware bounds for a valid timezone', () => {
