@@ -20,6 +20,7 @@ Rules that lint, types and tests do not check. [AGENTS.md](./AGENTS.md) covers t
 ## Dates
 
 - `DateTime` columns hold UTC. `@db.Date` columns hold UTC midnight of the user's local day.
+- When importing from a provider, store its UTC timestamp (Strava `start_date`, not `start_date_local`) and match duplicates on UTC.
 - Query "today" in the user's timezone with the helpers in `server/utils/date.ts`, see [Timezone Handling](./docs/04-guides/timezone-handling.md).
 
 ## Frontend
@@ -33,7 +34,3 @@ Rules that lint, types and tests do not check. [AGENTS.md](./AGENTS.md) covers t
 
 - Read [Chat Development](./docs/04-guides/chat-development.md) before changing chat. The AI SDK documentation for the installed version is in `node_modules/ai/docs/`.
 - When an AI schema or operation changes, update its fixture in `tests/fixtures/llm-mocks/`.
-
-## Suppressions
-
-Use `@ts-expect-error` with a reason, not `@ts-ignore`.

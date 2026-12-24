@@ -29,4 +29,4 @@ Webhooks, streams and pings have their own BullMQ queues in `server/utils/queue.
 
 1. Create the task in `trigger/`, with one of the queues above.
 2. Register its import in `cli/worker/task-handler-loader.ts`.
-3. Add its id, limits, retries and schedule to `server/utils/task-manifest.json`. `tests/unit/server/utils/task-handler-loader.test.ts` checks the two against each other.
+3. Add its id, limits, retries and schedule to `server/utils/task-manifest.json`. `tests/unit/server/utils/task-handler-loader.test.ts` checks the two against each other. It also holds the number of tasks and the list of cron schedules, so update those too.

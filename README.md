@@ -134,7 +134,7 @@ vim .env # or on MacOS: open -a TextEdit .env
 
 ```bash
 pnpm prisma:generate
-npx prisma migrate dev
+npx prisma migrate deploy
 ```
 
 ### 5. Launch Development Server

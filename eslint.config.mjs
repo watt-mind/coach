@@ -28,7 +28,7 @@ export default withNuxt({
               name: '#auth',
               importNames: ['getServerSession'],
               message:
-                'Import getServerSession from server/utils/session. It handles impersonation and the local sign-in bypass.'
+                'Import getServerSession from server/utils/session. It handles impersonation and blocks deactivated users.'
             }
           ]
         }

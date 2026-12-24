@@ -25,7 +25,7 @@ Do not write issue files, trackers, audit reports or plans for finished work int
 
 | Project                                | Scope                                                         | Repo              |
 | -------------------------------------- | ------------------------------------------------------------- | ----------------- |
-| Coach Watts – Web & AI Core Platform   | Nuxt 3 web app, AI Coach chatroom, Prisma, background jobs    | `coach-wattz`     |
+| Coach Watts – Web & AI Core Platform   | Nuxt web app, AI Coach chatroom, Prisma, background jobs      | `coach-wattz`     |
 | Coach Watts – Mobile App               | Expo / React Native, iOS & Android                            | `watts-mobile`    |
 | Coach Watts – App Store Distribution   | App Store Connect, Google Play, TestFlight, RevenueCat        | `watts-mobile`    |
 | Coach Watts – Feeder & Ingestion       | Intervals.icu, Strava, Oura, Yazio connectors; event scrapers | `watts-feeder`    |

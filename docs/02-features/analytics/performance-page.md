@@ -255,7 +255,7 @@ Dynamically updates all charts and statistics.
 First, apply the scoring system migration:
 
 ```bash
-npx prisma migrate dev
+npx prisma migrate deploy
 ```
 
 This creates all score fields in the database.
@@ -337,7 +337,7 @@ Potential improvements:
 
 **Solutions**:
 
-1. Ensure migration has been run: `npx prisma migrate dev`
+1. Ensure migration has been run: `npx prisma migrate deploy`
 2. Regenerate Prisma client: `npx prisma generate`
 3. Trigger analysis on existing data to generate scores
 4. Check that workouts/nutrition entries exist in the database
