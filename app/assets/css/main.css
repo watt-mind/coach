@@ -1,5 +1,6 @@
 @import 'tailwindcss' theme(static);
 @import '@nuxt/ui';
+@import '@fontsource-variable/inter';
 
 /*
  * `prose` styles raw HTML (v-html, the TipTap editors). Do not put it around <MDC> or
@@ -8,14 +9,31 @@
 @plugin '@tailwindcss/typography';
 
 /* Hallmark · macrostructure: Workbench · genre: atmospheric · tone: athletic
- * theme: custom green-ink · display: Oswald roman · body: Public Sans
+ * theme: custom green-ink · display: Oswald roman · body: Inter
  * nav: N9 edge-aligned · footer: Ft2 statement · enrichment: none
  */
 @theme static {
-  --font-sans: 'Public Sans', sans-serif;
-  --font-display: 'Oswald', 'Public Sans', sans-serif;
+  /* Inter covers Latin and Cyrillic. Japanese and Chinese use the system's own font. */
+  --font-sans:
+    'Inter Variable', system-ui, 'Hiragino Sans', 'PingFang SC', 'Noto Sans JP', 'Noto Sans SC',
+    'Yu Gothic UI', 'Microsoft YaHei', sans-serif;
+  --font-display: 'Oswald', var(--font-sans);
+
+  /* Three weights only: 400 for text, 500 for labels, 600 for headings and numbers. */
+  --font-weight-bold: 600;
 
   --radius-xs: 0.0625rem;
+  /* Two corner sizes: 8px for controls, 12px for cards. The larger names stay as aliases. */
+  --radius-2xl: var(--radius-xl);
+  --radius-3xl: var(--radius-xl);
+
+  /* Cards lie flat on the canvas. Only things that float (menus, dialogs) cast a shadow. */
+  --shadow-2xs: 0 0 #0000;
+  --shadow-xs: 0 0 #0000;
+  --shadow-sm: 0 0 #0000;
+  --shadow: 0 0 #0000;
+  --shadow-md: 0 1px 3px rgb(0 0 0 / 0.06);
+  --inset-shadow-sm: 0 0 #0000;
 
   /* Smallest text in the app (11px): dense tables, calendar cells and badges. */
   --text-2xs: 0.6875rem;
@@ -28,7 +46,7 @@
   --color-green-400: #00dc82;
   --color-green-500: #00c16a;
   --color-green-600: #00a155;
-  --color-green-700: #007f45;
+  --color-green-700: #00743e;
   --color-green-800: #016538;
   --color-green-900: #0a5331;
   --color-green-950: #052e16;
@@ -45,6 +63,34 @@
   --color-gray-800: oklch(27.4% 0.006 286.033);
   --color-gray-900: oklch(21% 0.006 285.885);
   --color-gray-950: oklch(14.1% 0.005 285.823);
+}
+
+/* Page background behind the cards. Text on the primary colour stays readable in both themes. */
+:root {
+  --ui-canvas: var(--ui-color-neutral-50);
+  --ui-primary: var(--ui-color-primary-700);
+  /* The mid greens are too pale on white, so the shades used for text and fills go darker. */
+  --ui-color-primary-500: var(--color-green-700);
+  --ui-color-primary-600: var(--color-green-700);
+  --ui-success: var(--color-green-700);
+  --ui-warning: var(--color-amber-700);
+  --ui-error: var(--color-red-600);
+  --ui-info: var(--color-blue-600);
+}
+
+.dark {
+  --ui-canvas: var(--ui-color-neutral-950);
+  --ui-primary: var(--ui-color-primary-400);
+  --ui-color-primary-500: var(--color-green-400);
+  --ui-color-primary-600: var(--color-green-500);
+  --ui-success: var(--color-green-400);
+  --ui-warning: var(--color-amber-400);
+  --ui-error: var(--color-red-400);
+  --ui-info: var(--color-blue-400);
+}
+
+@theme inline {
+  --color-canvas: var(--ui-canvas);
 }
 
 @utility no-scrollbar {

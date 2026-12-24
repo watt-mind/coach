@@ -43,22 +43,18 @@
       <UButton
         icon="i-heroicons-gift"
         color="neutral"
-        variant="outline"
+        variant="ghost"
         size="sm"
         :aria-label="t('navbar_whats_new')"
-        class="font-semibold"
         @click="
           () => {
             void openReleaseModal()
           }
         "
       >
-        <span class="hidden sm:inline">{{ t('navbar_whats_new') }}</span>
       </UButton>
       <!-- Notification Badge -->
-      <span
-        class="absolute top-0 right-0 block h-2.5 w-2.5 rounded-full ring-2 ring-white dark:ring-gray-900 bg-red-500 transform translate-x-1/4 -translate-y-1/4"
-      />
+      <span class="absolute right-1 top-1 block size-2 rounded-full bg-error" />
     </div>
 
     <!-- Release Modal -->

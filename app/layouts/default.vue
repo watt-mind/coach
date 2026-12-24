@@ -576,7 +576,7 @@
       v-model:open="open"
       collapsible
       resizable
-      class="bg-muted border-r border-default print:hidden"
+      class="border-r border-default print:hidden"
       :ui="{ footer: 'border-t border-default', body: 'flex min-h-0 flex-col' }"
       :title="navLabel('navigation_sidebar_title', 'Navigation')"
       :description="navLabel('navigation_sidebar_description', 'Browse Coach Watts destinations')"

@@ -47,31 +47,22 @@
     </div>
 
     <div v-else class="flex h-full flex-col gap-4">
-      <div
-        class="rounded-xl border border-blue-100 bg-linear-to-br from-blue-50 to-cyan-50 p-4 dark:border-blue-900/70 dark:from-slate-900 dark:to-blue-950/40"
-      >
+      <div class="">
         <div class="flex items-end justify-between gap-4">
           <div>
-            <div class="text-3xl font-bold tracking-tight text-highlighted">
+            <div class="text-2xl font-semibold tabular-nums text-highlighted">
               {{ actualLiters }}
             </div>
             <div class="text-xs font-medium text-muted">
               {{ t('hydration_card_of_target', { target: targetLiters }) }}
             </div>
           </div>
-          <UBadge
-            :color="progressBadgeColor"
-            variant="soft"
-            size="sm"
-            class="shrink-0 font-semibold"
-          >
-            {{ progressPercent }}%
-          </UBadge>
+          <span class="text-sm font-medium tabular-nums text-muted">{{ progressPercent }}%</span>
         </div>
 
-        <div class="mt-3 h-2 overflow-hidden rounded-full bg-default/80">
+        <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-default/80">
           <div
-            class="h-full rounded-full bg-linear-to-r from-blue-500 to-cyan-400 transition-all duration-300"
+            class="h-full rounded-full bg-info transition-all duration-300"
             :style="{ width: `${Math.min(progressPercent, 100)}%` }"
           />
         </div>
@@ -91,9 +82,10 @@
             :key="chip"
             :disabled="submitting"
             :loading="submitting && pendingVolume === chip"
-            color="primary"
-            variant="soft"
-            class="justify-center font-semibold"
+            color="neutral"
+            variant="outline"
+            size="sm"
+            class="justify-center"
             @click="
               () => {
                 void quickAdd(chip)
@@ -145,34 +137,25 @@
       </div>
     </div>
 
-    <div
-      v-else
-      :class="
-        embeddedPlain
-          ? 'space-y-4'
-          : 'rounded-xl border border-blue-100 bg-linear-to-br from-blue-50 to-cyan-50 p-4 dark:border-blue-900/70 dark:from-slate-900 dark:to-blue-950/40'
-      "
-    >
+    <div v-else :class="embeddedPlain ? 'space-y-4' : 'space-y-4'">
       <div class="flex items-end justify-between gap-4">
         <div>
-          <div class="text-2xl font-bold tracking-tight text-highlighted">
+          <div class="text-xl font-semibold tabular-nums text-highlighted">
             {{ actualLiters }}
           </div>
           <div class="text-xs font-medium text-muted">
             {{ t('hydration_card_of_target', { target: targetLiters }) }}
           </div>
         </div>
-        <UBadge :color="progressBadgeColor" variant="soft" size="sm" class="shrink-0 font-semibold">
-          {{ progressPercent }}%
-        </UBadge>
+        <span class="text-sm font-medium tabular-nums text-muted">{{ progressPercent }}%</span>
       </div>
 
       <div
-        class="mt-3 h-2 overflow-hidden rounded-full"
+        class="mt-3 h-1.5 overflow-hidden rounded-full"
         :class="embeddedPlain ? 'bg-elevated' : 'bg-default/80'"
       >
         <div
-          class="h-full rounded-full bg-linear-to-r from-blue-500 to-cyan-400 transition-all duration-300"
+          class="h-full rounded-full bg-info transition-all duration-300"
           :style="{ width: `${Math.min(progressPercent, 100)}%` }"
         />
       </div>
@@ -191,9 +174,10 @@
             :key="chip"
             :disabled="submitting"
             :loading="submitting && pendingVolume === chip"
-            color="primary"
-            variant="soft"
-            class="justify-center font-semibold"
+            color="neutral"
+            variant="outline"
+            size="sm"
+            class="justify-center"
             @click="
               () => {
                 void quickAdd(chip)

@@ -34,12 +34,10 @@
     <UButton
       icon="i-heroicons-bell"
       color="neutral"
-      variant="outline"
+      variant="ghost"
       size="sm"
-      class="font-semibold"
       :aria-label="t('navbar_notifications')"
     >
-      <span class="hidden md:inline">{{ t('navbar_notifications') }}</span>
       <template v-if="unreadCount > 0" #trailing>
         <UBadge color="error" size="xs" :ui="{ base: 'rounded-full' }" class="-ml-1">
           {{ unreadCount > 9 ? '9+' : unreadCount }}

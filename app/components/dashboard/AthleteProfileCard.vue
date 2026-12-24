@@ -2,21 +2,38 @@
   <UCard
     v-if="isOnboarded"
     :ui="{
-      root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
-      header: 'px-4 sm:px-6',
-      body: 'p-0 sm:p-6'
+      root: 'rounded-none sm:rounded-xl'
     }"
     class="flex flex-col overflow-hidden"
   >
     <template #header>
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <UIcon name="i-heroicons-user-circle" class="w-5 h-5 text-primary-500" />
-          <h3 class="text-base font-semibold text-highlighted">
-            {{ t('athlete_profile_header') }}
+      <div class="flex items-center justify-between gap-2">
+        <NuxtLink to="/profile/athlete" class="group flex min-w-0 items-baseline gap-2">
+          <h3 class="truncate text-base font-semibold text-highlighted group-hover:text-primary">
+            {{ userStore.profile?.name || t('athlete_profile_header') }}
           </h3>
-        </div>
-        <div class="flex items-center gap-1">
+          <span
+            v-if="profileCountry"
+            class="shrink-0 text-base leading-none"
+            :title="profileCountry.name"
+            >{{ profileCountry.flag }}</span
+          >
+        </NuxtLink>
+        <div class="-my-1 -mr-1.5 flex shrink-0 items-center">
+          <UTooltip v-if="profileStatus.isStale" :text="profileStatus.label">
+            <UIcon name="i-heroicons-exclamation-triangle" class="mr-1 size-4 text-warning" />
+          </UTooltip>
+          <UTooltip :text="t('header_sync')">
+            <UButton
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              icon="i-heroicons-arrow-path"
+              :aria-label="t('header_sync')"
+              :loading="userStore?.generating"
+              @click="userStore?.generateProfile"
+            />
+          </UTooltip>
           <UButton
             to="/profile/settings"
             icon="i-heroicons-pencil"
@@ -69,81 +86,27 @@
     </div>
 
     <!-- Actual profile data -->
-    <div v-else-if="userStore?.profile" class="space-y-0 sm:space-y-4 flex-grow">
+    <div v-else-if="userStore?.profile" class="flex-grow divide-y divide-default">
       <!-- Profile Info Card - Clickable -->
       <NuxtLink to="/profile/athlete" :class="profileModuleClass">
-        <div class="flex items-center justify-between mb-3">
-          <p class="text-xs font-medium text-muted">
-            {{ t('athlete_profile_header') }}
-          </p>
-          <div class="flex items-center gap-2">
-            <UTooltip v-if="profileStatus.isStale" :text="profileStatus.label">
-              <UIcon name="i-heroicons-exclamation-triangle" class="w-4 h-4 text-amber-500" />
-            </UTooltip>
-            <UButton
-              size="xs"
-              color="neutral"
-              variant="ghost"
-              icon="i-heroicons-arrow-path"
-              :loading="userStore?.generating"
-              @click.prevent="userStore?.generateProfile"
-            >
-              {{ t('header_sync') }}
-            </UButton>
-            <UIcon
-              name="i-heroicons-chevron-right"
-              class="w-4 h-4 text-muted group-hover:text-primary-500 transition-colors"
-            />
-          </div>
-        </div>
-
-        <div class="mb-3">
-          <div class="flex items-baseline gap-2">
-            <div class="flex items-center gap-2">
-              <span
-                v-if="
-                  userStore.profile.country &&
-                  countries.find((c) => c.code === userStore.profile.country)
-                "
-                class="text-2xl"
-                :title="countries.find((c) => c.code === userStore.profile.country)?.name"
-              >
-                {{ countries.find((c) => c.code === userStore.profile.country)?.flag }}
-              </span>
-              <p class="font-semibold text-lg text-highlighted">
-                {{ userStore.profile.name || t('athlete_profile_default_name') }}
-              </p>
-            </div>
-            <p v-if="userStore.profile.age" class="text-muted text-xs font-medium">
-              {{ userStore.profile.age }}
-              <span class="text-2xs opacity-70">{{ t('athlete_profile_years_short') }}</span>
-            </p>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 2xl:grid-cols-3 gap-3">
+        <div class="space-y-2">
           <div
             v-for="metric in getVisibleMetrics('profileInfo')"
             :key="metric.key"
-            class="space-y-1"
+            class="flex min-h-5 items-center justify-between gap-3"
           >
-            <div class="flex items-center gap-1 text-xs font-medium text-muted">
-              <UIcon
-                :name="metricConfigs[metric.key].icon"
-                class="w-3 h-3"
-                :class="metricConfigs[metric.key].iconColor"
-              />
+            <div class="min-w-0 truncate text-sm text-muted">
               {{ metricConfigs[metric.key].label }}
             </div>
-            <div class="whitespace-nowrap text-sm font-semibold text-highlighted">
+            <div class="whitespace-nowrap text-sm font-semibold tabular-nums text-highlighted">
               <template v-if="metric.key === 'maxHr'">
                 <template v-if="userStore.currentMaxHr"
                   >{{ userStore.currentMaxHr }}
-                  <span class="text-2xs opacity-70">bpm</span></template
+                  <span class="text-xs font-normal text-muted">bpm</span></template
                 >
                 <template v-else-if="userStore.profile.estimatedMaxHR"
                   >~{{ userStore.profile.estimatedMaxHR }}
-                  <span class="text-2xs opacity-70">bpm</span></template
+                  <span class="text-xs font-normal text-muted">bpm</span></template
                 >
                 <UButton
                   v-else
@@ -160,7 +123,7 @@
               <template v-else-if="metric.key === 'restingHr'">
                 <template v-if="userStore.profile.restingHr"
                   >{{ userStore.profile.restingHr }}
-                  <span class="text-2xs opacity-70">bpm</span></template
+                  <span class="text-xs font-normal text-muted">bpm</span></template
                 >
                 <UButton
                   v-else
@@ -177,7 +140,7 @@
               <template v-else-if="metric.key === 'lthr'">
                 <template v-if="userStore.currentLthr"
                   >{{ userStore.currentLthr }}
-                  <span class="text-2xs opacity-70">bpm</span></template
+                  <span class="text-xs font-normal text-muted">bpm</span></template
                 >
                 <UButton
                   v-else
@@ -193,7 +156,9 @@
               </template>
               <template v-else-if="metric.key === 'age'">
                 {{ userStore.profile.age || 'N/A' }}
-                <span class="text-2xs opacity-70">{{ t('athlete_profile_years_short') }}</span>
+                <span class="text-xs font-normal text-muted">{{
+                  t('athlete_profile_years_short')
+                }}</span>
               </template>
               <template v-else-if="metric.key === 'height'">
                 <span class="font-semibold">{{
@@ -215,49 +180,32 @@
         "
       >
         <div class="flex items-center justify-between mb-3">
-          <p class="text-xs font-semibold text-purple-600 dark:text-purple-400">
+          <p class="text-sm font-semibold text-highlighted">
             {{ t('athlete_profile_training_load_form') }}
           </p>
           <UIcon
             name="i-heroicons-chevron-right"
-            class="w-4 h-4 text-muted group-hover:text-primary-500 transition-colors"
+            class="size-4 text-dimmed group-hover:text-primary transition-colors"
           />
         </div>
 
-        <div
-          v-if="pmcLoading"
-          class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 2xl:grid-cols-3 gap-3 animate-pulse"
-        >
+        <div v-if="pmcLoading" class="space-y-2 animate-pulse">
           <div v-for="i in 3" :key="i" class="h-8 bg-accented rounded-lg" />
         </div>
 
-        <div
-          v-else-if="pmcData?.summary"
-          class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 2xl:grid-cols-3 gap-3"
-        >
+        <div v-else-if="pmcData?.summary" class="space-y-2">
           <div
             v-for="metric in getVisibleMetrics('trainingLoad')"
             :key="metric.key"
-            class="space-y-1"
+            class="flex min-h-5 items-center justify-between gap-3"
           >
-            <div class="flex items-center gap-1 text-xs font-medium text-muted">
-              <UIcon
-                :name="metricConfigs[metric.key].icon"
-                class="w-3 h-3"
-                :class="
-                  metric.key === 'tsb'
-                    ? getTSBIconColor(pmcData.summary.currentTSB)
-                    : 'text-purple-500'
-                "
-              />
+            <div class="min-w-0 truncate text-sm text-muted">
               {{ metricConfigs[metric.key].label }}
-              <span class="text-2xs font-normal lowercase opacity-70"
-                >({{ metricConfigs[metric.key].sublabel }})</span
-              >
+              <span class="text-2xs lowercase">({{ metricConfigs[metric.key].sublabel }})</span>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex shrink-0 items-center gap-2">
               <div
-                class="text-sm font-semibold"
+                class="text-sm font-semibold tabular-nums"
                 :class="
                   metric.key === 'tsb'
                     ? getTSBTextColor(pmcData.summary.currentTSB)
@@ -308,30 +256,29 @@
       <!-- Performance Section - Clickable -->
       <NuxtLink to="/performance" :class="profileModuleClass">
         <div class="flex items-center justify-between mb-3">
-          <p class="text-xs font-semibold text-amber-600 dark:text-amber-400">
+          <p class="text-sm font-semibold text-highlighted">
             {{ t('athlete_profile_core_performance') }}
           </p>
           <UIcon
             name="i-heroicons-chevron-right"
-            class="w-4 h-4 text-muted group-hover:text-primary-500 transition-colors"
+            class="size-4 text-dimmed group-hover:text-primary transition-colors"
           />
         </div>
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 2xl:grid-cols-3 gap-3">
+        <div class="space-y-2">
           <div
             v-for="metric in getVisibleMetrics('corePerformance')"
             :key="metric.key"
-            class="space-y-1"
+            class="flex min-h-5 items-center justify-between gap-3"
           >
-            <div class="flex items-center gap-1 text-xs font-medium text-muted">
-              <UIcon :name="metricConfigs[metric.key].icon" class="w-3 h-3 text-amber-500" />
+            <div class="min-w-0 truncate text-sm text-muted">
               {{ metricConfigs[metric.key].label }}
             </div>
             <div class="flex items-center gap-2">
-              <div class="whitespace-nowrap text-sm font-semibold text-highlighted">
+              <div class="whitespace-nowrap text-sm font-semibold tabular-nums text-highlighted">
                 <template v-if="metric.key === 'ftp'">
                   <template v-if="userStore.defaultProfileFtp"
                     >{{ userStore.defaultProfileFtp
-                    }}<span class="text-2xs opacity-70">W</span></template
+                    }}<span class="text-xs font-normal text-muted">W</span></template
                   >
                   <UButton
                     v-else
@@ -347,32 +294,38 @@
                 </template>
                 <template v-else-if="metric.key === 'rideFtp'">
                   <template v-if="userStore.rideFtp"
-                    >{{ userStore.rideFtp }}<span class="text-2xs opacity-70">W</span></template
+                    >{{ userStore.rideFtp
+                    }}<span class="text-xs font-normal text-muted">W</span></template
                   >
                   <template v-else>N/A</template>
                 </template>
                 <template v-else-if="metric.key === 'runFtp'">
                   <template v-if="userStore.runFtp"
-                    >{{ userStore.runFtp }}<span class="text-2xs opacity-70">W</span></template
+                    >{{ userStore.runFtp
+                    }}<span class="text-xs font-normal text-muted">W</span></template
                   >
                   <template v-else>N/A</template>
                 </template>
                 <template v-else-if="metric.key === 'swimFtp'">
                   <template v-if="userStore.swimFtp"
-                    >{{ userStore.swimFtp }}<span class="text-2xs opacity-70">W</span></template
+                    >{{ userStore.swimFtp
+                    }}<span class="text-xs font-normal text-muted">W</span></template
                   >
                   <template v-else>N/A</template>
                 </template>
                 <template v-else-if="metric.key === 'skiFtp'">
                   <template v-if="userStore.skiFtp"
-                    >{{ userStore.skiFtp }}<span class="text-2xs opacity-70">W</span></template
+                    >{{ userStore.skiFtp
+                    }}<span class="text-xs font-normal text-muted">W</span></template
                   >
                   <template v-else>N/A</template>
                 </template>
                 <template v-else-if="metric.key === 'weight'">
                   <template v-if="userStore.displayWeight">
                     {{ userStore.displayWeight.toFixed(1) }}
-                    <span class="text-2xs opacity-70">{{ userStore.weightUnitLabel }}</span>
+                    <span class="text-xs font-normal text-muted">{{
+                      userStore.weightUnitLabel
+                    }}</span>
                   </template>
                   <UButton
                     v-else
@@ -468,7 +421,7 @@
       >
         <div class="flex items-center justify-between mb-3">
           <div class="flex items-center gap-2">
-            <p class="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+            <p class="text-sm font-semibold text-highlighted">
               {{ t('athlete_profile_wellness') }}
             </p>
             <UiDataAttribution
@@ -483,22 +436,25 @@
           </div>
           <UIcon
             name="i-heroicons-chevron-right"
-            class="w-4 h-4 text-muted group-hover:text-primary-500 transition-colors"
+            class="size-4 text-dimmed group-hover:text-primary transition-colors"
           />
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 2xl:grid-cols-3 gap-3 sm:gap-4">
-          <div v-for="metric in getVisibleMetrics('wellness')" :key="metric.key" class="space-y-1">
-            <div class="flex items-center gap-1 text-xs font-medium text-muted">
-              <UIcon :name="metricConfigs[metric.key].icon" class="w-3 h-3 text-indigo-500" />
+        <div class="space-y-2">
+          <div
+            v-for="metric in getVisibleMetrics('wellness')"
+            :key="metric.key"
+            class="flex min-h-5 items-center justify-between gap-3"
+          >
+            <div class="min-w-0 truncate text-sm text-muted">
               {{ metricConfigs[metric.key].label }}
             </div>
             <div class="flex items-center gap-2">
-              <div class="whitespace-nowrap text-sm font-semibold text-highlighted">
+              <div class="whitespace-nowrap text-sm font-semibold tabular-nums text-highlighted">
                 <template v-if="metric.key === 'sleep'">
                   <template v-if="userStore.profile.recentSleep">
                     {{ userStore.profile.recentSleep.toFixed(1) }}
-                    <span class="text-2xs opacity-70">h</span>
+                    <span class="text-xs font-normal text-muted">h</span>
                     <span
                       v-if="
                         userStore.profile.recentSleepDate &&
@@ -514,27 +470,28 @@
                 <template v-else-if="metric.key === 'hrv'">
                   <template v-if="userStore.profile.recentHRV">
                     {{ Math.round(userStore.profile.recentHRV) }}
-                    <span class="text-2xs opacity-70">ms</span>
+                    <span class="text-xs font-normal text-muted">ms</span>
                   </template>
                   <template v-else>N/A</template>
                 </template>
                 <template v-else-if="metric.key === 'rhr'">
                   <template v-if="userStore.profile.restingHr">
-                    {{ userStore.profile.restingHr }} <span class="text-2xs opacity-70">bpm</span>
+                    {{ userStore.profile.restingHr }}
+                    <span class="text-xs font-normal text-muted">bpm</span>
                   </template>
                   <template v-else>N/A</template>
                 </template>
                 <template v-else-if="metric.key === 'bodyFat'">
                   <template v-if="userStore.profile.recentBodyFat != null">
                     {{ userStore.profile.recentBodyFat.toFixed(1) }}
-                    <span class="text-2xs opacity-70">%</span>
+                    <span class="text-xs font-normal text-muted">%</span>
                   </template>
                   <template v-else>N/A</template>
                 </template>
                 <template v-else-if="metric.key === 'recovery'">
                   <template v-if="userStore.profile.recentRecoveryScore">
                     {{ userStore.profile.recentRecoveryScore }}
-                    <span class="text-2xs opacity-70">%</span>
+                    <span class="text-xs font-normal text-muted">%</span>
                   </template>
                   <template v-else>N/A</template>
                 </template>
@@ -552,7 +509,8 @@
                 </template>
                 <template v-else-if="metric.key === 'spO2'">
                   <template v-if="userStore.profile.recentSpO2">
-                    {{ userStore.profile.recentSpO2 }} <span class="text-2xs opacity-70">%</span>
+                    {{ userStore.profile.recentSpO2 }}
+                    <span class="text-xs font-normal text-muted">%</span>
                   </template>
                   <template v-else>N/A</template>
                 </template>
@@ -566,14 +524,14 @@
                 <template v-else-if="metric.key === 'respiration'">
                   <template v-if="userStore.profile.recentRespiration">
                     {{ userStore.profile.recentRespiration }}
-                    <span class="text-2xs opacity-70">brpm</span>
+                    <span class="text-xs font-normal text-muted">brpm</span>
                   </template>
                   <template v-else>N/A</template>
                 </template>
                 <template v-else-if="metric.key === 'skinTemp'">
                   <template v-if="userStore.profile.recentSkinTemp != null">
                     {{ userStore.profile.recentSkinTemp.toFixed(2) }}
-                    <span class="text-2xs opacity-70">°C</span>
+                    <span class="text-xs font-normal text-muted">°C</span>
                   </template>
                   <template v-else>N/A</template>
                 </template>
@@ -629,7 +587,7 @@
                 width: (userStore.profile.recentSleepDeep / sleepStageTotalSecs) * 100 + '%'
               }"
             >
-              <div class="h-full w-full bg-indigo-600" />
+              <div class="h-full w-full bg-indigo-700 dark:bg-indigo-500" />
             </UTooltip>
             <UTooltip
               v-if="userStore.profile.recentSleepRem"
@@ -639,7 +597,7 @@
                 width: (userStore.profile.recentSleepRem / sleepStageTotalSecs) * 100 + '%'
               }"
             >
-              <div class="h-full w-full bg-purple-500" />
+              <div class="h-full w-full bg-indigo-500 dark:bg-indigo-400" />
             </UTooltip>
             <UTooltip
               v-if="userStore.profile.recentSleepLight"
@@ -653,7 +611,7 @@
                 width: (userStore.profile.recentSleepLight / sleepStageTotalSecs) * 100 + '%'
               }"
             >
-              <div class="h-full w-full bg-blue-400" />
+              <div class="h-full w-full bg-indigo-300 dark:bg-indigo-300" />
             </UTooltip>
             <UTooltip
               v-if="userStore.profile.recentSleepAwake"
@@ -667,24 +625,24 @@
                 width: (userStore.profile.recentSleepAwake / sleepStageTotalSecs) * 100 + '%'
               }"
             >
-              <div class="h-full w-full bg-rose-400" />
+              <div class="h-full w-full bg-accented" />
             </UTooltip>
           </div>
           <div class="flex items-center gap-4 mt-2">
             <div class="flex items-center gap-1.5">
-              <div class="w-1.5 h-1.5 rounded-full bg-indigo-600" />
+              <div class="w-1.5 h-1.5 rounded-full bg-indigo-700 dark:bg-indigo-500" />
               <span class="text-2xs text-muted">{{ t('athlete_profile_sleep_deep') }}</span>
             </div>
             <div class="flex items-center gap-1.5">
-              <div class="w-1.5 h-1.5 rounded-full bg-purple-500" />
+              <div class="w-1.5 h-1.5 rounded-full bg-indigo-500 dark:bg-indigo-400" />
               <span class="text-2xs text-muted">REM</span>
             </div>
             <div class="flex items-center gap-1.5">
-              <div class="w-1.5 h-1.5 rounded-full bg-blue-400" />
+              <div class="w-1.5 h-1.5 rounded-full bg-indigo-300 dark:bg-indigo-300" />
               <span class="text-2xs text-muted">{{ t('athlete_profile_sleep_light') }}</span>
             </div>
             <div v-if="userStore.profile.recentSleepAwake" class="flex items-center gap-1.5">
-              <div class="w-1.5 h-1.5 rounded-full bg-rose-400" />
+              <div class="w-1.5 h-1.5 rounded-full bg-accented" />
               <span class="text-2xs text-muted">{{ t('athlete_profile_sleep_awake') }}</span>
             </div>
           </div>
@@ -707,7 +665,7 @@
       <div v-if="showUpcomingEventsSection" :class="profileModuleStaticClass">
         <div class="flex items-center justify-between mb-3">
           <div class="flex items-center gap-2">
-            <p class="text-xs font-semibold text-cyan-600 dark:text-cyan-400">
+            <p class="text-sm font-semibold text-highlighted">
               {{ t('athlete_profile_upcoming_events') }}
             </p>
             <UBadge color="neutral" variant="soft" size="xs">
@@ -749,7 +707,7 @@
               </p>
             </div>
 
-            <span class="text-xs font-semibold text-cyan-700 dark:text-cyan-300 shrink-0">
+            <span class="text-xs font-medium text-muted shrink-0">
               {{ formatDaysUntilEvent(event.date) }}
             </span>
             <UIcon
@@ -774,12 +732,13 @@
   const { t } = useTranslate('dashboard')
   const userStore = useUserStore()
 
-  const profileModuleClass =
-    'group block w-full text-left px-4 py-4 sm:p-4 border-b border-default sm:border-b-0 last:border-b-0 sm:rounded-xl sm:bg-muted/50 sm:ring-1 sm:ring-inset sm:ring-default sm:hover:ring-primary-500/50 transition-all duration-200'
+  const profileModuleClass = 'group block w-full py-4 text-left first:pt-0 last:pb-0'
 
-  const profileModuleStaticClass =
-    'w-full px-4 py-4 sm:p-4 border-b border-default sm:border-b-0 last:border-b-0 sm:rounded-xl sm:bg-muted/50 sm:ring-1 sm:ring-inset sm:ring-default'
+  const profileModuleStaticClass = 'w-full py-4 last:pb-0'
   const integrationStore = useIntegrationStore()
+  const profileCountry = computed(() =>
+    countries.find((c) => c.code === userStore.profile?.country)
+  )
   const { formatDate, formatDateUTC, getUserLocalDate, timezone } = useFormat()
   const { formatLocalizedDate } = useLocalizedDate()
   const { checkProfileStale, checkWellnessStale } = useDataStatus()
@@ -919,164 +878,102 @@
   const metricConfigs = computed<Record<string, any>>(() => ({
     // Profile Info
     maxHr: {
-      icon: 'i-heroicons-heart-solid',
-      iconColor: 'text-rose-500',
       label: t.value('athlete_profile_max_hr')
     },
     restingHr: {
-      icon: 'i-heroicons-heart',
-      iconColor: 'text-rose-500',
       label: t.value('athlete_profile_resting_hr')
     },
     lthr: {
-      icon: 'i-heroicons-fire',
-      iconColor: 'text-rose-500',
       label: 'LTHR'
     },
     age: {
-      icon: 'i-heroicons-calendar',
-      iconColor: 'text-rose-500',
       label: t.value('athlete_profile_age')
     },
     height: {
-      icon: 'i-heroicons-arrows-up-down',
-      iconColor: 'text-rose-500',
       label: t.value('athlete_profile_height')
     },
     // Training Load
     ctl: {
-      icon: 'i-heroicons-presentation-chart-line',
-      iconColor: 'text-purple-500',
       label: 'CTL',
       sublabel: t.value('athlete_profile_sub_fitness')
     },
     atl: {
-      icon: 'i-heroicons-bolt',
-      iconColor: 'text-purple-500',
       label: 'ATL',
       sublabel: t.value('athlete_profile_sub_fatigue')
     },
     tsb: {
-      icon: 'i-heroicons-chart-bar',
-      iconColor: '', // Handled by dynamic logic
       label: 'TSB',
       sublabel: t.value('athlete_profile_sub_form')
     },
     // Core Performance
     ftp: {
-      icon: 'i-heroicons-bolt-solid',
-      iconColor: 'text-amber-500',
       label: t.value('athlete_profile_default_ftp')
     },
     rideFtp: {
-      icon: 'i-lucide-bike',
-      iconColor: 'text-amber-500',
       label: t.value('athlete_profile_ride_ftp')
     },
     runFtp: {
-      icon: 'i-lucide-person-standing',
-      iconColor: 'text-amber-500',
       label: t.value('athlete_profile_run_ftp')
     },
     swimFtp: {
-      icon: 'i-lucide-waves',
-      iconColor: 'text-amber-500',
       label: t.value('athlete_profile_swim_ftp')
     },
     skiFtp: {
-      icon: 'i-lucide-trees',
-      iconColor: 'text-amber-500',
       label: t.value('athlete_profile_ski_ftp')
     },
     weight: {
-      icon: 'i-heroicons-scale',
-      iconColor: 'text-amber-500',
       label: t.value('athlete_profile_weight')
     },
     wKg: {
-      icon: 'i-heroicons-chart-bar-square',
-      iconColor: 'text-amber-500',
       label: t.value('athlete_profile_default_wkg')
     },
     wPrime: {
-      icon: 'i-heroicons-battery-100',
-      iconColor: 'text-amber-500',
       label: "W'"
     },
     thresholdPace: {
-      icon: 'i-lucide-activity',
-      iconColor: 'text-amber-500',
       label: t.value('athlete_profile_pace')
     },
     // Wellness
     sleep: {
-      icon: 'i-heroicons-moon',
-      iconColor: 'text-indigo-500',
       label: t.value('athlete_profile_short_sleep')
     },
     hrv: {
-      icon: 'i-heroicons-heart',
-      iconColor: 'text-indigo-500',
       label: 'HRV'
     },
     rhr: {
-      icon: 'i-heroicons-heart',
-      iconColor: 'text-indigo-500',
       label: 'RHR'
     },
     bodyFat: {
-      icon: 'i-heroicons-scale',
-      iconColor: 'text-indigo-500',
       label: t.value('athlete_profile_short_body_fat')
     },
     recovery: {
-      icon: 'i-heroicons-bolt',
-      iconColor: 'text-indigo-500',
       label: t.value('athlete_profile_short_recovery')
     },
     readiness: {
-      icon: 'i-lucide-activity',
-      iconColor: 'text-indigo-500',
       label: t.value('athlete_profile_short_readiness')
     },
     fatigue: {
-      icon: 'i-lucide-frown',
-      iconColor: 'text-indigo-500',
       label: t.value('athlete_profile_short_fatigue')
     },
     stress: {
-      icon: 'i-heroicons-cloud',
-      iconColor: 'text-indigo-500',
       label: t.value('athlete_profile_short_stress')
     },
     mood: {
-      icon: 'i-lucide-smile',
-      iconColor: 'text-indigo-500',
       label: t.value('athlete_profile_short_mood')
     },
     spO2: {
-      icon: 'i-lucide-activity',
-      iconColor: 'text-indigo-500',
       label: 'SPO2'
     },
     bloodPressure: {
-      icon: 'i-heroicons-heart-solid',
-      iconColor: 'text-indigo-500',
       label: t.value('athlete_profile_short_blood_pressure')
     },
     respiration: {
-      icon: 'i-lucide-wind',
-      iconColor: 'text-indigo-500',
       label: t.value('athlete_profile_short_respiration')
     },
     skinTemp: {
-      icon: 'i-lucide-thermometer',
-      iconColor: 'text-indigo-500',
       label: t.value('athlete_profile_short_temp')
     },
     vo2max: {
-      icon: 'i-heroicons-chart-pie',
-      iconColor: 'text-indigo-500',
       label: t.value('athlete_profile_short_vo2max')
     }
   }))
@@ -1206,15 +1103,7 @@
     if (val >= 5) return 'text-green-600 dark:text-green-400'
     if (val < -30) return 'text-red-600 dark:text-red-400'
     if (val < -10) return 'text-orange-600 dark:text-orange-400'
-    return 'text-gray-900 dark:text-white'
-  }
-
-  function getTSBIconColor(tsb: number | undefined) {
-    const val = tsb ?? 0
-    if (val >= 5) return 'text-green-500'
-    if (val < -30) return 'text-red-500'
-    if (val < -10) return 'text-orange-500'
-    return 'text-gray-400'
+    return 'text-highlighted'
   }
 
   function getValueForKey(key: string) {

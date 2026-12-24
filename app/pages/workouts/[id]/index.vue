@@ -2,6 +2,7 @@
   <UDashboardPanel id="workout-detail" :ui="{ body: 'p-0' }">
     <template #header>
       <UDashboardNavbar
+        :ui="{ title: 'lg:hidden!' }"
         :title="workout ? t('detail_page_title', { title: workout.title }) : t('details_title')"
       >
         <template #leading>
@@ -42,7 +43,7 @@
             <UButton
               icon="i-heroicons-adjustments-horizontal"
               color="neutral"
-              variant="outline"
+              variant="ghost"
               size="sm"
               class="hidden sm:inline-flex"
               @click="
@@ -56,7 +57,7 @@
             <UButton
               icon="i-heroicons-share"
               color="neutral"
-              variant="outline"
+              variant="ghost"
               size="sm"
               class="hidden sm:flex"
               @click="
@@ -73,9 +74,9 @@
                 isWorkoutInComparison(workout.id) ? 'i-lucide-check' : 'i-lucide-git-compare-arrows'
               "
               color="neutral"
-              variant="outline"
+              variant="ghost"
               size="sm"
-              class="hidden 2xl:inline-flex font-semibold"
+              class="hidden 2xl:inline-flex"
               @click="
                 () => {
                   void toggleWorkoutComparison()
@@ -92,9 +93,9 @@
               v-if="workout"
               icon="i-heroicons-bookmark"
               color="neutral"
-              variant="outline"
+              variant="ghost"
               size="sm"
-              class="hidden 2xl:inline-flex font-semibold"
+              class="hidden 2xl:inline-flex"
               :loading="savingToLibrary"
               @click="
                 () => {
@@ -161,7 +162,7 @@
                 :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
                 icon="i-heroicons-ellipsis-horizontal"
                 color="neutral"
-                variant="outline"
+                variant="ghost"
                 size="sm"
               />
             </UDropdownMenu>
@@ -195,7 +196,7 @@
             variant="ghost"
             color="neutral"
             size="sm"
-            class="shrink-0 whitespace-nowrap px-3 sm:px-4"
+            class="shrink-0 whitespace-nowrap px-3"
             :aria-label="section.label"
             @click="
               () => {
@@ -203,7 +204,7 @@
               }
             "
           >
-            <UIcon :name="section.icon" class="h-4 w-4 sm:mr-2" />
+            <UIcon :name="section.icon" class="size-4 sm:hidden" />
             <span class="hidden sm:inline">{{ section.label }}</span>
           </UButton>
         </div>
@@ -212,51 +213,26 @@
 
     <template #body>
       <div
-        class="max-w-5xl mx-auto w-full p-0 sm:p-6 pb-24 space-y-0 sm:space-y-8 overflow-x-hidden"
+        class="max-w-6xl mx-auto w-full p-0 sm:p-6 pb-24 space-y-0 sm:space-y-6 overflow-x-hidden"
       >
         <!-- DESKTOP COMMAND CENTER HUD (hidden sm:block) -->
         <div v-if="workout && !loading" class="hidden sm:flex flex-col gap-6">
-          <!-- TOP SECTION: TITLE, MAP & ACTIONS -->
-          <div
-            class="relative overflow-hidden rounded-xl bg-default border border-default p-8 flex flex-col gap-6 group/header shadow-sm"
-          >
-            <!-- GHOST BACKGROUND ROUTE -->
-            <UiWorkoutRoutePreview
-              v-if="workout.summaryPolyline"
-              :polyline="workout.summaryPolyline"
-              mode="background"
-              class="opacity-[0.05] group-hover/header:opacity-[0.15] z-0 transition-opacity duration-700"
-            />
-
-            <!-- SCRIM -->
-            <div
-              class="absolute inset-0 bg-gradient-to-r from-white via-white/80 to-transparent dark:from-gray-900 dark:via-gray-900/80 dark:to-transparent z-[1] pointer-events-none"
-            />
-
-            <div class="relative z-10 flex items-start justify-between">
-              <div class="flex flex-col gap-4 max-w-2xl">
-                <!-- Date & Nav -->
-                <div class="flex items-center gap-4">
-                  <div class="flex flex-col">
-                    <span class="text-xs text-primary-500 font-semibold">
-                      {{ formatDateWeekday(workout.date) }}
-                    </span>
-                    <span class="text-xs text-muted font-medium">
-                      {{ formatDatePrimary(workout.date) }}
-                    </span>
-                    <span class="tabular-nums text-2xs text-muted font-semibold">
-                      {{ formatTimeOnly(workout.date) }}
-                    </span>
-                  </div>
-                  <div class="h-8 w-px bg-accented" />
-                  <div class="flex items-center gap-2">
+          <!-- TITLE, MAP & ACTIONS -->
+          <div class="flex flex-col gap-5">
+            <div class="flex items-start justify-between gap-6">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-x-2 text-sm text-muted">
+                  <span>
+                    {{ formatDateWeekday(workout.date) }}, {{ formatDatePrimary(workout.date) }} ·
+                    {{ formatTimeOnly(workout.date) }}
+                  </span>
+                  <span class="flex items-center">
                     <UButton
                       :aria-label="$t({ key: 'a11y_previous', ns: 'common' })"
                       icon="i-heroicons-chevron-left"
                       color="neutral"
-                      variant="subtle"
+                      variant="ghost"
                       size="xs"
-                      class="rounded-lg bg-elevated border-default hover:bg-accented"
                       @click="
                         () => {
                           void navigateDate(-1)
@@ -267,198 +243,84 @@
                       :aria-label="$t({ key: 'a11y_next', ns: 'common' })"
                       icon="i-heroicons-chevron-right"
                       color="neutral"
-                      variant="subtle"
+                      variant="ghost"
                       size="xs"
-                      class="rounded-lg bg-elevated border-default hover:bg-accented"
                       @click="
                         () => {
                           void navigateDate(1)
                         }
                       "
                     />
-
-                    <!-- Data Attribution (Desktop) -->
-                    <div
-                      class="ml-2 opacity-40 grayscale hover:opacity-100 hover:grayscale-0 transition-all duration-300 scale-90 origin-left"
-                    >
-                      <UiDataAttribution
-                        v-if="
-                          [
-                            'strava',
-                            'garmin',
-                            'zwift',
-                            'apple_health',
-                            'whoop',
-                            'intervals',
-                            'withings',
-                            'hevy',
-                            'wahoo',
-                            'rouvy',
-                            'fit_file'
-                          ].includes(workout.source)
-                        "
-                        :provider="workout.source"
-                        :device-name="workout.deviceName"
-                        :fallback-label="getWorkoutSourceLabel(workout, t)"
-                        mode="minimal"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Title & Achievements -->
-                <div class="flex flex-col gap-3">
-                  <div class="flex flex-col gap-3">
-                    <h1
-                      class="text-2xl font-bold tracking-tight text-highlighted transition-all duration-500"
-                      :class="[workout.title.length > 25 ? 'text-2xl lg:text-3xl' : 'text-3xl']"
-                    >
-                      {{ workout.title }}
-                    </h1>
-
-                    <!-- Personal Best Badges -->
-                    <div v-if="achievements.length > 0" class="flex flex-wrap items-center gap-2">
-                      <template v-for="pb in achievements" :key="pb.type">
-                        <UTooltip
-                          :text="`${pb.label}: ${pb.displayValue}${pb.unit === 's' ? '' : pb.unit}`"
-                        >
-                          <div
-                            class="flex items-center gap-1.5 whitespace-nowrap bg-yellow-500/10 text-yellow-600 dark:text-yellow-500 px-2.5 py-1 rounded-full border border-yellow-500/20 font-semibold text-xs animate-pulse-slow"
-                          >
-                            <UIcon name="i-heroicons-trophy" class="w-3 h-3" />
-                            {{ pb.label }}
-                          </div>
-                        </UTooltip>
-                      </template>
-                    </div>
-                  </div>
-
-                  <!-- Meta Info & Tags Trigger -->
-                  <div class="flex items-center gap-4 text-xs text-muted">
-                    <div class="flex items-center gap-2">
-                      <UIcon
-                        :name="getWorkoutIcon(workout.type)"
-                        class="w-4 h-4"
-                        :class="getWorkoutColorClass(workout.type)"
-                      />
-                      <span>{{
-                        workout.type ? formatActivityType(workout.type) : t('detail_activity')
-                      }}</span>
-                    </div>
-                    <span class="opacity-30">•</span>
-                    <div class="flex items-center gap-1">
-                      <UIcon name="i-heroicons-clock" class="w-3.5 h-3.5 opacity-50" />
-                      {{ formatDuration(workout.durationSec) }}
-                    </div>
-
-                    <!-- Device Name (Desktop) -->
-                    <template v-if="workout.deviceName">
-                      <span class="opacity-30">•</span>
-                      <div class="flex items-center gap-1">
-                        <UIcon name="i-heroicons-cpu-chip" class="w-3.5 h-3.5 opacity-50" />
-                        <span class="truncate max-w-[150px]">{{ workout.deviceName }}</span>
-                      </div>
-                    </template>
-
-                    <span class="opacity-30">•</span>
-                    <UButton
-                      color="neutral"
-                      variant="ghost"
-                      size="xs"
-                      icon="i-heroicons-hashtag"
-                      class="hover:text-primary-500 p-0 h-auto font-semibold"
-                      @click="
-                        () => {
-                          showTagEditor = !showTagEditor
-                        }
-                      "
-                    >
-                      <span v-if="workout.tags?.length" class="ml-1">{{
-                        t('detail_tags_count', { count: workout.tags.length })
-                      }}</span>
-                      <span v-else class="ml-1 text-2xs">{{ t('detail_add_tags') }}</span>
-                    </UButton>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Action Stack -->
-              <div class="flex items-center gap-4">
-                <!-- Map Preview -->
-                <NuxtLink
-                  v-if="workout.summaryPolyline"
-                  :to="`/workouts/${workout.id}/map`"
-                  class="shrink-0 w-24 h-24 rounded-xl bg-black border border-white/10 overflow-hidden relative group shadow-sm hover:border-primary-500/50 transition-all duration-500"
-                >
-                  <UiWorkoutRoutePreview
-                    :polyline="workout.summaryPolyline"
-                    size="w-full h-full"
-                    class="text-primary-500/40"
+                  </span>
+                  <UiDataAttribution
+                    v-if="
+                      [
+                        'strava',
+                        'garmin',
+                        'zwift',
+                        'apple_health',
+                        'whoop',
+                        'intervals',
+                        'withings',
+                        'hevy',
+                        'wahoo',
+                        'rouvy',
+                        'fit_file'
+                      ].includes(workout.source)
+                    "
+                    :provider="workout.source"
+                    :device-name="workout.deviceName"
+                    :fallback-label="getWorkoutSourceLabel(workout, t)"
+                    mode="minimal"
                   />
-                  <div
-                    class="absolute inset-0 bg-primary-500/5 group-hover:bg-primary-500/10 transition-colors"
-                  />
-                  <div
-                    class="absolute bottom-0 left-0 right-0 py-1 bg-black/60 backdrop-blur-sm text-center"
+                </div>
+                <h1 class="mt-1 text-2xl font-bold tracking-tight text-highlighted lg:text-3xl">
+                  {{ workout.title }}
+                </h1>
+                <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+                  <UIcon :name="getWorkoutIcon(workout.type)" class="size-4 shrink-0" />
+                  <span>{{
+                    workout.type ? formatActivityType(workout.type) : t('detail_activity')
+                  }}</span>
+                  <template v-if="workout.deviceName">
+                    <span aria-hidden="true">·</span>
+                    <span class="max-w-60 truncate">{{ workout.deviceName }}</span>
+                  </template>
+                  <span aria-hidden="true">·</span>
+                  <UButton
+                    color="neutral"
+                    variant="ghost"
+                    size="xs"
+                    icon="i-heroicons-hashtag"
+                    class="hover:text-primary-500 p-0 h-auto font-semibold"
+                    @click="
+                      () => {
+                        showTagEditor = !showTagEditor
+                      }
+                    "
                   >
-                    <span class="text-2xs font-semibold text-primary-400">{{
-                      t('detail_analysis_upper')
+                    <span v-if="workout.tags?.length" class="ml-1">{{
+                      t('detail_tags_count', { count: workout.tags.length })
                     }}</span>
-                  </div>
-                </NuxtLink>
-
-                <div class="flex flex-col gap-2">
-                  <UButton
-                    icon="i-heroicons-pencil-square"
-                    color="neutral"
-                    variant="subtle"
-                    size="sm"
-                    class="bg-white/5 border-white/5 hover:bg-white/10 font-semibold"
-                    @click="
-                      () => {
-                        isEditModalOpen = true
-                      }
-                    "
-                  >
-                    {{ t('controls_edit') }}
-                  </UButton>
-                  <UButton
-                    icon="i-heroicons-share"
-                    color="neutral"
-                    variant="subtle"
-                    size="sm"
-                    class="bg-white/5 border-white/5 hover:bg-white/10 font-semibold"
-                    @click="
-                      () => {
-                        isShareModalOpen = true
-                      }
-                    "
-                  >
-                    {{ t('controls_share') }}
-                  </UButton>
-                  <UButton
-                    icon="i-heroicons-trash"
-                    color="error"
-                    variant="subtle"
-                    size="sm"
-                    class="bg-red-500/5 border-red-500/10 hover:bg-red-500/10 font-semibold"
-                    @click="
-                      () => {
-                        isDeleteModalOpen = true
-                      }
-                    "
-                  >
-                    {{ t('controls_delete') }}
+                    <span v-else class="ml-1 text-2xs">{{ t('detail_add_tags') }}</span>
                   </UButton>
                 </div>
               </div>
+              <NuxtLink
+                v-if="workout.summaryPolyline"
+                :to="`/workouts/${workout.id}/map`"
+                class="shrink-0 w-28 h-24 rounded-xl bg-muted border border-default overflow-hidden relative group hover:border-accented transition-all duration-500"
+              >
+                <UiWorkoutRoutePreview
+                  :polyline="workout.summaryPolyline"
+                  size="w-full h-full"
+                  class="text-primary"
+                />
+              </NuxtLink>
             </div>
 
             <!-- Tag Editor Panel (Desktop) -->
-            <div
-              v-if="showTagEditor"
-              class="relative z-10 p-6 bg-white/[0.02] border border-white/5 rounded-xl"
-            >
+            <div v-if="showTagEditor" class="border-t border-default pt-4">
               <div class="flex flex-col gap-4">
                 <div class="flex items-start justify-between gap-6">
                   <div class="flex-1">
@@ -525,277 +387,97 @@
             <!-- Description (Desktop) -->
             <div
               v-if="workout.description"
-              class="relative z-10 p-6 bg-white/[0.01] border-l-2 border-primary-500/20 rounded-r-xl text-muted font-medium leading-relaxed whitespace-pre-wrap"
+              class="max-w-3xl whitespace-pre-wrap text-sm leading-relaxed text-default"
             >
               {{ workout.description }}
             </div>
           </div>
 
-          <!-- HERO HUD ROW: UNIFIED COMMAND CENTER -->
-          <div
-            class="relative overflow-hidden rounded-xl bg-default border border-default p-1 flex items-stretch group/hero shadow-sm"
-          >
+          <!-- KEY NUMBERS -->
+          <UCard>
+            <dl class="grid grid-cols-3 gap-x-4 gap-y-5 lg:flex lg:justify-between">
+              <div v-for="stat in keyStats" :key="stat.label">
+                <dt class="text-xs text-muted">{{ stat.label }}</dt>
+                <dd class="whitespace-nowrap text-2xl font-semibold tabular-nums text-highlighted">
+                  {{ stat.value
+                  }}<span v-if="stat.unit" class="ml-1 text-sm font-normal text-muted">{{
+                    stat.unit
+                  }}</span>
+                </dd>
+              </div>
+            </dl>
+
+            <!-- Personal bests set in this workout -->
             <div
-              class="absolute inset-0 ring-1 ring-inset ring-primary-500/10 opacity-0 group-hover/hero:opacity-100 transition-opacity duration-500 pointer-events-none"
-            />
-
-            <!-- Primary Group: Distance, Time, TSS -->
-            <div class="flex flex-1 items-center justify-around gap-2 py-6 px-3">
-              <div v-if="workout.distanceMeters" class="flex-1 flex flex-col items-center gap-1">
-                <span class="text-xs font-medium text-muted">{{ t('metrics_distance') }}</span>
-                <div class="flex items-baseline gap-1.5">
-                  <span
-                    class="whitespace-nowrap text-2xl xl:text-3xl 2xl:text-3xl font-bold text-highlighted tracking-tight"
-                  >
-                    {{ distanceValue(workout.distanceMeters) }}
-                  </span>
-                  <span class="text-xs font-medium text-muted opacity-50">{{ distanceUnit }}</span>
-                </div>
-              </div>
-              <div class="w-px h-12 bg-accented" />
-              <div class="flex-1 flex flex-col items-center gap-1">
-                <span class="text-xs font-medium text-muted">{{ t('detail_time') }}</span>
-                <span
-                  class="whitespace-nowrap text-2xl xl:text-3xl 2xl:text-3xl font-bold text-highlighted tracking-tight"
-                >
-                  {{ formatDurationShort(workout.durationSec) }}
-                </span>
-              </div>
-              <div class="w-px h-12 bg-accented" />
-              <div
-                v-if="workout.tss || workout.trainingLoad"
-                class="flex-1 flex flex-col items-center gap-1"
-              >
-                <span class="text-xs font-medium text-muted">{{ t('detail_tss_load') }}</span>
-                <span
-                  class="whitespace-nowrap text-2xl xl:text-3xl 2xl:text-3xl font-bold tabular-nums tracking-tight animate-pulse-slow"
-                  :class="getIntensityColorClass(workout.intensity, 'text')"
-                >
-                  {{ Math.round(workout.tss || workout.trainingLoad) }}
-                </span>
-              </div>
-            </div>
-
-            <!-- SECONDARY GROUP DIVIDER -->
-            <div class="w-px bg-accented my-4" />
-
-            <!-- Secondary Group: Power, HR, Gain -->
-            <div
-              class="flex flex-1 items-center justify-around py-6 px-4 bg-gray-50/50 dark:bg-white/[0.01]"
+              v-if="achievements.length > 0"
+              class="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-default pt-4 text-sm"
             >
-              <div v-if="workout.averageWatts" class="flex flex-col items-center gap-1">
-                <span class="text-xs font-medium text-muted">{{ t('detail_power') }}</span>
-                <div class="flex items-baseline gap-1">
-                  <span
-                    class="text-2xl font-bold text-purple-600 dark:text-purple-400 tabular-nums"
-                    >{{ workout.averageWatts }}</span
-                  >
-                  <span class="text-xs font-medium text-muted opacity-50">W</span>
-                </div>
-              </div>
-              <div v-if="workout.normalizedPower" class="flex flex-col items-center gap-1">
-                <span class="text-xs font-medium text-muted">NP</span>
-                <div class="flex items-baseline gap-1">
-                  <span
-                    class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 tabular-nums"
-                    >{{ workout.normalizedPower }}</span
-                  >
-                  <span class="text-xs font-medium text-muted opacity-50">W</span>
-                </div>
-              </div>
-              <div v-if="workout.averageHr" class="flex flex-col items-center gap-1">
-                <span class="text-xs font-medium text-muted">{{ t('detail_heart') }}</span>
-                <div class="flex items-baseline gap-1">
-                  <span class="text-2xl font-bold text-pink-600 dark:text-pink-400 tabular-nums">{{
-                    workout.averageHr
-                  }}</span>
-                  <span class="text-xs font-medium text-muted opacity-50">bpm</span>
-                </div>
-              </div>
-              <div v-if="workout.elevationGain" class="flex flex-col items-center gap-1">
-                <span class="text-xs font-medium text-muted">{{ t('detail_gain') }}</span>
-                <div class="flex items-baseline gap-1">
-                  <span class="text-2xl font-bold text-highlighted">{{
-                    Math.round(
-                      convertElevation(
-                        workout.elevationGain,
-                        userStore.profile?.distanceUnits || 'Kilometers'
-                      )
-                    )
-                  }}</span>
-                  <span class="text-xs font-medium text-muted opacity-50">{{
-                    getElevationUnitLabel(userStore.profile?.distanceUnits || 'Kilometers')
-                  }}</span>
-                </div>
-              </div>
+              <UIcon name="i-heroicons-trophy" class="size-4 text-warning" />
+              <span v-for="pb in achievements" :key="pb.type" class="text-muted">
+                {{ pb.label }}
+                <span class="font-medium tabular-nums text-highlighted"
+                  >{{ pb.displayValue }}{{ pb.unit === 's' ? '' : pb.unit }}</span
+                >
+              </span>
             </div>
-          </div>
+          </UCard>
 
-          <!-- PERFORMANCE & IMPACT SIDE-BY-SIDE -->
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+          <div class="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-2">
             <!-- Performance Summary -->
-            <div class="bg-default rounded-xl border border-default p-6 flex flex-col shadow-sm">
-              <h2 class="text-lg font-semibold text-highlighted mb-6 flex items-center gap-2">
-                <UIcon name="i-heroicons-chart-bar" class="w-4 h-4 text-primary-500" />
-                {{ t('detail_performance_metrics') }}
-              </h2>
+            <UCard>
+              <template #header>
+                <h2 class="text-base font-semibold text-highlighted">
+                  {{ t('detail_performance_metrics') }}
+                </h2>
+              </template>
+              <dl v-if="scoreRows.length" class="space-y-3">
+                <div v-for="row in scoreRows" :key="row.label" class="flex items-center gap-4">
+                  <dt class="w-28 shrink-0 text-sm text-muted">{{ row.label }}</dt>
+                  <dd class="flex flex-1 items-center gap-4">
+                    <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-elevated">
+                      <div
+                        class="h-full rounded-full bg-primary"
+                        :style="{ width: `${row.value * 10}%` }"
+                      />
+                    </div>
+                    <span
+                      class="w-6 text-right text-sm font-semibold tabular-nums text-highlighted"
+                      >{{ row.value }}</span
+                    >
+                  </dd>
+                </div>
+              </dl>
+              <p v-else class="text-sm text-muted">{{ t('detail_no_score_data') }}</p>
+            </UCard>
 
-              <div class="flex-1 min-h-[220px]">
-                <PerformanceScoreChart
-                  v-if="workout.overallScore || workout.technicalScore"
-                  :scores="{
-                    overall: workout.overallScore,
-                    technical: workout.technicalScore,
-                    effort: workout.effortScore,
-                    pacing: workout.pacingScore,
-                    execution: workout.executionScore
-                  }"
-                />
-                <div
-                  v-else
-                  class="h-full flex flex-col items-center justify-center text-center opacity-40"
-                >
-                  <UIcon name="i-heroicons-sparkles" class="w-8 h-8 mb-2" />
-                  <span class="text-xs font-semibold">{{ t('detail_no_score_data') }}</span>
-                </div>
-              </div>
-            </div>
-
-            <!-- System Impact Grid (Condensed 2x2) -->
-            <div class="bg-default rounded-xl border border-default p-6 flex flex-col shadow-sm">
-              <h2 class="text-lg font-semibold text-highlighted mb-6 flex items-center gap-2">
-                <UIcon name="i-heroicons-heart" class="w-4 h-4 text-orange-500" />
-                {{ t('impact_header') }}
-              </h2>
-
-              <div class="grid grid-cols-2 gap-4 flex-1">
-                <!-- CTL -->
-                <div
-                  class="p-4 rounded-xl border border-[#00DC82]/10 bg-[#00DC82]/[0.02] flex flex-col justify-between cursor-pointer hover:bg-[#00DC82]/[0.05] transition-all group"
-                  @click="
-                    () => {
-                      handleOpenMetric({
-                        key: 'Fitness (CTL)',
-                        value: workout.ctl ? Math.round(workout.ctl) : 0
-                      })
-                    }
-                  "
-                >
-                  <div class="flex items-center gap-2 opacity-60">
-                    <UIcon name="i-heroicons-heart" class="w-3 h-3 text-[#00DC82]" />
-                    <UTooltip
-                      :popper="{ placement: 'top' }"
-                      :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
-                      arrow
+            <!-- Load and form after this workout -->
+            <UCard>
+              <template #header>
+                <h2 class="text-base font-semibold text-highlighted">{{ t('impact_header') }}</h2>
+              </template>
+              <ul class="-my-2 divide-y divide-default">
+                <li v-for="row in impactRows" :key="row.key">
+                  <UTooltip :text="row.help" :ui="{ content: 'h-auto max-w-72 whitespace-normal' }">
+                    <button
+                      type="button"
+                      class="group flex w-full items-center justify-between py-2 text-left"
+                      @click="
+                        () => {
+                          handleOpenMetric({ key: row.key, value: row.metric })
+                        }
+                      "
                     >
-                      <span class="text-2xs font-semibold border-b border-dashed border-zinc-700">{{
-                        t('detail_fitness_ctl')
+                      <span class="text-sm text-muted group-hover:text-highlighted">{{
+                        row.label
                       }}</span>
-                      <template #content>
-                        <div class="text-left text-sm">{{ tt('fitness_ctl') }}</div>
-                      </template>
-                    </UTooltip>
-                  </div>
-                  <span class="text-3xl font-bold text-highlighted">{{
-                    workout.ctl ? Math.round(workout.ctl) : '-'
-                  }}</span>
-                </div>
-                <!-- ATL -->
-                <div
-                  class="p-4 rounded-xl border border-orange-500/10 bg-orange-500/[0.02] flex flex-col justify-between cursor-pointer hover:bg-orange-500/[0.05] transition-all group"
-                  @click="
-                    () => {
-                      handleOpenMetric({
-                        key: 'Fatigue (ATL)',
-                        value: workout.atl ? Math.round(workout.atl) : 0
-                      })
-                    }
-                  "
-                >
-                  <div class="flex items-center gap-2 opacity-60">
-                    <UIcon name="i-heroicons-fire" class="w-3 h-3 text-orange-500" />
-                    <UTooltip
-                      :popper="{ placement: 'top' }"
-                      :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
-                      arrow
-                    >
-                      <span class="text-2xs font-semibold border-b border-dashed border-zinc-700">{{
-                        t('detail_fatigue_atl')
+                      <span class="text-base font-semibold tabular-nums text-highlighted">{{
+                        row.value
                       }}</span>
-                      <template #content>
-                        <div class="text-left text-sm">{{ tt('fatigue_atl') }}</div>
-                      </template>
-                    </UTooltip>
-                  </div>
-                  <span class="text-3xl font-bold text-highlighted">{{
-                    workout.atl ? Math.round(workout.atl) : '-'
-                  }}</span>
-                </div>
-                <!-- TSS -->
-                <div
-                  class="p-4 rounded-xl border border-[#00DC82]/10 bg-[#00DC82]/[0.02] flex flex-col justify-between cursor-pointer hover:bg-[#00DC82]/[0.05] transition-all group"
-                  @click="
-                    () => {
-                      handleOpenMetric({
-                        key: 'TSS (Load)',
-                        value: Math.round(workout.tss || workout.trainingLoad || 0)
-                      })
-                    }
-                  "
-                >
-                  <div class="flex items-center gap-2 opacity-60">
-                    <UIcon name="i-heroicons-bolt" class="w-3 h-3 text-[#00DC82]" />
-                    <UTooltip
-                      :popper="{ placement: 'top' }"
-                      :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
-                      arrow
-                    >
-                      <span class="text-2xs font-semibold border-b border-dashed border-zinc-700">{{
-                        t('detail_load_tss')
-                      }}</span>
-                      <template #content>
-                        <div class="text-left text-sm">{{ tt('tss_load') }}</div>
-                      </template>
-                    </UTooltip>
-                  </div>
-                  <span class="text-3xl font-bold text-highlighted">{{
-                    Math.round(workout.tss || workout.trainingLoad || 0)
-                  }}</span>
-                </div>
-                <!-- TSB -->
-                <div
-                  class="p-4 rounded-xl border border-blue-500/10 bg-blue-500/[0.02] flex flex-col justify-between cursor-pointer hover:bg-blue-500/[0.05] transition-all group"
-                  @click="
-                    () => {
-                      handleOpenMetric({ key: 'Form (TSB)', value: calculateForm(workout) || 0 })
-                    }
-                  "
-                >
-                  <div class="flex items-center gap-2 opacity-60">
-                    <UIcon name="i-heroicons-scale" class="w-3 h-3 text-blue-500" />
-                    <UTooltip
-                      :popper="{ placement: 'top' }"
-                      :ui="{ content: 'w-[300px] h-auto whitespace-normal' }"
-                      arrow
-                    >
-                      <span class="text-2xs font-semibold border-b border-dashed border-zinc-700">{{
-                        t('detail_form_tsb')
-                      }}</span>
-                      <template #content>
-                        <div class="text-left text-sm">{{ tt('form_tsb') }}</div>
-                      </template>
-                    </UTooltip>
-                  </div>
-                  <span class="text-3xl font-bold text-blue-400 tabular-nums">
-                    {{
-                      calculateForm(workout) !== null
-                        ? (calculateForm(workout)! > 0 ? '+' : '') + calculateForm(workout)
-                        : '-'
-                    }}
-                  </span>
-                </div>
-              </div>
-            </div>
+                    </button>
+                  </UTooltip>
+                </li>
+              </ul>
+            </UCard>
           </div>
         </div>
 
@@ -1915,27 +1597,17 @@
             <WorkoutsExerciseList :exercises="workout.exercises" />
           </div>
 
-          <!-- Fueling HUD (Nutrition Debrief) -->
+          <!-- Fueling -->
           <div
             v-if="isSectionEnabled('nutrition')"
             id="nutrition"
-            class="scroll-mt-20 bg-default rounded-none sm:rounded-xl shadow-sm p-6 sm:p-10 border-x-0 sm:border-x border-y border-default relative overflow-hidden flex flex-col gap-8"
+            class="scroll-mt-20 flex flex-col gap-6 border-y border-default bg-default p-4 sm:rounded-xl sm:border sm:p-5"
             :style="sectionStyle('nutrition')"
           >
-            <!-- GHOST DECORATION (Dark Only) -->
-            <div
-              class="hidden dark:block absolute top-0 right-0 w-64 h-64 bg-orange-500/5 blur-[100px] pointer-events-none -mr-32 -mt-32"
-            />
-
-            <div class="flex items-center justify-between relative z-10">
+            <div class="flex items-center justify-between">
               <div class="flex items-center gap-4">
-                <div
-                  class="w-12 h-12 rounded-xl flex items-center justify-center bg-orange-500/10 border border-orange-500/20 shadow-inner"
-                >
-                  <UIcon name="i-heroicons-beaker" class="w-6 h-6 text-orange-500" />
-                </div>
                 <div class="flex flex-col">
-                  <h2 class="text-lg font-semibold text-highlighted">
+                  <h2 class="text-base font-semibold text-highlighted">
                     {{ t('nutrition_header') }}
                   </h2>
                   <span class="text-xs text-muted">{{ t('detail_metabolic_balance') }}</span>
@@ -1947,8 +1619,8 @@
                   t('nutrition_energy_delta')
                 }}</span>
                 <div
-                  class="text-xl font-bold tabular-nums tracking-tight"
-                  :class="kJDelta >= 10 ? 'text-red-500' : 'text-[#00DC82]'"
+                  class="text-base font-semibold tabular-nums"
+                  :class="kJDelta >= 10 ? 'text-error' : 'text-success'"
                 >
                   {{ t('nutrition_vs_plan', { delta: (kJDelta > 0 ? '+' : '') + kJDelta }) }}
                 </div>
@@ -1956,35 +1628,19 @@
             </div>
 
             <!-- MAIN HUD CONTENT -->
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-10 items-center relative z-10">
-              <!-- MACRO GRID -->
-              <div v-if="nutritionEstimate" class="grid grid-cols-2 gap-3 sm:gap-4">
-                <div
-                  v-for="item in nutritionEstimate"
-                  :key="item.label"
-                  class="relative group/tile overflow-hidden p-4 rounded-xl bg-white dark:bg-white/[0.02] border border-default shadow-sm dark:shadow-inner transition-all hover:bg-zinc-100 dark:hover:bg-white/[0.04]"
-                >
-                  <!-- 1px Gradient Border Overlay -->
-                  <div
-                    class="absolute inset-0 pointer-events-none opacity-0 group-hover/tile:opacity-100 transition-opacity border border-primary-500/30 rounded-xl"
-                  />
-
-                  <div class="flex flex-col relative z-10">
-                    <div class="flex items-center gap-2 mb-2">
-                      <UIcon :name="item.icon" class="w-3.5 h-3.5" :class="item.iconClass" />
-                      <span class="text-2xs font-medium text-muted">{{ item.label }}</span>
-                    </div>
-                    <div class="flex items-baseline gap-1">
-                      <span class="text-2xl font-bold text-highlighted tracking-tight">{{
-                        item.value.split(' ')[0]
-                      }}</span>
-                      <span class="text-xs font-medium text-muted opacity-60">{{
-                        item.value.split(' ')[1]
-                      }}</span>
-                    </div>
-                  </div>
+            <div class="grid grid-cols-1 lg:grid-cols-2 items-start gap-8 lg:gap-12">
+              <!-- Macros -->
+              <dl v-if="nutritionEstimate" class="grid grid-cols-2 gap-x-6 gap-y-5">
+                <div v-for="item in nutritionEstimate" :key="item.label">
+                  <dt class="text-xs text-muted">{{ item.label }}</dt>
+                  <dd class="text-2xl font-semibold tabular-nums text-highlighted">
+                    {{ item.value.split(' ')[0]
+                    }}<span class="ml-1 text-sm font-normal text-muted">{{
+                      item.value.split(' ')[1]
+                    }}</span>
+                  </dd>
                 </div>
-              </div>
+              </dl>
 
               <!-- ENERGY DELTA BAR -->
               <div class="flex flex-col gap-6">
@@ -1999,26 +1655,16 @@
                     </span>
                   </div>
 
-                  <div
-                    class="relative h-4 w-full bg-accented rounded-full overflow-hidden border border-accented"
-                  >
+                  <div class="h-2 w-full overflow-hidden rounded-full bg-elevated">
                     <!-- Progress Bar -->
                     <div
-                      class="absolute inset-y-0 left-0 bg-gradient-to-r from-orange-600 to-orange-400 transition-all duration-1000"
+                      class="h-full rounded-full"
+                      :class="kJDelta >= 10 ? 'bg-warning' : 'bg-primary'"
                       :style="{
                         width:
                           Math.min(((workout.kilojoules || 0) / (plannedKJ || 1)) * 100, 100) + '%'
                       }"
-                    >
-                      <!-- Glowing Leading Edge -->
-                      <div class="absolute right-0 top-0 bottom-0 w-1 bg-white/40 blur-[2px]" />
-                    </div>
-
-                    <!-- Demand Marker (Plan) -->
-                    <div
-                      class="absolute inset-y-0 border-l border-zinc-400 dark:border-white/20 z-20"
-                      style="left: 100%"
-                    />
+                    ></div>
                   </div>
 
                   <div class="flex justify-between text-2xs font-medium text-muted px-1">
@@ -2028,21 +1674,19 @@
                 </div>
 
                 <!-- STOMACH FEEL HUD -->
-                <div
-                  class="p-5 rounded-xl bg-white dark:bg-white/[0.02] border border-default flex flex-col gap-4 shadow-sm dark:shadow-inner"
-                >
-                  <span class="text-xs font-medium text-muted text-center">{{
+                <div class="flex flex-col gap-3">
+                  <span class="text-xs font-medium text-muted">{{
                     t('nutrition_digestion_header')
                   }}</span>
-                  <div class="flex items-center justify-center gap-3">
+                  <div class="grid grid-cols-5 gap-2">
                     <button
                       v-for="i in 5"
                       :key="i"
-                      class="w-10 h-10 rounded-xl flex items-center justify-center font-semibold text-lg transition-all duration-300 relative group/pill shadow-sm"
+                      class="flex h-9 items-center justify-center rounded-lg border text-sm font-medium transition-colors"
                       :class="[
                         stomachFeel === i
-                          ? 'bg-[#00DC82] text-black scale-110 z-20'
-                          : 'bg-elevated text-toned hover:bg-accented'
+                          ? 'border-primary bg-primary text-inverted'
+                          : 'border-default text-toned hover:bg-elevated'
                       ]"
                       @click="
                         () => {
@@ -2066,19 +1710,13 @@
             </div>
 
             <!-- Recovery Correction Banner (Compact HUD Style) -->
-            <div
-              v-if="kJDelta >= 10"
-              class="p-4 bg-red-500/5 rounded-xl border border-red-500/10 flex items-start gap-4 relative z-10"
-            >
-              <UIcon
-                name="i-heroicons-exclamation-triangle"
-                class="w-6 h-6 text-red-500 shrink-0"
-              />
+            <div v-if="kJDelta >= 10" class="flex items-start gap-3 border-t border-default pt-5">
+              <UIcon name="i-heroicons-exclamation-triangle" class="size-5 shrink-0 text-error" />
               <div class="flex flex-col">
-                <h3 class="text-base font-semibold text-red-600 dark:text-red-400 mb-1">
+                <h3 class="text-sm font-semibold text-highlighted">
                   {{ t('nutrition_adjustment_title') }}
                 </h3>
-                <p class="text-2xs text-toned font-medium leading-relaxed">
+                <p class="text-sm text-muted">
                   {{ t('nutrition_adjustment_desc', { delta: kJDelta, carbs: recoveryCarbBump }) }}
                 </p>
               </div>
@@ -2089,12 +1727,10 @@
           <div
             v-if="shouldRenderSection('analysis')"
             id="analysis"
-            class="scroll-mt-20 space-y-0 sm:space-y-8"
+            class="scroll-mt-20 space-y-0 sm:space-y-6"
             :style="sectionStyle('analysis')"
           >
-            <h2
-              class="text-lg font-semibold text-highlighted hidden sm:block px-5 sm:px-0 mb-4 sm:mb-0"
-            >
+            <h2 class="text-lg font-semibold text-highlighted hidden sm:block">
               {{ t('analysis_header') }}
             </h2>
 
@@ -2110,17 +1746,10 @@
               />
             </div>
 
-            <!-- DETAILED INSIGHT HUD -->
-            <div
-              class="bg-default rounded-none sm:rounded-xl shadow-sm p-6 sm:p-10 border-x-0 sm:border-x border-y border-default relative overflow-hidden"
-            >
-              <div class="flex items-center justify-between mb-10 relative z-10">
+            <!-- DETAILED INSIGHT -->
+            <div class="border-y border-default bg-default p-4 sm:rounded-xl sm:border sm:p-5">
+              <div class="flex items-center justify-between mb-4">
                 <div class="flex items-center gap-3">
-                  <div
-                    class="w-10 h-10 rounded-xl flex items-center justify-center bg-primary-500/10 border border-primary-500/20"
-                  >
-                    <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary-500" />
-                  </div>
                   <h3 class="text-base font-semibold text-highlighted">
                     {{ t('analysis_detail_title') }}
                   </h3>
@@ -2186,9 +1815,8 @@
                     v-else
                     icon="i-heroicons-arrow-path"
                     color="neutral"
-                    variant="subtle"
+                    variant="ghost"
                     size="sm"
-                    class="font-semibold text-xs bg-default border-default"
                     :loading="isAnalyzingWorkout"
                     :disabled="isAnalyzingWorkout"
                     @click="
@@ -2202,10 +1830,10 @@
                   <UButton
                     v-if="canPublishSummaryToIntervals"
                     icon="i-heroicons-paper-airplane"
-                    color="primary"
-                    variant="outline"
+                    color="neutral"
+                    variant="ghost"
                     size="sm"
-                    class="font-semibold text-xs hidden sm:flex"
+                    class="hidden sm:flex"
                     :loading="publishingSummary"
                     :disabled="publishingSummary || analyzingWorkout"
                     @click="
@@ -2219,183 +1847,117 @@
                 </div>
               </div>
 
-              <!-- Structured Analysis HUD Layers -->
-              <div v-if="workout.aiAnalysisJson" class="space-y-12 relative z-10">
-                <!-- Coach's Briefing (Executive Summary) -->
-                <div
-                  class="bg-white dark:bg-white/[0.03] backdrop-blur-md rounded-xl p-8 border border-default relative overflow-hidden group/briefing shadow-sm dark:shadow-none"
+              <!-- Structured Analysis -->
+              <div v-if="workout.aiAnalysisJson" class="space-y-6">
+                <p
+                  class="max-w-3xl whitespace-pre-wrap text-lg font-medium leading-relaxed text-highlighted"
                 >
-                  <div class="absolute top-0 left-0 w-1.5 h-full bg-primary-500" />
-                  <h3 class="text-base font-semibold text-highlighted mb-5 flex items-center gap-2">
-                    <UIcon
-                      name="i-heroicons-light-bulb"
-                      class="w-4 h-4 text-primary-500 animate-pulse"
-                    />
-                    {{ t('detail_key_takeaway') }}
-                  </h3>
-                  <p
-                    class="text-lg text-highlighted leading-relaxed font-medium whitespace-pre-wrap"
-                  >
-                    {{ workout.aiAnalysisJson.executive_summary }}
-                  </p>
-                </div>
+                  {{ workout.aiAnalysisJson.executive_summary }}
+                </p>
 
-                <!-- Analysis Grid (HUD Cards) -->
                 <div
                   v-if="workout.aiAnalysisJson.sections"
-                  class="grid grid-cols-1 md:grid-cols-2 gap-6"
+                  class="grid grid-cols-1 gap-x-10 gap-y-6 border-t border-default pt-6 md:grid-cols-2"
                 >
-                  <div
-                    v-for="(section, index) in workout.aiAnalysisJson.sections"
-                    :key="index"
-                    class="overflow-hidden border border-default bg-white dark:bg-white/[0.01] rounded-xl group/section hover:bg-zinc-50 dark:hover:bg-white/[0.03] transition-all duration-500 shadow-sm dark:shadow-none"
-                  >
-                    <div
-                      class="px-6 py-4 border-b border-default flex items-center justify-between bg-zinc-50/50 dark:bg-white/[0.02]"
-                    >
-                      <h3 class="text-base font-semibold text-highlighted">
-                        {{ section.title }}
-                      </h3>
-                      <div
-                        class="px-2 py-0.5 rounded border font-semibold text-2xs transition-colors duration-500"
-                        :class="getStatusPillClass(section.status)"
+                  <section v-for="(section, index) in workout.aiAnalysisJson.sections" :key="index">
+                    <div class="flex items-center gap-2">
+                      <h4 class="text-sm font-semibold text-highlighted">{{ section.title }}</h4>
+                      <UBadge
+                        :color="getAnalysisStatusColor(section.status)"
+                        variant="subtle"
+                        size="sm"
                       >
-                        {{ section.status_label || section.status }}
-                      </div>
+                        {{ upperFirst(section.status_label || section.status) }}
+                      </UBadge>
                     </div>
-                    <div class="px-6 py-6">
-                      <ul class="space-y-4">
-                        <li
-                          v-for="(point, pIndex) in section.analysis_points"
-                          :key="pIndex"
-                          class="flex items-start gap-3 text-sm text-default font-medium leading-relaxed"
-                        >
-                          <UIcon
-                            name="i-heroicons-chevron-right"
-                            class="w-4 h-4 mt-0.5 text-primary-500/50 flex-shrink-0"
-                          />
-                          <!-- eslint-disable-next-line vue/no-v-html -->
-                          <span v-html="highlightTechnicalData(point)"></span>
-                        </li>
-                      </ul>
-                    </div>
-                  </div>
+                    <ul class="mt-2 space-y-1.5">
+                      <!-- eslint-disable vue/no-v-html -->
+                      <li
+                        v-for="(point, pIndex) in section.analysis_points"
+                        :key="pIndex"
+                        class="text-sm leading-relaxed text-toned"
+                        v-html="highlightTechnicalData(point)"
+                      />
+                      <!-- eslint-enable vue/no-v-html -->
+                    </ul>
+                  </section>
                 </div>
 
-                <!-- Strategic Recommendations HUD -->
-                <div
+                <section
                   v-if="workout.aiAnalysisJson.recommendations?.length"
-                  class="overflow-hidden border border-default bg-white dark:bg-white/[0.01] rounded-xl shadow-sm dark:shadow-inner"
+                  class="border-t border-default pt-6"
                 >
-                  <div class="px-8 py-5 border-b border-default bg-zinc-50/50 dark:bg-white/[0.02]">
-                    <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-                      <UIcon
-                        name="i-heroicons-clipboard-document-list"
-                        class="w-4 h-4 text-primary-500"
-                      />
-                      {{ t('detail_command_corrections') }}
-                    </h3>
-                  </div>
-                  <div class="px-8 py-10 space-y-8">
-                    <div
-                      v-for="(rec, index) in workout.aiAnalysisJson.recommendations"
-                      :key="index"
-                      class="border-l-4 pl-6 py-1 relative group/rec"
-                      :class="getPriorityBorderClass(rec.priority)"
-                    >
-                      <div class="flex items-center gap-3 mb-2">
-                        <h4 class="text-sm font-semibold text-highlighted">
-                          {{ rec.title }}
-                        </h4>
-                        <span
+                  <h4 class="text-sm font-semibold text-highlighted">
+                    {{ t('detail_command_corrections') }}
+                  </h4>
+                  <ul class="mt-2 space-y-4">
+                    <li v-for="(rec, index) in workout.aiAnalysisJson.recommendations" :key="index">
+                      <div class="flex items-center gap-2">
+                        <span class="text-sm font-medium text-highlighted">{{ rec.title }}</span>
+                        <UBadge
                           v-if="rec.priority"
-                          :class="getPriorityBadgeClass(rec.priority)"
-                          class="text-2xs px-2 py-0.5 rounded-full font-semibold capitalize border border-default bg-elevated"
+                          :color="priorityBadgeColor(rec.priority)"
+                          variant="subtle"
+                          size="sm"
                         >
-                          {{ rec.priority }}
-                        </span>
+                          {{ upperFirst(rec.priority) }}
+                        </UBadge>
                       </div>
-                      <p class="text-sm text-toned leading-relaxed font-medium whitespace-pre-wrap">
+                      <p class="mt-0.5 whitespace-pre-wrap text-sm leading-relaxed text-toned">
                         {{ rec.description }}
                       </p>
-                    </div>
-                  </div>
-                </div>
+                    </li>
+                  </ul>
+                </section>
 
-                <!-- Physical Response Matrix (Strengths & Weaknesses) -->
                 <div
                   v-if="
                     workout.aiAnalysisJson.strengths?.length ||
                     workout.aiAnalysisJson.weaknesses?.length
                   "
-                  class="grid grid-cols-1 md:grid-cols-2 gap-6"
+                  class="grid grid-cols-1 gap-x-10 gap-y-6 border-t border-default pt-6 md:grid-cols-2"
                 >
-                  <div
-                    v-if="workout.aiAnalysisJson.strengths?.length"
-                    class="rounded-xl p-8 border border-[#00DC82]/10 bg-white dark:bg-[#00DC82]/[0.02] relative overflow-hidden group/str shadow-sm dark:shadow-none"
-                  >
-                    <div
-                      class="absolute top-0 right-0 p-4 opacity-5 group-hover/str:opacity-10 transition-opacity"
-                    >
-                      <UIcon name="i-heroicons-bolt" class="w-20 h-20 text-[#00DC82]" />
-                    </div>
-                    <h3 class="text-base font-semibold text-[#00DC82] mb-6 flex items-center gap-2">
+                  <section v-if="workout.aiAnalysisJson.strengths?.length">
+                    <h4 class="text-sm font-semibold text-highlighted">
                       {{ t('detail_performance_strengths') }}
-                    </h3>
-                    <ul class="space-y-4">
+                    </h4>
+                    <ul class="mt-2 space-y-1.5">
                       <li
                         v-for="(strength, index) in workout.aiAnalysisJson.strengths"
                         :key="index"
-                        class="flex items-start gap-3 text-xs font-semibold text-default"
+                        class="flex items-start gap-2 text-sm text-toned"
                       >
                         <UIcon
-                          name="i-heroicons-check-circle"
-                          class="w-4 h-4 text-[#00DC82] shrink-0"
+                          name="i-heroicons-check"
+                          class="mt-0.5 size-4 shrink-0 text-success"
                         />
                         <span>{{ strength }}</span>
                       </li>
                     </ul>
-                  </div>
-
-                  <div
-                    v-if="workout.aiAnalysisJson.weaknesses?.length"
-                    class="rounded-xl p-8 border border-orange-500/10 bg-white dark:bg-orange-500/[0.02] relative overflow-hidden group/weak shadow-sm dark:shadow-none"
-                  >
-                    <div
-                      class="absolute top-0 right-0 p-4 opacity-5 group-hover/weak:opacity-10 transition-opacity"
-                    >
-                      <UIcon name="i-heroicons-fire" class="w-20 h-20 text-orange-500" />
-                    </div>
-                    <h3
-                      class="text-base font-semibold text-orange-600 dark:text-orange-400 mb-6 flex items-center gap-2"
-                    >
+                  </section>
+                  <section v-if="workout.aiAnalysisJson.weaknesses?.length">
+                    <h4 class="text-sm font-semibold text-highlighted">
                       {{ t('detail_technical_limitors') }}
-                    </h3>
-                    <ul class="space-y-4">
+                    </h4>
+                    <ul class="mt-2 space-y-1.5">
                       <li
                         v-for="(weakness, index) in workout.aiAnalysisJson.weaknesses"
                         :key="index"
-                        class="flex items-start gap-3 text-xs font-semibold text-default"
+                        class="flex items-start gap-2 text-sm text-toned"
                       >
                         <UIcon
                           name="i-heroicons-arrow-trending-up"
-                          class="w-4 h-4 text-orange-500 shrink-0"
+                          class="mt-0.5 size-4 shrink-0 text-warning"
                         />
                         <span>{{ weakness }}</span>
                       </li>
                     </ul>
-                  </div>
+                  </section>
                 </div>
 
-                <!-- Telemetry Validation -->
-                <div
-                  v-if="workout.aiAnalyzedAt"
-                  class="flex justify-between items-center pt-8 border-t border-default"
-                >
-                  <div class="text-xs font-medium text-muted">
-                    {{ t('detail_sync_completed', { date: formatDate(workout.aiAnalyzedAt) }) }}
-                  </div>
-                </div>
+                <p v-if="workout.aiAnalyzedAt" class="text-xs text-muted">
+                  {{ t('detail_sync_completed', { date: formatDate(workout.aiAnalyzedAt) }) }}
+                </p>
               </div>
 
               <!-- Legacy Fallback -->
@@ -3530,7 +3092,7 @@
   import StreamChartModal from '~/components/charts/streams/StreamChartModal.vue'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
   import { metricTooltipKeys } from '~/utils/tooltips'
-  import { getAnalysisStatusClass } from '~/utils/analysis-status'
+  import { getAnalysisStatusColor } from '~/utils/analysis-status'
   import {
     convertElevation,
     formatDistance as formatDist,
@@ -5657,26 +5219,6 @@
     return true
   }
 
-  const getStatusPillClass = (status?: string | null) => getAnalysisStatusClass(status)
-
-  function getPriorityBadgeClass(priority: string) {
-    const baseClass = 'px-2 py-0.5 rounded text-xs font-medium'
-    if (priority === 'high')
-      return `${baseClass} bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-200`
-    if (priority === 'medium')
-      return `${baseClass} bg-yellow-100 text-yellow-700 dark:bg-yellow-900 dark:text-yellow-200`
-    if (priority === 'low')
-      return `${baseClass} bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-200`
-    return `${baseClass} bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200`
-  }
-
-  function getPriorityBorderClass(priority: string) {
-    if (priority === 'high') return 'border-red-500'
-    if (priority === 'medium') return 'border-yellow-500'
-    if (priority === 'low') return 'border-blue-500'
-    return 'border-accented'
-  }
-
   function getScoreCircleClass(score: number) {
     if (score >= 8) return 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
     if (score >= 6) return 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200'
@@ -5760,6 +5302,92 @@
     )
   }
 
+  const keyStats = computed(() => {
+    const w = workout.value
+    if (!w) return []
+    const units = userStore.profile?.distanceUnits || 'Kilometers'
+    return [
+      w.distanceMeters && {
+        label: t.value('metrics_distance'),
+        value: distanceValue(w.distanceMeters),
+        unit: distanceUnit.value
+      },
+      { label: t.value('detail_time'), value: formatDurationShort(w.durationSec), unit: '' },
+      (w.tss || w.trainingLoad) && {
+        label: t.value('detail_tss_load'),
+        value: Math.round(w.tss || w.trainingLoad),
+        unit: ''
+      },
+      w.averageWatts && { label: t.value('detail_power'), value: w.averageWatts, unit: 'W' },
+      w.normalizedPower && { label: 'NP', value: w.normalizedPower, unit: 'W' },
+      w.averageHr && { label: t.value('detail_heart'), value: w.averageHr, unit: 'bpm' },
+      w.elevationGain && {
+        label: t.value('detail_gain'),
+        value: Math.round(convertElevation(w.elevationGain, units)),
+        unit: getElevationUnitLabel(units)
+      }
+    ].filter(Boolean) as { label: string; value: string | number; unit: string }[]
+  })
+
+  const { t: tPerformance } = useTranslate('performance')
+  const scoreRows = computed(() => {
+    const w = workout.value
+    if (!w) return []
+    return [
+      { label: tPerformance.value('score_overall'), value: w.overallScore },
+      { label: tPerformance.value('score_technical'), value: w.technicalScore },
+      { label: tPerformance.value('score_effort'), value: w.effortScore },
+      { label: tPerformance.value('score_pacing'), value: w.pacingScore },
+      { label: tPerformance.value('score_execution'), value: w.executionScore }
+    ].filter((row) => row.value != null)
+  })
+
+  const impactRows = computed(() => {
+    const w = workout.value
+    if (!w) return []
+    const form = calculateForm(w)
+    const load = Math.round(w.tss || w.trainingLoad || 0)
+    return [
+      {
+        key: 'Fitness (CTL)',
+        label: t.value('detail_fitness_ctl'),
+        help: tt.value('fitness_ctl'),
+        metric: w.ctl ? Math.round(w.ctl) : 0,
+        value: w.ctl ? Math.round(w.ctl) : '-'
+      },
+      {
+        key: 'Fatigue (ATL)',
+        label: t.value('detail_fatigue_atl'),
+        help: tt.value('fatigue_atl'),
+        metric: w.atl ? Math.round(w.atl) : 0,
+        value: w.atl ? Math.round(w.atl) : '-'
+      },
+      {
+        key: 'Form (TSB)',
+        label: t.value('detail_form_tsb'),
+        help: tt.value('form_tsb'),
+        metric: form || 0,
+        value: form === null ? '-' : `${form > 0 ? '+' : ''}${form}`
+      },
+      {
+        key: 'TSS (Load)',
+        label: t.value('detail_load_tss'),
+        help: tt.value('tss_load'),
+        metric: load,
+        value: load
+      }
+    ]
+  })
+
+  function priorityBadgeColor(priority?: string): 'error' | 'warning' | 'neutral' {
+    const colors: Record<string, 'error' | 'warning' | 'neutral'> = {
+      high: 'error',
+      medium: 'warning',
+      low: 'neutral'
+    }
+    return colors[priority?.toLowerCase() ?? ''] ?? 'neutral'
+  }
+
   function calculateForm(workout: any) {
     if (!workout || workout.ctl === null || workout.atl === null) return null
     return Math.round(workout.ctl - workout.atl)
@@ -5786,7 +5414,7 @@
       /(\b-?\d+(?:\.\d+)?\s*(?:VI|EF|IF|rpm|min|sec|W|bpm|km|m|kJ|kg|%|TSS|CTL|ATL|TSB)\b)/gi
     return text.replace(
       technicalRegex,
-      '<span class="text-[#00DC82] font-semibold tabular-nums">$1</span>'
+      '<span class="font-semibold tabular-nums text-highlighted">$1</span>'
     )
   }
 

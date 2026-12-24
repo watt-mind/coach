@@ -1,5 +1,5 @@
 <template>
-  <div v-bind="attrs" class="relative pl-8 pb-10 border-l-2 border-default last:border-0 last:pb-0">
+  <div v-bind="attrs" class="relative pl-8 pb-10 border-l border-default last:border-0 last:pb-0">
     <!-- Timeline Icon -->
     <div
       class="absolute left-[-11px] top-0 w-5 h-5 rounded-full border-2 bg-default z-10 flex items-center justify-center shadow-sm"
@@ -14,7 +14,7 @@
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
           <div class="flex items-center gap-2">
-            <h3 class="text-base font-semibold text-highlighted">
+            <h3 class="text-sm font-semibold text-highlighted">
               {{ title }}
             </h3>
             <div v-if="!isLocked" class="flex items-center gap-1 ml-1">
@@ -56,8 +56,7 @@
           <button
             v-if="targetCarbs > 0"
             type="button"
-            class="flex items-center gap-1.5 px-2 py-1 rounded-lg border transition-colors"
-            :class="carbChipClass"
+            class="flex items-center gap-1.5 py-1"
             :title="t('explain_carb_target')"
             @click="
               () => {
@@ -80,12 +79,9 @@
               class="w-3.5 h-3.5 text-amber-500"
             />
           </button>
-          <div
-            v-if="targetProtein > 0"
-            class="flex items-center gap-1.5 px-2 py-1 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-100 dark:border-blue-900/50"
-          >
-            <UIcon name="i-tabler-egg" class="w-3.5 h-3.5 text-blue-500" />
-            <span class="text-xs font-semibold text-blue-700 dark:text-blue-400"
+          <div v-if="targetProtein > 0" class="flex items-center gap-1.5 py-1">
+            <UIcon name="i-tabler-egg" class="size-3.5 text-dimmed" />
+            <span class="text-xs font-medium tabular-nums text-muted"
               >{{ formatMacro(targetProtein) }}g</span
             >
           </div>
@@ -190,25 +186,13 @@
           </div>
         </div>
 
-        <div
-          class="bg-blue-50/50 dark:bg-blue-900/10 rounded-xl p-4 border border-blue-100/50 dark:border-blue-900/30"
-        >
+        <div>
           <div class="flex items-center gap-2 mb-3">
-            <UIcon name="i-heroicons-beaker" class="w-4 h-4 text-blue-500" />
-
-            <span class="text-xs font-semibold text-blue-600">{{
-              t('hydration_electrolytes')
-            }}</span>
+            <span class="text-xs font-medium text-muted">{{ t('hydration_electrolytes') }}</span>
           </div>
 
           <div class="grid grid-cols-2 gap-4">
             <div class="flex items-center gap-3">
-              <div
-                class="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center"
-              >
-                <UIcon name="i-tabler-droplet" class="w-5 h-5 text-blue-500" />
-              </div>
-
               <div>
                 <div class="text-xs font-medium text-muted">
                   {{ t('fluid_target') }}
@@ -221,12 +205,6 @@
             </div>
 
             <div class="flex items-center gap-3">
-              <div
-                class="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center"
-              >
-                <UIcon name="i-tabler-grain" class="w-5 h-5 text-blue-500" />
-              </div>
-
               <div>
                 <div class="text-xs font-medium text-muted">
                   {{ t('sodium_target') }}
@@ -265,24 +243,20 @@
           <!-- Meal Sub-heading (Always show if scheduled or window covers multiple meals) -->
           <div
             v-if="group.isScheduled || canShowMealSubheadings"
-            class="flex items-center gap-2 mb-3"
+            class="mb-1 flex items-center gap-2"
           >
-            <div class="h-px flex-1 bg-elevated" />
             <span class="text-xs font-medium text-muted">
               {{ group.label }}
             </span>
             <div class="h-px flex-1 bg-elevated" />
           </div>
 
-          <div v-if="group.items.length > 0" class="space-y-2">
+          <div v-if="group.items.length > 0" class="divide-y divide-default">
             <div
               v-for="(item, idx) in group.items"
               :key="item.id || `${group.meal}-item-${idx}`"
-              class="group flex flex-col gap-1 p-3 bg-default rounded-xl border border-default shadow-sm"
-              :class="{
-                'cursor-pointer hover:border-primary-200 dark:hover:border-primary-900/50':
-                  !isLocked
-              }"
+              class="group flex flex-col gap-1 py-2"
+              :class="{ 'cursor-pointer': !isLocked }"
               :role="!isLocked ? 'button' : undefined"
               :tabindex="!isLocked ? 0 : undefined"
               @click="
@@ -324,9 +298,7 @@
               <!-- Row 2: Secondary Info and Macros -->
               <div class="flex items-center justify-between gap-2">
                 <div class="text-xs text-muted font-medium flex items-center gap-1.5 min-w-0">
-                  <span v-if="getItemTime(item)" class="text-primary-500 font-semibold shrink-0">{{
-                    getItemTime(item)
-                  }}</span>
+                  <span v-if="getItemTime(item)" class="shrink-0">{{ getItemTime(item) }}</span>
                   <span v-if="getItemTime(item)" class="shrink-0">•</span>
                   <span class="truncate"
                     >{{ item.amount
@@ -336,17 +308,11 @@
                 </div>
 
                 <div class="flex items-center gap-3 shrink-0">
-                  <span
-                    class="text-2xs font-semibold text-yellow-600 dark:text-yellow-400 whitespace-nowrap"
-                  >
-                    {{ formatMacro(item.carbs)
-                    }}<span class="text-2xs ml-0.5 opacity-80 font-semibold">g C</span>
+                  <span class="text-xs font-medium tabular-nums text-muted whitespace-nowrap">
+                    {{ formatMacro(item.carbs) }}<span class="text-2xs ml-0.5">g C</span>
                   </span>
-                  <span
-                    class="text-2xs font-semibold text-blue-600 dark:text-blue-400 whitespace-nowrap"
-                  >
-                    {{ formatMacro(item.protein)
-                    }}<span class="text-2xs ml-0.5 opacity-80 font-semibold">g P</span>
+                  <span class="text-xs font-medium tabular-nums text-muted whitespace-nowrap">
+                    {{ formatMacro(item.protein) }}<span class="text-2xs ml-0.5">g P</span>
                   </span>
                 </div>
               </div>

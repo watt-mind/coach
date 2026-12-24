@@ -14,7 +14,7 @@
       <!-- Summary Cards -->
       <div class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 mb-6">
         <div
-          class="bg-muted/50 rounded-xl p-3 sm:p-4 border border-default cursor-pointer hover:border-blue-400/50 transition-colors"
+          class="cursor-pointer"
           @click="
             () => {
               void openExplanation('fitness')
@@ -22,10 +22,9 @@
           "
         >
           <div class="flex items-center justify-between mb-1">
-            <span class="text-xs font-medium text-muted">{{ t('pmc_card_fitness') }}</span>
-            <UIcon name="i-heroicons-bolt" class="w-3.5 h-3.5 text-blue-500" />
+            <span class="text-sm text-muted">{{ t('pmc_card_fitness') }}</span>
           </div>
-          <div class="text-xl sm:text-2xl font-bold text-highlighted tracking-tight">
+          <div class="text-2xl font-semibold tabular-nums text-highlighted">
             {{ (pmcData.summary?.currentCTL ?? 0).toFixed(1) }}
           </div>
           <div v-if="ctlChange !== 0" class="mt-1 flex items-center gap-1">
@@ -46,7 +45,7 @@
         </div>
 
         <div
-          class="bg-muted/50 rounded-xl p-3 sm:p-4 border border-default cursor-pointer hover:border-orange-400/50 transition-colors"
+          class="cursor-pointer"
           @click="
             () => {
               void openExplanation('fatigue')
@@ -54,10 +53,9 @@
           "
         >
           <div class="flex items-center justify-between mb-1">
-            <span class="text-xs font-medium text-muted">{{ t('pmc_card_fatigue') }}</span>
-            <UIcon name="i-heroicons-fire" class="w-3.5 h-3.5 text-orange-500" />
+            <span class="text-sm text-muted">{{ t('pmc_card_fatigue') }}</span>
           </div>
-          <div class="text-xl sm:text-2xl font-bold text-highlighted tracking-tight">
+          <div class="text-2xl font-semibold tabular-nums text-highlighted">
             {{ (pmcData.summary?.currentATL ?? 0).toFixed(1) }}
           </div>
           <div v-if="atlChange !== 0" class="mt-1 flex items-center gap-1">
@@ -78,7 +76,7 @@
         </div>
 
         <div
-          class="bg-muted/50 rounded-xl p-3 sm:p-4 border border-default cursor-pointer hover:border-amber-400/50 transition-colors"
+          class="cursor-pointer"
           @click="
             () => {
               void openExplanation('form')
@@ -86,14 +84,14 @@
           "
         >
           <div class="flex items-center justify-between mb-1">
-            <span class="text-xs font-medium text-muted">{{ t('pmc_card_form') }}</span>
+            <span class="text-sm text-muted">{{ t('pmc_card_form') }}</span>
             <div
               class="w-1.5 h-1.5 rounded-full"
               :class="getFormStatusBg(pmcData.summary?.currentTSB ?? 0)"
             />
           </div>
           <div
-            class="text-xl sm:text-2xl font-bold tracking-tight"
+            class="text-2xl font-semibold tabular-nums"
             :class="getFormColorClass(pmcData.summary?.currentTSB ?? 0)"
           >
             {{ (pmcData.summary?.currentTSB ?? 0) > 0 ? '+' : ''
@@ -105,7 +103,7 @@
         </div>
 
         <div
-          class="bg-muted/50 rounded-xl p-3 sm:p-4 border border-default cursor-pointer hover:border-gray-400 transition-colors"
+          class="cursor-pointer"
           @click="
             () => {
               void openExplanation('tss')
@@ -113,10 +111,9 @@
           "
         >
           <div class="flex items-center justify-between mb-1">
-            <span class="text-xs font-medium text-muted">{{ t('pmc_card_avg_tss') }}</span>
-            <UIcon name="i-heroicons-calculator" class="w-3.5 h-3.5 text-dimmed" />
+            <span class="text-sm text-muted">{{ t('pmc_card_avg_tss') }}</span>
           </div>
-          <div class="text-xl sm:text-2xl font-bold text-highlighted tracking-tight">
+          <div class="text-2xl font-semibold tabular-nums text-highlighted">
             {{ (pmcData.summary?.avgTSS ?? 0).toFixed(1) }}
           </div>
           <div class="mt-1 text-xs font-medium text-muted">

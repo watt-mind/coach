@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="dashboard">
     <template #header>
-      <UDashboardNavbar :title="t('dashboard_title')">
+      <UDashboardNavbar :ui="{ title: 'lg:hidden!' }" :title="t('dashboard_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -16,22 +16,20 @@
               to="/workouts/upload"
               icon="i-heroicons-cloud-arrow-up"
               color="neutral"
-              variant="outline"
+              variant="ghost"
               size="sm"
-              class="font-semibold"
               :aria-label="t('header_upload')"
             >
-              <span class="hidden md:inline">{{ t('header_upload') }}</span>
+              <span class="hidden xl:inline">{{ t('header_upload') }}</span>
             </UButton>
             <UButton
               v-if="canUseDashboardActions"
               :loading="integrationStore.syncingData"
               :disabled="integrationStore.syncingData"
               color="neutral"
-              variant="outline"
+              variant="ghost"
               icon="i-heroicons-arrow-path"
               size="sm"
-              class="font-semibold"
               :aria-label="t('header_sync_data')"
               @click="
                 () => {
@@ -39,7 +37,7 @@
                 }
               "
             >
-              <span class="hidden md:inline">{{ t('header_sync_data') }}</span>
+              <span class="hidden xl:inline">{{ t('header_sync_data') }}</span>
             </UButton>
             <UButton
               to="/chat"
@@ -47,10 +45,9 @@
               color="primary"
               variant="solid"
               size="sm"
-              class="font-semibold"
               :aria-label="t('header_new_chat')"
             >
-              <span class="hidden md:inline">{{ t('header_new_chat') }}</span>
+              <span class="hidden xl:inline">{{ t('header_new_chat') }}</span>
               <span class="md:hidden">{{ t('header_chat') }}</span>
             </UButton>
 
@@ -105,7 +102,14 @@
 
           <!-- Dashboard Grid -->
           <template v-else>
-            <div class="p-0 sm:p-6 !pt-0 space-y-4 sm:space-y-8">
+            <div class="mx-auto max-w-7xl space-y-3 sm:space-y-5">
+              <header class="px-4 pt-2 sm:px-0">
+                <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+                  {{ $t({ key: 'navigation_section_today', ns: 'common' }) }}
+                </h1>
+                <p class="text-sm text-muted">{{ todayLabel }}</p>
+              </header>
+
               <DashboardSetupProgressCard
                 v-if="showCompactSetupCard && onboardingStatus"
                 :status="onboardingStatus"
@@ -211,30 +215,32 @@
               />
 
               <!-- Row 1: Athlete Profile / Today's Training / Performance Overview & Comparison -->
-              <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-8 items-stretch">
+              <div class="grid grid-cols-1 gap-3 sm:gap-5 lg:grid-cols-3">
+                <div class="flex flex-col gap-3 sm:gap-5 lg:col-span-2">
+                  <!-- Today's Recommendation Card -->
+                  <DashboardTrainingRecommendationCard
+                    @open-details="openRecommendationModal"
+                    @open-checkin="openCheckinModal"
+                  />
+
+                  <div class="grid flex-1 grid-cols-1 gap-3 sm:gap-5 xl:grid-cols-2">
+                    <!-- Monthly Progress Comparison -->
+                    <DashboardMonthlyComparisonCard v-if="canUseDashboardActions" />
+
+                    <!-- Performance Overview Card -->
+                    <DashboardPerformanceScoresCard
+                      ref="performanceScoresCard"
+                      @open-score-modal="openScoreModal"
+                      @open-training-load="openTrainingLoadModal"
+                    />
+                  </div>
+                </div>
+
                 <!-- Athlete Profile Card - shown when connected -->
                 <DashboardAthleteProfileCard
                   @open-wellness="openWellnessModal"
                   @open-training-load="openTrainingLoadModal"
                 />
-
-                <!-- Today's Recommendation Card -->
-                <DashboardTrainingRecommendationCard
-                  @open-details="openRecommendationModal"
-                  @open-checkin="openCheckinModal"
-                />
-
-                <div class="space-y-4 sm:space-y-8 flex flex-col">
-                  <!-- Monthly Progress Comparison -->
-                  <DashboardMonthlyComparisonCard v-if="canUseDashboardActions" />
-
-                  <!-- Performance Overview Card -->
-                  <DashboardPerformanceScoresCard
-                    ref="performanceScoresCard"
-                    @open-score-modal="openScoreModal"
-                    @open-training-load="openTrainingLoadModal"
-                  />
-                </div>
               </div>
 
               <!-- Row 2: Fueling & Hydration -->
@@ -250,25 +256,18 @@
               </div>
 
               <!-- Row 3: Recent Activity / Next Steps / Connection Status -->
-              <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-8">
+              <div class="grid grid-cols-1 gap-3 sm:gap-5 md:grid-cols-2 lg:grid-cols-3">
                 <!-- Recent Activity Card -->
                 <DashboardRecentActivityCard />
 
                 <div class="space-y-4 sm:space-y-8">
                   <!-- Upcoming Workouts Card -->
-                  <UCard
-                    :ui="{
-                      root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
-                      body: 'p-4 sm:p-6'
-                    }"
-                    class="flex flex-col"
-                  >
+                  <UCard :ui="{ root: 'rounded-none sm:rounded-xl' }" class="flex flex-col">
                     <template #header>
                       <div class="flex items-center justify-between">
                         <h3
                           class="text-base font-semibold text-highlighted flex items-center gap-2"
                         >
-                          <UIcon name="i-heroicons-calendar-days" class="w-4 h-4" />
                           {{ t('upcoming_workouts_header') }}
                         </h3>
                         <UButton
@@ -346,7 +345,7 @@
                         >
                           <!-- Date Box (Standardized) -->
                           <div
-                            class="flex flex-col items-center justify-center w-10 h-10 rounded-lg bg-muted border border-default text-toned shrink-0 shadow-sm"
+                            class="flex flex-col items-center justify-center w-10 h-10 rounded-lg bg-muted text-toned shrink-0"
                           >
                             <span class="text-xs font-semibold leading-none">{{
                               formatDayShort(workout.date)
@@ -359,11 +358,7 @@
                           <!-- Workout Icon -->
                           <UTooltip :text="workout.type" class="shrink-0">
                             <div class="flex items-center justify-center w-8 h-8">
-                              <UIcon
-                                :name="getWorkoutIcon(workout.type)"
-                                class="w-5 h-5"
-                                :class="getWorkoutColorClass(workout.type)"
-                              />
+                              <UIcon :name="getWorkoutIcon(workout.type)" class="w-5 h-5" />
                             </div>
                           </UTooltip>
 
@@ -387,21 +382,11 @@
                             </div>
                             <div class="text-xs text-muted flex items-center gap-3 mt-0.5">
                               <div v-if="workout.durationSec" class="flex items-center gap-1">
-                                <UIcon
-                                  name="i-tabler-clock"
-                                  class="w-3 h-3 opacity-80"
-                                  :class="getWorkoutColorClass(workout.type)"
-                                />
                                 <span class="font-medium"
                                   >{{ Math.round(workout.durationSec / 60) }}m</span
                                 >
                               </div>
                               <div v-if="workout.tss" class="flex items-center gap-1">
-                                <UIcon
-                                  name="i-tabler-bolt"
-                                  class="w-3 h-3 opacity-80"
-                                  :class="getWorkoutColorClass(workout.type)"
-                                />
                                 <span class="font-medium">{{ Math.round(workout.tss) }} TSS</span>
                               </div>
                             </div>
@@ -508,6 +493,15 @@
 
   const config = useRuntimeConfig()
   const route = useRoute()
+  const { formatLocalizedDate } = useLocalizedDate()
+  const todayLabel = computed(() =>
+    formatLocalizedDate(getUserLocalDate(), {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      timeZone: 'UTC'
+    })
+  )
   const buildVersionDisplay = computed(
     () =>
       (config.public.buildVersion as string) ||

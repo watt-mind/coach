@@ -1,25 +1,26 @@
 <template>
   <UCard
     v-if="isOnboarded"
-    :ui="{ root: 'rounded-none sm:rounded-lg shadow-none sm:shadow' }"
+    :ui="{ root: 'rounded-none sm:rounded-xl' }"
     class="flex flex-col overflow-hidden"
   >
     <template #header>
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-2">
-          <UIcon name="i-heroicons-light-bulb" class="w-5 h-5 text-primary-500" />
           <h3 class="text-base font-semibold text-highlighted">
             {{ t('training_recommendation_header') }}
           </h3>
         </div>
         <div class="flex items-center gap-2">
           <UButton
-            icon="i-heroicons-clipboard-document-check"
+            v-if="recommendationStore.todayWorkouts.length > 0"
             size="xs"
             color="neutral"
             variant="ghost"
-            :title="t('training_recommendation_checkin_title')"
-            @click.stop="$emit('open-checkin')"
+            icon="i-heroicons-plus"
+            :label="t('training_recommendation_new_adhoc')"
+            class="-my-1"
+            @click.stop="openCreateAdHoc"
           />
           <UBadge
             v-if="recommendationStore.todayRecommendation?.status === 'COMPLETED'"
@@ -54,102 +55,52 @@
 
     <div v-else class="flex-grow space-y-4">
       <!-- The Plan Section -->
-      <div class="bg-muted/50 p-3 rounded-lg border border-default">
-        <div v-if="recommendationStore.todayWorkouts.length > 0" class="space-y-3">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-medium text-muted">{{
-              t('training_recommendation_todays_plan')
-            }}</span>
-            <UButton
-              size="xs"
-              color="neutral"
-              variant="ghost"
-              icon="i-heroicons-sparkles"
-              :label="t('training_recommendation_new_adhoc')"
-              class="-my-1 h-6 text-2xs"
-              @click.stop="openCreateAdHoc"
-            />
-          </div>
-
-          <div class="divide-y divide-default space-y-3">
-            <div
-              v-for="workout in recommendationStore.todayWorkouts"
-              :key="workout.id"
-              :class="[
-                'flex items-center justify-between gap-3 group cursor-pointer relative pt-3 first:pt-0',
-                workout.type === 'Rest' ? 'opacity-60' : ''
-              ]"
-              @click="
-                () => {
-                  void navigateTo(`/workouts/planned/${workout.id}`)
-                }
-              "
+      <div>
+        <ul v-if="recommendationStore.todayWorkouts.length > 0" class="divide-y divide-default">
+          <li
+            v-for="workout in recommendationStore.todayWorkouts"
+            :key="workout.id"
+            class="py-4 first:pt-0 last:pb-0"
+          >
+            <NuxtLink
+              :to="`/workouts/planned/${workout.id}`"
+              class="group flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
+              :class="workout.type === 'Rest' && 'opacity-60'"
             >
-              <div class="flex items-start gap-3 min-w-0 z-10">
-                <div
-                  :class="[
-                    'p-2 rounded-lg shrink-0',
-                    workout.type === 'Rest'
-                      ? 'bg-elevated text-muted'
-                      : `bg-opacity-10 dark:bg-opacity-20 ${getWorkoutColorClass(workout.type).replace('text-', 'bg-').replace('-500', '')} ${getWorkoutColorClass(workout.type)}`
-                  ]"
-                >
-                  <UIcon :name="getWorkoutIcon(workout.type)" class="w-5 h-5" />
-                </div>
-                <div class="min-w-0 flex-1">
-                  <div class="flex items-center gap-2">
-                    <h4
-                      class="text-sm font-semibold text-highlighted group-hover:text-primary transition-colors break-words"
+              <span class="flex min-w-0 items-start gap-3">
+                <UIcon
+                  :name="getWorkoutIcon(workout.type)"
+                  class="mt-0.5 size-6 shrink-0 text-muted"
+                />
+                <span class="min-w-0">
+                  <span class="flex items-center gap-2">
+                    <span
+                      class="break-words text-lg font-semibold text-highlighted transition-colors group-hover:text-primary"
+                      >{{ workout.title }}</span
                     >
-                      {{ workout.title }}
-                    </h4>
                     <UBadge
                       v-if="workout.completed"
                       color="success"
                       variant="subtle"
                       size="sm"
-                      class="shrink-0 text-2xs px-1 py-0"
+                      class="shrink-0"
                     >
                       {{ t('training_recommendation_done') }}
                     </UBadge>
-                  </div>
-                  <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted mt-1">
-                    <template v-if="workout.type !== 'Rest'">
-                      <span v-if="workout.durationSec"
-                        >{{ Math.round(workout.durationSec / 60) }}m</span
-                      >
-                      <span v-if="workout.tss"
-                        ><span v-if="workout.durationSec">•</span>
-                        {{ Math.round(workout.tss) }} TSS</span
-                      >
-                      <span>• {{ workout.type }}</span>
-                    </template>
-                    <template v-else>
-                      <span>{{ t('training_recommendation_rest_day') }}</span>
-                    </template>
-                  </div>
-                </div>
-              </div>
-
-              <UIcon
-                name="i-heroicons-chevron-right"
-                class="w-5 h-5 text-dimmed group-hover:text-primary transition-colors shrink-0 z-10"
-              />
-
-              <!-- Mini Workout Chart as background (only for non-rest) -->
-              <div
+                  </span>
+                  <span class="mt-0.5 block text-sm text-muted">{{ workoutMeta(workout) }}</span>
+                </span>
+              </span>
+              <MiniWorkoutChart
                 v-if="workout.structuredWorkout && workout.type !== 'Rest'"
-                class="absolute right-0 bottom-0 w-32 h-12 opacity-15 dark:opacity-25 pointer-events-none -mb-1 translate-y-1"
-              >
-                <MiniWorkoutChart
-                  :workout="workout"
-                  :sport-settings="getChartSportSettings(workout)"
-                  :preference="getChartPreference(workout)"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
+                class="h-14 w-full shrink-0 sm:w-56 lg:w-72"
+                :workout="workout"
+                :sport-settings="getChartSportSettings(workout)"
+                :preference="getChartPreference(workout)"
+              />
+            </NuxtLink>
+          </li>
+        </ul>
 
         <div v-else class="flex items-center justify-between">
           <div class="flex items-center gap-2 text-muted">
@@ -172,59 +123,36 @@
         </div>
       </div>
 
-      <!-- Daily Check-in Button (if not completed) -->
-      <div v-if="!checkinStore.isCompleted">
-        <UButton
-          icon="i-heroicons-clipboard-document-check"
-          color="primary"
-          variant="solid"
-          size="sm"
-          block
-          class="font-semibold py-2 justify-start"
-          @click.stop="$emit('open-checkin')"
-        >
-          {{ t('training_recommendation_daily_checkin_button') }}
-        </UButton>
-      </div>
-
-      <div class="rounded-xl border border-default bg-muted/70 p-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-2">
-            <div
-              class="flex size-8 shrink-0 items-center justify-center rounded-xl bg-elevated text-toned"
+      <div class="border-t border-default pt-4">
+        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <h4 class="text-sm font-semibold text-highlighted">
+            {{ t('training_recommendation_recovery_title') }}
+          </h4>
+          <div class="-mr-2 flex items-center">
+            <UButton
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              icon="i-lucide-plus"
+              @click="
+                () => {
+                  void openCreateRecoveryEvent()
+                }
+              "
             >
-              <UIcon name="i-lucide-heart-handshake" class="size-4" />
-            </div>
-            <div>
-              <p class="text-xs font-medium text-muted">
-                {{ t('training_recommendation_recovery_title') }}
-              </p>
-              <p class="text-xs text-muted">
-                {{ t('training_recommendation_recovery_hint') }}
-              </p>
-            </div>
+              {{ t('recovery_context_log_event') }}
+            </UButton>
+            <UButton to="/recovery" color="neutral" variant="ghost" size="xs">
+              {{ t('recovery_context_view_history') }}
+            </UButton>
           </div>
-          <UButton
-            color="neutral"
-            variant="outline"
-            size="xs"
-            icon="i-lucide-plus"
-            class="shrink-0 whitespace-nowrap"
-            @click="
-              () => {
-                void openCreateRecoveryEvent()
-              }
-            "
-          >
-            {{ t('recovery_context_log_event') }}
-          </UButton>
         </div>
         <div v-if="activeRecoveryItems.length" class="mt-3 flex flex-wrap gap-2">
           <button
             v-for="item in activeRecoveryItems"
             :key="item.id"
             type="button"
-            class="inline-flex items-center gap-2 rounded-full border bg-default px-3.5 py-2 text-xs font-semibold shadow-sm transition hover:-translate-y-0.5"
+            class="inline-flex items-center gap-2 rounded-full border bg-default px-3 py-1.5 text-xs font-medium transition-colors hover:bg-muted"
             :class="contextChipClass(item.sourceType)"
             @click="
               () => {
@@ -244,37 +172,23 @@
             }}</span>
           </button>
         </div>
-        <div
-          v-else
-          class="mt-3 rounded-xl border border-dashed border-default bg-default/70 px-3 py-4 text-sm text-toned shadow-sm"
-        >
+        <p v-else class="mt-1 max-w-2xl text-sm text-muted">
           {{ t('training_recommendation_recovery_empty') }}
-        </div>
-        <div class="mt-3 flex justify-end">
-          <UButton
-            to="/recovery"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            trailing-icon="i-lucide-arrow-right"
-          >
-            {{ t('recovery_context_view_history') }}
-          </UButton>
-        </div>
+        </p>
       </div>
 
       <!-- The Insight Section -->
-      <div v-if="recommendationStore.todayRecommendation" class="space-y-3">
-        <p class="text-sm break-words leading-relaxed">
+      <div
+        v-if="recommendationStore.todayRecommendation"
+        class="space-y-4 border-t border-default pt-4"
+      >
+        <p class="max-w-3xl break-words text-sm leading-relaxed text-default">
           {{ recommendationStore.todayRecommendation.reasoning }}
         </p>
 
-        <div
-          v-if="checkinStore.currentCheckin?.questions?.length"
-          class="rounded-lg border border-teal-100 bg-teal-50/70 p-3 dark:border-teal-900/40 dark:bg-teal-950/20"
-        >
+        <div v-if="checkinStore.currentCheckin?.questions?.length">
           <div class="flex items-center justify-between gap-2">
-            <p class="text-sm font-semibold text-teal-900 dark:text-teal-100">
+            <p class="text-sm font-semibold text-highlighted">
               {{ t('training_recommendation_submission') }}
             </p>
             <UButton
@@ -290,17 +204,17 @@
               {{ t('training_recommendation_checkin_edit') }}
             </UButton>
           </div>
-          <p class="mt-1 text-xs text-teal-800/80 dark:text-teal-200/80">
+          <p class="mt-1 text-xs text-muted">
             {{ todayCheckinSummary }}
           </p>
         </div>
 
         <div
           v-if="recommendationStore.todayRecommendation.analysisJson?.suggested_modifications"
-          class="bg-blue-50 dark:bg-blue-900/20 p-3 rounded-lg mt-3 border border-blue-100 dark:border-blue-900/30"
+          class="border-l-2 border-primary pl-4"
         >
           <div class="flex justify-between items-start mb-2 gap-2">
-            <p class="text-sm font-semibold text-blue-900 dark:text-blue-100">
+            <p class="text-sm font-semibold text-highlighted">
               {{ t('training_recommendation_suggested_modification') }}
             </p>
             <div
@@ -311,13 +225,13 @@
               <span>{{ t('training_recommendation_accepted') }}</span>
             </div>
           </div>
-          <p class="text-sm text-blue-800 dark:text-blue-200 break-words leading-snug">
+          <p class="text-sm text-default break-words leading-snug">
             {{
               recommendationStore.todayRecommendation.analysisJson.suggested_modifications
                 .description
             }}
           </p>
-          <p class="mt-2 text-2xs text-blue-700/80 dark:text-blue-200/70">
+          <p class="mt-2 text-2xs text-muted">
             {{ t('training_recommendation_proposal_only') }}
           </p>
         </div>
@@ -331,23 +245,28 @@
           />
         </div>
       </div>
-      <div
-        v-else-if="recommendationStore.todayWorkouts.length > 0"
-        class="text-2xs text-muted text-center leading-tight"
-      >
-        {{ t('training_recommendation_get_ai_guidance') }}
-      </div>
     </div>
 
     <template #footer>
-      <div
-        :class="[
-          'gap-3',
-          recommendationStore.todayRecommendation && !recommendationStore.generating
-            ? 'grid grid-cols-1 2xl:grid-cols-2'
-            : 'flex flex-col'
-        ]"
-      >
+      <div class="flex flex-wrap items-center gap-2 border-t border-default pt-4">
+        <UButton
+          v-if="!checkinStore.isCompleted"
+          icon="i-heroicons-clipboard-document-check"
+          size="sm"
+          @click.stop="$emit('open-checkin')"
+        >
+          {{ t('training_recommendation_daily_checkin_button') }}
+        </UButton>
+        <UButton
+          v-else
+          icon="i-heroicons-clipboard-document-check"
+          size="sm"
+          color="neutral"
+          variant="outline"
+          @click.stop="$emit('open-checkin')"
+        >
+          {{ t('training_recommendation_checkin_title') }}
+        </UButton>
         <div
           v-if="recommendationStore.todayRecommendation && !recommendationStore.generating"
           class="flex gap-2"
@@ -356,7 +275,7 @@
             color="neutral"
             variant="outline"
             size="sm"
-            class="font-semibold flex-1 justify-center whitespace-nowrap"
+            class="whitespace-nowrap"
             @click="
               () => {
                 void $emit('open-details')
@@ -370,7 +289,7 @@
             color="success"
             variant="solid"
             size="sm"
-            class="font-semibold flex-1 justify-center whitespace-nowrap"
+            class="whitespace-nowrap"
             :loading="accepting"
             @click="
               () => {
@@ -381,12 +300,12 @@
             {{ t('training_recommendation_accept_button') }}
           </UButton>
         </div>
-        <div class="space-y-2">
+        <div class="contents">
           <div class="flex items-center gap-2">
             <UButton
-              class="font-semibold flex-1 justify-center whitespace-nowrap"
-              color="primary"
-              variant="solid"
+              class="whitespace-nowrap"
+              :color="checkinStore.isCompleted && !canAccept ? 'primary' : 'neutral'"
+              :variant="checkinStore.isCompleted && !canAccept ? 'solid' : 'outline'"
               size="sm"
               :loading="recommendationStore.generating || isSyncingForAnalysis"
               :disabled="
@@ -428,10 +347,7 @@
               {{ recommendationRemainingLabel }}
             </UBadge>
           </div>
-          <p
-            v-if="!recommendationStore.todayRecommendation"
-            class="text-2xs text-muted text-center leading-tight"
-          >
+          <p v-if="!recommendationStore.todayRecommendation" class="w-full text-xs text-muted">
             {{ t('training_recommendation_coach_analysis_description') }}
           </p>
         </div>
@@ -477,6 +393,17 @@
   import type { RecoveryContextItem, RecoveryContextSourceType } from '~/types/recovery-context'
 
   const { t } = useTranslate('dashboard')
+
+  function workoutMeta(workout: any): string {
+    if (workout.type === 'Rest') return t.value('training_recommendation_rest_day')
+    return [
+      workout.durationSec && `${Math.round(workout.durationSec / 60)}m`,
+      workout.tss && `${Math.round(workout.tss)} TSS`,
+      formatActivityType(workout.type)
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  }
   const integrationStore = useIntegrationStore()
   const recommendationStore = useRecommendationStore()
   const userStore = useUserStore()

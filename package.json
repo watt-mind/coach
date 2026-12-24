@@ -2,6 +2,7 @@
   "dependencies": {
     "@ai-sdk/google": "^4.0.148",
     "@ai-sdk/vue": "^4.0.208",
+    "@fontsource-variable/inter": "5.3.2",
     "@google-cloud/storage": "^9.1.0",
     "@googlemaps/polyline-codec": "^1.0.28",
     "@iconify-json/ph": "^1.2.2",

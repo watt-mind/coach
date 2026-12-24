@@ -1,33 +1,18 @@
 <template>
   <UCard
     v-if="isOnboarded"
-    :ui="{ root: 'rounded-none sm:rounded-lg shadow-none sm:shadow' }"
+    :ui="{ root: 'rounded-none sm:rounded-xl' }"
     class="flex flex-col overflow-hidden"
   >
     <template #header>
       <div class="flex items-center justify-between w-full">
         <div class="flex items-center gap-2">
-          <UIcon name="i-heroicons-chart-bar" class="w-5 h-5 text-primary-500" />
           <h3 class="text-base font-semibold text-highlighted">
             <span class="hidden sm:inline">{{ t('performance_scores_header') }}</span>
             <span class="sm:hidden">{{ t('navigation_performance') }}</span>
           </h3>
         </div>
         <div class="flex items-center gap-1">
-          <UButton
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            icon="i-heroicons-presentation-chart-line"
-            @click="
-              () => {
-                void $emit('open-training-load')
-              }
-            "
-          >
-            <span class="hidden sm:inline">{{ t('performance_scores_load_button') }}</span>
-            <span class="sm:hidden">{{ t('performance_scores_load_badge') }}</span>
-          </UButton>
           <UButton
             :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
             color="neutral"
@@ -57,77 +42,58 @@
     </div>
 
     <!-- Actual scores data -->
-    <div v-else-if="profileScores || pmcSummary" class="grid grid-cols-2 gap-3 flex-grow p-4">
-      <UTooltip
-        v-for="(score, key) in visibleScoreOptions"
-        :key="key"
-        :text="score.description"
-        :content="{ side: 'top' }"
-        class="w-full"
-      >
-        <button
-          class="flex flex-col items-start p-3 rounded-xl ring-1 ring-inset hover:ring-primary-500/50 transition-all duration-200 text-left h-full w-full"
-          :class="score.color"
-          @click="
-            () => {
-              void openScoreModal(key as string)
-            }
-          "
-        >
-          <div class="mb-auto">
-            <span class="text-xs font-medium text-muted leading-tight block">{{
-              score.label
-            }}</span>
-          </div>
+    <div v-else-if="profileScores || pmcSummary" class="flex-grow">
+      <ul class="divide-y divide-default">
+        <li v-for="(score, key) in visibleScoreOptions" :key="key">
+          <UTooltip :text="score.description" :content="{ side: 'top' }">
+            <button
+              type="button"
+              class="group flex w-full items-center justify-between gap-3 py-3 text-left"
+              @click="
+                () => {
+                  void openScoreModal(key as string)
+                }
+              "
+            >
+              <span class="min-w-0">
+                <span
+                  class="block text-sm font-medium text-highlighted transition-colors group-hover:text-primary"
+                  >{{ score.label }}</span
+                >
+                <span v-if="score.sublabel" class="block text-xs text-muted">{{
+                  score.sublabel
+                }}</span>
+              </span>
+              <span class="flex shrink-0 items-center gap-2">
+                <TrendIndicator
+                  v-if="settings.showTrends && getHistory(key as string).length > 1"
+                  :current="getCurrentValue(key as string) ?? 0"
+                  :previous="getHistory(key as string)"
+                  :type="key === 'atl' ? 'lower-is-better' : 'higher-is-better'"
+                  compact
+                  icon-only
+                />
+                <span class="text-xl font-semibold tabular-nums text-highlighted">
+                  <template v-if="key === 'tsb' && (getCurrentValue(key as string) ?? 0) > 0"
+                    >+</template
+                  >{{ formatScoreValue(key as string) }}
+                </span>
+              </span>
+            </button>
+          </UTooltip>
+        </li>
+      </ul>
 
-          <div class="flex items-center gap-1.5 mt-2">
-            <TrendIndicator
-              v-if="settings.showTrends && getHistory(key as string).length > 1"
-              :current="getCurrentValue(key as string) ?? 0"
-              :previous="getHistory(key as string)"
-              :type="key === 'atl' ? 'lower-is-better' : 'higher-is-better'"
-              compact
-              icon-only
-            />
-            <div class="text-xl font-bold text-highlighted">
-              <template v-if="key === 'tsb' && (getCurrentValue(key as string) ?? 0) > 0"
-                >+</template
-              >
-              {{
-                [
-                  'atl',
-                  'avgTss',
-                  'currentFitness',
-                  'recoveryCapacity',
-                  'nutritionCompliance',
-                  'trainingConsistency'
-                ].includes(key as string)
-                  ? getCurrentValue(key as string)?.toFixed(0) || 'N/A'
-                  : getCurrentValue(key as string)?.toFixed(1) || 'N/A'
-              }}
-            </div>
-          </div>
-
-          <div v-if="score.sublabel" class="mt-1">
-            <span class="text-2xs text-muted font-medium leading-tight block">{{
-              score.sublabel
-            }}</span>
-          </div>
-        </button>
-      </UTooltip>
-
-      <div v-if="profileScores?.lastUpdated" class="mt-4 pt-3 border-t border-default col-span-2">
-        <p class="text-xs font-medium text-muted text-center">
-          {{
-            t(
-              profileScores.lastUpdateFailed
-                ? 'performance_scores_analysis_stale'
-                : 'performance_scores_analysis_current',
-              { date: formatScoreDate(profileScores.lastUpdated) }
-            )
-          }}
-        </p>
-      </div>
+      <p v-if="profileScores?.lastUpdated" class="pt-3 text-xs text-muted">
+        {{
+          t(
+            profileScores.lastUpdateFailed
+              ? 'performance_scores_analysis_stale'
+              : 'performance_scores_analysis_current',
+            { date: formatScoreDate(profileScores.lastUpdated) }
+          )
+        }}
+      </p>
     </div>
 
     <!-- No scores yet -->
@@ -271,49 +237,41 @@
   const allScoreConfigs = computed(() => ({
     currentFitness: {
       label: t.value('score_label_fitness'),
-      color: 'bg-amber-50 dark:bg-amber-900/20 ring-amber-500/10',
       sublabel: t.value('score_sublabel_fitness'),
       description: t.value('score_desc_fitness')
     },
     recoveryCapacity: {
       label: t.value('score_label_recovery'),
-      color: 'bg-emerald-50 dark:bg-emerald-900/20 ring-emerald-500/10',
       sublabel: t.value('score_sublabel_recovery'),
       description: t.value('score_desc_recovery')
     },
     nutritionCompliance: {
       label: t.value('score_label_nutrition'),
-      color: 'bg-purple-50 dark:bg-purple-900/20 ring-purple-500/10',
       sublabel: t.value('score_sublabel_nutrition'),
       description: t.value('score_desc_nutrition')
     },
     trainingConsistency: {
       label: t.value('score_label_consistency'),
-      color: 'bg-blue-50 dark:bg-blue-900/20 ring-blue-500/10',
       sublabel: t.value('score_sublabel_consistency'),
       description: t.value('score_desc_consistency')
     },
     ctl: {
       label: t.value('score_label_ctl'),
-      color: 'bg-purple-50 dark:bg-purple-900/20 ring-purple-500/10',
       sublabel: t.value('score_sublabel_ctl'),
       description: t.value('score_desc_ctl')
     },
     atl: {
       label: t.value('score_label_atl'),
-      color: 'bg-yellow-50 dark:bg-yellow-900/20 ring-yellow-500/10',
       sublabel: t.value('score_sublabel_atl'),
       description: t.value('score_desc_atl')
     },
     tsb: {
       label: t.value('score_label_tsb'),
-      color: 'bg-indigo-50 dark:bg-indigo-900/20 ring-indigo-500/10',
       sublabel: t.value('score_sublabel_tsb'),
       description: t.value('score_desc_tsb')
     },
     avgTss: {
       label: t.value('score_label_avg_tss'),
-      color: 'bg-blue-50 dark:bg-blue-900/20 ring-blue-500/10',
       sublabel: t.value('score_sublabel_avg_tss'),
       description: t.value('score_desc_avg_tss')
     }
@@ -383,6 +341,11 @@
     if (key === 'tsb') return pmcSummary.value?.currentTSB
     if (key === 'avgTss') return pmcSummary.value?.avgTSS
     return (profileScores.value as any)?.[key]
+  }
+
+  function formatScoreValue(key: string) {
+    const digits = ['ctl', 'tsb'].includes(key) ? 1 : 0
+    return getCurrentValue(key)?.toFixed(digits) || 'N/A'
   }
 
   // Get history for a key

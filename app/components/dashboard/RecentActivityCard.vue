@@ -2,28 +2,21 @@
   <UCard
     v-if="isOnboarded"
     class="lg:col-span-2 overflow-hidden flex flex-col h-full"
-    :ui="{
-      root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
-      body: 'px-4 py-4 sm:px-6 sm:py-6'
-    }"
+    :ui="{ root: 'rounded-none sm:rounded-xl' }"
   >
     <template #header>
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-2">
-          <UIcon name="i-heroicons-clock" class="w-5 h-5 text-primary-500" />
           <h3 class="text-base font-semibold text-highlighted">
             {{ t('recent_activity_header') }}
           </h3>
         </div>
-        <UBadge
+        <span
           v-if="activityStore.recentActivity && activityStore.recentActivity.items.length > 0"
-          color="neutral"
-          variant="subtle"
-          size="xs"
-          class="font-semibold"
+          class="text-xs text-muted"
         >
           {{ t('recent_activity_last_days', { count: 5 }) }}
-        </UBadge>
+        </span>
       </div>
     </template>
 
@@ -43,7 +36,7 @@
     </div>
 
     <!-- New Layout -->
-    <div v-else class="space-y-5">
+    <div v-else class="divide-y divide-default">
       <!-- Hero Card (Latest Wellness) -->
       <DashboardActivityCardHero
         v-if="heroItem"
@@ -57,14 +50,7 @@
       />
 
       <!-- Activity List -->
-      <div v-if="listItems.length > 0" class="space-y-1">
-        <div class="flex items-center gap-2 mb-2 px-1">
-          <div class="h-px bg-elevated flex-1"></div>
-          <span class="text-xs font-medium text-muted">{{
-            t('recent_activity_history_divider')
-          }}</span>
-          <div class="h-px bg-elevated flex-1"></div>
-        </div>
+      <div v-if="listItems.length > 0" class="divide-y divide-default">
         <DashboardActivityRowCompact
           v-for="item in listItems"
           :key="item.id"

@@ -5,7 +5,7 @@
       !isVisible ? 'opacity-0 translate-y-10 pointer-events-none' : 'opacity-100 translate-y-0',
       shouldBeWide
         ? 'w-[calc(100%-2rem)] sm:w-full duration-700 delay-0'
-        : 'w-52 duration-700 delay-300',
+        : 'w-36 duration-700 delay-300',
       isMobile && (isExpanded || isFocused)
         ? 'bottom-0 w-full max-w-full px-0'
         : 'bottom-[max(1.5rem,env(safe-area-inset-bottom,0px))]'
@@ -110,10 +110,12 @@
 
     <!-- Animated Pill / Input Container -->
     <div
-      class="w-full bg-default/95 backdrop-blur-xl border border-default p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.2)] ring-1 ring-black/5 dark:ring-white/10 transition-all duration-700 ease-[cubic-bezier(0.4,0,0.2,1)] relative group overflow-hidden h-12"
+      class="w-full bg-default/95 backdrop-blur-xl border border-default p-1.5 shadow-lg transition-all duration-700 ease-[cubic-bezier(0.4,0,0.2,1)] relative group overflow-hidden h-12"
       :class="[
         shouldBeWide ? '' : 'cursor-pointer hover:bg-default',
-        isMobile && (isExpanded || isFocused) ? 'rounded-none border-x-0 border-b-0' : 'rounded-xl'
+        isMobile && (isExpanded || isFocused)
+          ? 'rounded-none border-x-0 border-b-0'
+          : 'rounded-full'
       ]"
     >
       <!-- Expanded Input View -->

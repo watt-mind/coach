@@ -1,16 +1,11 @@
 <template>
   <UCard
-    :ui="{
-      root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
-      body: 'p-4 sm:p-6',
-      footer: 'p-3 sm:p-4 bg-muted/50'
-    }"
+    :ui="{ root: 'rounded-none sm:rounded-xl', body: 'flex flex-1 flex-col' }"
     class="flex flex-col overflow-hidden"
   >
     <template #header>
       <div class="flex items-center justify-between w-full">
         <div class="flex items-center gap-2">
-          <UIcon name="i-heroicons-arrows-right-left" class="w-5 h-5 text-primary-500" />
           <h3 class="text-base font-semibold text-highlighted">
             {{ t('monthly_comparison_header', 'Monthly Progress') }}
           </h3>
@@ -50,7 +45,7 @@
       </UButton>
     </div>
 
-    <div v-else class="space-y-4">
+    <div v-else class="flex flex-1 flex-col gap-4">
       <!-- Selectors above chart -->
       <div class="flex flex-wrap items-center gap-2">
         <USelectMenu
@@ -79,45 +74,44 @@
       </div>
 
       <!-- Chart Container -->
-      <div class="h-[260px] w-full relative">
+      <div class="relative min-h-[260px] w-full flex-1">
         <ClientOnly>
           <Line
             :key="`monthly-comp-${selectedMetric}-${selectedSport}-${viewMode}`"
             :data="chartData"
             :options="chartOptions"
-            :height="260"
           />
         </ClientOnly>
       </div>
     </div>
 
     <template v-if="!pending && !error && data && dashboardSettings.showFooter !== false" #footer>
-      <div
-        class="flex flex-wrap items-center justify-center sm:justify-between gap-y-2 gap-x-4 text-2xs font-semibold"
-      >
-        <div class="flex items-center gap-1.5">
-          <span class="text-muted">{{ currentMonthName }}:</span>
-          <span class="text-highlighted">{{ formatValue(currentTotal) }}{{ unitLabel }}</span>
+      <dl class="grid grid-cols-3 gap-4 border-t border-default pt-4">
+        <div>
+          <dt class="text-xs text-muted">{{ currentMonthName }}</dt>
+          <dd class="text-base font-semibold tabular-nums text-highlighted">
+            {{ formatValue(currentTotal)
+            }}<span class="ml-0.5 text-xs font-normal text-muted">{{ unitLabel }}</span>
+          </dd>
         </div>
-
-        <div class="hidden sm:block w-px h-3 bg-accented" />
-
-        <div class="flex items-center gap-1.5">
-          <span class="text-muted">{{ lastMonthName }}:</span>
-          <span class="text-highlighted">{{ formatValue(lastMonthProgress) }}{{ unitLabel }}</span>
+        <div>
+          <dt class="text-xs text-muted">{{ lastMonthName }}</dt>
+          <dd class="text-base font-semibold tabular-nums text-highlighted">
+            {{ formatValue(lastMonthProgress)
+            }}<span class="ml-0.5 text-xs font-normal text-muted">{{ unitLabel }}</span>
+          </dd>
         </div>
-
-        <div class="hidden sm:block w-px h-3 bg-accented" />
-
-        <div
-          class="flex items-center gap-1"
-          :class="percentDiff >= 0 ? 'text-emerald-500' : 'text-amber-500'"
-        >
-          <span class="text-muted hidden sm:inline">{{ t('monthly_comparison_delta') }}:</span>
-          <UIcon :name="diffIcon" class="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-          <span>{{ Math.abs(percentDiff).toFixed(1) }}%</span>
+        <div>
+          <dt class="text-xs text-muted">{{ t('monthly_comparison_delta') }}</dt>
+          <dd
+            class="flex items-center gap-1 text-base font-semibold tabular-nums"
+            :class="percentDiff >= 0 ? 'text-success' : 'text-warning'"
+          >
+            <UIcon :name="diffIcon" class="size-4" />
+            {{ Math.abs(percentDiff).toFixed(1) }}%
+          </dd>
         </div>
-      </div>
+      </dl>
     </template>
 
     <DashboardMonthlyComparisonSettingsModal v-model:open="isSettingsModalOpen" />
@@ -400,8 +394,8 @@
         backgroundColor: `${primaryColor}15`,
         fill: isCumulative,
         tension,
-        borderWidth: 3,
-        pointRadius: (ctx: any) => (ctx.dataIndex + 1 === todayDay.value ? 6 : 0),
+        borderWidth: 2,
+        pointRadius: (ctx: any) => (ctx.dataIndex + 1 === todayDay.value ? 5 : 0),
         pointHoverRadius: 6,
         pointBackgroundColor: primaryColor,
         pointBorderColor: '#fff',
@@ -438,12 +432,12 @@
       datasets.push({
         label: lastMonthName.value,
         data: lastData,
-        borderColor: neutralColor,
+        borderColor: theme.colors.value.chartMuted,
         backgroundColor: 'transparent',
         fill: false,
         tension,
         borderWidth: 2,
-        borderDash: [5, 5],
+        borderDash: [4, 4],
         pointRadius: 0,
         pointHoverRadius: 4,
         pointBackgroundColor: neutralColor,
@@ -509,19 +503,14 @@
         position: 'bottom' as const,
         labels: {
           usePointStyle: true,
-          boxWidth: 6,
-          padding: 20,
-          font: { size: 10, weight: 'bold' as const },
+          pointStyle: 'line' as const,
+          padding: 16,
+          font: { size: 12 },
           color: theme.colors.value.chartText
         }
       },
       tooltip: {
-        backgroundColor: theme.isDark.value ? '#1e293b' : '#ffffff',
-        titleColor: theme.isDark.value ? '#f1f5f9' : '#1e293b',
-        bodyColor: theme.isDark.value ? '#cbd5e1' : '#475569',
-        borderColor: theme.isDark.value ? '#334155' : '#e2e8f0',
-        borderWidth: 1,
-        padding: 12,
+        ...theme.colors.value.chartTooltip,
         usePointStyle: true,
         callbacks: {
           title: (context: any) => t.value('monthly_comparison_day', { day: context[0].label }),
@@ -537,11 +526,11 @@
       x: {
         grid: { display: false },
         ticks: {
-          color: '#94a3b8',
-          font: { size: 10, weight: 'bold' as const },
+          color: theme.colors.value.chartText,
+          font: { size: 11 },
           maxRotation: 0,
           autoSkip: true,
-          maxTicksLimit: 15
+          maxTicksLimit: 8
         },
         border: { display: false }
       },
@@ -553,8 +542,8 @@
           drawTicks: false
         },
         ticks: {
-          color: '#94a3b8',
-          font: { size: 10 },
+          color: theme.colors.value.chartText,
+          font: { size: 11 },
           callback: (val: any) => (val === 0 ? '0' : `${formatValue(val)}${unitLabel.value}`)
         },
         border: { display: false }

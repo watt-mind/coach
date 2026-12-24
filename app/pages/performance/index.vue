@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="performance">
     <template #header>
-      <UDashboardNavbar :title="t('branding_title')">
+      <UDashboardNavbar :ui="{ title: 'lg:hidden!' }" :title="t('branding_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -121,15 +121,9 @@
             <h2 class="text-lg font-semibold text-highlighted">
               {{ t('profile_header') }}
             </h2>
-            <UBadge
-              v-if="profileData?.scores?.lastUpdated"
-              color="neutral"
-              variant="soft"
-              size="sm"
-              class="font-semibold text-xs"
-            >
+            <span v-if="profileData?.scores?.lastUpdated" class="text-xs text-muted">
               {{ t('profile_sync', { date: formatDateLocal(profileData.scores.lastUpdated) }) }}
-            </UBadge>
+            </span>
           </div>
 
           <div v-if="profileLoading" class="flex justify-center py-12">
@@ -480,8 +474,7 @@
               <div class="lg:col-span-1 space-y-4">
                 <UCard
                   :ui="{
-                    root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
-                    body: 'p-4 sm:p-6'
+                    root: 'rounded-none sm:rounded-xl'
                   }"
                 >
                   <template #header>
@@ -637,8 +630,7 @@
               <div class="lg:col-span-1 space-y-4">
                 <UCard
                   :ui="{
-                    root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
-                    body: 'p-4 sm:p-6'
+                    root: 'rounded-none sm:rounded-xl'
                   }"
                 >
                   <template #header>

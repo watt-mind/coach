@@ -1,42 +1,32 @@
 <template>
   <div
     v-if="isVisible && missingFields.length > 0"
-    class="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-none sm:rounded-lg p-4 mb-6"
+    class="border-y border-default bg-default px-4 py-3 sm:rounded-xl sm:border sm:pl-5"
   >
     <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-      <div class="flex items-start gap-3">
-        <div class="mt-0.5 shrink-0">
-          <UIcon
-            name="i-heroicons-exclamation-triangle"
-            class="w-5 h-5 text-amber-600 dark:text-amber-400"
-          />
+      <div class="flex items-start gap-2">
+        <div class="shrink-0">
+          <UIcon name="i-heroicons-exclamation-triangle" class="w-5 h-5 text-warning" />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-amber-800 dark:text-amber-200">
+          <h3 class="text-sm font-semibold text-highlighted">
             {{ t('profile_banner_title') }}
           </h3>
-          <p class="mt-1 text-sm text-amber-700 dark:text-amber-300 font-medium">
+          <p class="mt-0.5 text-sm text-muted">
             {{ t('profile_banner_missing_prefix') }}
-            <span class="font-semibold underline decoration-amber-500/30">{{
-              missingFieldsList
-            }}</span>{{ t('profile_banner_missing_suffix') }}
+            <span class="font-medium text-highlighted">{{ missingFieldsList }}</span>{{
+              t('profile_banner_missing_suffix')
+            }}
           </p>
         </div>
       </div>
-      <div class="flex items-center gap-3 shrink-0 self-end sm:self-center">
-        <UButton
-          to="/profile/settings?complete=1"
-          color="warning"
-          variant="solid"
-          size="sm"
-          class="font-semibold"
-          icon="i-heroicons-user-circle"
-        >
+      <div class="flex items-center gap-2 shrink-0 self-end sm:self-center">
+        <UButton to="/profile/settings?complete=1" color="neutral" variant="outline" size="sm">
           {{ t('profile_banner_button') }}
         </UButton>
         <UButton
           :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-          color="warning"
+          color="neutral"
           variant="ghost"
           size="sm"
           icon="i-heroicons-x-mark"

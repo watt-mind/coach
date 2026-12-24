@@ -1,5 +1,4 @@
 export const useTheme = () => {
-  const appConfig = useAppConfig()
   const colorMode = useColorMode()
 
   const isDark = computed(() => colorMode.value === 'dark')
@@ -29,14 +28,14 @@ export const useTheme = () => {
   // Semantic color getters that adapt to light/dark mode
   const themeColors = computed(() => {
     // We default to the primary color configured in app.config
-    const primary = appConfig.ui.colors.primary
     const success = 'green'
     const warning = 'amber'
     const error = 'red'
     const info = 'blue'
 
     return {
-      primary: isDark.value ? getHex(primary, 400) : getHex(primary, 600),
+      // The brand green of --ui-primary, as hex for canvas charts.
+      primary: isDark.value ? '#00dc82' : '#00743e',
       success: isDark.value ? getHex(success, 400) : getHex(success, 600),
       warning: isDark.value ? getHex(warning, 400) : getHex(warning, 600),
       error: isDark.value ? getHex(error, 400) : getHex(error, 600),
@@ -49,8 +48,18 @@ export const useTheme = () => {
       effort: isDark.value ? getHex('rose', 400) : getHex('rose', 600),
 
       // Chart specific
-      chartGrid: isDark.value ? 'rgba(75, 85, 99, 0.2)' : 'rgba(229, 231, 235, 0.5)',
-      chartText: isDark.value ? '#9ca3af' : '#4b5563', // gray-400 / gray-600
+      chartGrid: isDark.value ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.06)',
+      chartText: isDark.value ? '#a1a1aa' : '#71717a', // zinc-400 / zinc-500
+      chartMuted: isDark.value ? '#71717a' : '#a1a1aa', // comparison lines
+      chartTooltip: {
+        backgroundColor: isDark.value ? '#27272a' : '#ffffff',
+        titleColor: isDark.value ? '#fafafa' : '#18181b',
+        bodyColor: isDark.value ? '#d4d4d8' : '#52525b',
+        borderColor: isDark.value ? '#3f3f46' : '#e4e4e7',
+        borderWidth: 1,
+        padding: 10,
+        cornerRadius: 8
+      },
 
       // Raw hex access for custom needs
       get: getHex

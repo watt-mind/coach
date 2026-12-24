@@ -302,7 +302,7 @@
     const width = getStepWidth(step)
     return {
       width: `${width}%`,
-      flex: `0 0 ${width}%`
+      flex: `0 1 ${width}%`
     }
   }
 
@@ -422,7 +422,7 @@
       block.widthPct > 0 ? block.widthPct : 100 / Math.max(strengthSegments.value.length, 1)
     return {
       width: `${width}%`,
-      flex: `0 0 ${width}%`
+      flex: `0 1 ${width}%`
     }
   }
 

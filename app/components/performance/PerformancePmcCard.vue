@@ -1,13 +1,12 @@
 <template>
   <UCard
     :ui="{
-      root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
-      body: 'p-4 sm:p-6'
+      root: 'rounded-none sm:rounded-xl'
     }"
   >
     <template #header>
       <div class="flex items-center justify-between">
-        <h2 class="text-lg font-semibold text-highlighted">Fitness & Readiness (PMC)</h2>
+        <h2 class="text-base font-semibold text-highlighted">Fitness & Readiness (PMC)</h2>
         <div class="flex items-center gap-2">
           <USelect
             v-model="period"

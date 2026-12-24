@@ -1,14 +1,7 @@
 <template>
   <div class="workout-event-card">
     <!-- Workout Block -->
-    <div
-      class="bg-default rounded-xl p-4 sm:p-5 border border-default shadow-sm relative overflow-hidden group transition-colors"
-    >
-      <!-- Animated background effect -->
-      <div
-        class="absolute inset-0 bg-gradient-to-br from-primary-500/10 to-transparent opacity-50 dark:opacity-50"
-      />
-
+    <div class="group relative rounded-xl bg-muted p-4">
       <div
         class="relative flex flex-col sm:flex-row sm:items-center justify-between gap-4 cursor-pointer"
         @click="
@@ -22,7 +15,7 @@
         <div class="space-y-1 flex-1 min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
             <h3
-              class="text-base font-semibold text-highlighted hover:text-primary-500 dark:hover:text-primary-400 transition-colors"
+              class="text-sm font-semibold text-highlighted hover:text-primary-500 dark:hover:text-primary-400 transition-colors"
             >
               {{ workout.title }}
             </h3>
@@ -45,11 +38,11 @@
               }}</span>
             </div>
             <div v-if="workout.tss" class="flex items-center gap-1">
-              <UIcon name="i-tabler-bolt" class="w-3.5 h-3.5 text-yellow-500" />
+              <UIcon name="i-tabler-bolt" class="w-3.5 h-3.5" />
               <span>{{ Math.round(workout.tss) }} TSS</span>
             </div>
             <div v-if="workout.workIntensity" class="flex items-center gap-1">
-              <UIcon name="i-tabler-chart-bar" class="w-3.5 h-3.5 text-primary-500" />
+              <UIcon name="i-tabler-chart-bar" class="w-3.5 h-3.5" />
               <span>{{ Math.round(workout.workIntensity * 100) }}% IF</span>
             </div>
           </div>
@@ -80,10 +73,7 @@
           </div>
 
           <div class="flex items-center gap-2">
-            <div
-              v-if="startTime"
-              class="px-3 py-1.5 bg-muted rounded-lg border border-default text-center min-w-[70px]"
-            >
+            <div v-if="startTime" class="min-w-14 text-right">
               <div class="text-2xs font-medium text-muted leading-none mb-1">
                 {{ t('start_label') }}
               </div>
@@ -92,9 +82,7 @@
               </div>
             </div>
 
-            <div
-              class="px-3 py-1.5 bg-muted rounded-lg border border-default text-center min-w-[70px]"
-            >
+            <div class="min-w-14 text-right">
               <div class="text-2xs font-medium text-muted leading-none mb-1">
                 {{ t('status_label') }}
               </div>

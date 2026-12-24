@@ -2,21 +2,19 @@
   <component
     :is="clickable ? 'button' : 'div'"
     :type="clickable ? 'button' : undefined"
-    class="block w-full rounded-xl border border-default bg-default p-3 text-left shadow-xs sm:p-4"
+    class="block w-full rounded-xl border border-default bg-default p-4 text-left"
     :class="clickable && 'transition-colors hover:border-accented hover:bg-muted/50'"
   >
     <div class="mb-1 flex items-center justify-between gap-2">
-      <span class="min-w-0 text-xs font-medium text-muted">{{ label }}</span>
+      <span class="min-w-0 text-sm text-muted">{{ label }}</span>
       <slot name="icon">
-        <UIcon v-if="icon" :name="icon" class="size-4 shrink-0" :class="iconClass" />
+        <UIcon v-if="icon" :name="icon" class="size-4 shrink-0 text-dimmed" />
       </slot>
     </div>
     <USkeleton v-if="loading" class="h-8 w-16" />
     <div v-else class="flex flex-wrap items-baseline gap-x-1">
-      <span class="text-2xl font-bold tracking-tight text-highlighted tabular-nums">{{
-        value
-      }}</span>
-      <span v-if="unit" class="text-xs font-medium text-muted">{{ unit }}</span>
+      <span class="text-2xl font-semibold text-highlighted tabular-nums">{{ value }}</span>
+      <span v-if="unit" class="text-sm text-muted">{{ unit }}</span>
       <slot name="badge" />
     </div>
     <div

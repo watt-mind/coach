@@ -4,22 +4,16 @@
       :label="t('highlights_total_distance')"
       :value="distanceValue(data?.period.totalDistance)"
       :unit="distanceUnit"
-      icon="i-heroicons-map"
-      icon-class="text-blue-500"
     />
     <UiStatCard
       :label="t('highlights_total_duration')"
       :value="formatDuration(data?.period.totalDuration)"
       :unit="t('highlights_hours')"
-      icon="i-heroicons-clock"
-      icon-class="text-emerald-500"
     />
     <UiStatCard
       :label="t('highlights_training_load')"
       :value="Math.round(data?.period.totalTSS || 0)"
       :unit="t('highlights_points')"
-      icon="i-heroicons-bolt"
-      icon-class="text-purple-500"
     />
     <UiStatCard
       :label="t('highlights_load_ratio')"
