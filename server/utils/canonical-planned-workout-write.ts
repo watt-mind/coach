@@ -35,6 +35,8 @@ export type CanonicalWriteOptions = {
   refs?: { ftp: number; lthr: number; maxHr: number; thresholdPace: number }
   fallbackOrder?: Array<'power' | 'heartRate' | 'pace' | 'rpe'>
   preservePlannedDuration?: number | null
+  /** Sport of the workout. Runs get a distance from their pace targets. */
+  workoutType?: string | null
   extra?: Record<string, unknown>
   /** Skip diagnostics rejection for message-only or partial envelope updates. */
   allowDiagnostics?: boolean
@@ -51,13 +53,21 @@ function resolveSportTargetingRefs(sportSettings?: any, userFtp?: number | null)
   const { targetPolicy } = resolveWorkoutTargeting(sportSettings || {})
   return {
     refs: {
-      ftp: Number(sportSettings?.ftp || userFtp || 250),
+      ftp: Number(sportSettings?.ftp || userFtp || 0),
       lthr: Number(sportSettings?.lthr || 0),
       maxHr: Number(sportSettings?.maxHr || 0),
       thresholdPace: Number(sportSettings?.thresholdPace || 0)
     },
     fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>
   }
+}
+
+function computeMetrics(structure: unknown, options: CanonicalWriteOptions) {
+  return computeStructuredWorkoutMetrics(structure, {
+    refs: options.refs || { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 },
+    fallbackOrder: options.fallbackOrder || ['power', 'heartRate', 'pace', 'rpe'],
+    workoutType: options.workoutType
+  })
 }
 
 /** Builds the Prisma update payload for a canonical structure write. */
@@ -80,10 +90,7 @@ export function buildCanonicalPlannedWorkoutWriteData(options: CanonicalWriteOpt
   if (issues.length) {
     throw createError({ statusCode: 422, message: issues[0]!.message, data: { issues } })
   }
-  const metrics = computeStructuredWorkoutMetrics(canonical, {
-    refs: options.refs || { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 },
-    fallbackOrder: options.fallbackOrder || ['power', 'heartRate', 'pace', 'rpe']
-  })
+  const metrics = computeMetrics(canonical, options)
   const editSource = mapEditSource(options.source)
   const data: Record<string, unknown> = {
     ...buildStructureEditFields(canonical, editSource),
@@ -142,7 +149,7 @@ export function buildTemplateStructureWriteData(options: {
   syncStatus?: string | null
 }) {
   const { refs, fallbackOrder } = resolveSportTargetingRefs(options.sportSettings)
-  return buildCanonicalPlannedWorkoutWriteData({
+  const result = buildCanonicalPlannedWorkoutWriteData({
     source: 'TEMPLATE',
     structure: options.structure,
     zoneProfileSnapshot: createZoneProfileSnapshot(options.sportSettings || {}),
@@ -153,6 +160,9 @@ export function buildTemplateStructureWriteData(options: {
     incrementRevision: false,
     syncStatus: options.syncStatus ?? 'LOCAL_ONLY'
   })
+  // Templates store no distance other than their structure's.
+  result.data.distanceMeters ??= null
+  return result
 }
 
 /** Canonical fields for legacy data restore imports. */
@@ -199,7 +209,9 @@ export function buildIntervalsImportPersistenceFields(options: {
           preservePlannedDuration: normalizedPlanned.durationSec ?? existingRecord.durationSec,
           seenAt
         })
-        Object.assign(updateData, accepted.data)
+        Object.assign(updateData, accepted.data, {
+          distanceMeters: accepted.metrics.distanceMeters || normalizedPlanned.distanceMeters
+        })
       } else {
         if (!('structuredWorkout' in remoteMerge.fields)) {
           delete updateData.structuredWorkout
@@ -228,7 +240,9 @@ export function buildIntervalsImportPersistenceFields(options: {
       seenAt,
       incrementRevision: false
     })
-    Object.assign(createData, accepted.data)
+    Object.assign(createData, accepted.data, {
+      distanceMeters: accepted.metrics.distanceMeters || normalizedPlanned.distanceMeters
+    })
   }
   return createData
 }
@@ -297,8 +311,22 @@ export async function writeCanonicalPlannedWorkoutStructure(
     tx?: DbClient
   }
 ) {
-  const { canonical, metrics, data } = buildCanonicalPlannedWorkoutWriteData(options)
   const client = options.tx || prisma
+  const previous = await client.plannedWorkout.findUnique({
+    where: { id: options.plannedWorkoutId },
+    select: { type: true, structuredWorkout: true }
+  })
+  options = { ...options, workoutType: options.workoutType ?? previous?.type }
+  const { canonical, metrics, data } = buildCanonicalPlannedWorkoutWriteData(options)
+
+  // A total that came from the replaced structure must not outlive it. A distance that was
+  // planned without one (a weekly plan sets it on the session) stays.
+  if (
+    !metrics.distanceMeters &&
+    computeMetrics(previous?.structuredWorkout, options).distanceMeters
+  ) {
+    data.distanceMeters = null
+  }
 
   if (options.source === 'MANUAL_EDIT' && options.incrementRevision !== false) {
     await supersedeActiveStructureGenerationRuns(options.plannedWorkoutId, options.tx)

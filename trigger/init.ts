@@ -1,5 +1,6 @@
 import { tasks } from '@trigger.dev/sdk/v3'
 import * as Sentry from '@sentry/node'
+import { SENTRY_DATA_COLLECTION } from '../shared/sentry-data-collection'
 import { failStructureGenerationTaskFromPayload } from '../server/utils/structure-generation-run-lifecycle'
 import { shouldReportIntegrationErrorToSentry } from '../server/utils/integration-errors'
 
@@ -8,6 +9,7 @@ const sentryEnabled = process.env.NODE_ENV === 'production' || process.env.SENTR
 if (sentryEnabled && process.env.SENTRY_DSN) {
   Sentry.init({
     defaultIntegrations: false,
+    dataCollection: SENTRY_DATA_COLLECTION,
     dsn: process.env.SENTRY_DSN,
     environment: process.env.NODE_ENV === 'production' ? 'production' : 'development'
   })

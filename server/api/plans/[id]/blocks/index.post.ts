@@ -6,7 +6,6 @@ import {
   deriveBaseVolumeMinutesFromWeeks,
   isRecoveryWeek
 } from '../../../../utils/plans/week-targets'
-import { trainingPlanRepository } from '../../../../utils/repositories/trainingPlanRepository'
 import { trainingBlockRepository } from '../../../../utils/repositories/trainingBlockRepository'
 import { trainingWeekRepository } from '../../../../utils/repositories/trainingWeekRepository'
 import { z } from 'zod/v3'
@@ -35,19 +34,30 @@ export default defineEventHandler(async (event) => {
   const { name, type, primaryFocus, durationWeeks, order, recoveryWeekIndex, progressionLogic } =
     validation.data
 
-  const plan = await trainingPlanRepository.getById(planId!, user.id, {
-    include: {
-      blocks: { orderBy: { order: 'asc' }, include: { weeks: true } }
-    }
-  })
-
-  if (!plan) throw createError({ statusCode: 404, message: 'Plan not found' })
-
-  // Determine target order
-  const targetOrder = order || plan.blocks.length + 1
   const deltaDays = durationWeeks * 7
 
   return await prisma.$transaction(async (tx) => {
+    // Lock the plan so overlapping block edits run one at a time, each from the latest blocks
+    await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${planId} AND "userId" = ${user.id} FOR UPDATE`
+
+    const plan = await tx.trainingPlan.findFirst({
+      where: { id: planId, userId: user.id },
+      include: {
+        blocks: { orderBy: { order: 'asc' }, include: { weeks: true } }
+      }
+    })
+
+    if (!plan) throw createError({ statusCode: 404, message: 'Plan not found' })
+
+    // Determine target order
+    const targetOrder = order ?? plan.blocks.length + 1
+    if (targetOrder < 1 || targetOrder > plan.blocks.length + 1) {
+      throw createError({
+        statusCode: 400,
+        message: `Block order must be between 1 and ${plan.blocks.length + 1}`
+      })
+    }
+
     // 1. Shift orders and dates of existing blocks
     if (targetOrder <= plan.blocks.length) {
       // Shift orders
@@ -63,7 +73,7 @@ export default defineEventHandler(async (event) => {
       )
 
       // Shift dates
-      await shiftPlanDates(planId!, targetOrder - 1, deltaDays)
+      await shiftPlanDates(planId!, targetOrder - 1, deltaDays, tx)
     }
 
     // 2. Calculate Start Date for the new block

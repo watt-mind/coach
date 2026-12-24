@@ -35,6 +35,7 @@ import {
 import { publishActivityEvent } from '../server/utils/activity-realtime'
 import { normalizeSwimStructure } from '../server/utils/swim-structure'
 import { normalizeStructuredStrengthWorkout } from '../server/utils/strength-exercise-library'
+import { stripUnsupportedVideoUrls } from './utils/strip-unsupported-video-urls'
 import {
   applyStrengthLibraryDefaultsToWorkout,
   validateStrengthStructuredWorkout
@@ -72,7 +73,6 @@ import {
 import {
   STRUCTURE_GENERATION_TASK_MAX_DURATION_MS,
   STRUCTURE_GENERATION_TASK_MAX_DURATION_SEC,
-  WORKOUT_STRUCTURE_AI_MAX_RETRIES,
   WORKOUT_STRUCTURE_AI_TIMEOUT_MS
 } from '../server/utils/workout-ai-timeouts'
 import {
@@ -451,105 +451,62 @@ function inferPowerUnits(power: any): '%' | 'w' {
   return maxAbs > 3 ? 'w' : '%'
 }
 
-function toIntensityFactorFromTarget(
-  target: any,
-  kind: 'heartRate' | 'power' | 'pace',
-  refs: { ftp: number; lthr: number; maxHr: number; thresholdPace: number }
-): number | null {
-  if (!target) return null
-  const value =
-    typeof target?.value === 'number'
-      ? target.value
-      : typeof target?.range?.start === 'number' && typeof target?.range?.end === 'number'
-        ? (target.range.start + target.range.end) / 2
-        : null
-  if (value === null || !Number.isFinite(value)) return null
-  const units = String(target?.units || '')
-    .trim()
-    .toLowerCase()
-  const clamp = (n: number) => Math.max(0.3, Math.min(1.8, n))
-  const zoneToFactor = (z: number) => clamp(0.45 + Math.max(1, Math.min(7, z)) * 0.1)
-  const paceValueToMps = (paceValue: number) => {
-    if (!Number.isFinite(paceValue) || paceValue <= 0) return null
-    if (units.includes('/')) {
-      const secondsPerKm = paceValue * 60
-      return secondsPerKm > 0 ? 1000 / secondsPerKm : null
-    }
-    if (units === 'm/s') return paceValue
-    if (paceValue > 1.5 && paceValue < 8) return paceValue
-    if (refs.thresholdPace > 0) {
-      if (paceValue > 3) return paceValue / refs.thresholdPace
-      return paceValue * refs.thresholdPace
-    }
-    return null
-  }
+const UNKNOWN_FTP_RULE =
+  'FTP is unknown. Give power targets only as percent of threshold (power.units="%") or as RPE, never in watts.'
 
-  if (kind === 'heartRate') {
-    if (units === 'bpm') {
-      if (refs.lthr > 0) return clamp(value / refs.lthr)
-      if (refs.maxHr > 0) return clamp(value / refs.maxHr)
-      return clamp(value > 2 ? value / 100 : value)
+const UNKNOWN_LTHR_RULE =
+  'LTHR is unknown. Give heart rate targets only as percent of LTHR (heartRate.units="LTHR"), never in bpm.'
+
+/** Without an FTP, rewrites power targets as fractions of FTP and drops watt ones. */
+function sanitizePowerWithoutFtp(steps: any, readTopLevel: boolean): number {
+  let dropped = 0
+  for (const step of Array.isArray(steps) ? steps : []) {
+    if (!step || typeof step !== 'object') continue
+    dropped += sanitizePowerWithoutFtp(step.steps, readTopLevel)
+
+    // Cycling steps sometimes carry the power target at the top level.
+    const hasPower = step.power && Object.keys(Object(step.power)).length > 0
+    if (readTopLevel && !hasPower && (step.range || step.value)) {
+      step.power = step.range ? { range: step.range } : { value: step.value }
+      delete step.range
+      delete step.value
     }
-    if (units.includes('zone')) return zoneToFactor(value)
-    return clamp(value > 2 ? value / 100 : value)
-  }
+    if (step.power === undefined) continue
 
-  if (kind === 'power') {
-    if (units === 'w' || units === 'watts') {
-      if (refs.ftp > 0) return clamp(value / refs.ftp)
-      return clamp(value > 3 ? value / 250 : value)
-    }
-    if (units === 'power_zone' || units.includes('zone') || units.startsWith('z')) {
-      return zoneToFactor(value)
-    }
-    return clamp(value > 3 ? value / 100 : value)
-  }
+    const source = Array.isArray(step.power)
+      ? { range: { start: step.power[0], end: step.power[1] } }
+      : typeof step.power === 'object'
+        ? step.power
+        : { value: step.power }
+    const range = source?.range || (source?.start !== undefined ? source : null)
+    const values = (range ? [range.start, range.end] : [source?.value]).map(Number)
+    const units = String(source?.units || '')
+      .trim()
+      .toLowerCase()
+    const isZone = units.includes('zone') || units.startsWith('z')
+    const isRelative = /%|pct|percent|ftp|relative/.test(units)
+    const isWatts =
+      units === 'w' || units === 'watts' || (!isZone && !isRelative && Math.max(...values) > 3)
 
-  // pace
-  if (units.includes('zone')) return zoneToFactor(value)
-  const metersPerSecond = paceValueToMps(value)
-  if (metersPerSecond !== null && refs.thresholdPace > 0)
-    return clamp(metersPerSecond / refs.thresholdPace)
-  return clamp(value > 2 ? value / 100 : value)
-}
+    const fractions = values.map((value, index) => {
+      if (!isZone) return value > 3 ? value / 100 : value
+      const bounds = getFallbackZoneBounds(Math.round(value))
+      if (!bounds) return NaN
+      if (!range) return (bounds.start + bounds.end) / 2
+      return index === 0 ? bounds.start : bounds.end
+    })
 
-function getStepIntensity(
-  step: any,
-  refs: { ftp: number; lthr: number; maxHr: number; thresholdPace: number },
-  fallbackOrder: Array<'power' | 'heartRate' | 'pace' | 'rpe'>
-) {
-  const metrics: Array<'heartRate' | 'power' | 'pace' | 'rpe'> = []
-  const primaryTarget = String(step?.primaryTarget || '')
-  if (
-    primaryTarget === 'heartRate' ||
-    primaryTarget === 'power' ||
-    primaryTarget === 'pace' ||
-    primaryTarget === 'rpe'
-  ) {
-    metrics.push(primaryTarget)
-  }
-  for (const metric of fallbackOrder) {
-    if (!metrics.includes(metric)) metrics.push(metric)
-  }
-
-  for (const metric of metrics) {
-    if (metric === 'rpe') {
-      if (typeof step?.rpe === 'number') return Math.max(0.3, Math.min(1.3, step.rpe / 10))
+    if (isWatts || !fractions.every(Number.isFinite)) {
+      delete step.power
+      if (typeof step.rpe === 'number') step.primaryTarget = 'rpe'
+      if (isWatts) dropped += 1
       continue
     }
-    const intensity = toIntensityFactorFromTarget(step?.[metric], metric, refs)
-    if (intensity !== null) return intensity
+    step.power = range
+      ? { range: { start: fractions[0], end: fractions[1] }, ramp: source.ramp, units: '%' }
+      : { value: fractions[0], units: '%' }
   }
-
-  switch (step?.type) {
-    case 'Warmup':
-      return 0.5
-    case 'Cooldown':
-    case 'Rest':
-      return 0.4
-    default:
-      return 0.75
-  }
+  return dropped
 }
 
 function getCoverageThreshold(plannedDurationSec: number) {
@@ -831,8 +788,12 @@ export async function runAdjustStructuredWorkout(
       workout.userId,
       workout.type || ''
     )
-    const { targetPolicy, targetFormatPolicy, loadPreference, priorityText } =
-      resolveWorkoutTargeting(sportSettings, payload?.targetingOverride || null)
+    const {
+      targetPolicy,
+      targetFormatPolicy: configuredFormatPolicy,
+      loadPreference,
+      priorityText
+    } = resolveWorkoutTargeting(sportSettings, payload?.targetingOverride || null, workout.type)
     logStage('loaded-sport-settings', {
       hasSettings: Boolean(sportSettings),
       hasHrZones: Boolean((sportSettings?.hrZones as any)?.length),
@@ -876,14 +837,23 @@ export async function runAdjustStructuredWorkout(
     logStage('loaded-recent-workouts', { count: recentWorkouts.length, contextProfile })
 
     // Resolve Metrics
-    const ftp = sportSettings?.ftp || workout.user.ftp || 250
-    const lthr = sportSettings?.lthr || workout.user.lthr || 160
-    const maxHr = sportSettings?.maxHr || workout.user.maxHr || 190
+    // 0 means unknown: never invent an FTP.
+    const ftp: number = sportSettings?.ftp || workout.user.ftp || 0
+    const targetFormatPolicy = ftp
+      ? configuredFormatPolicy
+      : {
+          ...configuredFormatPolicy,
+          power: { ...configuredFormatPolicy.power, mode: 'percentFtp' as const }
+        }
+    // 0 means unknown, as for FTP
+    const lthr: number = sportSettings?.lthr || workout.user.lthr || 0
+    const maxHr: number = sportSettings?.maxHr || workout.user.maxHr || 0
     const thresholdPace = sportSettings?.thresholdPace || 0
 
     const zoneDefinitions = buildCompactZoneDefinitions({
       workoutType: workout.type || '',
-      sportSettings,
+      // Watt zones mean nothing to the model without an FTP.
+      sportSettings: ftp ? sportSettings : { ...sportSettings, powerZones: [] },
       primaryMetric: targetPolicy.primaryMetric,
       loadPreference,
       ftp,
@@ -923,8 +893,8 @@ USER FEEDBACK / ADJUSTMENTS:
 USER PROFILE:
 - Age: ${userAge || 'Unknown'}
 - Sex: ${workout.user.sex || 'Unknown'}
-- FTP: ${ftp}W
-- LTHR: ${lthr} bpm
+- FTP: ${ftp ? `${ftp}W` : UNKNOWN_FTP_RULE}
+- LTHR: ${lthr ? `${lthr} bpm` : UNKNOWN_LTHR_RULE}
 
 USER ZONES:
 ${zoneDefinitions}
@@ -982,29 +952,25 @@ OUTPUT JSON matching the schema.`
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
         const aiStartedAt = Date.now()
-        const isRetry = attempt > 1
         const aiOptions = buildStructureAiCallOptions({
           attempt,
           userId: workout.userId,
           operation: 'adjust_structured_workout',
           entityType,
           entityId: entityId!,
-          timeoutMs: WORKOUT_STRUCTURE_AI_TIMEOUT_MS
+          timeoutMs: WORKOUT_STRUCTURE_AI_TIMEOUT_MS,
+          // The adjust flow retries with deeper reasoning than the generate flow;
+          // preserved from the previous inline options so only attempt 1 changes.
+          retryThinkingLevel: 'high'
         })
+        const attemptPrompt =
+          !ftp && attempt > 1 ? `${promptForAttempt}\n\n${UNKNOWN_FTP_RULE}` : promptForAttempt
         if (generatorMode === 'draft_json_v1') {
           const draft = await generateStructuredAnalysis(
-            promptForAttempt,
+            attemptPrompt,
             workoutPlanDraftSchema,
             'flash',
-            {
-              userId: workout.userId,
-              operation: 'adjust_structured_workout',
-              entityType,
-              entityId: entityId!,
-              maxRetries: WORKOUT_STRUCTURE_AI_MAX_RETRIES,
-              timeoutMs: WORKOUT_STRUCTURE_AI_TIMEOUT_MS,
-              thinkingLevelOverride: isRetry ? 'high' : undefined
-            }
+            aiOptions
           )
           lastAiOutputForRetry = draft
           console.log('[AdjustStructuredWorkout] Compact draft generated', {
@@ -1022,18 +988,10 @@ OUTPUT JSON matching the schema.`
           })
         } else {
           structure = (await generateStructuredAnalysis(
-            promptForAttempt,
+            attemptPrompt,
             isStrength ? strengthWorkoutStructureSchema : workoutStructureSchema,
             'flash',
-            {
-              userId: workout.userId,
-              operation: 'adjust_structured_workout',
-              entityType,
-              entityId: entityId!,
-              maxRetries: WORKOUT_STRUCTURE_AI_MAX_RETRIES,
-              timeoutMs: WORKOUT_STRUCTURE_AI_TIMEOUT_MS,
-              thinkingLevelOverride: isRetry ? 'high' : undefined
-            }
+            aiOptions
           )) as any
           lastAiOutputForRetry = structure
         }
@@ -1071,7 +1029,7 @@ OUTPUT JSON matching the schema.`
       const rawStrengthStructure = isStrength ? JSON.parse(JSON.stringify(structure || {})) : null
 
       if (isStrength) {
-        structure = normalizeStructuredStrengthWorkout(structure)
+        structure = normalizeStructuredStrengthWorkout(stripUnsupportedVideoUrls(structure))
         const applyStrengthLibraryDefaults =
           (workout.user as any)?.featureFlags?.structuredWorkout?.strength?.applyLibraryDefaults !==
           false
@@ -1121,6 +1079,17 @@ OUTPUT JSON matching the schema.`
           })
           continue
         }
+      }
+
+      const isCyclingRide = workout.type === 'Ride' || workout.type === 'VirtualRide'
+      if (!ftp && sanitizePowerWithoutFtp(structure.steps, isCyclingRide) > 0 && attempt === 1) {
+        promptForAttempt = buildCorrectiveStructureRetryPrompt({
+          workout,
+          reason: 'Power targets were given in watts but the athlete FTP is unknown',
+          previousDraft: lastAiOutputForRetry,
+          generatorMode
+        })
+        continue
       }
 
       structure = normalizeStructuredWorkoutForPersistence(structure, {
@@ -1235,7 +1204,14 @@ OUTPUT JSON matching the schema.`
           recoverTarget('power')
           ensureTargetObject('power')
 
-          if (!step.power || (step.power.value === undefined && !step.power.range)) {
+          const hasNoPower = !step.power || (step.power.value === undefined && !step.power.range)
+          if (!ftp && hasNoPower && step.steps?.length > 0) {
+            delete step.power
+          } else if (!ftp && hasNoPower && typeof step.rpe === 'number') {
+            // RPE stays the target; exports need a relative power, on the RPE 10 = 100% scale.
+            step.power = { value: Math.min(10, Math.max(1, step.rpe)) / 10, units: '%' }
+            if (!step.heartRate || step.primaryTarget !== 'heartRate') step.primaryTarget = 'rpe'
+          } else if (hasNoPower) {
             if (step.type === 'Warmup') step.power = { value: 0.5, units: '%' }
             else if (step.type === 'Rest') step.power = { value: 0.45, units: '%' }
             else if (step.type === 'Cooldown') step.power = { value: 0.4, units: '%' }

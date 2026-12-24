@@ -362,3 +362,40 @@ export function getCanonicalWellnessReadiness(
 
   return wellness.readiness ?? wellness.recoveryScore ?? null
 }
+
+// The wellness columns the AI analysis prompt is built from.
+export const WELLNESS_ANALYSIS_INPUT_FIELDS = [
+  'date',
+  'recoveryScore',
+  'restingHr',
+  'hrv',
+  'hrvSdnn',
+  'sleepHours',
+  'sleepSecs',
+  'sleepScore',
+  'readiness',
+  'stress',
+  'fatigue',
+  'soreness',
+  'mood',
+  'motivation',
+  'hydration',
+  'injury',
+  'spO2',
+  'weight'
+]
+
+// Comparable snapshot of everything on a record that the analysis reads.
+export function getWellnessAnalysisInputs(wellness: any): string {
+  const raw = wellness.rawJson as any
+
+  return JSON.stringify([
+    ...WELLNESS_ANALYSIS_INPUT_FIELDS.map((field) => wellness[field]),
+    getCanonicalWellnessStress(wellness),
+    raw?.sleep?.score,
+    raw?.sportInfo?.[0],
+    raw?.rampRate,
+    raw?.recovery?.score?.skin_temp_celsius,
+    raw?.skinTemp
+  ])
+}

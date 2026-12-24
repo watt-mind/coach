@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
+import { DELETED_SPORT_PROFILES_KEY } from '../../utils/deleted-sport-profiles'
 
 defineRouteMeta({
   openAPI: {
@@ -68,6 +69,17 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  // Settings are replaced as a whole, so carry over what the server itself keeps there.
+  let settings = body.settings
+  if (settings) {
+    const current = await prisma.integration.findUnique({
+      where: { userId_provider: { userId: (session.user as any).id, provider } },
+      select: { settings: true }
+    })
+    const deleted = (current?.settings as Record<string, any> | null)?.[DELETED_SPORT_PROFILES_KEY]
+    if (deleted) settings = { ...settings, [DELETED_SPORT_PROFILES_KEY]: deleted }
+  }
+
   const integration = await prisma.integration.update({
     where: {
       userId_provider: {
@@ -77,7 +89,7 @@ export default defineEventHandler(async (event) => {
     },
     data: {
       ingestWorkouts: body.ingestWorkouts,
-      settings: body.settings
+      settings
     },
     select: {
       id: true,

@@ -386,10 +386,8 @@ export function classifyGeminiError(error: unknown): GeminiErrorClassification {
  * Emit a triage-shaped log line and annotate the error with its classification.
  *
  * The `[Gemini][<type>]` prefix is stable and low-cardinality, so a connect timeout and a
- * schema failure are greppable apart in the Trigger.dev log viewer. Nitro-side callers
- * additionally reach Sentry Logs (`sentry.server.config.ts` registers
- * `consoleLoggingIntegration` with `enableLogs`); the Trigger worker does NOT, since
- * `trigger/init.ts` initialises Sentry with `defaultIntegrations: false`.
+ * schema failure are greppable apart in the server, worker and Trigger.dev logs. Neither
+ * the server nor the workers send console output to Sentry Logs.
  *
  * What this does NOT do (CW-328): it does not change Sentry *issue* grouping. The error is
  * rethrown unchanged, so issues still group by call site, and grouping them apart would
@@ -900,7 +898,8 @@ export async function generateCoachAnalysis(
 }
 
 /**
- * Reads a flat-file JSON mock fixture from tests/fixtures/llm-mocks/${operation}.json
+ * Reads a flat-file JSON mock fixture from tests/fixtures/llm-mocks/${operation}.json.
+ * `{{today}}` in a fixture becomes the current UTC date.
  */
 export function loadFlatFileMock<T = any>(operation?: string): T {
   const normalizedOp = (operation || 'default_structured')
@@ -914,7 +913,8 @@ export function loadFlatFileMock<T = any>(operation?: string): T {
 
   try {
     if (fs.existsSync(specificPath)) {
-      const content = fs.readFileSync(specificPath, 'utf-8')
+      const today = new Date().toISOString().slice(0, 10)
+      const content = fs.readFileSync(specificPath, 'utf-8').replaceAll('{{today}}', today)
       console.log(`[MockLLM] Loaded fixture: tests/fixtures/llm-mocks/${normalizedOp}.json`)
       return JSON.parse(content) as T
     }

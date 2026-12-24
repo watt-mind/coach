@@ -29,6 +29,18 @@ function isRecordNotFoundError(error: unknown): boolean {
   return (error as { code?: string } | null)?.code === 'P2025'
 }
 
+const FIT_SESSION_SUFFIX = /_session_\d+$/
+
+function fitFileId(workout: any): string {
+  return String(workout.externalId || '').replace(FIT_SESSION_SUFFIX, '')
+}
+
+/** Sessions of one multisession FIT file (swim, bike, run) are separate workouts, however close. */
+function isSameFitFile(w1: any, w2: any): boolean {
+  if (w1.source !== 'fit_file' || w2.source !== 'fit_file') return false
+  return w1.externalId !== w2.externalId && fitFileId(w1) !== '' && fitFileId(w1) === fitFileId(w2)
+}
+
 export const deduplicationService = {
   /**
    * Identifies duplicate groups from a list of workouts.
@@ -36,6 +48,7 @@ export const deduplicationService = {
   findDuplicateGroups(workouts: any[]): DuplicateGroup[] {
     const groups: DuplicateGroup[] = []
     const processed = new Set<string>()
+    const legs = this.assignFitLegs(workouts)
 
     for (let i = 0; i < workouts.length; i++) {
       if (processed.has(workouts[i].id)) continue
@@ -48,6 +61,14 @@ export const deduplicationService = {
         if (processed.has(workouts[j].id)) continue
 
         const other = workouts[j]
+
+        // Different legs of one file, or their copies, never share a group.
+        const otherLeg = legs.get(other.id)
+        const isOtherLeg = duplicates.some((member) => {
+          const memberLeg = legs.get(member.id)
+          return otherLeg && memberLeg && isSameFitFile(otherLeg, memberLeg)
+        })
+        if (isOtherLeg) continue
 
         if (this.areDuplicates(workout, other)) {
           duplicates.push(other)
@@ -87,6 +108,35 @@ export const deduplicationService = {
     }
 
     return groups
+  },
+
+  /**
+   * Maps each session of a multisession FIT file to itself, and each workout that resembles some
+   * of those sessions to the best match: the same sport first, then the closest start.
+   */
+  assignFitLegs(workouts: any[]): Map<string, any> {
+    const splitFiles = new Set(
+      workouts.filter((w) => FIT_SESSION_SUFFIX.test(w.externalId || '')).map(fitFileId)
+    )
+    const legs = workouts.filter((w) => w.source === 'fit_file' && splitFiles.has(fitFileId(w)))
+    const assigned = new Map<string, any>(legs.map((leg) => [leg.id, leg]))
+    if (legs.length === 0) return assigned
+
+    for (const workout of workouts) {
+      if (assigned.has(workout.id)) continue
+
+      const rank = (leg: any) => ({
+        otherSport: this.areTypesSimilar(leg.type, workout.type) ? 0 : 1,
+        startGap: Math.abs(new Date(leg.date).getTime() - new Date(workout.date).getTime())
+      })
+      const best = legs
+        .filter((leg) => this.areDuplicates(leg, workout))
+        .map((leg) => ({ leg, ...rank(leg) }))
+        .sort((a, b) => a.otherSport - b.otherSport || a.startGap - b.startGap)[0]
+      if (best) assigned.set(workout.id, best.leg)
+    }
+
+    return assigned
   },
 
   /**
@@ -140,6 +190,8 @@ export const deduplicationService = {
    * Comparison logic to determine if two workouts are duplicates.
    */
   areDuplicates(w1: any, w2: any): boolean {
+    if (isSameFitFile(w1, w2)) return false
+
     // DEBUG: Check for specific problematic pair
     const debugIds = [
       '7f85cbdc-b95e-4d8a-83bc-b97898ca3376',
@@ -247,6 +299,9 @@ export const deduplicationService = {
       durationDiff <= Math.max(3 * 60, Math.max(w1.durationSec, w2.durationSec) * 0.05)
 
     const typeSimilar = this.areTypesSimilar(w1.type, w2.type)
+
+    // A hand-logged entry often has only an approximate time, so it must also be the same sport.
+    if (!typeSimilar && (w1.source === 'manual' || w2.source === 'manual')) return false
 
     // For timezone-shift candidates, require stronger evidence than type alone.
     const isDuplicate = isTimezoneShiftCandidate
@@ -376,6 +431,8 @@ export const deduplicationService = {
   async mergeDuplicateGroup(group: DuplicateGroup): Promise<MergeDuplicateGroupResult> {
     if (group.toDelete.length === 0) return { deletedCount: 0, keptCount: 1 }
 
+    // V1-by-design: this relation identifies only a legacy-table donor.
+    // V2 donors are selected independently inside the transaction below (CW-643).
     const duplicatesToDelete = await prisma.workout.findMany({
       where: { id: { in: group.toDelete } },
       select: { id: true, plannedWorkoutId: true, streams: { select: { id: true } } }
@@ -527,6 +584,24 @@ export const deduplicationService = {
             )
             await tx.workoutStream.update({
               where: { workoutId: donorWithStreams.id },
+              data: { workoutId: bestWorkout.id }
+            })
+          }
+        }
+
+        // V2 streams are independent of legacy streams and may exist alone.
+        const existingBestStreamV2 = await tx.workoutStreamV2.findUnique({
+          where: { workoutId: bestWorkout.id },
+          select: { id: true }
+        })
+        if (!existingBestStreamV2) {
+          const donorV2 = await tx.workoutStreamV2.findFirst({
+            where: { workoutId: { in: group.toDelete } },
+            select: { id: true }
+          })
+          if (donorV2) {
+            await tx.workoutStreamV2.update({
+              where: { id: donorV2.id },
               data: { workoutId: bestWorkout.id }
             })
           }

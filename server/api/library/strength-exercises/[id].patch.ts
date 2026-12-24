@@ -6,7 +6,7 @@ import {
   getLibraryAccessContext,
   getReadableLibraryOwnerIds
 } from '../../../utils/library-access'
-import { normalizeStrengthExerciseLibraryItem } from '../../../utils/strength-exercise-library'
+import { normalizeStrengthExercisePatch } from '../../../utils/strength-exercise-library'
 
 const schema = z.object({
   title: z.string().min(1),
@@ -59,9 +59,21 @@ export default defineEventHandler(async (event) => {
 
   let normalized: any
   try {
-    normalized = normalizeStrengthExerciseLibraryItem(validation.data)
+    normalized = normalizeStrengthExercisePatch(validation.data, existing)
   } catch (error: any) {
     throw createError({ statusCode: 400, message: error.message })
+  }
+
+  // The normaliser drops empty strings, which Prisma reads as "keep". A field
+  // sent explicitly empty was cleared by the user, so store null.
+  const isCleared = (value?: string) => value !== undefined && !value.trim()
+  for (const field of ['intent', 'movementPattern', 'notes', 'videoUrl'] as const) {
+    if (isCleared(validation.data[field])) normalized[field] = null
+  }
+  if (isCleared(validation.data.defaultRest)) {
+    normalized.defaultRest = null
+    // Still set when a set row overrides the rest.
+    normalized.rest ??= null
   }
 
   const item = await (prisma as any).strengthExerciseLibraryItem.update({

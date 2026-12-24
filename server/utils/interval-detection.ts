@@ -1120,6 +1120,10 @@ export const DEFAULT_PEAK_DURATIONS: readonly PeakDuration[] = [
   { sec: 3600, label: '60m' }
 ]
 
+function hasReading(value: number | undefined, metric: 'power' | 'heartrate' | 'pace') {
+  return metric !== 'heartrate' || (value ?? 0) > 0
+}
+
 /**
  * Find peak efforts for standard durations (1min, 5min, 20min, etc.).
  *
@@ -1160,6 +1164,8 @@ export function findPeakEfforts(
     // no weight of its own.
     let weightedSum = 0
     let windowSeconds = 0
+    // Seconds with a reading; a heart rate of 0 is a sensor gap, not a value.
+    let readSeconds = 0
     let startPtr = 0
 
     for (let endPtr = 1; endPtr < values.length; endPtr++) {
@@ -1170,6 +1176,7 @@ export function findPeakEfforts(
         // span it, so restart the window on the far side of the break.
         weightedSum = 0
         windowSeconds = 0
+        readSeconds = 0
         startPtr = endPtr
         continue
       }
@@ -1177,6 +1184,7 @@ export function findPeakEfforts(
       const val = values[endPtr]
       weightedSum += (Number.isFinite(val) ? (val as number) : 0) * weight
       windowSeconds += weight
+      if (hasReading(val, metric)) readSeconds += weight
 
       // Shrink from the left until the window is no longer than the target.
       while (startPtr < endPtr && windowSeconds > dur.sec) {
@@ -1185,12 +1193,14 @@ export function findPeakEfforts(
         const dropVal = values[dropIdx]
         weightedSum -= (Number.isFinite(dropVal) ? (dropVal as number) : 0) * dropWeight
         windowSeconds -= dropWeight
+        if (hasReading(dropVal, metric)) readSeconds -= dropWeight
         startPtr = dropIdx
       }
 
       // Allow slight tolerance so coarse sampling still yields a peak.
-      if (windowSeconds >= dur.sec * 0.95) {
-        const avg = weightedSum / windowSeconds
+      // A window that is mostly gap says nothing about the effort.
+      if (windowSeconds >= dur.sec * 0.95 && readSeconds >= windowSeconds * 0.9) {
+        const avg = weightedSum / readSeconds
         if (avg > maxAvg) {
           maxAvg = avg
           bestStartIdx = startPtr
@@ -1303,7 +1313,10 @@ function createIntervalObj(
   cadenceValues?: number[],
   hrRefs?: HrZoneRefs
 ): Interval {
-  const segmentValues = values.slice(startIdx, endIdx + 1)
+  const allValues = values.slice(startIdx, endIdx + 1)
+  // A heart rate of 0 means the sensor sent no reading
+  const segmentValues = metricType === 'heartrate' ? allValues.filter((hr) => hr > 0) : allValues
+  const hasReadings = segmentValues.length > 0
   const sum = segmentValues.reduce((a, b) => a + (b || 0), 0)
   const avg = sum / segmentValues.length
   const max = Math.max(...segmentValues.map((v) => v || 0))
@@ -1320,7 +1333,7 @@ function createIntervalObj(
   if (metricType === 'power' && threshold) {
     // `threshold` is the athlete's FTP here, which IS the power zone reference.
     intensity_zone = resolveZoneNumber(avg, calculatePowerZones(threshold))
-  } else if (metricType === 'heartrate') {
+  } else if (metricType === 'heartrate' && hasReadings) {
     // HR zones do NOT come from `threshold`: for heartrate that argument is the
     // final work bar in bpm (CW-383), a segmentation bar rather than a zone
     // reference. Zones come from the athlete's profile LTHR/max HR, handed in
@@ -1341,7 +1354,9 @@ function createIntervalObj(
     end_time: endTimeValue,
     duration: endTimeValue - startTimeValue,
     ...(metricType === 'power' ? { avg_power: avg, max_power: max } : {}),
-    ...(metricType === 'heartrate' ? { avg_heartrate: avg, max_heartrate: max } : {}),
+    ...(metricType === 'heartrate' && hasReadings
+      ? { avg_heartrate: avg, max_heartrate: max }
+      : {}),
     ...(metricType === 'pace' ? { avg_pace: avg } : {}),
     ...(avgCadence !== undefined
       ? {
@@ -1389,17 +1404,15 @@ export function calculateHeartRateRecovery(
 
   let recoveryIdx = -1
 
-  for (let i = maxIdx; i < times.length; i++) {
+  for (let i = maxIdx + 1; i < times.length; i++) {
+    // 0 means the sensor sent no reading
+    if (!(hrValues[i]! > 0)) continue
+    // If the readings end before 60s, this stays the last one
     const currentTime = times[i]
-    if (currentTime !== undefined && currentTime >= targetTime) {
-      recoveryIdx = i
-      break
-    }
-  }
-
-  // If workout ended before 60s, take last value
-  if (recoveryIdx === -1 && maxIdx < times.length - 1) {
-    recoveryIdx = times.length - 1
+    // A reading long after the minute (sensor gap) is not a one-minute recovery
+    if (currentTime !== undefined && currentTime > targetTime + 15) break
+    recoveryIdx = i
+    if (currentTime !== undefined && currentTime >= targetTime) break
   }
 
   if (recoveryIdx !== -1) {

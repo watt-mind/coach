@@ -1,11 +1,35 @@
+import { createError } from 'h3'
 import { prisma } from '../db'
+
+/**
+ * Returns the unique goal IDs, or throws 403 when any of them is missing or
+ * belongs to another user. Both cases give the same error so IDs cannot be probed.
+ */
+async function requireOwnedGoalIds(userId: string, goalIds: string[]) {
+  const uniqueGoalIds = [...new Set(goalIds)]
+  if (uniqueGoalIds.length === 0) return uniqueGoalIds
+
+  const ownedGoals = await prisma.goal.findMany({
+    where: { id: { in: uniqueGoalIds }, userId },
+    select: { id: true }
+  })
+
+  if (ownedGoals.length !== uniqueGoalIds.length) {
+    throw createError({
+      statusCode: 403,
+      message: 'Not authorized to link one or more goals'
+    })
+  }
+
+  return uniqueGoalIds
+}
 
 export const eventRepository = {
   /**
    * Get all events for a user
    */
   async getForUser(userId: string, options: { includePublic?: boolean } = {}) {
-    return prisma.event.findMany({
+    const events = await prisma.event.findMany({
       where: {
         OR: [{ userId }, options.includePublic ? { isPublic: true } : {}]
       },
@@ -16,12 +40,21 @@ export const eventRepository = {
         goals: {
           select: {
             id: true,
+            userId: true,
             title: true,
             status: true
           }
         }
       }
     })
+
+    // Public events can belong to other users, so match goals to each event's owner.
+    return events.map((event) => ({
+      ...event,
+      goals: event.goals
+        .filter((goal) => goal.userId === event.userId)
+        .map(({ userId: _goalUserId, ...goal }) => goal)
+    }))
   },
 
   /**
@@ -38,7 +71,7 @@ export const eventRepository = {
     if (!event) return null
     if (event.userId !== userId && !event.isPublic) return null
 
-    return event
+    return { ...event, goals: event.goals.filter((goal) => goal.userId === event.userId) }
   },
 
   /**
@@ -46,14 +79,15 @@ export const eventRepository = {
    */
   async create(userId: string, data: any) {
     const { goalIds, ...eventData } = data
+    const ownedGoalIds = goalIds ? await requireOwnedGoalIds(userId, goalIds) : undefined
 
     return prisma.event.create({
       data: {
         ...eventData,
         userId,
-        goals: goalIds
+        goals: ownedGoalIds
           ? {
-              connect: goalIds.map((id: string) => ({ id }))
+              connect: ownedGoalIds.map((id: string) => ({ id }))
             }
           : undefined
       }
@@ -75,14 +109,15 @@ export const eventRepository = {
     }
 
     const { goalIds, ...eventData } = data
+    const ownedGoalIds = goalIds ? await requireOwnedGoalIds(userId, goalIds) : undefined
 
     return prisma.event.update({
       where: { id },
       data: {
         ...eventData,
-        goals: goalIds
+        goals: ownedGoalIds
           ? {
-              set: goalIds.map((id: string) => ({ id }))
+              set: ownedGoalIds.map((id: string) => ({ id }))
             }
           : undefined
       }

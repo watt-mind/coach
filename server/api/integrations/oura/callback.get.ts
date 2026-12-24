@@ -1,5 +1,6 @@
 import { getServerSession } from '../../../utils/session'
 import { fetchOuraPersonalInfo } from '../../../utils/oura'
+import { excerptUpstreamBody } from '../../../utils/upstream-error'
 
 defineRouteMeta({
   openAPI: {
@@ -86,7 +87,7 @@ export default defineEventHandler(async (event) => {
 
     if (!tokenResponse.ok) {
       const errorText = await tokenResponse.text()
-      console.error('Oura token exchange failed:', errorText)
+      console.error('Oura token exchange failed:', excerptUpstreamBody(errorText))
       throw new Error('Failed to exchange authorization code')
     }
 

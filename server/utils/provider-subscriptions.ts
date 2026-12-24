@@ -7,6 +7,7 @@ import type {
   SubscriptionTier
 } from '@prisma/client'
 import {
+  isProviderSubscriptionEntitled,
   pickStripeSubscriptionId,
   projectProviderSubscriptions,
   providerSubscriptionExternalId
@@ -82,6 +83,25 @@ function legacyStatus(status: ProviderSubscriptionStatus) {
   return 'NONE' as const
 }
 
+/** The `User.subscription*` fields that a provider projection resolves to. */
+export function canonicalSubscriptionFields(
+  projection: ReturnType<typeof projectProviderSubscriptions>
+) {
+  const ranks = { FREE: 0, SUPPORTER: 1, PRO: 2 }
+  // Only an active plan is valid without an end date, and it is open-ended.
+  const endTime = (item: { entitlementEnd: Date | null }) =>
+    item.entitlementEnd?.getTime() ?? Number.MAX_SAFE_INTEGER
+  const primary = [...projection.valid].sort(
+    (a, b) =>
+      ranks[b.tier] - ranks[a.tier] || endTime(b) - endTime(a) || a.status.localeCompare(b.status)
+  )[0]
+  return {
+    subscriptionTier: projection.tier,
+    subscriptionStatus: primary ? legacyStatus(primary.status) : ('NONE' as const),
+    subscriptionPeriodEnd: primary?.entitlementEnd ?? null
+  }
+}
+
 export async function recomputeCanonicalSubscription(userId: string) {
   const [user, subscriptions] = await Promise.all([
     prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { subscriptionStatus: true } }),
@@ -89,17 +109,9 @@ export async function recomputeCanonicalSubscription(userId: string) {
   ])
   const projection = projectProviderSubscriptions(subscriptions)
   if (user.subscriptionStatus !== 'CONTRIBUTOR') {
-    const primary = projection.valid.sort((a, b) => {
-      const ranks = { FREE: 0, SUPPORTER: 1, PRO: 2 }
-      return ranks[b.tier] - ranks[a.tier]
-    })[0]
     await prisma.user.update({
       where: { id: userId },
-      data: {
-        subscriptionTier: projection.tier,
-        subscriptionStatus: primary ? legacyStatus(primary.status) : 'NONE',
-        subscriptionPeriodEnd: primary?.entitlementEnd ?? null
-      }
+      data: canonicalSubscriptionFields(projection)
     })
   }
   if (projection.hasCollision) {
@@ -141,7 +153,7 @@ export async function expireSupersededStripeProviderRows(userId: string, keepExt
   return result.count
 }
 
-export async function upsertProviderSubscription(input: {
+type ProviderSubscriptionInput = {
   userId: string
   provider: SubscriptionProvider
   externalId: string
@@ -156,7 +168,13 @@ export async function upsertProviderSubscription(input: {
   lastEventId?: string | null
   lastEventAt?: Date | null
   metadata?: Prisma.InputJsonValue
-}): Promise<{ subscription: ProviderSubscription; stale: boolean }> {
+}
+
+/** `supersede: false` leaves the user's other Stripe rows alone. */
+export async function upsertProviderSubscription(
+  input: ProviderSubscriptionInput,
+  { supersede = true } = {}
+): Promise<{ subscription: ProviderSubscription; stale: boolean }> {
   const externalId =
     input.provider === 'STRIPE'
       ? await resolveStripeExternalId(input.userId, input.externalId)
@@ -166,7 +184,8 @@ export async function upsertProviderSubscription(input: {
     where: { provider_externalId: { provider: payload.provider, externalId } }
   })
   if (existing?.lastEventAt && payload.lastEventAt && existing.lastEventAt > payload.lastEventAt) {
-    if (payload.provider === 'STRIPE') {
+    // A late event for an ended subscription must not displace the one that replaced it.
+    if (payload.provider === 'STRIPE' && supersede && isProviderSubscriptionEntitled(existing)) {
       await expireSupersededStripeProviderRows(payload.userId, externalId)
     }
     return { subscription: existing, stale: true }
@@ -176,10 +195,34 @@ export async function upsertProviderSubscription(input: {
     create: { ...payload, environment: payload.environment ?? 'PRODUCTION' },
     update: payload
   })
-  if (payload.provider === 'STRIPE') {
+  if (payload.provider === 'STRIPE' && supersede) {
     await expireSupersededStripeProviderRows(payload.userId, externalId)
   }
   await recomputeCanonicalSubscription(payload.userId)
+  return { subscription, stale: false }
+}
+
+/**
+ * Store what RevenueCat reports. Stripe decides access for its own subscriptions, so for those
+ * only a refund of an identified subscription (`stripeId`) changes the row's access.
+ */
+export async function recordRevenueCatSubscription(
+  input: ProviderSubscriptionInput,
+  stripeId: string | null
+): Promise<{ subscription: ProviderSubscription | null; stale: boolean }> {
+  if (input.provider !== 'STRIPE') return upsertProviderSubscription(input)
+  if (input.status === 'REVOKED' && stripeId) {
+    return upsertProviderSubscription({ ...input, externalId: stripeId }, { supersede: false })
+  }
+
+  const { provider, externalId, managementUrl, lastEventId, metadata } = input
+  await prisma.providerSubscription.updateMany({
+    where: { userId: input.userId, provider, externalId },
+    data: { managementUrl, lastEventId, metadata }
+  })
+  const subscription = await prisma.providerSubscription.findUnique({
+    where: { provider_externalId: { provider, externalId } }
+  })
   return { subscription, stale: false }
 }
 
@@ -224,6 +267,10 @@ export async function subscriptionSummary(userId: string) {
   }
 }
 
+/**
+ * Backfill the row of a Stripe subscription that predates provider rows. The user's plan is
+ * a projection of all rows, so it is never copied when a row already accounts for it.
+ */
 export async function ensureLegacyStripeSubscription(userId: string) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -231,7 +278,8 @@ export async function ensureLegacyStripeSubscription(userId: string) {
       stripeSubscriptionId: true,
       subscriptionTier: true,
       subscriptionStatus: true,
-      subscriptionPeriodEnd: true
+      subscriptionPeriodEnd: true,
+      providerSubscriptions: { select: { tier: true, entitlementEnd: true } }
     }
   })
   if (!user?.stripeSubscriptionId || user.subscriptionTier === 'FREE') return
@@ -243,28 +291,41 @@ export async function ensureLegacyStripeSubscription(userId: string) {
         : user.subscriptionStatus === 'PAST_DUE'
           ? 'PAST_DUE'
           : 'UNKNOWN'
-  await prisma.providerSubscription.upsert({
-    where: { provider_externalId: { provider: 'STRIPE', externalId: user.stripeSubscriptionId } },
-    create: {
+  const planHasRow = user.providerSubscriptions.some(
+    (row) =>
+      row.tier === user.subscriptionTier &&
+      row.entitlementEnd?.getTime() === user.subscriptionPeriodEnd?.getTime()
+  )
+  if (!planHasRow && user.subscriptionStatus !== 'CONTRIBUTOR') {
+    await prisma.providerSubscription.createMany({
+      data: [
+        {
+          userId,
+          provider: 'STRIPE',
+          externalId: user.stripeSubscriptionId,
+          productId: `legacy:${user.subscriptionTier.toLowerCase()}`,
+          tier: user.subscriptionTier,
+          status,
+          rawStatus: user.subscriptionStatus,
+          entitlementEnd: user.subscriptionPeriodEnd,
+          environment: 'PRODUCTION'
+        }
+      ],
+      skipDuplicates: true
+    })
+  }
+
+  // The user's id can lag behind a newer subscription, which an ended row must not displace.
+  const liveRow = await prisma.providerSubscription.findFirst({
+    where: {
       userId,
       provider: 'STRIPE',
       externalId: user.stripeSubscriptionId,
-      productId: `legacy:${user.subscriptionTier.toLowerCase()}`,
-      tier: user.subscriptionTier,
-      status,
-      rawStatus: user.subscriptionStatus,
-      entitlementEnd: user.subscriptionPeriodEnd,
-      environment: 'PRODUCTION'
+      status: { notIn: ['EXPIRED', 'REVOKED'] }
     },
-    update: {
-      userId,
-      tier: user.subscriptionTier,
-      status,
-      rawStatus: user.subscriptionStatus,
-      entitlementEnd: user.subscriptionPeriodEnd
-    }
+    select: { id: true }
   })
-  await expireSupersededStripeProviderRows(userId, user.stripeSubscriptionId)
+  if (liveRow) await expireSupersededStripeProviderRows(userId, user.stripeSubscriptionId)
 }
 
 /**

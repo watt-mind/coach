@@ -30,6 +30,11 @@ export async function validateOAuthToken(event: H3Event) {
     return null
   }
 
+  // REST only accepts legacy resource-less tokens; bound tokens belong to their audience.
+  if (token.resource) {
+    return null
+  }
+
   // Update usage info (async)
   prisma.oAuthToken
     .update({
@@ -46,16 +51,35 @@ export async function validateOAuthToken(event: H3Event) {
   return {
     user: token.user,
     scopes: token.scopes,
-    appId: token.appId
+    appId: token.appId,
+    isOfficialApp: Boolean(token.app?.isOfficial)
   }
+}
+
+export interface RequireAuthOptions {
+  /**
+   * Whether OAuth bearer tokens are accepted without required scopes. Defaults to false.
+   * Nonempty requiredScopes explicitly permit scoped OAuth access. Set false
+   * to reject OAuth even with required scopes, or true to deliberately permit
+   * OAuth without required scopes (e.g. scope-preserving websocket tokens).
+   * 'official' permits only our own companion app, for actions that no
+   * third-party app may take for an athlete. Required scopes still apply.
+   */
+  allowOAuth?: boolean | 'official'
 }
 
 /**
  * Unified auth guard that supports Session, API Key, and OAuth Bearer tokens.
  * @param event - H3 event
  * @param requiredScopes - Optional scopes for OAuth tokens (Sessions and API keys are assumed to have all scopes)
+ * @param options - Optional settings; `allowOAuth: false` rejects OAuth bearer
+ * tokens even when they would satisfy `requiredScopes`.
  */
-export async function requireAuth(event: H3Event, requiredScopes?: string[]) {
+export async function requireAuth(
+  event: H3Event,
+  requiredScopes?: string[],
+  options?: RequireAuthOptions
+) {
   const ensureActiveUser = (user: { deactivatedAt?: Date | null } | null) => {
     if (user?.deactivatedAt) {
       throw createError({
@@ -90,12 +114,22 @@ export async function requireAuth(event: H3Event, requiredScopes?: string[]) {
   }
 
   // 3. Try OAuth Bearer Token - Scoped access
-  const oauth = await validateOAuthToken(event)
-  if (oauth) {
-    ensureActiveUser(oauth.user)
+  const grant = await validateOAuthToken(event)
+  if (grant) {
+    ensureActiveUser(grant.user)
+    if (
+      options?.allowOAuth === false ||
+      (options?.allowOAuth === 'official' && !grant.isOfficialApp) ||
+      (!options?.allowOAuth && !requiredScopes?.length)
+    ) {
+      throw createError({
+        statusCode: 403,
+        message: 'OAuth bearer tokens are not accepted on this endpoint'
+      })
+    }
     // Check scopes if required
     if (requiredScopes && requiredScopes.length > 0) {
-      const hasScopes = requiredScopes.every((s) => oauth.scopes.includes(s))
+      const hasScopes = requiredScopes.every((s) => grant.scopes.includes(s))
       if (!hasScopes) {
         throw createError({
           statusCode: 403,
@@ -104,12 +138,12 @@ export async function requireAuth(event: H3Event, requiredScopes?: string[]) {
       }
     }
 
-    event.context.user = oauth.user
+    event.context.user = grant.user
     event.context.authType = 'oauth'
-    event.context.oauthAppId = oauth.appId
-    event.context.oauthScopes = oauth.scopes
+    event.context.oauthAppId = grant.appId
+    event.context.oauthScopes = grant.scopes
 
-    return oauth.user
+    return grant.user
   }
 
   throw createError({

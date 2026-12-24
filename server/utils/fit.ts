@@ -50,6 +50,22 @@ export function toFitParserArrayBuffer(buffer: Buffer): ArrayBuffer {
 }
 
 /**
+ * A crashed device or a partial download leaves a file shorter than its header
+ * says, and the parser refuses it. Correcting the size on a copy lets it read the
+ * records that are there.
+ */
+function correctTruncatedSize(data: ArrayBuffer): ArrayBuffer {
+  if (data.byteLength < 12 || Buffer.from(data, 8, 4).toString('latin1') !== '.FIT') return data
+  const view = new DataView(data)
+  const available = data.byteLength - view.getUint8(0)
+  if (available <= 0 || view.getUint32(4, true) <= available) return data
+
+  const copy = data.slice(0)
+  new DataView(copy).setUint32(4, available, true)
+  return copy
+}
+
+/**
  * Parse a FIT file buffer into a structured object
  */
 export function parseFitFile(buffer: Buffer): Promise<FitData> {
@@ -66,12 +82,15 @@ export function parseFitFile(buffer: Buffer): Promise<FitData> {
     // Prefer the Buffer's underlying ArrayBuffer when it already owns the full
     // byte range (no slice). Only copy when the Buffer is a view into a larger
     // slab — see toFitParserArrayBuffer.
-    const cleanBuffer = toFitParserArrayBuffer(buffer)
+    const cleanBuffer = correctTruncatedSize(toFitParserArrayBuffer(buffer))
 
     fitParser.parse(cleanBuffer as any, (error: any, data: any) => {
       if (error) {
         reject(typeof error === 'string' ? new Error(error) : error)
       } else {
+        // A second copy of every record, which we never read. It would keep the
+        // memory in use after the caller has released the collections above.
+        delete data.messages
         resolve(data)
       }
     })
@@ -159,8 +178,8 @@ export function extractFitExtrasMeta(fitData: FitData) {
           totalAscent: session?.total_ascent ?? null,
           totalDescent: session?.total_descent ?? null,
           totalCalories: session?.total_calories ?? null,
-          avgSpeed: session?.avg_speed ?? null,
-          maxSpeed: session?.max_speed ?? null,
+          avgSpeed: session?.enhanced_avg_speed ?? session?.avg_speed ?? null,
+          maxSpeed: session?.enhanced_max_speed ?? session?.max_speed ?? null,
           avgHeartRate: session?.avg_heart_rate ?? null,
           maxHeartRate: session?.max_heart_rate ?? null,
           avgPower: session?.avg_power ?? null,
@@ -176,7 +195,7 @@ export function extractFitExtrasMeta(fitData: FitData) {
           totalTimerTime: lap0?.total_timer_time ?? null,
           totalDistance: lap0?.total_distance ?? null,
           totalCalories: lap0?.total_calories ?? null,
-          avgSpeed: lap0?.avg_speed ?? null,
+          avgSpeed: lap0?.enhanced_avg_speed ?? lap0?.avg_speed ?? null,
           avgHeartRate: lap0?.avg_heart_rate ?? null,
           avgPower: lap0?.avg_power ?? null
         }
@@ -188,49 +207,55 @@ export function extractFitExtrasMeta(fitData: FitData) {
   }
 }
 
+// fit-file-parser keys the wider FIT fields separately; same units as the legacy ones,
+// and absent when the file holds no valid value.
+const recordSpeed = (record: any) => record.enhanced_speed ?? record.speed
+const recordAltitude = (record: any) => record.enhanced_altitude ?? record.altitude
+
 /**
- * Extract time-series streams from FIT records
+ * Extract time-series streams from FIT records.
+ *
+ * Every timestamped record adds one element to each stream, so an index means the same
+ * moment in all of them. A field that is absent from the whole file stays an empty stream.
  */
 export function extractFitStreams(records: any[]) {
-  const streams: FitStreams = {
-    time: [],
-    distance: [],
-    velocity: [], // pace/speed
-    heartrate: [],
-    cadence: [],
-    watts: [],
-    altitude: [],
-    latlng: [],
-    grade: [],
-    moving: [],
-    leftRightBalance: [],
-    targetPower: []
+  // Only include records with timestamps
+  const samples = records.filter((record: any) => record.timestamp)
+
+  // Gaps become 0, matching the workoutStreamRepository sanitizers.
+  const zeroFilled = (read: (record: any) => number | undefined): number[] => {
+    const values = samples.map(read)
+    return values.some((value) => value != null) ? values.map((value) => value ?? 0) : []
   }
 
-  records.forEach((record: any) => {
-    // Only include records with timestamps
-    if (!record.timestamp) return
+  // Gaps repeat the previous value; leading gaps take the first known one.
+  const carried = <T>(read: (record: any) => T | undefined): T[] => {
+    const values = samples.map(read)
+    const first = values.find((value) => value != null)
+    if (first == null) return []
 
-    // Base time/distance
-    if (record.elapsed_time !== undefined) streams.time.push(record.elapsed_time)
-    if (record.distance !== undefined) streams.distance.push(record.distance)
+    let last: T = first
+    return values.map((value) => (last = value ?? last))
+  }
 
-    // Metrics
-    if (record.speed !== undefined) streams.velocity.push(record.speed)
-    if (record.heart_rate !== undefined) streams.heartrate.push(record.heart_rate)
-    if (record.cadence !== undefined) streams.cadence.push(record.cadence)
-    if (record.power !== undefined) streams.watts.push(record.power)
-    if (record.altitude !== undefined) streams.altitude.push(record.altitude)
-    if (record.grade !== undefined) streams.grade.push(record.grade)
-    if (record.left_right_balance !== undefined)
-      streams.leftRightBalance.push(record.left_right_balance)
-    if (record.target_power !== undefined) streams.targetPower.push(record.target_power)
-
-    // GPS
-    if (record.position_lat && record.position_long) {
-      streams.latlng.push([record.position_lat, record.position_long])
-    }
-  })
+  const streams: FitStreams = {
+    time: carried((record) => record.elapsed_time),
+    distance: carried((record) => record.distance),
+    velocity: zeroFilled(recordSpeed), // pace/speed
+    heartrate: zeroFilled((record) => record.heart_rate),
+    cadence: zeroFilled((record) => record.cadence),
+    watts: zeroFilled((record) => record.power),
+    altitude: carried(recordAltitude),
+    latlng: carried<[number, number]>((record) =>
+      record.position_lat && record.position_long
+        ? [record.position_lat, record.position_long]
+        : undefined
+    ),
+    grade: zeroFilled((record) => record.grade),
+    moving: [],
+    leftRightBalance: zeroFilled((record) => record.left_right_balance),
+    targetPower: zeroFilled((record) => record.target_power)
+  }
 
   // Fill in missing streams if possible
   const numRecords = streams.time.length
@@ -332,7 +357,7 @@ export function normalizeFitSession(
     maxHr: Math.round(session.max_heart_rate || 0) || undefined,
     averageCadence: Math.round(session.avg_cadence || 0) || undefined,
     maxCadence: Math.round(session.max_cadence || 0) || undefined,
-    averageSpeed: session.avg_speed, // m/s
+    averageSpeed: session.enhanced_avg_speed ?? session.avg_speed, // m/s
 
     // Advanced
     normalizedPower: Math.round(session.normalized_power || 0) || undefined,
@@ -394,8 +419,9 @@ export function reconstructSessionFromRecords(records: any[]) {
       cadenceCount++
       if (record.cadence > maxCadence) maxCadence = record.cadence
     }
-    if (record.speed !== undefined) {
-      totalSpeed += record.speed
+    const speed = recordSpeed(record)
+    if (speed !== undefined) {
+      totalSpeed += speed
       speedCount++
     }
   })

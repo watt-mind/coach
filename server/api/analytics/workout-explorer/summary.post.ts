@@ -117,6 +117,16 @@ export default defineEventHandler(async (event) => {
   const { analysis, metrics, visualType, summaryType, zoneType, range, advancedMode } = result.data
   const workoutId = await assertSingleWorkoutAccess(user.id, analysis.workoutId)
 
+  // Zones and FTP are the workout owner's, not those of the coach viewing it.
+  const owner = await prisma.workout.findUnique({
+    where: { id: workoutId },
+    select: { userId: true }
+  })
+  if (!owner) {
+    throw createError({ statusCode: 404, statusMessage: 'Workout not found' })
+  }
+  const ownerId = owner.userId
+
   if (summaryType === 'zones') {
     if (!zoneType) {
       throw createError({
@@ -145,12 +155,12 @@ export default defineEventHandler(async (event) => {
 
     let zoneDistribution: any
     if (range) {
-      const segment = await calculateSegmentSummary(user.id, workoutId, range)
+      const segment = await calculateSegmentSummary(ownerId, workoutId, range)
       zoneDistribution =
         zoneType === 'hr' ? segment.zoneDistribution?.hr : segment.zoneDistribution?.power
     } else {
       const { calculateZoneDistribution } = await import('../../../utils/training-metrics')
-      const distribution = await calculateZoneDistribution([workoutId], user.id, prisma)
+      const distribution = await calculateZoneDistribution([workoutId], ownerId, prisma)
       zoneDistribution = zoneType === 'hr' ? distribution.hr : distribution.power
     }
 
@@ -235,7 +245,7 @@ export default defineEventHandler(async (event) => {
       }
 
       const sportSettings = await sportSettingsRepository.getForActivityType(
-        user.id,
+        ownerId,
         workout.type || 'Cycling'
       )
       const ftp = sportSettings?.ftp || null
@@ -352,7 +362,7 @@ export default defineEventHandler(async (event) => {
 
     if (advancedMode === 'surge_cost_profile') {
       const sportSettings = await sportSettingsRepository.getForActivityType(
-        user.id,
+        ownerId,
         workout.type || 'Cycling'
       )
       const ftp = sportSettings?.ftp || 200
@@ -476,7 +486,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const workout = range
-    ? await calculateSegmentSummary(user.id, workoutId, range)
+    ? await calculateSegmentSummary(ownerId, workoutId, range)
     : await getAccessibleWorkout(user.id, analysis.workoutId, {
         select: {
           id: true,

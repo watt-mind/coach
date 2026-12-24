@@ -78,27 +78,6 @@ test.describe('PR #254: Webhook Secret Authorization & Multi-Event Ingestion', (
     expect([401, 429]).toContain(res.status())
   })
 
-  test('Multi-event payload reaches terminal status logging without remaining queued', async () => {
-    const log = await prisma.webhookLog.create({
-      data: {
-        provider: 'intervals',
-        eventType: 'BULK_MULTI_EVENT',
-        payload: {
-          events: [
-            { athlete_id: 'i1001', type: 'ACTIVITY_CREATED' },
-            { athlete_id: 'i1002', type: 'WELLNESS_UPDATED' }
-          ]
-        },
-        status: 'PROCESSED'
-      }
-    })
-
-    expect(log.status).toBe('PROCESSED')
-    expect(log.status).not.toBe('QUEUED')
-
-    await prisma.webhookLog.delete({ where: { id: log.id } })
-  })
-
   test('Multi-source deduplication detects duplicate workouts and merges them', async () => {
     const athlete = await prisma.user.findFirst({ where: { email: 'e2e-athlete@coachwatts.test' } })
     expect(athlete).toBeTruthy()
@@ -224,4 +203,3 @@ test.describe('PR #254: Webhook Secret Authorization & Multi-Event Ingestion', (
     })
   })
 })
-

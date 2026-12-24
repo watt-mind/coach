@@ -1,4 +1,5 @@
 import { prisma } from '../db'
+import { withoutDeletedSportProfiles } from '../deleted-sport-profiles'
 import {
   fetchIntervalsAthleteProfile,
   fetchIntervalsWorkouts,
@@ -25,7 +26,7 @@ import { calendarNoteRepository } from '../repositories/calendarNoteRepository'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { athleteMetricsService } from '../athleteMetricsService'
 import { normalizeTSS } from '../normalize-tss'
-import { calculateWorkoutStress } from '../calculate-workout-stress'
+import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
 import { getUserTimezone, getEndOfDayUTC } from '../date'
 import { yieldTaskHeartbeat } from '../task-runtime'
 import {
@@ -236,9 +237,9 @@ async function upsertIntervalsWellnessSnapshot(
     {
       id: record.id,
       date: record.date,
-      weight: record.weight,
-      bodyFat: record.bodyFat,
-      rawJson: record.rawJson
+      weight: normalizedWellness.weight,
+      bodyFat: normalizedWellness.bodyFat,
+      rawJson: normalizedWellness.rawJson
     },
     'intervals'
   )
@@ -413,7 +414,10 @@ export const IntervalsService = {
 
     // Update Sport Settings using Repository
     if (profile.sportSettings && profile.sportSettings.length > 0) {
-      await sportSettingsRepository.upsertSettings(userId, profile.sportSettings)
+      await sportSettingsRepository.upsertSettings(
+        userId,
+        withoutDeletedSportProfiles(profile.sportSettings, integration.settings)
+      )
     }
 
     return profile
@@ -722,14 +726,30 @@ export const IntervalsService = {
     const hrvData = (streams.hrv?.data as number[]) || null
     const leftRightBalanceData = (streams.left_right_balance?.data as number[]) || null
 
-    // Calculate Zones
-    const defaultProfile = await sportSettingsRepository.getDefault(userId)
+    // Calculate Zones: resolve activity-specific settings for the stored workout type.
+    // getForActivityType falls back to the default profile when no specific match
+    // exists; per-zone missing/empty arrays still fall back to user-level then built-in.
+    const storedWorkout = await prisma.workout.findUnique({
+      where: { id: workoutId },
+      select: { type: true }
+    })
+    const activityType =
+      typeof storedWorkout?.type === 'string' && storedWorkout.type.length > 0
+        ? storedWorkout.type
+        : null
+    const sportProfile = activityType
+      ? await sportSettingsRepository.getForActivityType(userId, activityType)
+      : await sportSettingsRepository.getDefault(userId)
     let hrZones: any[] = []
     let powerZones: any[] = []
 
-    if (defaultProfile) {
-      hrZones = (defaultProfile.hrZones as any[]) || []
-      powerZones = (defaultProfile.powerZones as any[]) || []
+    if (sportProfile) {
+      hrZones = Array.isArray((sportProfile as any).hrZones)
+        ? ((sportProfile as any).hrZones as any[])
+        : []
+      powerZones = Array.isArray((sportProfile as any).powerZones)
+        ? ((sportProfile as any).powerZones as any[])
+        : []
     }
 
     if (hrZones.length === 0 || powerZones.length === 0) {
@@ -737,8 +757,18 @@ export const IntervalsService = {
         where: { id: userId },
         select: { hrZones: true, powerZones: true }
       })
-      if (hrZones.length === 0) hrZones = (user?.hrZones as any[]) || DEFAULT_HR_ZONES
-      if (powerZones.length === 0) powerZones = (user?.powerZones as any[]) || DEFAULT_POWER_ZONES
+      if (hrZones.length === 0) {
+        hrZones =
+          Array.isArray(user?.hrZones) && user.hrZones.length > 0
+            ? (user.hrZones as any[])
+            : DEFAULT_HR_ZONES
+      }
+      if (powerZones.length === 0) {
+        powerZones =
+          Array.isArray(user?.powerZones) && user.powerZones.length > 0
+            ? (user.powerZones as any[])
+            : DEFAULT_POWER_ZONES
+      }
     }
     await yieldTaskHeartbeat()
 
@@ -746,7 +776,7 @@ export const IntervalsService = {
       heartrateData && hrZones.length > 0 ? new Array(hrZones.length).fill(0) : null
     if (hrZoneTimes && heartrateData) {
       for (const hr of heartrateData) {
-        if (hr !== null && hr !== undefined) {
+        if (hr !== null && hr !== undefined && hr > 0) {
           const zoneIndex = getZoneIndex(hr, hrZones)
           if (zoneIndex >= 0) {
             const current = hrZoneTimes[zoneIndex]
@@ -1094,6 +1124,9 @@ export const IntervalsService = {
       `[Intervals Sync] Retrieved ${plannedWorkouts.length} planned items for ${startDate.toISOString().split('T')[0]} to ${endDate.toISOString().split('T')[0]}`
     )
 
+    // Reconciliation must retain remote IDs even when their imports are skipped.
+    const validExternalIds = new Set(plannedWorkouts.map((p) => String(p.id)))
+
     if (options.skipExisting && plannedWorkouts.length > 0) {
       const externalIds = plannedWorkouts.map((planned) => String(planned.id))
       const [existingPlanned, existingNotes, existingEvents] = await Promise.all([
@@ -1138,7 +1171,6 @@ export const IntervalsService = {
     // SMART SYNC RECONCILIATION
     // Remove local items that no longer exist in Intervals (orphans)
     // This handles deletions/moves that missed webhooks
-    const validExternalIds = new Set(plannedWorkouts.map((p) => String(p.id)))
 
     // 1. Find potential orphans in PlannedWorkout
     // Only check items that are marked as SYNCED (or default)
@@ -1412,6 +1444,8 @@ export const IntervalsService = {
       ? await attachStreamsToWorkouts(workoutToDelete.duplicates, { fields: [] })
       : []
 
+    let earliestDate = workoutToDelete.date
+
     await prisma.$transaction(async (tx) => {
       // If the workout has duplicates, we need to promote one of them
       if (duplicatesWithStreams.length > 0) {
@@ -1428,6 +1462,8 @@ export const IntervalsService = {
         const remainingDuplicates = scoredDuplicates.slice(1)
 
         if (newPrimary) {
+          if (newPrimary.date < earliestDate) earliestDate = newPrimary.date
+
           // 1. Promote the best duplicate
           await tx.workout.update({
             where: { id: newPrimary.id },
@@ -1458,6 +1494,14 @@ export const IntervalsService = {
         where: { id: workoutToDelete.id }
       })
     })
+
+    if (!workoutToDelete.isDuplicate) {
+      try {
+        await recalculateStressAfterDate(userId, earliestDate)
+      } catch (error) {
+        console.error('[IntervalsService] Failed to recalculate training load after delete:', error)
+      }
+    }
   },
 
   /**

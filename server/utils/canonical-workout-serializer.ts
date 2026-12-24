@@ -87,7 +87,7 @@ function buildConverterWorkout(
   return {
     title: options.title,
     description: options.description,
-    ftp: exportContext.ftp,
+    ftp: exportContext.ftp ?? undefined,
     steps: canonical.steps.map(converterStep),
     exercises: canonical.exercises,
     messages: canonical.messages,
@@ -166,7 +166,7 @@ export function serializeCanonicalForProvider(
           steps: workout.steps
         },
         {
-          ftp: exportContext.ftp,
+          ftp: exportContext.ftp ?? undefined,
           lthr: Number(exportContext.sportSettings?.lthr) || undefined,
           maxHr: Number(exportContext.sportSettings?.maxHr) || undefined
         },

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { polarService } from '../../../../../server/utils/services/polarService'
+import { listPolarExercises } from '../../../../../server/utils/polar'
+import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 
 const { prismaMock } = vi.hoisted(() => ({
   prismaMock: {
@@ -13,6 +15,16 @@ const { prismaMock } = vi.hoisted(() => ({
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: prismaMock
+}))
+
+vi.mock('../../../../../server/utils/polar', () => ({
+  listPolarExercises: vi.fn(),
+  normalizePolarExercise: vi.fn((exercise: { id: string }) => ({ externalId: exercise.id })),
+  ensureValidToken: vi.fn((integration) => integration)
+}))
+
+vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
+  workoutRepository: { getByExternalId: vi.fn(), create: vi.fn() }
 }))
 
 const baseIntegration = {
@@ -133,5 +145,33 @@ describe('polarService.syncUser sync status lifecycle', () => {
         errorMessage: 'Unknown error'
       }
     })
+  })
+})
+
+describe('polarService.syncExercises', () => {
+  beforeEach(() => {
+    vi.mocked(listPolarExercises).mockResolvedValue([{ id: 'a' }, { id: 'b' }] as any)
+    vi.mocked(workoutRepository.getByExternalId).mockReset().mockResolvedValue(null)
+    vi.mocked(workoutRepository.create).mockReset()
+  })
+
+  it('skips an exercise created concurrently and imports the rest', async () => {
+    vi.mocked(workoutRepository.create).mockRejectedValueOnce(
+      Object.assign(new Error('Unique constraint failed'), { code: 'P2002' })
+    )
+
+    await expect(polarService.syncExercises(baseIntegration as any)).resolves.toBe(1)
+    expect(workoutRepository.create).toHaveBeenCalledTimes(2)
+  })
+
+  it('rethrows other create errors', async () => {
+    vi.mocked(workoutRepository.create).mockRejectedValueOnce(
+      Object.assign(new Error('Connection lost'), { code: 'P1001' })
+    )
+
+    await expect(polarService.syncExercises(baseIntegration as any)).rejects.toThrow(
+      'Connection lost'
+    )
+    expect(workoutRepository.create).toHaveBeenCalledTimes(1)
   })
 })

@@ -5,7 +5,7 @@ import { prisma } from '../../../../utils/db'
 import { checkQuota } from '../../../../utils/quotas/engine'
 
 const adjustSchema = z.object({
-  durationMinutes: z.number().optional(),
+  durationMinutes: z.number().int().positive().max(1440).optional(),
   intensity: z.string().optional(),
   feedback: z.string().optional()
 })
@@ -18,7 +18,11 @@ export default defineEventHandler(async (event) => {
 
   const workoutId = getRouterParam(event, 'id')
   const body = await readBody(event)
-  const adjustments = adjustSchema.parse(body)
+  const parsed = adjustSchema.safeParse(body)
+  if (!parsed.success) {
+    throw createError({ statusCode: 400, message: 'Invalid workout adjustment' })
+  }
+  const adjustments = parsed.data
 
   const workout = await prisma.plannedWorkout.findFirst({
     where: {

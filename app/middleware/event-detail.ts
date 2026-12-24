@@ -6,7 +6,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (!UUID_RE.test(id)) return
 
   const config = useRuntimeConfig()
-  if (config.public.authBypassEnabled) return
+  if (import.meta.dev && config.public.authBypassEnabled) return
 
   const { status, data, getSession } = useAuth()
 

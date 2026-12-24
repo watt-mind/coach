@@ -8,6 +8,7 @@ import {
   getUserTimezone,
   getStartOfDaysAgoUTC,
   getEndOfDayUTC,
+  formatDateUTC,
   formatUserDate,
   calculateAge
 } from './date'
@@ -132,7 +133,7 @@ export async function fetchReportContext(userId: string, inputConfig: any) {
             data = data.filter((n: any) => n.calories != null)
 
             context[key] = data
-            context[`${key}_summary`] = buildNutritionSummary(data, timezone)
+            context[`${key}_summary`] = buildNutritionSummary(data)
           } else {
             // If disabled, provide empty/placeholder values
             context[key] = []
@@ -187,11 +188,11 @@ export async function fetchReportContext(userId: string, inputConfig: any) {
 /**
  * Build a summary of nutrition data for the prompt
  */
-export function buildNutritionSummary(nutritionDays: any[], timezone: string) {
+export function buildNutritionSummary(nutritionDays: any[]) {
   return nutritionDays
     .map((day, idx) => {
       const dayNum = nutritionDays.length - idx
-      const dateStr = formatUserDate(day.date, timezone, 'EEE, MMM d')
+      const dateStr = formatDateUTC(day.date, 'EEE, MMM d')
 
       return `Day ${dayNum} (${dateStr}):
 - Calories: ${day.calories || 'N/A'}${day.caloriesGoal ? ` / ${day.caloriesGoal} goal` : ''} (${day.caloriesGoal && day.calories ? Math.round((day.calories / day.caloriesGoal) * 100) + '%' : 'N/A'})

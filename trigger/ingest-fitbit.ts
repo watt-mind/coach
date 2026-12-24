@@ -2,6 +2,10 @@ import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { userIngestionQueue } from './queues'
 import { prisma } from '../server/utils/db'
+import {
+  integrationDisconnectedResult,
+  writeSyncStatus
+} from '../server/utils/integration-sync-status'
 import { shouldIngestNutrition } from '../server/utils/integration-settings'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
@@ -55,28 +59,24 @@ export const ingestFitbitTask = task({
     })
 
     if (!integration) {
-      logger.error('❌ Fitbit integration not found for user')
-      throw new Error('Fitbit integration not found for user')
+      logger.log('Fitbit integration not found for user; skipping ingestion', { userId })
+      return integrationDisconnectedResult('Fitbit', { userId, startDate, endDate })
     }
 
     logger.log(`✓ Found Fitbit integration (ID: ${integration.id})`)
 
-    await prisma.integration.update({
-      where: { id: integration.id },
-      data: { syncStatus: 'SYNCING' }
-    })
+    if (!(await writeSyncStatus(integration.id, { syncStatus: 'SYNCING' }))) {
+      return integrationDisconnectedResult('Fitbit', { userId, startDate, endDate })
+    }
 
     try {
       const settings = (integration.settings as Record<string, any> | null) || {}
       if (!shouldIngestNutrition(settings)) {
         logger.log('[Fitbit Ingest] Nutrition Disabled - Skipping')
-        await prisma.integration.update({
-          where: { id: integration.id },
-          data: {
-            syncStatus: 'SUCCESS',
-            lastSyncAt: new Date(),
-            errorMessage: null
-          }
+        await writeSyncStatus(integration.id, {
+          syncStatus: 'SUCCESS',
+          lastSyncAt: new Date(),
+          errorMessage: null
         })
 
         return {
@@ -118,13 +118,10 @@ export const ingestFitbitTask = task({
           cappedEndDate: historicalEnd.toISOString()
         })
 
-        await prisma.integration.update({
-          where: { id: integration.id },
-          data: {
-            syncStatus: 'SUCCESS',
-            lastSyncAt: new Date(),
-            errorMessage: null
-          }
+        await writeSyncStatus(integration.id, {
+          syncStatus: 'SUCCESS',
+          lastSyncAt: new Date(),
+          errorMessage: null
         })
 
         return {
@@ -411,13 +408,10 @@ export const ingestFitbitTask = task({
       logger.log(`   Errors: ${errorCount}`)
       logger.log('='.repeat(60))
 
-      await prisma.integration.update({
-        where: { id: integration.id },
-        data: {
-          syncStatus: 'SUCCESS',
-          lastSyncAt: new Date(),
-          errorMessage: null
-        }
+      await writeSyncStatus(integration.id, {
+        syncStatus: 'SUCCESS',
+        lastSyncAt: new Date(),
+        errorMessage: null
       })
 
       return {
@@ -453,13 +447,14 @@ export const ingestFitbitTask = task({
         }
       }
 
-      await prisma.integration.update({
-        where: { id: integration.id },
-        data: {
+      await writeSyncStatus(
+        integration.id,
+        {
           syncStatus,
           errorMessage
-        }
-      })
+        },
+        { ingestionFailed: !isRateLimited }
+      )
 
       if (isRateLimited) {
         return {

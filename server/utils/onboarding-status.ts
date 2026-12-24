@@ -13,6 +13,7 @@ import { nutritionRepository } from './repositories/nutritionRepository'
 import { wellnessRepository } from './repositories/wellnessRepository'
 import { workoutRepository } from './repositories/workoutRepository'
 import { getUserLocalDate, getUserTimezone } from './date'
+import { sortGoalsByPriority } from './goal-priority'
 import { getActiveOnboardingRestart, hasFirstValueViewedSinceRestart } from './onboarding-restart'
 
 const DATA_PROVIDERS = new Set([
@@ -113,7 +114,7 @@ export async function resolveOnboardingStatus(
     reportCount,
     todayRecommendation,
     restartLog,
-    primaryGoal,
+    goals,
     activePlan
   ] = await Promise.all([
     workoutRepository.count(userId, { includeDuplicates: true }),
@@ -127,13 +128,13 @@ export async function resolveOnboardingStatus(
     }),
     activityRecommendationRepository.findToday(userId, today),
     getActiveOnboardingRestart(userId),
-    prisma.goal.findFirst({
+    prisma.goal.findMany({
       where: {
         userId,
         status: { not: 'ARCHIVED' }
       },
-      orderBy: [{ priority: 'desc' }, { createdAt: 'asc' }],
-      select: { id: true }
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, priority: true }
     }),
     prisma.trainingPlan.findFirst({
       where: {
@@ -166,6 +167,7 @@ export async function resolveOnboardingStatus(
   )
 
   const hasConsent = Boolean(user.termsAcceptedAt && user.healthConsentAcceptedAt)
+  const primaryGoal = sortGoalsByPriority(goals)[0]
   const hasPrimaryGoal = Boolean(primaryGoal)
   const hasActivePlan = Boolean(activePlan)
 

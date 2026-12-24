@@ -2,9 +2,12 @@ import type { SubscriptionEnvironment } from '@prisma/client'
 import { prisma } from './db'
 import { auditLogRepository } from './repositories/auditLogRepository'
 import {
+  ensureLegacyStripeSubscription,
   normalizeRevenueCatStatus,
+  pickStripeSubscriptionId,
   providerFromRevenueCatStore,
   providerSubscriptionExternalId,
+  recordRevenueCatSubscription,
   resolveProviderProductTier,
   upsertProviderSubscription
 } from './provider-subscriptions'
@@ -73,6 +76,8 @@ export async function reconcileRevenueCatSubscriber(userId: string) {
     where: { id: userId },
     select: { stripeSubscriptionId: true }
   })
+  // Store rows recompute the plan below, which would drop a Stripe plan that has no row yet.
+  await ensureLegacyStripeSubscription(userId)
   for (const [productId, item] of Object.entries(response.subscriber.subscriptions ?? {})) {
     const provider = providerFromRevenueCatStore(item.store ?? '')
     if (!provider) continue
@@ -101,34 +106,37 @@ export async function reconcileRevenueCatSubscriber(userId: string) {
       entitlementEnd <= new Date() &&
       (!gracePeriodEnd || gracePeriodEnd <= new Date())
     )
-    await upsertProviderSubscription({
-      userId,
-      provider,
-      externalId,
-      productId,
-      tier,
-      status: expired
-        ? 'EXPIRED'
-        : normalizeRevenueCatStatus({
-            expirationAt: entitlementEnd,
-            gracePeriodEnd,
-            billingIssue: Boolean(item.billing_issues_detected_at),
-            unsubscribeDetected: Boolean(item.unsubscribe_detected_at),
-            refunded: Boolean(item.refunded_at)
-          }),
-      rawStatus: expired ? 'EXPIRED' : 'REVENUECAT_RECONCILE',
-      entitlementEnd:
-        gracePeriodEnd && gracePeriodEnd > (entitlementEnd ?? new Date(0))
-          ? gracePeriodEnd
-          : entitlementEnd,
-      autoRenew: !item.unsubscribe_detected_at,
-      environment: (item.store_transaction_id?.startsWith('test')
-        ? 'SANDBOX'
-        : 'PRODUCTION') as SubscriptionEnvironment,
-      managementUrl: response.subscriber.management_url,
-      lastEventAt: eventAt,
-      metadata: { storeTransactionId: item.store_transaction_id ?? null }
-    })
+    await recordRevenueCatSubscription(
+      {
+        userId,
+        provider,
+        externalId,
+        productId,
+        tier,
+        status: expired
+          ? 'EXPIRED'
+          : normalizeRevenueCatStatus({
+              expirationAt: entitlementEnd,
+              gracePeriodEnd,
+              billingIssue: Boolean(item.billing_issues_detected_at),
+              unsubscribeDetected: Boolean(item.unsubscribe_detected_at),
+              refunded: Boolean(item.refunded_at)
+            }),
+        rawStatus: expired ? 'EXPIRED' : 'REVENUECAT_RECONCILE',
+        entitlementEnd:
+          gracePeriodEnd && gracePeriodEnd > (entitlementEnd ?? new Date(0))
+            ? gracePeriodEnd
+            : entitlementEnd,
+        autoRenew: !item.unsubscribe_detected_at,
+        environment: (item.store_transaction_id?.startsWith('test')
+          ? 'SANDBOX'
+          : 'PRODUCTION') as SubscriptionEnvironment,
+        managementUrl: response.subscriber.management_url,
+        lastEventAt: eventAt,
+        metadata: { storeTransactionId: item.store_transaction_id ?? null }
+      },
+      pickStripeSubscriptionId(item.store_transaction_id)
+    )
   }
   const missing = await prisma.providerSubscription.findMany({
     where: { userId, provider: { in: ['APPLE', 'GOOGLE'] }, externalId: { notIn: seen } }

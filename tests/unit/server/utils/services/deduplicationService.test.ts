@@ -35,6 +35,77 @@ vi.mock('@trigger.dev/sdk/v3', () => ({
 }))
 
 describe('deduplicationService.areDuplicates', () => {
+  describe('sessions of one FIT file', () => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 4, 3, 8, minute))
+    const session = (n: number, type: string, minute: number, minutes: number) => ({
+      id: `fit-${n}`,
+      source: 'fit_file',
+      externalId: n === 1 ? 'tri.fit' : `tri.fit_session_${n}`,
+      title: 'tri',
+      type,
+      date: at(minute),
+      durationSec: minutes * 60
+    })
+    const bike = session(1, 'Ride', 0, 25)
+    const run = session(2, 'Run', 26, 22)
+
+    it('never match each other', () => {
+      expect(deduplicationService.areDuplicates(bike, run)).toBe(false)
+      expect(
+        deduplicationService.areDuplicates(session(1, 'Swim', 0, 8), session(2, 'Ride', 9, 20))
+      ).toBe(false)
+      expect(
+        deduplicationService.areDuplicates(bike, { ...bike, id: 'other', externalId: 'other.fit' })
+      ).toBe(true)
+    })
+
+    const permutations = (items: any[]): any[][] =>
+      items.length < 2
+        ? [items]
+        : items.flatMap((item, i) =>
+            permutations([...items.slice(0, i), ...items.slice(i + 1)]).map((rest) => [
+              item,
+              ...rest
+            ])
+          )
+    const copyOf = (leg: any, offsetSec: number) => ({
+      ...leg,
+      id: `copy-${leg.id}`,
+      source: 'garmin',
+      externalId: `garmin-${leg.id}`,
+      date: new Date(leg.date.getTime() + offsetSec * 1000)
+    })
+    const groupsOf = (workouts: any[]) =>
+      deduplicationService
+        .findDuplicateGroups(workouts)
+        .map((group) => group.workouts.map((w) => w.id).sort())
+        .sort()
+
+    it.each([-5, 0, 5])('pair only with their own copy in any order (%s s apart)', (offset) => {
+      const brick = [bike, run]
+      for (const order of permutations([...brick, copyOf(bike, offset)])) {
+        expect(groupsOf(order)).toEqual([['copy-fit-1', 'fit-1']])
+      }
+      for (const order of permutations([...brick, ...brick.map((leg) => copyOf(leg, offset))])) {
+        expect(groupsOf(order)).toEqual([
+          ['copy-fit-1', 'fit-1'],
+          ['copy-fit-2', 'fit-2']
+        ])
+      }
+    })
+
+    it('keep two legs of the same sport apart', () => {
+      const legs = [session(1, 'Run', 0, 8), session(2, 'Ride', 9, 12), session(3, 'Run', 22, 8)]
+      for (const order of permutations([...legs, ...legs.map((leg) => copyOf(leg, 5))])) {
+        expect(groupsOf(order)).toEqual([
+          ['copy-fit-1', 'fit-1'],
+          ['copy-fit-2', 'fit-2'],
+          ['copy-fit-3', 'fit-3']
+        ])
+      }
+    })
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
   })
@@ -148,6 +219,27 @@ describe('deduplicationService.areDuplicates', () => {
 
     expect(deduplicationService.areDuplicates(intervalsWorkout, stravaWorkout)).toBe(true)
   })
+
+  it('needs a compatible sport before matching a manual workout (CW-1116)', () => {
+    const imported = {
+      source: 'garmin',
+      title: 'Lunch Run',
+      type: 'Run',
+      date: '2026-03-01T12:10:00Z',
+      durationSec: 3600
+    }
+    const manual = {
+      source: 'manual',
+      title: 'Gym',
+      type: 'WeightTraining',
+      date: '2026-03-01T12:00:00Z',
+      durationSec: 3600
+    }
+
+    expect(deduplicationService.areDuplicates(manual, imported)).toBe(false)
+    expect(deduplicationService.areDuplicates(imported, manual)).toBe(false)
+    expect(deduplicationService.areDuplicates({ ...manual, type: 'Run' }, imported)).toBe(true)
+  })
 })
 
 describe('deduplicationService.areTypesSimilar', () => {
@@ -194,7 +286,7 @@ describe('deduplicationService.findProposedLink', () => {
 
   it('matches planned workouts using the athlete local day, not the workout timestamp', async () => {
     vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
-      { id: 'planned-1', title: 'VO2 Max Mixer' }
+      { id: 'planned-1', title: 'VO2 Max Mixer', type: 'Ride' }
     ] as any)
 
     const result = await deduplicationService.findProposedLink({
@@ -221,7 +313,7 @@ describe('deduplicationService.findProposedLink', () => {
         completionStatus: true
       }
     })
-    expect(result).toEqual({ id: 'planned-1', title: 'VO2 Max Mixer' })
+    expect(result).toEqual({ id: 'planned-1', title: 'VO2 Max Mixer', type: 'Ride' })
   })
 })
 
@@ -292,6 +384,11 @@ function createTransactionDouble(liveWorkoutIds: string[]) {
         }
         return { workoutId: data.workoutId }
       })
+    },
+    workoutStreamV2: {
+      findUnique: vi.fn(async () => null),
+      findFirst: vi.fn(async () => null),
+      update: vi.fn(async () => ({}))
     },
     workoutExercise: {
       // Zero either way, for the same cascade reason as the stream lookup.
@@ -459,6 +556,62 @@ describe('deduplicationService.mergeDuplicateGroup concurrent deletion', () => {
 
     expect(result).toEqual({ deletedCount: 0, keptCount: 0, skipped: true })
     expect(tx.workoutExercise.updateMany).not.toHaveBeenCalled()
+  })
+
+  it('moves a V1-only donor independently of V2', async () => {
+    const { tx } = installTransactionDouble({
+      liveWorkoutIds: ['best-1', 'duplicate-1'],
+      duplicateHasStreams: true
+    })
+    await deduplicationService.mergeDuplicateGroup(buildGroup('best-1', 'duplicate-1'))
+    expect(tx.workoutStream.update).toHaveBeenCalledWith({
+      where: { workoutId: 'duplicate-1' },
+      data: { workoutId: 'best-1' }
+    })
+    expect(tx.workoutStreamV2.update).not.toHaveBeenCalled()
+  })
+
+  it('preserves an existing V1 destination even when a donor exists', async () => {
+    const { tx } = installTransactionDouble({
+      liveWorkoutIds: ['best-1', 'duplicate-1'],
+      duplicateHasStreams: true
+    })
+    tx.workoutStream.findUnique.mockResolvedValueOnce({ id: 'existing' } as never)
+    await deduplicationService.mergeDuplicateGroup(buildGroup('best-1', 'duplicate-1'))
+    expect(tx.workoutStream.update).not.toHaveBeenCalled()
+  })
+
+  it('moves a V2-only donor through the transaction', async () => {
+    const { tx } = installTransactionDouble({ liveWorkoutIds: ['best-1', 'duplicate-1'] })
+    tx.workoutStreamV2.findFirst.mockResolvedValueOnce({ id: 'v2' } as never)
+    await deduplicationService.mergeDuplicateGroup(buildGroup('best-1', 'duplicate-1'))
+    expect(tx.workoutStreamV2.findFirst).toHaveBeenCalledWith({
+      where: { workoutId: { in: ['duplicate-1'] } },
+      select: { id: true }
+    })
+    expect(tx.workoutStreamV2.update).toHaveBeenCalledWith({
+      where: { id: 'v2' },
+      data: { workoutId: 'best-1' }
+    })
+    expect(tx.workoutStream.update).not.toHaveBeenCalled()
+  })
+
+  it('preserves an existing V2 destination', async () => {
+    const { tx } = installTransactionDouble({ liveWorkoutIds: ['best-1', 'duplicate-1'] })
+    tx.workoutStreamV2.findUnique.mockResolvedValueOnce({ id: 'existing' } as never)
+    await deduplicationService.mergeDuplicateGroup(buildGroup('best-1', 'duplicate-1'))
+    expect(tx.workoutStreamV2.findFirst).not.toHaveBeenCalled()
+    expect(tx.workoutStreamV2.update).not.toHaveBeenCalled()
+  })
+
+  it('propagates a failure after the V2 transfer', async () => {
+    const { tx } = installTransactionDouble({ liveWorkoutIds: ['best-1', 'duplicate-1'] })
+    tx.workoutStreamV2.findFirst.mockResolvedValueOnce({ id: 'v2' } as never)
+    tx.workoutExercise.count.mockRejectedValueOnce(new Error('later failure') as never)
+    await expect(
+      deduplicationService.mergeDuplicateGroup(buildGroup('best-1', 'duplicate-1'))
+    ).rejects.toThrow('later failure')
+    expect(tx.workoutStreamV2.update).toHaveBeenCalledOnce()
   })
 
   it('still surfaces database failures that are not a missing target row', async () => {

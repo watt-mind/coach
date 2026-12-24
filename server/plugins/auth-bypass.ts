@@ -4,6 +4,9 @@ import { prisma } from '../utils/db'
 import { v4 as uuidv4 } from 'uuid'
 
 export default defineNitroPlugin((nitroApp: any) => {
+  // Production builds must never sign a visitor in, whatever their environment says.
+  if (!import.meta.dev) return
+
   nitroApp.hooks.hook('request', async (event: any) => {
     // Dedicated E2E stack must not inherit local AUTH_BYPASS_USER from .env
     if (process.env.E2E_MODE === 'true') return

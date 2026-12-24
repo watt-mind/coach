@@ -18,6 +18,10 @@ import {
 } from '../server/utils/withings'
 import { dispatchTask } from '../server/utils/task-dispatcher'
 import { prisma } from '../server/utils/db'
+import {
+  integrationDisconnectedResult,
+  writeSyncStatus
+} from '../server/utils/integration-sync-status'
 import { shouldIngestActivities, shouldIngestWellness } from '../server/utils/integration-settings'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
@@ -70,14 +74,14 @@ export const ingestWithingsTask = task({
     })
 
     if (!integration) {
-      throw new Error('Withings integration not found for user')
+      logger.log('Withings integration not found for user; skipping ingestion', { userId })
+      return integrationDisconnectedResult('Withings', { userId, startDate, endDate })
     }
 
     // Update sync status
-    await prisma.integration.update({
-      where: { id: integration.id },
-      data: { syncStatus: 'SYNCING' }
-    })
+    if (!(await writeSyncStatus(integration.id, { syncStatus: 'SYNCING' }))) {
+      return integrationDisconnectedResult('Withings', { userId, startDate, endDate })
+    }
 
     const timezone = await getUserTimezone(userId)
 
@@ -178,14 +182,14 @@ export const ingestWithingsTask = task({
           {
             id: record.id,
             date: record.date,
-            weight: record.weight,
-            bodyFat: record.bodyFat,
-            rawJson: record.rawJson
+            weight: wellness.weight,
+            bodyFat: wellness.bodyFat,
+            rawJson: wellness.rawJson
           },
           'withings'
         )
 
-        const withingsRaw = (record.rawJson as any)?.withings
+        const withingsRaw = (wellness.rawJson as any)?.withings
         if (withingsRaw?.fatRatio != null) {
           await bodyMeasurementService.recordEntry({
             userId,
@@ -455,13 +459,10 @@ export const ingestWithingsTask = task({
       )
 
       // Update sync status
-      await prisma.integration.update({
-        where: { id: integration.id },
-        data: {
-          syncStatus: 'SUCCESS',
-          lastSyncAt: new Date(),
-          errorMessage: null
-        }
+      await writeSyncStatus(integration.id, {
+        syncStatus: 'SUCCESS',
+        lastSyncAt: new Date(),
+        errorMessage: null
       })
 
       if (wellnessEnabled) {
@@ -507,12 +508,9 @@ export const ingestWithingsTask = task({
           partialCounts: deferral.result.counts
         })
 
-        await prisma.integration.update({
-          where: { id: integration.id },
-          data: {
-            syncStatus: deferral.syncStatus,
-            errorMessage: deferral.message
-          }
+        await writeSyncStatus(integration.id, {
+          syncStatus: deferral.syncStatus,
+          errorMessage: deferral.message
         })
 
         if (deferral.shouldReenqueue) {
@@ -569,13 +567,18 @@ export const ingestWithingsTask = task({
       logger.error('[Withings Ingest] Error ingesting data', { error })
 
       // Update error status
-      await prisma.integration.update({
-        where: { id: integration.id },
-        data: {
+      const recorded = await writeSyncStatus(
+        integration.id,
+        {
           syncStatus: 'FAILED',
           errorMessage: error instanceof Error ? error.message : 'Unknown error'
-        }
-      })
+        },
+        { ingestionFailed: true }
+      )
+      // Disconnected during the run: whatever failed, there is nothing left to retry.
+      if (!recorded) {
+        return integrationDisconnectedResult('Withings', { userId, startDate, endDate })
+      }
 
       throw error
     }

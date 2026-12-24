@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { calculateWorkoutStress } from '../../utils/calculate-workout-stress'
+import { getUserTimezone, parseWorkoutInstant } from '../../utils/date'
 import { metabolicService } from '../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../utils/nutrition/feature'
 
@@ -20,7 +21,10 @@ defineRouteMeta({
               title: { type: 'string' },
               description: { type: 'string' },
               type: { type: 'string' },
-              date: { type: 'string', format: 'date-time' },
+              date: {
+                type: 'string',
+                description: 'ISO date-time, or YYYY-MM-DD for a day in the user timezone'
+              },
               durationSec: { type: 'integer' },
               distanceMeters: { type: 'number' },
               tss: { type: 'number' },
@@ -95,7 +99,7 @@ export default defineEventHandler(async (event) => {
       title: body.title,
       description: body.description || null,
       type: body.type || 'Activity',
-      date: new Date(body.date),
+      date: parseWorkoutInstant(body.date, await getUserTimezone(userId)),
       durationSec: parseInt(body.durationSec),
       distanceMeters: body.distanceMeters ? parseFloat(body.distanceMeters) : null,
       tss: body.tss ? parseFloat(body.tss) : null,
@@ -130,9 +134,7 @@ export default defineEventHandler(async (event) => {
     // REACTIVE: New completed/manual workouts must refresh same-day fueling targets.
     try {
       if (await isNutritionTrackingEnabled(userId)) {
-        await metabolicService.calculateFuelingPlanForDate(userId, workout.date, {
-          persist: true
-        })
+        await metabolicService.refreshFuelingPlanForWorkout(userId, workout.date)
       }
     } catch (err) {
       console.error('[ManualWorkoutCreate] Failed to trigger regeneration:', err)

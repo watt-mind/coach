@@ -1,0 +1,45 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { availabilityRepository } from '../../../../../server/utils/repositories/availabilityRepository'
+import { prisma } from '../../../../../server/utils/db'
+
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: {
+    $transaction: vi.fn(),
+    trainingAvailability: { deleteMany: vi.fn(), createMany: vi.fn() }
+  }
+}))
+
+const clear = Symbol('deleteMany')
+const create = Symbol('createMany')
+
+describe('availabilityRepository.updateSchedule', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.trainingAvailability.deleteMany).mockReturnValue(clear as any)
+    vi.mocked(prisma.trainingAvailability.createMany).mockReturnValue(create as any)
+  })
+
+  it('clears and recreates the schedule in one transaction for that user', async () => {
+    vi.mocked(prisma.$transaction).mockResolvedValue([{ count: 7 }, { count: 1 }] as any)
+
+    const result = await availabilityRepository.updateSchedule('user-1', [
+      { dayOfWeek: 1, morning: true }
+    ])
+
+    expect(prisma.$transaction).toHaveBeenCalledExactlyOnceWith([clear, create])
+    expect(prisma.trainingAvailability.deleteMany).toHaveBeenCalledWith({
+      where: { userId: 'user-1' }
+    })
+    expect(prisma.trainingAvailability.createMany).toHaveBeenCalledWith({
+      data: [expect.objectContaining({ userId: 'user-1', dayOfWeek: 1, morning: true })]
+    })
+    expect(result).toEqual({ count: 1 })
+  })
+
+  it('surfaces a failed insert instead of reporting success', async () => {
+    vi.mocked(prisma.$transaction).mockRejectedValue(new Error('insert failed'))
+    await expect(
+      availabilityRepository.updateSchedule('user-1', [{ dayOfWeek: 1 }])
+    ).rejects.toThrow('insert failed')
+  })
+})

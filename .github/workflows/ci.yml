@@ -2,13 +2,10 @@ name: CI
 
 on:
   pull_request:
-    paths-ignore:
-      - 'docs/**'
-      - '**.md'
-      - '.gitignore'
-      - 'LICENSE'
-  # Called by deploy.yml so master pushes gate the Docker build on lint/typecheck/tests
-  # instead of racing it. Do not add a `push` trigger back — that would double-run CI.
+  # The merge queue on develop tests each PR on top of the ones ahead of it.
+  merge_group:
+  # Called by deploy.yml so master/develop pushes gate the Dokploy release on
+  # lint/typecheck/tests. Do not add a `push` trigger back — that would double-run CI.
   workflow_call:
 
 permissions:
@@ -23,148 +20,114 @@ concurrency:
   group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Job names `Typecheck`, `Lint` and `Unit tests` are required status checks on
+# develop/master branch protection — do not rename them.
+#
+# Runner pool: GitHub-hosted `ubuntu-latest` (free for this public repository).
+# Neither self-hosted pool fits these jobs:
+# - `linux-container` is shared with other repos and scales from zero, so jobs
+#   waited a median of ~17 min under load for ~4 min of work (CW-917).
+# - The persistent `shadow` + `runner` host is shared too. A burst of PRs put
+#   several vitest/vue-tsc jobs on it at once, starved it, and a timed-out vitest
+#   kept running after its job was cancelled, taking every runner on the host
+#   offline (CW-1034).
+# A GitHub-hosted VM is fresh per job, so nothing outlives a cancelled job.
+#
+# Keep the job count low all the same: anything that takes seconds rides along
+# in an existing job instead of occupying a runner of its own.
 jobs:
+  changes:
+    name: Changes
+    uses: ./.github/workflows/changes.yml
+
   typecheck:
     name: Typecheck
-    runs-on: [self-hosted, shadow]
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6
-        with:
-          # Install into the job's own RUNNER_TEMP, never the action's default
-          # `~/setup-pnpm`. On the self-hosted shadow host, several runner
-          # registrations share one `$HOME`, so the default path is shared state:
-          # two of this workflow's four jobs landing on the same host raced to
-          # self-update pnpm into it and both died before running anything
-          # (`ENOTEMPTY: rmdir '/home/hdkiller/setup-pnpm'` and
-          # `self-installer exits with code 1`). RUNNER_TEMP is allocated per job
-          # and cleaned between jobs, so two jobs cannot collide here regardless
-          # of how the runners are registered. See CW-630.
-          dest: ${{ runner.temp }}/setup-pnpm
+      - name: Setup Node + pnpm
+        uses: ./.github/actions/setup-node-pnpm
 
-      - name: Setup Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
-        with:
-          node-version-file: '.nvmrc'
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
+      # `nuxt typecheck` runs `nuxt prepare` itself.
       - name: Run Nuxt typecheck
         run: pnpm typecheck
 
   lint:
     name: Lint
-    runs-on: [self-hosted, shadow]
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6
+      - name: Setup Node + pnpm
+        uses: ./.github/actions/setup-node-pnpm
         with:
-          # Install into the job's own RUNNER_TEMP, never the action's default
-          # `~/setup-pnpm`. On the self-hosted shadow host, several runner
-          # registrations share one `$HOME`, so the default path is shared state:
-          # two of this workflow's four jobs landing on the same host raced to
-          # self-update pnpm into it and both died before running anything
-          # (`ENOTEMPTY: rmdir '/home/hdkiller/setup-pnpm'` and
-          # `self-installer exits with code 1`). RUNNER_TEMP is allocated per job
-          # and cleaned between jobs, so two jobs cannot collide here regardless
-          # of how the runners are registered. See CW-630.
-          dest: ${{ runner.temp }}/setup-pnpm
-
-      - name: Setup Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
-        with:
-          node-version-file: '.nvmrc'
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Prepare Nuxt
-        run: pnpm exec nuxt prepare
+          nuxt-prepare: 'true'
 
       - name: Run ESLint
         run: pnpm lint
 
+      # No pnpm store upload here. Each job installs from scratch on a fresh VM;
+      # the ~440 MB store archive would land in a repository cache that is
+      # already over its 10 GB limit and get evicted before it paid off.
+
   unit-tests:
     name: Unit tests
-    runs-on: [self-hosted, shadow]
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6
+      - name: Setup Node + pnpm
+        uses: ./.github/actions/setup-node-pnpm
         with:
-          # Install into the job's own RUNNER_TEMP, never the action's default
-          # `~/setup-pnpm`. On the self-hosted shadow host, several runner
-          # registrations share one `$HOME`, so the default path is shared state:
-          # two of this workflow's four jobs landing on the same host raced to
-          # self-update pnpm into it and both died before running anything
-          # (`ENOTEMPTY: rmdir '/home/hdkiller/setup-pnpm'` and
-          # `self-installer exits with code 1`). RUNNER_TEMP is allocated per job
-          # and cleaned between jobs, so two jobs cannot collide here regardless
-          # of how the runners are registered. See CW-630.
-          dest: ${{ runner.temp }}/setup-pnpm
-
-      - name: Setup Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
-        with:
-          node-version-file: '.nvmrc'
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Prepare Nuxt
-        run: pnpm exec nuxt prepare
+          nuxt-prepare: 'true'
 
       - name: Run unit tests
+        id: unit
         run: pnpm test:unit
 
-  mcp-tests:
-    name: MCP tests
-    runs-on: [self-hosted, shadow]
-    timeout-minutes: 20
+      # Previously its own job: ~6s of tests behind ~70s of setup on a separate
+      # runner slot. Still runs when unit tests fail, so both results show up.
+      - name: Run MCP server tests
+        if: ${{ !cancelled() && (steps.unit.outcome == 'success' || steps.unit.outcome == 'failure') }}
+        run: pnpm test:mcp
+
+  security-checks:
+    name: Security checks
+    # Not before a deploy: the merge queue has checked the same commit already.
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ACTIONLINT: rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # The commit and its first parent, which is what it will be merged onto.
+          fetch-depth: 2
+
+      - name: Lint the workflows
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo "$ACTIONLINT" -color
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6
+        if: ${{ !cancelled() }}
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
         with:
-          # Install into the job's own RUNNER_TEMP, never the action's default
-          # `~/setup-pnpm`. On the self-hosted shadow host, several runner
-          # registrations share one `$HOME`, so the default path is shared state:
-          # two of this workflow's four jobs landing on the same host raced to
-          # self-update pnpm into it and both died before running anything
-          # (`ENOTEMPTY: rmdir '/home/hdkiller/setup-pnpm'` and
-          # `self-installer exits with code 1`). RUNNER_TEMP is allocated per job
-          # and cleaned between jobs, so two jobs cannot collide here regardless
-          # of how the runners are registered. See CW-630.
           dest: ${{ runner.temp }}/setup-pnpm
 
-      - name: Setup Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
-        with:
-          node-version-file: '.nvmrc'
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Prepare Nuxt
-        run: pnpm exec nuxt prepare
-
-      - name: Run MCP server tests
-        run: pnpm test:mcp
+      - name: Check for added vulnerabilities
+        if: ${{ !cancelled() }}
+        run: .github/scripts/check-new-vulnerabilities.sh HEAD^1 HEAD

@@ -1,0 +1,50 @@
+name: Detect code changes
+
+# Tells CI and E2E whether a change touches anything beyond documentation.
+#
+# The jobs that use this are required checks. A `paths-ignore` filter on the
+# workflow would leave those checks pending forever on a docs-only PR, and block
+# it from merging. A job skipped by `if:` counts as passed instead.
+#
+# Callers must test `code != 'false'` together with `!cancelled()`, so that a
+# failure here runs the checks rather than skipping them.
+on:
+  workflow_call:
+    outputs:
+      code:
+        description: "'false' only when every changed file is documentation"
+        value: ${{ jobs.detect.outputs.code }}
+
+permissions:
+  contents: read
+
+jobs:
+  detect:
+    name: Detect
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.detect.outputs.code }}
+    steps:
+      - name: Compare changed files
+        id: detect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+        run: |
+          set -euo pipefail
+          # Pushes and manual runs have nothing to compare: always check them.
+          if [ -z "$BASE" ] || [ -z "$HEAD" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Pages under content/ are Markdown the app renders, so they are code.
+          # The API returns at most 300 files; a list that long is never docs-only.
+          # shellcheck disable=SC2016 # $files belongs to jq, not to the shell.
+          CODE=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${BASE}...${HEAD}" --jq '
+            [.files[] | .filename, (.previous_filename // empty)] as $files
+            | ($files | length) == 0 or (.files | length) >= 300 or ($files | any(
+                (test("^docs/|\\.md$|^\\.gitignore$|^LICENSE$") | not) or startswith("content/")
+              ))')
+          echo "code=${CODE}" | tee -a "$GITHUB_OUTPUT"

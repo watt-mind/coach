@@ -37,41 +37,56 @@ export default defineEventHandler(async (event) => {
   // Verify ownership and existence
   const existingBlock = await trainingBlockRepository.getById(blockId!, {
     include: {
-      plan: { select: { userId: true, recoveryRhythm: true } },
-      weeks: { orderBy: { weekNumber: 'asc' } }
+      plan: { select: { userId: true } }
     }
   })
 
-  if (!existingBlock || (existingBlock.plan as any).userId !== user.id) {
+  if (
+    !existingBlock ||
+    existingBlock.trainingPlanId !== planId ||
+    (existingBlock.plan as any).userId !== user.id
+  ) {
     throw createError({ statusCode: 404, message: 'Block not found' })
   }
 
   return await prisma.$transaction(async (tx) => {
-    let finalDuration = existingBlock.durationWeeks
+    // Lock the plan so overlapping block edits run one at a time, each from the latest blocks
+    await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${planId} FOR UPDATE`
+
+    const block = await trainingBlockRepository.getById(
+      blockId!,
+      {
+        include: {
+          plan: { select: { recoveryRhythm: true } },
+          weeks: { orderBy: { weekNumber: 'asc' } }
+        }
+      },
+      tx
+    )
+    if (!block) throw createError({ statusCode: 404, message: 'Block not found' })
+
+    let finalDuration = block.durationWeeks
 
     // Handle Duration Change
-    if (durationWeeks !== undefined && durationWeeks !== existingBlock.durationWeeks) {
-      const deltaWeeks = durationWeeks - existingBlock.durationWeeks
+    if (durationWeeks !== undefined && durationWeeks !== block.durationWeeks) {
+      const deltaWeeks = durationWeeks - block.durationWeeks
       const deltaDays = deltaWeeks * 7
       finalDuration = durationWeeks
 
       if (deltaWeeks > 0) {
         // 1. Add new weeks
-        const lastWeek = existingBlock.weeks[existingBlock.weeks.length - 1]
+        const lastWeek = block.weeks[block.weeks.length - 1]
         if (!lastWeek)
           throw createError({ statusCode: 500, message: 'Block has no weeks to extend from' })
 
         // Inherit the block's loading volume instead of resetting to defaults (CW-318)
-        const blockType = type || existingBlock.type
-        const baseVolumeMinutes = deriveBaseVolumeMinutesFromWeeks(existingBlock.weeks)
+        const blockType = type || block.type
+        const baseVolumeMinutes = deriveBaseVolumeMinutesFromWeeks(block.weeks)
         const recoveryRhythm =
-          recoveryWeekIndex ||
-          existingBlock.recoveryWeekIndex ||
-          (existingBlock.plan as any).recoveryRhythm ||
-          4
+          recoveryWeekIndex || block.recoveryWeekIndex || (block.plan as any).recoveryRhythm || 4
 
         for (let i = 1; i <= deltaWeeks; i++) {
-          const newWeekNumber = existingBlock.durationWeeks + i
+          const newWeekNumber = block.durationWeeks + i
           const startDate = new Date(lastWeek.endDate)
           startDate.setUTCDate(startDate.getUTCDate() + (i - 1) * 7 + 1)
 
@@ -89,7 +104,7 @@ export default defineEventHandler(async (event) => {
 
           await trainingWeekRepository.create(
             {
-              blockId: existingBlock.id,
+              blockId: block.id,
               weekNumber: newWeekNumber,
               startDate,
               endDate,
@@ -101,7 +116,7 @@ export default defineEventHandler(async (event) => {
         }
       } else {
         // 2. Remove extra weeks
-        const weeksToDelete = existingBlock.weeks.filter((w) => w.weekNumber > durationWeeks)
+        const weeksToDelete = block.weeks.filter((w) => w.weekNumber > durationWeeks)
         const weekIdsToDelete = weeksToDelete.map((w) => w.id)
 
         if (weekIdsToDelete.length > 0) {
@@ -117,7 +132,7 @@ export default defineEventHandler(async (event) => {
       }
 
       // 3. Shift all subsequent blocks/weeks/workouts
-      await shiftPlanDates(planId!, existingBlock.order, deltaDays)
+      await shiftPlanDates(planId!, block.order, deltaDays, tx)
     }
 
     // Update the block metadata

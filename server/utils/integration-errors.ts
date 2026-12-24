@@ -44,6 +44,16 @@ export class IntegrationProviderError extends Error {
   }
 }
 
+/** A provider webhook that arrived before the send task recorded its message id. */
+export class DeliveryNotYetRecordedError extends Error {
+  readonly retryable = true
+
+  constructor(emailId: string) {
+    super(`Delivery not found for id: ${emailId}, will retry`)
+    this.name = 'DeliveryNotYetRecordedError'
+  }
+}
+
 export function isIntegrationAuthError(error: unknown): error is IntegrationAuthError {
   return error instanceof IntegrationAuthError
 }
@@ -61,7 +71,7 @@ export function shouldReportIntegrationErrorToSentry(
     return false
   }
 
-  if (isIntegrationProviderError(error)) {
+  if (isIntegrationProviderError(error) || error instanceof DeliveryNotYetRecordedError) {
     if (!attemptNumber || !maxAttempts) {
       return true
     }

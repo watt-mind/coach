@@ -19,7 +19,21 @@ async function hasAnalyticsAthleteAccess(userId: string, athleteId: string) {
   const teams = await teamRepository.getTeamsForUser(userId)
   for (const team of teams) {
     const athleteInTeam = await teamRepository.checkTeamAccess(team.teamId, athleteId)
-    if (athleteInTeam) return true
+    if (!athleteInTeam) continue
+
+    const isStaff = await teamRepository.checkTeamAccess(team.teamId, userId, [
+      'OWNER',
+      'ADMIN',
+      'COACH'
+    ])
+    if (isStaff) return true
+
+    // Sharing a team only exposes athletes who explicitly allow teammate access.
+    const athlete = await prisma.user.findUnique({
+      where: { id: athleteId },
+      select: { teamVisibility: true }
+    })
+    if (athlete?.teamVisibility === 'TEAMMATES') return true
   }
 
   return false
@@ -88,6 +102,37 @@ export async function resolveAnalyticsScopeUserIds(userId: string, scope: Analyt
 
 export async function assertWorkoutComparisonAccess(userId: string, workoutIds: string[]) {
   return assertWorkoutSelectionAccess(userId, workoutIds, 2)
+}
+
+/**
+ * Resolve the workouts of a saved selection that still exist and are still readable.
+ * Unlike the assert variants this drops the others, since a selection can outlive them.
+ */
+export async function resolveAccessibleWorkoutIds(
+  userId: string,
+  workoutIds: string[]
+): Promise<string[]> {
+  const requestedIds = Array.from(new Set(workoutIds.filter(Boolean)))
+  if (requestedIds.length === 0) return []
+
+  const workouts = await prisma.workout.findMany({
+    where: { id: { in: requestedIds } },
+    select: { id: true, userId: true, isDuplicate: true, duplicateOf: true }
+  })
+
+  const accessByAthlete = new Map<string, boolean>()
+  for (const athleteId of new Set(workouts.map((workout) => workout.userId))) {
+    accessByAthlete.set(athleteId, await hasAnalyticsAthleteAccess(userId, athleteId))
+  }
+
+  const byId = new Map(workouts.map((workout) => [workout.id, workout]))
+  const resolvedIds = requestedIds.flatMap((id) => {
+    const workout = byId.get(id)
+    if (!workout || !accessByAthlete.get(workout.userId)) return []
+    return [workout.isDuplicate && workout.duplicateOf ? workout.duplicateOf : id]
+  })
+
+  return Array.from(new Set(resolvedIds))
 }
 
 export async function assertSingleWorkoutAccess(

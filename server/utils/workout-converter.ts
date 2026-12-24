@@ -1,3 +1,4 @@
+import { createError } from 'h3'
 import { create } from 'xmlbuilder2'
 import { FitWriter } from '@markw65/fit-file-writer'
 import { normalizeTargetPolicy } from './workout-target-policy'
@@ -70,6 +71,51 @@ interface WorkoutData {
   } | null
 }
 
+// Download formats express power either as FTP fractions or absolute watts.
+// Keep relative targets (including legacy omitted units) in their existing representation.
+// null means the target cannot be expressed (zone number, or no FTP to convert with)
+function downloadPower(power: WorkoutStep['power'], ftp: number | undefined, absolute: boolean) {
+  const target = power || { value: 0 }
+  const inWatts = target.units === 'w' || target.units === 'watts'
+  if (String(target.units || '').includes('zone')) return null
+  const hasTarget = Boolean(target.value || target.range?.start || target.range?.end)
+  if (hasTarget && absolute !== inWatts && !ftp) return null
+  const convert = (value: number) =>
+    absolute ? (inWatts ? value : value * (ftp || 0)) : inWatts && value ? value / ftp! : value
+  return {
+    ...target,
+    value: convert(target.value ?? 0),
+    range: target.range
+      ? { start: convert(target.range.start ?? 0), end: convert(target.range.end ?? 0) }
+      : undefined
+  }
+}
+
+// ERG and MRC have no "no target" point: a 0 would tell the trainer to drop all resistance.
+function requireDownloadPower(
+  power: WorkoutStep['power'],
+  ftp: number | undefined,
+  absolute: boolean
+) {
+  const converted = downloadPower(power, ftp, absolute)
+  if (converted) return converted
+  throw createError({
+    statusCode: 422,
+    message: ftp
+      ? 'This workout uses power zones, which this format cannot express. Use ZWO or FIT instead.'
+      : 'Set your FTP to export this workout in this format.'
+  })
+}
+
+function assertHasPowerTargets(workout: WorkoutData) {
+  const hasPower = (step: any): boolean => Boolean(step.power || step.steps?.some(hasPower))
+  if (workout.steps.some(hasPower)) return
+  throw createError({
+    statusCode: 422,
+    message: 'This workout has no power targets, so it cannot be exported in this format.'
+  })
+}
+
 export const WorkoutConverter = {
   toZWO(workout: WorkoutData): string {
     const root = create({ version: '1.0', encoding: 'UTF-8' })
@@ -92,8 +138,15 @@ export const WorkoutConverter = {
 
     workout.steps.forEach((step) => {
       // Safely access power
-      const power = step.power || { value: 0 }
+      const power = downloadPower(step.power, workout.ftp, false)
       const duration = step.durationSeconds || step.duration || 0
+      if (!power) {
+        const el = root.ele('FreeRide').att('Duration', String(duration))
+        if (step.cadence) el.att('Cadence', String(step.cadence))
+        if (step.name) el.att('Text', step.name)
+        el.up()
+        return
+      }
       const isRamp = power.ramp === true
 
       // If we only have Heart Rate, ZWO is not the best format but we can try to approximate or just use 0 power
@@ -171,7 +224,8 @@ export const WorkoutConverter = {
     // 3. Workout Steps
     workout.steps.forEach((step, index) => {
       // Safely access power
-      const power = step.power || { value: 0 }
+      const converted = downloadPower(step.power, workout.ftp, true)
+      const power = converted || { value: 0, range: undefined }
       const isRamp = !!power.range
 
       // Target Value: Power
@@ -186,7 +240,7 @@ export const WorkoutConverter = {
       let customTargetValueHigh = 0
 
       // Check if HR based
-      if (!power.value && !power.range && step.heartRate) {
+      if (!converted || (!power.value && !power.range && step.heartRate)) {
         // targetType = 'heart_rate'; // 1
 
         // HR values are typically BPM in FIT files, or % max HR?
@@ -199,18 +253,16 @@ export const WorkoutConverter = {
         // We'll skip complex HR export logic for FIT for now or use open targets.
         targetType = 'open' // 2
       } else {
-        // Let's calculate ABSOLUTE WATTS if FTP is provided, otherwise fallback to a default 250W.
-        const ftp = workout.ftp || 250
-
+        // Power has already been converted to absolute watts.
         if (isRamp && power.range) {
-          customTargetValueLow = Math.round((power.range.start ?? 0) * ftp)
-          customTargetValueHigh = Math.round((power.range.end ?? 0) * ftp)
+          customTargetValueLow = Math.round(power.range.start ?? 0)
+          customTargetValueHigh = Math.round(power.range.end ?? 0)
         } else {
           // Steady: Low and High define the zone window.
           // Usually target - 5% to target + 5%
-          const val = (power.value || 0) * ftp
-          customTargetValueLow = Math.round(val - 10)
-          customTargetValueHigh = Math.round(val + 10)
+          const val = power.value || 0
+          customTargetValueLow = val === 0 ? 0 : Math.round(val - 10)
+          customTargetValueHigh = val === 0 ? 0 : Math.round(val + 10)
         }
       }
 
@@ -241,6 +293,7 @@ export const WorkoutConverter = {
   },
 
   toMRC(workout: WorkoutData): string {
+    assertHasPowerTargets(workout)
     const lines: string[] = []
     lines.push('[COURSE HEADER]')
     lines.push('VERSION = 2')
@@ -258,7 +311,7 @@ export const WorkoutConverter = {
       const endTime = currentTime + durationMins
 
       // Safely access power
-      const power = step.power || { value: 0 }
+      const power = requireDownloadPower(step.power, workout.ftp, false)
 
       // Calculate start and end power as percentage (0-100)
       let startPercent: number
@@ -285,15 +338,16 @@ export const WorkoutConverter = {
   },
 
   toERG(workout: WorkoutData): string {
+    assertHasPowerTargets(workout)
     const lines: string[] = []
-    const ftp = workout.ftp || 250 // Fallback FTP
+    const ftp = workout.ftp
 
     lines.push('[COURSE HEADER]')
     lines.push('VERSION = 2')
     lines.push('UNITS = ENGLISH') // ERG standard often uses ENGLISH even for metric users, refers to formatting
     lines.push(`DESCRIPTION = ${workout.description.replace(/[\r\n]+/g, ' ')}`)
     lines.push(`FILE NAME = ${workout.title}`)
-    lines.push(`FTP = ${ftp}`)
+    if (ftp) lines.push(`FTP = ${ftp}`)
     lines.push('MINUTES WATTS')
     lines.push('[END COURSE HEADER]')
     lines.push('[COURSE DATA]')
@@ -305,17 +359,17 @@ export const WorkoutConverter = {
       const endTime = currentTime + durationMins
 
       // Safely access power
-      const power = step.power || { value: 0 }
+      const power = requireDownloadPower(step.power, ftp, true)
 
       // Calculate start and end power in Watts
       let startWatts: number
       let endWatts: number
 
       if (power.range) {
-        startWatts = (power.range.start ?? 0) * ftp
-        endWatts = (power.range.end ?? 0) * ftp
+        startWatts = power.range.start ?? 0
+        endWatts = power.range.end ?? 0
       } else {
-        startWatts = (power.value || 0) * ftp
+        startWatts = power.value || 0
         endWatts = startWatts
       }
 

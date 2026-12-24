@@ -1,6 +1,7 @@
 import { prisma } from './db'
 import { formatUserDate, formatDateUTC, getUserLocalDate } from './date'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
+import { workoutStreamRepository } from './repositories/workoutStreamRepository'
 
 /**
  * Training Metrics Utility
@@ -181,16 +182,11 @@ export async function calculateZoneDistribution(
       powerZones = (user?.powerZones as unknown as Zone[]) || DEFAULT_POWER_ZONES
   }
 
-  // Fetch streams for all workouts
-  const streams = await prismaClient.workoutStream.findMany({
-    where: { workoutId: { in: workoutIds } },
-    select: {
-      heartrate: true,
-      watts: true,
-      hrZoneTimes: true,
-      powerZoneTimes: true
-    }
+  // Reads WorkoutStreamV2 with V1 fallback; new syncs only write V2.
+  const streamMap = await workoutStreamRepository.findManyByWorkoutIds(workoutIds, {
+    baselineOnly: true
   })
+  const streams = Array.from(streamMap.values())
 
   if (streams.length === 0) return {}
 

@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import { prisma } from '../db'
 import { generateStructuredAnalysis } from '../gemini'
 import { wellnessRepository } from '../repositories/wellnessRepository'
@@ -16,7 +17,9 @@ import {
   getHydrationLabel,
   getInjuryLabel,
   normalizeStressScore,
-  getCanonicalWellnessStress
+  getCanonicalWellnessStress,
+  getWellnessAnalysisInputs,
+  WELLNESS_ANALYSIS_INPUT_FIELDS
 } from '../wellness'
 import {
   formatWellnessEventsForPrompt,
@@ -84,6 +87,59 @@ export async function triggerReadinessCheckIfNeeded(userId: string) {
   return { triggered: false, reason: 'Auto-triggering of recommendation is disabled' }
 }
 
+function getSleepHours(record: { sleepHours: number | null; sleepSecs: number | null }) {
+  return record.sleepHours ?? (record.sleepSecs != null ? record.sleepSecs / 3600 : null)
+}
+
+/**
+ * Stores the outcome of a run that started from `snapshot`, unless the record's inputs
+ * changed or another run published in the meantime. Returns whether it was stored.
+ */
+async function saveAnalysisOutcome(
+  snapshot: Prisma.WellnessGetPayload<object>,
+  data: Prisma.WellnessUpdateInput,
+  attempt = 1
+): Promise<boolean> {
+  const current = await prisma.wellness.findUnique({ where: { id: snapshot.id } })
+  if (!current) return false
+
+  const isCurrent = getWellnessAnalysisInputs(current) === getWellnessAnalysisInputs(snapshot)
+  let write = data
+
+  if (!isCurrent) {
+    // A user edit already reset the status, so PROCESSING would then belong to a newer run.
+    const resetByEdit = ((current.history as any[]) || [])
+      .slice(((snapshot.history as any[]) || []).length)
+      .some(
+        (entry) =>
+          entry.source === 'manual_edit' &&
+          entry.changedFields?.some((field: string) =>
+            WELLNESS_ANALYSIS_INPUT_FIELDS.includes(field)
+          )
+      )
+    if (resetByEdit || current.aiAnalysisStatus !== 'PROCESSING') return false
+    write = { aiAnalysisStatus: 'NOT_STARTED' }
+  } else if (
+    data.aiAnalysisStatus === 'FAILED' &&
+    current.aiAnalyzedAt?.getTime() !== snapshot.aiAnalyzedAt?.getTime()
+  ) {
+    return false
+  }
+
+  try {
+    await prisma.wellness.update({
+      // `updatedAt` rejects the write if the record changes after the read above.
+      where: { id: current.id, updatedAt: current.updatedAt },
+      data: write
+    })
+  } catch (error: any) {
+    if (error.code !== 'P2025' || attempt >= 3) throw error
+    return saveAnalysisOutcome(snapshot, data, attempt + 1)
+  }
+
+  return isCurrent
+}
+
 export async function analyzeWellness(wellnessId: string, userId: string) {
   // Fetch the wellness record
   const wellness = await prisma.wellness.findUnique({
@@ -98,6 +154,7 @@ export async function analyzeWellness(wellnessId: string, userId: string) {
     const timezone = await getUserTimezone(userId)
     const today = getUserLocalDate(timezone)
     const canonicalStress = getCanonicalWellnessStress(wellness)
+    const sleepHours = getSleepHours(wellness)
 
     // 1. Skip if future date
     if (wellness.date > today) {
@@ -115,7 +172,7 @@ export async function analyzeWellness(wellnessId: string, userId: string) {
     const hasData =
       wellness.hrv !== null ||
       wellness.restingHr !== null ||
-      wellness.sleepHours !== null ||
+      sleepHours !== null ||
       wellness.recoveryScore !== null ||
       wellness.readiness !== null
 
@@ -186,6 +243,7 @@ export async function analyzeWellness(wellnessId: string, userId: string) {
         hrvSdnn: true,
         restingHr: true,
         sleepHours: true,
+        sleepSecs: true,
         sleepScore: true,
         recoveryScore: true,
         readiness: true,
@@ -196,6 +254,8 @@ export async function analyzeWellness(wellnessId: string, userId: string) {
       orderBy: { date: 'asc' }
     })
 
+    const historySleepHours = history.map(getSleepHours).filter((hours) => hours != null)
+
     // Format recent history (last 5 days) for trend context
     const recentHistory = history
       .slice(-5)
@@ -205,7 +265,8 @@ export async function analyzeWellness(wellnessId: string, userId: string) {
         if (h.hrv) parts.push(`HRV(rMSSD):${Math.round(h.hrv)}`)
         if (h.hrvSdnn) parts.push(`HRV(SDNN):${Math.round(h.hrvSdnn)}`)
         if (h.restingHr) parts.push(`RHR:${h.restingHr}`)
-        if (h.sleepHours) parts.push(`Sleep:${h.sleepHours.toFixed(1)}h`)
+        const hours = getSleepHours(h)
+        if (hours != null) parts.push(`Sleep:${hours.toFixed(1)}h`)
         if (h.recoveryScore) parts.push(`Rec:${h.recoveryScore}%`)
         if (h.readiness) parts.push(`Ready:${h.readiness}`)
         return parts.join(' ')
@@ -281,7 +342,7 @@ export async function analyzeWellness(wellnessId: string, userId: string) {
 
         - HRV (SDNN): ${wellness.hrvSdnn ? wellness.hrvSdnn + ' ms' : 'N/A'}
 
-        - Sleep: ${wellness.sleepHours} hours (Score: ${wellness.sleepScore})
+        - Sleep: ${sleepHours} hours (Score: ${wellness.sleepScore})
 
         - Readiness: ${readinessLabel}
 
@@ -319,7 +380,7 @@ export async function analyzeWellness(wellnessId: string, userId: string) {
     30-DAY AVERAGES:
     - Average HRV (rMSSD): ${Math.round(history.reduce((acc, curr) => acc + (curr.hrv || 0), 0) / (history.filter((h) => h.hrv).length || 1))} ms
     - Average RHR: ${Math.round(history.reduce((acc, curr) => acc + (curr.restingHr || 0), 0) / (history.filter((h) => h.restingHr).length || 1))} bpm
-    - Average Sleep: ${(history.reduce((acc, curr) => acc + (curr.sleepHours || 0), 0) / (history.filter((h) => h.sleepHours).length || 1)).toFixed(1)} hours
+    - Average Sleep: ${(historySleepHours.reduce((acc, hours) => acc + hours, 0) / (historySleepHours.length || 1)).toFixed(1)} hours
 
     TASK:
     Provide a comprehensive analysis of the athlete's recovery status and readiness to train.
@@ -348,14 +409,15 @@ export async function analyzeWellness(wellnessId: string, userId: string) {
     )
 
     // Save the result
-    await prisma.wellness.update({
-      where: { id: wellnessId },
-      data: {
-        aiAnalysisJson: analysis as any, // Cast to any for Prisma JSON compatibility
-        aiAnalysisStatus: 'COMPLETED',
-        aiAnalyzedAt: new Date()
-      }
+    const published = await saveAnalysisOutcome(wellness, {
+      aiAnalysisJson: analysis as any, // Cast to any for Prisma JSON compatibility
+      aiAnalysisStatus: 'COMPLETED',
+      aiAnalyzedAt: new Date()
     })
+
+    if (!published) {
+      return { success: false, skipped: true, reason: 'INPUTS_CHANGED' }
+    }
 
     // Trigger daily check-in if needed (after wellness analysis so it has context)
     await triggerDailyCheckinIfNeeded(userId)
@@ -368,10 +430,7 @@ export async function analyzeWellness(wellnessId: string, userId: string) {
   } catch (error: any) {
     console.error('Wellness analysis failed:', error)
 
-    await prisma.wellness.update({
-      where: { id: wellnessId },
-      data: { aiAnalysisStatus: 'FAILED' }
-    })
+    await saveAnalysisOutcome(wellness, { aiAnalysisStatus: 'FAILED' })
 
     throw error
   }

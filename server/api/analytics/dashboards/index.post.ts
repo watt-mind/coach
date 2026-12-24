@@ -1,11 +1,14 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
-import { encodeDashboardLayout } from '../../../utils/analyticsDashboardLayout'
+import {
+  decodeDashboardLayout,
+  encodeDashboardLayout
+} from '../../../utils/analyticsDashboardLayout'
 
 const saveDashboardSchema = z.object({
   id: z.string().uuid().optional(),
   name: z.string().min(1).max(100),
-  layout: z.array(z.any()),
+  layout: z.array(z.any()).optional(),
   order: z.number().int().min(0).optional(),
   scope: z
     .object({
@@ -38,7 +41,6 @@ export default defineEventHandler(async (event) => {
   }
 
   const { id, name, layout, order, scope, dateRange } = result.data
-  const persistedLayout = encodeDashboardLayout(layout, scope, dateRange)
 
   try {
     if (id) {
@@ -47,7 +49,7 @@ export default defineEventHandler(async (event) => {
           id,
           ownerId: user.id
         },
-        select: { id: true }
+        select: { id: true, layout: true }
       })
 
       if (!existingDashboard) {
@@ -57,45 +59,31 @@ export default defineEventHandler(async (event) => {
         })
       }
 
+      // A rename sends only the name and a pin only the layout, so keep what they leave out
+      const stored = decodeDashboardLayout(existingDashboard.layout)
+
       return await prisma.dashboard.update({
         where: { id },
         data: {
           name,
-          layout: persistedLayout,
+          layout: encodeDashboardLayout(
+            layout ?? stored.layout,
+            scope ?? stored.scope,
+            dateRange === undefined ? stored.dateRange : dateRange
+          ),
           order: order !== undefined ? order : undefined
         }
       })
     }
 
-    const existingDefaultDashboard = await prisma.dashboard.findFirst({
-      where: {
+    return await prisma.dashboard.create({
+      data: {
+        name,
+        layout: encodeDashboardLayout(layout ?? [], scope, dateRange),
         ownerId: user.id,
-        name
-      },
-      orderBy: { createdAt: 'asc' }
+        order: order ?? (await prisma.dashboard.count({ where: { ownerId: user.id } }))
+      }
     })
-
-    const dashboard = existingDefaultDashboard
-      ? await prisma.dashboard.update({
-          where: { id: existingDefaultDashboard.id },
-          data: {
-            layout: persistedLayout,
-            order: order !== undefined ? order : undefined
-          }
-        })
-      : await prisma.dashboard.create({
-          data: {
-            name,
-            layout: persistedLayout,
-            ownerId: user.id,
-            order:
-              order !== undefined
-                ? order
-                : await prisma.dashboard.count({ where: { ownerId: user.id } })
-          }
-        })
-
-    return dashboard
   } catch (error: any) {
     if (error?.statusCode) {
       throw error

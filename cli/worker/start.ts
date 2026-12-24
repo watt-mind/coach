@@ -23,10 +23,13 @@ import {
 } from './task-handler-loader'
 import { getRedisRetryDelay, isRedisConnectionError } from '../../server/utils/redis-connection'
 import { formatErrorMessage } from '../../server/utils/log-format'
+import { shouldReportIntegrationErrorToSentry } from '../../server/utils/integration-errors'
 import { dispatchTask, formatTaskRunId, getTaskDriver } from '../../server/utils/task-dispatcher'
 import { publishTaskRunUpdateEvent } from '../../server/utils/task-run-events'
+import { startWorkerHeartbeat } from '../../server/utils/worker-heartbeat'
 import { Command } from 'commander'
 import * as Sentry from '@sentry/node'
+import { SENTRY_DATA_COLLECTION } from '../../shared/sentry-data-collection'
 
 export async function registerScheduledTasks(
   queue: {
@@ -287,6 +290,20 @@ export async function drainClaimedWebhookLogs(
   }
 }
 
+export function handleMainTaskFailure(job: Job | undefined, err: Error) {
+  const message = err?.message || 'Unknown error'
+  if (message === 'job stalled more than allowable limit') return
+  console.log(chalk.red(`[TaskJob ${job?.id}] has failed with: ${message}`))
+  // In the `failed` event `attemptsMade` already includes the attempt that just failed.
+  if (!shouldReportIntegrationErrorToSentry(err, job?.attemptsMade, job?.opts?.attempts)) return
+  if (err && process.env.SENTRY_DSN) {
+    Sentry.captureException(err, {
+      tags: { worker: 'mainTaskWorker', taskId: job?.name },
+      extra: { jobId: job?.id, attemptsMade: job?.attemptsMade }
+    })
+  }
+}
+
 export const startCommand = new Command('start')
   .description('Start the webhook worker')
   .action(async () => {
@@ -303,6 +320,9 @@ export const startCommand = new Command('start')
       Sentry.init({
         dsn: process.env.SENTRY_DSN,
         environment: process.env.NODE_ENV || 'development',
+        dataCollection: SENTRY_DATA_COLLECTION,
+        // Streamed spans have no limit of 1,000 per transaction, and we already send many.
+        traceLifecycle: 'static',
         tracesSampleRate: 0.2
       })
       console.log(chalk.green('✔ Sentry error tracking initialized for worker'))
@@ -370,31 +390,10 @@ export const startCommand = new Command('start')
       if (req.url === '/api/health' && req.method === 'GET') {
         try {
           const [webhookCounts, pingCounts, streamCounts, mainTaskCounts] = await Promise.all([
-            webhookQueue.getJobCounts(
-              'waiting',
-              'active',
-              'completed',
-              'failed',
-              'delayed',
-              'paused'
-            ),
-            pingQueue.getJobCounts('waiting', 'active', 'completed', 'failed', 'delayed', 'paused'),
-            streamsQueue.getJobCounts(
-              'waiting',
-              'active',
-              'completed',
-              'failed',
-              'delayed',
-              'paused'
-            ),
-            mainTaskQueue.getJobCounts(
-              'waiting',
-              'active',
-              'completed',
-              'failed',
-              'delayed',
-              'paused'
-            )
+            webhookQueue.getJobCounts('waiting', 'active', 'completed', 'failed', 'delayed'),
+            pingQueue.getJobCounts('waiting', 'active', 'completed', 'failed', 'delayed'),
+            streamsQueue.getJobCounts('waiting', 'active', 'completed', 'failed', 'delayed'),
+            mainTaskQueue.getJobCounts('waiting', 'active', 'completed', 'failed', 'delayed')
           ])
 
           const status = {
@@ -555,10 +554,10 @@ export const startCommand = new Command('start')
         }
 
         if (provider === 'oauth-generic') {
-          const { appName, clientId, payload, logId, secretMatched } = job.data
+          const { appName, logId, secretMatched } = job.data
           console.log(
             chalk.cyan(`[OAuthJob ${job.id}]`) +
-              ` Received push for ${chalk.bold(appName)} (${clientId}). Secret Matched: ${secretMatched ? chalk.green('YES') : chalk.red('NO')}`
+              ` Received push for ${chalk.bold(appName)} (LogID: ${logId}). Secret Matched: ${secretMatched ? chalk.green('YES') : chalk.red('NO')}`
           )
 
           if (logId) {
@@ -1198,17 +1197,7 @@ export const startCommand = new Command('start')
       console.log(chalk.white(`   Concurrency: ${chalk.yellow(taskConcurrency)}`))
     })
 
-    mainTaskWorker.on('failed', (job, err) => {
-      const message = err?.message || 'Unknown error'
-      if (message === 'job stalled more than allowable limit') return
-      console.log(chalk.red(`[TaskJob ${job?.id}] has failed with: ${message}`))
-      if (err && process.env.SENTRY_DSN) {
-        Sentry.captureException(err, {
-          tags: { worker: 'mainTaskWorker', taskId: job?.name },
-          extra: { jobId: job?.id, attemptsMade: job?.attemptsMade }
-        })
-      }
-    })
+    mainTaskWorker.on('failed', handleMainTaskFailure)
 
     mainTaskWorker.on('error', (err) => {
       console.error(chalk.red.bold('Main Task Worker error:'), err)
@@ -1263,6 +1252,13 @@ export const startCommand = new Command('start')
       }
     }, 30000) // Every 30 seconds
 
+    const stopHeartbeat = startWorkerHeartbeat(connection, [
+      webhookWorker,
+      pingWorker,
+      streamsWorker,
+      mainTaskWorker
+    ])
+
     // Graceful shutdown
     const shutdown = async (signal: string) => {
       console.log(
@@ -1272,6 +1268,7 @@ export const startCommand = new Command('start')
       )
       clearInterval(statsInterval)
       clearInterval(pollerInterval)
+      stopHeartbeat()
 
       try {
         healthServer.close()

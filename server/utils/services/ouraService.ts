@@ -128,9 +128,8 @@ export const OuraService = {
           {
             id: record.id,
             date: record.date,
-            weight: record.weight,
-            bodyFat: record.bodyFat,
-            rawJson: record.rawJson
+            weight: wellness.weight,
+            rawJson: wellness.rawJson
           },
           'oura'
         )

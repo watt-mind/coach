@@ -1,4 +1,5 @@
 import { addDays, endOfDay, format, startOfWeek } from 'date-fns'
+import { loadMealMarker } from '../nutrition/excluded-meals'
 import { prisma } from '../db'
 import { getUserTimezone, parseDateTimeInTimezone } from '../date'
 import { dailyBaseWindowKey } from '../../../shared/window-keys'
@@ -312,11 +313,16 @@ export const nutritionPlanService = {
       }
     }
 
+    const meals = Array.from(mergedMealsMap.values()).sort(
+      (a: any, b: any) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime()
+    )
+    const markMeal = meals.length ? await loadMealMarker(userId) : null
+
     return {
       ...primary,
-      meals: Array.from(mergedMealsMap.values()).sort(
-        (a: any, b: any) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime()
-      )
+      meals: markMeal
+        ? meals.map((meal: any) => ({ ...meal, mealJson: markMeal(meal.mealJson) }))
+        : meals
     }
   },
 
@@ -889,10 +895,37 @@ export const nutritionPlanService = {
     for (const meal of primaryPlan.meals || []) {
       if (String(meal.status || '').toUpperCase() === 'SKIPPED') continue
 
+      const mealJson = (meal.mealJson as any) || {}
+      const automaticallyLogged = Boolean(meal.actualNutritionItemId || mealJson.isLogged)
+      // Explicit completion without intake linkage must not become automatic.
+      if (String(meal.status || '').toUpperCase() === 'DONE' && !automaticallyLogged) continue
+
       const matched = this.matchLoggedItemToPlanMeal(meal, windows, loggedItems, usedIds)
-      if (!matched) continue
+      if (!matched) {
+        if (!automaticallyLogged) continue
+        updates.push(
+          prisma.nutritionPlanMeal.update({
+            where: { id: meal.id },
+            data: {
+              status: mealJson.completedAt ? 'DONE' : 'PLANNED',
+              actualNutritionItemId: null,
+              mealJson: { ...mealJson, isLogged: false, loggedAt: null },
+              updatedAt: new Date()
+            }
+          })
+        )
+        continue
+      }
 
       usedIds.add(matched.id)
+      const loggedAt = matched.logged_at || matched.date || null
+      if (
+        meal.status === 'DONE' &&
+        meal.actualNutritionItemId === matched.id &&
+        mealJson.isLogged === true &&
+        mealJson.loggedAt === loggedAt
+      )
+        continue
       updates.push(
         prisma.nutritionPlanMeal.update({
           where: { id: meal.id },
@@ -984,6 +1017,11 @@ export const nutritionPlanService = {
     const grouped = new Map<string, any>()
 
     for (const meal of eligibleMeals) {
+      // Ingredients retain the full recipe at persistence time. Apply only this row's
+      // saved share; excluded sibling rows must not redistribute their allocation.
+      const ratio = meal.mealJson?.allocation?.ratio
+      const allocationRatio =
+        typeof ratio === 'number' && Number.isFinite(ratio) && ratio >= 0 && ratio <= 1 ? ratio : 1
       for (const ingredient of meal.mealJson.ingredients as any[]) {
         const name = normalizeIngredientName(ingredient?.item || ingredient?.name)
         const unit = String(ingredient?.unit || '').trim()
@@ -993,7 +1031,7 @@ export const nutritionPlanService = {
         // Ingredients come from AI-generated mealJson, so a quantity of 'two' is possible.
         // `Number(x || 0)` guards null but not that, and a single NaN propagates through every
         // later `+=` for the ingredient - the whole aggregated row renders as NaN.
-        const quantity = toFiniteNumber(ingredient?.quantity)
+        const quantity = toFiniteNumber(ingredient?.quantity) * allocationRatio
         const existing = grouped.get(key)
 
         if (!existing) {

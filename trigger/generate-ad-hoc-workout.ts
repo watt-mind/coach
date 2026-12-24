@@ -9,8 +9,14 @@ import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
-import { getUserTimezone, getStartOfDaysAgoUTC, formatUserDate } from '../server/utils/date'
+import {
+  getUserTimezone,
+  getStartOfDaysAgoUTC,
+  formatUserDate,
+  daysUntilStoredDay
+} from '../server/utils/date'
 import { filterGoalsForContext } from '../server/utils/goal-context'
+import { sortGoalsByPriority } from '../server/utils/goal-priority'
 import { enqueuePlannedWorkoutStructureGeneration } from '../server/utils/planned-workout-structure-trigger'
 import { autoUploadPlannedWorkoutToIntervalsIfEnabled } from '../server/utils/intervals-sync'
 import { registerTaskHandler } from '../server/utils/task-registry'
@@ -106,7 +112,7 @@ export async function runGenerateAdHocWorkout(payload: GenerateAdHocWorkoutPaylo
           userId,
           status: 'ACTIVE'
         },
-        orderBy: { priority: 'desc' },
+        orderBy: { createdAt: 'asc' },
         select: {
           title: true,
           type: true,
@@ -119,10 +125,14 @@ export async function runGenerateAdHocWorkout(payload: GenerateAdHocWorkoutPaylo
       // Fetch settings for requested type or default to Ride
       sportSettingsRepository.getForActivityType(userId, preferences?.type || 'Ride')
     ])
-  const activeGoals = filterGoalsForContext(rawActiveGoals, timezone, today)
+  const activeGoals = filterGoalsForContext(sortGoalsByPriority(rawActiveGoals), timezone, today)
 
   // Build Context
-  let context = `Athlete: FTP ${user?.ftp || 250}W. Persona: ${user?.aiPersona || 'Supportive'}.`
+  const ftp = user?.ftp || sportSettings?.ftp
+  const ftpContext = ftp
+    ? `FTP ${ftp}W`
+    : 'FTP unknown (describe intensity as percent of threshold or RPE, never in watts)'
+  let context = `Athlete: ${ftpContext}. Persona: ${user?.aiPersona || 'Supportive'}.`
   if (todayMetric) {
     context += `\nRecovery: ${todayMetric.recoveryScore || 'Unknown'}%. Sleep: ${todayMetric.sleepHours || 0}h.`
   }
@@ -136,7 +146,7 @@ export async function runGenerateAdHocWorkout(payload: GenerateAdHocWorkoutPaylo
         context += `- ${z.name}: ${z.min}-${z.max} bpm\n`
       })
     }
-    if (sportSettings.powerZones && Array.isArray(sportSettings.powerZones)) {
+    if (ftp && sportSettings.powerZones && Array.isArray(sportSettings.powerZones)) {
       context += '\nPower:\n'
       sportSettings.powerZones.forEach((z: any) => {
         context += `- ${z.name}: ${z.min}-${z.max} W\n`
@@ -153,10 +163,10 @@ export async function runGenerateAdHocWorkout(payload: GenerateAdHocWorkoutPaylo
     context += `\n\nCURRENT GOALS:\n${activeGoals
       .map((g) => {
         const daysToTarget = g.targetDate
-          ? Math.ceil((new Date(g.targetDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+          ? daysUntilStoredDay(new Date(g.targetDate), timezone)
           : null
         let goalLine = `- ${g.title}`
-        if (daysToTarget) goalLine += ` (${daysToTarget} days left)`
+        if (daysToTarget !== null) goalLine += ` (${daysToTarget} days left)`
         return goalLine
       })
       .join('\n')}`

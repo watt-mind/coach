@@ -14,18 +14,17 @@ import {
   getUserTimezone,
   getStartOfDaysAgoUTC,
   getEndOfDayUTC,
-  formatUserDate
+  formatUserDate,
+  daysUntilStoredDay
 } from '../server/utils/date'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { filterGoalsForContext } from '../server/utils/goal-context'
+import { sortGoalsByPriority } from '../server/utils/goal-priority'
 import { isWithinPreferredEmailTime } from '../server/utils/email-schedule'
 import { getCurrentFitnessSummary } from '../server/utils/training-stress'
 import { evaluateFitbitRecoveryAlert } from '../server/utils/wellness'
 import { dispatchTask } from '../server/utils/task-dispatcher'
-import {
-  formatPromptHeight,
-  formatPromptWeight
-} from '../server/utils/ai-prompt-format'
+import { formatPromptHeight, formatPromptWeight } from '../server/utils/ai-prompt-format'
 
 const suggestionSchema = {
   type: 'object',
@@ -154,7 +153,7 @@ export const dailyCoachTask = task({
           userId,
           status: 'ACTIVE'
         },
-        orderBy: { priority: 'desc' },
+        orderBy: { createdAt: 'asc' },
         select: {
           title: true,
           type: true,
@@ -170,7 +169,11 @@ export const dailyCoachTask = task({
         where: { userId_channel: { userId, channel: 'EMAIL' } }
       })
     ])
-    const activeGoals = filterGoalsForContext(rawActiveGoals, timezone, todayDateOnly)
+    const activeGoals = filterGoalsForContext(
+      sortGoalsByPriority(rawActiveGoals),
+      timezone,
+      todayDateOnly
+    )
     const priorHrvValues = recentWellness
       .filter((metric) => metric.date.getTime() < todayDateOnly.getTime())
       .map((metric) => metric.hrv)
@@ -233,17 +236,13 @@ Current Focus: ${profile.planning_context?.current_focus || 'General training'}
 CURRENT GOALS:
 ${activeGoals
   .map((g) => {
-    const daysToTarget = g.targetDate
-      ? Math.ceil((new Date(g.targetDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-      : null
-    const daysToEvent = g.eventDate
-      ? Math.ceil((new Date(g.eventDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-      : null
+    const daysToTarget = g.targetDate ? daysUntilStoredDay(new Date(g.targetDate), timezone) : null
+    const daysToEvent = g.eventDate ? daysUntilStoredDay(new Date(g.eventDate), timezone) : null
 
     let goalLine = `- [${g.priority}] ${g.title} (${g.type})`
     if (g.description) goalLine += ` - ${g.description}`
-    if (daysToTarget) goalLine += ` | ${daysToTarget} days to target`
-    if (daysToEvent) goalLine += ` | Event in ${daysToEvent} days`
+    if (daysToTarget !== null) goalLine += ` | ${daysToTarget} days to target`
+    if (daysToEvent !== null) goalLine += ` | Event in ${daysToEvent} days`
 
     return goalLine
   })

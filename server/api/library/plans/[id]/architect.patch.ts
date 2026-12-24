@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client'
 import { getServerSession } from '../../../../utils/session'
 import { prisma } from '../../../../utils/db'
 import { z } from 'zod/v3'
@@ -98,20 +99,38 @@ export default defineEventHandler(async (event) => {
       b.weeks.flatMap((w: any) => w.workouts.map((wo: any) => wo.id as string))
     )
   )
+  const structuredWorkoutIds = new Set(
+    plan.blocks.flatMap((b: any) =>
+      b.weeks.flatMap((w: any) =>
+        w.workouts.filter((wo: any) => wo.structuredWorkout).map((wo: any) => wo.id as string)
+      )
+    )
+  )
   const isPersistedId = (value?: string) => Boolean(value && !value.startsWith('temp-'))
+  const keptIds = new Set<string>()
+  const keepId = (value?: string) => {
+    if (!isPersistedId(value)) return
+    if (keptIds.has(value!)) {
+      throw createError({ statusCode: 400, message: 'Plan contains the same item twice' })
+    }
+    keptIds.add(value!)
+  }
 
   for (const block of incomingBlocks) {
     if (isPersistedId(block.id) && !ownedBlockIds.has(block.id!)) {
       throw createError({ statusCode: 404, message: 'Block not found' })
     }
+    keepId(block.id)
     for (const week of block.weeks) {
       if (isPersistedId(week.id) && !ownedWeekIds.has(week.id!)) {
         throw createError({ statusCode: 404, message: 'Week not found' })
       }
+      keepId(week.id)
       for (const workout of week.workouts) {
         if (isPersistedId(workout.id) && !ownedWorkoutIds.has(workout.id!)) {
           throw createError({ statusCode: 404, message: 'Workout not found' })
         }
+        keepId(workout.id)
         if (!workout.structuredWorkout) continue
         const canonical = adaptStructuredWorkout(workout.structuredWorkout, { source: 'TEMPLATE' })
         if (!canonical || canonical.diagnostics?.length) {
@@ -126,7 +145,27 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  const removedFrom = (ownedIds: Set<string>) => [...ownedIds].filter((oid) => !keptIds.has(oid))
+  const blocksToDelete = removedFrom(ownedBlockIds as Set<string>)
+  const weeksToDelete = removedFrom(ownedWeekIds as Set<string>)
+  // An active plan's workouts are on the athlete's calendar: removing their week only detaches them.
+  const detachedWorkoutIds = new Set(
+    plan.isTemplate
+      ? []
+      : plan.blocks.flatMap((b: any) =>
+          b.weeks
+            .filter((w: any) => !keptIds.has(w.id))
+            .flatMap((w: any) => w.workouts.map((wo: any) => wo.id as string))
+        )
+  )
+  const workoutsToDelete = removedFrom(ownedWorkoutIds as Set<string>).filter(
+    (oid) => !detachedWorkoutIds.has(oid)
+  )
+
   return await prisma.$transaction(async (tx) => {
+    // Client temp ID -> database ID, so the editor can keep referring to new rows
+    const idMap: Record<string, string> = {}
+
     // 1. Update Plan Level Meta
     await tx.trainingPlan.update({
       where: { id },
@@ -142,18 +181,7 @@ export default defineEventHandler(async (event) => {
       }
     })
 
-    // 2. Handle Block Deletions
-    const incomingBlockIds = incomingBlocks.map((b) => b.id).filter(Boolean) as string[]
-    const existingBlockIds = plan.blocks.map((b: any) => b.id)
-    const blocksToDelete = existingBlockIds.filter((id: string) => !incomingBlockIds.includes(id))
-
-    if (blocksToDelete.length > 0) {
-      await tx.trainingBlock.deleteMany({
-        where: { id: { in: blocksToDelete }, trainingPlanId: id }
-      })
-    }
-
-    // 3. Iterate Blocks
+    // 2. Iterate Blocks
     for (const bData of incomingBlocks) {
       let blockId = bData.id
 
@@ -183,21 +211,10 @@ export default defineEventHandler(async (event) => {
           }
         })
         blockId = newBlock.id
+        if (bData.id) idMap[bData.id] = newBlock.id
       }
 
-      // 4. Handle Week Deletions for this block
-      const existingBlock = plan.blocks.find((b: any) => b.id === blockId)
-      const existingWeekIds = existingBlock?.weeks.map((w: any) => w.id) || []
-      const incomingWeekIds = bData.weeks.map((w) => w.id).filter(Boolean) as string[]
-      const weeksToDelete = existingWeekIds.filter((wid: string) => !incomingWeekIds.includes(wid))
-
-      if (weeksToDelete.length > 0) {
-        await tx.trainingWeek.deleteMany({
-          where: { id: { in: weeksToDelete }, blockId: blockId! }
-        })
-      }
-
-      // 5. Iterate Weeks
+      // 3. Iterate Weeks
       for (const wData of bData.weeks) {
         let weekId = wData.id
 
@@ -206,6 +223,7 @@ export default defineEventHandler(async (event) => {
           await tx.trainingWeek.update({
             where: { id: weekId },
             data: {
+              blockId,
               weekNumber: wData.weekNumber,
               volumeTargetMinutes: wData.volumeTargetMinutes,
               tssTarget: wData.tssTarget,
@@ -225,23 +243,10 @@ export default defineEventHandler(async (event) => {
             }
           })
           weekId = newWeek.id
+          if (wData.id) idMap[wData.id] = newWeek.id
         }
 
-        // 6. Handle Workout Deletions for this week
-        const existingWeek = existingBlock?.weeks.find((w: any) => w.id === weekId)
-        const existingWorkoutIds = existingWeek?.workouts.map((wo: any) => wo.id) || []
-        const incomingWorkoutIds = wData.workouts.map((wo) => wo.id).filter(Boolean) as string[]
-        const workoutsToDelete = existingWorkoutIds.filter(
-          (woid: string) => !incomingWorkoutIds.includes(woid)
-        )
-
-        if (workoutsToDelete.length > 0) {
-          await tx.plannedWorkout.deleteMany({
-            where: { id: { in: workoutsToDelete }, trainingWeekId: weekId! }
-          })
-        }
-
-        // 7. Iterate Workouts
+        // 4. Iterate Workouts
         for (const woData of wData.workouts) {
           const sportSettings = await sportSettingsRepository.getForActivityType(
             userId,
@@ -254,13 +259,23 @@ export default defineEventHandler(async (event) => {
                 preservePlannedDuration: woData.durationSec
               })
             : null
-          const canonicalStructure = canonicalWrite?.canonical || null
-          const structureFields = canonicalWrite?.data || {}
+          // An explicit null clears the saved prescription; an omitted structure keeps it
+          const clearsStructure =
+            woData.structuredWorkout === null && structuredWorkoutIds.has(woData.id)
+          const structureFields = clearsStructure
+            ? {
+                structuredWorkout: Prisma.JsonNull,
+                structureHash: null,
+                distanceMeters: null,
+                workIntensity: null
+              }
+            : canonicalWrite?.data || {}
           if (woData.id && !woData.id.startsWith('temp-')) {
             // id already verified against this plan's workouts
             await tx.plannedWorkout.update({
               where: { id: woData.id },
               data: {
+                trainingWeekId: weekId,
                 dayIndex: woData.dayIndex,
                 weekIndex: woData.weekIndex,
                 title: woData.title,
@@ -269,12 +284,12 @@ export default defineEventHandler(async (event) => {
                 durationSec: woData.durationSec,
                 tss: woData.tss,
                 category: woData.category,
-                ...(canonicalStructure ? structureFields : {}),
+                ...structureFields,
                 modifiedLocally: true // Explicitly set if updating
               }
             })
           } else {
-            await tx.plannedWorkout.create({
+            const newWorkout = await tx.plannedWorkout.create({
               data: {
                 userId,
                 trainingWeekId: weekId,
@@ -288,16 +303,38 @@ export default defineEventHandler(async (event) => {
                 durationSec: woData.durationSec,
                 tss: woData.tss,
                 category: woData.category,
-                ...(canonicalStructure ? structureFields : {}),
+                ...structureFields,
                 managedBy: 'COACH_WATTS',
                 modifiedLocally: true
               }
             })
+            if (woData.id) idMap[woData.id] = newWorkout.id
           }
         }
       }
     }
 
-    return { success: true }
+    // 5. Handle Deletions last, once moved workouts and weeks have left their old parent.
+    // Workouts go first: deleting a week only detaches the workouts still in it.
+    if (workoutsToDelete.length > 0) {
+      await tx.plannedWorkout.deleteMany({
+        where: {
+          id: { in: workoutsToDelete },
+          trainingWeek: { block: { trainingPlanId: id } }
+        }
+      })
+    }
+    if (weeksToDelete.length > 0) {
+      await tx.trainingWeek.deleteMany({
+        where: { id: { in: weeksToDelete }, block: { trainingPlanId: id } }
+      })
+    }
+    if (blocksToDelete.length > 0) {
+      await tx.trainingBlock.deleteMany({
+        where: { id: { in: blocksToDelete }, trainingPlanId: id }
+      })
+    }
+
+    return { success: true, idMap }
   })
 })

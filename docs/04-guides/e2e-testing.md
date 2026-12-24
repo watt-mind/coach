@@ -52,12 +52,13 @@ export default defineConfig({
   testDir: './e2e/tests',
   testMatch: '**/*.spec.ts',
   fullyParallel: false, // Ensures test order within a single spec file remains sequential
-  workers: process.env.CI ? 2 : undefined, // Uses 50% of CPU cores locally, 2 in CI
+  workers: process.env.CI ? 4 : undefined, // Uses 50% of CPU cores locally, 4 in CI
   ...
 })
 ```
 
 - **Performance**: Running test files across multiple workers reduces the full suite run time from ~35+ seconds down to **~14 seconds**.
+- **CI builds on the runner**: with `E2E_HOST_BUILD=1`, `pnpm e2e:setup` runs `nuxt build` on the host and mounts the checkout into the app and worker containers (`docker-compose.e2e.host-build.yml`) instead of building `Dockerfile.e2e`. Linux only; elsewhere leave it unset.
 - **Worker Isolation**: Each Playwright worker runs in an isolated browser process. Test files consume deterministic seed data created during `globalSetup`.
 
 ---
@@ -120,7 +121,9 @@ Never duplicate manual login flows inside test files. Use custom fixtures from `
 ### 4. Test State Isolation (Read-Only vs State Mutating)
 
 - **Read-Only Tests**: Safely share deterministic seed data created in `e2e/seed.ts` (e.g. seeded workouts, active training plan, recommendations).
-- **State-Mutating Tests**: If a test creates, updates, or deletes data (e.g., deleting a user or modifying a workout), generate unique dynamic UUIDs or timestamped emails (e.g. `test-workout-${Date.now()}`) so parallel workers never collide or pollute shared fixtures.
+- **State-Mutating Tests**: If a test creates, updates, or deletes data (e.g., deleting a user or modifying a workout), generate unique dynamic UUIDs or timestamped emails (e.g. `test-workout-${Date.now()}`) so parallel workers never collide or pollute shared fixtures. Clean up only the rows the test created: never `deleteMany({ where: { userId } })` on a seeded user.
+
+Every test must exercise the app: a page, an endpoint, or a server module. A test that writes a row with Prisma and reads it back passes whatever the app does.
 
 ### 5. Timezone Awareness
 
@@ -158,7 +161,7 @@ To prevent API costs, rate-limiting, external latency, and non-deterministic res
   - `adjust_structured_workout.json` — Adjusted structured workout plan step definitions.
   - `analyze_plan_adherence.json` — Workout adherence metrics, summary, deviations, and recommendations.
   - `generate_training_block.json` — Multi-week training block goals, focus keys, and week structures.
-  - `weekly_plan.json` — Multi-day periodized training plan workouts and TSS distribution.
+  - `weekly_plan_generation.json` — Weekly plan days. `{{today}}` in any fixture becomes the current UTC date.
   - `athlete_profile.json` — Fitness CTL/ATL/TSB, strengths, and recovery capacity.
   - `nutrition_analysis.json` — Macro compliance, data completeness, and quality scores.
   - `default_structured.json` — Fallback fixture for unlisted AI operations.
@@ -202,7 +205,8 @@ Workflow: [`.github/workflows/e2e.yml`](../../.github/workflows/e2e.yml)
 
 - **Triggers**:
   - `workflow_dispatch` (Manual: Actions → **E2E** → Run workflow)
-  - `pull_request` targeting `master` branch
+  - `pull_request` targeting `develop` or `master`
+  - `merge_group` (the merge queue on `develop`)
   - `pull_request` labeled with `run-e2e`
-- **Runner**: Self-hosted runner `mac-mini-e2e` with label `e2e`.
+- **Runner**: GitHub-hosted `ubuntu-latest`.
 - **Artifacts**: HTML reports and trace logs are retained for 14 days on workflow completion.

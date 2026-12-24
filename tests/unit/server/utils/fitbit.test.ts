@@ -440,3 +440,43 @@ describe('fitbit wellness normalization', () => {
     expect(normalized).toBeNull()
   })
 })
+
+describe('fitbit merge hydration total', () => {
+  it('keeps an item marked as covered by a SET hydration total', () => {
+    const item = { id: 'fitbit:1', source: 'fitbit', name: 'Coffee' }
+
+    const merged = mergeFitbitNutritionWithExisting(
+      { breakfast: [item] } as any,
+      { breakfast: [{ ...item, coveredByHydrationTotal: true }] } as any
+    )
+
+    expect(merged.breakfast?.[0]).toMatchObject({ coveredByHydrationTotal: true })
+  })
+})
+
+describe('fitbit sync and water logged by hand (CW-1119)', () => {
+  const incoming = { waterMl: 500, breakfast: null, lunch: null, dinner: null, snacks: null }
+  const drink = (water_ml: number, extra = {}) => ({
+    id: `w${water_ml}`,
+    entryType: 'HYDRATION',
+    water_ml,
+    ...extra
+  })
+
+  it('keeps a total the athlete set', () => {
+    const existing = { waterMl: 300, snacks: [drink(300, { setsHydrationTotal: true })] }
+    expect(mergeFitbitNutritionWithExisting(incoming, existing).waterMl).toBe(300)
+  })
+
+  it('does not drop below the drinks the athlete added', () => {
+    const existing = { waterMl: 1250, snacks: [drink(750), drink(500)] }
+    expect(mergeFitbitNutritionWithExisting(incoming, existing).waterMl).toBe(1250)
+    expect(mergeFitbitNutritionWithExisting({ ...incoming, waterMl: 2000 }, existing).waterMl).toBe(
+      2000
+    )
+  })
+
+  it('uses the Fitbit total when nothing was logged by hand', () => {
+    expect(mergeFitbitNutritionWithExisting(incoming, { waterMl: 900 }).waterMl).toBe(500)
+  })
+})

@@ -15,7 +15,8 @@ import {
   calculateAge,
   getEndOfDayUTC,
   getStartOfDaysAgoUTC,
-  getTimestampDateKey
+  getTimestampDateKey,
+  daysUntilStoredDay
 } from '../server/utils/date'
 import { calculateProjectedPMC, getCurrentFitnessSummary } from '../server/utils/training-stress'
 import { analyzeWellness } from '../server/utils/services/wellness-analysis'
@@ -25,6 +26,7 @@ import { metabolicService } from '../server/utils/services/metabolicService'
 import { checkQuota } from '../server/utils/quotas/engine'
 import { userReportsQueue } from './queues'
 import { filterGoalsForContext } from '../server/utils/goal-context'
+import { sortGoalsByPriority } from '../server/utils/goal-priority'
 import {
   formatPromptWeight,
   formatPromptHeight,
@@ -327,7 +329,7 @@ export async function runRecommendTodayActivity(payload: {
           userId,
           status: 'ACTIVE'
         },
-        orderBy: { priority: 'desc' },
+        orderBy: { createdAt: 'asc' },
         select: {
           title: true,
           type: true,
@@ -434,7 +436,11 @@ export async function runRecommendTodayActivity(payload: {
         endDate: today
       })
     ])
-    const activeGoals = filterGoalsForContext(rawActiveGoals, userTimezone, today)
+    const activeGoals = filterGoalsForContext(
+      sortGoalsByPriority(rawActiveGoals),
+      userTimezone,
+      today
+    )
 
     // Identify primary workout for linking (DB only allows 1:1) and logic fallback
     const primaryPlannedWorkout = plannedWorkouts[0] || null
@@ -595,16 +601,14 @@ CURRENT GOALS:
 ${activeGoals
   .map((g) => {
     const daysToTarget = g.targetDate
-      ? Math.ceil((new Date(g.targetDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+      ? daysUntilStoredDay(new Date(g.targetDate), userTimezone)
       : null
-    const daysToEvent = g.eventDate
-      ? Math.ceil((new Date(g.eventDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-      : null
+    const daysToEvent = g.eventDate ? daysUntilStoredDay(new Date(g.eventDate), userTimezone) : null
 
     let goalLine = `- [${g.priority}] ${g.title} (${g.type})`
     if (g.description) goalLine += ` - ${g.description}`
-    if (daysToTarget) goalLine += ` | ${daysToTarget} days to target`
-    if (daysToEvent) goalLine += ` | Event in ${daysToEvent} days`
+    if (daysToTarget !== null) goalLine += ` | ${daysToTarget} days to target`
+    if (daysToEvent !== null) goalLine += ` | Event in ${daysToEvent} days`
 
     return goalLine
   })
@@ -1033,6 +1037,15 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
 
     logger.log('Analysis generated', { recommendation: analysis.recommendation })
 
+    // The planned workout may have been deleted while the model ran (CW-1062)
+    const linkedWorkout = primaryPlannedWorkout?.id
+      ? await prisma.plannedWorkout.findFirst({
+          where: { id: primaryPlannedWorkout.id, userId },
+          select: { id: true }
+        })
+      : null
+    const plannedWorkoutLink = linkedWorkout ? { connect: { id: linkedWorkout.id } } : undefined
+
     // Update or create the recommendation
     let recommendation
     if (recommendationId) {
@@ -1055,9 +1068,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
           primaryPlannedWorkout,
           plannedWorkouts
         ) as any,
-        plannedWorkout: primaryPlannedWorkout?.id
-          ? { connect: { id: primaryPlannedWorkout.id } }
-          : undefined,
+        plannedWorkout: plannedWorkoutLink,
         status: 'COMPLETED',
         modelVersion: 'gemini-2.0-flash-exp'
       })
@@ -1074,9 +1085,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
           primaryPlannedWorkout,
           plannedWorkouts
         ) as any,
-        plannedWorkout: primaryPlannedWorkout?.id
-          ? { connect: { id: primaryPlannedWorkout.id } }
-          : undefined,
+        plannedWorkout: plannedWorkoutLink,
         status: 'COMPLETED',
         modelVersion: 'gemini-2.0-flash-exp'
       })

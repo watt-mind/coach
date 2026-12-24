@@ -3,6 +3,10 @@ import { logger, task } from '@trigger.dev/sdk/v3'
 import { userIngestionQueue } from './queues'
 import { fetchRouvyActivities, normalizeRouvyActivity } from '../server/utils/rouvy'
 import { prisma } from '../server/utils/db'
+import {
+  integrationDisconnectedResult,
+  writeSyncStatus
+} from '../server/utils/integration-sync-status'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
 import type { IngestionResult } from './types'
@@ -31,13 +35,13 @@ export const ingestRouvyTask = task({
     })
 
     if (!integration) {
-      throw new Error('ROUVY integration not found for user')
+      logger.log('ROUVY integration not found for user; skipping ingestion', { userId })
+      return integrationDisconnectedResult('ROUVY', { userId, startDate, endDate })
     }
 
-    await prisma.integration.update({
-      where: { id: integration.id },
-      data: { syncStatus: 'SYNCING' }
-    })
+    if (!(await writeSyncStatus(integration.id, { syncStatus: 'SYNCING' }))) {
+      return integrationDisconnectedResult('ROUVY', { userId, startDate, endDate })
+    }
 
     try {
       logger.log('Fetching activities from ROUVY...')
@@ -114,13 +118,10 @@ export const ingestRouvyTask = task({
         )
       }
 
-      await prisma.integration.update({
-        where: { id: integration.id },
-        data: {
-          syncStatus: 'SUCCESS',
-          lastSyncAt: new Date(),
-          errorMessage: null
-        }
+      await writeSyncStatus(integration.id, {
+        syncStatus: 'SUCCESS',
+        lastSyncAt: new Date(),
+        errorMessage: null
       })
 
       return {
@@ -136,13 +137,18 @@ export const ingestRouvyTask = task({
     } catch (error) {
       logger.error('Error ingesting ROUVY data', { error })
 
-      await prisma.integration.update({
-        where: { id: integration.id },
-        data: {
+      const recorded = await writeSyncStatus(
+        integration.id,
+        {
           syncStatus: 'FAILED',
           errorMessage: error instanceof Error ? error.message : 'Unknown error'
-        }
-      })
+        },
+        { ingestionFailed: true }
+      )
+      // Disconnected during the run: whatever failed, there is nothing left to retry.
+      if (!recorded) {
+        return integrationDisconnectedResult('ROUVY', { userId, startDate, endDate })
+      }
 
       throw error
     }

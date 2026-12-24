@@ -7,7 +7,8 @@ import CoachCalendarDayCard from '../../../../../app/components/coaching/CoachCa
 
 vi.mock('../../../../../app/composables/useFormat', () => ({
   useFormat: () => ({
-    formatDateUTC: (date: string | Date) => String(date)
+    formatDateUTC: (date: string | Date) => String(date),
+    getUserLocalDate: () => new Date('2026-07-29T00:00:00Z')
   })
 }))
 

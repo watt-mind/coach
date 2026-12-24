@@ -42,7 +42,7 @@ export default defineEventHandler(async (event) => {
     title: template.title,
     description: template.description || '',
     type: template.type || '',
-    ftp: user?.ftp || 250,
+    ftp: user?.ftp,
     structure: template.structuredWorkout,
     zoneProfileSnapshot: (template.structuredWorkout as any)?.zoneProfileSnapshot
   })

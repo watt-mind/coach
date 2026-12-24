@@ -2,6 +2,7 @@ import type { Integration } from '@prisma/client'
 import { prisma } from './db'
 import { fromZonedTime } from 'date-fns-tz'
 import { pickMealScheduledTime } from './nutrition/meal-pattern'
+import { recalculateNutritionTotals } from './nutrition/totals'
 
 const FITBIT_API_BASE = 'https://api.fitbit.com'
 
@@ -247,12 +248,18 @@ export async function refreshFitbitToken(integration: Integration): Promise<Inte
   })
 
   if (!response.ok) {
-    const errorText = await response.text()
-    console.error('Fitbit token refresh failed:', errorText)
     throw new Error(`Failed to refresh Fitbit token: ${response.status} ${response.statusText}`)
   }
 
   const tokenData: FitbitTokenResponse = await response.json()
+  if (
+    !tokenData.access_token ||
+    !tokenData.refresh_token ||
+    !Number.isFinite(tokenData.expires_in) ||
+    tokenData.expires_in <= 0
+  ) {
+    throw new Error('Invalid Fitbit token refresh response')
+  }
   const expiresAt = new Date(Date.now() + tokenData.expires_in * 1000)
 
   const updatedIntegration = await prisma.integration.update({
@@ -266,7 +273,15 @@ export async function refreshFitbitToken(integration: Integration): Promise<Inte
     }
   })
 
-  return updatedIntegration
+  // Publish credentials only after persistence succeeds, keeping sequential callers in sync.
+  Object.assign(integration, {
+    accessToken: updatedIntegration.accessToken,
+    refreshToken: updatedIntegration.refreshToken,
+    expiresAt: updatedIntegration.expiresAt,
+    scope: updatedIntegration.scope,
+    externalUserId: updatedIntegration.externalUserId
+  })
+  return integration
 }
 
 function isTokenExpired(integration: Integration): boolean {
@@ -865,7 +880,7 @@ export function mergeFitbitNutritionWithExisting(
     snacks: []
   }
 
-  const preserveAlwaysKeys = new Set(['absorptionType', 'water_ml'])
+  const preserveAlwaysKeys = new Set(['absorptionType', 'water_ml', 'coveredByHydrationTotal'])
   const preserveIfMissingKeys = new Set(['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar'])
 
   for (const mealKey of mealKeys) {
@@ -942,8 +957,21 @@ export function mergeFitbitNutritionWithExisting(
 
   return {
     ...incomingNutrition,
-    ...mergedMeals
+    ...mergedMeals,
+    ...keepHandLoggedWater(incomingNutrition.waterMl, mergedMeals)
   }
+}
+
+// Fitbit's water total must not replace what the athlete logged here. A total they set wins;
+// drinks they added are a floor, since the same drink may also be in Fitbit.
+function keepHandLoggedWater(fitbitWaterMl: number | null, meals: Record<string, any[] | null>) {
+  const items = Object.values(meals).flatMap((meal) => meal || [])
+  const handLogged = items.filter((item) => !isFitbitItem(item) && item?.entryType === 'HYDRATION')
+  if (handLogged.length === 0) return {}
+
+  const { waterMl } = recalculateNutritionTotals(meals)
+  const setByHand = handLogged.some((item) => item.setsHydrationTotal)
+  return { waterMl: setByHand ? waterMl : Math.max(waterMl, fitbitWaterMl ?? 0) }
 }
 
 export function normalizeFitbitNutrition(

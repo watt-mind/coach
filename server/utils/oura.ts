@@ -1,6 +1,7 @@
 import type { Integration } from '@prisma/client'
 import { prisma } from './db'
 import { IntegrationAuthError, IntegrationProviderError } from './integration-errors'
+import { excerptUpstreamBody } from './upstream-error'
 
 interface OuraTokenResponse {
   access_token: string
@@ -176,9 +177,11 @@ export async function refreshOuraToken(integration: Integration): Promise<Integr
         console.error('Oura token refresh failed:', {
           integrationId: integration.id,
           status: response.status,
-          error: errorCode || undefined,
+          error: errorCode ? excerptUpstreamBody(errorCode) : undefined,
           errorDescription:
-            typeof payload.error_description === 'string' ? payload.error_description : undefined
+            typeof payload.error_description === 'string'
+              ? excerptUpstreamBody(payload.error_description)
+              : undefined
         })
 
         if (isUnrecoverableOuraRefreshFailure(response.status, payload)) {
@@ -210,11 +213,7 @@ export async function refreshOuraToken(integration: Integration): Promise<Integr
           })
         }
 
-        throw new Error(
-          `Failed to refresh Oura token: ${response.status} ${response.statusText}${
-            errorCode ? ` (${errorCode})` : ''
-          }`
-        )
+        throw new Error(`Failed to refresh Oura token: ${response.status} ${response.statusText}`)
       }
 
       const tokenData: OuraTokenResponse = await response.json()
@@ -337,7 +336,7 @@ export async function fetchOuraData(
       console.error(`[Oura] API Error (${endpoint}):`, {
         status: response.status,
         statusText: response.statusText,
-        error: errorText
+        error: excerptUpstreamBody(errorText)
       })
       throw new Error(`Oura API error: ${response.status} ${response.statusText}`)
     }

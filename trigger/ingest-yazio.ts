@@ -2,6 +2,10 @@ import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { userIngestionQueue } from './queues'
 import { prisma } from '../server/utils/db'
+import {
+  integrationDisconnectedResult,
+  writeSyncStatus
+} from '../server/utils/integration-sync-status'
 import { shouldIngestNutrition } from '../server/utils/integration-settings'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import { applyCanonicalNutritionTargets } from '../server/utils/nutrition/canonical-targets'
@@ -43,29 +47,25 @@ export const ingestYazioTask = task({
     })
 
     if (!integration) {
-      logger.error('❌ Yazio integration not found for user')
-      throw new Error('Yazio integration not found for user')
+      logger.log('Yazio integration not found for user; skipping ingestion', { userId })
+      return integrationDisconnectedResult('Yazio', { userId, startDate, endDate })
     }
 
     logger.log(`✓ Found Yazio integration (ID: ${integration.id})`)
 
     // Update sync status
-    await prisma.integration.update({
-      where: { id: integration.id },
-      data: { syncStatus: 'SYNCING' }
-    })
+    if (!(await writeSyncStatus(integration.id, { syncStatus: 'SYNCING' }))) {
+      return integrationDisconnectedResult('Yazio', { userId, startDate, endDate })
+    }
 
     try {
       const settings = (integration.settings as Record<string, any> | null) || {}
       if (!shouldIngestNutrition(settings)) {
         logger.log('[YAZIO SYNC] Nutrition Disabled - Skipping')
-        await prisma.integration.update({
-          where: { id: integration.id },
-          data: {
-            syncStatus: 'SUCCESS',
-            lastSyncAt: new Date(),
-            errorMessage: null
-          }
+        await writeSyncStatus(integration.id, {
+          syncStatus: 'SUCCESS',
+          lastSyncAt: new Date(),
+          errorMessage: null
         })
 
         return {
@@ -360,13 +360,10 @@ export const ingestYazioTask = task({
       logger.log('='.repeat(60))
 
       // Update sync status
-      await prisma.integration.update({
-        where: { id: integration.id },
-        data: {
-          syncStatus: 'SUCCESS',
-          lastSyncAt: new Date(),
-          errorMessage: null
-        }
+      await writeSyncStatus(integration.id, {
+        syncStatus: 'SUCCESS',
+        lastSyncAt: new Date(),
+        errorMessage: null
       })
 
       return {
@@ -381,13 +378,18 @@ export const ingestYazioTask = task({
     } catch (error) {
       logger.error('Error ingesting Yazio data', { error })
 
-      await prisma.integration.update({
-        where: { id: integration.id },
-        data: {
+      const recorded = await writeSyncStatus(
+        integration.id,
+        {
           syncStatus: 'FAILED',
           errorMessage: error instanceof Error ? error.message : 'Unknown error'
-        }
-      })
+        },
+        { ingestionFailed: true }
+      )
+      // Disconnected during the run: whatever failed, there is nothing left to retry.
+      if (!recorded) {
+        return integrationDisconnectedResult('Yazio', { userId, startDate, endDate })
+      }
 
       throw error
     }

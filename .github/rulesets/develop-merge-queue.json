@@ -1,0 +1,70 @@
+{
+  "name": "develop merge queue",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": {
+    "ref_name": {
+      "include": ["refs/heads/develop"],
+      "exclude": []
+    }
+  },
+  "rules": [
+    {
+      "type": "merge_queue",
+      "parameters": {
+        "merge_method": "SQUASH",
+        "grouping_strategy": "ALLGREEN",
+        "max_entries_to_build": 5,
+        "max_entries_to_merge": 5,
+        "min_entries_to_merge": 1,
+        "min_entries_to_merge_wait_minutes": 0,
+        "check_response_timeout_minutes": 30
+      }
+    },
+    {
+      "type": "required_status_checks",
+      "parameters": {
+        "strict_required_status_checks_policy": false,
+        "required_status_checks": [
+          {
+            "context": "Typecheck",
+            "integration_id": 15368
+          },
+          {
+            "context": "Lint",
+            "integration_id": 15368
+          },
+          {
+            "context": "Unit tests",
+            "integration_id": 15368
+          },
+          {
+            "context": "Playwright E2E",
+            "integration_id": 15368
+          },
+          {
+            "context": "Security checks",
+            "integration_id": 15368
+          },
+          {
+            "context": "CodeQL Security Scan (javascript-typescript)",
+            "integration_id": 15368
+          }
+        ]
+      }
+    },
+    {
+      "type": "code_scanning",
+      "parameters": {
+        "code_scanning_tools": [
+          {
+            "tool": "CodeQL",
+            "security_alerts_threshold": "high_or_higher",
+            "alerts_threshold": "errors"
+          }
+        ]
+      }
+    }
+  ],
+  "bypass_actors": []
+}

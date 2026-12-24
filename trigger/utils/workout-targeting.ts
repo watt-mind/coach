@@ -9,6 +9,7 @@ import {
   normalizeTargetFormatPolicy,
   type TargetFormatPolicy
 } from '../../server/utils/workout-target-format-policy'
+import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 
 type TargetStepMetric = 'power' | 'heartRate' | 'pace' | 'rpe'
 export type StepIntent =
@@ -276,6 +277,7 @@ function targetFactor(
   }
 
   if (metric === 'power') {
+    if (units.includes('zone')) return null
     if (units === 'w' || units === 'watts') return refs.ftp > 0 ? value / refs.ftp : null
     if (value > 3) return value / 100
     return value
@@ -401,7 +403,8 @@ export function applyStepIntentGuard(
 
 export function resolveWorkoutTargeting(
   sportSettings: any,
-  override?: WorkoutTargetingOverride | null
+  override?: WorkoutTargetingOverride | null,
+  workoutType?: string | null
 ) {
   const mergedTargetPolicy = {
     ...(sportSettings?.targetPolicy || {}),
@@ -432,6 +435,17 @@ export function resolveWorkoutTargeting(
     override?.loadPreference || sportSettings?.loadPreference
   )
   const targetFormatPolicy = normalizeTargetFormatPolicy(mergedTargetFormatPolicy)
+
+  // Swim exports reject power, and pace needs a threshold pace, so neither is a swim target then.
+  if (normalizeWorkoutSport(workoutType) === 'swim') {
+    const hasThresholdPace = Number(sportSettings?.thresholdPace) > 0
+    targetPolicy.fallbackOrder = targetPolicy.fallbackOrder.filter(
+      (metric) => metric !== 'power' && (metric !== 'pace' || hasThresholdPace)
+    )
+    if (!targetPolicy.fallbackOrder.includes(targetPolicy.primaryMetric)) {
+      targetPolicy.primaryMetric = targetPolicy.fallbackOrder[0]!
+    }
+  }
 
   // Keep explicit single-value targeting authoritative across save/regenerate flows.
   if (targetPolicy.defaultTargetStyle === 'value') {
@@ -611,51 +625,63 @@ function normalizeHeartRateTarget(
   if (!original) return
   const target = { ...original }
   const mode = targetFormatPolicy.heartRate.mode
-  const lthr = refs.lthr > 0 ? refs.lthr : 160
-  const maxHr = refs.maxHr > 0 ? refs.maxHr : 190
 
-  const toBpm = (value: number, units?: string) => {
-    const normalizedUnits = String(units || '').toLowerCase()
-    if (normalizedUnits === 'lthr') return value > 2 ? (value / 100) * lthr : value * lthr
-    if (normalizedUnits === 'hr' || normalizedUnits === 'maxhr') return value * maxHr
-    if (normalizedUnits === 'bpm') return value
-    if (value > 3) return value
-    return value * lthr
+  // null when the threshold needed for the conversion is unknown: never assume one
+  const convert = (value: number, to: 'bpm' | 'lthr' | 'maxHr'): number | null => {
+    const units = String(target.units || '').toLowerCase()
+    const from =
+      units === 'lthr'
+        ? 'lthr'
+        : units === 'hr' || units === 'maxhr'
+          ? 'maxHr'
+          : units === 'bpm' || value > 3
+            ? 'bpm'
+            : 'lthr'
+    const source = units === 'lthr' && value > 2 ? value / 100 : value
+    if (from === to) return source
+    const bpm = from === 'bpm' ? source : refs[from] > 0 ? source * refs[from] : null
+    if (bpm === null || to === 'bpm') return bpm
+    return refs[to] > 0 ? bpm / refs[to] : null
+  }
+
+  // Leaves the target as written when it cannot be converted
+  const writeAs = (to: 'bpm' | 'lthr' | 'maxHr', units: string) => {
+    const apply = (value: number) => {
+      const converted = convert(value, to)
+      if (converted === null) return null
+      return to === 'bpm' ? Math.round(converted) : Math.max(0, converted)
+    }
+    if (target.range) {
+      const start = apply(target.range.start)
+      const end = apply(target.range.end)
+      if (start === null || end === null) return false
+      target.range = { start, end }
+    } else if (typeof target.value === 'number') {
+      const value = apply(target.value)
+      if (value === null) return false
+      target.value = value
+    }
+    target.units = units
+    return true
   }
 
   if (mode === 'bpm') {
-    if (target.range) {
-      target.range = {
-        start: Math.round(toBpm(target.range.start, target.units)),
-        end: Math.round(toBpm(target.range.end, target.units))
-      }
-    } else if (typeof target.value === 'number') {
-      target.value = Math.round(toBpm(target.value, target.units))
-    }
-    target.units = 'bpm'
-    step.heartRate = target
+    if (writeAs('bpm', 'bpm')) step.heartRate = target
     return
   }
 
   if (mode === 'percentMaxHr') {
-    if (target.range) {
-      target.range = {
-        start: Math.max(0, toBpm(target.range.start, target.units) / maxHr),
-        end: Math.max(0, toBpm(target.range.end, target.units) / maxHr)
-      }
-    } else if (typeof target.value === 'number') {
-      target.value = Math.max(0, toBpm(target.value, target.units) / maxHr)
+    if (writeAs('maxHr', 'HR')) {
+      step.heartRate = applyPreferRange(target, targetFormatPolicy.heartRate.preferRange)
     }
-    target.units = 'HR'
-    step.heartRate = applyPreferRange(target, targetFormatPolicy.heartRate.preferRange)
     return
   }
 
   if (mode === 'zone') {
     const midpoint = targetMidpoint(target)
     if (midpoint !== null) {
-      const bpm = toBpm(midpoint, target.units)
-      const zoneIdx = inferZoneIndexFromBounds(bpm, refs.hrZones)
+      const bpm = convert(midpoint, 'bpm')
+      const zoneIdx = bpm === null ? null : inferZoneIndexFromBounds(bpm, refs.hrZones)
       if (zoneIdx && refs.hrZones[zoneIdx - 1]) {
         const zone = refs.hrZones[zoneIdx - 1]
         target.range = {
@@ -671,16 +697,9 @@ function normalizeHeartRateTarget(
   }
 
   // percentLthr (default fallback)
-  if (target.range) {
-    target.range = {
-      start: Math.max(0, toBpm(target.range.start, target.units) / lthr),
-      end: Math.max(0, toBpm(target.range.end, target.units) / lthr)
-    }
-  } else if (typeof target.value === 'number') {
-    target.value = Math.max(0, toBpm(target.value, target.units) / lthr)
+  if (writeAs('lthr', 'LTHR')) {
+    step.heartRate = applyPreferRange(target, targetFormatPolicy.heartRate.preferRange)
   }
-  target.units = 'LTHR'
-  step.heartRate = applyPreferRange(target, targetFormatPolicy.heartRate.preferRange)
 }
 
 function normalizePowerTarget(
@@ -691,60 +710,82 @@ function normalizePowerTarget(
   const original = toTargetObject(step.power)
   if (!original) return
   const target = { ...original }
-  const ftp = refs.ftp > 0 ? refs.ftp : 250
+  const ftp = refs.ftp > 0 ? refs.ftp : 0
   const mode = targetFormatPolicy.power.mode
-  const originalUnits = String(original.units || '')
+  let originalUnits = String(original.units || '')
     .trim()
     .toLowerCase()
-  const toWatts = (value: number) => {
-    if (!Number.isFinite(value) || value <= 0) return 0
-    if (originalUnits.includes('%')) {
-      return (value > 3 ? value / 100 : value) * ftp
-    }
-    if (originalUnits === 'w' || originalUnits === 'watts') return value
-    return value <= 3 ? value * ftp : value
+
+  // A zone number is not a wattage or a fraction: convert through the zone bounds or keep it
+  if (originalUnits.includes('zone')) {
+    const midpoint = targetMidpoint(target)
+    const zone = midpoint === null ? null : refs.powerZones?.[Math.round(midpoint) - 1]
+    const start = Number(zone?.min)
+    const end = Number(zone?.max)
+    if (mode === 'zone' || !(end > 0) || (mode !== 'watts' && !ftp)) return
+    target.range = { start: Number.isFinite(start) ? start : 0, end }
+    target.value = undefined
+    originalUnits = 'w'
   }
 
-  if (mode === 'watts') {
+  const isRelative = (value: number) =>
+    originalUnits.includes('%') ||
+    (originalUnits !== 'w' && originalUnits !== 'watts' && value <= 3)
+  // Both return null when the conversion needs an FTP the athlete does not have
+  const toWatts = (value: number): number | null => {
+    if (!Number.isFinite(value) || value <= 0) return 0
+    if (!isRelative(value)) return value
+    return ftp ? (value > 3 ? value / 100 : value) * ftp : null
+  }
+  const toFraction = (value: number): number | null => {
+    if (!Number.isFinite(value) || value <= 0) return 0
+    if (isRelative(value)) return value > 3 ? value / 100 : value
+    return ftp ? value / ftp : null
+  }
+  const writeAs = (convert: (value: number) => number | null, units: string) => {
     if (target.range) {
-      target.range = {
-        start: Math.round(toWatts(target.range.start)),
-        end: Math.round(toWatts(target.range.end))
-      }
+      const start = convert(target.range.start)
+      const end = convert(target.range.end)
+      if (start === null || end === null) return false
+      target.range = { start, end }
     } else if (typeof target.value === 'number') {
-      target.value = Math.round(toWatts(target.value))
+      const value = convert(target.value)
+      if (value === null) return false
+      target.value = value
     }
-    target.units = 'w'
+    target.units = units
+    return true
+  }
+  const roundedWatts = (value: number) => {
+    const watts = toWatts(value)
+    return watts === null ? null : Math.round(watts)
+  }
+
+  if (mode === 'watts' && writeAs(roundedWatts, 'w')) {
     step.power = target
     return
   }
 
   if (mode === 'zone') {
     const midpoint = targetMidpoint(target)
-    if (midpoint !== null) {
-      const watts = toWatts(midpoint)
-      const zoneIdx = inferZoneIndexFromBounds(watts, refs.powerZones)
-      if (zoneIdx) {
-        target.value = zoneIdx
-        target.range = undefined
-        target.units = 'power_zone'
-        step.power = target
-        return
-      }
+    const watts = midpoint === null ? null : toWatts(midpoint)
+    const zoneIdx = watts === null ? null : inferZoneIndexFromBounds(watts, refs.powerZones)
+    if (zoneIdx) {
+      target.value = zoneIdx
+      target.range = undefined
+      target.units = 'power_zone'
+      step.power = target
+      return
     }
   }
 
-  // percentFtp
-  if (target.range) {
-    target.range = {
-      start: Math.max(0, toWatts(target.range.start) / ftp),
-      end: Math.max(0, toWatts(target.range.end) / ftp)
-    }
-  } else if (typeof target.value === 'number') {
-    target.value = Math.max(0, toWatts(target.value) / ftp)
+  // percentFtp. Watts stay watts when there is no FTP to relate them to.
+  if (writeAs(toFraction, '%')) {
+    step.power = applyPreferRange(target, targetFormatPolicy.power.preferRange)
+  } else {
+    target.units = 'w'
+    step.power = target
   }
-  target.units = '%'
-  step.power = applyPreferRange(target, targetFormatPolicy.power.preferRange)
 }
 
 function normalizePaceTarget(
@@ -854,6 +895,10 @@ function normalizeCadenceTarget(step: any, targetFormatPolicy: TargetFormatPolic
 }
 
 export function applyTargetPolicyToStep(step: any, targetPolicy: TargetPolicy) {
+  // A metric missing from the policy (swim) is forbidden, even if the model returned it.
+  if (!targetPolicy.fallbackOrder.includes('power')) delete step.power
+  if (!targetPolicy.fallbackOrder.includes('pace')) delete step.pace
+
   const candidateMetrics: TargetStepMetric[] = targetPolicy.fallbackOrder
     .filter((metric) => ['power', 'heartRate', 'pace', 'rpe'].includes(metric))
     .map((metric) => metric as TargetStepMetric)

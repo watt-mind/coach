@@ -10,6 +10,7 @@ import { workoutRepository } from '../repositories/workoutRepository'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { trainingPlanRepository } from '../repositories/trainingPlanRepository'
 import { trainingWeekRepository } from '../repositories/trainingWeekRepository'
+import { recalculateStressAfterDate } from '../calculate-workout-stress'
 import { metabolicService } from '../services/metabolicService'
 import { planService } from '../services/planService'
 import type { AiSettings } from '../ai-user-settings'
@@ -844,7 +845,7 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
       )
       const { targetPolicy, targetFormatPolicy } = resolveWorkoutTargeting(sportSettings)
       const refs = {
-        ftp: Number(existing.user?.ftp || sportSettings?.ftp || 250),
+        ftp: Number(existing.user?.ftp || sportSettings?.ftp || 0),
         lthr: Number(sportSettings?.lthr || existing.user?.lthr || 0),
         maxHr: Number(sportSettings?.maxHr || existing.user?.maxHr || 0),
         thresholdPace: Number(sportSettings?.thresholdPace || 0),
@@ -956,7 +957,7 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
         )
         const { targetPolicy, targetFormatPolicy } = resolveWorkoutTargeting(sportSettings)
         const refs = {
-          ftp: Number(existing.user?.ftp || sportSettings?.ftp || 250),
+          ftp: Number(existing.user?.ftp || sportSettings?.ftp || 0),
           lthr: Number(sportSettings?.lthr || existing.user?.lthr || 0),
           maxHr: Number(sportSettings?.maxHr || existing.user?.maxHr || 0),
           thresholdPace: Number(sportSettings?.thresholdPace || 0),
@@ -1040,7 +1041,12 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
       title: z.string(),
       description: z.string().optional(),
       type: z.string().describe('Sport type (Ride, Run, Swim, etc)'),
-      duration_minutes: z.number().describe('Planned duration in minutes'),
+      duration_minutes: z
+        .number()
+        .int()
+        .positive()
+        .max(1440)
+        .describe('Planned duration in minutes'),
       tss: z.number().optional().describe('Planned TSS'),
       intensity: z
         .string()
@@ -1214,7 +1220,7 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
       title: z.string().optional(),
       description: z.string().optional(),
       type: z.string().optional(),
-      duration_minutes: z.number().optional(),
+      duration_minutes: z.number().int().positive().max(1440).optional(),
       tss: z.number().optional(),
       generate_structure: z
         .boolean()
@@ -1417,7 +1423,7 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
         .describe(
           'High-level adjustment request requiring AI judgment (e.g. "make it easier overall", "adapt for HR only", "turn this into a tempo workout"). If the user specifies exact structural edits, prefer patch_planned_workout_structure instead.'
         ),
-      duration_minutes: z.number().optional(),
+      duration_minutes: z.number().int().positive().max(1440).optional(),
       intensity: z.enum(['recovery', 'easy', 'moderate', 'hard', 'very_hard']).optional(),
       targeting_override: targetingOverrideSchema.describe(
         'Optional per-workout targeting override for this adjustment only (does not change profile defaults).'
@@ -1610,16 +1616,25 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
         // If failed, try Workout
         try {
           const existingWorkout = await workoutRepository.getById(args.workout_id, userId, {
-            select: { id: true, date: true }
+            select: { id: true, date: true, isDuplicate: true }
           })
           if (!existingWorkout) throw new Error('Workout not found', { cause: e })
 
           await workoutRepository.delete(args.workout_id, userId)
 
+          if (!existingWorkout.isDuplicate) {
+            try {
+              await recalculateStressAfterDate(userId, existingWorkout.date)
+            } catch (stressError) {
+              console.error(
+                '[PlanningTools] Failed to recalculate training load after workout delete:',
+                stressError
+              )
+            }
+          }
+
           try {
-            await metabolicService.calculateFuelingPlanForDate(userId, existingWorkout.date, {
-              persist: true
-            })
+            await metabolicService.refreshFuelingPlanForWorkout(userId, existingWorkout.date)
           } catch (recalcError) {
             console.error(
               '[PlanningTools] Failed to regenerate fueling plan after completed workout delete:',

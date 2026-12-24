@@ -118,6 +118,12 @@ export function calculateHrZones(lthr: number | null, maxHr: number | null): Zon
   return []
 }
 
+/** HR zones for a profile, estimating LTHR from max HR when it is unknown. */
+export function calculateProfileHrZones(lthr?: number | null, maxHr?: number | null): Zone[] {
+  if (!lthr && !maxHr) return []
+  return calculateHrZones(lthr || Math.round(maxHr! * 0.9), maxHr ?? null)
+}
+
 /**
  * Calculate Pace Zones based on Threshold Pace (m/s)
  * Standard 6-zone model for running.

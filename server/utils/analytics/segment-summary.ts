@@ -75,7 +75,8 @@ export function calculateSegmentMetricsFromStreams(
   const safeEndIdx = Math.max(safeStartIdx, Math.min(endIdx, Math.max(0, time.length - 1)))
 
   const segmentWatts = sliceValid(watts, safeStartIdx, safeEndIdx)
-  const segmentHr = sliceValid(heartrate, safeStartIdx, safeEndIdx)
+  // 0 means the sensor sent no reading
+  const segmentHr = sliceValid(heartrate, safeStartIdx, safeEndIdx).filter((hr) => hr > 0)
   const segmentCadence = sliceValid(cadence, safeStartIdx, safeEndIdx)
   const segmentAltitude = sliceValid(altitude, safeStartIdx, safeEndIdx)
 
@@ -212,7 +213,7 @@ export async function calculateSegmentSummary(
   )
 
   const segmentWatts = watts?.slice(startIdx, endIdx + 1).filter((v) => v !== null) || []
-  const segmentHr = heartrate?.slice(startIdx, endIdx + 1).filter((v) => v !== null) || []
+  const segmentHr = heartrate?.slice(startIdx, endIdx + 1).filter((v) => v !== null && v > 0) || []
 
   // Zone Distribution for Segment
   const sportSettings = await sportSettingsRepository.getForActivityType(

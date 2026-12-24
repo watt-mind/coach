@@ -9,6 +9,19 @@ import {
   getFormStatus
 } from '../../utils/training-stress'
 
+const DEFAULT_DAYS = 90
+/** Covers the Fitness "All Time" period; larger values are clamped (CW-1010). */
+const MAX_DAYS = 3650
+
+function parseDays(value: unknown): number | 'YTD' {
+  if (value === undefined) return DEFAULT_DAYS
+  if (value === 'YTD') return value
+  if (typeof value !== 'string' || !/^\d+$/.test(value) || Number(value) === 0) {
+    throw createError({ statusCode: 400, message: 'days must be a positive integer or YTD' })
+  }
+  return Math.min(Number(value), MAX_DAYS)
+}
+
 defineRouteMeta({
   openAPI: {
     tags: ['Performance'],
@@ -18,7 +31,9 @@ defineRouteMeta({
       {
         name: 'days',
         in: 'query',
-        schema: { type: ['integer', 'string'], default: 90 }
+        schema: { type: ['integer', 'string'], default: 90 },
+        description:
+          'Positive number of days (values above 3650 are clamped to 3650), or YTD. Defaults to 90.'
       }
     ],
     responses: {
@@ -59,6 +74,7 @@ defineRouteMeta({
           }
         }
       },
+      400: { description: 'Invalid days' },
       401: { description: 'Unauthorized' }
     }
   }
@@ -68,7 +84,7 @@ export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['performance:read'])
 
   const query = getQuery(event)
-  const days = parseInt(query.days as string) || 90
+  const days = parseDays(query.days)
   const userId = user.id
   const timezone = await getUserTimezone(userId)
   const requestedDisplayMode =
@@ -111,12 +127,11 @@ export default defineEventHandler(async (event) => {
 
   let startDate = getUserLocalDate(timezone)
 
-  if (query.days === 'YTD') {
+  if (days === 'YTD') {
     startDate = getStartOfYearUTC(timezone)
   } else {
     // Start date is relative to TODAY, regardless of extended end date (to keep window consistent)
-    const daysRequested = parseInt(query.days as string) || 90
-    startDate.setUTCDate(startDate.getUTCDate() - daysRequested)
+    startDate.setUTCDate(startDate.getUTCDate() - days)
   }
 
   startDate.setUTCHours(0, 0, 0, 0) // Start from beginning of the start day (UTC)

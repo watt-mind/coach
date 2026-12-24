@@ -79,7 +79,9 @@ export default defineEventHandler(async (event) => {
       const otherLinkedWorkouts = await tx.workout.count({
         where: {
           plannedWorkoutId: plannedWorkoutId,
-          id: { not: workoutId }
+          id: { not: workoutId },
+          // Merged-away duplicates keep their link but must not count as completions.
+          isDuplicate: false
         }
       })
 
@@ -97,9 +99,7 @@ export default defineEventHandler(async (event) => {
     // REACTIVE: Trigger fueling plan update for the workout date
     try {
       if (await isNutritionTrackingEnabled(userId)) {
-        await metabolicService.calculateFuelingPlanForDate(userId, workout.date, {
-          persist: true
-        })
+        await metabolicService.refreshFuelingPlanForWorkout(userId, workout.date)
       }
     } catch (err) {
       console.error('[WorkoutUnlink] Failed to trigger regeneration:', err)

@@ -201,6 +201,7 @@
   "nutrition_desc_adaptive_engine": "Advanced macro adaptation based on training phase and tolerance.",
   "nutrition_desc_adaptive_engine_secondary": "Fine-tune adaptive nutrition parameters and supplement strategy.",
   "nutrition_desc_constraints": "Define dietary preferences and exclusions to personalize meal planning.",
+  "nutrition_constraints_english_only": "Meal checks read English food names only. Meals written in other languages are not checked.",
   "nutrition_desc_enable": "Activate periodized fueling guidance and metabolic tracking.",
   "nutrition_desc_fuel_calibration": "Calibrate fueling zones to match your glycogen state transitions.",
   "nutrition_desc_hydration": "Configure fluid and sodium targets for training and racing.",

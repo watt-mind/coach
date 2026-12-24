@@ -10,7 +10,7 @@ import { structureGenerationRunTags } from '../../../../utils/trigger-run-tags'
 import { dispatchTask } from '../../../../utils/task-dispatcher'
 
 const adjustSchema = z.object({
-  durationMinutes: z.number().optional(),
+  durationMinutes: z.number().int().positive().max(1440).optional(),
   intensity: z.string().optional(),
   feedback: z.string().optional()
 })
@@ -27,7 +27,11 @@ export default defineEventHandler(async (event) => {
   }
 
   const body = await readBody(event)
-  const adjustments = adjustSchema.parse(body)
+  const parsed = adjustSchema.safeParse(body)
+  if (!parsed.success) {
+    throw createError({ statusCode: 400, message: 'Invalid workout adjustment' })
+  }
+  const adjustments = parsed.data
   const context = getLibraryAccessContext(session.user)
   const scope = parseLibraryScope(getQuery(event).scope, context.isCoaching ? 'all' : 'athlete')
 

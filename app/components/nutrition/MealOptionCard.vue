@@ -17,6 +17,7 @@
           >
             {{ option.title }}
           </h4>
+          <NutritionExcludedFoodWarning v-if="option.namesExcludedFood" class="mt-1" />
           <div class="flex items-center gap-2 mt-1">
             <UBadge color="neutral" variant="subtle" size="xs">
               {{ option.absorptionType }}

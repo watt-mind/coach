@@ -2,6 +2,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { workoutTools } from '../../../../../server/utils/ai-tools/workouts'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { prisma } from '../../../../../server/utils/db'
+import { attachStreamToWorkout } from '../../../../../server/utils/repositories/workoutStreamRepository'
+import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
+import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
+import { getQuotaStatus } from '../../../../../server/utils/quotas/engine'
+import { metabolicService } from '../../../../../server/utils/services/metabolicService'
 
 // Mock the repository
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
@@ -16,11 +21,39 @@ vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () =
   attachStreamToWorkout: vi.fn(async (workout) => ({ ...workout, streams: null }))
 }))
 
+vi.mock('../../../../../server/utils/services/metabolicService', () => ({
+  metabolicService: { refreshFuelingPlanForWorkout: vi.fn() }
+}))
+
+vi.mock('../../../../../server/utils/nutrition/feature', () => ({
+  isNutritionTrackingEnabled: vi.fn().mockResolvedValue(true)
+}))
+
+vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
+  calculateWorkoutStress: vi.fn(),
+  recalculateStressAfterDate: vi.fn()
+}))
+
+vi.mock('../../../../../server/utils/task-dispatcher', () => ({
+  dispatchTask: vi.fn()
+}))
+
+vi.mock('../../../../../server/utils/quotas/engine', () => ({
+  getQuotaStatus: vi.fn()
+}))
+
+vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: {
+    getForActivityType: vi.fn().mockResolvedValue({ ftp: 250, lthr: 165, maxHr: 190 })
+  }
+}))
+
 // Mock prisma
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     workout: {
-      findFirst: vi.fn()
+      findFirst: vi.fn(),
+      updateMany: vi.fn()
     },
     plannedWorkout: {
       findFirst: vi.fn()
@@ -109,9 +142,14 @@ describe('workoutTools', () => {
         }
       })
       expect(result).toEqual({
-        ...mockWorkout,
+        id: 'w1',
+        title: 'Hard Intervals',
+        type: 'Ride',
         date: expect.any(String),
-        streams: null
+        plannedWorkout: null,
+        streams: null,
+        intervals: [],
+        intervalsSource: 'none'
       })
     })
 
@@ -136,7 +174,9 @@ describe('workoutTools', () => {
         include: { trainingWeek: true }
       })
       expect(result).toEqual({
-        ...mockPlanned,
+        id: 'w1',
+        title: 'Planned Ride',
+        trainingWeek: { id: 'week-1' },
         isPlanned: true,
         date: expect.any(String)
       })
@@ -173,13 +213,210 @@ describe('workoutTools', () => {
       expect(prisma.workout.findFirst).toHaveBeenCalled()
       expect(result).toEqual({
         id: 'w1',
-        userId,
         date: expect.any(String),
         title: 'Hard Intervals',
         type: 'Ride',
+        plannedWorkout: null,
         streams: null,
+        intervals: [],
+        intervalsSource: 'none',
         degraded: true
       })
+    })
+  })
+
+  describe('get_workout_details intervals', () => {
+    const base = {
+      id: 'w1',
+      date: new Date('2026-02-10T12:00:00Z'),
+      title: '2x20',
+      type: 'Ride',
+      durationSec: 3600,
+      averageWatts: 205
+    }
+    const run = async (record: Record<string, any>, streams: any = null) => {
+      vi.mocked(workoutRepository.getById).mockResolvedValue(record as any)
+      vi.mocked(attachStreamToWorkout).mockResolvedValueOnce({ ...record, streams } as any)
+      return (await tools.get_workout_details.execute(
+        { workout_id: 'w1' },
+        { toolCallId: '1', messages: [] }
+      )) as any
+    }
+    const lap = (type: string, start: number, seconds: number, watts: number) => ({
+      type,
+      start_index: start,
+      end_index: start + seconds - 1,
+      moving_time: seconds,
+      average_watts: watts,
+      average_heartrate: null,
+      intensity: (watts / 250) * 100
+    })
+
+    it('returns each rep of a 2x20 from the provider laps', async () => {
+      const result = await run({
+        ...base,
+        rawJson: {
+          icu_intervals: [
+            lap('WARMUP', 0, 600, 140),
+            lap('WORK', 600, 1200, 240),
+            lap('RECOVERY', 1800, 300, 120),
+            lap('WORK', 2100, 1200, 236),
+            lap('COOLDOWN', 3300, 300, 130)
+          ]
+        }
+      })
+
+      expect(result.intervalsSource).toBe('raw')
+      expect(result.intervals).toHaveLength(5)
+      expect(result.intervals.filter((i: any) => i.workRep)).toEqual([
+        {
+          index: 2,
+          workRep: 1,
+          type: 'WORK',
+          classification: 'work',
+          startIndex: 600,
+          endIndex: 1799,
+          durationSec: 1200,
+          avgPower: 240,
+          avgHr: null,
+          avgSpeed: null,
+          intensityFactor: 0.96
+        },
+        expect.objectContaining({ index: 4, workRep: 2, avgPower: 236 })
+      ])
+    })
+
+    it('returns engine-detected intervals when there are no provider laps', async () => {
+      const watts = [
+        ...Array(600).fill(120),
+        ...Array(1200).fill(240),
+        ...Array(300).fill(110),
+        ...Array(1200).fill(236),
+        ...Array(300).fill(110)
+      ]
+      const result = await run(base, { time: watts.map((_, i) => i), watts })
+
+      expect(result.intervalsSource).toBe('detected')
+      const reps = result.intervals.filter((i: any) => i.workRep)
+      expect(reps).toHaveLength(2)
+      expect(reps[0].avgPower).toBeGreaterThan(220)
+      expect(reps[0].intensityFactor).toBeNull()
+    })
+
+    it('returns no intervals, and no session figure in their place, when none resolve', async () => {
+      const result = await run(base)
+
+      expect(result.intervals).toEqual([])
+      expect(result.intervalsSource).toBe('none')
+    })
+  })
+
+  describe('get_workout_details payload privacy', () => {
+    const SENTINEL = 'PROVIDER_SENTINEL'
+    const secrets = {
+      userId: SENTINEL,
+      externalId: SENTINEL,
+      rawJson: { token: SENTINEL },
+      shareToken: SENTINEL,
+      customMetrics: { provider: SENTINEL },
+      summaryPolyline: SENTINEL
+    }
+    const planned = {
+      ...secrets,
+      id: 'pw1',
+      date: new Date('2026-02-10T00:00:00Z'),
+      title: 'Planned Ride',
+      type: 'Ride',
+      durationSec: 3600,
+      tss: 70,
+      workIntensity: 0.8,
+      structuredWorkout: { steps: [{ name: 'Warmup' }] },
+      pendingRemoteStructuredWorkout: { provider: SENTINEL },
+      trainingWeek: { id: 'week-1', focus: 'Threshold', provider: SENTINEL }
+    }
+    const completed = {
+      ...secrets,
+      id: 'w1',
+      date: new Date('2026-02-10T12:00:00Z'),
+      title: 'Hard Intervals',
+      type: 'Ride',
+      durationSec: 3500,
+      tss: 75,
+      intensity: 0.82,
+      notes: 'Felt strong',
+      plannedWorkout: planned
+    }
+    const run = (workout_id: string) =>
+      tools.get_workout_details.execute({ workout_id }, { toolCallId: '1', messages: [] })
+
+    it.each([
+      ['primary', false],
+      ['degraded', true]
+    ])('allowlists completed workouts on the %s path', async (_path, degraded) => {
+      if (degraded) {
+        vi.mocked(workoutRepository.getById).mockRejectedValue(new Error('boom'))
+        vi.mocked(prisma.workout.findFirst).mockResolvedValue(completed as any)
+      } else {
+        vi.mocked(workoutRepository.getById).mockResolvedValue(completed as any)
+      }
+      vi.mocked(attachStreamToWorkout).mockResolvedValueOnce({
+        ...completed,
+        streams: { avgPacePerKm: 300, latlng: SENTINEL, rawJson: SENTINEL }
+      } as any)
+
+      const result: any = await run('w1')
+
+      expect(JSON.stringify(result)).not.toContain(SENTINEL)
+      expect(JSON.stringify(result)).not.toContain('rawJson')
+      expect(result).toMatchObject({
+        title: 'Hard Intervals',
+        type: 'Ride',
+        date: '2026-02-10',
+        durationSec: 3500,
+        tss: 75,
+        intensity: 0.82,
+        notes: 'Felt strong',
+        streams: { avgPacePerKm: 300 },
+        plannedWorkout: {
+          date: '2026-02-10',
+          tss: 70,
+          workIntensity: 0.8,
+          structuredWorkout: { steps: [{ name: 'Warmup' }] }
+        }
+      })
+      expect(result.degraded).toBe(degraded ? true : undefined)
+      if (degraded) {
+        const query = vi.mocked(prisma.workout.findFirst).mock.calls[0]![0] as any
+        expect(query.select).not.toHaveProperty('rawJson')
+      }
+    })
+
+    it.each([
+      ['primary', false],
+      ['degraded', true]
+    ])('allowlists planned workouts on the %s path', async (_path, degraded) => {
+      if (degraded) {
+        vi.mocked(workoutRepository.getById).mockRejectedValue(new Error('boom'))
+        vi.mocked(prisma.workout.findFirst).mockResolvedValue(null)
+      } else {
+        vi.mocked(workoutRepository.getById).mockResolvedValue(null)
+      }
+      vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(planned as any)
+
+      const result: any = await run('pw1')
+
+      expect(JSON.stringify(result)).not.toContain(SENTINEL)
+      expect(JSON.stringify(result)).not.toContain('rawJson')
+      expect(result).toMatchObject({
+        title: 'Planned Ride',
+        date: '2026-02-10',
+        isPlanned: true,
+        durationSec: 3600,
+        workIntensity: 0.8,
+        structuredWorkout: { steps: [{ name: 'Warmup' }] },
+        trainingWeek: { focus: 'Threshold' }
+      })
+      expect(result.degraded).toBe(degraded ? true : undefined)
     })
   })
 
@@ -312,6 +549,69 @@ describe('workoutTools', () => {
         aiAnalysisJson: null
       })
     })
+
+    const analyse = async (aiAnalysisStatus: string | null) => {
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        id: 'w1',
+        date: new Date('2026-07-18T12:00:00Z'),
+        aiAnalysis: null,
+        aiAnalysisJson: null,
+        aiAnalysisStatus
+      } as any)
+      vi.mocked(prisma.workout.updateMany).mockResolvedValue({ count: 1 })
+      vi.mocked(dispatchTask).mockResolvedValue({ id: 'run-1' })
+
+      return (await tools.get_workout_analysis.execute(
+        { workout_id: 'w1' },
+        { toolCallId: '1', messages: [] }
+      )) as any
+    }
+
+    const quota = (allowed: boolean) =>
+      ({ allowed, resetsAt: new Date('2026-07-19T00:00:00Z') }) as any
+
+    it.each([null, 'NOT_STARTED', 'FAILED'])('queues an analysis for status %s', async (status) => {
+      const result = await analyse(status)
+
+      expect(prisma.workout.updateMany).toHaveBeenCalledWith({
+        where: { id: 'w1', userId, aiAnalysisStatus: status },
+        data: { aiAnalysisStatus: 'PENDING' }
+      })
+      expect(dispatchTask).toHaveBeenCalledOnce()
+      expect(result).toMatchObject({ analysis_queued: true, aiAnalysisStatus: 'PENDING' })
+    })
+
+    it('queues a quota-skipped workout once quota is available', async () => {
+      vi.mocked(getQuotaStatus).mockResolvedValue(quota(true))
+
+      const result = await analyse('QUOTA_EXCEEDED')
+
+      expect(getQuotaStatus).toHaveBeenCalledWith(userId, 'workout_analysis')
+      expect(dispatchTask).toHaveBeenCalledOnce()
+      expect(result).toMatchObject({ analysis_queued: true, aiAnalysisStatus: 'PENDING' })
+    })
+
+    it('reports the reset time instead of queueing while quota is used up', async () => {
+      vi.mocked(getQuotaStatus).mockResolvedValue(quota(false))
+
+      const result = await analyse('QUOTA_EXCEEDED')
+
+      expect(dispatchTask).not.toHaveBeenCalled()
+      expect(prisma.workout.updateMany).not.toHaveBeenCalled()
+      expect(result).toMatchObject({
+        analysis_queued: false,
+        aiAnalysisStatus: 'QUOTA_EXCEEDED'
+      })
+      expect(result.message).toContain('quota is used up. It resets on 2026-07-19 00:00 (UTC).')
+    })
+
+    it.each(['COMPLETED', 'PENDING', 'PROCESSING'])('queues nothing for %s', async (status) => {
+      const result = await analyse(status)
+
+      expect(dispatchTask).not.toHaveBeenCalled()
+      expect(result).toMatchObject({ aiAnalysisStatus: status })
+      expect(result).not.toHaveProperty('analysis_queued')
+    })
   })
 
   describe('update_workout', () => {
@@ -345,6 +645,74 @@ describe('workoutTools', () => {
         sync_scope: 'local_only',
         message: expect.stringContaining('Intervals.icu activity metrics are not changed')
       })
+      expect(recalculateStressAfterDate).toHaveBeenCalledWith(
+        userId,
+        new Date('2026-07-24T08:00:00Z')
+      )
+    })
+
+    it("keeps a date without a time on that day in the user's timezone", async () => {
+      vi.mocked(workoutRepository.getById).mockResolvedValue({ id: 'w1' } as any)
+      vi.mocked(workoutRepository.update).mockResolvedValue({ id: 'w1', date: new Date() } as any)
+      const nyTools = workoutTools(userId, 'America/New_York', {} as any)
+
+      await nyTools.update_workout.execute(
+        { workout_id: 'w1', date: '2026-12-20' },
+        { toolCallId: '1', messages: [] }
+      )
+
+      expect(workoutRepository.update).toHaveBeenCalledWith('w1', {
+        date: new Date('2026-12-20T17:00:00Z')
+      })
+    })
+
+    it.each([
+      ['a new date', { date: '2026-07-26' }, ['2026-07-24T08:00:00Z', '2026-07-26T12:00:00Z']],
+      ['a new load', { tss: 110 }, ['2026-07-24T08:00:00Z']],
+      ['a new type', { type: 'Run' }, ['2026-07-24T08:00:00Z']],
+      ['a new title', { title: 'Evening Ride' }, []]
+    ])('refreshes the fueling plan for %s', async (_label, change, days) => {
+      const date = new Date('2026-07-24T08:00:00Z')
+      vi.mocked(workoutRepository.getById).mockResolvedValue({ id: 'w1', date } as any)
+      vi.mocked(workoutRepository.update).mockResolvedValue({ id: 'w1', date } as any)
+
+      await tools.update_workout.execute(
+        { workout_id: 'w1', ...change },
+        { toolCallId: '1', messages: [] }
+      )
+
+      expect(vi.mocked(metabolicService.refreshFuelingPlanForWorkout).mock.calls).toEqual(
+        days.map((day) => [userId, new Date(day)])
+      )
+    })
+
+    it.each([
+      ['duration only', { duration_seconds: 1800 }, { rpe: 6 }, 180],
+      ['RPE only', { rpe: 8 }, { rpe: 6 }, 480],
+      ['both', { duration_seconds: 1800, rpe: 8 }, { rpe: 6 }, 240],
+      ['duration without a stored RPE', { duration_seconds: 1800 }, { rpe: null }, undefined],
+      ['nonpositive duration', { duration_seconds: 0 }, { rpe: 6 }, null]
+    ])('keeps session-RPE load consistent: %s', async (_name, input, stored, expected) => {
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        id: 'w1',
+        date: new Date('2026-01-01T10:00:00Z'),
+        durationSec: 3600,
+        sessionRpe: 360,
+        ...stored
+      } as any)
+      vi.mocked(workoutRepository.update).mockResolvedValue({
+        id: 'w1',
+        date: new Date('2026-01-01T10:00:00Z')
+      } as any)
+
+      await tools.update_workout.execute(
+        { workout_id: 'w1', ...input },
+        { toolCallId: '1', messages: [] }
+      )
+
+      const data = vi.mocked(workoutRepository.update).mock.calls[0]![1] as any
+      expect(data.sessionRpe).toBe(expected)
+      expect(workoutRepository.getById).toHaveBeenCalledWith('w1', userId)
     })
 
     it('does not route planned workout IDs through the completed workout tool', async () => {

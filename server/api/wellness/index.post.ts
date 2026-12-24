@@ -1,4 +1,5 @@
 import { z } from 'zod/v3'
+import { parseIsoDateOrTimestamp } from '../../utils/date'
 import { requireAuth } from '../../utils/auth-guard'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 import { bodyMeasurementService } from '../../utils/services/bodyMeasurementService'
@@ -21,7 +22,7 @@ const wellnessUploadSchema = z.object({
   sleepAwakeSecs: z.number().int().optional(),
   readiness: z.number().int().optional(),
   recoveryScore: z.number().int().optional(),
-  weight: z.number().optional(),
+  weight: z.number().positive().optional(),
   bodyFat: z.number().optional(),
   abdomen: z.number().optional(),
   bloodGlucose: z.number().optional(),
@@ -189,7 +190,10 @@ export default defineEventHandler(async (event) => {
   }
 
   // Ensure date is UTC midnight for wellness
-  const parsedDate = new Date(date)
+  const parsedDate = parseIsoDateOrTimestamp(date)
+  if (!parsedDate) {
+    throw createError({ statusCode: 400, statusMessage: 'Invalid date' })
+  }
   const targetDate = new Date(
     Date.UTC(parsedDate.getUTCFullYear(), parsedDate.getUTCMonth(), parsedDate.getUTCDate())
   )
@@ -202,14 +206,16 @@ export default defineEventHandler(async (event) => {
     writeSource
   )
 
+  // Only measurements sent in this request belong to this source; the merged record
+  // also holds values from other sources.
   await bodyMeasurementService.recordWellnessMetrics(
     user.id,
     {
       id: record.id,
       date: record.date,
-      weight: record.weight,
-      bodyFat: record.bodyFat,
-      rawJson: record.rawJson
+      weight: data.weight,
+      bodyFat: data.bodyFat,
+      rawJson
     },
     writeSource
   )

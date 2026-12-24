@@ -93,6 +93,10 @@ vi.mock('../../../../server/utils/services/chatService', () => ({
   }
 }))
 
+vi.mock('../../../../server/utils/quotas/engine', () => ({
+  checkQuota: vi.fn(async () => ({ allowed: true }))
+}))
+
 vi.mock('../../../../server/utils/telegram', () => ({
   sendTelegramMessage,
   sendTelegramAction

@@ -317,11 +317,32 @@ describe('findManyByWorkoutIds baselineOnly (CW-379)', () => {
 describe('findWattsByWorkoutIds', () => {
   it('recovers watts from a row with NULL elements', async () => {
     db.workoutStreamV2.findMany.mockRejectedValue(decodeError('watts[41]'))
-    db.$queryRaw.mockResolvedValue([{ workoutId: 'workout-1', watts: [250, 0, 260] }])
+    db.$queryRaw.mockResolvedValue([
+      { workoutId: 'workout-1', watts: [250, 0, 260], time: [0, 5, 10] }
+    ])
 
-    const watts = await workoutStreamRepository.findWattsByWorkoutIds(['workout-1'])
+    const power = await workoutStreamRepository.findWattsByWorkoutIds(['workout-1'])
 
-    expect(watts.get('workout-1')).toEqual([250, 0, 260])
+    expect(power.get('workout-1')).toEqual({ watts: [250, 0, 260], time: [0, 5, 10] })
+  })
+
+  it('loads time with watts from V2 and from the V1 fallback', async () => {
+    db.workoutStreamV2.findMany.mockResolvedValue([
+      { workoutId: 'new', watts: [250, 260], time: [0, 5] }
+    ])
+    db.workoutStream.findMany.mockResolvedValue([{ workoutId: 'old', watts: [200], time: null }])
+
+    const power = await workoutStreamRepository.findWattsByWorkoutIds(['new', 'old'])
+
+    expect(power.get('new')).toEqual({ watts: [250, 260], time: [0, 5] })
+    expect(power.get('old')).toEqual({ watts: [200], time: null })
+    for (const table of [db.workoutStreamV2, db.workoutStream]) {
+      expect(table.findMany.mock.calls[0]?.[0].select).toEqual({
+        workoutId: true,
+        watts: true,
+        time: true
+      })
+    }
   })
 })
 
@@ -524,24 +545,7 @@ const REPOSITORY_SOURCE = 'server/utils/repositories/workoutStreamRepository.ts'
  * violates, so fixing one forces its removal rather than letting the allowlist
  * rot into a permanent exemption.
  */
-const KNOWN_UNMIGRATED = new Map<string, string>([
-  [
-    'server/api/performance/ftp-evolution.get.ts',
-    'Two `include: { streams: { select: { watts: true } } }` reads in the FTP estimation and validation queries. Outside CW-379 Owned Paths.'
-  ],
-  [
-    'server/utils/services/deduplicationService.ts',
-    'mergeDuplicateGroup() existence check `streams: { select: { id: true } }`; needs an OR filter over streams/streamsV2. Outside CW-379 Owned Paths.'
-  ],
-  [
-    'server/utils/services/checkin-service.ts',
-    'Daily check-in reads hrZoneTimes/powerZoneTimes off the V1 relation. Outside CW-379 Owned Paths.'
-  ],
-  [
-    'server/utils/workout-insight-email.ts',
-    'Insight email selects the full V1 series set for its charts. Outside CW-379 Owned Paths.'
-  ]
-])
+const KNOWN_UNMIGRATED = new Map<string, string>()
 
 const SERVER_DIR = fileURLToPath(new URL('../..', import.meta.url))
 const REPO_ROOT = fileURLToPath(new URL('../../..', import.meta.url))
@@ -572,7 +576,15 @@ function findRawStreamReads(): string[] {
   const offenders: string[] = []
   for (const file of collectServerSources(SERVER_DIR)) {
     const path = relative(REPO_ROOT, file)
-    const source = stripComments(readFileSync(file, 'utf8'))
+    let source = stripComments(readFileSync(file, 'utf8'))
+    // V1-by-design: dedup needs a legacy donor identity, never combined presence.
+    // Exempt only this exact metadata projection; other reads in the file still fail.
+    if (path === 'server/utils/services/deduplicationService.ts') {
+      source = source.replace(
+        'select: { id: true, plannedWorkoutId: true, streams: { select: { id: true } } }',
+        'select: { id: true, plannedWorkoutId: true }'
+      )
+    }
 
     if (matches(RAW_STREAMS_RELATION_READ, source)) {
       offenders.push(path)

@@ -199,6 +199,7 @@
   "nutrition_desc_adaptive_engine": "基于训练阶段和耐受性的高级宏观适应。",
   "nutrition_desc_adaptive_engine_secondary": "微调适应性营养参数和补充策略。",
   "nutrition_desc_constraints": "明确饮食偏好和禁忌，以便制定个性化的膳食计划。",
+  "nutrition_constraints_english_only": "膳食检查仅识别英文食物名称，其他语言的膳食不会被检查。",
   "nutrition_desc_enable": "启用周期性营养补充指导和代谢跟踪。",
   "nutrition_desc_fuel_calibration": "根据你的糖原状态转变情况调整补给区间。",
   "nutrition_desc_hydration": "配置训练和比赛所需的液体和钠含量目标值。",

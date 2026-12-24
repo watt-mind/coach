@@ -2,9 +2,10 @@ import type { RecoveryContextItem } from '~/types/recovery-context'
 
 export type WellnessOverlayEvent = RecoveryContextItem
 
-function toDateKey(value: string | Date) {
+function toDateKey(value: string | Date | null | undefined) {
+  if (!value) return null
   const date = value instanceof Date ? value : new Date(value)
-  return date.toISOString().slice(0, 10)
+  return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10)
 }
 
 function getVisibleRangeIndices(
@@ -13,6 +14,7 @@ function getVisibleRangeIndices(
 ): { start: number; end: number } | null {
   const eventStart = toDateKey(event.startAt)
   const eventEnd = toDateKey(event.endAt)
+  if (!eventStart || !eventEnd) return null
 
   let start = -1
   let end = -1
@@ -130,12 +132,12 @@ export function getWellnessEventsForDate(
   events: RecoveryContextItem[],
   value: string | Date | null | undefined
 ) {
-  if (!value) return []
-
   const dateKey = toDateKey(value)
+  if (!dateKey) return []
+
   return events.filter((event) => {
     const start = toDateKey(event.startAt)
     const end = toDateKey(event.endAt)
-    return start <= dateKey && end >= dateKey
+    return Boolean(start && end) && start! <= dateKey && end! >= dateKey
   })
 }

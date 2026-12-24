@@ -20,6 +20,17 @@ export default defineVitestConfig({
         ) {
           return path.resolve(rootDir, 'tests/unit/mocks/fetch.ts')
         }
+      },
+      // Nuxt resolves its own `#build/*` modules before the hook above runs, so
+      // swap the contents of the ones that create the real `$fetch` instead.
+      transform(_code, id) {
+        const file = decodeURIComponent(id).match(
+          /#build\/(fetch(?:-global|-setup)?)(?:\.client|\.server)?\.mjs$/
+        )?.[1]
+        if (!file) return
+        if (file !== 'fetch') return { code: 'export {}', map: null }
+        const mock = JSON.stringify(path.resolve(rootDir, 'tests/unit/mocks/fetch.ts'))
+        return { code: `export * from ${mock}`, map: null }
       }
     }
   ],
@@ -34,6 +45,14 @@ export default defineVitestConfig({
     environment: 'node',
     pool: 'threads',
     globals: true,
+    // Unbundled, date-fns is ~300 ES modules that every isolated test file loads
+    // again (~1s each). Prebundling cut the full run by about 30%.
+    deps: {
+      optimizer: {
+        ssr: { enabled: true, include: ['date-fns', 'date-fns-tz'] },
+        client: { enabled: true, include: ['date-fns', 'date-fns-tz'] }
+      }
+    },
     hookTimeout: 180_000,
     testTimeout: 30_000,
     exclude: ['**/node_modules/**', '**/dist/**', 'e2e/**', '**/.claude/**'],

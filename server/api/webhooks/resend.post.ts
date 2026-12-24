@@ -34,11 +34,12 @@ export default defineEventHandler(async (event) => {
   let payload: any
 
   try {
-    payload = wh.verify(payloadString, {
+    wh.verify(payloadString, {
       'svix-id': svix_id,
       'svix-timestamp': svix_timestamp,
       'svix-signature': svix_signature
     })
+    payload = JSON.parse(payloadString)
   } catch (err: any) {
     console.error('Webhook verification failed', err.message)
     return sendError(event, createError({ statusCode: 400, statusMessage: 'Invalid signature' }))

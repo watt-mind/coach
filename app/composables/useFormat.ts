@@ -34,6 +34,20 @@ export const formatUserDate = (
   }
 }
 
+/**
+ * Format a day kept in a plain timestamp column, such as a goal's target or event date.
+ * Some clients store UTC midnight and others the user's local midnight or end of day.
+ */
+export const formatStoredDay = (
+  date: string | Date,
+  tz: string,
+  formatStr: string = 'MMM d, yyyy'
+) => {
+  if (!date) return ''
+  const isUtcMidnight = new Date(date).getTime() % (24 * 60 * 60 * 1000) === 0
+  return formatUserDate(date, isUtcMidnight ? 'UTC' : tz, formatStr)
+}
+
 export const calculateAge = (dob: Date | string | null | undefined): number => {
   if (!dob) return 0
   try {
@@ -52,8 +66,9 @@ export const calculateAge = (dob: Date | string | null | undefined): number => {
 
 export const formatDuration = (seconds: number) => {
   if (!seconds) return '-'
-  const hours = Math.floor(seconds / 3600)
-  const mins = Math.round((seconds % 3600) / 60)
+  const totalMinutes = Math.round(seconds / 60)
+  const hours = Math.floor(totalMinutes / 60)
+  const mins = totalMinutes % 60
 
   if (hours > 0) {
     return `${hours}h ${mins}m`

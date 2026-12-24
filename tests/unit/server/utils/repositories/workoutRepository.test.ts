@@ -49,6 +49,14 @@ describe('workoutRepository', () => {
       )
     })
 
+    it('should break date ties by id when paging by offset', async () => {
+      await workoutRepository.getForUser(userId, { limit: 1000, offset: 0 })
+
+      expect(prisma.workout.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ orderBy: [{ date: 'desc' }, { id: 'desc' }] })
+      )
+    })
+
     it('should include duplicates if requested', async () => {
       await workoutRepository.getForUser(userId, { includeDuplicates: true })
 

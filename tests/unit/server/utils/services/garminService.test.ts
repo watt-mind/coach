@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { GARMIN_HISTORY_NOT_SHARED_MESSAGE } from '../../../../../shared/garmin'
 import {
   extractGarminActivityCadence,
   extractGarminBodyBatteryScore,
@@ -15,6 +16,7 @@ const { prismaMock } = vi.hoisted(() => ({
       findUnique: vi.fn(),
       findFirst: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
       upsert: vi.fn()
     },
     user: {
@@ -570,6 +572,32 @@ describe('GarminService.processStressDetails', () => {
   })
 })
 
+describe('GarminService.processBodyComp measurements', () => {
+  it('records what Garmin sent, not what the merged record holds', async () => {
+    const { wellnessRepository } =
+      await import('../../../../../server/utils/repositories/wellnessRepository')
+    const { bodyMeasurementService } =
+      await import('../../../../../server/utils/services/bodyMeasurementService')
+    vi.spyOn(wellnessRepository, 'upsert').mockResolvedValue({
+      record: { id: 'wellness-1', date: new Date('2026-03-10'), weight: 70, bodyFat: 18 } as any,
+      isNew: false
+    })
+    const record = vi.spyOn(bodyMeasurementService, 'recordWellnessMetrics').mockResolvedValue()
+
+    await GarminService.processBodyComp('user-1', [
+      { measurementTimeInSeconds: 1773097200, weightInGrams: 71000 }
+    ])
+
+    expect(record).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({ id: 'wellness-1', weight: 71, bodyFat: null }),
+      'garmin'
+    )
+
+    vi.restoreAllMocks()
+  })
+})
+
 describe('GarminService.runIngestGarmin', () => {
   it('triggers backfill when direct REST pulls fail with InvalidPullTokenException', async () => {
     prismaMock.integration.findUnique.mockResolvedValue({
@@ -909,6 +937,48 @@ describe('isGarminExternalUserIdConflict', () => {
     expect(isGarminExternalUserIdConflict(dbError)).toBe(true)
   })
 
+  it('detects the @prisma/adapter-pg 7.10+ P2002 shape that names the violated index', () => {
+    // Since @prisma/adapter-pg 7.10.0 a Postgres 23505 is reported as
+    // `constraint: { index: <constraint name> }` with no `fields`, and
+    // @prisma/client copies the table name onto `meta.table`.
+    const dbError = {
+      code: 'P2002',
+      meta: {
+        modelName: 'Integration',
+        table: 'Integration',
+        driverAdapterError: {
+          name: 'DriverAdapterError',
+          cause: {
+            originalCode: '23505',
+            originalMessage:
+              'duplicate key value violates unique constraint "Integration_provider_externalUserId_key"',
+            kind: 'UniqueConstraintViolation',
+            constraint: { index: 'Integration_provider_externalUserId_key' },
+            table: 'Integration'
+          }
+        }
+      }
+    }
+
+    expect(isGarminExternalUserIdConflict(dbError)).toBe(true)
+  })
+
+  it('ignores the @prisma/adapter-pg 7.10+ P2002 shape for an unrelated index', () => {
+    const dbError = {
+      code: 'P2002',
+      meta: {
+        driverAdapterError: {
+          cause: {
+            kind: 'UniqueConstraintViolation',
+            constraint: { index: 'Integration_userId_provider_key' }
+          }
+        }
+      }
+    }
+
+    expect(isGarminExternalUserIdConflict(dbError)).toBe(false)
+  })
+
   it('detects a classic-engine-shaped P2002 error (meta.target)', () => {
     const dbError = {
       code: 'P2002',
@@ -1024,6 +1094,96 @@ describe('CW-99: concurrent Garmin OAuth callback race', () => {
     await expect(runGarminCallbackUpsert('user-c', 'garmin-ext-2')).rejects.toThrow(
       'connection reset'
     )
+  })
+})
+
+describe('CW-1051: runIngestGarmin when historical data was not shared', () => {
+  it('does not overwrite the explanation with "backfill requested"', async () => {
+    prismaMock.integration.findUnique.mockResolvedValue({
+      id: 'int-123',
+      userId: 'user-123',
+      provider: 'garmin',
+      ingestWorkouts: true,
+      settings: {}
+    })
+    prismaMock.integration.update.mockReset().mockResolvedValue({})
+    vi.spyOn(GarminService, 'startBackfill').mockResolvedValue({
+      status: 'history-not-shared',
+      requested: [],
+      failed: []
+    })
+
+    const fetchers = await import('../../../../../server/utils/garmin')
+    vi.spyOn(fetchers, 'refreshGarminIntegrationPermissions').mockImplementation(
+      async (int: any) => int
+    )
+    for (const fetcher of [
+      'fetchGarminDailies',
+      'fetchGarminSleeps',
+      'fetchGarminHRV',
+      'fetchGarminBodyComps',
+      'fetchGarminUserMetrics',
+      'fetchGarminActivities'
+    ] as const) {
+      vi.spyOn(fetchers, fetcher).mockRejectedValue(new Error('InvalidPullTokenException'))
+    }
+
+    const result = await GarminService.runIngestGarmin({ userId: 'user-123' })
+
+    expect(result.backfillTriggered).toBe(false)
+    const finalWrite = prismaMock.integration.update.mock.lastCall?.[0]
+    expect(finalWrite.data.syncStatus).toBe('SUCCESS')
+    expect(finalWrite.data.errorMessage).toBeUndefined()
+
+    vi.restoreAllMocks()
+  })
+})
+
+describe('CW-1117: the missing-history explanation stays until reconnect', () => {
+  it('is excluded when a permissions webhook clears messages', async () => {
+    prismaMock.integration.updateMany.mockReset().mockResolvedValue({ count: 1 })
+
+    await GarminService.processUserPermissionChanges([
+      { userId: 'garmin-1', permissions: ['ACTIVITY_EXPORT'] }
+    ])
+
+    const [scopeWrite, clearWrite] = prismaMock.integration.updateMany.mock.calls.map((c) => c[0])
+    expect(scopeWrite.data).not.toHaveProperty('errorMessage')
+    expect(clearWrite.where.errorMessage).toEqual({ not: GARMIN_HISTORY_NOT_SHARED_MESSAGE })
+  })
+
+  it('survives a later successful sync', async () => {
+    prismaMock.integration.findUnique.mockResolvedValue({
+      id: 'int-123',
+      userId: 'user-123',
+      provider: 'garmin',
+      ingestWorkouts: true,
+      settings: {},
+      errorMessage: GARMIN_HISTORY_NOT_SHARED_MESSAGE
+    })
+    prismaMock.integration.update.mockReset().mockResolvedValue({})
+    const fetchers = await import('../../../../../server/utils/garmin')
+    vi.spyOn(fetchers, 'refreshGarminIntegrationPermissions').mockImplementation(
+      async (int: any) => int
+    )
+    for (const fetcher of [
+      'fetchGarminDailies',
+      'fetchGarminSleeps',
+      'fetchGarminHRV',
+      'fetchGarminBodyComps',
+      'fetchGarminUserMetrics',
+      'fetchGarminActivities'
+    ] as const) {
+      vi.spyOn(fetchers, fetcher).mockResolvedValue([])
+    }
+
+    await GarminService.runIngestGarmin({ userId: 'user-123' })
+
+    const finalWrite = prismaMock.integration.update.mock.lastCall?.[0]
+    expect(finalWrite.data.syncStatus).toBe('SUCCESS')
+    expect(finalWrite.data.errorMessage).toBeUndefined()
+
+    vi.restoreAllMocks()
   })
 })
 

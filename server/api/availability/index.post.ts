@@ -2,6 +2,28 @@ import { z } from 'zod'
 import { requireAuth } from '../../utils/auth-guard'
 import { availabilityRepository } from '../../utils/repositories/availabilityRepository'
 
+const flag = z.boolean().nullish()
+
+const availabilitySchema = z
+  .array(
+    z.object({
+      dayOfWeek: z.number().int().min(0).max(6),
+      morning: flag,
+      afternoon: flag,
+      evening: flag,
+      preferredTypes: z.any().optional(),
+      indoorOnly: flag,
+      outdoorOnly: flag,
+      gymAccess: flag,
+      bikeAccess: flag,
+      slots: z.array(z.any()).nullish(),
+      notes: z.string().nullish()
+    })
+  )
+  .refine((days) => new Set(days.map((day) => day.dayOfWeek)).size === days.length, {
+    message: 'each day of the week can appear only once'
+  })
+
 defineRouteMeta({
   openAPI: {
     tags: ['Availability'],
@@ -64,14 +86,24 @@ export default defineEventHandler(async (event) => {
   const body = await readBody(event)
 
   // Validate input
-  if (!Array.isArray(body.availability)) {
+  if (!Array.isArray(body?.availability)) {
     throw createError({
       statusCode: 400,
       message: 'Invalid request: availability must be an array'
     })
   }
 
-  const created = await availabilityRepository.updateSchedule(userId, body.availability)
+  const result = availabilitySchema.safeParse(body.availability)
+  if (!result.success) {
+    const issue = result.error.issues[0]
+    const field = issue?.path.length ? `${issue.path.join('.')}: ` : ''
+    throw createError({
+      statusCode: 400,
+      message: `Invalid availability: ${field}${issue?.message}`
+    })
+  }
+
+  const created = await availabilityRepository.updateSchedule(userId, result.data)
 
   return {
     success: true,

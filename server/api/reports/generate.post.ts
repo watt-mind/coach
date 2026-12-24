@@ -2,7 +2,14 @@ import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
 import { dispatchTask } from '../../utils/task-dispatcher'
 import { prisma } from '../../utils/db'
-import { getUserTimezone, getStartOfDaysAgoUTC, getStartOfYearUTC } from '../../utils/date'
+import {
+  getEndOfLocalDateUTC,
+  getStartOfDaysAgoUTC,
+  getStartOfLocalDateUTC,
+  getStartOfYearUTC,
+  getUserTimezone,
+  isValidCalendarDate
+} from '../../utils/date'
 import { assertQuotaAllowed } from '../../utils/quotas/http'
 import { publishTaskRunStartedEvent } from '../../utils/task-run-events'
 
@@ -126,8 +133,12 @@ export default defineEventHandler(async (event) => {
     } else if (customConfig.timeframeType === 'count') {
       dateRangeStart = getStartOfDaysAgoUTC(timezone, 90)
     } else if (customConfig.timeframeType === 'range') {
-      dateRangeStart = new Date(customConfig.startDate)
-      dateRangeEnd = new Date(customConfig.endDate)
+      const { startDate, endDate } = customConfig
+      if (!isValidCalendarDate(String(startDate)) || !isValidCalendarDate(String(endDate))) {
+        throw createError({ statusCode: 400, message: 'Invalid report date range' })
+      }
+      dateRangeStart = getStartOfLocalDateUTC(timezone, startDate)
+      dateRangeEnd = getEndOfLocalDateUTC(timezone, endDate)
     } else {
       dateRangeStart = getStartOfDaysAgoUTC(timezone, 7)
     }

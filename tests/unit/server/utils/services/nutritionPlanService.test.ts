@@ -185,6 +185,116 @@ describe('nutritionPlanService', () => {
       ] as any)
     }
 
+    it.each<[number, number, string | undefined, number]>([
+      [25, 75, undefined, 100],
+      [0, 0, undefined, 100],
+      [25, 75, 'SKIPPED', 75],
+      [25, 75, 'REPLACED', 75]
+    ])(
+      'aggregates persisted splits (%s:%s, excluded %s) exactly once',
+      async (first, second, status, expected) => {
+        vi.mocked(getUserTimezone).mockResolvedValue('UTC')
+        vi.mocked(prisma.nutritionPlan.findFirst).mockResolvedValue({ id: 'plan-1' } as any)
+        vi.mocked(prisma.nutrition.findUnique).mockResolvedValue(null)
+        const rows: any[] = []
+        vi.mocked(prisma.nutritionPlanMeal.upsert).mockImplementation((async (args: any) => {
+          const row = JSON.parse(JSON.stringify({ id: `meal-${rows.length}`, ...args.create }))
+          row.date = new Date(row.date)
+          rows.push(row)
+          return row
+        }) as any)
+        const ingredients = [{ item: 'Oats', quantity: 100, unit: 'g' }]
+        const totals = { carbs: 61, protein: 13, kcal: 389, fat: 7 }
+        await nutritionPlanService.lockMeal(
+          'user-1',
+          '2026-02-15',
+          'PRE_WORKOUT',
+          {
+            title: 'Porridge',
+            ingredients,
+            totals
+          },
+          undefined,
+          {
+            windowAssignments: [
+              { windowType: 'PRE_WORKOUT', windowKey: 'PRE_WORKOUT#1', targetCarbs: first },
+              { windowType: 'PRE_WORKOUT', windowKey: 'PRE_WORKOUT#2', targetCarbs: second }
+            ]
+          }
+        )
+        expect(rows).toHaveLength(2)
+        expect(rows.map((row) => row.mealJson.ingredients)).toEqual([ingredients, ingredients])
+        expect(rows.map((row) => row.mealJson.allocation.ratio)).toEqual(
+          first ? [0.25, 0.75] : [0.5, 0.5]
+        )
+        for (const [macro, total] of Object.entries(totals)) {
+          expect(rows.reduce((sum, row) => sum + row.mealJson.totals[macro], 0)).toBe(total)
+        }
+        if (status) rows[0].status = status
+        mockPlan(rows)
+        const result = await nutritionPlanService.getGroceryList(
+          'user-1',
+          new Date('2026-02-15'),
+          new Date('2026-02-15T23:59:59.999Z')
+        )
+        expect(result.items[0]?.quantity).toBe(expected)
+        expect(result.totals).toEqual({ ingredients: 1, meals: status ? 1 : 2 })
+        expect(result.items[0]?.sourceMeals).toEqual(
+          Array.from({ length: status ? 1 : 2 }, () => ({ date: '2026-02-15', title: 'Porridge' }))
+        )
+        expect(rows.map((row) => row.mealJson.ingredients)).toEqual([ingredients, ingredients])
+      }
+    )
+
+    it('keeps independently locked identical selections at full quantity', async () => {
+      vi.mocked(getUserTimezone).mockResolvedValue('UTC')
+      vi.mocked(prisma.nutritionPlan.findFirst).mockResolvedValue({ id: 'plan-1' } as any)
+      vi.mocked(prisma.nutrition.findUnique).mockResolvedValue(null)
+      const rows: any[] = []
+      vi.mocked(prisma.nutritionPlanMeal.upsert).mockImplementation((async (args: any) => {
+        const row = { id: `meal-${rows.length}`, ...args.create }
+        rows.push(row)
+        return row
+      }) as any)
+      for (const windowKey of ['PRE_WORKOUT#1', 'PRE_WORKOUT#2']) {
+        await nutritionPlanService.lockMeal(
+          'user-1',
+          '2026-02-15',
+          'PRE_WORKOUT',
+          {
+            title: 'Porridge',
+            ingredients: [{ item: 'Oats', quantity: 100, unit: 'g' }],
+            totals: { carbs: 60 }
+          },
+          undefined,
+          { windowKey }
+        )
+      }
+      mockPlan(rows)
+      const result = await nutritionPlanService.getGroceryList(
+        'user-1',
+        new Date('2026-02-15'),
+        new Date('2026-02-15T23:59:59.999Z')
+      )
+      expect(result.items[0]?.quantity).toBe(200)
+      expect(result.totals.meals).toBe(2)
+    })
+
+    it.each([undefined, null, NaN, Infinity, -1, 2, '0.5', 0, 0.25])(
+      'handles persisted allocation ratio %s without poisoning quantities',
+      async (ratio) => {
+        const row = mealWith([{ item: ' Oats ', quantity: '100', unit: 'g' }])
+        Object.assign(row.mealJson, { allocation: { ratio } })
+        mockPlan([row])
+        const result = await nutritionPlanService.getGroceryList(
+          'user-1',
+          new Date('2026-02-15'),
+          new Date('2026-02-15T23:59:59.999Z')
+        )
+        expect(result.items[0]?.quantity).toBe(ratio === 0 ? 0 : ratio === 0.25 ? 25 : 100)
+      }
+    )
+
     it('sums quantities of the same ingredient and unit', async () => {
       mockPlan([
         mealWith([{ item: 'Oats', quantity: 80, unit: 'g' }], 'meal-1', 'DAILY_BASE:breakfast'),
@@ -820,5 +930,146 @@ describe('metabolicService.calculateFuelingPlansForRange batching (CW-83)', () =
     await metabolicService.calculateFuelingPlanForDate(userId, date, { persist: false })
 
     expect(buildDayFuelingPlan).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('reconcileLoggedMealsForDate stale automatic completion (CW-832)', () => {
+  const date = '2026-02-15'
+  const window = {
+    type: 'DAILY_BASE',
+    slotName: 'Breakfast',
+    startTime: '2026-02-15T07:00:00Z',
+    endTime: '2026-02-15T09:00:00Z'
+  }
+  let meals: any[]
+  let nutrition: any
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    meals = [
+      {
+        id: 'meal-1',
+        windowType: 'DAILY_BASE:breakfast',
+        status: 'DONE',
+        actualNutritionItemId: 'food-1',
+        mealJson: {
+          title: 'Oats',
+          ingredients: [{ item: 'Oats' }],
+          isLogged: true,
+          loggedAt: 'old'
+        }
+      }
+    ]
+    nutrition = {
+      id: 'nutrition-1',
+      breakfast: [],
+      lunch: [],
+      dinner: [],
+      snacks: [],
+      fuelingPlan: { windows: [window] }
+    }
+    vi.mocked(nutritionRepository.getByDate).mockImplementation(async () => nutrition)
+    vi.mocked(prisma.nutritionPlan.findMany).mockImplementation(async () => [{ meals }] as any)
+    vi.mocked(prisma.nutritionPlan.findFirst).mockImplementation(async () => ({ meals }) as any)
+    vi.mocked(prisma.nutrition.findUnique).mockImplementation(async () => nutrition)
+    vi.mocked(prisma.nutritionPlanMeal.update).mockImplementation((async ({ where, data }: any) => {
+      const meal = meals.find((meal) => meal.id === where.id)
+      Object.assign(meal, data)
+      return meal
+    }) as any)
+  })
+
+  const reconcile = () => nutritionPlanService.reconcileLoggedMealsForDate('user-1', date, 'UTC')
+
+  it.each(['deleted', 'moved'])(
+    'clears a %s automatic match and refreshes locks',
+    async (action) => {
+      if (action === 'moved')
+        nutrition.breakfast = [{ id: 'food-1', logged_at: '2026-02-15T12:00:00Z' }]
+      await reconcile()
+      expect(meals[0]).toMatchObject({
+        status: 'PLANNED',
+        actualNutritionItemId: null,
+        mealJson: {
+          title: 'Oats',
+          ingredients: [{ item: 'Oats' }],
+          isLogged: false,
+          loggedAt: null
+        }
+      })
+      expect(prisma.nutrition.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            fuelingPlan: {
+              windows: [
+                expect.objectContaining({
+                  isLocked: true,
+                  lockedMealId: 'meal-1',
+                  lockedMeal: expect.objectContaining({ isLogged: false, loggedAt: null })
+                })
+              ]
+            }
+          }
+        })
+      )
+      await reconcile()
+      expect(prisma.nutritionPlanMeal.update).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it('replaces stale linkage once, never uses one food for two meals, and remains idempotent', async () => {
+    nutrition.breakfast = [{ id: 'replacement', logged_at: '2026-02-15T08:00:00Z' }]
+    meals.push({ ...meals[0], id: 'meal-2' })
+    await reconcile()
+    expect(meals[0]).toMatchObject({ status: 'DONE', actualNutritionItemId: 'replacement' })
+    expect(meals[1]).toMatchObject({ status: 'PLANNED', actualNutritionItemId: null })
+    const snapshot = structuredClone(meals)
+    await reconcile()
+    expect(meals).toEqual(snapshot)
+  })
+
+  it('preserves skipped and manual completion even when intake matches', async () => {
+    meals[0].status = 'SKIPPED'
+    meals.push({
+      id: 'manual',
+      windowType: 'DAILY_BASE:breakfast',
+      status: 'DONE',
+      actualNutritionItemId: null,
+      mealJson: { title: 'Manual', completedAt: 'explicit' }
+    })
+    nutrition.breakfast = [{ id: 'replacement', logged_at: '2026-02-15T08:00:00Z' }]
+    const snapshot = structuredClone(meals)
+    await reconcile()
+    expect(meals).toEqual(snapshot)
+    expect(prisma.nutritionPlanMeal.update).not.toHaveBeenCalled()
+  })
+
+  it('clears legacy logged markers without linkage and preserves explicit completion on linked meals', async () => {
+    meals[0].actualNutritionItemId = null
+    meals.push({
+      ...structuredClone(meals[0]),
+      id: 'explicit',
+      actualNutritionItemId: 'deleted',
+      mealJson: { ...meals[0].mealJson, completedAt: 'manual-completion' }
+    })
+    await reconcile()
+    expect(meals[0]).toMatchObject({
+      status: 'PLANNED',
+      actualNutritionItemId: null,
+      mealJson: { isLogged: false, loggedAt: null }
+    })
+    expect(meals[1]).toMatchObject({
+      status: 'DONE',
+      actualNutritionItemId: null,
+      mealJson: { completedAt: 'manual-completion', isLogged: false, loggedAt: null }
+    })
+  })
+
+  it('retains all state when no nutrition record exists', async () => {
+    nutrition = null
+    const snapshot = structuredClone(meals)
+    expect(await reconcile()).toEqual([])
+    expect(meals).toEqual(snapshot)
+    expect(prisma.nutrition.update).not.toHaveBeenCalled()
   })
 })

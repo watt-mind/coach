@@ -1,19 +1,11 @@
 import { useTranslate } from '@tolgee/vue'
+import { resolveTranslation } from './resolveTranslation'
 
 export function useAdminStatsI18n() {
   const { t } = useTranslate('admin-stats')
 
-  const tr = (key: string, fallback: string, params?: Record<string, string | number>) => {
-    if (typeof t.value !== 'function') return fallback
-    let translated = t.value(key)
-    if (translated === key) translated = fallback
-    if (params) {
-      for (const [name, value] of Object.entries(params)) {
-        translated = translated.replace(`{${name}}`, String(value))
-      }
-    }
-    return translated
-  }
+  const tr = (key: string, fallback: string, params?: Record<string, string | number>) =>
+    resolveTranslation(t?.value, 'useAdminStatsI18n', key, fallback, params)
 
   return { tr }
 }

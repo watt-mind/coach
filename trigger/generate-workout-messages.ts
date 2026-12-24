@@ -113,7 +113,7 @@ export const generateWorkoutMessagesTask = task({
       syncStatus: workout.syncStatus,
       allowDiagnostics: true,
       refs: {
-        ftp: Number(sportSettings?.ftp || 250),
+        ftp: Number(sportSettings?.ftp || 0),
         lthr: Number(sportSettings?.lthr || 0),
         maxHr: Number(sportSettings?.maxHr || 0),
         thresholdPace: Number(sportSettings?.thresholdPace || 0)

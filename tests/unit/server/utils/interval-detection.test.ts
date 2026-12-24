@@ -11,6 +11,30 @@ import {
 import { getActualIntervalsForAnalysis } from '../../../../server/utils/workout-analysis-facts'
 
 describe('detectIntervals', () => {
+  it('leaves heart-rate sensor gaps out of an interval average', () => {
+    const heartrate = [
+      ...Array.from({ length: 600 }, () => 110),
+      ...Array.from({ length: 600 }, () => 165),
+      ...Array.from({ length: 600 }, () => 110)
+    ]
+    heartrate.fill(0, 900, 910)
+    const time = heartrate.map((_, index) => index)
+
+    const withReadings = detectIntervals(time, heartrate, 'heartrate', 150).filter((interval) =>
+      heartrate.slice(interval.start_index, interval.end_index + 1).some((hr) => hr > 0)
+    )
+
+    expect(withReadings.length).toBeGreaterThan(0)
+    for (const interval of withReadings) {
+      const readings = heartrate
+        .slice(interval.start_index, interval.end_index + 1)
+        .filter((hr) => hr > 0)
+      expect(interval.avg_heartrate).toBeCloseTo(
+        readings.reduce((sum, hr) => sum + hr, 0) / readings.length
+      )
+    }
+  })
+
   it('preserves the final recovery block before cooldown for plan-guided detection', () => {
     const warmup = Array.from({ length: 1200 }, () => 127)
     const work1 = Array.from({ length: 480 }, () => 153)

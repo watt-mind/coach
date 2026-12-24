@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const { prismaMock } = vi.hoisted(() => ({
   prismaMock: {
     chatMessage: {
-      findMany: vi.fn()
+      findMany: vi.fn(),
+      findFirst: vi.fn()
     }
   }
 }))
@@ -12,12 +13,14 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: prismaMock
 }))
 
-const { buildCanonicalApprovalResponse } =
+const { buildCanonicalApprovalResponse, denyCancelledApproval } =
   await import('../../../../../server/utils/chat/approval-continuation')
 
 describe('buildCanonicalApprovalResponse', () => {
   beforeEach(() => {
     prismaMock.chatMessage.findMany.mockReset()
+    prismaMock.chatMessage.findFirst.mockReset()
+    prismaMock.chatMessage.findFirst.mockResolvedValue(null)
   })
 
   it('builds a canonical approval response for a pending approval', async () => {
@@ -63,6 +66,124 @@ describe('buildCanonicalApprovalResponse', () => {
       })
     ).rejects.toMatchObject({
       statusCode: 400
+    })
+  })
+})
+
+describe('drafts cancelled by a text reply', () => {
+  const at = (seconds: number) => new Date(Date.UTC(2026, 0, 1, 10, 0, seconds))
+
+  const draft = (seconds: number, approvalIds: string[], finishedSeconds?: number) => ({
+    id: `assistant-${seconds}`,
+    roomId: 'room-1',
+    senderId: 'ai_agent',
+    createdAt: at(seconds),
+    metadata: { pendingApprovals: approvalIds.map((toolCallId) => ({ toolCallId })) },
+    turn: finishedSeconds === undefined ? null : { finishedAt: at(finishedSeconds) }
+  })
+  const text = (seconds: number, roomId = 'room-1') => ({
+    id: `user-${seconds}`,
+    roomId,
+    senderId: 'user-1',
+    createdAt: at(seconds),
+    metadata: {}
+  })
+  const toolRow = (seconds: number) => ({
+    id: `tool-${seconds}`,
+    roomId: 'room-1',
+    senderId: 'system_tool',
+    createdAt: at(seconds),
+    metadata: { toolResponse: [{ type: 'tool-result', toolCallId: 'approval-1' }] }
+  })
+
+  const storeMessages = (rows: any[]) => {
+    prismaMock.chatMessage.findMany.mockImplementation(async ({ where }: any) =>
+      rows
+        .filter((row) => row.roomId === where.roomId && row.senderId === where.senderId)
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+    )
+    prismaMock.chatMessage.findFirst.mockImplementation(
+      async ({ where }: any) =>
+        rows.find(
+          (row) =>
+            row.roomId === where.roomId &&
+            !where.senderId.notIn.includes(row.senderId) &&
+            row.createdAt > where.createdAt.gt &&
+            (!where.createdAt.lt || row.createdAt < where.createdAt.lt)
+        ) ?? null
+    )
+  }
+
+  const respond = (approvalId: string, approved = true) =>
+    buildCanonicalApprovalResponse({ roomId: 'room-1', approvalId, approved })
+
+  it('rejects an old approval but accepts the re-created draft', async () => {
+    storeMessages([text(0), draft(1, ['approval-1'], 5), text(10), draft(11, ['approval-2'], 15)])
+
+    await expect(respond('approval-1')).rejects.toMatchObject({ statusCode: 409 })
+    await expect(respond('approval-2')).resolves.toMatchObject({ approved: true })
+  })
+
+  it('still accepts an explicit denial of a cancelled draft', async () => {
+    storeMessages([draft(1, ['approval-1'], 5), text(10)])
+
+    await expect(respond('approval-1', false)).resolves.toMatchObject({ approved: false })
+  })
+
+  it('allows approving several pending actions one at a time', async () => {
+    storeMessages([
+      text(0),
+      draft(1, ['approval-1', 'approval-2'], 5),
+      toolRow(10),
+      draft(11, [], 12)
+    ])
+
+    await expect(respond('approval-2')).resolves.toMatchObject({ approved: true })
+  })
+
+  it('ignores messages sent before the draft was finished, at the same time, or elsewhere', async () => {
+    storeMessages([draft(1, ['approval-1'], 5), text(3), text(5), text(10, 'room-2')])
+
+    await expect(respond('approval-1')).resolves.toMatchObject({ approved: true })
+  })
+
+  it('uses the draft creation time when its turn is gone', async () => {
+    storeMessages([draft(1, ['approval-1']), text(3)])
+
+    await expect(respond('approval-1')).rejects.toMatchObject({ statusCode: 409 })
+  })
+
+  describe('denyCancelledApproval', () => {
+    const history = (respondedSeconds: number) => [
+      { id: 'assistant-1', role: 'assistant', parts: [] },
+      {
+        id: 'tool-1',
+        role: 'tool',
+        createdAt: at(respondedSeconds).toISOString(),
+        parts: [
+          {
+            type: 'tool-approval-response',
+            toolCallId: 'approval-1',
+            approvalId: 'approval-1',
+            approved: true
+          }
+        ]
+      }
+    ]
+
+    it('denies a stored approval that followed a text reply', async () => {
+      storeMessages([draft(1, ['approval-1'], 5), text(10)])
+
+      const result = await denyCancelledApproval('room-1', history(20))
+
+      expect(result[1].parts[0]).toMatchObject({ approvalId: 'approval-1', approved: false })
+    })
+
+    it('keeps an approval given before the next message', async () => {
+      storeMessages([draft(1, ['approval-1'], 5), text(30)])
+      const messages = history(20)
+
+      await expect(denyCancelledApproval('room-1', messages)).resolves.toBe(messages)
     })
   })
 })

@@ -384,7 +384,7 @@ export interface WorkoutAnalysisDataOptions {
  * if that literal changes, this one has to change with it or the prompt and the
  * facts can once again disagree about which segmentation won.
  */
-function resolveIntervalArbitrationRefs(workout: any, sportSettings: any) {
+export function resolveIntervalArbitrationRefs(workout: any, sportSettings: any) {
   return {
     ftp: Number(sportSettings?.ftp || workout?.ftp || 0),
     lthr: Number(sportSettings?.lthr || 0),
@@ -896,6 +896,14 @@ export function buildAnalysisFactsPromptBlock(
           path: 'performanceSignals.applicability.pacingDrift.reason',
           label: 'Pacing Drift Applicability Reason'
         },
+        {
+          path: 'performanceSignals.applicability.cadenceStability.applicable',
+          label: 'Cadence Stability Applicable'
+        },
+        {
+          path: 'performanceSignals.applicability.cadenceStability.reason',
+          label: 'Cadence Stability Applicability Reason'
+        },
         { path: 'performanceSignals.decoupling.interpretable', label: 'Decoupling Interpretable' },
         { path: 'performanceSignals.decoupling.reason', label: 'Decoupling Reason' },
         { path: 'performanceSignals.decoupling.effective', label: 'Decoupling Effective' },
@@ -1342,7 +1350,8 @@ This workout was linked to a planned training session. Compare the actual execut
 
     // Extract detailed structured plan if available (from numeric target fields, not step title text)
     const formattedPlan = formatStructuredPlanForPrompt(plannedWorkout.structuredWorkout, {
-      ftp: workoutData.ftp || sportSettings?.ftp || null
+      ftp: workoutData.ftp || sportSettings?.ftp || null,
+      workoutType: plannedWorkout.type || workoutData.type
     })
     if (formattedPlan !== 'N/A') {
       prompt += `### Structured Plan (Target Intervals)\n`

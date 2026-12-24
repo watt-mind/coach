@@ -1,7 +1,9 @@
+import { attachStreamsToWorkouts } from '../repositories/workoutStreamRepository'
 import { dailyCheckinRepository } from '../repositories/dailyCheckinRepository'
 import {
   formatUserDate,
   formatDateUTC,
+  formatStoredDay,
   getUserLocalDate,
   getUserTimezone,
   calculateAge
@@ -239,19 +241,13 @@ export async function runGenerateDailyCheckin(payload: GenerateDailyCheckinPaylo
 
       wellnessRepository.getByDate(userId, today),
 
-      workoutRepository.getForUser(userId, {
-        startDate: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000),
-        orderBy: { date: 'desc' },
-        includeDuplicates: false,
-        include: {
-          streams: {
-            select: {
-              hrZoneTimes: true,
-              powerZoneTimes: true
-            }
-          }
-        }
-      }),
+      workoutRepository
+        .getForUser(userId, {
+          startDate: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000),
+          orderBy: { date: 'desc' },
+          includeDuplicates: false
+        })
+        .then((workouts) => attachStreamsToWorkouts(workouts, { baselineOnly: true })),
 
       prisma.user.findUnique({
         where: { id: userId },
@@ -423,7 +419,7 @@ ATHLETE CONTEXT:
       prompt += `\nACTIVE ATHLETE GOALS:\n`
       activeGoals.forEach((g) => {
         const targetStr = g.targetDate
-          ? formatDateUTC(g.targetDate, 'yyyy-MM-dd')
+          ? formatStoredDay(g.targetDate, userTimezone)
           : 'No target date'
         prompt += `- [${g.type}] ${g.title} (Target: ${targetStr})\n`
       })

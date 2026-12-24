@@ -9,14 +9,189 @@ import {
   formatUserDate,
   formatDateUTC,
   getStartOfLocalDateUTC,
-  getEndOfLocalDateUTC
+  getEndOfLocalDateUTC,
+  parseWorkoutInstant
 } from '../../utils/date'
 import type { AiSettings } from '../ai-user-settings'
 import { hasProtectedIntervalsTags, mergeWorkoutTags } from '../workout-tags'
-import { calculateWorkoutStress } from '../calculate-workout-stress'
+import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
 import { metabolicService } from '../services/metabolicService'
 import { isNutritionTrackingEnabled } from '../nutrition/feature'
 import { enqueueWorkoutAnalysis } from '../workout-analysis-enqueue'
+import { getQuotaStatus } from '../quotas/engine'
+import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
+import { resolveIntervalArbitrationRefs } from '../services/workout-analysis-prompt'
+import {
+  getActualIntervalsForAnalysis,
+  getActualIntervalsSourceForAnalysis
+} from '../workout-analysis-facts'
+
+// get_workout_details output is an allowlist: whole records carry provider payloads
+// (rawJson), share tokens and GPS data that must not reach the model or chat history.
+const COMPLETED_DETAIL_FIELDS = [
+  'id',
+  'title',
+  'description',
+  'type',
+  'tags',
+  'durationSec',
+  'elapsedTimeSec',
+  'distanceMeters',
+  'elevationGain',
+  'averageWatts',
+  'maxWatts',
+  'normalizedPower',
+  'weightedAvgWatts',
+  'averageHr',
+  'maxHr',
+  'averageCadence',
+  'maxCadence',
+  'averageSpeed',
+  'avgTemp',
+  'trainer',
+  'commute',
+  'tss',
+  'trainingLoad',
+  'hrLoad',
+  'trimp',
+  'intensity',
+  'kilojoules',
+  'calories',
+  'carbsUsed',
+  'ftp',
+  'variabilityIndex',
+  'efficiencyFactor',
+  'decoupling',
+  'powerHrRatio',
+  'polarizationIndex',
+  'lrBalance',
+  'workAboveFtp',
+  'wPrime',
+  'wBalDepletion',
+  'strainScore',
+  'rpe',
+  'sessionRpe',
+  'feel',
+  'notes',
+  'overallScore',
+  'technicalScore',
+  'effortScore',
+  'pacingScore',
+  'executionScore',
+  'plannedWorkoutId'
+]
+
+const PLANNED_DETAIL_FIELDS = [
+  'id',
+  'title',
+  'description',
+  'type',
+  'category',
+  'startTime',
+  'durationSec',
+  'distanceMeters',
+  'tss',
+  'workIntensity',
+  'targetArea',
+  'structuredWorkout',
+  'fuelingStrategy',
+  'completed',
+  'completionStatus'
+]
+
+const TRAINING_WEEK_FIELDS = [
+  'id',
+  'weekNumber',
+  'startDate',
+  'endDate',
+  'volumeTargetMinutes',
+  'tssTarget',
+  'isRecovery',
+  'focus',
+  'focusLabel',
+  'explanation'
+]
+
+function pickFields(record: Record<string, any>, fields: string[]) {
+  return Object.fromEntries(
+    fields.filter((field) => record[field] !== undefined).map((field) => [field, record[field]])
+  )
+}
+
+function toPlannedDetails(planned: Record<string, any>) {
+  return {
+    ...pickFields(planned, PLANNED_DETAIL_FIELDS),
+    date: planned.date ? formatDateUTC(planned.date) : undefined,
+    trainingWeek: planned.trainingWeek
+      ? pickFields(planned.trainingWeek, TRAINING_WEEK_FIELDS)
+      : null
+  }
+}
+
+function toCompletedDetails(workout: Record<string, any>, timezone: string) {
+  const { streams, plannedWorkout } = workout
+
+  return {
+    ...pickFields(workout, COMPLETED_DETAIL_FIELDS),
+    date: formatUserDate(workout.date, timezone),
+    plannedWorkout: plannedWorkout
+      ? {
+          ...pickFields(plannedWorkout, PLANNED_DETAIL_FIELDS),
+          ...(plannedWorkout.date ? { date: formatDateUTC(plannedWorkout.date) } : {})
+        }
+      : null,
+    streams: streams
+      ? {
+          avgPacePerKm: streams.avgPacePerKm,
+          paceVariability: streams.paceVariability,
+          hrZoneTimes: streams.hrZoneTimes,
+          powerZoneTimes: streams.powerZoneTimes,
+          paceZones: streams.paceZones,
+          pacingStrategy: streams.pacingStrategy
+        }
+      : null
+  }
+}
+
+// A zero average is an unmeasured channel, not a figure to quote
+function roundMeasured(value: number | null, decimals = 0) {
+  return value ? Number(value.toFixed(decimals)) : null
+}
+
+// The same interval set the workout analysis uses, so chat and analysis agree on each rep
+async function resolveDetailIntervals(userId: string, workout: Record<string, any>) {
+  try {
+    const sportSettings = await sportSettingsRepository.getForActivityType(
+      userId,
+      workout.type || ''
+    )
+    const refs = resolveIntervalArbitrationRefs(workout, sportSettings)
+    const actual = getActualIntervalsForAnalysis(workout, workout.plannedWorkout, refs)
+    let workRep = 0
+
+    return {
+      intervals: actual.map((interval, index) => ({
+        index: index + 1,
+        workRep: interval.classification === 'work' ? ++workRep : null,
+        type: interval.type,
+        classification: interval.classification,
+        startIndex: interval.startIndex,
+        endIndex: interval.endIndex,
+        durationSec: interval.durationSeconds,
+        avgPower: roundMeasured(interval.avgPower),
+        avgHr: roundMeasured(interval.avgHr),
+        avgSpeed: roundMeasured(interval.avgSpeed, 2),
+        intensityFactor: interval.intensity === null ? null : Number(interval.intensity.toFixed(2))
+      })),
+      intervalsSource: actual.length
+        ? getActualIntervalsSourceForAnalysis(workout, workout.plannedWorkout, refs)
+        : ('none' as const)
+    }
+  } catch (error) {
+    console.error('get_workout_details interval resolution failed', error)
+    return { intervals: [], intervalsSource: 'none' as const }
+  }
+}
 
 export const workoutTools = (userId: string, timezone: string, aiSettings: AiSettings) => ({
   get_recent_workouts: tool({
@@ -115,7 +290,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
 
   get_workout_details: tool({
     description:
-      'Get detailed metrics for a specific workout, including summary scores, planned targets, and metadata.',
+      'Get detailed metrics for a specific workout, including summary scores, planned targets, metadata and the executed intervals of a completed workout. Take figures for a part of a session (a rep, a set, a warmup) only from `intervals` (speed in m/s, `workRep` numbers the work reps). If `intervals` is empty or a value is null, say it is unavailable; never substitute a whole-session figure.',
     inputSchema: z.object({
       workout_id: z.string().describe('The ID of the workout to analyze')
     }),
@@ -137,28 +312,14 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
 
           if (!planned) return { error: 'Workout not found' }
 
-          return {
-            ...planned,
-            isPlanned: true,
-            date: formatDateUTC(planned.date)
-          }
+          return { ...toPlannedDetails(planned), isPlanned: true }
         }
 
         const workout = await attachStreamToWorkout(workoutRecord)
 
         return {
-          ...workout,
-          date: formatUserDate(workout.date, timezone),
-          streams: workout.streams
-            ? {
-                avgPacePerKm: workout.streams.avgPacePerKm,
-                paceVariability: workout.streams.paceVariability,
-                hrZoneTimes: workout.streams.hrZoneTimes,
-                powerZoneTimes: workout.streams.powerZoneTimes,
-                paceZones: workout.streams.paceZones,
-                pacingStrategy: workout.streams.pacingStrategy
-              }
-            : null
+          ...toCompletedDetails(workout, timezone),
+          ...(await resolveDetailIntervals(userId, workout))
         }
       } catch (error: any) {
         console.error('get_workout_details primary fetch failed', {
@@ -185,7 +346,6 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
             notes: true,
             description: true,
             plannedWorkoutId: true,
-            rawJson: true,
             plannedWorkout: {
               select: {
                 id: true,
@@ -206,19 +366,11 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
           // path had already failed. Same repository the primary path uses, so
           // both paths see the same generations of stream data.
           const withStreams = await attachStreamToWorkout(fallbackWorkout)
+          // The degraded select has no provider laps, so no interval set is claimed here
           return {
-            ...withStreams,
-            date: formatUserDate(fallbackWorkout.date, timezone),
-            streams: withStreams.streams
-              ? {
-                  avgPacePerKm: withStreams.streams.avgPacePerKm,
-                  paceVariability: withStreams.streams.paceVariability,
-                  hrZoneTimes: withStreams.streams.hrZoneTimes,
-                  powerZoneTimes: withStreams.streams.powerZoneTimes,
-                  paceZones: withStreams.streams.paceZones,
-                  pacingStrategy: withStreams.streams.pacingStrategy
-                }
-              : null,
+            ...toCompletedDetails(withStreams, timezone),
+            intervals: [],
+            intervalsSource: 'none' as const,
             degraded: true
           }
         }
@@ -230,12 +382,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
 
         if (!planned) return { error: 'Workout not found' }
 
-        return {
-          ...planned,
-          isPlanned: true,
-          date: formatDateUTC(planned.date),
-          degraded: true
-        }
+        return { ...toPlannedDetails(planned), isPlanned: true, degraded: true }
       }
     }
   }),
@@ -277,13 +424,32 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
         !Array.isArray(workout.aiAnalysisJson)
 
       let queueResult: Awaited<ReturnType<typeof enqueueWorkoutAnalysis>> | undefined
-      if (workout.aiAnalysisStatus === 'NOT_STARTED' || workout.aiAnalysisStatus === 'FAILED') {
+      const status = workout.aiAnalysisStatus
+      const quotaSkipped = status === 'QUOTA_EXCEEDED'
+      if (quotaSkipped) {
+        const quota = await getQuotaStatus(userId, 'workout_analysis')
+        if (quota && !quota.allowed) {
+          const reset = quota.resetsAt
+            ? ` It resets on ${formatUserDate(new Date(quota.resetsAt), timezone, 'yyyy-MM-dd HH:mm')} (${timezone}).`
+            : ''
+          return {
+            ...analysisResult,
+            ...(hasStructuredAnalysis ? {} : { aiAnalysis }),
+            date: formatUserDate(workout.date, timezone),
+            analysis_queued: false,
+            message: `Deep analysis was not queued because the workout analysis quota is used up.${reset} Tell the athlete this and summarize the available metrics.`
+          }
+        }
+      }
+
+      if (!status || status === 'NOT_STARTED' || status === 'FAILED' || quotaSkipped) {
         try {
           queueResult = await enqueueWorkoutAnalysis({
             workoutId: workout_id,
             userId,
-            currentStatus: workout.aiAnalysisStatus,
-            source: 'MANUAL'
+            currentStatus: status,
+            source: 'MANUAL',
+            allowReanalysis: quotaSkipped
           })
         } catch (error: any) {
           return {
@@ -466,17 +632,21 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
         if (distance_meters !== undefined) updateData.distanceMeters = distance_meters
         if (training_load !== undefined) updateData.trainingLoad = training_load
         if (tss !== undefined) updateData.tss = tss
-        if (rpe !== undefined) {
-          updateData.rpe = rpe
-          const durationSec = duration_seconds ?? workout?.durationSec
-          if (typeof durationSec === 'number' && durationSec > 0) {
-            updateData.sessionRpe = Math.round(rpe * (durationSec / 60))
+        if (rpe !== undefined) updateData.rpe = rpe
+        // Session-RPE load is derived from both values, so either edit recomputes it
+        if (rpe !== undefined || duration_seconds !== undefined) {
+          const effort = rpe ?? workout.rpe
+          const durationSec = duration_seconds ?? workout.durationSec
+          if (!(Number(durationSec) > 0)) {
+            updateData.sessionRpe = null
+          } else if (effort) {
+            updateData.sessionRpe = Math.round(effort * (durationSec / 60))
           }
         }
         if (feel !== undefined) updateData.feel = feel
 
         if (date !== undefined) {
-          const parsedDate = new Date(date)
+          const parsedDate = parseWorkoutInstant(date, timezone)
           if (Number.isNaN(parsedDate.getTime())) {
             return { error: 'Invalid date format. Use ISO date/time or YYYY-MM-DD.' }
           }
@@ -488,6 +658,35 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
         }
 
         const updatedWorkout = await workoutRepository.update(workout_id, updateData)
+
+        // The day's fueling plan depends on these; a moved workout changes both days
+        const changesFueling = (
+          ['date', 'type', 'durationSec', 'trainingLoad', 'tss'] as const
+        ).some((field) => field in updateData)
+        if (changesFueling) {
+          try {
+            if (await isNutritionTrackingEnabled(userId)) {
+              await metabolicService.refreshFuelingPlanForWorkout(userId, workout.date)
+              if (updateData.date && updateData.date.getTime() !== workout.date.getTime()) {
+                await metabolicService.refreshFuelingPlanForWorkout(userId, updateData.date)
+              }
+            }
+          } catch (err) {
+            console.error('[WorkoutTool] Failed to trigger fueling regeneration:', err)
+          }
+        }
+
+        if (!workout.isDuplicate && (date !== undefined || tss !== undefined)) {
+          try {
+            await recalculateStressAfterDate(
+              userId,
+              updatedWorkout.date < workout.date ? updatedWorkout.date : workout.date
+            )
+          } catch (error) {
+            console.error('Error recalculating training load after workout update:', error)
+          }
+        }
+
         return {
           success: true,
           message:
@@ -591,7 +790,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
       rpe,
       planned_workout_id
     }) => {
-      const parsedDate = new Date(date)
+      const parsedDate = parseWorkoutInstant(date, timezone)
       if (Number.isNaN(parsedDate.getTime())) {
         return { error: 'Invalid date format. Use ISO date/time or YYYY-MM-DD.' }
       }
@@ -631,9 +830,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
 
         try {
           if (await isNutritionTrackingEnabled(userId)) {
-            await metabolicService.calculateFuelingPlanForDate(userId, workout.date, {
-              persist: true
-            })
+            await metabolicService.refreshFuelingPlanForWorkout(userId, workout.date)
           }
         } catch (err) {
           console.error('[ManualWorkoutCreate] Failed to trigger regeneration:', err)

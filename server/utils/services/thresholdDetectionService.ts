@@ -365,7 +365,7 @@ export const thresholdDetectionService = {
     const currentLthr = sportSettings?.lthr || workout.user?.lthr
     const currentFtp = sportSettings?.ftp || workout.user?.ftp
     const currentMaxHr = sportSettings?.maxHr || (workout.user as any)?.maxHr
-    const currentThresholdPace = sportSettings?.thresholdPace
+    const currentThresholdPace = sportSettings?.thresholdPace // stored as m/s
 
     // 2. Heart Rate Threshold & Max HR Detection
     if (
@@ -414,20 +414,18 @@ export const thresholdDetectionService = {
       // reference and therefore no nomination: a missing recommendation is
       // invisible and the athlete can still set their max HR by hand, while a
       // wrong one silently rewrites every zone they train by.
-      const workoutMaxHr = workout.maxHr || Math.max(...(workout.streams.heartrate as number[]))
+      // Both directions of the max HR branch share CW-395's gate (CW-449): the
+      // value only ratchets upward, so one accepted artifact is permanent. The
+      // peak is read from the stream because the device-reported
+      // `workout.maxHr` is itself an unvetted raw maximum.
+      const hrStats = getHrStats(workout)
+      const hrTrustworthy = hrStats.usable && !hrStats.artifactFlag
+      const plausiblePeak = hrTrustworthy ? getPlausibleHrPeak(workout) : null
       let nominatedMaxHr: number | null = null
 
       if (hasPreviousValue(currentMaxHr)) {
-        // Improvement path, untouched: beating a stored max HR is its own
-        // evidence, and the value only ever ratchets upward.
-        if (workoutMaxHr > currentMaxHr) nominatedMaxHr = workoutMaxHr
+        if (plausiblePeak && plausiblePeak > currentMaxHr) nominatedMaxHr = plausiblePeak
       } else {
-        const hrStats = getHrStats(workout)
-        // Note this reads the stream rather than `workout.maxHr`: the
-        // device-reported maximum is itself an unvetted raw maximum, which is
-        // precisely the number a first detection must not take on trust.
-        const plausiblePeak =
-          hrStats.usable && !hrStats.artifactFlag ? getPlausibleHrPeak(workout) : null
         const nearMaximalFloor = agePredictedMaxHrFloor((workout.user as any)?.dob)
 
         if (plausiblePeak && nearMaximalFloor && plausiblePeak >= nearMaximalFloor) {
@@ -441,7 +439,7 @@ export const thresholdDetectionService = {
             jumpRatio: hrStats.jumpRatio,
             plausiblePeak,
             nearMaximalFloor,
-            rawWorkoutMaxHr: workoutMaxHr,
+            rawWorkoutMaxHr: workout.maxHr,
             reason: !plausiblePeak
               ? 'no_trustworthy_hr'
               : !nearMaximalFloor
@@ -515,8 +513,9 @@ export const thresholdDetectionService = {
         //
         // The athlete who already has an LTHR is vouched for by the improvement
         // test: a 20 minute peak that beats their known threshold is itself the
-        // evidence, and the value only ever ratchets upward. That path is
-        // deliberately untouched.
+        // evidence, and the value only ever ratchets upward. The window average
+        // absorbs a lone spike but not a sustained burst of strap static, so the
+        // telemetry has to be trustworthy too (CW-449).
         //
         // The athlete who has none had, until CW-420, no path at all — the
         // branch required `currentLthr` to be truthy, so a first-time athlete
@@ -536,7 +535,7 @@ export const thresholdDetectionService = {
         let accepted: boolean
 
         if (currentLthr) {
-          accepted = estimatedLthr > currentLthr && minMet
+          accepted = estimatedLthr > currentLthr && minMet && hrTrustworthy
         } else {
           const evidence = corroborateThresholdEffortWithWorkRate({
             times: workout.streams.time as number[],
@@ -545,13 +544,14 @@ export const thresholdDetectionService = {
             startSec: peak20m.start_time,
             endSec: peak20m.end_time,
             ftp: currentFtp,
-            thresholdPaceSecPerKm: currentThresholdPace
+            thresholdPaceSecPerKm: currentThresholdPace ? 1000 / currentThresholdPace : null
           })
-          accepted = minMet && evidence.corroborated
+          accepted = minMet && evidence.corroborated && hrTrustworthy
 
           if (!accepted) {
-            logger.log('LTHR nomination rejected: no threshold-intensity evidence', {
+            logger.log('LTHR nomination rejected', {
               workoutId: workout.id,
+              hrTrustworthy,
               reason: evidence.reason,
               axis: evidence.axis,
               avgValue: evidence.avgValue,
@@ -761,8 +761,8 @@ export const thresholdDetectionService = {
 
       if (peak40m && peak40mPace) {
         const detectedPacePerKm = 1000 / peak40mPace // s/km
-        const effectiveOldPace =
-          currentThresholdPace || (castWorkout.thresholdPace ? castWorkout.thresholdPace : null)
+        const oldSpeed = currentThresholdPace || castWorkout.thresholdPace // m/s
+        const effectiveOldPace = oldSpeed ? 1000 / oldSpeed : null // s/km
 
         // Two different questions, so two different tests.
         //

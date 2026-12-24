@@ -317,7 +317,11 @@ export const ingestLiftosaurTask = task({
             wellnessData as any,
             'liftosaur'
           )
-          await bodyMeasurementService.recordWellnessMetrics(userId, record, 'liftosaur')
+          await bodyMeasurementService.recordWellnessMetrics(
+            userId,
+            { ...wellnessData, id: record.id, date: record.date },
+            'liftosaur'
+          )
           wellnessCount++
 
           if (day.weight !== undefined && (!latestWeight || day.date > latestWeight.date)) {

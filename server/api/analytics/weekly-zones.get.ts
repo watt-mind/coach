@@ -5,8 +5,15 @@ import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { attachStreamsToWorkouts } from '../../utils/repositories/workoutStreamRepository'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
 import { calculatePowerZones, calculateHrZones } from '../../utils/zones'
+import { getZoneIndex } from '../../utils/training-metrics'
 import { getServerSession } from '../../utils/session'
-import { getUserTimezone, getStartOfYearUTC, getUserLocalDate } from '../../utils/date'
+import {
+  getUserTimezone,
+  getStartOfYearUTC,
+  getUserLocalDate,
+  getStartOfLocalDateUTC,
+  getEndOfDayUTC
+} from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
 
 defineRouteMeta({
@@ -45,19 +52,17 @@ export default defineEventHandler(async (event) => {
   const query = getQuery(event)
   const sport = query.sport === 'all' ? undefined : (query.sport as string)
   const tags = parseTagQueryParam(query.tags)
-  const endDate = getUserLocalDate(timezone)
+  const today = getUserLocalDate(timezone)
+  const endDate = getEndOfDayUTC(timezone)
   let startDate: Date
-  let numWeeks: number
 
   if (query.weeks === 'YTD') {
     startDate = getStartOfYearUTC(timezone)
-    // Calculate weeks since start of year
-    const diffTime = Math.abs(endDate.getTime() - startDate.getTime())
-    numWeeks = Math.ceil(diffTime / (1000 * 60 * 60 * 24 * 7))
   } else {
-    numWeeks = parseInt(query.weeks as string) || 12
-    startDate = getUserLocalDate(timezone)
-    startDate.setUTCDate(startDate.getUTCDate() - numWeeks * 7)
+    const numWeeks = parseInt(query.weeks as string) || 12
+    const firstDay = new Date(today)
+    firstDay.setUTCDate(firstDay.getUTCDate() - numWeeks * 7)
+    startDate = getStartOfLocalDateUTC(timezone, firstDay.toISOString().slice(0, 10))
   }
 
   // 1. Get user and sport settings
@@ -123,13 +128,10 @@ export default defineEventHandler(async (event) => {
     }
   >()
 
-  // Pre-fill weeks to ensure gaps are shown
-  for (let i = 0; i <= numWeeks; i++) {
-    const d = new Date(startDate)
-    d.setUTCDate(d.getUTCDate() + i * 7)
-
-    const start = getWeekStart(d)
-    const key = start.toISOString().split('T')[0]
+  // Pre-fill weeks to ensure gaps are shown. Buckets are athlete-local weeks.
+  const firstWeek = getWeekStart(getUserLocalDate(timezone, startDate))
+  for (const d = firstWeek; d <= today; d.setUTCDate(d.getUTCDate() + 7)) {
+    const key = d.toISOString().split('T')[0]
     if (key) {
       weeklyData.set(key, {
         weekStart: key,
@@ -145,7 +147,7 @@ export default defineEventHandler(async (event) => {
     const workout = workoutRaw as any
     if (!workout.streams) continue
 
-    const weekStart = getWeekStart(workout.date)
+    const weekStart = getWeekStart(getUserLocalDate(timezone, workout.date))
     const key = weekStart.toISOString().split('T')[0]
     if (!key) continue
 
@@ -169,15 +171,16 @@ export default defineEventHandler(async (event) => {
 
       const w = watts[i]
       if (w !== undefined && w !== null) {
-        const zIndex = powerZones.findIndex((z: any) => w >= z.min && w <= z.max)
+        const zIndex = getZoneIndex(w, powerZones)
         if (zIndex !== -1 && bucket.powerZones[zIndex] !== undefined) {
           bucket.powerZones[zIndex] += delta
         }
       }
 
       const h = hr[i]
-      if (h !== undefined && h !== null) {
-        const zIndex = hrZones.findIndex((z: any) => h >= z.min && h <= z.max)
+      // 0 bpm is a sensor gap
+      if (h !== undefined && h !== null && h > 0) {
+        const zIndex = getZoneIndex(h, hrZones)
         if (zIndex !== -1 && bucket.hrZones[zIndex] !== undefined) {
           bucket.hrZones[zIndex] += delta
         }

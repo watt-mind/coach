@@ -1,10 +1,17 @@
+# Allowlist of packages permitted to run install/build scripts at all. This is a
+# yes/no switch per package -- it cannot constrain *how* a package builds itself.
+# The container build additionally requires the native modules here to come from
+# published prebuilt binaries and refuses a from-source compile; see Dockerfile
+# (stage `deps`) and CW-618 before changing native-dependency build policy.
 allowBuilds:
   '@parcel/watcher': true
   '@prisma/client': true
   '@prisma/engines': true
   '@sentry/cli': true
   bcrypt: true
-  better-sqlite3: true
+  # Ships its prebuilt binaries in the package. It has no install script, but it does
+  # have a binding.gyp, so allowing a build would compile it from source (CW-618).
+  better-sqlite3: false
   esbuild: true
   msgpackr-extract: true
   prisma: true
@@ -12,6 +19,23 @@ allowBuilds:
   vue-demi: true
 overrides:
   ai: $ai
+  # Security floors for packages whose parent pins, or locks onto, a vulnerable
+  # release. Each stays within the major version the parent asks for. Drop an
+  # entry once the parent's own range picks up the fix.
+  hono@4: ^4.13.26
+  mysql2@3: ^3.24.7
+  effect@3: ^3.22.1
+  # next-auth lists Next.js and Auth.js v5 as peers, but this Nuxt app only loads
+  # `next-auth/core`, `next-auth/jwt` and the providers, which import neither.
+  next: '-'
+peerDependencyRules:
+  allowedVersions:
+    # @sidebase/nuxt-auth pins ~4.21.1. Later releases stop exporting
+    # `next-auth/core` and ignore the site URL it passes in `req.host`, falling
+    # back to http://localhost:3000. patches/next-auth@4.24.15.patch restores both.
+    '@sidebase/nuxt-auth>next-auth': '4.24'
 minimumReleaseAgeExclude:
   - '@tiptap/extension-placeholder@3.29.1'
   - '@tiptap/extensions@3.29.1'
+patchedDependencies:
+  next-auth@4.24.15: patches/next-auth@4.24.15.patch

@@ -274,5 +274,18 @@ describe('Pacing Utils', () => {
       expect(surges.length).toBeGreaterThan(0)
       expect(surges[0]!.increase).toBeGreaterThan(1.0)
     })
+
+    it('does not count the end of a speed gap as a surge', () => {
+      const velocity = Array(50).fill(3.0)
+      velocity.fill(0, 15, 25)
+
+      expect(
+        detectSurges(
+          velocity,
+          velocity.map((_, i) => i),
+          1.0
+        )
+      ).toEqual([])
+    })
   })
 })

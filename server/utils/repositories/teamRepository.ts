@@ -280,13 +280,15 @@ export const teamRepository = {
         const shouldMask = options.maskSensitiveData && m.user.teamVisibility === 'COACHES_ONLY'
 
         if (shouldMask) {
+          // The raw user relation contains private metrics; retain only membership metadata.
+          const { user, ...membership } = m
           return {
-            ...m,
+            ...membership,
             canViewDetails: false,
             athlete: {
-              id: m.user.id,
-              name: m.user.name,
-              image: m.user.image,
+              id: user.id,
+              name: user.name,
+              image: user.image,
               isMasked: true,
               canViewDetails: false
             }
@@ -434,6 +436,17 @@ export const teamRepository = {
     }
 
     return await prisma.$transaction(async (tx) => {
+      // The invite may have been revoked since it was read. This conditional write locks the
+      // row, so a concurrent revocation either lands first and stops us, or waits for us.
+      // Public invites keep their PENDING status because they are reusable.
+      const claimed = await (tx as any).teamInvite.updateMany({
+        where: { id: invite.id, status: 'PENDING', expiresAt: { gt: new Date() } },
+        data: { status: invite.email ? 'ACCEPTED' : 'PENDING' }
+      })
+      if (claimed.count === 0) {
+        throw new Error('Invalid or expired invite code')
+      }
+
       const membership = await (tx as any).teamMember.upsert({
         where: { teamId_userId: { teamId: invite.teamId, userId } },
         update: { role: invite.role, status: 'ACTIVE' },
@@ -446,13 +459,6 @@ export const teamRepository = {
           where: { groupId_athleteId: { groupId: invite.groupId, athleteId: userId } },
           update: {},
           create: { groupId: invite.groupId, athleteId: userId }
-        })
-      }
-
-      if (invite.email) {
-        await (tx as any).teamInvite.update({
-          where: { id: invite.id },
-          data: { status: 'ACCEPTED' }
         })
       }
 

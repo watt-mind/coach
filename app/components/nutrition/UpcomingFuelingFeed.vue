@@ -76,6 +76,7 @@
               >
                 🍴 {{ window.lockedMeal.title }}
               </p>
+              <NutritionExcludedFoodWarning v-if="window.lockedMeal?.namesExcludedFood" />
             </div>
             <UButton
               size="xs"
@@ -207,6 +208,7 @@
                   >
                     🍴 {{ window.lockedMeal.title }}
                   </span>
+                  <NutritionExcludedFoodWarning v-if="window.lockedMeal?.namesExcludedFood" />
                 </div>
               </td>
               <td class="px-4 py-4">

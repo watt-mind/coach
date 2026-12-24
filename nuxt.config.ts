@@ -103,6 +103,12 @@ const buildVersion = `v${pkg.version}+${buildDate}.${commitHash}.${buildCodename
 const sentryRelease = `${pkg.name}@${pkg.version}+${commitHash}`
 const sentryEnabled = process.env.NODE_ENV === 'production' || process.env.SENTRY_ENABLED === 'true'
 
+// Only the dev server may skip the login. The E2E stack must exercise the real one.
+const authBypassUser =
+  process.env.NODE_ENV === 'development' && process.env.E2E_MODE !== 'true'
+    ? process.env.AUTH_BYPASS_USER || ''
+    : ''
+
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   ignore: ['examples/**', 'coverage/**', 'backups/**'],
@@ -207,7 +213,9 @@ export default defineNuxtConfig({
   },
 
   nitro: {
-    compressPublicAssets: true,
+    compressPublicAssets: process.env.SOURCEMAP !== 'false',
+    // Gzipping every server chunk just to print its size takes ~10s.
+    logging: { compressedSizes: process.env.SOURCEMAP !== 'false' },
     routeRules: {
       '/media/**': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } },
       '/images/**': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } },
@@ -280,24 +288,21 @@ export default defineNuxtConfig({
 
   auth: {
     originEnvKey: 'AUTH_ORIGIN',
-    origin: process.env.AUTH_ORIGIN || process.env.NUXT_AUTH_ORIGIN || 'http://localhost:3199',
-    computedPath: '/api/auth',
     baseURL: '/api/auth',
     provider: {
       type: 'authjs'
     },
-    session: {
-      enableRefreshPeriodically: true,
-      enableRefreshOnWindowFocus: true
+    sessionRefresh: {
+      enablePeriodically: true,
+      enableOnWindowFocus: true
     }
   },
 
   runtimeConfig: {
     authOrigin: process.env.NUXT_AUTH_ORIGIN || 'http://localhost:3099',
-    // E2E stack must exercise real auth redirects; ignore local AUTH_BYPASS_USER.
-    authBypassEnabled: process.env.E2E_MODE === 'true' ? false : !!process.env.AUTH_BYPASS_USER,
-    authBypassUser: process.env.E2E_MODE === 'true' ? '' : process.env.AUTH_BYPASS_USER || '',
-    authBypassName: process.env.E2E_MODE === 'true' ? '' : process.env.AUTH_BYPASS_NAME || '',
+    authBypassEnabled: !!authBypassUser,
+    authBypassUser,
+    authBypassName: authBypassUser ? process.env.AUTH_BYPASS_NAME || '' : '',
 
     // MCP server
     mcpEnabled: process.env.NUXT_MCP_ENABLED !== 'false',
@@ -355,9 +360,9 @@ export default defineNuxtConfig({
       sentryRelease,
       sentryEnabled,
       sentryDsn: process.env.SENTRY_DSN || '',
-      authBypassEnabled: process.env.E2E_MODE === 'true' ? false : !!process.env.AUTH_BYPASS_USER,
-      authBypassUser: process.env.E2E_MODE === 'true' ? '' : process.env.AUTH_BYPASS_USER || '',
-      authBypassName: process.env.E2E_MODE === 'true' ? '' : process.env.AUTH_BYPASS_NAME || '',
+      authBypassEnabled: !!authBypassUser,
+      authBypassUser,
+      authBypassName: authBypassUser ? process.env.AUTH_BYPASS_NAME || '' : '',
       stripePublishableKey: process.env.STRIPE_PUBLISHABLE_KEY || '',
       stripeSupporterMonthlyPriceId: process.env.STRIPE_SUPPORTER_MONTHLY_PRICE_ID || '',
       stripeSupporterAnnualPriceId: process.env.STRIPE_SUPPORTER_ANNUAL_PRICE_ID || '',
@@ -370,6 +375,7 @@ export default defineNuxtConfig({
       subscriptionsEnabled: process.env.NUXT_PUBLIC_SUBSCRIPTIONS_ENABLED !== 'false',
       nativeSubscriptionsEnabled: process.env.NUXT_PUBLIC_NATIVE_SUBSCRIPTIONS_ENABLED === 'true',
       stravaEnabled: process.env.NUXT_PUBLIC_STRAVA_ENABLED !== 'false',
+      cartoApiKey: process.env.NUXT_PUBLIC_CARTO_API_KEY || '',
       // Sign in with Apple (Guideline 4.8) — true when Services ID + key env are present
       appleSignInEnabled: Boolean(
         process.env.NUXT_PUBLIC_APPLE_SIGN_IN_ENABLED === 'true' ||
@@ -379,16 +385,10 @@ export default defineNuxtConfig({
               process.env.APPLE_KEY_ID &&
               process.env.APPLE_PRIVATE_KEY)))
       ),
-      tolgee: {
-        apiUrl:
-          process.env.TOLGEE_API_ENABLED === 'true'
-            ? process.env.NUXT_PUBLIC_TOLGEE_API_URL || process.env.TOLGEE_API_URL
-            : undefined,
-        apiKey:
-          process.env.TOLGEE_API_ENABLED === 'true'
-            ? process.env.NUXT_PUBLIC_TOLGEE_API_KEY || process.env.TOLGEE_API_KEY
-            : undefined
-      },
+      // NOTE: `tolgee` is deliberately absent here. The Tolgee API key is a
+      // secret and `runtimeConfig.public` is serialised into the client payload
+      // for every visitor. It is declared only under `$development` below, so a
+      // production build never carries the key. See CW-610.
       gtag: {
         // Overridden at runtime by NUXT_PUBLIC_GTAG_ID (Dokploy). Empty at build
         // is fine — the client plugin no-ops until an id is present.
@@ -396,6 +396,42 @@ export default defineNuxtConfig({
         enabled: true
       },
       realtimeBusEnabled: !!process.env.REDIS_URL
+    }
+  },
+
+  // Dev-server-only public runtime config (CW-610).
+  //
+  // Tolgee's in-context translation DevTools need `apiUrl` + `apiKey` in the
+  // browser, but `runtimeConfig.public` is serialised into the HTML payload of
+  // every response — so a key placed there ships to every visitor, in every
+  // environment, regardless of `import.meta.dev`.
+  //
+  // `$development` is applied by c12 only when `nuxt.options.dev` is true, i.e.
+  // `nuxt dev`. `nuxt build` never merges this block, so `public.tolgee` is not
+  // a key of the inlined runtime config at all in a production build. That also
+  // closes the runtime env-override path: nitro's `applyEnv`
+  // (nitropack/dist/runtime/internal/utils.env.mjs) walks `for (const key in
+  // obj)`, so `NUXT_PUBLIC_TOLGEE_API_KEY` can only overwrite a key that is
+  // already declared — it cannot create one. Setting `TOLGEE_API_ENABLED=true`
+  // on a deployed stack is therefore inert instead of leaking the key.
+  //
+  // Do NOT move this back under `runtimeConfig.public`, and do NOT add an
+  // empty-string `apiKey` default there to "keep the shape stable" — declaring
+  // the key is exactly what reopens the env-override path.
+  $development: {
+    runtimeConfig: {
+      public: {
+        tolgee: {
+          apiUrl:
+            process.env.TOLGEE_API_ENABLED === 'true'
+              ? process.env.NUXT_PUBLIC_TOLGEE_API_URL || process.env.TOLGEE_API_URL
+              : undefined,
+          apiKey:
+            process.env.TOLGEE_API_ENABLED === 'true'
+              ? process.env.NUXT_PUBLIC_TOLGEE_API_KEY || process.env.TOLGEE_API_KEY
+              : undefined
+        }
+      }
     }
   },
 
@@ -460,13 +496,22 @@ export default defineNuxtConfig({
     enabled: sentryEnabled,
     org: process.env.SENTRY_ORG || 'watt-mind',
     project: process.env.SENTRY_PROJECT || 'coach-watts-web',
-    sourceMapsUploadOptions: {
-      enabled: !!process.env.SENTRY_AUTH_TOKEN,
-      telemetry: false
-    }
+    authToken: process.env.SENTRY_AUTH_TOKEN,
+    telemetry: false,
+    // Only needed for tracing, and the server reports errors only.
+    buildTimeInstrumentation: false,
+    // Source maps and releases go to Sentry only when a token is set.
+    ...(process.env.SENTRY_AUTH_TOKEN
+      ? {}
+      : {
+          sourcemaps: { injectDebugIds: false },
+          release: { create: false, finalize: false, inject: false }
+        })
   },
 
+  // SOURCEMAP=false is for throwaway builds (E2E): no client or server maps.
   sourcemap: {
+    server: process.env.SOURCEMAP !== 'false',
     client: process.env.SOURCEMAP === 'false' ? false : 'hidden'
   },
 

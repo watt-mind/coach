@@ -3,7 +3,7 @@ const DEACTIVATED_LOGIN_PATH = '/login?error=deactivated'
 export default defineNuxtRouteMiddleware(async (to) => {
   const config = useRuntimeConfig()
 
-  if (config.public.authBypassEnabled) {
+  if (import.meta.dev && config.public.authBypassEnabled) {
     return
   }
 

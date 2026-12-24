@@ -37,6 +37,11 @@ export const garminBackfillTask = task({
       //    consumer" propagation race right after connect). This keeps the plain `Error` throw
       //    precisely so it still retries; do not collapse it into the aborted case above.
       //
+      //
+      // `history-not-shared` (CW-1051) resolves without throwing: the user did not grant
+      // historical data export, so a retry cannot succeed. `startBackfill()` has already
+      // explained this on the integration.
+      //
       // Partial failure succeeds *with a summary* rather than throwing, deliberately:
       // each type is an independent Garmin request, so throwing would retry the whole run and
       // re-request the types that already succeeded, and per-type failures are usually a
@@ -57,7 +62,9 @@ export const garminBackfillTask = task({
         )
       }
 
-      if (result.status === 'partial') {
+      if (result.status === 'history-not-shared') {
+        logger.warn(`Garmin backfill skipped: historical data not shared by user ${userId}`)
+      } else if (result.status === 'partial') {
         logger.warn(`Garmin backfill partially completed for user ${userId}`, {
           requested: result.requested,
           failed: result.failed
@@ -69,7 +76,7 @@ export const garminBackfillTask = task({
       }
 
       return {
-        success: true,
+        success: result.status !== 'history-not-shared',
         status: result.status,
         requested: result.requested,
         failed: result.failed

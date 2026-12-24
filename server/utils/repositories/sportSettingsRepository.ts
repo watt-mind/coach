@@ -1,7 +1,10 @@
+import { createError } from 'h3'
 import { prisma as globalPrisma } from '../db'
 import { toPrismaInputJsonValue } from '../prisma-json'
 import { normalizeTargetPolicy, toLegacyLoadPreference } from '../workout-target-policy'
 import { normalizeTargetFormatPolicy } from '../workout-target-format-policy'
+import { resolveZonesForUpdate } from '../sport-zone-update'
+import { rememberDeletedSportProfiles } from '../deleted-sport-profiles'
 
 function resolveTargetPolicyAndLoadPreference(setting: any) {
   const targetPolicy = normalizeTargetPolicy(setting?.targetPolicy, setting?.loadPreference)
@@ -169,6 +172,24 @@ export const sportSettingsRepository = {
   },
 
   /**
+   * Delete the athlete's own sport profiles by ID. The Default profile is kept.
+   */
+  async deleteSettings(userId: string, ids: string[]) {
+    const where = { id: { in: ids }, userId, isDefault: false }
+    const synced = await globalPrisma.sportSettings.findMany({
+      where: { ...where, source: 'intervals' },
+      select: { externalId: true }
+    })
+    // Recorded first, so that a sync running now cannot bring a profile back.
+    await rememberDeletedSportProfiles(
+      userId,
+      (synced || []).map((profile) => profile.externalId)
+    )
+
+    return globalPrisma.sportSettings.deleteMany({ where })
+  },
+
+  /**
    * Upsert a list of settings (used by sync or manual update).
    * Ensures Default profile is preserved/updated correctly.
    */
@@ -189,17 +210,21 @@ export const sportSettingsRepository = {
       if (setting.id) {
         const existing = await prisma.sportSettings.findUnique({ where: { id: setting.id } })
         if (existing) {
+          if (existing.userId !== userId) {
+            throw createError({ statusCode: 404, message: 'Sport settings not found' })
+          }
           const { targetPolicy, loadPreference, targetFormatPolicy } =
             resolveTargetPolicyAndLoadPreference(setting)
+          const zones = resolveZonesForUpdate(existing, setting)
           const updated = await prisma.sportSettings.update({
-            where: { id: existing.id },
+            where: { id: existing.id, userId },
             data: {
               name: setting.name,
               types: setting.types,
               ftp: setting.ftp,
               indoorFtp: setting.indoorFtp,
               wPrime: setting.wPrime,
-              powerZones: setting.powerZones || undefined,
+              powerZones: zones.powerZones,
               eFtp: setting.eFtp,
               eWPrime: setting.eWPrime,
               pMax: setting.pMax,
@@ -208,7 +233,7 @@ export const sportSettingsRepository = {
               eftpMinDuration: setting.eftpMinDuration,
               lthr: setting.lthr,
               maxHr: setting.maxHr,
-              hrZones: setting.hrZones || undefined,
+              hrZones: zones.hrZones,
               restingHr: setting.restingHr,
               hrLoadType: setting.hrLoadType,
               thresholdPace: setting.thresholdPace,
@@ -243,6 +268,17 @@ export const sportSettingsRepository = {
       if (setting.externalId && setting.source) {
         const { targetPolicy, loadPreference, targetFormatPolicy } =
           resolveTargetPolicyAndLoadPreference(setting)
+        const current = await prisma.sportSettings.findUnique({
+          where: {
+            userId_source_externalId: {
+              userId,
+              source: setting.source,
+              externalId: setting.externalId
+            }
+          }
+        })
+        // A threshold may arrive without zones; an empty result leaves the stored ones.
+        const zones = current ? resolveZonesForUpdate(current, setting) : setting
         // Use upsert to handle race conditions
         const upserted = await prisma.sportSettings.upsert({
           where: {
@@ -258,7 +294,7 @@ export const sportSettingsRepository = {
             ftp: setting.ftp,
             indoorFtp: setting.indoorFtp,
             wPrime: setting.wPrime,
-            powerZones: setting.powerZones || undefined,
+            powerZones: zones.powerZones?.length ? zones.powerZones : undefined,
             eFtp: setting.eFtp,
             eWPrime: setting.eWPrime,
             pMax: setting.pMax,
@@ -267,7 +303,7 @@ export const sportSettingsRepository = {
             eftpMinDuration: setting.eftpMinDuration,
             lthr: setting.lthr,
             maxHr: setting.maxHr,
-            hrZones: setting.hrZones || undefined,
+            hrZones: zones.hrZones?.length ? zones.hrZones : undefined,
             restingHr: setting.restingHr,
             hrLoadType: setting.hrLoadType,
             thresholdPace: setting.thresholdPace,
@@ -324,10 +360,8 @@ export const sportSettingsRepository = {
       results.push(normalizePersistedSetting(created))
     }
 
-    // Optional: Delete removed profiles?
-    // Usually "update" replaces the list.
-    // If we want full replacement behavior (except Default), we need to know IDs to keep.
-    // For now, we assume this method is just upserting what is passed.
+    // Profiles omitted from the payload are kept: callers may send partial lists.
+    // Removal is explicit, via deleteSettings.
 
     return results
   }

@@ -1,6 +1,12 @@
-import { z } from 'zod'
 import { oauthRepository } from '../../utils/repositories/oauthRepository'
 import { normalizeResourceUrl } from '../../utils/oauth/resource'
+
+/**
+ * REST apps registered before this date were always given a refresh token, and some of them
+ * don't request `offline_access`. They keep getting one, or their users would lose access an
+ * hour after connecting.
+ */
+const OFFLINE_ACCESS_REQUIRED_FROM = new Date('2027-01-01T00:00:00Z')
 
 defineRouteMeta({
   openAPI: {
@@ -86,9 +92,10 @@ export default defineEventHandler(async (event) => {
     }
 
     const includeRefreshToken =
-      authCode.scopes.includes('offline_access') || (!isMcpCode && authCode.scopes.length >= 0)
+      authCode.scopes.includes('offline_access') ||
+      (!isMcpCode && app.createdAt < OFFLINE_ACCESS_REQUIRED_FROM)
 
-    const token = await oauthRepository.createToken({
+    const token = await oauthRepository.redeemAuthCode(code, {
       appId: app.id,
       userId: authCode.userId,
       scopes: authCode.scopes,
@@ -96,9 +103,11 @@ export default defineEventHandler(async (event) => {
       includeRefreshToken
     })
 
-    await oauthRepository.deleteAuthCode(code)
+    if (!token) {
+      return sendOAuthError(event, 'invalid_grant', 'Invalid or expired authorization code')
+    }
 
-    return serializeTokenResponse(token)
+    return serializeTokenResponse(token, includeRefreshToken)
   }
 
   if (grant_type === 'refresh_token') {
@@ -145,13 +154,16 @@ function sendOAuthError(event: any, error: string, description: string) {
   }
 }
 
-function serializeTokenResponse(token: {
-  accessToken: string
-  refreshToken: string | null
-  refreshTokenExpiresAt: Date | null
-  scopes: string[]
-  resource?: string | null
-}) {
+function serializeTokenResponse(
+  token: {
+    accessToken: string
+    refreshToken: string | null
+    refreshTokenExpiresAt: Date | null
+    scopes: string[]
+    resource?: string | null
+  },
+  includeRefreshToken = true
+) {
   const response: Record<string, unknown> = {
     access_token: token.accessToken,
     token_type: 'Bearer',
@@ -159,11 +171,11 @@ function serializeTokenResponse(token: {
     scope: token.scopes.join(' ')
   }
 
-  if (token.refreshToken) {
+  if (includeRefreshToken && token.refreshToken) {
     response.refresh_token = token.refreshToken
   }
 
-  if (token.refreshTokenExpiresAt) {
+  if (includeRefreshToken && token.refreshTokenExpiresAt) {
     response.refresh_token_expires_in = Math.max(
       0,
       Math.floor((token.refreshTokenExpiresAt.getTime() - Date.now()) / 1000)

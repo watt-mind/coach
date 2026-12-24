@@ -1,19 +1,35 @@
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { getUserTimezone, getUserLocalDate } from '../server/utils/date'
+import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import { metabolicService } from '../server/utils/services/metabolicService'
 import { prisma } from '../server/utils/db'
 import { dispatchTask } from '../server/utils/task-dispatcher'
+
+const DAY_MS = 24 * 60 * 60 * 1000
 
 export const finalizeDailyNutritionTask = task({
   id: 'finalize-daily-nutrition',
   run: async (payload: { userId: string; date?: string }) => {
     const { userId, date } = payload
     const timezone = await getUserTimezone(userId)
-    const targetDate = date ? new Date(date) : getUserLocalDate(timezone)
+    const today = getUserLocalDate(timezone)
+    // The nightly run closes the day that has ended; the current local day is still open everywhere.
+    const targetDate = date ? new Date(date) : new Date(today.getTime() - DAY_MS)
 
-    logger.log('Manually finalizing nutrition', { userId, targetDate: targetDate.toISOString() })
+    logger.log('Finalizing nutrition', { userId, targetDate: targetDate.toISOString() })
 
     await metabolicService.finalizeDay(userId, targetDate)
+
+    if (!date) {
+      const closedDay = await nutritionRepository.getByDate(userId, targetDate)
+      if (typeof closedDay?.endingGlycogenPercentage === 'number') {
+        await metabolicService.checkCriticalAlerts(
+          userId,
+          closedDay.endingGlycogenPercentage,
+          today
+        )
+      }
+    }
 
     return {
       success: true

@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { parseFitFile, toFitParserArrayBuffer } from '../../../../server/utils/fit'
+import {
+  extractFitStreams,
+  parseFitFile,
+  reconstructSessionFromRecords,
+  normalizeFitSession,
+  toFitParserArrayBuffer
+} from '../../../../server/utils/fit'
+import { calculateLapSplits } from '../../../../server/utils/pacing'
 
 const { parseMock, FitParserMock } = vi.hoisted(() => {
   const parseMock = vi.fn((_content: ArrayBuffer, callback: (error: any, data: any) => void) => {
@@ -80,5 +87,159 @@ describe('parseFitFile', () => {
     expect(passed).not.toBe(slab)
     expect(passed.byteLength).toBe(20)
     expect(new Uint8Array(passed).every((b) => b === 0x22)).toBe(true)
+  })
+})
+
+describe('enhanced speed and altitude', () => {
+  const record = (second: number, fields: Record<string, number>) => ({
+    timestamp: new Date(Date.UTC(2026, 0, 1, 10, 0, second)),
+    elapsed_time: second,
+    distance: second * 10,
+    ...fields
+  })
+
+  const expectStreams = (records: any[]) => {
+    const streams = extractFitStreams(records)
+
+    expect(streams.velocity).toEqual([0.2, 5, 6])
+    expect(streams.altitude).toEqual([100, 101, 103])
+    expect(streams.grade).toEqual([0, 10, 20])
+    expect(streams.moving).toEqual([false, true, true])
+  }
+
+  it('reads records that carry only the enhanced fields', () => {
+    expectStreams([
+      record(0, { enhanced_speed: 0.2, enhanced_altitude: 100 }),
+      record(1, { enhanced_speed: 5, enhanced_altitude: 101 }),
+      record(2, { enhanced_speed: 6, enhanced_altitude: 103 })
+    ])
+  })
+
+  it('reads records that carry only the legacy fields', () => {
+    expectStreams([
+      record(0, { speed: 0.2, altitude: 100 }),
+      record(1, { speed: 5, altitude: 101 }),
+      record(2, { speed: 6, altitude: 103 })
+    ])
+  })
+
+  it('takes one sample per record from mixed records, preferring enhanced', () => {
+    expectStreams([
+      record(0, { speed: 0.2, altitude: 100 }),
+      record(1, { speed: 4, enhanced_speed: 5, altitude: 90, enhanced_altitude: 101 }),
+      record(2, { enhanced_speed: 6, altitude: 103 })
+    ])
+  })
+
+  it('averages enhanced speed when reconstructing a session from records', () => {
+    const session = reconstructSessionFromRecords([
+      record(0, { enhanced_speed: 4 }),
+      record(1, { speed: 6 })
+    ])
+
+    expect(session?.avg_speed).toBe(5)
+  })
+
+  it('takes the workout average speed from a session with only the enhanced field', () => {
+    const workout = normalizeFitSession({ enhanced_avg_speed: 7.5 }, 'user', 'ride.fit')
+
+    expect(workout.averageSpeed).toBe(7.5)
+  })
+})
+
+describe('records with missing fields', () => {
+  const record = (second: number, fields: Record<string, number> = {}) => ({
+    timestamp: new Date(Date.UTC(2026, 0, 1, 10, 0, second)),
+    elapsed_time: second,
+    ...fields
+  })
+
+  it('keeps later distances at their own timestamp', () => {
+    const streams = extractFitStreams([
+      record(0, { distance: 0 }),
+      record(10),
+      record(20, { distance: 1000 })
+    ])
+
+    expect(streams.time).toEqual([0, 10, 20])
+    expect(streams.distance).toEqual([0, 0, 1000])
+    expect(calculateLapSplits(streams.time, streams.distance)).toMatchObject([
+      { lap: 1, distance: 1000, time: 20 }
+    ])
+  })
+
+  it('fills gaps in sensor values with 0', () => {
+    const sensors = {
+      speed: 5,
+      heart_rate: 140,
+      cadence: 90,
+      power: 200,
+      grade: 2,
+      left_right_balance: 50,
+      target_power: 210
+    }
+    const streams = extractFitStreams([
+      record(0),
+      record(1, sensors),
+      record(2),
+      record(3, sensors)
+    ])
+
+    expect(streams.velocity).toEqual([0, 5, 0, 5])
+    expect(streams.heartrate).toEqual([0, 140, 0, 140])
+    expect(streams.cadence).toEqual([0, 90, 0, 90])
+    expect(streams.watts).toEqual([0, 200, 0, 200])
+    expect(streams.grade).toEqual([0, 2, 0, 2])
+    expect(streams.leftRightBalance).toEqual([0, 50, 0, 50])
+    expect(streams.targetPower).toEqual([0, 210, 0, 210])
+  })
+
+  it('carries distance, altitude and position over gaps, including leading ones', () => {
+    const streams = extractFitStreams([
+      record(0),
+      record(1, { distance: 10, altitude: 100, position_lat: 47.1, position_long: 19.1 }),
+      record(2, { position_lat: 47.15 }),
+      record(3, { distance: 30, altitude: 102, position_lat: 47.2, position_long: 19.2 })
+    ])
+
+    expect(streams.distance).toEqual([10, 10, 10, 30])
+    expect(streams.altitude).toEqual([100, 100, 100, 102])
+    expect(streams.latlng).toEqual([
+      [47.1, 19.1],
+      [47.1, 19.1],
+      [47.1, 19.1],
+      [47.2, 19.2]
+    ])
+  })
+
+  it('still derives grade and moving', () => {
+    const streams = extractFitStreams([
+      record(0, { distance: 0, altitude: 100, speed: 5 }),
+      record(1),
+      record(2, { distance: 20, altitude: 102, speed: 5 })
+    ])
+
+    expect(streams.grade).toEqual([0, 0, 10])
+    expect(streams.moving).toEqual([true, false, true])
+  })
+
+  it('leaves a field that the whole file lacks empty', () => {
+    const streams = extractFitStreams([record(0, { heart_rate: 120 }), record(1)])
+
+    expect(streams.heartrate).toEqual([120, 0])
+    for (const key of ['distance', 'velocity', 'cadence', 'watts', 'altitude', 'latlng', 'grade']) {
+      expect(streams[key]).toEqual([])
+    }
+  })
+
+  it('skips records without a timestamp', () => {
+    const streams = extractFitStreams([
+      record(0, { power: 100 }),
+      { elapsed_time: 1, power: 900 },
+      record(2, { power: 200 })
+    ])
+
+    expect(streams.time).toEqual([0, 2])
+    expect(streams.watts).toEqual([100, 200])
   })
 })

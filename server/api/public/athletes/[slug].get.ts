@@ -1,5 +1,6 @@
 import { getServerSession } from '#auth'
 import { prisma } from '../../../utils/db'
+import type { AthletePublicSectionType } from '../../../../shared/public-presence'
 import { resolveAthletePublicProfile } from '../../../utils/public-presence'
 
 export default defineEventHandler(async (event) => {
@@ -30,6 +31,11 @@ export default defineEventHandler(async (event) => {
   }
 
   const profile = resolveAthletePublicProfile(user)
+  const sections = (profile.sections ?? [])
+    .filter((section) => section.enabled)
+    .sort((a, b) => a.order - b.order)
+  const isVisible = (type: AthletePublicSectionType) =>
+    sections.some((section) => section.type === type)
 
   return {
     ownerId: user.id,
@@ -39,9 +45,14 @@ export default defineEventHandler(async (event) => {
     },
     profile: {
       ...profile,
-      sections: [...(Array.isArray(profile.sections) ? profile.sections : [])]
-        .filter((section) => section.enabled)
-        .sort((a, b) => a.order - b.order)
+      sections,
+      // Section content is stored beside the sections, so hidden sections need it removed too.
+      // The cover image belongs to the hero, which is always visible.
+      media: (profile.media ?? []).filter(
+        (item) => item.kind !== 'gallery' || isVisible('gallery')
+      ),
+      highlights: isVisible('highlights') ? profile.highlights : [],
+      achievements: isVisible('achievements') ? profile.achievements : []
     },
     viewer: {
       isOwner: (session?.user as any)?.id === user.id

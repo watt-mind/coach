@@ -1,5 +1,7 @@
 import type { Integration } from '@prisma/client'
 import { prisma } from './db'
+import { IntegrationAuthError, IntegrationProviderError } from './integration-errors'
+import { excerptUpstreamBody } from './upstream-error'
 
 interface StravaTokenResponse {
   token_type: string
@@ -47,7 +49,26 @@ export async function refreshStravaToken(integration: Integration): Promise<Inte
 
   if (!response.ok) {
     const errorText = await response.text()
-    console.error('Strava token refresh failed:', errorText)
+    console.error('Strava token refresh failed:', excerptUpstreamBody(errorText))
+
+    if (response.status === 400 || response.status === 401) {
+      throw new IntegrationAuthError({
+        provider: 'strava',
+        integrationId: integration.id,
+        statusCode: response.status,
+        message: 'Strava authorization expired or was revoked. Please reconnect Strava.'
+      })
+    }
+
+    if (response.status >= 500) {
+      throw new IntegrationProviderError({
+        provider: 'strava',
+        integrationId: integration.id,
+        statusCode: response.status,
+        message: `Strava token refresh unavailable (Status ${response.status})`
+      })
+    }
+
     throw new Error(`Failed to refresh Strava token: ${response.status} ${response.statusText}`)
   }
 
@@ -205,7 +226,7 @@ export async function fetchStravaActivities(
 
     if (!response.ok) {
       const errorText = await response.text()
-      console.error('Strava API Error Response:', errorText)
+      console.error('Strava API Error Response:', excerptUpstreamBody(errorText))
       throw new Error(`Strava API error: ${response.status} ${response.statusText}`)
     }
 
@@ -244,7 +265,8 @@ export async function fetchStravaActivityDetails(
 
   if (!response.ok) {
     const errorText = await response.text()
-    throw new Error(`Strava API error: ${response.status} ${errorText}`)
+    console.error('Strava API error:', excerptUpstreamBody(errorText))
+    throw new Error(`Strava API error: ${response.status} ${response.statusText}`)
   }
 
   return await response.json()
@@ -275,7 +297,8 @@ export async function fetchStravaAthlete(
 
   if (!response.ok) {
     const errorText = await response.text()
-    throw new Error(`Strava API error: ${response.status} ${errorText}`)
+    console.error('Strava API error:', excerptUpstreamBody(errorText))
+    throw new Error(`Strava API error: ${response.status} ${response.statusText}`)
   }
 
   return await response.json()
@@ -422,6 +445,28 @@ export function normalizeStravaActivity(activity: StravaActivity, userId: string
   }
 }
 
+/** Persistent provider failure whose integration status could not be saved. */
+class StravaStreamsRecordingError extends AggregateError {
+  constructor(providerError: StravaStreamsError, recordingError: unknown) {
+    super(
+      [providerError, recordingError],
+      `${providerError.message}; failed to record integration failure`
+    )
+    this.name = 'StravaStreamsRecordingError'
+  }
+}
+
+/** A body-free error keeps upstream HTML and user data out of telemetry. */
+export class StravaStreamsError extends Error {
+  readonly transient: boolean
+
+  constructor(readonly statusCode: number) {
+    super(`Strava Streams API error: ${statusCode}`)
+    this.name = 'StravaStreamsError'
+    this.transient = statusCode >= 500 && statusCode < 600
+  }
+}
+
 /**
  * Fetch activity streams (time-series data including pacing)
  * @see https://developers.strava.com/docs/reference/#api-Streams-getActivityStreams
@@ -447,18 +492,45 @@ export async function fetchStravaActivityStreams(
     key_by_type: 'true'
   })
 
-  const response = await fetch(`${url}?${params}`, {
-    headers: {
-      Authorization: `Bearer ${validIntegration.accessToken}`
+  for (let attempt = 0; ; attempt++) {
+    const response = await fetch(`${url}?${params}`, {
+      headers: {
+        Authorization: `Bearer ${validIntegration.accessToken}`
+      }
+    })
+
+    if (response.ok) {
+      return await response.json()
     }
-  })
 
-  if (!response.ok) {
-    const errorText = await response.text()
-    throw new Error(`Strava Streams API error: ${response.status} ${errorText}`)
+    const error = new StravaStreamsError(response.status)
+    // Never read or interpolate provider bodies, even when mislabeled as JSON.
+    await response.body?.cancel().catch(() => {
+      // Cleanup failure must not mask the HTTP status or bypass retries.
+    })
+    if (!error.transient) {
+      throw error
+    }
+    if (attempt < 2) {
+      await new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** attempt))
+      continue
+    }
+
+    try {
+      // updateMany tolerates a concurrent disconnect without masking the provider error.
+      await prisma.integration.updateMany({
+        where: { id: integration.id, userId: integration.userId, provider: 'strava' },
+        data: {
+          syncStatus: 'FAILED',
+          errorMessage: `${error.message}; streams unavailable for activity ${activityId} after 3 attempts. Please retry later.`
+        }
+      })
+    } catch (recordingError) {
+      // Preserve both failures without putting database details in the public message.
+      throw new StravaStreamsRecordingError(error, recordingError)
+    }
+    throw error
   }
-
-  return await response.json()
 }
 
 /**
@@ -485,7 +557,10 @@ export async function createStravaSubscription(callbackUrl: string, verifyToken:
 
   if (!response.ok) {
     const errorText = await response.text()
-    throw new Error(`Failed to create Strava subscription: ${response.status} ${errorText}`)
+    console.error('Failed to create Strava subscription:', excerptUpstreamBody(errorText))
+    throw new Error(
+      `Failed to create Strava subscription: ${response.status} ${response.statusText}`
+    )
   }
 
   return await response.json()
@@ -510,7 +585,10 @@ export async function listStravaSubscriptions() {
 
   if (!response.ok) {
     const errorText = await response.text()
-    throw new Error(`Failed to list Strava subscriptions: ${response.status} ${errorText}`)
+    console.error('Failed to list Strava subscriptions:', excerptUpstreamBody(errorText))
+    throw new Error(
+      `Failed to list Strava subscriptions: ${response.status} ${response.statusText}`
+    )
   }
 
   return await response.json()
@@ -537,7 +615,10 @@ export async function deleteStravaSubscription(id: number) {
 
   if (!response.ok) {
     const errorText = await response.text()
-    throw new Error(`Failed to delete Strava subscription: ${response.status} ${errorText}`)
+    console.error('Failed to delete Strava subscription:', excerptUpstreamBody(errorText))
+    throw new Error(
+      `Failed to delete Strava subscription: ${response.status} ${response.statusText}`
+    )
   }
 
   return true

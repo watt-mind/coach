@@ -1,19 +1,30 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { userFindMany, llmUsageGroupBy, dispatchTask, loggerError, loggerWarn, loggerLog } =
-  vi.hoisted(() => ({
-    userFindMany: vi.fn(),
-    llmUsageGroupBy: vi.fn(),
-    dispatchTask: vi.fn(),
-    loggerError: vi.fn(),
-    loggerWarn: vi.fn(),
-    loggerLog: vi.fn()
-  }))
+const {
+  userFindMany,
+  emailDeliveryFindMany,
+  llmUsageGroupBy,
+  dispatchTask,
+  loggerError,
+  loggerWarn,
+  loggerLog
+} = vi.hoisted(() => ({
+  userFindMany: vi.fn(),
+  emailDeliveryFindMany: vi.fn(),
+  llmUsageGroupBy: vi.fn(),
+  dispatchTask: vi.fn(),
+  loggerError: vi.fn(),
+  loggerWarn: vi.fn(),
+  loggerLog: vi.fn()
+}))
 
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     user: {
       findMany: userFindMany
+    },
+    emailDelivery: {
+      findMany: emailDeliveryFindMany
     },
     llmUsage: {
       groupBy: llmUsageGroupBy
@@ -67,9 +78,15 @@ describe('trialEndingReminderCron', () => {
     vi.clearAllMocks()
     vi.resetModules()
     llmUsageGroupBy.mockResolvedValue([])
+    emailDeliveryFindMany.mockResolvedValue([])
+    dispatchTask.mockReset()
   })
 
-  it('continues dispatching after a mid-loop failure and reports partial counts', async () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('continues dispatching after a mid-loop failure, then throws with counts only', async () => {
     const trialEndsAt = new Date()
     trialEndsAt.setUTCDate(trialEndsAt.getUTCDate() + 2)
     trialEndsAt.setUTCHours(12, 0, 0, 0)
@@ -86,7 +103,7 @@ describe('trialEndingReminderCron', () => {
       .mockResolvedValueOnce({ id: 'run-3' })
 
     const { trialEndingReminderCron } = await import('../../../trigger/trial-ending-reminder')
-    const result = await trialEndingReminderCron.run()
+    const error = await trialEndingReminderCron.run().catch((err: Error) => err)
 
     expect(dispatchTask).toHaveBeenCalledTimes(3)
     expect(dispatchTask.mock.calls[0][1]).toEqual(
@@ -102,12 +119,61 @@ describe('trialEndingReminderCron', () => {
       'Failed to dispatch trial ending reminder',
       expect.objectContaining({ userId: 'user-2' })
     )
-    expect(result).toEqual({
-      success: false,
-      count: 3,
-      dispatchedCount: 2,
-      failedCount: 1,
-      skippedCount: 0
+    expect(error.message).toBe(
+      'Trial ending reminder failed for 1 of 3 users (2 dispatched, 0 skipped)'
+    )
+  })
+
+  const runAt = async (now: string) => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(now))
+    const { trialEndingReminderCron } = await import('../../../trigger/trial-ending-reminder')
+    return trialEndingReminderCron.run()
+  }
+  const sentKeys = () => dispatchTask.mock.calls.map((call) => call[1].idempotencyKey)
+
+  it('selects only free, active users whose trial ends tomorrow or the day after', async () => {
+    userFindMany.mockResolvedValue([])
+
+    await runAt('2026-03-10T09:00:00Z')
+
+    expect(userFindMany.mock.calls[0]![0].where).toEqual({
+      subscriptionTier: 'FREE',
+      deactivatedAt: null,
+      trialEndsAt: {
+        gte: new Date('2026-03-11T00:00:00Z'),
+        lt: new Date('2026-03-13T00:00:00Z')
+      }
     })
+  })
+
+  it('catches up a user missed yesterday and skips one who already has a delivery', async () => {
+    userFindMany.mockResolvedValue([
+      trialUser('missed', new Date('2026-03-11T12:00:00Z')),
+      trialUser('reminded', new Date('2026-03-11T12:00:00Z'))
+    ])
+    emailDeliveryFindMany.mockResolvedValue([
+      { idempotencyKey: 'trial-ending:reminded:2026-03-11' }
+    ])
+
+    const result = await runAt('2026-03-10T09:00:00Z')
+
+    expect(sentKeys()).toEqual(['trial-ending:missed:2026-03-11'])
+    expect(emailDeliveryFindMany).toHaveBeenCalledTimes(1)
+    expect(emailDeliveryFindMany.mock.calls[0]![0].where.idempotencyKey.in).toEqual([
+      'trial-ending:missed:2026-03-11',
+      'trial-ending:reminded:2026-03-11'
+    ])
+    expect(result).toMatchObject({ success: true, dispatchedCount: 1, skippedCount: 1 })
+  })
+
+  it('uses the same idempotency key when a failed run is retried', async () => {
+    userFindMany.mockResolvedValue([trialUser('user-1', new Date('2026-03-12T12:00:00Z'))])
+    dispatchTask.mockRejectedValueOnce(new Error('queue down')).mockResolvedValue({ id: 'run' })
+
+    await expect(runAt('2026-03-10T09:00:00Z')).rejects.toThrow('failed for 1 of 1 users')
+    await expect(runAt('2026-03-10T09:00:02Z')).resolves.toMatchObject({ dispatchedCount: 1 })
+
+    expect(sentKeys()).toEqual(['trial-ending:user-1:2026-03-12', 'trial-ending:user-1:2026-03-12'])
   })
 })

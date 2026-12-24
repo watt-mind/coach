@@ -1,5 +1,7 @@
 import { registerTaskHandler } from '../task-registry'
 import { prisma } from '../db'
+import { writeSyncStatus } from '../integration-sync-status'
+import { GARMIN_HISTORY_NOT_SHARED_MESSAGE } from '../../../shared/garmin'
 import { toPrismaInputJsonValue } from '../prisma-json'
 import { wellnessRepository } from '../repositories/wellnessRepository'
 import { workoutRepository } from '../repositories/workoutRepository'
@@ -114,6 +116,8 @@ function extractGarminNumericMetric(
   return null
 }
 
+const GARMIN_EXTERNAL_USER_ID_CONSTRAINT = 'Integration_provider_externalUserId_key'
+
 /**
  * Detects whether a Prisma error is a P2002 unique-constraint violation on
  * the Integration(provider, externalUserId) index added in CW-99 to close a
@@ -121,31 +125,41 @@ function extractGarminNumericMetric(
  * application-level "is this externalUserId already linked?" check and then
  * both write an Integration row for the same externalUserId.
  *
- * The shape of `PrismaClientKnownRequestError.meta` differs by query engine:
+ * The shape of `PrismaClientKnownRequestError.meta` differs by query engine
+ * and driver adapter version:
  * - Classic engine: `error.meta.target` is the field list directly, e.g.
  *   `["provider", "externalUserId"]`.
  * - Driver adapter engine (this app uses `@prisma/adapter-pg`, see
  *   server/utils/db.ts): `meta.target` does not exist. Prisma instead
  *   constructs the error as `new PrismaClientKnownRequestError(message, code,
- *   { driverAdapterError: originalError })`, so the field list is nested at
- *   `meta.driverAdapterError.cause.constraint.fields` (same finding used in
- *   emailDeliveryService.ts's getUniqueConstraintFields for CW-227).
+ *   { driverAdapterError: originalError })`, so the constraint details are
+ *   nested at `meta.driverAdapterError.cause.constraint` (same finding used
+ *   in emailDeliveryService.ts's isEmailDeliveryIdempotencyKeyConflict):
+ *   - @prisma/adapter-pg >= 7.10.0 reports the violated index by name,
+ *     `constraint: { index: 'Integration_provider_externalUserId_key' }`,
+ *     whenever Postgres supplies the constraint name (it always does for
+ *     23505). Verified against @prisma/adapter-pg 7.10.1 `dist/index.js`.
+ *   - @prisma/adapter-pg 7.8.x reported the column list parsed from the
+ *     error detail, `constraint: { fields: [...] }`.
  *
- * One extra wrinkle discovered while building this, verified against a live
+ * One extra wrinkle with the 7.8.x field list, verified against a live
  * Postgres 16 + @prisma/adapter-pg 7.8.0 instance: for a *multi-column*
- * unique index, the driver adapter's field list is derived from Postgres's
- * own rendering of the index definition, which quotes camelCase identifiers
- * but not lowercase ones. A real violation of this exact constraint reported
+ * unique index, the field list is derived from Postgres's own rendering of
+ * the index definition, which quotes camelCase identifiers but not lowercase
+ * ones. A real violation of this exact constraint reported
  * `constraint.fields: ["provider", "\"externalUserId\""]` - note the second
  * entry carries literal embedded double-quote characters that a naive
  * `.includes('externalUserId')` check would silently fail to match. We strip
- * surrounding quotes from every field before comparing to stay correct
- * regardless of which shape/quoting shows up.
+ * surrounding quotes from every field (and from the index name) before
+ * comparing to stay correct regardless of which shape/quoting shows up.
  */
 export function isGarminExternalUserIdConflict(error: any): boolean {
   if (!error || error.code !== 'P2002') return false
-  const rawFields: unknown =
-    error?.meta?.target ?? error?.meta?.driverAdapterError?.cause?.constraint?.fields
+  const constraint = error?.meta?.driverAdapterError?.cause?.constraint
+  if (typeof constraint?.index === 'string') {
+    return constraint.index.replace(/^"+|"+$/g, '') === GARMIN_EXTERNAL_USER_ID_CONSTRAINT
+  }
+  const rawFields: unknown = error?.meta?.target ?? constraint?.fields
   if (!Array.isArray(rawFields)) return false
   const fields = rawFields.map((f) => (typeof f === 'string' ? f.replace(/^"+|"+$/g, '') : f))
   return fields.includes('provider') && fields.includes('externalUserId')
@@ -329,10 +343,31 @@ export function extractGarminBodyBatteryScore(record: Record<string, unknown> | 
  * Outcome of a `startBackfill` run (CW-95).
  * - `no-integration`: the user has no Garmin integration, nothing was requested.
  * - `failed`: every backfill request failed.
+ * - `history-not-shared`: every request was rejected because the user did not grant
+ *   historical data export, which no retry can change (CW-1051).
  * - `partial`: at least one type succeeded and at least one failed.
  * - `success`: every type was accepted by Garmin.
  */
-export type GarminBackfillStatus = 'success' | 'partial' | 'failed' | 'no-integration'
+export type GarminBackfillStatus =
+  'success' | 'partial' | 'failed' | 'no-integration' | 'history-not-shared'
+
+export { GARMIN_HISTORY_NOT_SHARED_MESSAGE }
+
+/**
+ * `errorMessage` for a routine status write. The missing-history explanation stays until the
+ * athlete reconnects, so `undefined` (leave as is) is returned while it is there.
+ */
+async function unlessHistoryNotShared(integrationId: string, errorMessage: string | null) {
+  const current = await prisma.integration.findUnique({
+    where: { id: integrationId },
+    select: { errorMessage: true }
+  })
+  return current?.errorMessage === GARMIN_HISTORY_NOT_SHARED_MESSAGE ? undefined : errorMessage
+}
+
+function isHistoryPermissionFailure({ error }: GarminBackfillTypeFailure): boolean {
+  return error.includes('(412)') && error.includes('HISTORICAL_DATA_EXPORT')
+}
 
 export interface GarminBackfillTypeFailure {
   type: GarminBackfillType
@@ -526,18 +561,23 @@ export const GarminService = {
       const scope = permissions.length > 0 ? permissions.join(' ') : null
       const permissionsRemoved = permissions.length === 0
 
+      const where = { provider: 'garmin', externalUserId: userId }
       const result = await prisma.integration.updateMany({
-        where: {
-          provider: 'garmin',
-          externalUserId: userId
-        },
+        where,
         data: {
           scope,
-          errorMessage: permissionsRemoved
-            ? 'Garmin permissions were removed by the user in Garmin Connect.'
-            : null
+          ...(permissionsRemoved
+            ? { errorMessage: 'Garmin permissions were removed by the user in Garmin Connect.' }
+            : {})
         }
       })
+      if (!permissionsRemoved) {
+        // `not` also skips rows without a message, which have nothing to clear.
+        await prisma.integration.updateMany({
+          where: { ...where, errorMessage: { not: GARMIN_HISTORY_NOT_SHARED_MESSAGE } },
+          data: { errorMessage: null }
+        })
+      }
 
       updatedCount += result.count
     }
@@ -592,8 +632,18 @@ export const GarminService = {
       }
     }
 
-    const status: GarminBackfillStatus =
+    let status: GarminBackfillStatus =
       failed.length === 0 ? 'success' : requested.length === 0 ? 'failed' : 'partial'
+
+    if (status === 'failed' && failed.every(isHistoryPermissionFailure)) {
+      status = 'history-not-shared'
+      await writeSyncStatus(integration.id, { errorMessage: GARMIN_HISTORY_NOT_SHARED_MESSAGE })
+    } else if (requested.length > 0) {
+      await prisma.integration.updateMany({
+        where: { id: integration.id, errorMessage: GARMIN_HISTORY_NOT_SHARED_MESSAGE },
+        data: { errorMessage: null }
+      })
+    }
 
     return { status, requested, failed }
   },
@@ -743,9 +793,9 @@ export const GarminService = {
         {
           id: savedRecord.id,
           date: savedRecord.date,
-          weight: savedRecord.weight,
-          bodyFat: savedRecord.bodyFat,
-          rawJson: savedRecord.rawJson
+          weight: weightData.weight,
+          bodyFat: weightData.bodyFat,
+          rawJson: weightData.rawJson
         },
         'garmin'
       )
@@ -1377,21 +1427,27 @@ export const GarminService = {
           console.log(
             `[GarminService] Direct REST pull restricted by Garmin for user ${userId}. Initiating asynchronous backfill...`
           )
-          await this.startBackfill(userId)
+          const backfill = await this.startBackfill(userId)
+          const historyNotShared = backfill.status === 'history-not-shared'
 
           await prisma.integration.update({
             where: { id: integration.id },
             data: {
               syncStatus: 'SUCCESS',
               lastSyncAt: new Date(),
-              errorMessage:
-                'Direct pull restricted by Garmin Health API. Asynchronous backfill requested via webhooks.'
+              // `undefined` keeps the explanation `startBackfill` just wrote.
+              errorMessage: historyNotShared
+                ? undefined
+                : await unlessHistoryNotShared(
+                    integration.id,
+                    'Direct pull restricted by Garmin Health API. Asynchronous backfill requested via webhooks.'
+                  )
             }
           })
 
           return {
             success: true,
-            backfillTriggered: true,
+            backfillTriggered: !historyNotShared,
             counts: {
               dailies: 0,
               sleeps: 0,
@@ -1411,9 +1467,12 @@ export const GarminService = {
         data: {
           syncStatus: 'SUCCESS',
           lastSyncAt: new Date(),
-          errorMessage: results.some((r) => r.status === 'rejected')
-            ? 'Some data types failed to sync. Check logs for details.'
-            : null
+          errorMessage: await unlessHistoryNotShared(
+            integration.id,
+            results.some((r) => r.status === 'rejected')
+              ? 'Some data types failed to sync. Check logs for details.'
+              : null
+          )
         }
       })
 
@@ -1433,7 +1492,10 @@ export const GarminService = {
         where: { id: integration.id },
         data: {
           syncStatus: 'FAILED',
-          errorMessage: error instanceof Error ? error.message : 'Unknown error'
+          errorMessage: await unlessHistoryNotShared(
+            integration.id,
+            error instanceof Error ? error.message : 'Unknown error'
+          )
         }
       })
       throw error

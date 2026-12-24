@@ -236,7 +236,8 @@
         currentItemId.value = props.initialData.id
         state.value = {
           ...props.initialData,
-          mealType: props.initialData.mealType || props.initialData.meal || 'breakfast',
+          // `meal` is where the item is stored; `mealType` can be left over from before a move
+          mealType: props.initialData.meal || props.initialData.mealType || 'breakfast',
           calories: Number(props.initialData.calories ?? 0) || 0,
           carbs: Number(props.initialData.carbs ?? 0) || 0,
           protein: Number(props.initialData.protein ?? 0) || 0,
@@ -300,6 +301,11 @@
       emit('updated')
     } catch (e) {
       console.error('Save error:', e)
+      // The stored items changed, so the open one no longer points at what it showed
+      if ((e as any)?.data?.data?.reload) {
+        isOpen.value = false
+        emit('updated')
+      }
       toast.add({
         title: 'Save Failed',
         description:
@@ -313,20 +319,33 @@
 
   async function onDelete() {
     if (!confirm('Are you sure you want to delete this item?')) return
+    const original = props.initialData || {}
     loading.value = true
     try {
       await $fetch<any, string & {}>(`/api/nutrition/${props.nutritionId || props.date}/items`, {
         method: 'PATCH',
         body: {
           action: 'delete',
-          mealType: state.value.mealType,
-          itemId: currentItemId.value
+          // The meal picker may have changed since the item was opened
+          mealType: original.meal || original.mealType || state.value.mealType,
+          ...(currentItemId.value
+            ? { itemId: currentItemId.value }
+            : { item: { name: original.name, calories: original.calories } })
         }
       })
       isOpen.value = false
       emit('updated')
     } catch (e) {
       console.error('Delete error:', e)
+      toast.add({
+        title: 'Delete Failed',
+        description:
+          (e as any)?.data?.message || (e as any)?.message || 'Could not delete this food entry.',
+        color: 'error'
+      })
+      // The entry is gone or was moved elsewhere, so reload the list behind the dialog
+      if ((e as any)?.data?.data?.reload) isOpen.value = false
+      if ((e as any)?.statusCode === 404 || (e as any)?.data?.data?.reload) emit('updated')
     } finally {
       loading.value = false
     }

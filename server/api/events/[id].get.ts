@@ -29,7 +29,7 @@ export default defineEventHandler(async (event) => {
         userId: user.id
       },
       include: {
-        goals: true
+        goals: { where: { userId: user.id } }
       }
     })
 

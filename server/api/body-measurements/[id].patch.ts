@@ -2,7 +2,12 @@ import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { bodyMeasurementRepository } from '../../utils/repositories/bodyMeasurementRepository'
-import { bodyMeasurementService } from '../../utils/services/bodyMeasurementService'
+import {
+  bodyMeasurementService,
+  MeasurementUnitError,
+  USER_EDITED_KEY,
+  withPreviousValue
+} from '../../utils/services/bodyMeasurementService'
 
 const schema = z.object({
   recordedAt: z.string().optional(),
@@ -46,18 +51,46 @@ export default defineEventHandler(async (event) => {
     updateData.recordedAt = recordedAt
   }
 
-  if (body.value !== undefined || body.unit !== undefined) {
-    const normalized = bodyMeasurementService.normalizeMetricUnit(
-      body.value ?? existing.value,
-      body.unit ?? existing.unit
-    )
-    updateData.value = normalized.value
-    updateData.unit = normalized.unit
+  // A form that sends an old zero weight back unchanged must still be able to edit the rest.
+  const isUnchanged =
+    body.value === existing.value && (body.unit ?? existing.unit) === existing.unit
+
+  if ((body.value !== undefined || body.unit !== undefined) && !isUnchanged) {
+    try {
+      const normalized = bodyMeasurementService.normalizeMetricUnit(
+        body.value ?? existing.value,
+        body.unit ?? existing.unit,
+        existing.metricKey
+      )
+      // The stored value is already converted, so a unit sent on its own never converts it again.
+      if (body.value !== undefined || normalized.value === existing.value) {
+        updateData.value = normalized.value
+        updateData.unit = normalized.unit
+      }
+    } catch (error) {
+      if (error instanceof MeasurementUnitError) {
+        throw createError({ statusCode: 400, statusMessage: error.message })
+      }
+      throw error
+    }
   }
 
   if (body.displayName !== undefined) updateData.displayName = body.displayName
   if (body.notes !== undefined) updateData.notes = body.notes
   if (body.isDeleted !== undefined) updateData.isDeleted = body.isDeleted
+
+  // Marks a correction or deletion so that a later provider sync does not undo it.
+  const isCorrection =
+    (updateData.value !== undefined && updateData.value !== existing.value) ||
+    (updateData.recordedAt instanceof Date &&
+      updateData.recordedAt.getTime() !== existing.recordedAt.getTime()) ||
+    (updateData.isDeleted !== undefined && updateData.isDeleted !== existing.isDeleted)
+  if (isCorrection) {
+    updateData.customMetrics = {
+      ...withPreviousValue(existing.customMetrics, existing.value),
+      [USER_EDITED_KEY]: true
+    }
+  }
 
   const entry = await prisma.bodyMeasurementEntry.update({
     where: { id },

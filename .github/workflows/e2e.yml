@@ -2,8 +2,9 @@ name: E2E
 
 # Runs on:
 # 1. Manual trigger (workflow_dispatch) with options for ref, with_lighthouse, or lighthouse_only
-# 2. Pull Requests targeting `master` (runs E2E + Lighthouse)
-# 3. Pull Requests labeled with `run-e2e` or `run-lighthouse`
+# 2. Pull Requests targeting `develop` (E2E) or `master` (E2E + Lighthouse)
+# 3. The merge queue on `develop`
+# 4. Pull Requests labeled `run-e2e` (other base branches) or `run-lighthouse` (adds Lighthouse)
 on:
   workflow_dispatch:
     inputs:
@@ -24,12 +25,24 @@ on:
         type: boolean
   pull_request:
     types: [opened, synchronize, reopened, labeled]
+  merge_group:
 
 # Per-PR only: a new push supersedes that PR's in-flight run. Runs for
 # different PRs (and manual dispatches) execute in parallel — the stack is
 # parallel-safe via per-run compose project names and ports (CW-666).
+#
+# A `labeled` event for any label other than run-e2e / run-lighthouse gets its
+# own throwaway group: previously adding e.g. `dependencies` to a master PR
+# cancelled its in-flight E2E + Lighthouse run and restarted it from scratch.
 concurrency:
-  group: e2e-${{ github.event.pull_request.number || github.run_id }}
+  group: >-
+    e2e-${{
+      (github.event.action == 'labeled' &&
+       github.event.label.name != 'run-e2e' &&
+       github.event.label.name != 'run-lighthouse')
+      && format('ignored-label-{0}', github.run_id)
+      || github.event.pull_request.number || github.run_id
+    }}
   cancel-in-progress: true
 
 permissions:
@@ -39,20 +52,37 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
 jobs:
+  changes:
+    name: Changes
+    uses: ./.github/workflows/changes.yml
+
   e2e:
     name: Playwright E2E
-    runs-on: [self-hosted, e2e]
-    timeout-minutes: 120
+    needs: changes
+    # GitHub-hosted (CW-1035): docker + compose are preinstalled, the per-run
+    # compose project/ports from CW-666 keep working, and a fork PR can no
+    # longer land arbitrary code on an on-prem host (CW-922). The app is built on
+    # the runner itself, not into an image (see E2E_HOST_BUILD).
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     if: |
-      github.event_name == 'workflow_dispatch' ||
-      github.base_ref == 'master' ||
-      contains(github.event.pull_request.labels.*.name, 'run-e2e') ||
-      contains(github.event.pull_request.labels.*.name, 'run-lighthouse')
+      !cancelled() && needs.changes.outputs.code != 'false' &&
+      (github.event.action != 'labeled' ||
+       github.event.label.name == 'run-e2e' ||
+       github.event.label.name == 'run-lighthouse') &&
+      (github.event_name == 'workflow_dispatch' ||
+       github.event_name == 'merge_group' ||
+       github.base_ref == 'master' ||
+       github.base_ref == 'develop' ||
+       contains(github.event.pull_request.labels.*.name, 'run-e2e') ||
+       contains(github.event.pull_request.labels.*.name, 'run-lighthouse'))
 
     env:
       DOCKER_BUILDKIT: '1'
       COMPOSE_DOCKER_CLI_BUILD: '1'
-      PLAYWRIGHT_BROWSERS_PATH: '~/.cache/ms-playwright'
+      # Build the app on the runner and mount it into the containers. A fresh VM
+      # has no layer cache, so the image build cost ~8 min per run.
+      E2E_HOST_BUILD: '1'
 
     steps:
       - name: Checkout
@@ -60,20 +90,8 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
-        with:
-          node-version-file: '.nvmrc'
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Prepare Nuxt
-        run: pnpm exec nuxt prepare
+      - name: Setup Node + pnpm
+        uses: ./.github/actions/setup-node-pnpm
 
       # Per-run compose project + host ports so concurrent runs on one Docker
       # daemon never collide (CW-666). Ports land in .env.e2e because Playwright
@@ -110,11 +128,19 @@ jobs:
       - name: Pre-clean this run's stack
         run: pnpm e2e:down || true
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4
-
+      # The browser install is mostly network and apt, so it overlaps the build.
+      # Not cached: the repository cache is over its 10 GB limit, and the download
+      # itself takes ~10s.
       - name: Build and start Docker e2e stack
-        run: pnpm e2e:setup
+        run: |
+          pnpm exec playwright install --with-deps chromium > /tmp/playwright-install.log 2>&1 &
+          PLAYWRIGHT_PID=$!
+          pnpm e2e:setup
+          if ! wait "$PLAYWRIGHT_PID"; then
+            cat /tmp/playwright-install.log
+            echo "::error::Playwright Chromium install failed"
+            exit 1
+          fi
 
       - name: Dump e2e container logs on setup failure
         if: failure()
@@ -122,17 +148,6 @@ jobs:
           docker compose --env-file .env.e2e -p "$E2E_PROJECT" -f docker-compose.e2e.yml logs worker-e2e 2>&1 || true
           docker compose --env-file .env.e2e -p "$E2E_PROJECT" -f docker-compose.e2e.yml logs app-e2e 2>&1 || true
           docker compose --env-file .env.e2e -p "$E2E_PROJECT" -f docker-compose.e2e.yml ps || true
-
-      - name: Cache Playwright Chromium
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: |
-            playwright-chromium-${{ runner.os }}-
-
-      - name: Install Playwright Chromium
-        run: pnpm exec playwright install --with-deps chromium
 
       - name: Run Playwright
         if: ${{ !inputs.lighthouse_only }}
@@ -148,9 +163,21 @@ jobs:
           contains(github.event.pull_request.labels.*.name, 'run-lighthouse')
         # E2E_BASE_URL comes from the per-run env (GITHUB_ENV) set in
         # "Prepare e2e env" — lighthouserc.cjs reads it from process env.
-        run: pnpm e2e:lighthouse
+        #
+        # Call lhci directly, not `pnpm e2e:lighthouse`: that script is
+        # `gtimeout 180s lhci autorun || timeout 180s lhci autorun || lhci autorun`.
+        # 22 URLs x 2 runs never fit in 180s on Linux, so CI always timed out
+        # and then re-ran the whole audit from scratch (~17 min per run), and an
+        # assertion failure was likewise retried in full. The step timeout below
+        # is the only bound we need.
+        #
+        # PR runs audit the core page set once per URL; manual dispatches run
+        # the full 22-URL x 2-run audit (LHCI_FULL, see lighthouserc.cjs).
+        timeout-minutes: 25
+        run: pnpm exec lhci autorun
         env:
           CI: true
+          LHCI_FULL: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
 
       - name: Upload Playwright report
         if: always() && !inputs.lighthouse_only
@@ -169,6 +196,9 @@ jobs:
         with:
           name: lighthouserc-report-${{ github.run_id }}
           path: .lighthouseci/
+          # upload-artifact v4+ skips dot-paths by default, so this step has
+          # been logging "No files were found" and never uploaded the reports.
+          include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 14
 

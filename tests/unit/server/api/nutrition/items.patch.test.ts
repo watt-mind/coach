@@ -6,6 +6,8 @@ import {
   nutritionRepository
 } from '../../../../../server/utils/repositories/nutritionRepository'
 
+import { nutritionPlanService } from '../../../../../server/utils/services/nutritionPlanService'
+
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('getRouterParam', (event: any, name: string) => event.params?.[name])
 vi.stubGlobal('readBody', async (event: any) => event.body)
@@ -128,6 +130,45 @@ describe('PATCH /api/nutrition/:id/items', () => {
     })
   })
 
+  it.each(['delete', 'update'] as const)(
+    'reconciles after persisting a food %s',
+    async (action) => {
+      const nutrition = baseNutrition()
+      vi.mocked(nutritionRepository.getById).mockResolvedValue(nutrition as any)
+      vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(nutrition as any)
+      const handler = await getHandler()
+      await handler({
+        params: { id: 'n1' },
+        body:
+          action === 'delete'
+            ? { action, mealType: 'breakfast', itemId: 'item-1' }
+            : {
+                action,
+                mealType: 'breakfast',
+                item: {
+                  ...nutrition.breakfast[0],
+                  logged_at: '2026-07-21T15:00:00Z'
+                }
+              }
+      } as any)
+      const data = vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2]
+      expect(data.breakfast).toEqual(
+        action === 'delete'
+          ? []
+          : [expect.objectContaining({ id: 'item-1', logged_at: '2026-07-21T15:00:00Z' })]
+      )
+      expect(nutritionPlanService.reconcileLoggedMealsForDate).toHaveBeenCalledWith(
+        'user-1',
+        nutrition.date
+      )
+      expect(
+        vi.mocked(nutritionRepository.updateWithVersionCheck).mock.invocationCallOrder[0]
+      ).toBeLessThan(
+        vi.mocked(nutritionPlanService.reconcileLoggedMealsForDate).mock.invocationCallOrder[0]!
+      )
+    }
+  )
+
   describe('optimistic concurrency', () => {
     it('returns a 409 conflict instead of silently overwriting a concurrent change', async () => {
       const nutrition = baseNutrition()
@@ -155,6 +196,221 @@ describe('PATCH /api/nutrition/:id/items', () => {
         nutrition.updatedAt,
         expect.any(Object)
       )
+    })
+  })
+
+  it('updates a stored meal type when the item moves to another meal', async () => {
+    const nutrition = baseNutrition()
+    Object.assign(nutrition.breakfast[0]!, { mealType: 'breakfast' })
+    vi.mocked(nutritionRepository.getById).mockResolvedValue(nutrition as any)
+    vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(nutrition as any)
+
+    const handler = await getHandler()
+    await handler({
+      params: { id: 'n1' },
+      body: { action: 'update', mealType: 'lunch', item: { ...nutrition.breakfast[0] } }
+    } as any)
+
+    const written: any = vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2]
+    expect(written.breakfast).toEqual([])
+    expect(written.lunch[0].mealType).toBe('lunch')
+  })
+
+  describe('item identity (action: update)', () => {
+    const banana = (id?: string) => ({
+      ...(id ? { id } : {}),
+      name: 'Banana',
+      calories: 100,
+      protein: 1,
+      carbs: 25,
+      fat: 0
+    })
+
+    const update = async (lunch: any[], item: any) => {
+      const nutrition = { ...baseNutrition(), breakfast: [banana('a')], lunch }
+      vi.mocked(nutritionRepository.getById).mockResolvedValue(nutrition as any)
+      vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(nutrition as any)
+      const handler = await getHandler()
+      return handler({
+        params: { id: 'n1' },
+        body: { action: 'update', mealType: 'lunch', item }
+      } as any)
+    }
+
+    it('moves the item with the supplied id, not a look-alike in the target meal', async () => {
+      await update([banana('b')], { ...banana('a'), protein: 2 })
+
+      const data: any = vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2]
+      expect(data.breakfast).toEqual([])
+      expect(data.lunch).toEqual([
+        expect.objectContaining({ id: 'b', protein: 1 }),
+        expect.objectContaining({ id: 'a', protein: 2 })
+      ])
+    })
+
+    it('returns 404 without writing for an unknown id', async () => {
+      await expect(update([banana('b')], banana('missing'))).rejects.toMatchObject({
+        statusCode: 404
+      })
+      expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+    })
+
+    it('matches by name and calories when no id is supplied', async () => {
+      await update([banana('b')], { ...banana(), protein: 3 })
+
+      const data: any = vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2]
+      expect(data.lunch).toEqual([expect.objectContaining({ id: 'b', protein: 3 })])
+    })
+  })
+
+  describe('duplicate ids', () => {
+    const eggs = { id: 'dup', name: 'Eggs', calories: 100, protein: 10, carbs: 1, fat: 5 }
+
+    const patch = async (meals: Record<string, any[]>, body: any) => {
+      const nutrition = { ...baseNutrition(), breakfast: [], ...meals }
+      vi.mocked(nutritionRepository.getById).mockResolvedValue(nutrition as any)
+      vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(nutrition as any)
+      const handler = await getHandler()
+      return handler({ params: { id: 'n1' }, body } as any)
+    }
+
+    it.each(['breakfast', 'lunch'])('rejects adding an id already used in %s', async (meal) => {
+      await expect(
+        patch({ [meal]: [eggs] }, { action: 'add', mealType: 'breakfast', item: eggs })
+      ).rejects.toMatchObject({ statusCode: 409 })
+      expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+    })
+
+    it('accepts an unused caller-supplied id', async () => {
+      await patch(
+        { breakfast: [eggs] },
+        { action: 'add', mealType: 'breakfast', item: { ...eggs, id: 'new' } }
+      )
+      expect(nutritionRepository.updateWithVersionCheck).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([
+      ['delete in the same meal', { breakfast: [eggs, eggs] }, 'delete'],
+      ['update in the same meal', { breakfast: [eggs, eggs] }, 'update'],
+      ['update across meals', { breakfast: [eggs], lunch: [eggs] }, 'update']
+    ])('separates the ids instead of applying an ambiguous %s', async (_label, meals, action) => {
+      await expect(
+        patch(meals, { action, mealType: 'breakfast', itemId: 'dup', item: eggs })
+      ).rejects.toMatchObject({ statusCode: 409, data: { reload: true } })
+
+      expect(nutritionRepository.updateWithVersionCheck).toHaveBeenCalledTimes(1)
+      const data: any = vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2]
+      const items = [...(data.breakfast || meals.breakfast), ...(data.lunch || [])]
+      expect(items.map((i: any) => i.name)).toEqual(['Eggs', 'Eggs'])
+      expect(new Set(items.map((i: any) => i.id)).size).toBe(2)
+      expect(items[0].id).toBe('dup')
+    })
+
+    it('deletes the only match in the named meal when another meal shares the id', async () => {
+      await patch(
+        { breakfast: [eggs], lunch: [eggs] },
+        { action: 'delete', mealType: 'breakfast', itemId: 'dup' }
+      )
+      const data: any = vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2]
+      expect(data.breakfast).toEqual([])
+      expect(data).not.toHaveProperty('lunch')
+    })
+  })
+
+  describe('beverage edits', () => {
+    const water = {
+      id: 'w1',
+      name: 'Water',
+      calories: 0,
+      protein: 0,
+      carbs: 0,
+      fat: 0,
+      amount: 250,
+      unit: 'ml',
+      water_ml: 250,
+      fluidMl: 250,
+      hydrationFactor: 1,
+      hydrationContributionMl: 250
+    }
+
+    const edit = async (changes: Record<string, unknown>, stored: any = water) => {
+      const nutrition = { ...baseNutrition(), breakfast: [stored] }
+      vi.mocked(nutritionRepository.getById).mockResolvedValue(nutrition as any)
+      vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(nutrition as any)
+      const handler = await getHandler()
+      await handler({
+        params: { id: 'n1' },
+        body: { action: 'update', mealType: 'breakfast', item: { ...stored, ...changes } }
+      } as any)
+      return vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2] as any
+    }
+
+    it('recomputes hydration when the amount changes', async () => {
+      const data = await edit({ amount: 500 })
+      expect(data.breakfast[0]).toMatchObject({
+        water_ml: 500,
+        fluidMl: 500,
+        hydrationContributionMl: 500
+      })
+      expect(data.waterMl).toBe(500)
+    })
+
+    it('keeps an explicitly changed water_ml', async () => {
+      const data = await edit({ amount: 500, water_ml: 400 })
+      expect(data.breakfast[0]).toMatchObject({ water_ml: 400, fluidMl: 400 })
+      expect(data.waterMl).toBe(400)
+    })
+
+    it('leaves hydration alone when only the name or macros change', async () => {
+      const data = await edit({ name: 'Spring water', calories: 5 })
+      expect(data.breakfast[0]).toMatchObject({ water_ml: 250, fluidMl: 250 })
+      expect(data.waterMl).toBe(250)
+    })
+
+    it('keeps the volume when the new unit gives none', async () => {
+      const data = await edit({ amount: 1, unit: 'cup' })
+      expect(data.breakfast[0]).toMatchObject({ water_ml: 250, fluidMl: 250 })
+      expect(data.waterMl).toBe(250)
+    })
+
+    it('keeps a volume that amount and unit do not describe', async () => {
+      const data = await edit({ amount: 2 }, { ...water, amount: 1, unit: 'glass' })
+      expect(data.breakfast[0]).toMatchObject({ water_ml: 250, fluidMl: 250 })
+      expect(data.waterMl).toBe(250)
+    })
+  })
+
+  describe('delete', () => {
+    const remove = async (body: Record<string, unknown>) => {
+      vi.mocked(nutritionRepository.getById).mockResolvedValue(baseNutrition() as any)
+      vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(
+        baseNutrition() as any
+      )
+      const handler = await getHandler()
+      return handler({ params: { id: 'n1' }, body: { action: 'delete', ...body } } as any)
+    }
+
+    it('removes the item from its meal', async () => {
+      await remove({ mealType: 'breakfast', itemId: 'item-1' })
+
+      expect(vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2]).toMatchObject(
+        { breakfast: [], calories: 0 }
+      )
+    })
+
+    it('matches an item without an id by name and calories', async () => {
+      await remove({ mealType: 'breakfast', item: { name: 'Eggs', calories: 100 } })
+
+      expect(vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2]).toMatchObject(
+        { breakfast: [] }
+      )
+    })
+
+    it('fails instead of reporting success when nothing matches', async () => {
+      await expect(remove({ mealType: 'lunch', itemId: 'item-1' })).rejects.toMatchObject({
+        statusCode: 404
+      })
+      expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
     })
   })
 })

@@ -1,0 +1,238 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { H3Event } from 'h3'
+
+const mocks = vi.hoisted(() => ({
+  query: {} as Record<string, string>,
+  session: vi.fn(),
+  user: vi.fn(),
+  timezone: vi.fn(),
+  workouts: vi.fn(),
+  attach: vi.fn(),
+  settings: vi.fn(),
+  defaults: vi.fn()
+}))
+vi.mock('h3', async (original) => ({
+  ...(await original<typeof import('h3')>()),
+  getQuery: () => mocks.query
+}))
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: { user: { findUnique: mocks.timezone } }
+}))
+vi.mock('../../../../../server/utils/session', () => ({ getServerSession: mocks.session }))
+vi.mock('../../../../../server/utils/repositories/userRepository', () => ({
+  userRepository: { getById: mocks.user }
+}))
+vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
+  workoutRepository: { getForUser: mocks.workouts }
+}))
+vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
+  attachStreamsToWorkouts: mocks.attach
+}))
+vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: { getByUserId: mocks.settings, getDefault: mocks.defaults }
+}))
+
+const zones = [{ name: 'Easy', min: 0, max: 300 }]
+const event = {} as H3Event
+let handler: typeof import('../../../../../server/api/analytics/weekly-zones.get').default
+
+beforeEach(async () => {
+  vi.clearAllMocks()
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-11-11T12:00:00Z'))
+  vi.stubGlobal('defineRouteMeta', vi.fn())
+  mocks.query = { weeks: '12' }
+  mocks.session.mockResolvedValue({ user: { id: 'athlete' } })
+  mocks.timezone.mockResolvedValue({ timezone: 'UTC' })
+  mocks.user.mockResolvedValue({ ftp: 200, lthr: 160, maxHr: 190 })
+  mocks.settings.mockResolvedValue([])
+  mocks.defaults.mockResolvedValue({ powerZones: zones, hrZones: zones })
+  mocks.workouts.mockResolvedValue([])
+  mocks.attach.mockImplementation(async (records) =>
+    records.map((record: { id: string }) => ({
+      ...record,
+      streams: {
+        time: Array.from({ length: 361 }, (_, i) => i),
+        watts: Array(361).fill(100),
+        heartrate: Array(361).fill(120)
+      }
+    }))
+  )
+  handler = (await import('../../../../../server/api/analytics/weekly-zones.get')).default
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+describe('weekly zones local-day upper bound', () => {
+  const cases = [
+    ['UTC', '2026-11-11T12:00:00Z', '2026-11-11T09:00:00Z', '2026-11-11T23:59:59.999Z'],
+    ['Asia/Tokyo', '2026-11-10T23:00:00Z', '2026-11-11T00:00:00Z', '2026-11-11T14:59:59.999Z'],
+    [
+      'America/Los_Angeles',
+      '2026-11-12T02:00:00Z',
+      '2026-11-11T17:00:00Z',
+      '2026-11-12T07:59:59.999Z'
+    ],
+    ['Europe/Berlin', '2026-03-29T00:00:00Z', '2026-03-29T07:00:00Z', '2026-03-29T21:59:59.999Z'],
+    ['Europe/Berlin', '2026-10-25T00:00:00Z', '2026-10-25T08:00:00Z', '2026-10-25T22:59:59.999Z']
+  ]
+  for (const weeks of ['12', 'YTD']) {
+    it.each(cases)(
+      `${weeks}: includes today and last millisecond, excludes tomorrow in %s`,
+      async (timezone, now, morning, end) => {
+        vi.setSystemTime(new Date(now!))
+        mocks.timezone.mockResolvedValue({ timezone })
+        mocks.query = { weeks, sport: 'Ride', tags: 'tempo' }
+        const records = [morning!, end!, new Date(new Date(end!).getTime() + 1).toISOString()].map(
+          (date, i) => ({ id: String(i), date: new Date(date), type: 'Ride', tags: ['tempo'] })
+        )
+        mocks.workouts.mockImplementation(async (_user, options) =>
+          records.filter(
+            (w) =>
+              w.date >= options.startDate &&
+              w.date <= options.endDate &&
+              w.type === options.where.type &&
+              options.tags.every((tag: string) => w.tags.includes(tag))
+          )
+        )
+        const response = await handler(event)
+        expect(mocks.workouts).toHaveBeenCalledWith(
+          'athlete',
+          expect.objectContaining({
+            endDate: new Date(end!),
+            where: { type: 'Ride' },
+            tags: ['tempo'],
+            select: { id: true, date: true, ftp: true, type: true }
+          })
+        )
+        expect(mocks.attach).toHaveBeenCalledWith(records.slice(0, 2), { baselineOnly: true })
+        expect(response.zoneLabels).toEqual({ power: ['Easy'], hr: ['Easy'] })
+        expect(response.weeks.reduce((sum, w) => sum + w.totalDuration, 0)).toBe(0.2)
+        expect(response.weeks.reduce((sum, w) => sum + w.powerZones[0]!, 0)).toBe(0.2)
+        expect(response.weeks.reduce((sum, w) => sum + w.hrZones[0]!, 0)).toBe(0.2)
+      }
+    )
+  }
+  it('rejects unauthenticated requests before reading workouts', async () => {
+    mocks.session.mockResolvedValue(null)
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 401 })
+    expect(mocks.workouts).not.toHaveBeenCalled()
+  })
+  it('preserves all-sport queries and missing-user errors', async () => {
+    mocks.query = { sport: 'all' }
+    await handler(event)
+    expect(mocks.workouts).toHaveBeenCalledWith(
+      'athlete',
+      expect.objectContaining({ where: undefined })
+    )
+    mocks.user.mockResolvedValue(null)
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 404 })
+  })
+})
+
+describe('weekly zones athlete-local buckets (CW-914)', () => {
+  const run = async (timezone: string, now: string, weeks: string, dates: string[]) => {
+    vi.setSystemTime(new Date(now))
+    mocks.timezone.mockResolvedValue({ timezone })
+    mocks.query = { weeks }
+    const records = dates.map((date, i) => ({ id: String(i), date: new Date(date) }))
+    mocks.workouts.mockImplementation(async (_user, options) =>
+      records.filter((w) => w.date >= options.startDate && w.date <= options.endDate)
+    )
+    const response = await handler(event)
+    const hours = Object.fromEntries(
+      response.weeks.filter((w) => w.totalDuration > 0).map((w) => [w.weekStart, w.totalDuration])
+    )
+    return { weeks: response.weeks, hours }
+  }
+
+  // Local Sunday 23:59:59.999 is already Monday in UTC.
+  const sundays = [
+    ['2026-03-02', '2026-03-02T04:59:59.999Z'],
+    ['2026-03-09', '2026-03-09T03:59:59.999Z'],
+    ['2026-10-26', '2026-10-26T03:59:59.999Z'],
+    ['2026-11-02', '2026-11-02T04:59:59.999Z']
+  ]
+  const expected = {
+    '2026-02-23': 0.1,
+    '2026-03-02': 0.1,
+    '2026-10-19': 0.1,
+    '2026-10-26': 0.1
+  }
+
+  for (const [weeks, count] of [
+    ['40', 41],
+    ['YTD', 46]
+  ] as const) {
+    it(`${weeks}: counts late Sunday workouts around both DST changes`, async () => {
+      const result = await run(
+        'America/New_York',
+        '2026-11-11T12:00:00Z',
+        weeks,
+        sundays.map(([, date]) => date!)
+      )
+
+      expect(result.hours).toEqual(expected)
+      expect(result.weeks).toHaveLength(count)
+    })
+  }
+
+  it.each([
+    ['America/New_York', '2026-11-09T17:00:00Z', '2026-08-17T04:00:00.000Z'],
+    ['Asia/Tokyo', '2026-11-09T03:00:00Z', '2026-08-16T15:00:00.000Z']
+  ])('starts the rolling range at local midnight in %s', async (timezone, now, start) => {
+    const beforeStart = new Date(new Date(start).getTime() - 1).toISOString()
+    const result = await run(timezone, now, '12', [start, beforeStart])
+
+    expect(result.weeks).toHaveLength(13)
+    expect(result.weeks[0]!.weekStart).toBe('2026-08-17')
+    expect(result.hours).toEqual({ '2026-08-17': 0.1 })
+  })
+
+  it('starts YTD on the local year east of UTC', async () => {
+    const result = await run('Asia/Tokyo', '2024-01-10T03:00:00Z', 'YTD', ['2023-12-31T15:00:00Z'])
+
+    expect(result.weeks.map((w) => w.weekStart)).toEqual(['2024-01-01', '2024-01-08'])
+    expect(result.hours).toEqual({ '2024-01-01': 0.1 })
+  })
+})
+
+describe('weekly zones heart rate gaps (CW-1129)', () => {
+  it('leaves 0 bpm samples out of heart rate zones but keeps 0 W', async () => {
+    mocks.workouts.mockResolvedValue([{ id: '1', date: new Date('2026-11-10T09:00:00Z') }])
+    mocks.attach.mockImplementation(async (records) =>
+      records.map((record: { id: string }) => ({
+        ...record,
+        streams: {
+          time: Array.from({ length: 721 }, (_, i) => i),
+          watts: Array(721).fill(0),
+          heartrate: Array.from({ length: 721 }, (_, i) => (i <= 360 ? 120 : 0))
+        }
+      }))
+    )
+    const response = await handler(event)
+    expect(response.weeks.reduce((sum, w) => sum + w.hrZones[0]!, 0)).toBe(0.1)
+    expect(response.weeks.reduce((sum, w) => sum + w.powerZones[0]!, 0)).toBe(0.2)
+  })
+})
+
+describe('weekly zones above the top zone (CW-1122)', () => {
+  it('counts samples above the top bound in the top zone', async () => {
+    mocks.workouts.mockResolvedValue([{ id: '1', date: new Date('2026-11-10T09:00:00Z') }])
+    mocks.attach.mockImplementation(async (records) =>
+      records.map((record: { id: string }) => ({
+        ...record,
+        streams: {
+          time: Array.from({ length: 361 }, (_, i) => i),
+          watts: Array(361).fill(900),
+          heartrate: Array(361).fill(400)
+        }
+      }))
+    )
+    const response = await handler(event)
+    expect(response.weeks.reduce((sum, w) => sum + w.powerZones[0]!, 0)).toBe(0.1)
+    expect(response.weeks.reduce((sum, w) => sum + w.hrZones[0]!, 0)).toBe(0.1)
+  })
+})

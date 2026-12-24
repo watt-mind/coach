@@ -4,7 +4,12 @@ import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
-import { getUserTimezone, getStartOfDaysAgoUTC, formatUserDate } from '../server/utils/date'
+import {
+  getUserTimezone,
+  getStartOfDaysAgoUTC,
+  formatDateUTC,
+  formatUserDate
+} from '../server/utils/date'
 import { userReportsQueue } from './queues'
 import { dispatchTask } from '../server/utils/task-dispatcher'
 import { registerTaskHandler } from '../server/utils/task-registry'
@@ -28,6 +33,58 @@ const WORKOUT_METRICS = ['overall', 'technical', 'effort', 'pacing', 'execution'
 
 // Cache expiration: explanations are valid for 24 hours
 const EXPIRATION_HOURS = 24
+
+// `maxLength` only declares intent: @ai-sdk/google strips it and nothing validates
+// the response. The `description` wording is what reaches the model (CW-652).
+const metricSchema = {
+  type: 'object',
+  properties: {
+    executive_summary: {
+      type: 'string',
+      description: '2-3 sentence overview (max 500 characters)',
+      maxLength: 500
+    },
+    sections: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          title: {
+            type: 'string',
+            description:
+              'Short section label of a few words — a heading, not a sentence or a paragraph (max 80 characters)',
+            maxLength: 80
+          },
+          status: {
+            type: 'string',
+            enum: ['excellent', 'good', 'moderate', 'needs_improvement']
+          },
+          analysis_points: {
+            type: 'array',
+            items: {
+              type: 'string',
+              description: 'One analysis point, 1-2 sentences (max 400 characters)',
+              maxLength: 400
+            }
+          }
+        },
+        required: ['title', 'status', 'analysis_points']
+      }
+    }
+  },
+  required: ['executive_summary', 'sections']
+}
+
+function buildMetricsSchema(metrics: string[]) {
+  return {
+    type: 'object',
+    properties: Object.fromEntries(metrics.map((metric) => [metric, metricSchema])),
+    required: metrics
+  }
+}
+
+export const nutritionScoreExplanationSchema = buildMetricsSchema(NUTRITION_METRICS)
+export const workoutScoreExplanationSchema = buildMetricsSchema(WORKOUT_METRICS)
 
 function getMetricDisplayName(type: string, metric: string): string {
   const nutritionNames: Record<string, string> = {
@@ -93,7 +150,7 @@ ${nutrition
     const proteinPct = totalMacros > 0 ? (((n.protein || 0) / totalMacros) * 100).toFixed(0) : 0
     const carbsPct = totalMacros > 0 ? (((n.carbs || 0) / totalMacros) * 100).toFixed(0) : 0
     const fatPct = totalMacros > 0 ? (((n.fat || 0) / totalMacros) * 100).toFixed(0) : 0
-    return `- ${formatUserDate(n.date, timezone)}: ${n.calories || 0}kcal (P:${proteinPct}% C:${carbsPct}% F:${fatPct}%) Water: ${n.waterMl ? (n.waterMl / 1000).toFixed(1) : 0}L`
+    return `- ${formatDateUTC(n.date)}: ${n.calories || 0}kcal (P:${proteinPct}% C:${carbsPct}% F:${fatPct}%) Water: ${n.waterMl ? (n.waterMl / 1000).toFixed(1) : 0}L`
   })
   .join('\n')}
 
@@ -105,43 +162,10 @@ For each metric, provide:
 1. An executive summary (2-3 sentences)
 2. Detailed analysis sections with status (excellent, good, moderate, needs_improvement)`
 
-  // Construct schema for all metrics
-  const metricSchema = {
-    type: 'object',
-    properties: {
-      executive_summary: { type: 'string' },
-      sections: {
-        type: 'array',
-        items: {
-          type: 'object',
-          properties: {
-            title: { type: 'string' },
-            status: {
-              type: 'string',
-              enum: ['excellent', 'good', 'moderate', 'needs_improvement']
-            },
-            analysis_points: { type: 'array', items: { type: 'string' } }
-          },
-          required: ['title', 'status', 'analysis_points']
-        }
-      }
-    },
-    required: ['executive_summary', 'sections']
-  }
-
-  const schema = {
-    type: 'object',
-    properties: NUTRITION_METRICS.reduce((acc, metric) => {
-      acc[metric] = metricSchema
-      return acc
-    }, {} as any),
-    required: NUTRITION_METRICS
-  }
-
   let usageId: string | undefined
   const analysis = await generateStructuredAnalysis<BatchedAnalysisResponse>(
     prompt,
-    schema,
+    nutritionScoreExplanationSchema,
     'flash',
     {
       userId,
@@ -217,42 +241,10 @@ For each metric, provide:
 1. An executive summary (2-3 sentences)
 2. Detailed analysis sections with status (excellent, good, moderate, needs_improvement)`
 
-  const metricSchema = {
-    type: 'object',
-    properties: {
-      executive_summary: { type: 'string' },
-      sections: {
-        type: 'array',
-        items: {
-          type: 'object',
-          properties: {
-            title: { type: 'string' },
-            status: {
-              type: 'string',
-              enum: ['excellent', 'good', 'moderate', 'needs_improvement']
-            },
-            analysis_points: { type: 'array', items: { type: 'string' } }
-          },
-          required: ['title', 'status', 'analysis_points']
-        }
-      }
-    },
-    required: ['executive_summary', 'sections']
-  }
-
-  const schema = {
-    type: 'object',
-    properties: WORKOUT_METRICS.reduce((acc, metric) => {
-      acc[metric] = metricSchema
-      return acc
-    }, {} as any),
-    required: WORKOUT_METRICS
-  }
-
   let usageId: string | undefined
   const analysis = await generateStructuredAnalysis<BatchedAnalysisResponse>(
     prompt,
-    schema,
+    workoutScoreExplanationSchema,
     'flash',
     {
       userId,

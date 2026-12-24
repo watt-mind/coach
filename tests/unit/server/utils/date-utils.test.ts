@@ -5,6 +5,7 @@ import {
   getStartOfLocalDateUTC,
   getEndOfLocalDateUTC,
   formatDateUTC,
+  formatStoredDay,
   formatUserDate,
   parseDateTimeInTimezone
 } from '../../../../server/utils/date'
@@ -131,5 +132,27 @@ describe('Date Utilities', () => {
 
       expect(result?.toISOString()).toBe('2026-03-24T15:00:00.000Z')
     })
+  })
+})
+
+describe('formatStoredDay', () => {
+  it.each([
+    ['UTC midnight', '2026-07-20T00:00:00Z', 'America/Los_Angeles'],
+    ['local end of day', '2026-07-21T06:59:59Z', 'America/Los_Angeles'],
+    ['local midnight', '2026-07-19T22:00:00Z', 'Europe/Budapest']
+  ])('reads the intended day from %s', (_name, stored, timezone) => {
+    expect(formatStoredDay(new Date(stored), timezone)).toBe('2026-07-20')
+  })
+})
+
+describe('period starts for an invalid stored timezone', () => {
+  const date = new Date('2026-03-15T12:00:00Z')
+
+  it('falls back to a valid date', async () => {
+    const { getStartOfDaysAgoUTC, getStartOfYearUTC } =
+      await import('../../../../server/utils/date')
+
+    expect(getStartOfDaysAgoUTC('Mars/Base', 7, date).getTime()).not.toBeNaN()
+    expect(getStartOfYearUTC('Mars/Base', date).getTime()).not.toBeNaN()
   })
 })

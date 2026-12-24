@@ -8,7 +8,8 @@ export type PlannedWorkoutExportSource = {
 }
 
 export type WorkoutExportContext = {
-  ftp: number
+  /** null when unknown: exports omit what would need it rather than assume one */
+  ftp: number | null
   generationSettingsSnapshot: Record<string, unknown> | null
   sportSettings: Record<string, unknown> | null
 }
@@ -55,15 +56,15 @@ export function resolveWorkoutExportContext(input: {
     Number(input.explicitFtp) ||
     Number(input.liveSportSettings?.ftp) ||
     Number(input.workout?.user?.ftp) ||
-    Number(input.liveUserFtp) ||
-    250
+    Number(input.liveUserFtp)
 
   const sportSettings = snapshot
     ? {
         loadPreference: snapshot.loadPreference ?? null,
         targetPolicy: snapshot.targetPolicy ?? null,
         intervalsHrRangeTolerancePct: (snapshot as any).intervalsHrRangeTolerancePct ?? null,
-        lthr: thresholds.lthr ?? null,
+        lthr: thresholds.lthr ?? input.liveSportSettings?.lthr ?? null,
+        maxHr: thresholds.maxHr ?? input.liveSportSettings?.maxHr ?? null,
         thresholdPace: thresholds.thresholdPace ?? null,
         hrZones: (snapshot.zones as any)?.heartRate || [],
         paceZones: (snapshot.zones as any)?.pace || []
@@ -75,6 +76,7 @@ export function resolveWorkoutExportContext(input: {
           intervalsHrRangeTolerancePct:
             input.liveSportSettings.intervalsHrRangeTolerancePct ?? null,
           lthr: input.liveSportSettings.lthr ?? null,
+          maxHr: input.liveSportSettings.maxHr ?? null,
           thresholdPace: input.liveSportSettings.thresholdPace ?? null,
           hrZones: input.liveSportSettings.hrZones || [],
           paceZones: input.liveSportSettings.paceZones || []
@@ -82,7 +84,7 @@ export function resolveWorkoutExportContext(input: {
       : null
 
   return {
-    ftp: Number.isFinite(ftp) && ftp > 0 ? ftp : 250,
+    ftp: Number.isFinite(ftp) && ftp > 0 ? ftp : null,
     generationSettingsSnapshot: snapshot,
     sportSettings
   }

@@ -1,4 +1,4 @@
-import { toZonedTime, fromZonedTime, format } from 'date-fns-tz'
+import { toZonedTime, fromZonedTime, format, formatInTimeZone } from 'date-fns-tz'
 import { addDays, startOfDay, endOfDay, subDays, startOfYear, differenceInYears } from 'date-fns'
 import { prisma } from './db'
 
@@ -50,10 +50,13 @@ export function getStartOfDayUTC(timezone: string, date: Date = new Date()): Dat
     // Get start of day in that zone (keeps the "face value" time but is just a Date struct)
     const zonedStart = startOfDay(zonedDate)
     // Convert that "face value" start time back to a real UTC timestamp
-    return fromZonedTime(zonedStart, timezone)
+    const result = fromZonedTime(zonedStart, timezone)
+    // date-fns-tz returns Invalid Date for an unknown zone instead of throwing
+    if (Number.isNaN(result.getTime())) throw new RangeError('Invalid time value')
+    return result
   } catch (e) {
     console.warn(`[DateUtil] Invalid timezone '${timezone}', falling back to UTC`)
-    return startOfDay(date)
+    return new Date(new Date(date).setUTCHours(0, 0, 0, 0))
   }
 }
 
@@ -64,10 +67,13 @@ export function getEndOfDayUTC(timezone: string, date: Date = new Date()): Date 
   try {
     const zonedDate = toZonedTime(date, timezone)
     const zonedEnd = endOfDay(zonedDate)
-    return fromZonedTime(zonedEnd, timezone)
+    const result = fromZonedTime(zonedEnd, timezone)
+    // date-fns-tz returns Invalid Date for an unknown zone instead of throwing
+    if (Number.isNaN(result.getTime())) throw new RangeError('Invalid time value')
+    return result
   } catch (e) {
     console.warn(`[DateUtil] Invalid timezone '${timezone}', falling back to UTC`)
-    return endOfDay(date)
+    return new Date(new Date(date).setUTCHours(23, 59, 59, 999))
   }
 }
 
@@ -83,7 +89,10 @@ export function getStartOfDaysAgoUTC(
     const zonedDate = toZonedTime(date, timezone)
     const pastDate = subDays(zonedDate, days)
     const zonedStart = startOfDay(pastDate)
-    return fromZonedTime(zonedStart, timezone)
+    const result = fromZonedTime(zonedStart, timezone)
+    // date-fns-tz returns Invalid Date for an unknown zone instead of throwing
+    if (Number.isNaN(result.getTime())) throw new RangeError('Invalid time value')
+    return result
   } catch (e) {
     return startOfDay(subDays(date, days))
   }
@@ -96,7 +105,10 @@ export function getStartOfYearUTC(timezone: string, date: Date = new Date()): Da
   try {
     const zonedDate = toZonedTime(date, timezone)
     const zonedStart = startOfYear(zonedDate)
-    return fromZonedTime(zonedStart, timezone)
+    const result = fromZonedTime(zonedStart, timezone)
+    // date-fns-tz returns Invalid Date for an unknown zone instead of throwing
+    if (Number.isNaN(result.getTime())) throw new RangeError('Invalid time value')
+    return result
   } catch (e) {
     return startOfYear(date)
   }
@@ -181,7 +193,28 @@ export function getTimestampDateKey(date: Date, timezone: string): string {
  * without shifting them to the user's timezone.
  */
 export function formatDateUTC(date: Date, formatStr: string = 'yyyy-MM-dd'): string {
-  return format(date, formatStr, { timeZone: 'UTC' })
+  return formatInTimeZone(date, 'UTC', formatStr)
+}
+
+/**
+ * Format a day kept in a plain timestamp column, such as `Goal.eventDate`.
+ * Some clients store UTC midnight and others the user's local midnight or end of day.
+ */
+export function formatStoredDay(date: Date, timezone: string): string {
+  const isUtcMidnight = date.getTime() % (24 * 60 * 60 * 1000) === 0
+  return formatUserDate(date, isUtcMidnight ? 'UTC' : timezone)
+}
+
+/** The one form new writes use for such a column: UTC midnight of the chosen day. */
+export function toStoredDay(date: Date, timezone: string): Date {
+  if (Number.isNaN(date.getTime())) return date
+  return new Date(`${formatStoredDay(date, timezone)}T00:00:00Z`)
+}
+
+/** Calendar days from the athlete's today to a stored day, matching the printed date. */
+export function daysUntilStoredDay(date: Date, timezone: string, now: Date = new Date()): number {
+  const day = Date.parse(formatStoredDay(date, timezone))
+  return Math.round((day - Date.parse(formatUserDate(now, timezone))) / (24 * 60 * 60 * 1000))
 }
 
 export function parseCalendarDate(dateStr: string): Date | null {
@@ -191,6 +224,23 @@ export function parseCalendarDate(dateStr: string): Date | null {
   if (Number.isNaN(parsed.getTime())) return null
 
   return formatDateUTC(parsed, 'yyyy-MM-dd') === dateStr ? parsed : null
+}
+
+const ISO_TIMESTAMP_RE =
+  /^(\d{4}-\d{2}-\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}(?::?\d{2})?)?)?$/i
+
+/**
+ * Parse `YYYY-MM-DD` or an ISO 8601 timestamp. Unlike `new Date`, an impossible calendar day or
+ * trailing text gives null instead of rolling over or being ignored.
+ */
+export function parseIsoDateOrTimestamp(value: unknown): Date | null {
+  if (typeof value !== 'string') return null
+
+  const day = ISO_TIMESTAMP_RE.exec(value)?.[1]
+  if (!day || !parseCalendarDate(day)) return null
+
+  const parsed = new Date(value)
+  return Number.isNaN(parsed.getTime()) ? null : parsed
 }
 
 export function isValidCalendarDate(dateStr: string): boolean {
@@ -389,6 +439,16 @@ export function getUserLocalDate(timezone: string = 'UTC', date: Date = new Date
     const d = date || new Date()
     return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))
   }
+}
+
+/**
+ * Parse the date of a completed workout, which is stored as an instant. A calendar date
+ * (YYYY-MM-DD) has no time, so it becomes noon of that day in the user's timezone.
+ */
+export function parseWorkoutInstant(value: string, timezone: string): Date {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ? fromZonedTime(`${value}T12:00:00`, timezone)
+    : new Date(value)
 }
 
 /**

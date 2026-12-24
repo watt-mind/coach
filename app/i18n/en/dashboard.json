@@ -276,6 +276,7 @@
   "daily_checkin_failed_toast": "Check-in Failed",
   "daily_checkin_deleted_toast": "Daily check-in deleted",
   "daily_checkin_delete_failed_toast": "Unable to delete check-in",
+  "daily_checkin_save_failed_toast": "Unable to save check-in",
   "daily_checkin_delete_confirm": "Delete this daily check-in?",
   "daily_checkin_quota_error": "You have reached your Daily Coach Check-In quota for your current plan. Try again after your quota resets, or upgrade for more check-ins.",
 
@@ -321,5 +322,6 @@
   "notifications_mark_read": "Mark as read",
   "notifications_view_all": "View all notifications",
   "notifications_dropdown_empty": "No notifications yet",
-  "notifications_dropdown_load_error_desc": "Could not load notifications."
+  "notifications_dropdown_load_error_desc": "Could not load notifications.",
+  "wellness_modal_analyzing": "Analyzing..."
 }

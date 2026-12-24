@@ -3,6 +3,7 @@ import { bodyMetricResolver } from './bodyMetricResolver'
 import { metabolicService } from './metabolicService'
 import { generateStructuredAnalysis } from '../gemini'
 import { logger } from '@trigger.dev/sdk/v3'
+import { dietaryConstraintValues, mealNamesExcludedFood } from '../nutrition/dietary-constraints'
 
 export interface MealRecommendationOptions {
   scope: 'MEAL' | 'DAY'
@@ -100,31 +101,43 @@ function getDayRemainingCarbs(targetContext: any): number | undefined {
 /**
  * Rejects an option whose ingredients name something the athlete cannot eat.
  *
- * The catalog path enforces constraints through tags, but the model only ever sees them as prose,
- * so its output is checked here rather than trusted.
+ * Catalog tags are mostly descriptive and the model only ever sees constraints as prose, so both
+ * catalog templates and model output are checked here rather than trusted.
  */
 function violatesConstraints(option: any, constraints: any): boolean {
-  const banned: string[] = [
-    ...toUpperStringArray(constraints?.foodAllergies),
-    ...toUpperStringArray(constraints?.foodIntolerances),
-    ...toUpperStringArray(constraints?.lifestyleExclusions)
-  ]
-    .map((entry) => entry.replace(/[_-]+/g, ' ').trim())
-    .filter((entry) => entry.length >= 3)
+  return mealNamesExcludedFood(option, dietaryConstraintValues(constraints))
+}
 
-  if (banned.length === 0) return false
+/** Drops suggested swaps that would bring an excluded food back into an accepted meal. */
+function withSafeSubstitutions(option: any, constraints: any) {
+  if (!Array.isArray(option?.substitutions)) return option
 
-  const haystack = [
-    option?.title,
-    ...(Array.isArray(option?.ingredients) ? option.ingredients : []).map(
-      (i: any) => i?.item || i?.name
+  return {
+    ...option,
+    substitutions: option.substitutions.filter(
+      (entry: unknown) => !violatesConstraints({ title: entry }, constraints)
     )
-  ]
-    .filter((entry) => typeof entry === 'string')
-    .join(' ')
-    .toUpperCase()
+  }
+}
 
-  return banned.some((term) => haystack.includes(term))
+const MACRO_KEYS = ['carbs', 'protein', 'fat', 'kcal'] as const
+
+/**
+ * The share of a template's macros that stays put when it is scaled. Without macros on every
+ * non-scalable ingredient that share is unknown, so the whole template has to scale instead.
+ */
+function getFixedPortion(ingredients: any[]) {
+  const fixed = ingredients.filter((ingredient) => !ingredient.isScalable)
+  const scaleAll = !fixed.every((ingredient) => ingredient.macros)
+  const macros = { carbs: 0, protein: 0, fat: 0, kcal: 0 }
+
+  if (!scaleAll) {
+    for (const ingredient of fixed) {
+      for (const key of MACRO_KEYS) macros[key] += Number(ingredient.macros[key] || 0)
+    }
+  }
+
+  return { macros, scaleAll }
 }
 
 /** Drops options whose carbohydrate lands nowhere near what was asked for. */
@@ -450,7 +463,7 @@ export const mealRecommendationService = {
             constraints.lifestyleExclusions.includes(tag) ||
             constraints.foodIntolerances.includes(tag)
         )
-        if (hasConflict) return null
+        if (hasConflict || violatesConstraints(template, constraints)) return null
 
         const violatesDietaryProfile =
           dietaryProfile.length > 0 &&
@@ -461,31 +474,43 @@ export const mealRecommendationService = {
         const baseCarbs = Number(baseMacros?.carbs || 0)
         if (!Number.isFinite(baseCarbs) || baseCarbs <= 0) return null
 
-        const requestedScaleFactor = targetCarbs / baseCarbs
+        const templateIngredients = template.ingredients as any[]
+        const fixed = getFixedPortion(templateIngredients)
+        const scalableCarbs = baseCarbs - fixed.macros.carbs
+        if (scalableCarbs <= 0) return null
+
+        const requestedScaleFactor = (targetCarbs - fixed.macros.carbs) / scalableCarbs
         if (requestedScaleFactor > 2.5 || requestedScaleFactor < 0.4) return null
 
         const carbCap = 2.0 * athlete.weightKg
         const finalCarbs = Math.min(targetCarbs, carbCap)
-        const finalScaleFactor = finalCarbs / baseCarbs
+        const finalScaleFactor = (finalCarbs - fixed.macros.carbs) / scalableCarbs
+        if (finalScaleFactor <= 0) return null
         const splitRequired = targetCarbs > carbCap
         const postWorkoutDebtCarbs = Math.max(0, Math.round(targetCarbs - finalCarbs))
 
-        const ingredients = (template.ingredients as any[]).map((ingredient) => ({
+        const ingredients = templateIngredients.map(({ macros, ...ingredient }) => ({
           ...ingredient,
-          quantity: ingredient.isScalable
-            ? roundQuantity(Number(ingredient.quantity || 0) * finalScaleFactor)
-            : ingredient.quantity
+          quantity:
+            ingredient.isScalable || fixed.scaleAll
+              ? roundQuantity(Number(ingredient.quantity || 0) * finalScaleFactor)
+              : ingredient.quantity
         }))
+
+        const scaleMacro = (key: (typeof MACRO_KEYS)[number]) => {
+          const scalable = Math.max(0, Number(baseMacros?.[key] || 0) - fixed.macros[key])
+          return Math.round(fixed.macros[key] + scalable * finalScaleFactor)
+        }
 
         return normalizeOptionShape({
           id: template.id,
           title: template.title,
           ingredients,
           totals: {
-            carbs: Math.round(baseCarbs * finalScaleFactor),
-            protein: Math.round(Number(baseMacros?.protein || 0) * finalScaleFactor),
-            fat: Math.round(Number(baseMacros?.fat || 0) * finalScaleFactor),
-            kcal: Math.round(Number(baseMacros?.kcal || 0) * finalScaleFactor)
+            carbs: scaleMacro('carbs'),
+            protein: scaleMacro('protein'),
+            fat: scaleMacro('fat'),
+            kcal: scaleMacro('kcal')
           },
           scaleFactor: Number(finalScaleFactor.toFixed(4)),
           splitRequired,
@@ -581,7 +606,7 @@ GUIDELINES:
 6. Meal titles must be plain dish names only.
    - Do NOT include list labels or prefixes such as "Option 1:", "Option 2 -", "Daily Base:", "Meal 1:", or equivalents in any language.
 7. Use "items" for ingredient rows and keep them suitable for a future grocery list aggregation flow.
-8. No ingredient may contain anything listed under Allergies, Intolerances or Exclusions.
+8. No ingredient may contain anything listed under Dietary Profile, Allergies, Intolerances or Exclusions.
 ${repairNote ? `\nCORRECTION REQUIRED: ${repairNote}\n` : ''}
 Return the options in a structured JSON format.`
 
@@ -609,6 +634,7 @@ Return the options in a structured JSON format.`
         .map((option) => normalizeOptionShape(option))
         .filter((option) => !violatesConstraints(option, constraints))
         .filter((option) => !missesTarget(option, targetCarbs))
+        .map((option) => withSafeSubstitutions(option, constraints))
 
     try {
       let accepted = screen(await requestOptions())
@@ -618,6 +644,7 @@ Return the options in a structured JSON format.`
         accepted = screen(
           await requestOptions(
             `The previous response was rejected. Every option must avoid ${joinOrNone([
+              ...toStringArray(constraints.dietaryProfile),
               ...toStringArray(constraints.foodAllergies),
               ...toStringArray(constraints.foodIntolerances),
               ...toStringArray(constraints.lifestyleExclusions)

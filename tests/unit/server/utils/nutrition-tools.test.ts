@@ -1,3 +1,6 @@
+import { generateText, type ModelMessage } from 'ai'
+import { MockLanguageModelV3 } from 'ai/test'
+import { resolveApprovalToolNamesForSelection } from '../../../../server/utils/chat/skills'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { nutritionTools } from '../../../../server/utils/ai-tools/nutrition'
 import { nutritionRepository } from '../../../../server/utils/repositories/nutritionRepository'
@@ -6,7 +9,12 @@ import { metabolicService } from '../../../../server/utils/services/metabolicSer
 import { mealRecommendationService } from '../../../../server/utils/services/mealRecommendationService'
 import { nutritionPlanService } from '../../../../server/utils/services/nutritionPlanService'
 import { getUserNutritionSettings } from '../../../../server/utils/nutrition/settings'
+import {
+  nutritionDatabaseService,
+  normalizeFoodItem
+} from '../../../../server/utils/services/nutritionDatabaseService'
 import { extractFluidIntakeMl } from '../../../../server/utils/nutrition/hydration'
+import { normalizeFluidFields } from '../../../../server/utils/nutrition/totals'
 
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
@@ -20,7 +28,9 @@ vi.mock('../../../../server/utils/db', () => ({
 }))
 
 vi.mock('../../../../server/utils/repositories/nutritionRepository', () => ({
+  CONCURRENT_UPDATE_CONFLICT: Symbol.for('nutrition-conflict'),
   nutritionRepository: {
+    updateWithVersionCheck: vi.fn(),
     getByDate: vi.fn(),
     getForUser: vi.fn(),
     create: vi.fn(),
@@ -52,6 +62,16 @@ vi.mock('../../../../server/utils/services/mealRecommendationService', () => ({
 vi.mock('../../../../server/utils/services/nutritionPlanService', () => ({
   nutritionPlanService: {
     lockMeal: vi.fn()
+  }
+}))
+
+vi.mock('../../../../server/utils/services/nutritionDatabaseService', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../../../../server/utils/services/nutritionDatabaseService')
+  >()),
+  nutritionDatabaseService: {
+    searchFoodDatabase: vi.fn(),
+    lookupFoodBarcode: vi.fn()
   }
 }))
 
@@ -309,29 +329,9 @@ describe('nutrition chat tools', () => {
       snacks: [existingItem]
     } as any)
 
-    vi.mocked(nutritionRepository.update)
-      .mockResolvedValueOnce({
-        id: 'nutrition-1',
-        snacks: [
-          {
-            ...existingItem,
-            quantity: '750 ml bottle',
-            amount: 750,
-            unit: 'ml',
-            water_ml: 750,
-            fluidMl: 750,
-            hydrationContributionMl: 750
-          }
-        ]
-      } as any)
-      .mockResolvedValueOnce({
-        id: 'nutrition-1',
-        calories: 120,
-        protein: 0,
-        carbs: 30,
-        fat: 0,
-        waterMl: 750
-      } as any)
+    vi.mocked(nutritionRepository.updateWithVersionCheck).mockImplementation(
+      async (_id: string, _at: Date, data: any) => ({ id: 'nutrition-1', ...data })
+    )
 
     const result = await (tools.patch_nutrition_items.execute as any)({
       date: '2026-03-10',
@@ -347,7 +347,7 @@ describe('nutrition chat tools', () => {
       ]
     })
 
-    expect(nutritionRepository.update).toHaveBeenNthCalledWith(1, 'nutrition-1', {
+    expect(vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2]).toMatchObject({
       snacks: [
         expect.objectContaining({
           id: 'item-1',
@@ -362,6 +362,68 @@ describe('nutrition chat tools', () => {
     })
     expect(result.totals.water_ml).toBe(750)
   })
+
+  it.each([
+    ['an increase', { water_ml: 750 }, 750],
+    ['a decrease', { water_ml: 250 }, 250],
+    ['another nutrient only', { calories: 10 }, 500]
+  ])('keeps a stored drink consistent after %s', async (_label, change, expected) => {
+    const tools = nutritionTools(userId, timezone, aiSettings)
+    let row: any = {
+      id: 'nutrition-1',
+      snacks: [
+        normalizeFluidFields({
+          id: 'item-1',
+          name: 'Water',
+          calories: 0,
+          water_ml: 500,
+          logged_at: '2026-03-10T14:00:00.000Z'
+        })
+      ]
+    }
+    vi.mocked(nutritionRepository.getByDate).mockImplementation(async () => row)
+    vi.mocked(nutritionRepository.updateWithVersionCheck).mockImplementation(
+      async (_id: string, _at: Date, data: any) => (row = { ...row, ...data })
+    )
+
+    const result = await (tools.patch_nutrition_items.execute as any)({
+      date: '2026-03-10',
+      meal_type: 'snacks',
+      updates: [{ item_id: 'item-1', ...change }]
+    })
+
+    expect(row.snacks[0]).toMatchObject({
+      ...change,
+      water_ml: expected,
+      fluidMl: expected,
+      hydrationContributionMl: expected
+    })
+    expect(row.waterMl).toBe(expected)
+    expect(result.totals.water_ml).toBe(expected)
+  })
+
+  it.each([
+    ['a macro-only correction', { calories: 700 }, '2026-01-11T04:00:00Z'],
+    ['a new HH:mm time', { logged_at: '19:30' }, '2026-01-11T03:30:00.000Z']
+  ])('keeps an evening item on its day after %s', async (_label, change, expected) => {
+    const tools = nutritionTools(userId, 'America/Los_Angeles', aiSettings)
+    let row: any = {
+      id: 'nutrition-1',
+      dinner: [{ id: 'item-1', name: 'Pasta', logged_at: '2026-01-11T04:00:00Z' }]
+    }
+    vi.mocked(nutritionRepository.getByDate).mockImplementation(async () => row)
+    vi.mocked(nutritionRepository.updateWithVersionCheck).mockImplementation(
+      async (_id: string, _at: Date, data: any) => (row = { ...row, ...data })
+    )
+
+    await (tools.patch_nutrition_items.execute as any)({
+      date: '2026-01-10',
+      meal_type: 'dinner',
+      updates: [{ item_id: 'item-1', ...change }]
+    })
+
+    expect(row.dinner[0].logged_at).toBe(expected)
+  })
 })
 
 describe('extractFluidIntakeMl container vs. explicit volume double-counting (CW-69)', () => {
@@ -375,5 +437,361 @@ describe('extractFluidIntakeMl container vs. explicit volume double-counting (CW
 
   it('sums independent entries instead of suppressing the second one', () => {
     expect(extractFluidIntakeMl('500ml + a glass of water')).toBe(750)
+  })
+})
+
+describe('meal-plan SDK approval boundary (CW-848)', () => {
+  const input = {
+    date: '2026-03-10',
+    window_type: 'PRE_WORKOUT',
+    meal: { id: 'meal-1', name: 'Oats', carbs: 60 }
+  }
+  const messages: ModelMessage[] = [{ role: 'user', content: 'Lock this meal to my plan' }]
+  const usage = {
+    inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+    outputTokens: { total: 1, text: 1, reasoning: 0 }
+  }
+  function model(callTool: boolean) {
+    return new MockLanguageModelV3({
+      doGenerate: async () => ({
+        content: callTool
+          ? [
+              {
+                type: 'tool-call' as const,
+                toolCallId: 'lock-1',
+                toolName: 'lock_meal_to_plan',
+                input: JSON.stringify(input)
+              }
+            ]
+          : [{ type: 'text' as const, text: 'Done' }],
+        finishReason: {
+          unified: callTool ? ('tool-calls' as const) : ('stop' as const),
+          raw: undefined
+        },
+        usage,
+        warnings: []
+      })
+    })
+  }
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(nutritionPlanService.lockMeal).mockResolvedValue({ id: 'planned-1' } as any)
+  })
+
+  it.each([true, false])('selects approval tools with approval setting %s', async (required) => {
+    const tools = nutritionTools('user-123', 'America/Chicago', {
+      aiRequireToolApproval: required
+    } as any)
+    const names = await resolveApprovalToolNamesForSelection(tools, {
+      aiRequireToolApproval: required,
+      useTools: true
+    })
+    expect(names.includes('lock_meal_to_plan')).toBe(required)
+    expect(names).not.toContain('get_meal_recommendations')
+    expect(tools.get_meal_recommendations.needsApproval).toBeUndefined()
+  })
+
+  it.each([true, false])(
+    'holds pending writes and resumes approval=%s through the SDK',
+    async (approved) => {
+      const tools = nutritionTools('user-123', 'America/Chicago', {
+        aiRequireToolApproval: true
+      } as any)
+      const pending = await generateText({ model: model(true), tools, messages })
+      const request = pending.content.find((part) => part.type === 'tool-approval-request')
+      expect(request).toBeDefined()
+      expect(nutritionPlanService.lockMeal).not.toHaveBeenCalled()
+      if (!request || request.type !== 'tool-approval-request')
+        throw new Error('Missing approval request')
+      const resumed = await generateText({
+        model: model(false),
+        tools,
+        messages: [
+          ...messages,
+          ...pending.response.messages,
+          {
+            role: 'tool',
+            content: [{ type: 'tool-approval-response', approvalId: request.approvalId, approved }]
+          }
+        ]
+      })
+      expect(nutritionPlanService.lockMeal).toHaveBeenCalledTimes(approved ? 1 : 0)
+      if (approved) {
+        expect(nutritionPlanService.lockMeal).toHaveBeenCalledWith(
+          'user-123',
+          new Date('2026-03-10T12:00:00.000Z'),
+          input.window_type,
+          input.meal
+        )
+      }
+      expect(resumed.text).toBe('Done')
+    }
+  )
+
+  it('executes without a prompt when approval is disabled', async () => {
+    const tools = nutritionTools('user-123', 'America/Chicago', {
+      aiRequireToolApproval: false
+    } as any)
+    const result = await generateText({ model: model(true), tools, messages })
+    expect(result.content.some((part) => part.type === 'tool-approval-request')).toBe(false)
+    expect(nutritionPlanService.lockMeal).toHaveBeenCalledTimes(1)
+    expect(nutritionPlanService.lockMeal).toHaveBeenCalledWith(
+      'user-123',
+      new Date('2026-03-10T12:00:00.000Z'),
+      input.window_type,
+      input.meal
+    )
+  })
+})
+
+describe('log_hydration_intake SET', () => {
+  const date = '2026-03-10'
+  const aiSettings = { aiRequireToolApproval: false } as any
+  const coffee = { id: 'coffee', name: 'Coffee', quantity: '300ml', calories: 5 }
+  const eggs = { id: 'eggs', name: 'Eggs', calories: 150 }
+  let row: any
+
+  const tools = () => nutritionTools('user-123', 'America/Chicago', aiSettings)
+  const run = (tool: any, input: any) => tool.execute(input, {} as any)
+  const hydrate = (volume_ml: number, mode: 'ADD' | 'SET') =>
+    run(tools().log_hydration_intake, { date, volume_ml, mode, logged_at: '12:00' })
+  const logMeal = (meal_type: string, item: any) =>
+    run(tools().log_nutrition_meal, {
+      date,
+      meal_type,
+      items: [{ protein: 0, carbs: 0, fat: 0, ...item }]
+    })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(getUserNutritionSettings).mockResolvedValue({ mealPattern: null } as any)
+    vi.mocked(metabolicService.calculateFuelingPlanForDate).mockResolvedValue({ plan: {} } as any)
+    row = { id: 'n1' }
+    vi.mocked(nutritionRepository.getByDate).mockImplementation(async () => row)
+    vi.mocked(nutritionRepository.updateWithVersionCheck).mockImplementation(
+      async (_id: string, _at: Date, data: any) => (row = { ...row, ...data })
+    )
+  })
+
+  it.each([
+    ['after a beverage', { breakfast: [coffee] }],
+    ['on a food-only day', { breakfast: [eggs] }],
+    ['with a beverage larger than the total', { lunch: [{ ...coffee, quantity: '2000ml' }] }]
+  ])('persists exactly the requested total %s', async (_label, meals) => {
+    Object.assign(row, meals)
+
+    const result = await hydrate(1000, 'SET')
+
+    expect(row.waterMl).toBe(1000)
+    expect(result.total_water_ml).toBe(1000)
+    expect(result.message).toContain('1000ml')
+  })
+
+  it('counts only what is logged after SET in later recalculations', async () => {
+    row.breakfast = [coffee, eggs]
+    await hydrate(1000, 'SET')
+
+    await hydrate(250, 'ADD')
+    expect(row.waterMl).toBe(1250)
+
+    await logMeal('breakfast', { name: 'Toast', calories: 90 })
+    expect(row.waterMl).toBe(1250)
+
+    await logMeal('lunch', { name: 'Coffee', calories: 5, water_ml: 200 })
+    expect(row.waterMl).toBe(1430)
+
+    await logMeal('dinner', { name: 'Rice', calories: 300 })
+    expect(row.waterMl).toBe(1830)
+
+    await run(tools().patch_nutrition_items, {
+      date,
+      meal_type: 'breakfast',
+      updates: [{ item_id: 'coffee', calories: 20 }]
+    })
+    expect(row.waterMl).toBe(1830)
+    expect(row.calories).toBe(565)
+
+    await hydrate(900, 'SET')
+    expect(row.waterMl).toBe(900)
+  })
+
+  it('returns to normal totals once the SET entry is deleted', async () => {
+    row.breakfast = [coffee]
+    await hydrate(1000, 'SET')
+
+    await run(tools().delete_hydration, { date })
+
+    expect(row.waterMl).toBe(270)
+  })
+
+  it('keeps ADD mode, beverage factors and the meal allowance as they were', async () => {
+    row.breakfast = [coffee]
+    row.lunch = [eggs]
+    row.waterMl = 670
+
+    await hydrate(500, 'ADD')
+
+    expect(row.waterMl).toBe(270 + 400 + 500)
+  })
+})
+
+describe('food database tools with unknown nutrition', () => {
+  const unknown = normalizeFoodItem({ name: 'Mystery Bar', barcode: '1' })
+  const water = normalizeFoodItem({ name: 'Water', barcode: '2', calories: 0 })
+  const oats = normalizeFoodItem({ name: 'Oats', barcode: '3', calories: 380, carbs: 60 })
+  const tools = () =>
+    nutritionTools('user-123', 'America/Chicago', { aiRequireToolApproval: false } as any)
+  const lookup = async (item: any) => {
+    vi.mocked(nutritionDatabaseService.lookupFoodBarcode).mockResolvedValue(item)
+    return (await tools().lookup_food_barcode.execute!({ barcode: '1' }, {} as any)) as any
+  }
+  const search = async (items: any[]) => {
+    vi.mocked(nutritionDatabaseService.searchFoodDatabase).mockResolvedValue(items)
+    return (await tools().search_food_database.execute!(
+      { query: 'x', limit: 10 },
+      {} as any
+    )) as any
+  }
+
+  it('does not report an unknown barcode item as zeros', async () => {
+    const result = await lookup(unknown)
+
+    expect(result.success).toBe(false)
+    expect(result.error).toContain('unknown')
+    expect(result.item).toMatchObject({
+      name: 'Mystery Bar',
+      has_nutrition_data: false,
+      nutrients_per_100g: null,
+      calculated_portion: null
+    })
+  })
+
+  it.each([
+    ['genuine zero-kcal', water, 0],
+    ['known', oats, 380]
+  ])('succeeds for a %s barcode item', async (_label, item, calories) => {
+    const result = await lookup(item)
+
+    expect(result.success).toBe(true)
+    expect(result.item.has_nutrition_data).toBe(true)
+    expect(result.item.calculated_portion.calories).toBe(calories)
+  })
+
+  it('marks only the unknown items in mixed search results', async () => {
+    const result = await search([unknown, water, oats])
+
+    expect(result.success).toBe(true)
+    expect(result.items.map((i: any) => i.has_nutrition_data)).toEqual([false, true, true])
+    expect(result.items[0].calculated_portion).toBeNull()
+    expect(result.items[0].nutrients_per_100g).toBeNull()
+    expect(result.items[1].calculated_portion.calories).toBe(0)
+    expect(result.items[2].calculated_portion.calories).toBe(380)
+  })
+
+  it('does not succeed when every search result is unknown', async () => {
+    const result = await search([unknown])
+
+    expect(result.success).toBe(false)
+    expect(result.error).toContain('unknown')
+  })
+})
+
+describe('nutrition chat tool writes (CW-1130)', () => {
+  const date = '2026-03-29'
+  const tools = () =>
+    nutritionTools('user-123', 'Europe/Budapest', { aiRequireToolApproval: false } as any)
+  const run = (tool: any, input: any) => tool.execute(input, {} as any)
+  const toast = { id: 'toast', name: 'Toast', calories: 90 }
+  const water = normalizeFluidFields({
+    id: 'water',
+    name: 'Water',
+    calories: 0,
+    amount: 500,
+    unit: 'ml',
+    water_ml: 500
+  })
+  let row: any
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(getUserNutritionSettings).mockResolvedValue({ mealPattern: null } as any)
+    row = { id: 'n1', updatedAt: new Date(0), snacks: [water] }
+    vi.mocked(nutritionRepository.getByDate).mockImplementation(async () => row)
+    vi.mocked(nutritionRepository.updateWithVersionCheck).mockImplementation(
+      async (_id: string, at: Date, data: any) => {
+        if (at !== row.updatedAt) return Symbol.for('nutrition-conflict') as any
+        return (row = { ...row, ...data, updatedAt: new Date(row.updatedAt.getTime() + 1) })
+      }
+    )
+  })
+
+  const patch = (change: any) =>
+    run(tools().patch_nutrition_items, {
+      date,
+      meal_type: 'snacks',
+      updates: [{ item_id: 'water', ...change }]
+    })
+
+  it('keeps a change made between its read and its write', async () => {
+    const stale = row
+    row = { ...row, snacks: [water, toast], updatedAt: new Date(5) }
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValueOnce(stale)
+
+    await run(tools().log_nutrition_meal, {
+      date,
+      meal_type: 'snacks',
+      items: [{ name: 'Apple', calories: 50, protein: 0, carbs: 12, fat: 0 }]
+    })
+
+    expect(row.snacks.map((i: any) => i.name)).toEqual(['Water', 'Toast', 'Apple'])
+  })
+
+  it.each([
+    [
+      'delete',
+      (t: any) => run(t.delete_nutrition_item, { date, meal_type: 'snacks', item_id: 'water' })
+    ],
+    [
+      'update',
+      (t: any) =>
+        run(t.patch_nutrition_items, {
+          date,
+          meal_type: 'snacks',
+          updates: [{ item_id: 'water', calories: 5 }]
+        })
+    ]
+  ])('separates a repeated id instead of a %s', async (_label, act) => {
+    row.snacks = [water, { ...toast, id: 'water' }]
+
+    const result: any = await act(tools())
+
+    expect(row.snacks.map((i: any) => i.name)).toEqual(['Water', 'Toast'])
+    expect(row.snacks[0]).toEqual(water)
+    expect(row.snacks[1].id).not.toBe('water')
+    expect(result.message).toContain(row.snacks[1].id)
+  })
+
+  it('keeps a water correction to zero', async () => {
+    await patch({ water_ml: 0 })
+    await patch({ calories: 1 })
+
+    expect(row.snacks[0]).toMatchObject({ water_ml: 0, fluidMl: 0, hydrationContributionMl: 0 })
+  })
+
+  it('follows a corrected amount', async () => {
+    await patch({ amount: 250 })
+
+    expect(row.snacks[0]).toMatchObject({ water_ml: 250, fluidMl: 250 })
+  })
+
+  it.each([
+    ['2026-03-28T23:30:00.000Z', '2026-03-28T23:30:00.000Z'],
+    ['2026-03-29T08:00:00+02:00', '2026-03-29T06:00:00.000Z'],
+    // Clocks went forward that night
+    ['08:00', '2026-03-29T06:00:00.000Z']
+  ])('stores a corrected time %s as %s', async (logged_at, expected) => {
+    await patch({ logged_at })
+
+    expect(row.snacks[0].logged_at).toBe(expected)
   })
 })

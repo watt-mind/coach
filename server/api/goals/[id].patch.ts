@@ -1,6 +1,6 @@
-import { z } from 'zod'
 import { prisma } from '../../utils/db'
 import { requireAuth } from '../../utils/auth-guard'
+import { getUserTimezone, toStoredDay } from '../../utils/date'
 
 defineRouteMeta({
   openAPI: {
@@ -95,8 +95,34 @@ export default defineEventHandler(async (event) => {
   const body = await readBody(event)
 
   // Handle Event updates
-  const { eventData, eventId, eventIds, ...goalData } = body
-  const data: any = { ...goalData }
+  const { eventData, eventId, eventIds } = body
+  // Only editable API fields may become Prisma update data. Relations are handled below.
+  const editableFields = [
+    'type',
+    'title',
+    'description',
+    'metric',
+    'currentValue',
+    'targetValue',
+    'startValue',
+    'targetDate',
+    'eventDate',
+    'eventType',
+    'status',
+    'priority',
+    'aiContext',
+    'distance',
+    'duration',
+    'elevation',
+    'phase',
+    'terrain'
+  ] as const
+  const data: any = {}
+  for (const field of editableFields) {
+    if (Object.prototype.hasOwnProperty.call(body, field)) {
+      data[field] = body[field]
+    }
+  }
 
   const requestedEventIds: string[] | null =
     eventIds && Array.isArray(eventIds) ? eventIds : eventId ? [eventId] : null
@@ -199,11 +225,10 @@ export default defineEventHandler(async (event) => {
   }
 
   // Convert date strings to Date objects for Prisma
-  if (data.targetDate && typeof data.targetDate === 'string') {
-    data.targetDate = new Date(data.targetDate)
-  }
-  if (data.eventDate && typeof data.eventDate === 'string') {
-    data.eventDate = new Date(data.eventDate)
+  for (const field of ['targetDate', 'eventDate'] as const) {
+    if (data[field] && typeof data[field] === 'string') {
+      data[field] = toStoredDay(new Date(data[field]), await getUserTimezone(userId))
+    }
   }
   data.updatedAt = new Date()
 

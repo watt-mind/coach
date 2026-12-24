@@ -11,6 +11,10 @@ import {
   normalizeOuraWorkout
 } from '../server/utils/oura'
 import { prisma } from '../server/utils/db'
+import {
+  integrationDisconnectedResult,
+  writeSyncStatus
+} from '../server/utils/integration-sync-status'
 import { shouldIngestActivities, shouldIngestWellness } from '../server/utils/integration-settings'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
@@ -46,13 +50,13 @@ export async function runIngestOura(payload: IngestOuraPayload): Promise<Ingesti
   })
 
   if (!integration) {
-    throw new Error('Oura integration not found for user')
+    logger.log('Oura integration not found for user; skipping ingestion', { userId })
+    return integrationDisconnectedResult('Oura', { userId, startDate, endDate })
   }
 
-  await prisma.integration.update({
-    where: { id: integration.id },
-    data: { syncStatus: 'SYNCING' }
-  })
+  if (!(await writeSyncStatus(integration.id, { syncStatus: 'SYNCING' }))) {
+    return integrationDisconnectedResult('Oura', { userId, startDate, endDate })
+  }
 
   try {
     const start = new Date(startDate)
@@ -194,13 +198,10 @@ export async function runIngestOura(payload: IngestOuraPayload): Promise<Ingesti
       logger.log('[Oura Ingest] Workouts Disabled - Skipping')
     }
 
-    await prisma.integration.update({
-      where: { id: integration.id },
-      data: {
-        syncStatus: 'SUCCESS',
-        lastSyncAt: new Date(),
-        errorMessage: null
-      }
+    await writeSyncStatus(integration.id, {
+      syncStatus: 'SUCCESS',
+      lastSyncAt: new Date(),
+      errorMessage: null
     })
 
     return {
@@ -228,13 +229,18 @@ export async function runIngestOura(payload: IngestOuraPayload): Promise<Ingesti
     }
 
     logger.error('[Oura Ingest] Error ingesting data', { error })
-    await prisma.integration.update({
-      where: { id: integration.id },
-      data: {
+    const recorded = await writeSyncStatus(
+      integration.id,
+      {
         syncStatus: 'FAILED',
         errorMessage: error instanceof Error ? error.message : 'Unknown error'
-      }
-    })
+      },
+      { ingestionFailed: true }
+    )
+    // Disconnected during the run: whatever failed, there is nothing left to retry.
+    if (!recorded) {
+      return integrationDisconnectedResult('Oura', { userId, startDate, endDate })
+    }
     throw error
   }
 }

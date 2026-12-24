@@ -34,7 +34,8 @@ export default defineEventHandler(async (event) => {
 
   const updatedCheckin = await dailyCheckinRepository.update(checkinId, {
     questions: updatedQuestions,
-    userNotes: userNotes || undefined
+    // An omitted note is left alone, an empty one clears the saved note
+    userNotes: userNotes === undefined ? undefined : userNotes || null
   })
 
   return updatedCheckin

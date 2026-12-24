@@ -819,34 +819,43 @@ export const workoutStreamRepository = {
   },
 
   /**
-   * Watts-only bulk read for aggregate power analytics.
+   * Power and time bulk read for aggregate power analytics.
    *
    * findManyByWorkoutIds() always fetches the REQUIRED_V2_SELECT baseline so
    * hasUsableStreamData() can decide V2-vs-V1, which means ~6 parallel series
    * per workout. Curve endpoints scan up to two years of workouts at once and
-   * only ever look at `watts`, so the baseline is the dominant cost there.
-   * This reads a single column and decides the V1 fallback from the presence
-   * of a non-empty watts series, which is the only signal that matters here.
+   * only need `watts` and its `time` axis, so the baseline is the dominant cost
+   * there. This reads those two columns and decides the V1 fallback from the
+   * presence of a non-empty watts series, which is the only signal that matters.
    *
    * Workouts with no power data are simply absent from the returned map.
    */
-  async findWattsByWorkoutIds(workoutIds: string[]): Promise<Map<string, number[]>> {
-    const result = new Map<string, number[]>()
+  async findWattsByWorkoutIds(
+    workoutIds: string[]
+  ): Promise<Map<string, { watts: number[]; time: number[] | null }>> {
+    const result = new Map<string, { watts: number[]; time: number[] | null }>()
+    type PowerRow = { workoutId: string; watts: unknown; time: unknown }
+    const collect = (records: PowerRow[]) => {
+      for (const record of records) {
+        if (Array.isArray(record.watts) && record.watts.length > 0) {
+          result.set(record.workoutId, {
+            watts: record.watts as number[],
+            time: Array.isArray(record.time) ? (record.time as number[]) : null
+          })
+        }
+      }
+    }
     if (workoutIds.length === 0) return result
 
     const chunks = chunkArray(workoutIds, WORKOUT_ID_CHUNK_SIZE)
 
     const v2Chunks = await Promise.all(
       chunks.map((chunk) =>
-        readV2Chunk(chunk, { workoutId: true, watts: true }, 'findWattsByWorkoutIds')
+        readV2Chunk(chunk, { workoutId: true, watts: true, time: true }, 'findWattsByWorkoutIds')
       )
     )
 
-    for (const record of v2Chunks.flat() as Array<{ workoutId: string; watts: unknown }>) {
-      if (Array.isArray(record.watts) && record.watts.length > 0) {
-        result.set(record.workoutId, record.watts as number[])
-      }
-    }
+    collect(v2Chunks.flat() as PowerRow[])
 
     const missingIds = workoutIds.filter((id) => !result.has(id))
     if (missingIds.length === 0) return result
@@ -856,7 +865,7 @@ export const workoutStreamRepository = {
         prisma.workoutStream
           .findMany({
             where: { workoutId: { in: chunk } },
-            select: { workoutId: true, watts: true }
+            select: { workoutId: true, watts: true, time: true }
           })
           .catch((error) => {
             logStreamReadFailure('findWattsByWorkoutIds', 'WorkoutStream', chunk, error)
@@ -865,11 +874,7 @@ export const workoutStreamRepository = {
       )
     )
 
-    for (const record of v1Chunks.flat() as Array<{ workoutId: string; watts: unknown }>) {
-      if (Array.isArray(record.watts) && record.watts.length > 0) {
-        result.set(record.workoutId, record.watts as number[])
-      }
-    }
+    collect(v1Chunks.flat() as PowerRow[])
 
     return result
   },
@@ -1051,20 +1056,39 @@ export const workoutStreamRepository = {
     }
 
     const writeData: any = { ...meta }
+    const updateData: any = { ...meta }
     for (const [column, sanitize] of Object.entries(V2_ARRAY_WRITE_SANITIZERS)) {
       writeData[column] = sanitize(rawSeries[column])
+      if (
+        column === 'lat' || column === 'lng'
+          ? latlng !== undefined
+          : rawSeries[column] !== undefined
+      ) {
+        updateData[column] = writeData[column]
+      }
     }
     // CW-453: nothing may reach Postgres with a NULL element in a numeric or
     // boolean array -- that is what made 24% of stream rows unreadable.
     enforceNoNullStreamElements(writeData, workoutId)
+    enforceNoNullStreamElements(updateData, workoutId)
 
-    return (prisma as any).workoutStreamV2.upsert({
-      where: { workoutId },
-      create: {
-        workout: { connect: { id: workoutId } },
-        ...writeData
-      },
-      update: { ...writeData, updatedAt: new Date() }
-    })
+    const write = () =>
+      (prisma as any).workoutStreamV2.upsert({
+        where: { workoutId },
+        create: {
+          workout: { connect: { id: workoutId } },
+          ...writeData
+        },
+        update: { ...updateData, updatedAt: new Date() }
+      })
+
+    // This upsert is not a native ON CONFLICT, so a concurrent writer can win the
+    // insert. Retrying once updates its row (CW-1053).
+    try {
+      return await write()
+    } catch (error: any) {
+      if (error?.code !== 'P2002') throw error
+      return write()
+    }
   }
 }

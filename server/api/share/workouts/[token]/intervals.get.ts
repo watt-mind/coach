@@ -251,8 +251,8 @@ export default defineEventHandler(async (event) => {
     : null
 
   // Try to use workout-specific FTP if available, else user profile FTP
-  // Fallback to 250 for display if both are missing (can be refined later)
-  const calculationFtp = workout.ftp || (workout as any).user?.ftp || 250
+  // Power-model metrics are left out when both are missing
+  const calculationFtp = workout.ftp || (workout as any).user?.ftp || null
 
   const surges =
     hasWatts && calculationFtp ? detectSurgesAndFades(time, wattsStream!, calculationFtp) : []
@@ -317,9 +317,12 @@ export default defineEventHandler(async (event) => {
 
     // Add avg HR if available
     if (hasHr) {
-      const vals = hrStream!.slice(startIdx, endIdx + 1)
-      stats.avg_heartrate = vals.reduce((a, b) => a + b, 0) / vals.length
-      stats.max_heartrate = Math.max(...vals)
+      // 0 means the sensor sent no reading
+      const vals = hrStream!.slice(startIdx, endIdx + 1).filter((hr) => hr > 0)
+      if (vals.length) {
+        stats.avg_heartrate = vals.reduce((a, b) => a + b, 0) / vals.length
+        stats.max_heartrate = Math.max(...vals)
+      }
     }
 
     // Add avg Pace if available

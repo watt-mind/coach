@@ -14,7 +14,7 @@ on:
       trigger-version:
         description: Trigger.dev CLI version to use
         type: string
-        default: '4.5.4'
+        default: '4.9.10'
         required: false
       preview-branch:
         description: Enable preview branch deployment (auto-detects from git branch)
@@ -45,10 +45,10 @@ on:
 jobs:
   deploy:
     name: Deploy Trigger.dev Tasks
-    # Pin to the `shadow` build pool, same reasoning as deploy.yml (CW-608): the
-    # generic `[self-hosted, Linux]` also matches the `watt-mind-lab-smoke-*`
-    # pool, which is sized for curl/smoke checks and starves under a real build.
-    runs-on: [self-hosted, shadow]
+    # GitHub-hosted (CW-1035). This workflow is currently disabled (no caller);
+    # if it is ever re-enabled with a self-hosted TRIGGER_API_URL, that endpoint
+    # must be reachable from GitHub's network or this job moves back on-prem.
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: ${{ inputs.environment }}
     # Job-level (not workflow-level) so the group stays distinct from the caller's
@@ -66,13 +66,15 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm
 
       - name: Setup Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
           node-version-file: '.nvmrc'
-          cache: 'pnpm'
+          package-manager-cache: false
 
       - name: Install dependencies
         run: |

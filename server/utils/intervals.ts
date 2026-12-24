@@ -16,6 +16,7 @@ import {
   normalizeSwimStructure,
   shouldReparseSwimDescription
 } from './swim-structure'
+import { IntegrationAuthError } from './integration-errors'
 
 function getIntervalsHeaders(integration: Integration): Record<string, string> {
   // If we have a scope or refresh token, it's an OAuth integration
@@ -26,6 +27,22 @@ function getIntervalsHeaders(integration: Integration): Record<string, string> {
   // Otherwise, assume it's a legacy API Key integration
   const auth = Buffer.from(`API_KEY:${integration.accessToken}`).toString('base64')
   return { Authorization: `Basic ${auth}` }
+}
+
+/** Throws for a 401 or 403, so that the caller's generic error only covers other statuses. */
+function throwIfIntervalsAuthFailure(status: number, integrationId: string): void {
+  if (status !== 401 && status !== 403) return
+
+  throw new IntegrationAuthError({
+    provider: 'intervals',
+    integrationId,
+    statusCode: status,
+    code: status === 403 ? 'AUTH_MISSING' : 'AUTH_REVOKED',
+    message:
+      status === 403
+        ? 'Intervals.icu denied access. Please reconnect Intervals.icu and allow all requested permissions.'
+        : 'Intervals.icu authorization expired or was revoked. Please reconnect Intervals.icu.'
+  })
 }
 
 function getIntervalsAthleteId(integration: Integration): string {
@@ -541,6 +558,7 @@ export async function fetchIntervalsPlannedWorkouts(
   })
 
   if (!response.ok) {
+    throwIfIntervalsAuthFailure(response.status, integration.id)
     throw new Error(`Intervals API error: ${response.status} ${response.statusText}`)
   }
 
@@ -572,6 +590,7 @@ export async function fetchIntervalsWorkouts(
   if (!response.ok) {
     const errorText = await response.text()
     console.error(`[Intervals Sync] ❌ Error ${response.status}: ${errorText}`)
+    throwIfIntervalsAuthFailure(response.status, integration.id)
     throw new Error(`Intervals API error: ${response.status} ${response.statusText}`)
   }
 
@@ -695,6 +714,7 @@ export async function fetchIntervalsAthleteProfile(integration: Integration) {
   )
 
   if (!athleteResponse.ok) {
+    throwIfIntervalsAuthFailure(athleteResponse.status, integration.id)
     throw new Error(`Failed to fetch athlete profile: ${athleteResponse.statusText}`)
   }
 
@@ -918,6 +938,7 @@ export async function fetchIntervalsWellness(
   if (!response.ok) {
     const errorText = await response.text()
     console.error(`[Intervals Sync] ❌ Wellness API error ${response.status}: ${errorText}`)
+    throwIfIntervalsAuthFailure(response.status, integration.id)
     throw new Error(`Intervals API error: ${response.status} ${response.statusText}`)
   }
 

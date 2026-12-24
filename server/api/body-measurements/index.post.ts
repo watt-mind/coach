@@ -1,6 +1,9 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
-import { bodyMeasurementService } from '../../utils/services/bodyMeasurementService'
+import {
+  bodyMeasurementService,
+  MeasurementUnitError
+} from '../../utils/services/bodyMeasurementService'
 
 const schema = z.object({
   recordedAt: z.string(),
@@ -23,16 +26,23 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const entry = await bodyMeasurementService.recordEntry({
-    userId: user.id,
-    recordedAt,
-    metricKey: body.metricKey,
-    displayName: body.displayName ?? null,
-    value: body.value,
-    unit: body.unit,
-    notes: body.notes ?? null,
-    source: 'manual_measurement'
-  })
+  const entry = await bodyMeasurementService
+    .recordEntry({
+      userId: user.id,
+      recordedAt,
+      metricKey: body.metricKey,
+      displayName: body.displayName ?? null,
+      value: body.value,
+      unit: body.unit,
+      notes: body.notes ?? null,
+      source: 'manual_measurement'
+    })
+    .catch((error) => {
+      if (error instanceof MeasurementUnitError) {
+        throw createError({ statusCode: 400, statusMessage: error.message })
+      }
+      throw error
+    })
 
   return {
     success: true,

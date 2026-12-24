@@ -1,3 +1,4 @@
+import { loadMealMarker } from '../nutrition/excluded-meals'
 import { createError } from 'h3'
 import { dailyBaseWindowKey } from '../../../shared/window-keys'
 import { prisma } from '../db'
@@ -8,8 +9,9 @@ import { remediationService } from './remediationService'
 import {
   getUserTimezone,
   getUserLocalDate,
-  getStartOfDayUTC,
-  getEndOfDayUTC,
+  getStartOfLocalDateUTC,
+  getEndOfLocalDateUTC,
+  getTimestampDateKey,
   buildZonedDateTimeFromUtcDate,
   formatDateUTC,
   formatUserTime
@@ -30,7 +32,6 @@ import {
 import { HYDRATION_DEBT_NUDGE_THRESHOLD_ML, MEAL_LINKED_WATER_ML } from '../nutrition/hydration'
 import { getUserNutritionSettings } from '../nutrition/settings'
 import { bodyMetricResolver } from './bodyMetricResolver'
-import { auditLogRepository } from '../repositories/auditLogRepository'
 
 interface FuelingWindow {
   type: string
@@ -209,8 +210,8 @@ export const metabolicService = {
    * Internal helper to get merged workouts for a date (completed + planned-but-not-yet-completed).
    */
   async getRelevantWorkouts(userId: string, date: Date, timezone: string) {
-    const rangeStart = getStartOfDayUTC(timezone, date)
-    const rangeEnd = getEndOfDayUTC(timezone, date)
+    const rangeStart = getStartOfLocalDateUTC(timezone, formatDateUTC(date))
+    const rangeEnd = getEndOfLocalDateUTC(timezone, formatDateUTC(date))
 
     const [completed, planned] = await Promise.all([
       workoutRepository.getForUser(userId, { startDate: rangeStart, endDate: rangeEnd }),
@@ -226,8 +227,8 @@ export const metabolicService = {
    * actually completed must not be simulated as though it happened.
    */
   async getCompletedWorkoutsOnly(userId: string, date: Date, timezone: string) {
-    const rangeStart = getStartOfDayUTC(timezone, date)
-    const rangeEnd = getEndOfDayUTC(timezone, date)
+    const rangeStart = getStartOfLocalDateUTC(timezone, formatDateUTC(date))
+    const rangeEnd = getEndOfLocalDateUTC(timezone, formatDateUTC(date))
 
     return workoutRepository.getForUser(userId, {
       startDate: rangeStart,
@@ -362,8 +363,8 @@ export const metabolicService = {
         currentTime
       )
 
-    const rangeStart = getStartOfDayUTC(timezone, date)
-    const rangeEnd = getEndOfDayUTC(timezone, date)
+    const rangeStart = getStartOfLocalDateUTC(timezone, formatDateUTC(date))
+    const rangeEnd = getEndOfLocalDateUTC(timezone, formatDateUTC(date))
 
     const journeyEvents = await prisma.athleteJourneyEvent.findMany({
       where: {
@@ -442,6 +443,8 @@ export const metabolicService = {
       include: { meals: true }
     })
 
+    const markMeal = plan?.meals?.length ? await loadMealMarker(userId) : <T>(meal: T) => meal
+
     const summary = plan?.summaryJson as unknown as NutritionPlanSummary
     const windows = Array.isArray(summary?.windows)
       ? [...(summary.windows as FuelingWindow[])]
@@ -499,6 +502,16 @@ export const metabolicService = {
       return Math.max(0, Math.min(1, absorbed / carbs))
     }
 
+    // Windows can overlap or touch, but each logged item is credited to only one of them.
+    const CREDIT_PRIORITY = ['INTRA_WORKOUT', 'PRE_WORKOUT', 'POST_WORKOUT', 'TRANSITION']
+    const creditRank = (type: string) => {
+      const rank = CREDIT_PRIORITY.indexOf(type)
+      return rank === -1 ? CREDIT_PRIORITY.length : rank
+    }
+    const windowsByCreditOrder = [...windows].sort(
+      (a, b) => creditRank(a.type) - creditRank(b.type) || a.start.getTime() - b.start.getTime()
+    )
+
     const loggedItems = meals.flatMap((meal) => {
       const mealItems =
         dayNutrition && Array.isArray((dayNutrition as any)[meal])
@@ -513,7 +526,8 @@ export const metabolicService = {
           const d = new Date(timeVal)
           if (!isNaN(d.getTime())) at = d
         }
-        return { ...item, at }
+        const creditedWindow = at && windowsByCreditOrder.find((w) => at >= w.start && at < w.end)
+        return { ...item, at, creditedWindow }
       })
     })
 
@@ -535,7 +549,7 @@ export const metabolicService = {
 
     const windowProgress = windows.map((w: any) => {
       const actualCarbs = loggedItems
-        .filter((i: any) => i.at && i.at >= w.start && i.at <= w.end)
+        .filter((i: any) => i.creditedWindow === w)
         .reduce((sum: number, i: any) => sum + (i.carbs || 0), 0)
 
       const lockedMeal = plan?.meals.find(
@@ -558,7 +572,7 @@ export const metabolicService = {
         const maxCreditForWindow = Math.max(0, targetCarbs * capRatio)
 
         const weightedRecentCarbs = loggedItems
-          .filter((i: any) => i.at)
+          .filter((i: any) => i.at && !i.creditedWindow)
           .map((i: any) => {
             const carbs = Math.max(0, Number(i.carbs || 0))
             const atMs = (i.at as Date).getTime()
@@ -602,7 +616,7 @@ export const metabolicService = {
         plannedCarbs,
         planMealId: lockedMeal?.id || null,
         planMealStatus: lockedMeal?.status || null,
-        lockedMeal: lockedMeal?.mealJson || null,
+        lockedMeal: markMeal(lockedMeal?.mealJson || null),
         unmetCarbs: rawUnmetCarbs,
         carryoverCredit: Math.round(carryoverCredit),
         requiredCarbs: Math.round(requiredCarbs),
@@ -1031,8 +1045,8 @@ export const metabolicService = {
     let currentStartingFluid = firstDayState.startingFluid
 
     // 2. Fetch all data upfront
-    const rangeStart = getStartOfDayUTC(timezone, startDate)
-    const rangeEnd = getEndOfDayUTC(timezone, endDate)
+    const rangeStart = getStartOfLocalDateUTC(timezone, formatDateUTC(startDate))
+    const rangeEnd = getEndOfLocalDateUTC(timezone, formatDateUTC(endDate))
 
     const [allNutrition, allWorkouts, allPlanned, journeyEvents] = await Promise.all([
       nutritionRepository.getForUser(userId, { startDate, endDate }),
@@ -1369,6 +1383,15 @@ export const metabolicService = {
   },
 
   /**
+   * Recalculates and saves the fueling plan of the user's local day that contains a completed
+   * workout. `Workout.date` is an instant, while `calculateFuelingPlanForDate` takes a calendar day.
+   */
+  async refreshFuelingPlanForWorkout(userId: string, workoutDate: Date) {
+    const localDate = getUserLocalDate(await getUserTimezone(userId), workoutDate)
+    return this.calculateFuelingPlanForDate(userId, localDate, { persist: true })
+  },
+
+  /**
    * Computes a daily fueling plan synchronously.
    * Optional persistence keeps backward compatibility while enabling real-time on-demand generation.
    *
@@ -1398,6 +1421,9 @@ export const metabolicService = {
 
     const settings = await getUserNutritionSettings(userId)
     const timezone = await getUserTimezone(userId)
+    // Workout.date is an instant, so completed workouts are bounded by the user's local day.
+    // Planned workouts are date-only and keep the UTC bounds.
+    const dateKey = formatDateUTC(targetDateStart)
     const [plannedWorkouts, completedWorkouts] = await Promise.all([
       prisma.plannedWorkout.findMany({
         where: {
@@ -1420,8 +1446,8 @@ export const metabolicService = {
           userId,
           isDuplicate: false,
           date: {
-            gte: targetDateStart,
-            lte: targetDateEnd
+            gte: getStartOfLocalDateUTC(timezone, dateKey),
+            lte: getEndOfLocalDateUTC(timezone, dateKey)
           }
         },
         orderBy: { date: 'asc' },
@@ -1509,11 +1535,8 @@ export const metabolicService = {
    * `startDate`/`endDate` are treated as UTC-midnight calendar dates (the same convention
    * `getWaveRange`/`getMetabolicStatesForRange` use), inclusive on both ends.
    *
-   * Note: like `calculateFuelingPlanForDate`, workouts are queried by their raw UTC day rather than
-   * the user's local calendar day (the CW-84 `getDateKey` timezone bucketing that `getWaveRange` and
-   * `getMetabolicStatesForRange` use does not apply here) - this intentionally matches
-   * `calculateFuelingPlanForDate`'s existing per-day query bounds exactly, rather than changing
-   * fueling-plan generation's day-boundary behavior as a side effect of batching it.
+   * Like `calculateFuelingPlanForDate`, completed workouts are assigned to the user's local calendar
+   * day, while date-only planned workouts are assigned by their UTC date.
    *
    * Returns a `Map` keyed by `yyyy-MM-dd`, one entry per day in the range, in the same
    * `{ success, skipped, reason, plan }` shape `calculateFuelingPlanForDate` returns for a single
@@ -1565,7 +1588,10 @@ export const metabolicService = {
         where: {
           userId,
           isDuplicate: false,
-          date: { gte: rangeStart, lte: rangeEnd }
+          date: {
+            gte: getStartOfLocalDateUTC(timezone, formatDateUTC(dayCursorStart)),
+            lte: getEndOfLocalDateUTC(timezone, formatDateUTC(dayCursorEnd))
+          }
         },
         orderBy: { date: 'asc' },
         include: {
@@ -1586,7 +1612,7 @@ export const metabolicService = {
 
     const completedByDate = new Map<string, any[]>()
     completedWorkouts.forEach((w: any) => {
-      const key = formatDateUTC(w.date)
+      const key = getTimestampDateKey(w.date, timezone)
       if (!completedByDate.has(key)) completedByDate.set(key, [])
       completedByDate.get(key)!.push(w)
     })
@@ -1698,6 +1724,7 @@ export const metabolicService = {
     )
 
     const days: any[] = []
+    let markMeal: Awaited<ReturnType<typeof loadMealMarker>> | undefined
 
     // Pass 1: Generate daily plans
     for (let i = 0; i < daysAhead; i++) {
@@ -1719,6 +1746,7 @@ export const metabolicService = {
 
       const plan = dayPlan.plan as any
       const windows = [...(plan?.windows || [])]
+      if (planRecord?.meals.length) markMeal ??= await loadMealMarker(userId)
 
       // Inject locked meals into windows
       const windowsWithLocks = windows.map((w: any) => {
@@ -1732,7 +1760,7 @@ export const metabolicService = {
           ...w,
           planMealId: lockedMeal?.id || null,
           planMealStatus: lockedMeal?.status || null,
-          lockedMeal: lockedMeal?.mealJson || null,
+          lockedMeal: lockedMeal?.mealJson ? markMeal!(lockedMeal.mealJson) : null,
           isLocked: !!lockedMeal
         }
       })
@@ -1868,8 +1896,8 @@ export const metabolicService = {
     const initialDayState = await this.getMetabolicStateForDate(userId, startDate)
 
     // 2. Fetch ALL nutrition and workouts for the entire range upfront
-    const rangeStart = getStartOfDayUTC(timezone, startDate)
-    const rangeEnd = getEndOfDayUTC(timezone, endDate)
+    const rangeStart = getStartOfLocalDateUTC(timezone, formatDateUTC(startDate))
+    const rangeEnd = getEndOfLocalDateUTC(timezone, formatDateUTC(endDate))
 
     const [allNutrition, allWorkouts, allPlanned] = await Promise.all([
       nutritionRepository.getForUser(userId, { startDate, endDate }),
@@ -1950,66 +1978,65 @@ export const metabolicService = {
     return statesByDate
   },
 
+  /**
+   * `date` is the athlete's local calendar day as UTC midnight, like `PlannedWorkout.date`.
+   */
   async checkCriticalAlerts(userId: string, startingGlycogen: number, date: Date) {
-    const dateKey = date.toISOString().split('T')[0]
+    const dateKey = date.toISOString().split('T')[0] as string
 
     // Only alert when glycogen is critically low before a hard morning session.
     if (!Number.isFinite(startingGlycogen) || startingGlycogen >= 20) return
 
+    const planned = await plannedWorkoutRepository.list(userId, { startDate: date, endDate: date })
+
     const timezone = await getUserTimezone(userId)
-    const rangeStart = getStartOfDayUTC(timezone, date)
-    const rangeEnd = getEndOfDayUTC(timezone, date)
-    const workouts = await workoutRepository.getForUser(userId, {
-      startDate: rangeStart,
-      endDate: rangeEnd,
-      includeDuplicates: false
-    })
+    const localNow = formatUserTime(new Date(), timezone)
 
-    const morningHardWorkout = (workouts || []).find((workout: any) => {
-      const start = workout?.startTime ? new Date(workout.startTime) : null
-      if (!start || Number.isNaN(start.getTime())) return false
-
-      const localTimeStr = formatUserTime(start, timezone, 'H:m')
-      const [h] = localTimeStr.split(':').map(Number)
-      const isMorning = (h ?? 24) < 10
-
-      const intensity =
-        workout?.intensityFactor ?? workout?.workIntensity ?? workout?.intensity ?? workout?.if ?? 0
-      const durationSec = Number(workout?.durationSec ?? workout?.duration ?? 0)
-      const isHard = Number(intensity) >= 0.85 && durationSec >= 45 * 60
-
-      return isMorning && isHard
-    })
+    // `startTime` is the athlete's local "HH:mm"; a session without one is not known to be early.
+    // The nightly run is on the previous evening west of UTC: a session that has passed is no alert.
+    const morningHardWorkout = planned.find(
+      (workout) =>
+        !workout.completed &&
+        workout.completionStatus !== 'SKIPPED' &&
+        !!workout.startTime &&
+        Number(workout.startTime.split(':')[0]) < 10 &&
+        workout.startTime.padStart(5, '0') > localNow &&
+        (workout.workIntensity ?? 0) >= 0.85 &&
+        (workout.durationSec ?? 0) >= 45 * 60
+    )
 
     if (!morningHardWorkout) return
 
     const nutrition = await nutritionRepository.getByDate(userId, date)
 
-    // De-dupe: avoid writing the same alert repeatedly if finalize runs often.
-    const recent = await prisma.auditLog.findMany({
-      where: {
-        userId,
-        action: 'CRITICAL_FUELING_ALERT',
-        createdAt: { gte: new Date(Date.now() - 1000 * 60 * 60 * 24) }
-      },
-      take: 25,
-      orderBy: { createdAt: 'desc' }
-    })
+    // One alert per athlete and day. The lock makes overlapping finalize runs take turns, so the
+    // check and the insert cannot interleave.
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`fueling-alert:${userId}:${dateKey}`}))`
 
-    const alreadyLogged = recent.some((log) => (log as any)?.metadata?.date === dateKey)
-    if (alreadyLogged) return
+      const alreadyLogged = await tx.auditLog.findFirst({
+        where: {
+          userId,
+          action: 'CRITICAL_FUELING_ALERT',
+          metadata: { path: ['date'], equals: dateKey }
+        }
+      })
+      if (alreadyLogged) return
 
-    await auditLogRepository.log({
-      userId,
-      action: 'CRITICAL_FUELING_ALERT',
-      resourceType: 'Nutrition',
-      resourceId: nutrition?.id ?? null,
-      metadata: {
-        date: dateKey,
-        startingGlycogen,
-        workoutId: morningHardWorkout?.id ?? null,
-        workoutTitle: morningHardWorkout?.title ?? null
-      }
+      await tx.auditLog.create({
+        data: {
+          userId,
+          action: 'CRITICAL_FUELING_ALERT',
+          resourceType: 'Nutrition',
+          resourceId: nutrition?.id ?? null,
+          metadata: {
+            date: dateKey,
+            startingGlycogen,
+            workoutId: morningHardWorkout.id,
+            workoutTitle: morningHardWorkout.title
+          }
+        }
+      })
     })
   },
 

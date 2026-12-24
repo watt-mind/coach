@@ -1,30 +1,19 @@
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { stripe } from '../../utils/stripe'
-import type { SubscriptionStatus, SubscriptionTier } from '@prisma/client'
+import type { SubscriptionTier } from '@prisma/client'
 import type Stripe from 'stripe'
-import { getPriceProductId, resolveSubscriptionTier } from '../../utils/subscription-tier'
+import { resolveSubscriptionTier } from '../../utils/subscription-tier'
 import { ensureStripeCustomerForUser } from '../../utils/stripe-customer'
-
-function mapStripeStatus(subscription: Stripe.Subscription): SubscriptionStatus {
-  if (subscription.cancel_at_period_end) {
-    return 'CANCELED'
-  }
-
-  switch (subscription.status) {
-    case 'active':
-    case 'trialing':
-      return 'ACTIVE'
-    case 'past_due':
-    case 'incomplete':
-      return 'PAST_DUE'
-    case 'canceled':
-    case 'unpaid':
-      return 'CANCELED'
-    default:
-      return 'NONE'
-  }
-}
+import { trackStripeInRevenueCat } from '../../utils/revenuecat'
+import {
+  findCurrentStripeSubscription,
+  keepEarlierStripeAccountPlan,
+  recordStripeSubscription,
+  stripeSyncTime,
+  toStripeProviderState
+} from '../../utils/stripe-subscription-sync'
+import { isProviderSubscriptionEntitled } from '../../../shared/provider-subscriptions'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -40,7 +29,9 @@ export default defineEventHandler(async (event) => {
       email: true,
       name: true,
       stripeCustomerId: true,
-      subscriptionStatus: true
+      stripeSubscriptionId: true,
+      subscriptionStatus: true,
+      subscriptionStartedAt: true
     }
   })
 
@@ -53,6 +44,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'User not found' })
   }
 
+  const syncedAt = stripeSyncTime()
   let customerId: string
   let source: 'existing' | 'reattached' | 'created'
 
@@ -60,6 +52,10 @@ export default defineEventHandler(async (event) => {
     ;({ customerId, source } = await ensureStripeCustomerForUser(user, { createIfMissing: false }))
   } catch (error: any) {
     if (error?.statusCode === 404) {
+      if (await keepEarlierStripeAccountPlan(stripe, user.id, [], syncedAt)) {
+        return { status: 'kept_earlier_plan' }
+      }
+      if (user.stripeCustomerId) await recordStripeSubscription(user.id, null, syncedAt)
       return { status: 'no_customer_id' }
     }
 
@@ -96,65 +92,48 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  // Sort by created date descending (newest first)
-  const sortedSubs = [...subscriptions.data].sort((a, b) => b.created - a.created)
+  const current = findCurrentStripeSubscription(subscriptions.data)
 
-  // Find the most relevant subscription
-  // Priority: Active/Trialing > PastDue/Incomplete
-  const activeSub = (sortedSubs.find(
-    (sub) => sub.status === 'active' || sub.status === 'trialing'
-  ) || sortedSubs.find((sub) => sub.status === 'past_due' || sub.status === 'incomplete')) as any
+  const state = current
+    ? toStripeProviderState(
+        current,
+        await resolveSubscriptionTier(current.items.data[0], config, stripe)
+      )
+    : null
 
-  if (activeSub) {
-    const tier = await resolveSubscriptionTier(activeSub.items.data[0], config, stripe)
-    const status = mapStripeStatus(activeSub)
+  if (
+    !(state && isProviderSubscriptionEntitled(state)) &&
+    (await keepEarlierStripeAccountPlan(stripe, user.id, subscriptions.data, syncedAt))
+  ) {
+    return { status: 'kept_earlier_plan' }
+  }
 
-    const firstItem = activeSub.items.data[0]
-    const priceId = firstItem?.price?.id
-    const productId = getPriceProductId((firstItem?.price?.product as any) ?? null)
-    const periodEnd = activeSub.current_period_end
-      ? new Date(activeSub.current_period_end * 1000)
-      : null
-    const startedAt = new Date(activeSub.created * 1000)
-
-    // Check if we need to update startedAt
-    const currentUser = await prisma.user.findUnique({
-      where: { id: session.user.id },
-      select: { subscriptionStartedAt: true }
-    })
-
-    await prisma.user.update({
-      where: { id: session.user.id },
-      data: {
-        stripeSubscriptionId: activeSub.id,
-        subscriptionTier: tier,
-        subscriptionStatus: status,
-        subscriptionPeriodEnd: periodEnd,
-        pendingSubscriptionTier: pendingTier,
-        pendingSubscriptionPeriodEnd: pendingDate,
-        ...(currentUser?.subscriptionStartedAt ? {} : { subscriptionStartedAt: startedAt })
-      }
-    })
-    return {
-      status: source === 'reattached' ? 'reattached_and_synced' : 'synced',
-      tier,
-      subscriptionStatus: status
-    }
-  } else {
-    // If no active subscription found, ensure we downgrade if needed (or keep cancelled state)
-    // But be careful not to overwrite if they have a non-renewing one that is still valid?
-    // Stripe status 'active' covers 'cancel_at_period_end' cases too.
-
-    // If we found NO active/trialing, check for others?
-    // Let's just set to NONE/FREE if nothing active is found
-    await prisma.user.update({
-      where: { id: session.user.id },
-      data: {
-        subscriptionTier: 'FREE',
-        subscriptionStatus: 'NONE',
-        subscriptionPeriodEnd: null // Or keep it if we want history?
-      }
-    })
+  if (!current || !state) {
+    await recordStripeSubscription(user.id, null, syncedAt)
     return { status: source === 'reattached' ? 'reattached_but_empty' : 'synced_empty' }
+  }
+
+  await recordStripeSubscription(user.id, state, syncedAt)
+
+  const setStartedAt = !user.subscriptionStartedAt && isProviderSubscriptionEntitled(state)
+  const updated = await prisma.user.update({
+    where: { id: user.id },
+    data: {
+      pendingSubscriptionTier: pendingTier,
+      pendingSubscriptionPeriodEnd: pendingDate,
+      ...(setStartedAt ? { subscriptionStartedAt: new Date(current.created * 1000) } : {})
+    },
+    select: { subscriptionTier: true, subscriptionStatus: true }
+  })
+
+  // The webhook for a new subscription is skipped as stale when this sync ran first.
+  if (user.stripeSubscriptionId !== current.id) {
+    await trackStripeInRevenueCat(user.id, current.id)
+  }
+
+  return {
+    status: source === 'reattached' ? 'reattached_and_synced' : 'synced',
+    tier: updated.subscriptionTier,
+    subscriptionStatus: updated.subscriptionStatus
   }
 })

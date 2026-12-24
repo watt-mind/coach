@@ -315,6 +315,26 @@ describe('structured workout persistence', () => {
     expect(metrics.distanceMeters).toBe(1800)
   })
 
+  it('reports no run distance when a step has neither a distance nor a pace', () => {
+    const distanceOf = (warmup: any) =>
+      computeStructuredWorkoutMetrics(
+        {
+          steps: [
+            warmup,
+            {
+              reps: 2,
+              steps: [{ type: 'Active', durationSeconds: 900, pace: { value: 4, units: 'm/s' } }]
+            }
+          ]
+        },
+        { refs, fallbackOrder: ['pace', 'heartRate', 'power', 'rpe'], workoutType: 'Run' }
+      ).distanceMeters
+
+    expect(distanceOf({ type: 'Warmup', durationSeconds: 900, rpe: 3 })).toBe(0)
+    expect(distanceOf({ type: 'Warmup', distance: 2000, rpe: 3 })).toBe(9200)
+    expect(distanceOf({ type: 'Rest', durationSeconds: 90 })).toBe(7200)
+  })
+
   it('infers swim duration from distance and target split', () => {
     const metrics = computeStructuredWorkoutMetrics(
       {

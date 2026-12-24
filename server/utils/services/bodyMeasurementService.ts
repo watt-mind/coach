@@ -1,3 +1,4 @@
+import type { BodyMeasurementEntry, Prisma } from '@prisma/client'
 import { prisma } from '../db'
 import { LBS_TO_KG, roundToTwoDecimals } from '../number'
 
@@ -12,6 +13,8 @@ type BodyMeasurementInput = {
   sourceRefType?: string | null
   sourceRefId?: string | null
   notes?: string | null
+  // Set by replays of stored data, which must not override the user even as `manual_edit`.
+  keepUserEdits?: boolean
 }
 
 type WellnessMeasurementInput = {
@@ -24,11 +27,64 @@ type WellnessMeasurementInput = {
 
 const CM_PER_INCH = 2.54
 
+// Set in `customMetrics` once the user corrects or deletes an entry.
+export const USER_EDITED_KEY = 'userEdited'
+// Values an entry held before, so that a sync repeating one of them is not mistaken for news.
+const PREVIOUS_VALUES_KEY = 'previousValues'
+const MAX_PREVIOUS_VALUES = 20
+
+export function withPreviousValue(customMetrics: unknown, value: number) {
+  const metrics = (customMetrics as Record<string, unknown> | null) || {}
+  const previous = Array.isArray(metrics[PREVIOUS_VALUES_KEY])
+    ? (metrics[PREVIOUS_VALUES_KEY] as number[])
+    : []
+
+  return {
+    ...metrics,
+    [PREVIOUS_VALUES_KEY]: [...previous.filter((item) => item !== value), value].slice(
+      -MAX_PREVIOUS_VALUES
+    )
+  }
+}
+
+function isLockedByUserEdit(
+  entry: { customMetrics?: unknown; isDeleted?: boolean },
+  input: BodyMeasurementInput,
+  value: number
+) {
+  // Manual wellness edits are the user's own writes, so they still apply.
+  if (input.source === 'manual_edit' && !input.keepUserEdits) return false
+
+  const metrics = entry.customMetrics as Record<string, unknown> | null
+  if (metrics?.[USER_EDITED_KEY] !== true) return false
+
+  // A correction holds against the values it replaced, not against a new reading.
+  const previous = metrics[PREVIOUS_VALUES_KEY]
+  return entry.isDeleted === true || !Array.isArray(previous) || previous.includes(value)
+}
+
 function normalizeUnit(unit: string) {
   return unit.trim().toLowerCase()
 }
 
-function normalizeMetricUnit(value: number, unit: string) {
+export class MeasurementUnitError extends Error {}
+
+function normalizeMetricUnit(value: number, unit: string, metricKey?: string) {
+  const normalized = convertUnit(value, unit)
+
+  // Weight is read as kilograms everywhere, so only mass units may be stored for it.
+  if (metricKey === 'weight' && normalized.unit !== 'kg') {
+    throw new MeasurementUnitError(`Unsupported unit for weight: ${unit}`)
+  }
+
+  if (metricKey === 'weight' && !(normalized.value > 0)) {
+    throw new MeasurementUnitError('Weight must be greater than zero')
+  }
+
+  return normalized
+}
+
+function convertUnit(value: number, unit: string) {
   const normalizedUnit = normalizeUnit(unit)
 
   if (['kg', 'kilogram', 'kilograms'].includes(normalizedUnit)) {
@@ -51,7 +107,7 @@ function normalizeMetricUnit(value: number, unit: string) {
     return { value: roundToTwoDecimals(value), unit: 'pct' }
   }
 
-  throw new Error(`Unsupported measurement unit: ${unit}`)
+  throw new MeasurementUnitError(`Unsupported measurement unit: ${unit}`)
 }
 
 function buildReferenceWhere(input: BodyMeasurementInput) {
@@ -100,7 +156,8 @@ export function extractWellnessBodyMeasurements(wellness: WellnessMeasurementInp
     unit: string
   }> = []
 
-  if (wellness.weight != null) {
+  // Older records and some providers hold 0 for "no weight".
+  if (wellness.weight != null && wellness.weight > 0) {
     measurements.push({
       metricKey: 'weight',
       value: wellness.weight,
@@ -158,31 +215,51 @@ export function extractWellnessBodyMeasurements(wellness: WellnessMeasurementInp
 export const bodyMeasurementService = {
   normalizeMetricUnit,
 
-  async recordEntry(input: BodyMeasurementInput) {
-    const normalized = normalizeMetricUnit(input.value, input.unit)
+  async recordEntry(
+    input: BodyMeasurementInput,
+    client: Prisma.TransactionClient = prisma,
+    isRetry = false
+  ): Promise<BodyMeasurementEntry> {
+    const normalized = normalizeMetricUnit(input.value, input.unit, input.metricKey)
     const referenceWhere = buildReferenceWhere(input)
 
     if (referenceWhere) {
-      const existing = await prisma.bodyMeasurementEntry.findFirst({
+      const existing = await client.bodyMeasurementEntry.findFirst({
         where: referenceWhere
       })
 
       if (existing) {
-        return prisma.bodyMeasurementEntry.update({
-          where: { id: existing.id },
-          data: {
-            recordedAt: input.recordedAt,
-            value: normalized.value,
-            unit: normalized.unit,
-            displayName: input.displayName ?? existing.displayName,
-            notes: input.notes ?? existing.notes,
-            isDeleted: false
-          }
-        })
+        if (isLockedByUserEdit(existing, input, normalized.value)) return existing
+
+        try {
+          return await client.bodyMeasurementEntry.update({
+            // `updatedAt` stops this write if the user edits the entry after the read above.
+            where: { id: existing.id, updatedAt: existing.updatedAt },
+            data: {
+              recordedAt: input.recordedAt,
+              value: normalized.value,
+              unit: normalized.unit,
+              displayName: input.displayName ?? existing.displayName,
+              notes: input.notes ?? existing.notes,
+              isDeleted: false,
+              ...(existing.value !== normalized.value
+                ? {
+                    customMetrics: withPreviousValue(
+                      existing.customMetrics,
+                      existing.value
+                    ) as Prisma.InputJsonObject
+                  }
+                : {})
+            }
+          })
+        } catch (error) {
+          if (isRetry || (error as { code?: string }).code !== 'P2025') throw error
+          return this.recordEntry(input, client, true)
+        }
       }
     }
 
-    return prisma.bodyMeasurementEntry.create({
+    return client.bodyMeasurementEntry.create({
       data: {
         userId: input.userId,
         recordedAt: input.recordedAt,
@@ -208,7 +285,7 @@ export const bodyMeasurementService = {
   ) {
     const writes: Promise<unknown>[] = []
 
-    if (metrics.weight != null) {
+    if (metrics.weight != null && metrics.weight > 0) {
       writes.push(
         this.recordEntry({
           userId,
@@ -237,20 +314,45 @@ export const bodyMeasurementService = {
     await Promise.all(writes)
   },
 
-  async recordWellnessMetrics(userId: string, wellness: WellnessMeasurementInput, source: string) {
-    const recordedAt = wellness.date
-    const writes = extractWellnessBodyMeasurements(wellness).map((measurement) =>
-      this.recordEntry({
-        userId,
-        recordedAt,
-        metricKey: measurement.metricKey,
-        value: measurement.value,
-        unit: measurement.unit,
-        source,
-        sourceRefType: 'wellness',
-        sourceRefId: wellness.id
+  async recordWellnessMetrics(
+    userId: string,
+    wellness: WellnessMeasurementInput,
+    source: string,
+    clearedMetricKeys: Array<'weight' | 'body_fat_pct'> = [],
+    client: Prisma.TransactionClient = prisma
+  ) {
+    // PATCH clears retire the linked metric across its original and manual-edit sources.
+    if (clearedMetricKeys.length > 0) {
+      await client.bodyMeasurementEntry.updateMany({
+        where: {
+          userId,
+          sourceRefType: 'wellness',
+          sourceRefId: wellness.id,
+          metricKey: { in: clearedMetricKeys },
+          isDeleted: false
+        },
+        data: { isDeleted: true }
       })
-    )
+    }
+    const recordedAt = wellness.date
+    const writes = extractWellnessBodyMeasurements(wellness)
+      // An explicit clear wins over provider rawJson fallback for this operation.
+      .filter((measurement) => !clearedMetricKeys.some((key) => key === measurement.metricKey))
+      .map((measurement) =>
+        this.recordEntry(
+          {
+            userId,
+            recordedAt,
+            metricKey: measurement.metricKey,
+            value: measurement.value,
+            unit: measurement.unit,
+            source,
+            sourceRefType: 'wellness',
+            sourceRefId: wellness.id
+          },
+          client
+        )
+      )
 
     await Promise.all(writes)
   }

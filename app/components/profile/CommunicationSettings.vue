@@ -73,6 +73,7 @@
   const isSaving = ref(false)
   const isRetrying = ref(false)
   const loadError = ref(false)
+  let savedGlobalUnsubscribe = false
 
   async function fetchPreferences() {
     try {
@@ -97,6 +98,7 @@
         ]
         state.marketing = data.marketing ?? false
         state.globalUnsubscribe = data.globalUnsubscribe ?? false
+        savedGlobalUnsubscribe = state.globalUnsubscribe
       }
       loadError.value = false
     } catch (error) {
@@ -155,8 +157,14 @@
     try {
       await $fetch<any, string & {}>('/api/profile/email-preferences', {
         method: 'PUT',
-        body: event.data
+        // Sent only when changed here, so a tab opened before an unsubscribe link was used
+        // can't undo that unsubscribe.
+        body:
+          event.data.globalUnsubscribe === savedGlobalUnsubscribe
+            ? { ...event.data, globalUnsubscribe: undefined }
+            : event.data
       })
+      savedGlobalUnsubscribe = event.data.globalUnsubscribe
       toast.add({
         title: t.value('comm_toast_updated_title'),
         description: t.value('comm_toast_updated_desc'),

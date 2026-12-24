@@ -108,9 +108,12 @@ function toAbsolutePower(
   value: number,
   units: unknown,
   thresholds: GarminTargetThresholds
-): number {
+): number | null {
+  // A zone number is not a wattage
+  if (String(units || '').includes('zone')) return null
   if (!isRelativePowerUnits(units)) return Math.round(value)
-  const ftp = Number(thresholds.ftp) || 250
+  const ftp = Number(thresholds.ftp)
+  if (!ftp) return null
   return Math.round(normalizeRelativeFraction(value) * ftp)
 }
 
@@ -118,15 +121,13 @@ function toAbsoluteHeartRate(
   value: number,
   units: unknown,
   thresholds: GarminTargetThresholds
-): number {
+): number | null {
   if (!isRelativeHeartRateUnits(units)) return Math.round(value)
   const normalized = String(units || '')
     .trim()
     .toLowerCase()
-  const basis =
-    normalized.includes('max') && thresholds.maxHr
-      ? Number(thresholds.maxHr)
-      : Number(thresholds.lthr) || 160
+  const basis = Number(normalized.includes('max') ? thresholds.maxHr : thresholds.lthr)
+  if (!basis) return null
   return Math.round(normalizeRelativeFraction(value) * basis)
 }
 
@@ -149,31 +150,21 @@ function collectMetricCandidates(
   const pace = step?.pace
   const cadence = extractCadenceValue(step?.cadence)
 
-  if (power?.range) {
-    candidates.push({
-      kind: 'POWER',
-      targetValueLow: toAbsolutePower(Number(power.range.start) || 0, power.units, thresholds),
-      targetValueHigh: toAbsolutePower(Number(power.range.end) || 0, power.units, thresholds)
-    })
-  } else if (typeof power?.value === 'number') {
-    candidates.push({
-      kind: 'POWER',
-      targetValue: toAbsolutePower(power.value, power.units, thresholds)
-    })
+  // A target whose conversion needs an unknown threshold is left out
+  const push = (kind: 'POWER' | 'HEART_RATE', target: any, convert: typeof toAbsolutePower) => {
+    if (target?.range) {
+      const low = convert(Number(target.range.start) || 0, target.units, thresholds)
+      const high = convert(Number(target.range.end) || 0, target.units, thresholds)
+      if (low !== null && high !== null) {
+        candidates.push({ kind, targetValueLow: low, targetValueHigh: high })
+      }
+    } else if (typeof target?.value === 'number') {
+      const value = convert(target.value, target.units, thresholds)
+      if (value !== null) candidates.push({ kind, targetValue: value })
+    }
   }
-
-  if (hr?.range) {
-    candidates.push({
-      kind: 'HEART_RATE',
-      targetValueLow: toAbsoluteHeartRate(Number(hr.range.start) || 0, hr.units, thresholds),
-      targetValueHigh: toAbsoluteHeartRate(Number(hr.range.end) || 0, hr.units, thresholds)
-    })
-  } else if (typeof hr?.value === 'number') {
-    candidates.push({
-      kind: 'HEART_RATE',
-      targetValue: toAbsoluteHeartRate(hr.value, hr.units, thresholds)
-    })
-  }
+  push('POWER', power, toAbsolutePower)
+  push('HEART_RATE', hr, toAbsoluteHeartRate)
 
   if (pace?.range) {
     candidates.push({

@@ -7,6 +7,7 @@ import { z } from 'zod/v3'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { nutritionPlanService } from '../../../utils/services/nutritionPlanService'
 import { normalizeFluidFields, recalculateNutritionTotals } from '../../../utils/nutrition/totals'
+import { applyItemEdit, separateDuplicateIds } from '../../../utils/nutrition/items'
 
 const ABSORPTION_TYPES = ['RAPID', 'FAST', 'BALANCED', 'DENSE', 'HYPER_LOAD'] as const
 const LEGACY_ABSORPTION_TYPE_MAP: Record<string, (typeof ABSORPTION_TYPES)[number]> = {
@@ -104,8 +105,36 @@ export default defineEventHandler(async (event) => {
   let movedFromMeal: string | null = null
   let movedFromMealItems: any[] | null = null
 
+  const countById = (items: any[], targetId: string) =>
+    items.filter((i) => i?.id === targetId).length
+  const countInDay = (targetId: string) =>
+    mealsList.reduce((n, m) => n + countById((nutrition[m] as any[]) || [], targetId), 0)
+  // Which item was meant is unknown, so change none of them. Separate their IDs so that the
+  // reloaded list can be edited.
+  const rejectAmbiguousId = async () => {
+    const separated = await nutritionRepository.updateWithVersionCheck(
+      nutrition.id,
+      expectedUpdatedAt,
+      separateDuplicateIds(nutrition)
+    )
+    throw createError({
+      statusCode: 409,
+      message:
+        separated === CONCURRENT_UPDATE_CONFLICT
+          ? 'This nutrition entry was updated elsewhere. Please refresh and try again.'
+          : 'More than one food item had this ID. They are now separate. Open the item again to change it.',
+      data: { reload: true }
+    })
+  }
+
   if (action === 'add') {
     if (!item) throw createError({ statusCode: 400, message: 'Item is required for add' })
+    if (item.id && countInDay(item.id) > 0) {
+      throw createError({
+        statusCode: 409,
+        message: 'A food item with this ID already exists on this day.'
+      })
+    }
     updatedItems.push(
       normalizeFluidFields({
         ...item,
@@ -115,14 +144,15 @@ export default defineEventHandler(async (event) => {
     )
   } else if (action === 'update') {
     if (!item) throw createError({ statusCode: 400, message: 'Item is required for update' })
+    // Counted across meals: an update may also move the item, so either copy could be meant
+    if (item.id && countInDay(item.id) > 1) await rejectAmbiguousId()
 
-    let index = -1
+    let index: number
     if (item.id) {
       index = updatedItems.findIndex((i) => i.id === item.id)
-    }
-
-    // Fallback matching for items without IDs
-    if (index === -1) {
+    } else {
+      // Fallback matching for items without IDs. A supplied ID is the identity, so
+      // a same-named food in this meal must never stand in for it.
       index = updatedItems.findIndex(
         (i) => i.name === item.name && Math.abs((i.calories || 0) - (item.calories || 0)) < 1
       )
@@ -147,7 +177,7 @@ export default defineEventHandler(async (event) => {
 
           // Update the local list and set the index
           index = updatedItems.length
-          updatedItems.push(foundItem!)
+          updatedItems.push(foundItem!.mealType ? { ...foundItem!, mealType } : foundItem!)
           break
         }
       }
@@ -168,8 +198,7 @@ export default defineEventHandler(async (event) => {
 
     // Update the item and ensure it has an ID now
     updatedItems[index] = {
-      ...updatedItems[index],
-      ...normalizeFluidFields(item),
+      ...applyItemEdit(updatedItems[index], item),
       id: updatedItems[index].id || item.id || crypto.randomUUID(),
       ...(isFitbitItem && manuallyOverrodeTime ? { fitbitTimeDerived: false } : {}),
       ...(preserveManualMealOverride ? { fitbitMealDerived: false } : {}),
@@ -185,6 +214,8 @@ export default defineEventHandler(async (event) => {
       })
 
     if (itemId) {
+      // Only this meal matters here: a delete never reaches into another one
+      if (countById(currentItems, itemId) > 1) await rejectAmbiguousId()
       updatedItems = updatedItems.filter((i) => i.id !== itemId)
     } else if (item) {
       // Fallback matching for delete
@@ -194,6 +225,11 @@ export default defineEventHandler(async (event) => {
       if (index !== -1) {
         updatedItems.splice(index, 1)
       }
+    }
+
+    // Reporting success here would tell the athlete that the food is gone
+    if (updatedItems.length === currentItems.length) {
+      throw createError({ statusCode: 404, message: 'Item not found in this meal' })
     }
   }
 

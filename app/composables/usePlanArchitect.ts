@@ -106,13 +106,10 @@ export function usePlanArchitect(planId: string) {
   watch(
     planResponse,
     (value) => {
-      if (!value) {
-        draftPlan.value = null
-        lastSavedSnapshot.value = ''
-        return
-      }
-      // Only update if we don't have a draft yet or it was a server-to-client handoff
-      if (!draftPlan.value || lastSavedSnapshot.value === '') {
+      // A failed refresh empties the response; keep the draft and its unsaved edits
+      if (!value) return
+      // Adopt server data unless it would overwrite unsaved edits
+      if (!draftPlan.value || serializePlan(draftPlan.value) === lastSavedSnapshot.value) {
         const normalized = normalizePlan(value)
         draftPlan.value = normalized
         lastSavedSnapshot.value = serializePlan(normalized)
@@ -177,6 +174,11 @@ export function usePlanArchitect(planId: string) {
   )
 
   // Logic Helpers
+  // structuredClone rejects reactive proxies, which can sit at any depth of the draft
+  function clonePlain(value: any) {
+    return JSON.parse(JSON.stringify(value))
+  }
+
   function normalizePlan(plan: any) {
     const raw = toRaw(plan)
     return {
@@ -303,7 +305,7 @@ export function usePlanArchitect(planId: string) {
           tssTarget: Number(week.tssTarget) || 0,
           focus: week.focus || null,
           workouts: orderedWorkouts(week).map((workout: any) => ({
-            id: workout.id?.startsWith('temp-') ? undefined : workout.id,
+            id: workout.id,
             dayIndex: workout.dayIndex,
             weekIndex: weekIndex + 1,
             title: workout.title,
@@ -348,19 +350,25 @@ export function usePlanArchitect(planId: string) {
       })
   }
 
+  // The counter keeps IDs apart when several items are created in the same millisecond
+  let tempIdCount = 0
+  function tempId(kind: 'block' | 'week' | 'workout') {
+    return `temp-${kind}-${Date.now()}-${++tempIdCount}`
+  }
+
   // CRUD Operations
   function addBlock() {
     if (!draftPlan.value) return
     const nextOrder = draftPlan.value.blocks.length + 1
     draftPlan.value.blocks.push({
-      id: `temp-block-${Date.now()}`,
+      id: tempId('block'),
       name: `New Block ${nextOrder}`,
       type: 'BUILD',
       primaryFocus: 'AEROBIC_ENDURANCE',
       durationWeeks: 4,
       order: nextOrder,
       weeks: Array.from({ length: 4 }, (_, index) => ({
-        id: `temp-week-${Date.now()}-${index}`,
+        id: tempId('week'),
         weekNumber: totalWeeks.value + index + 1,
         volumeTargetMinutes: 240,
         tssTarget: 150,
@@ -421,9 +429,11 @@ export function usePlanArchitect(planId: string) {
     const block = draftPlan.value.blocks.find((entry: any) => entry.id === blockId)
     if (!block) return
     const nextWeekNum = block.weeks.length + 1
+    // weekNumber is plan-wide after renumberPlan, so sort after the block's last week
+    const sortKey = Math.max(0, ...block.weeks.map((week: any) => week.weekNumber)) + 1
     block.weeks.push({
-      id: `temp-week-${Date.now()}`,
-      weekNumber: nextWeekNum,
+      id: tempId('week'),
+      weekNumber: sortKey,
       volumeTargetMinutes: 240,
       tssTarget: 150,
       focus: `Week ${nextWeekNum} focus`,
@@ -438,13 +448,13 @@ export function usePlanArchitect(planId: string) {
     const block = draftPlan.value.blocks.find((entry: any) => entry.id === blockId)
     const source = block?.weeks.find((entry: any) => entry.id === weekId)
     if (!block || !source) return
-    const clone = structuredClone(source)
-    clone.id = `temp-week-${Date.now()}`
+    const clone = clonePlain(source)
+    clone.id = tempId('week')
     clone.weekNumber = source.weekNumber + 1
     clone.focus = source.focus ? `${source.focus} Copy` : 'Duplicated week'
-    clone.workouts = (clone.workouts || []).map((workout: any, index: number) => ({
+    clone.workouts = (clone.workouts || []).map((workout: any) => ({
       ...workout,
-      id: `temp-workout-${Date.now()}-${index}`,
+      id: tempId('workout'),
       weekIndex: clone.weekNumber
     }))
     const sourceIndex = block.weeks.findIndex((entry: any) => entry.id === weekId)
@@ -456,7 +466,7 @@ export function usePlanArchitect(planId: string) {
   function createPlanItem(week: any, dayIndex: number, kind: PlanItemKind, source: any = {}) {
     const isNote = kind === 'note'
     const item = {
-      id: `temp-workout-${Date.now()}`,
+      id: tempId('workout'),
       dayIndex,
       weekIndex: week.weekNumber,
       title: source.title || (isNote ? 'New note' : 'New workout'),
@@ -543,7 +553,7 @@ export function usePlanArchitect(planId: string) {
 
   function openWorkoutEditor(weekId: string, _dayIndex: number, workout: any) {
     workoutEditorMode.value = 'edit'
-    workoutEditorSnapshot.value = structuredClone(workout)
+    workoutEditorSnapshot.value = clonePlain(workout)
     editingWorkoutTarget.value = { weekId, workoutId: workout.id }
     editingWorkout.value = {
       ...workout,
@@ -647,24 +657,61 @@ export function usePlanArchitect(planId: string) {
     return draftPlan.value?.blocks.find((b: any) => b.id === blockId)
   }
 
+  // Swap temp IDs for database IDs everywhere the editor and the sent payload hold them
+  function applyPersistedIds(idMap: Record<string, string>, sent: any) {
+    const persisted = (id: string) => idMap[id] ?? id
+    const remap = (target: any, ...keys: string[]) => {
+      for (const key of keys) {
+        if (target?.[key]) target[key] = persisted(target[key])
+      }
+    }
+
+    for (const plan of [draftPlan.value, sent.architect]) {
+      for (const block of plan?.blocks || []) {
+        remap(block, 'id')
+        for (const week of block.weeks || []) {
+          remap(week, 'id')
+          for (const workout of week.workouts || []) remap(workout, 'id')
+        }
+      }
+    }
+    for (const plan of [draftPlan.value, sent.publication]) {
+      if (plan?.sampleWeekIds) plan.sampleWeekIds = plan.sampleWeekIds.map(persisted)
+    }
+
+    remap(activeWeekId, 'value')
+    remap(selectedChartWeekId, 'value')
+    collapsedBlockIds.value = collapsedBlockIds.value.map(persisted)
+    expandedAnalyticsBlockIds.value = expandedAnalyticsBlockIds.value.map(persisted)
+    remap(editingBlock.value, 'id')
+    remap(editingWeek.value, 'id')
+    remap(editingWeekTarget.value, 'blockId', 'weekId')
+    remap(editingWorkout.value, 'id')
+    remap(editingWorkoutTarget.value, 'weekId', 'workoutId')
+    remap(workoutEditorSnapshot.value, 'id')
+  }
+
   async function savePlan() {
     if (!draftPlan.value) return
     saving.value = true
     try {
-      const architectPayload = buildArchitectPayload(draftPlan.value)
-      const publicationPayload = buildPublicationPayload(draftPlan.value)
-      await fetchAny(`/api/library/plans/${planId}/architect`, {
+      // Deep copy, so edits made while saving are never counted as saved
+      const sent = JSON.parse(serializePlan(draftPlan.value))
+      const result = await fetchAny(`/api/library/plans/${planId}/architect`, {
         method: 'PATCH',
-        body: architectPayload
+        body: sent.architect
+      })
+      applyPersistedIds(result?.idMap || {}, sent)
+      // The architecture is committed from here on, even if publication fails
+      lastSavedSnapshot.value = JSON.stringify({
+        architect: sent.architect,
+        publication: JSON.parse(lastSavedSnapshot.value).publication
       })
       await fetchAny(`/api/library/plans/${planId}/publication`, {
         method: 'PATCH',
-        body: publicationPayload
+        body: sent.publication
       })
-      lastSavedSnapshot.value = JSON.stringify({
-        architect: architectPayload,
-        publication: publicationPayload
-      })
+      lastSavedSnapshot.value = JSON.stringify(sent)
       toast.add({ title: 'Blueprint saved', color: 'success' })
       await refresh()
     } catch (error: any) {

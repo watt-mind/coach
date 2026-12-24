@@ -3,7 +3,7 @@ import { logger, task } from '@trigger.dev/sdk/v3'
 import { v4 as uuidv4 } from 'uuid'
 import { prisma } from '../server/utils/db'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
-import { getUserTimezone, getStartOfDaysAgoUTC } from '../server/utils/date'
+import { formatStoredDay, getUserTimezone, getStartOfDaysAgoUTC } from '../server/utils/date'
 import { getCheckinHistoryContext } from '../server/utils/services/checkin-service'
 import { recommendationRepository } from '../server/utils/repositories/recommendationRepository'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
@@ -42,6 +42,25 @@ interface RecommendationsResponse {
 }
 
 type GenerateRecommendationsPayload = { userId: string }
+
+/**
+ * Safely extracts the executive summary from a ScoreTrendExplanation
+ * `analysisData` Json column (CW-640).
+ *
+ * Prisma `Json` columns accept JSON `null` and any non-object shape at the
+ * storage level, so a direct `(analysisData as any).executive_summary`
+ * read throws on `null` and renders `undefined`/coerced text otherwise.
+ * Only a non-array object carrying a non-empty string `executive_summary`
+ * is used; every other shape renders `N/A`. Read-only: never mutates the
+ * stored value.
+ */
+function trendSummary(analysisData: unknown): string {
+  if (analysisData && typeof analysisData === 'object' && !Array.isArray(analysisData)) {
+    const summary = (analysisData as { executive_summary?: unknown }).executive_summary
+    if (typeof summary === 'string' && summary.length > 0) return summary
+  }
+  return 'N/A'
+}
 
 export async function runGenerateRecommendations(payload: GenerateRecommendationsPayload) {
   // ... (previous setup code remains the same) ...
@@ -191,7 +210,7 @@ export async function runGenerateRecommendations(payload: GenerateRecommendation
         let details = `- GOAL: "${g.title}" (${g.type})`
         if (g.description) details += `\n  Context: ${g.description}`
         if (g.targetValue && g.metric) details += `\n  Target: ${g.targetValue} ${g.metric}`
-        if (g.targetDate) details += `\n  Target Date: ${g.targetDate.toISOString().split('T')[0]}`
+        if (g.targetDate) details += `\n  Target Date: ${formatStoredDay(g.targetDate, timezone)}`
 
         if (g.events && g.events.length > 0) {
           details += `\n  LINKED EVENTS:`
@@ -237,7 +256,7 @@ RECENT TRENDS (Score Explanations):
 ${trends
   .map(
     (t) =>
-      `- [${t.type.toUpperCase()} - ${t.metric} (${t.period}d)] Score: ${t.score?.toFixed(1)}/10. Summary: ${(t.analysisData as any).executive_summary}`
+      `- [${t.type.toUpperCase()} - ${t.metric} (${t.period}d)] Score: ${t.score?.toFixed(1)}/10. Summary: ${trendSummary(t.analysisData)}`
   )
   .join('\n')}
 

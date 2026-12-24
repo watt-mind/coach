@@ -1,8 +1,40 @@
 import { z } from 'zod'
+import type { Prisma } from '@prisma/client'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { ACTIVE_CHAT_TURN_STATUSES } from '../../../utils/chat/turns'
 import { chatTurnService } from '../../../utils/services/chatTurnService'
+
+/**
+ * Room metadata without the history summary, or null when the summary can stay: it
+ * only stays if its cursor message still exists and is older than the edited one.
+ */
+async function dropStaleSummary(
+  tx: Prisma.TransactionClient,
+  roomMetadata: unknown,
+  editedMessage: { id: string; createdAt: Date }
+) {
+  const {
+    historySummary,
+    lastSummarizedMessageId,
+    summarizedCount,
+    lastSummarizedAt,
+    lastSummarizedTokenEstimate,
+    ...rest
+  } = (roomMetadata as Record<string, any> | null) || {}
+
+  if (!historySummary && !lastSummarizedMessageId) return null
+
+  if (lastSummarizedMessageId && lastSummarizedMessageId !== editedMessage.id) {
+    const cursor = await tx.chatMessage.findUnique({
+      where: { id: lastSummarizedMessageId },
+      select: { createdAt: true }
+    })
+    if (cursor && cursor.createdAt < editedMessage.createdAt) return null
+  }
+
+  return rest as Prisma.InputJsonObject
+}
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -122,6 +154,16 @@ export default defineEventHandler(async (event) => {
         })
       }
 
+      // Serialises with summarize-chat, which writes the summary under the same lock.
+      await tx.$queryRaw`SELECT "id" FROM "ChatRoom" WHERE "id" = ${message.roomId} FOR UPDATE`
+
+      // Read before the deletes below, so the summary cursor can still be located.
+      const room = await tx.chatRoom.findUnique({
+        where: { id: message.roomId },
+        select: { metadata: true }
+      })
+      const staleSummaryMetadata = await dropStaleSummary(tx, room?.metadata, message)
+
       await tx.chatTurn.deleteMany({
         where: {
           roomId: message.roomId,
@@ -159,7 +201,8 @@ export default defineEventHandler(async (event) => {
       await tx.chatRoom.update({
         where: { id: message.roomId },
         data: {
-          lastMessageAt: latestRemainingMessage?.createdAt || participant.room.createdAt
+          lastMessageAt: latestRemainingMessage?.createdAt || participant.room.createdAt,
+          ...(staleSummaryMetadata ? { metadata: staleSummaryMetadata } : {})
         }
       })
     })

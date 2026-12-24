@@ -1,4 +1,4 @@
-import { getUserLocalDate } from './date'
+import { formatStoredDay } from './date'
 
 type GoalDateFields = {
   eventDate?: Date | null
@@ -12,11 +12,12 @@ export function filterGoalsForContext<T extends GoalDateFields>(
 ): T[] {
   if (!goals?.length) return []
 
-  const localToday = getUserLocalDate(timezone, referenceDate)
+  // Callers pass either the current moment or the user's day as UTC midnight.
+  const localToday = formatStoredDay(referenceDate, timezone)
 
   return goals.filter((goal) => {
     const relevantDate = goal.eventDate || goal.targetDate
     if (!relevantDate) return true
-    return new Date(relevantDate).getTime() >= localToday.getTime()
+    return formatStoredDay(new Date(relevantDate), timezone) >= localToday
   })
 }

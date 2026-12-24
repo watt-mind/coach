@@ -3,6 +3,7 @@ import {
   deleteIntervalsPlannedWorkout,
   fetchIntervalsPlannedWorkouts
 } from '../../../utils/intervals'
+import { getUserLocalDate, getUserTimezone } from '../../../utils/date'
 import { getServerSession } from '../../../utils/session'
 
 export default defineEventHandler(async (event) => {
@@ -31,8 +32,8 @@ export default defineEventHandler(async (event) => {
   // Orphaned = trainingWeekId is NULL OR not in activeWeekIds
   // AND managedBy is COACH_WATTS
   // AND NOT a current/future standalone recommendation (trainingWeekId is NULL but it's today or later)
-  const now = new Date()
-  const todayUTC = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
+  // PlannedWorkout.date is a calendar date, so "today" is the athlete's local day.
+  const today = getUserLocalDate(await getUserTimezone(userId))
 
   const localOrphans = await prisma.plannedWorkout.findMany({
     where: {
@@ -41,10 +42,11 @@ export default defineEventHandler(async (event) => {
       OR: [
         {
           trainingWeekId: null,
-          date: { lt: todayUTC } // If it's in the past and has no week, it's definitely an orphan
+          date: { lt: today } // If it's in the past and has no week, it's definitely an orphan
         },
         {
-          trainingWeekId: { notIn: activeWeekIds, not: null } // Belongs to a non-active plan
+          trainingWeekId: { notIn: activeWeekIds, not: null }, // Belongs to a non-active plan
+          trainingWeek: { block: { plan: { isTemplate: false } } } // Saved templates are not orphans
         }
       ]
     },
@@ -59,7 +61,7 @@ export default defineEventHandler(async (event) => {
       userId,
       managedBy: 'COACH_WATTS',
       trainingWeekId: null,
-      date: { gt: todayUTC }
+      date: { gt: today }
     },
     select: { id: true, externalId: true, date: true, title: true }
   })
@@ -127,7 +129,7 @@ export default defineEventHandler(async (event) => {
               // Not in our DB at all, but tagged with [CoachWatts] -> ORPHAN
               // Exception: Keep if it's today (might be a fresh recommendation not yet synced back)
               const workoutDateUTC = new Date(rw.start_date_local.split('T')[0] + 'T00:00:00Z')
-              if (workoutDateUTC.getTime() !== todayUTC.getTime()) {
+              if (workoutDateUTC.getTime() !== today.getTime()) {
                 shouldDelete = true
               }
             } else if (
@@ -136,10 +138,7 @@ export default defineEventHandler(async (event) => {
             ) {
               // In our DB but not in active plan -> ORPHAN
               // Exception: Keep if it's today and has no week (standalone recommendation)
-              if (
-                localWorkout.date.getTime() === todayUTC.getTime() &&
-                !localWorkout.trainingWeekId
-              ) {
+              if (localWorkout.date.getTime() === today.getTime() && !localWorkout.trainingWeekId) {
                 // Keep today's standalone
               } else {
                 shouldDelete = true

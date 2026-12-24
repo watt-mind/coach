@@ -43,15 +43,18 @@ export default defineEventHandler(async (event) => {
   }
 
   const profile = resolveCoachPublicProfile(user)
-  const activeInvite = await coachingRepository.getActivePublicAthleteInviteForCoach(user.id)
   const viewerIsOwner = (session?.user as any)?.id === user.id
   const joinEnabled = profile.joinPage?.enabled !== false
+  // This response is anonymous, so a disabled join page must not carry the invite code.
+  const activeInvite = joinEnabled
+    ? await coachingRepository.getActivePublicAthleteInviteForCoach(user.id)
+    : null
 
   return {
     viewer: {
       isOwner: viewerIsOwner
     },
-    fallbackToGenericJoin: !joinEnabled || !activeInvite,
+    fallbackToGenericJoin: !activeInvite,
     join: buildCoachJoinExperience({
       user,
       profile,

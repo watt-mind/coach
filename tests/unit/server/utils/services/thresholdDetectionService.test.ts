@@ -235,7 +235,7 @@ describe('thresholdDetectionService', () => {
 
     vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
       name: 'Running',
-      thresholdPace: 300
+      thresholdPace: 1000 / 300
     } as any)
 
     const results = await thresholdDetectionService.detectThresholdIncreases({
@@ -264,7 +264,7 @@ describe('thresholdDetectionService', () => {
 
     vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
       name: 'Running',
-      thresholdPace: 300
+      thresholdPace: 1000 / 300
     } as any)
 
     // A brisk 35 minute run: fast enough to beat the stored threshold pace, but
@@ -297,7 +297,7 @@ describe('thresholdDetectionService', () => {
 
     vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
       name: 'Running',
-      thresholdPace: 240
+      thresholdPace: 1000 / 240
     } as any)
 
     // 3.2 m/s over 40 minutes is 312.5 s/km, slower than the stored 240 s/km.
@@ -421,7 +421,7 @@ describe('thresholdDetectionService', () => {
       vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
         name: 'Running',
         lthr: 170,
-        thresholdPace: 300
+        thresholdPace: 1000 / 300
       } as any)
 
       // Easy heart rate, but 250 s/km beats the stored 300 s/km by far more than
@@ -660,10 +660,39 @@ describe('thresholdDetectionService', () => {
       )
     })
 
+    it('does not nominate one from artifact-flagged heart rate telemetry', async () => {
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+        name: 'Cycling',
+        ftp: 250
+      } as any)
+
+      const streams = sessionWith20mEffort({
+        warmupHr: 115,
+        effortHr: 180,
+        warmupWatts: 150,
+        effortWatts: 260
+      })
+      streams.heartrate!.fill(250, 100, 200)
+
+      const results = await thresholdDetectionService.detectThresholdIncreases({
+        id: 'workout-lthr-artifact',
+        userId: 'user-1',
+        type: 'Ride',
+        title: 'Noisy Strap',
+        durationSec: 3600,
+        date: new Date('2025-05-01T06:00:00Z'),
+        streams,
+        user: {}
+      })
+
+      expect(results?.lthr?.detected).toBe(false)
+      expect(recommendedMetrics()).not.toContain('LTHR')
+    })
+
     it('nominates one when the 20 minute peak coincides with threshold pace', async () => {
       vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
         name: 'Running',
-        thresholdPace: 300
+        thresholdPace: 1000 / 300
       } as any)
 
       // 4 m/s clears the Z4 pace floor (0.95 x 3.33 m/s threshold speed). The
@@ -1046,17 +1075,14 @@ describe('thresholdDetectionService', () => {
       expect(recommendedMetrics()).not.toContain('MAX_HR')
     })
 
-    it('leaves the improvement path ungated for an athlete who already has a max HR', async () => {
+    it('raises a stored max HR on a genuine higher sustained maximum', async () => {
       vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
         name: 'Cycling',
         maxHr: 180
       } as any)
 
-      // The improvement path is untouched by CW-446: it still reads the
-      // device-reported maximum ahead of the stream, and still frames the copy
-      // as beating a previous value. Note the deliberate absence of a date of
-      // birth — neither the near-maximal floor nor the plausibility filter
-      // applies here, because the stored value it has to beat is the check.
+      // No date of birth: the near-maximal floor applies to first nominations
+      // only, because here there is a stored value to beat.
       const results = await thresholdDetectionService.detectThresholdIncreases({
         id: 'workout-maxhr-improve',
         userId: 'user-1',
@@ -1064,8 +1090,7 @@ describe('thresholdDetectionService', () => {
         title: 'Race Day',
         durationSec: 1800,
         date: new Date('2025-06-05T06:00:00Z'),
-        maxHr: 191,
-        streams: flatHrSession({ sec: 1800, bpm: 165 }),
+        streams: flatHrSession({ sec: 1800, bpm: 191 }),
         user: { maxHr: 180 }
       })
 
@@ -1104,6 +1129,55 @@ describe('thresholdDetectionService', () => {
 
       expect(results?.maxHr).toBeNull()
       expect(recommendedMetrics()).not.toContain('MAX_HR')
+    })
+
+    const strapStatic = Object.fromEntries(Array.from({ length: 300 }, (_, i) => [600 + i, 250]))
+
+    it.each([
+      ['artifact-flagged telemetry', strapStatic],
+      ['an out-of-band spike', { 900: 240 }],
+      ['an isolated in-band spike', { 900: 225 }]
+    ])('does not raise a stored max HR from %s', async (_label, artifacts) => {
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+        name: 'Cycling',
+        maxHr: 180
+      } as any)
+
+      const results = await thresholdDetectionService.detectThresholdIncreases({
+        id: 'workout-maxhr-spike',
+        userId: 'user-1',
+        type: 'Ride',
+        title: 'Noisy Strap',
+        durationSec: 1800,
+        date: new Date('2025-06-07T06:00:00Z'),
+        maxHr: 240,
+        streams: flatHrSession({ sec: 1800, bpm: 165, artifacts }),
+        user: {}
+      })
+
+      expect(results?.maxHr).toBeNull()
+      expect(recommendedMetrics()).not.toContain('MAX_HR')
+    })
+
+    it('does not raise a stored LTHR from artifact-flagged telemetry', async () => {
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+        name: 'Cycling',
+        lthr: 170
+      } as any)
+
+      const results = await thresholdDetectionService.detectThresholdIncreases({
+        id: 'workout-lthr-artifact',
+        userId: 'user-1',
+        type: 'Ride',
+        title: 'Noisy Strap',
+        durationSec: 3600,
+        date: new Date('2025-06-08T06:00:00Z'),
+        streams: flatHrSession({ sec: 1800, bpm: 172, artifacts: strapStatic }),
+        user: {}
+      })
+
+      expect(results?.lthr).toMatchObject({ old: 170, detected: false })
+      expect(recommendedMetrics()).not.toContain('LTHR')
     })
   })
 
@@ -1220,7 +1294,7 @@ describe('thresholdDetectionService', () => {
 
     vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
       name: 'Running',
-      thresholdPace: 260
+      thresholdPace: 1000 / 260
     } as any)
 
     await thresholdDetectionService.detectThresholdIncreases({
@@ -1248,7 +1322,7 @@ describe('thresholdDetectionService', () => {
 
     vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
       name: 'Running',
-      thresholdPace: 260
+      thresholdPace: 1000 / 260
     } as any)
 
     await thresholdDetectionService.detectThresholdIncreases({
@@ -1275,7 +1349,7 @@ describe('thresholdDetectionService', () => {
 
     vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
       name: 'Running',
-      thresholdPace: 260
+      thresholdPace: 1000 / 260
     } as any)
 
     await thresholdDetectionService.detectThresholdIncreases({
@@ -1302,7 +1376,7 @@ describe('thresholdDetectionService', () => {
 
     vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
       name: 'Running',
-      thresholdPace: 260
+      thresholdPace: 1000 / 260
     } as any)
 
     await thresholdDetectionService.detectThresholdIncreases({

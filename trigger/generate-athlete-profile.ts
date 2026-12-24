@@ -1,5 +1,6 @@
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
+import { NoObjectGeneratedError } from 'ai'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
@@ -15,9 +16,12 @@ import {
   getUserTimezone,
   getStartOfDaysAgoUTC,
   getEndOfDayUTC,
+  formatDateUTC,
+  formatStoredDay,
   formatUserDate,
   getUserLocalDate,
-  calculateAge
+  calculateAge,
+  daysUntilStoredDay
 } from '../server/utils/date'
 import { getCheckinHistoryContext } from '../server/utils/services/checkin-service'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
@@ -73,6 +77,73 @@ import { registerTaskHandler } from '../server/utils/task-registry'
 //
 // Limits are generous enough that a well-behaved response never bumps into them
 // while still ruling out paragraph-length output in a label field.
+
+/**
+ * Local factory for the four `*_explanation_json` blocks under
+ * `athleteProfileSchema.properties.athlete_scores` (CW-653).
+ *
+ * The blocks are structurally identical and differ only in the root
+ * `description` (the subject) and the section-`title` example — both verbatim
+ * CW-368 prompt wording, passed through untouched. Returns a fresh object
+ * literal per call so the schema sites never share nested references.
+ */
+function explanationJsonBlock(description: string, sectionTitleExample: string) {
+  return {
+    type: 'object',
+    description,
+    properties: {
+      executive_summary: {
+        type: 'string',
+        maxLength: 500,
+        description: '2-3 sentence overview (max 500 characters)'
+      },
+      sections: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            title: {
+              type: 'string',
+              maxLength: 80,
+              description: `Short section label of a few words, e.g. "${sectionTitleExample}" — a heading, not a sentence or a paragraph (max 80 characters)`
+            },
+            status: {
+              type: 'string',
+              enum: ['excellent', 'good', 'moderate', 'needs_improvement']
+            },
+            analysis_points: {
+              type: 'array',
+              items: { type: 'string', maxLength: 400 },
+              description: 'Analysis points, each 1-2 sentences (max 400 characters per item)'
+            }
+          }
+        }
+      },
+      recommendations: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            title: {
+              type: 'string',
+              maxLength: 80,
+              description:
+                'Short recommendation label of a few words — a heading, not a sentence or a paragraph (max 80 characters)'
+            },
+            description: {
+              type: 'string',
+              maxLength: 500,
+              description: '1-3 sentences describing the recommendation (max 500 characters)'
+            },
+            priority: { type: 'string', enum: ['high', 'medium', 'low'] }
+          }
+        }
+      }
+    },
+    required: ['executive_summary', 'sections', 'recommendations']
+  }
+}
+
 export const athleteProfileSchema = {
   type: 'object',
   properties: {
@@ -299,61 +370,10 @@ export const athleteProfileSchema = {
           maxLength: 800,
           description: 'Brief summary of current fitness level (max 800 characters)'
         },
-        current_fitness_explanation_json: {
-          type: 'object',
-          description: 'Structured explanation of current fitness',
-          properties: {
-            executive_summary: {
-              type: 'string',
-              maxLength: 500,
-              description: '2-3 sentence overview (max 500 characters)'
-            },
-            sections: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  title: {
-                    type: 'string',
-                    maxLength: 80,
-                    description:
-                      'Short section label of a few words, e.g. "Aerobic Base" — a heading, not a sentence or a paragraph (max 80 characters)'
-                  },
-                  status: {
-                    type: 'string',
-                    enum: ['excellent', 'good', 'moderate', 'needs_improvement']
-                  },
-                  analysis_points: {
-                    type: 'array',
-                    items: { type: 'string', maxLength: 400 },
-                    description: 'Analysis points, each 1-2 sentences (max 400 characters per item)'
-                  }
-                }
-              }
-            },
-            recommendations: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  title: {
-                    type: 'string',
-                    maxLength: 80,
-                    description:
-                      'Short recommendation label of a few words — a heading, not a sentence or a paragraph (max 80 characters)'
-                  },
-                  description: {
-                    type: 'string',
-                    maxLength: 500,
-                    description: '1-3 sentences describing the recommendation (max 500 characters)'
-                  },
-                  priority: { type: 'string', enum: ['high', 'medium', 'low'] }
-                }
-              }
-            }
-          },
-          required: ['executive_summary', 'sections', 'recommendations']
-        },
+        current_fitness_explanation_json: explanationJsonBlock(
+          'Structured explanation of current fitness',
+          'Aerobic Base'
+        ),
         recovery_capacity: {
           type: 'number',
           description: 'Ability to recover from training stress (1-10)',
@@ -365,61 +385,10 @@ export const athleteProfileSchema = {
           maxLength: 800,
           description: 'Brief summary of recovery capacity (max 800 characters)'
         },
-        recovery_capacity_explanation_json: {
-          type: 'object',
-          description: 'Structured explanation of recovery capacity',
-          properties: {
-            executive_summary: {
-              type: 'string',
-              maxLength: 500,
-              description: '2-3 sentence overview (max 500 characters)'
-            },
-            sections: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  title: {
-                    type: 'string',
-                    maxLength: 80,
-                    description:
-                      'Short section label of a few words, e.g. "Sleep Consistency" — a heading, not a sentence or a paragraph (max 80 characters)'
-                  },
-                  status: {
-                    type: 'string',
-                    enum: ['excellent', 'good', 'moderate', 'needs_improvement']
-                  },
-                  analysis_points: {
-                    type: 'array',
-                    items: { type: 'string', maxLength: 400 },
-                    description: 'Analysis points, each 1-2 sentences (max 400 characters per item)'
-                  }
-                }
-              }
-            },
-            recommendations: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  title: {
-                    type: 'string',
-                    maxLength: 80,
-                    description:
-                      'Short recommendation label of a few words — a heading, not a sentence or a paragraph (max 80 characters)'
-                  },
-                  description: {
-                    type: 'string',
-                    maxLength: 500,
-                    description: '1-3 sentences describing the recommendation (max 500 characters)'
-                  },
-                  priority: { type: 'string', enum: ['high', 'medium', 'low'] }
-                }
-              }
-            }
-          },
-          required: ['executive_summary', 'sections', 'recommendations']
-        },
+        recovery_capacity_explanation_json: explanationJsonBlock(
+          'Structured explanation of recovery capacity',
+          'Sleep Consistency'
+        ),
         nutrition_compliance: {
           type: 'number',
           description: 'Nutrition adherence and quality (1-10)',
@@ -432,6 +401,10 @@ export const athleteProfileSchema = {
           description:
             "Detailed explanation of nutrition quality: calorie adherence patterns, macro balance, meal timing, and specific improvements needed (e.g., 'Increase protein to 2g/kg', 'Improve pre-workout carb intake'). A few sentences, max 800 characters"
         },
+        nutrition_compliance_explanation_json: explanationJsonBlock(
+          'Structured explanation of nutrition compliance',
+          'Protein Intake'
+        ),
         training_consistency: {
           type: 'number',
           description: 'Training consistency and adherence (1-10)',
@@ -444,6 +417,10 @@ export const athleteProfileSchema = {
           description:
             "Detailed explanation of training consistency: weekly adherence patterns, missed sessions analysis, and strategies for improvement (e.g., 'Set specific training times', 'Prepare gear night before'). A few sentences, max 800 characters"
         },
+        training_consistency_explanation_json: explanationJsonBlock(
+          'Structured explanation of training consistency',
+          'Weekly Adherence'
+        ),
         hr_power_alignment: {
           type: 'number',
           description: 'How well do power and HR zones match? (1-10)',
@@ -730,7 +707,7 @@ Recent sleep: ${recentWellness
         const analysis = w.aiAnalysisJson as any
         const status = analysis.status ? `[${analysis.status.toUpperCase()}]` : ''
         const summary = analysis.executive_summary || 'Analysis available'
-        return `${formatUserDate(w.date, timezone)}: ${status} ${summary}`
+        return `${formatDateUTC(w.date)}: ${status} ${summary}`
       })
       .slice(0, 10) // Limit to 10 most recent
       .join('\n')
@@ -742,10 +719,7 @@ Recent sleep: ${recentWellness
 
     // Build recent recommendations summary
     const recommendationsSummary = recentRecommendations
-      .map(
-        (r) =>
-          `${formatUserDate(r.date, timezone)}: ${r.recommendation.toUpperCase()} - ${r.reasoning}`
-      )
+      .map((r) => `${formatDateUTC(r.date)}: ${r.recommendation.toUpperCase()} - ${r.reasoning}`)
       .join('\n')
 
     // Build recent reports summary
@@ -762,10 +736,10 @@ Recent sleep: ${recentWellness
         ? activeGoals
             .map((g) => {
               const daysToTarget = g.targetDate
-                ? Math.ceil((new Date(g.targetDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+                ? daysUntilStoredDay(new Date(g.targetDate), timezone)
                 : null
               const daysToEvent = g.eventDate
-                ? Math.ceil((new Date(g.eventDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+                ? daysUntilStoredDay(new Date(g.eventDate), timezone)
                 : null
 
               let goalInfo = `[${g.priority}] ${g.title} (${g.type})`
@@ -775,9 +749,9 @@ Recent sleep: ${recentWellness
                 if (g.currentValue)
                   goalInfo += ` (Current: ${g.currentValue}, Start: ${g.startValue || 'N/A'})`
               }
-              if (daysToTarget) goalInfo += `\n  Timeline: ${daysToTarget} days remaining`
+              if (daysToTarget !== null) goalInfo += `\n  Timeline: ${daysToTarget} days remaining`
               if (g.eventDate)
-                goalInfo += `\n  Event: ${g.eventType || 'race'} on ${formatUserDate(g.eventDate, timezone)} (${daysToEvent} days)`
+                goalInfo += `\n  Event: ${g.eventType || 'race'} on ${formatStoredDay(g.eventDate, timezone)} (${daysToEvent} days)`
               if (g.aiContext) goalInfo += `\n  Context: ${g.aiContext}`
 
               return goalInfo
@@ -933,17 +907,21 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
     logger.log('Generating athlete profile with Gemini')
 
     // Generate structured profile
-    const profileJson = await generateStructuredAnalysis<any>(
-      prompt,
-      athleteProfileSchema,
-      aiSettings.aiModelPreference,
-      {
+    const generateProfile = () =>
+      generateStructuredAnalysis<any>(prompt, athleteProfileSchema, aiSettings.aiModelPreference, {
         userId,
         operation: 'athlete_profile_generation',
         entityType: 'Report',
         entityId: reportId
-      }
-    )
+      })
+
+    // The model sometimes loops inside one string and returns truncated JSON. One more attempt
+    // only: each is bounded by the 240s request timeout and both must fit in `maxDuration`.
+    const profileJson = await generateProfile().catch((error) => {
+      if (!NoObjectGeneratedError.isInstance(error)) throw error
+      logger.warn('Athlete profile response was unusable, retrying once', { userId, reportId })
+      return generateProfile()
+    })
 
     logger.log('Athlete profile generated successfully', {
       scores: profileJson.athlete_scores

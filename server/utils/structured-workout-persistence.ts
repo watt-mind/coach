@@ -692,10 +692,13 @@ export function computeStructuredWorkoutMetrics(
     workoutType?: string | null
   }
 ) {
-  const walk = (steps: any[]): { duration: number; tss: number; distance: number } => {
+  const walk = (
+    steps: any[]
+  ): { duration: number; tss: number; distance: number; distanceKnown: boolean } => {
     let duration = 0
     let tss = 0
     let distance = 0
+    let distanceKnown = true
 
     for (const step of steps || []) {
       const reps = toPositiveInt(step?.reps) || 1
@@ -708,9 +711,12 @@ export function computeStructuredWorkoutMetrics(
         stepDuration = nested.duration
         stepTss = nested.tss
         stepDistance = nested.distance
+        distanceKnown &&= nested.distanceKnown
       } else {
         stepDuration = estimateStepDurationSeconds(step, context)
         stepDistance = estimateStepDistanceMeters(step, context)
+        // A rest without a pace is taken as standing still.
+        if (stepDuration > 0 && !stepDistance && step?.type !== 'Rest') distanceKnown = false
 
         const intensity = selectStepIntensity(step, context.refs, context.fallbackOrder)
         stepTss = stepDuration > 0 ? ((stepDuration * intensity * intensity) / 3600) * 100 : 0
@@ -721,7 +727,7 @@ export function computeStructuredWorkoutMetrics(
       distance += stepDistance * reps
     }
 
-    return { duration, tss, distance }
+    return { duration, tss, distance, distanceKnown }
   }
 
   const totals = walk(structuredWorkout?.steps || [])
@@ -732,7 +738,11 @@ export function computeStructuredWorkoutMetrics(
   const tss = Math.round(totals.tss + strengthMetrics.tss)
   const workIntensity =
     durationSec > 0 && tss > 0 ? Number(Math.sqrt((36 * tss) / durationSec).toFixed(2)) : null
-  const distanceMeters = Math.round(totals.distance)
+  // A run with a step of unknown pace has no known total; a partial sum would read as the whole.
+  const isRun = String(context.workoutType || '')
+    .toLowerCase()
+    .includes('run')
+  const distanceMeters = isRun && !totals.distanceKnown ? 0 : Math.round(totals.distance)
   return { durationSec, distanceMeters, tss, workIntensity }
 }
 

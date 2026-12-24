@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest'
+import { calculateLapSplits } from '../pacing'
+import { getLapMetricValues } from './lap-metrics'
+
+// 10 m/s for 250 s: two full kilometres and a 500 m rest
+const time = Array.from({ length: 251 }, (_, index) => index)
+const distance = time.map((second) => second * 10)
+const lapSplits = calculateLapSplits(time, distance)
+const byLap = (values: number[]) =>
+  time.map((second) => values[second <= 100 ? 0 : second <= 200 ? 1 : 2])
+
+describe('getLapMetricValues', () => {
+  it('reads duration and distance from the stored laps', () => {
+    expect(getLapMetricValues({ lapSplits }, 'duration')).toEqual([100, 100, 50])
+    expect(getLapMetricValues({ lapSplits }, 'distance')).toEqual([1000, 1000, 500])
+  })
+
+  it('averages power and heart rate per lap from the streams', () => {
+    const streams = {
+      lapSplits,
+      time,
+      watts: byLap([200, 250, 0]),
+      heartrate: byLap([120, 150, 160]).map((value, index) => (index % 2 ? 0 : value))
+    }
+
+    expect(getLapMetricValues(streams, 'avgPower')).toEqual([200, 250, 0])
+    expect(getLapMetricValues(streams, 'avgHr')).toEqual([120, 150, 160])
+  })
+
+  it('prefers an average stored with the lap', () => {
+    const splits = [
+      { lap: 1, time: 100, avgPower: 210 },
+      { lap: 2, time: 100, avgPower: null }
+    ]
+    const streams = { lapSplits: splits, time, watts: byLap([200, 250, 250]) }
+
+    expect(getLapMetricValues(streams, 'avgPower')).toEqual([210, 250])
+  })
+
+  it('returns nothing instead of zeros when the data is missing', () => {
+    expect(getLapMetricValues({ lapSplits, time }, 'avgPower')).toEqual([])
+    expect(getLapMetricValues({ lapSplits, time, heartrate: time.map(() => 0) }, 'avgHr')).toEqual(
+      []
+    )
+    expect(getLapMetricValues(null, 'duration')).toEqual([])
+  })
+})

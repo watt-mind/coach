@@ -36,7 +36,7 @@ adapter.linkAccount = (account: any) => {
   return originalLinkAccount!(sanitizedAccount)
 }
 const originalDeleteSession = adapter.deleteSession
-adapter.deleteSession = async (sessionToken: string) => {
+adapter.deleteSession = (async (sessionToken: string) => {
   try {
     return await originalDeleteSession!(sessionToken)
   } catch (error: any) {
@@ -45,7 +45,7 @@ adapter.deleteSession = async (sessionToken: string) => {
     }
     throw error
   }
-}
+}) as typeof originalDeleteSession
 
 const syncIntervalsIntegration = async (user: any, account: any) => {
   try {

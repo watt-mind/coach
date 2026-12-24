@@ -7,6 +7,24 @@ import { buildPersistedToolCalls, expandStoredChatMessages } from '../../../util
 import { transformHistoryToCoreMessages } from '../../../utils/ai-history'
 import { normalizeCoreMessagesForGemini } from '../../../utils/chat/core-message-normalizer'
 import { sanitizeCoreMessagesForToolApprovals } from '../../chat/sanitize-tool-approval'
+import { checkQuota } from '../../../utils/quotas/engine'
+
+function buildQuotaReply(data: {
+  retryAfterSeconds?: number | null
+  requiredTier?: string | null
+}) {
+  const lines = ["You've reached your plan's chat limit, so I can't answer this one."]
+
+  const minutes = Math.ceil((data.retryAfterSeconds ?? 0) / 60)
+  if (minutes > 0) {
+    const [amount, unit] = minutes < 60 ? [minutes, 'minute'] : [Math.ceil(minutes / 60), 'hour']
+    lines.push(`Please try again in about ${amount} ${unit}${amount === 1 ? '' : 's'}.`)
+  }
+  if (data.requiredTier) {
+    lines.push('For a higher limit, upgrade in Settings > Billing on the web app.')
+  }
+  return lines.join('\n\n')
+}
 
 export default defineEventHandler(async (event) => {
   const secretToken = getHeader(event, 'x-telegram-bot-api-secret-token')
@@ -178,6 +196,15 @@ export default defineEventHandler(async (event) => {
   if (text === '/roominfo') {
     await sendTelegramMessage(chatId, `Current Room ID: \`${roomId}\``, 'Markdown')
     return { status: 'roominfo' }
+  }
+
+  // Telegram messages count toward the same chat limit as the web app.
+  try {
+    await checkQuota(userId, 'chat')
+  } catch (error: any) {
+    if (error?.statusCode !== 429) throw error
+    await sendTelegramMessage(chatId, buildQuotaReply(error.data ?? {}))
+    return { status: 'quota_exceeded' }
   }
 
   // 5. Process Chat Message

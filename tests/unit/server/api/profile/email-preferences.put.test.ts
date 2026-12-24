@@ -1,0 +1,235 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import unsubscribeHandler from '../../../../../server/api/auth/unsubscribe.post'
+import { EmailDeliveryService } from '../../../../../server/utils/services/emailDeliveryService'
+import { getServerSession } from '../../../../../server/utils/session'
+import { generateUnsubscribeToken } from '../../../../../server/utils/unsubscribe-token'
+
+// An in-memory database, so unsubscribe, resubscribe and the send gate act on the same rows.
+const { db, prismaMock } = vi.hoisted(() => {
+  vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+  vi.stubGlobal('createError', (error: any) => Object.assign(new Error(), error))
+  vi.stubGlobal('readBody', async (event: any) => event.body)
+  vi.stubGlobal('readValidatedBody', async (event: any, parse: any) => parse(event.body))
+
+  const db = {
+    users: [] as any[],
+    preferences: [] as any[],
+    suppressions: [] as any[]
+  }
+  const matches = (row: any, where: any) =>
+    Object.entries(where).every(([key, value]) => row[key] === value)
+  const insertSuppression = (data: any) => {
+    const row = { active: true, ...data }
+    const key = { email: row.email, reason: row.reason, active: row.active }
+    if (db.suppressions.some((other) => matches(other, key))) throw new Error('unique constraint')
+    db.suppressions.push(row)
+  }
+
+  const prismaMock = {
+    user: {
+      findUnique: vi.fn(async ({ where }: any) => {
+        const user = db.users.find((row) => matches(row, where))
+        return user
+          ? { ...user, emailPreferences: db.preferences.filter((p) => p.userId === user.id) }
+          : null
+      })
+    },
+    emailPreference: {
+      findUnique: vi.fn(async ({ where }: any) => {
+        const row = db.preferences.find((p) => matches(p, where.userId_channel))
+        return row ? { ...row } : null
+      }),
+      upsert: vi.fn(async ({ where, update, create }: any) => {
+        let row = db.preferences.find((p) => matches(p, where.userId_channel))
+        if (row) Object.assign(row, update)
+        else {
+          row = { channel: 'EMAIL', globalUnsubscribe: false, workoutAnalysis: true, ...create }
+          db.preferences.push(row)
+        }
+        return { ...row }
+      })
+    },
+    emailSuppression: {
+      findFirst: vi.fn(async ({ where }: any) => {
+        return db.suppressions.find((row) => matches(row, where)) ?? null
+      }),
+      upsert: vi.fn(async ({ where, create }: any) => {
+        if (!db.suppressions.some((row) => matches(row, where.email_reason_active))) {
+          insertSuppression(create)
+        }
+      }),
+      deleteMany: vi.fn(async ({ where }: any) => {
+        db.suppressions = db.suppressions.filter((row) => !matches(row, where))
+      })
+    },
+    emailDelivery: {
+      findFirst: vi.fn(async () => null),
+      create: vi.fn(async () => ({ id: 'delivery-1' }))
+    },
+    $transaction: vi.fn(async (run: any) => run(prismaMock))
+  }
+
+  return { db, prismaMock }
+})
+
+vi.mock('../../../../../server/utils/db', () => ({ prisma: prismaMock }))
+vi.mock('../../../../../server/utils/session', () => ({ getServerSession: vi.fn() }))
+
+const EMAIL = 'rider@example.com'
+const OWN_ROW = { email: EMAIL, reason: 'MANUAL', source: 'unsubscribe_page', active: true }
+
+// What the settings page sends: every field, with every save.
+const settings = (overrides: Record<string, unknown> = {}) => ({
+  workoutAnalysis: true,
+  marketing: false,
+  globalUnsubscribe: false,
+  ...overrides
+})
+
+let save: (event: any) => Promise<any>
+
+const signIn = (user: Record<string, unknown> = {}) =>
+  vi.mocked(getServerSession).mockResolvedValue({
+    user: { id: 'user-1', isAdmin: false, ...user },
+    expires: ''
+  })
+
+const unsubscribe = () =>
+  (unsubscribeHandler as any)({ body: { token: generateUnsubscribeToken('user-1') } })
+
+const sendOptionalEmail = () =>
+  EmailDeliveryService.runSendEmail({
+    userId: 'user-1',
+    templateKey: 'WorkoutAnalysisReady',
+    eventKey: 'ANALYSIS',
+    audience: 'ENGAGEMENT',
+    subject: 'Ready',
+    props: { workoutTitle: 'Ride' }
+  })
+
+beforeAll(async () => {
+  save = (await import('../../../../../server/api/profile/email-preferences.put')).default as any
+})
+
+beforeEach(() => {
+  vi.stubEnv('INTERNAL_API_TOKEN', 'internal-test-token')
+  vi.stubEnv('DISABLE_EMAILS', 'true')
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => ({ ok: true, json: async () => ({ html: '<p></p>', text: '' }) }))
+  )
+  db.users = [{ id: 'user-1', email: EMAIL, emailStatus: 'VALID' }]
+  db.preferences = []
+  db.suppressions = []
+  signIn()
+})
+
+afterAll(() => {
+  vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
+})
+
+describe('PUT /api/profile/email-preferences resubscribe', () => {
+  it('lets optional email queue again, over repeated cycles', async () => {
+    for (let cycle = 0; cycle < 3; cycle++) {
+      await unsubscribe()
+      expect(await sendOptionalEmail()).toBeUndefined()
+
+      const saved = await save({ body: settings() })
+
+      expect(saved).toMatchObject({ globalUnsubscribe: false, workoutAnalysis: true })
+      expect(saved.consentUpdatedAt).toBeInstanceOf(Date)
+      expect(db.suppressions).toEqual([])
+      expect(await sendOptionalEmail()).toMatchObject({ success: true, status: 'QUEUED' })
+    }
+  })
+
+  it('does not collide with an earlier inactive row', async () => {
+    const inactive = { ...OWN_ROW, active: false }
+    db.suppressions = [inactive]
+    await unsubscribe()
+
+    await save({ body: settings() })
+
+    expect(db.suppressions).toEqual([inactive])
+  })
+
+  it('keeps the send gates for category preferences and email status', async () => {
+    await unsubscribe()
+    await save({ body: settings({ workoutAnalysis: false }) })
+    expect(await sendOptionalEmail()).toBeUndefined()
+
+    await save({ body: settings() })
+    db.users[0].emailStatus = 'BOUNCED'
+    expect(await sendOptionalEmail()).toBeUndefined()
+  })
+
+  it('leaves every other suppression in place', async () => {
+    const others = [
+      { ...OWN_ROW, reason: 'BOUNCE', source: 'webhook' },
+      { ...OWN_ROW, reason: 'COMPLAINT', source: 'webhook' },
+      { ...OWN_ROW, email: 'other@example.com' }
+    ]
+    db.suppressions = [...others]
+    await unsubscribe()
+
+    await save({ body: settings() })
+
+    expect(db.suppressions).toEqual(others)
+  })
+
+  it('leaves a MANUAL suppression from another source in place', async () => {
+    const manual = { ...OWN_ROW, source: 'manual' }
+    db.suppressions = [manual]
+    await unsubscribe()
+
+    await save({ body: settings() })
+
+    expect(db.suppressions).toEqual([manual])
+  })
+
+  it.each([
+    ['omitted', { workoutAnalysis: true }],
+    ['true', settings({ globalUnsubscribe: true })]
+  ])('does not clear when globalUnsubscribe is %s', async (_label, body) => {
+    await unsubscribe()
+
+    await save({ body })
+
+    expect(db.suppressions).toEqual([OWN_ROW])
+  })
+
+  it('does not treat a category save as consent when already subscribed', async () => {
+    db.preferences = [{ userId: 'user-1', channel: 'EMAIL', globalUnsubscribe: false }]
+    db.suppressions = [OWN_ROW]
+
+    await save({ body: settings({ marketing: true }) })
+
+    expect(db.suppressions).toEqual([OWN_ROW])
+  })
+
+  it.each([
+    ['an impersonating admin', { isImpersonating: true }],
+    ['a coach acting as the athlete', { isCoaching: true }]
+  ])('does not clear for %s', async (_label, flags) => {
+    await unsubscribe()
+    signIn(flags)
+
+    await save({ body: settings() })
+
+    expect(db.suppressions).toEqual([OWN_ROW])
+  })
+
+  it('writes nothing for an invalid payload or an anonymous request', async () => {
+    await unsubscribe()
+    const preferences = structuredClone(db.preferences)
+
+    await expect(save({ body: settings({ marketing: 'yes' }) })).rejects.toThrow()
+    vi.mocked(getServerSession).mockResolvedValue(null)
+    await expect(save({ body: settings() })).rejects.toMatchObject({ statusCode: 401 })
+
+    expect(db.preferences).toEqual(preferences)
+    expect(db.suppressions).toEqual([OWN_ROW])
+  })
+})

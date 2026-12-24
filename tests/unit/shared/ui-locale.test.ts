@@ -1,11 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   aiLanguageForUiLocale,
+  applySavedUiLocale,
   detectBrowserUiLocale,
   isDefaultLanguagePreference,
   normalizeUiLocale,
   parseAcceptLanguageHeader,
-  resolvePreferredUiLocale
+  resolvePreferredUiLocale,
+  uiLanguageFormValue
 } from '../../../shared/ui-locale'
 
 describe('normalizeUiLocale', () => {
@@ -78,5 +80,37 @@ describe('language preference helpers', () => {
   it('maps UI locales to AI coaching language names', () => {
     expect(aiLanguageForUiLocale('hu')).toBe('Hungarian')
     expect(aiLanguageForUiLocale('zh')).toBe('Chinese')
+  })
+})
+
+describe('uiLanguageFormValue', () => {
+  it('follows the active locale only for a default preference', () => {
+    expect(uiLanguageFormValue('en', 'English', 'de')).toBe('de')
+    expect(uiLanguageFormValue('en', 'English', 'zh-CN')).toBe('zh')
+    expect(uiLanguageFormValue('en', 'English', undefined)).toBe('en')
+    expect(uiLanguageFormValue('fr', 'English', 'de')).toBe('fr')
+    expect(uiLanguageFormValue('en', 'Spanish', 'de')).toBe('en')
+  })
+})
+
+describe('applySavedUiLocale', () => {
+  it('writes the cookie and switches the locale, English included', async () => {
+    const cookie = { value: 'de' }
+    const changeLanguage = vi.fn()
+
+    await applySavedUiLocale('en', { cookie, changeLanguage })
+
+    expect(cookie.value).toBe('en')
+    expect(changeLanguage).toHaveBeenCalledWith('en')
+  })
+
+  it('does nothing for a save without a UI language', async () => {
+    const cookie = { value: 'de' }
+    const changeLanguage = vi.fn()
+
+    await applySavedUiLocale(undefined, { cookie, changeLanguage })
+
+    expect(cookie.value).toBe('de')
+    expect(changeLanguage).not.toHaveBeenCalled()
   })
 })

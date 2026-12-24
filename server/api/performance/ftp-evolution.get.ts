@@ -1,8 +1,10 @@
+import { workoutStreamRepository } from '../../utils/repositories/workoutStreamRepository'
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { requireAuth } from '../../utils/auth-guard'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { getUserTimezone, getStartOfYearUTC } from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
+import { calculateBestPowers } from '../../utils/analytics/best-power'
 
 const FTP_FRESHNESS_THRESHOLDS = {
   fresh: 30,
@@ -28,28 +30,6 @@ function buildSportTypeWhere(sport?: string) {
   }
 
   return sport
-}
-
-function calculateBestPowerForDuration(powerData: number[], durationSec: number): number {
-  if (!Array.isArray(powerData) || powerData.length < durationSec) return 0
-
-  let maxAvg = 0
-  let rolling = 0
-
-  for (let i = 0; i < powerData.length; i++) {
-    rolling += powerData[i] || 0
-
-    if (i >= durationSec) {
-      rolling -= powerData[i - durationSec] || 0
-    }
-
-    if (i >= durationSec - 1) {
-      const avg = rolling / durationSec
-      if (avg > maxAvg) maxAvg = avg
-    }
-  }
-
-  return Math.round(maxAvg)
 }
 
 function getDaysSince(date: Date | null, now: Date): number | null {
@@ -253,13 +233,6 @@ export default defineEventHandler(async (event) => {
     tags,
     includeDuplicates: false,
     where: sport ? { type: sportTypeWhere } : undefined,
-    include: {
-      streams: {
-        select: {
-          watts: true
-        }
-      }
-    },
     orderBy: {
       date: 'asc'
     }
@@ -270,14 +243,20 @@ export default defineEventHandler(async (event) => {
     { date: Date; estimatedFtp: number; sourceWorkoutCount: number }
   >()
 
+  const estimationPower = await workoutStreamRepository.findWattsByWorkoutIds(
+    estimationWorkouts.map((workout) => workout.id)
+  )
+
   estimationWorkouts.forEach((workout) => {
-    const watts = workout.streams?.watts as number[] | undefined
+    const power = estimationPower.get(workout.id)
     const fallbackPower = workout.normalizedPower || workout.averageWatts || 0
     const durationSec = workout.durationSec || 0
 
-    const stream20m = Array.isArray(watts) ? calculateBestPowerForDuration(watts, 1200) : 0
-    const stream30m = Array.isArray(watts) ? calculateBestPowerForDuration(watts, 1800) : 0
-    const stream60m = Array.isArray(watts) ? calculateBestPowerForDuration(watts, 3600) : 0
+    const [stream20m = 0, stream30m = 0, stream60m = 0] = calculateBestPowers(
+      power?.watts,
+      power?.time,
+      [1200, 1800, 3600]
+    )
 
     const best20m = Math.max(stream20m, durationSec >= 1200 ? fallbackPower : 0)
     const best30m = Math.max(stream30m, durationSec >= 1800 ? fallbackPower : 0)
@@ -353,27 +332,26 @@ export default defineEventHandler(async (event) => {
       endDate,
       tags,
       includeDuplicates: false,
-      where: sport ? { type: sportTypeWhere } : undefined,
-      include: {
-        streams: {
-          select: {
-            watts: true
-          }
-        }
-      }
+      where: sport ? { type: sportTypeWhere } : undefined
     })) as any[]
+
+    const validationPower = await workoutStreamRepository.findWattsByWorkoutIds(
+      powerWorkouts.map((workout) => workout.id)
+    )
 
     let lastValidatingEffortDate: Date | null = null
 
     powerWorkouts.forEach((workout) => {
-      const watts = workout.streams?.watts as number[] | undefined
+      const power = validationPower.get(workout.id)
 
       const fallbackPower = workout.normalizedPower || workout.averageWatts || 0
       const durationSec = workout.durationSec || 0
 
-      const stream20m = Array.isArray(watts) ? calculateBestPowerForDuration(watts, 1200) : 0
-      const stream30m = Array.isArray(watts) ? calculateBestPowerForDuration(watts, 1800) : 0
-      const stream60m = Array.isArray(watts) ? calculateBestPowerForDuration(watts, 3600) : 0
+      const [stream20m = 0, stream30m = 0, stream60m = 0] = calculateBestPowers(
+        power?.watts,
+        power?.time,
+        [1200, 1800, 3600]
+      )
 
       const best20m = Math.max(stream20m, durationSec >= 1200 ? fallbackPower : 0)
       const best30m = Math.max(stream30m, durationSec >= 1800 ? fallbackPower : 0)

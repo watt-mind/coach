@@ -1,0 +1,57 @@
+// @vitest-environment nuxt
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import FoodItemModal from '../../../../app/components/nutrition/FoodItemModal.vue'
+
+const { toast } = vi.hoisted(() => ({ toast: vi.fn() }))
+mockNuxtImport('useToast', () => () => ({ add: toast }))
+mockNuxtImport('useFormat', () => () => ({
+  formatDate: () => '08:00',
+  getUserLocalTime: () => '08:00',
+  getUserDateFromLocal: () => new Date('2026-07-21T08:00:00Z')
+}))
+
+const open = async (initialData: Record<string, unknown>) => {
+  const wrapper = await mountSuspended(FoodItemModal, {
+    shallow: true,
+    props: { open: false, nutritionId: 'n1', date: '2026-07-21', mode: 'edit', initialData }
+  })
+  await wrapper.setProps({ open: true })
+  return wrapper
+}
+
+describe('FoodItemModal delete', () => {
+  const fetchMock = vi.fn()
+
+  beforeEach(() => {
+    toast.mockReset()
+    fetchMock.mockReset().mockResolvedValue({ success: true })
+    vi.stubGlobal('$fetch', fetchMock)
+    vi.stubGlobal('confirm', () => true)
+  })
+
+  it('uses the meal the entry is stored in, not a leftover type or the picker', async () => {
+    const wrapper = await open({ id: 'a', name: 'Oats', mealType: 'breakfast', meal: 'lunch' })
+    const vm = wrapper.vm as any
+    expect(vm.state.mealType).toBe('lunch')
+
+    vm.state.mealType = 'dinner'
+    await vm.onDelete()
+
+    expect(fetchMock.mock.calls[0]![1].body).toEqual({
+      action: 'delete',
+      mealType: 'lunch',
+      itemId: 'a'
+    })
+  })
+
+  it('shows the error and reloads the list when the entry no longer exists', async () => {
+    fetchMock.mockRejectedValue(Object.assign(new Error('gone'), { statusCode: 404 }))
+    const wrapper = await open({ id: 'a', name: 'Oats', meal: 'lunch' })
+
+    await (wrapper.vm as any).onDelete()
+
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ color: 'error' }))
+    expect(wrapper.emitted('updated')).toHaveLength(1)
+  })
+})

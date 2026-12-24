@@ -3,7 +3,7 @@
     <div class="relative py-4">
       <template
         v-for="(window, index) in filteredWindows"
-        :key="window.startTime || window.type || index"
+        :key="`${window.type}-${window.startTime}-${index}`"
       >
         <!-- Physical Effort Anchor -->
         <div

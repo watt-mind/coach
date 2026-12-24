@@ -1,0 +1,75 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => ({
+  body: vi.fn(),
+  findFirst: vi.fn(),
+  update: vi.fn(async ({ data }: any) => data),
+  create: vi.fn(async ({ data }: any) => data)
+}))
+
+vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
+vi.stubGlobal('createError', (options: any) => Object.assign(new Error(options.message), options))
+vi.stubGlobal('readBody', mocks.body)
+
+vi.mock('../../../../../server/utils/auth-guard', () => ({
+  requireAuth: vi.fn().mockResolvedValue({ id: 'user-1' })
+}))
+
+const id = '3f0b8f0e-7a52-4a5c-9f55-0d6f3a6f1a11'
+const range = { type: 'rolling', value: '30d' }
+const scope = { target: 'athlete', targetId: 'athlete-1' }
+
+describe('POST /api/analytics/dashboards', () => {
+  let handler: any
+
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    vi.stubGlobal('prisma', {
+      dashboard: {
+        findFirst: mocks.findFirst,
+        update: mocks.update,
+        create: mocks.create,
+        count: vi.fn().mockResolvedValue(1)
+      }
+    })
+    mocks.findFirst.mockResolvedValue({
+      id,
+      layout: [{ _meta: { type: 'dashboard-scope', scope, dateRange: range } }]
+    })
+    handler = (await import('../../../../../server/api/analytics/dashboards/index.post')).default
+  })
+
+  it('creates a new dashboard when the name is already used', async () => {
+    mocks.body.mockResolvedValue({ name: 'Main Dashboard', layout: [] })
+    await handler({})
+
+    expect(mocks.update).not.toHaveBeenCalled()
+    expect(mocks.create.mock.calls[0]![0].data).toMatchObject({ name: 'Main Dashboard', order: 1 })
+  })
+
+  it('keeps the stored scope and date range when they are left out', async () => {
+    mocks.body.mockResolvedValue({ id, name: 'Main', layout: [{ instanceId: 'w1' }] })
+    await handler({})
+
+    expect(mocks.update.mock.calls[0]![0].data.layout).toEqual([
+      { _meta: { type: 'dashboard-scope', scope, dateRange: range } },
+      { instanceId: 'w1' }
+    ])
+  })
+
+  it('keeps the stored charts when only the name is sent', async () => {
+    const layout = [{ _meta: { type: 'dashboard-scope', scope, dateRange: range } }, { id: 'w1' }]
+    mocks.findFirst.mockResolvedValue({ id, layout })
+    mocks.body.mockResolvedValue({ id, name: 'Renamed' })
+    await handler({})
+
+    expect(mocks.update.mock.calls[0]![0].data).toMatchObject({ name: 'Renamed', layout })
+  })
+
+  it('clears the date range when it is null', async () => {
+    mocks.body.mockResolvedValue({ id, name: 'Main', layout: [], dateRange: null })
+    await handler({})
+
+    expect(mocks.update.mock.calls[0]![0].data.layout[0]._meta.dateRange).toBeNull()
+  })
+})

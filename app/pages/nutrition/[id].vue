@@ -736,7 +736,11 @@
   const ghostPoints = ref<any[]>([])
   const loadingGhost = ref(false)
 
+  let latestGhostId = 0
+
   async function fetchGhostPoints() {
+    const ghostId = ++latestGhostId
+    loadingGhost.value = false
     const recommendationStore = useRecommendationStore()
     const mealRec = recommendationStore.todayRecommendation?.analysisJson?.meal_recommendation
     if (!mealRec || !nutrition.value) {
@@ -764,12 +768,12 @@
           absorptionType: mealRec.absorptionType
         }
       })
-      ghostPoints.value = points
+      if (ghostId === latestGhostId) ghostPoints.value = points
     } catch (e) {
       console.error('Failed to fetch ghost points:', e)
-      ghostPoints.value = []
+      if (ghostId === latestGhostId) ghostPoints.value = []
     } finally {
-      loadingGhost.value = false
+      if (ghostId === latestGhostId) loadingGhost.value = false
     }
   }
 
@@ -819,7 +823,13 @@
 
   // Data Fetching
 
+  // Only the latest request may update the page, so a slow response cannot show another day
+  let latestFetchId = 0
+
   async function fetchData() {
+    const fetchId = ++latestFetchId
+    const isStale = () => fetchId !== latestFetchId
+
     loading.value = true
     error.value = null
     partialLoadWarning.value = false
@@ -831,9 +841,12 @@
         query: { currentTime: new Date().toISOString() }
       })) as any
 
+      if (isStale()) return
+
       nutrition.value = nData
       journeyEvents.value = nData.journeyEvents || []
     } catch (fetchError: any) {
+      if (isStale()) return
       console.error('Fetch Error:', fetchError)
       error.value = t.value('detail_load_error')
       loading.value = false
@@ -847,6 +860,8 @@
         query: { startDate: dateStr, endDate: dateStr }
       })
 
+      if (isStale()) return
+
       workouts.value = getCalendarActivities(calendarData).filter(
         (a) =>
           (a.source === 'completed' || a.source === 'planned') &&
@@ -854,6 +869,7 @@
           a.type !== 'Note'
       )
     } catch (calendarError) {
+      if (isStale()) return
       console.error('Failed to load calendar activities:', calendarError)
       workouts.value = []
       partialLoadWarning.value = true
@@ -861,13 +877,16 @@
 
     try {
       const sData = (await ($fetch as any)('/api/profile/nutrition')) as any
+      if (isStale()) return
+
       nutritionSettings.value = sData.settings
     } catch (settingsError) {
+      if (isStale()) return
       console.error('Failed to load nutrition settings:', settingsError)
       nutritionSettings.value = null
       partialLoadWarning.value = true
     } finally {
-      loading.value = false
+      if (!isStale()) loading.value = false
     }
   }
 

@@ -269,7 +269,7 @@
                           <div
                             class="text-[9px] text-gray-500 mt-1 font-bold uppercase tracking-widest italic"
                           >
-                            Target: {{ formatDateUTC(goal.targetDate) }}
+                            Target: {{ formatStoredDay(goal.targetDate, timezone) }}
                           </div>
                         </div>
                         <UBadge
@@ -378,7 +378,7 @@
   const route = useRoute()
   const router = useRouter()
   const toast = useToast()
-  const { formatDateUTC } = useFormat()
+  const { formatDateUTC, timezone } = useFormat()
 
   const routeParam = computed(() => String(route.params.id || ''))
   const isUuid = computed(() => UUID_RE.test(routeParam.value))

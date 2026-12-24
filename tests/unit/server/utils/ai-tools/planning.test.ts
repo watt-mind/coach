@@ -4,6 +4,7 @@ import { plannedWorkoutRepository } from '../../../../../server/utils/repositori
 import { sportSettingsRepository } from '../../../../../server/utils/repositories/sportSettingsRepository'
 import { trainingWeekRepository } from '../../../../../server/utils/repositories/trainingWeekRepository'
 import { trainingPlanRepository } from '../../../../../server/utils/repositories/trainingPlanRepository'
+import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
 import { planService } from '../../../../../server/utils/services/planService'
@@ -56,6 +57,10 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   }
 }))
 
+vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
+  recalculateStressAfterDate: vi.fn()
+}))
+
 vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
   sportSettingsRepository: {
     getForActivityType: vi.fn()
@@ -64,7 +69,8 @@ vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () =
 
 vi.mock('../../../../../server/utils/services/metabolicService', () => ({
   metabolicService: {
-    calculateFuelingPlanForDate: vi.fn()
+    calculateFuelingPlanForDate: vi.fn(),
+    refreshFuelingPlanForWorkout: vi.fn()
   }
 }))
 
@@ -995,6 +1001,26 @@ describe('planningTools', () => {
     })
   })
 
+  describe('delete_workout', () => {
+    it('recalculates training load after deleting a completed workout', async () => {
+      const date = new Date('2026-02-19T08:00:00Z')
+      vi.mocked(plannedWorkoutRepository.getById).mockResolvedValueOnce(null)
+      vi.mocked(workoutRepository.getById).mockResolvedValueOnce({
+        id: 'w-del',
+        date,
+        isDuplicate: false
+      } as any)
+
+      const result = await tools.delete_workout.execute(
+        { workout_id: 'w-del' },
+        { toolCallId: '1', messages: [] }
+      )
+
+      expect(result).toEqual({ success: true, message: 'Completed workout deleted.' })
+      expect(recalculateStressAfterDate).toHaveBeenCalledWith(userId, date)
+    })
+  })
+
   describe('delete_planned_workout', () => {
     it('regenerates fueling plan after deleting a planned workout', async () => {
       const workoutDate = new Date('2026-02-19T00:00:00Z')
@@ -1118,4 +1144,17 @@ describe('planningTools', () => {
       expect(result).toEqual({ success: false, error: 'Plan not found' })
     })
   })
+})
+
+describe('planned workout duration bounds', () => {
+  it.each(['create_planned_workout', 'update_planned_workout'] as const)(
+    '%s rejects impossible durations',
+    (name) => {
+      const tool = planningTools('user-1', 'UTC', {} as any)[name] as any
+      const field = tool.inputSchema.shape.duration_minutes
+
+      for (const value of [0, -30, 1441, 45.5]) expect(field.safeParse(value).success).toBe(false)
+      expect(field.safeParse(90).success).toBe(true)
+    }
+  )
 })

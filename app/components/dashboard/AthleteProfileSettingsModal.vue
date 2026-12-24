@@ -226,10 +226,10 @@
 
   // Fetch PMC data for values
   const { data: pmcData } = (useFetch as any)('/api/performance/pmc', {
-    query: {
+    query: computed(() => ({
       days: 1,
       displayMode: trainingLoadDisplayMode.value
-    },
+    })),
     immediate: true,
     lazy: true,
     server: false,

@@ -1,0 +1,119 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { prisma } from '../../../../../server/utils/db'
+import { requireAuth } from '../../../../../server/utils/auth-guard'
+
+vi.stubGlobal('defineRouteMeta', () => {})
+vi.mock('h3', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('h3')>()),
+  defineEventHandler: (fn: any) => fn,
+  getQuery: (event: any) => event.query || {}
+}))
+vi.mock('../../../../../server/utils/auth-guard', () => ({ requireAuth: vi.fn() }))
+vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../server/utils/date')>()),
+  getUserTimezone: vi.fn(async () => 'UTC'),
+  getUserLocalDate: vi.fn(() => new Date('2026-03-10T00:00:00.000Z'))
+}))
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: {
+    user: { findUnique: vi.fn() },
+    wellness: { findMany: vi.fn() },
+    bodyMeasurementEntry: { findFirst: vi.fn(), findMany: vi.fn() }
+  }
+}))
+
+const entry = (day: string, value: number, extra: object = {}) => ({
+  value,
+  source: 'withings',
+  recordedAt: new Date(`${day}T07:00:00.000Z`),
+  isDeleted: false,
+  isDuplicate: false,
+  sourceRefType: null,
+  sourceRefId: null,
+  ...extra
+})
+const fromWellness = (id: string) => ({ sourceRefType: 'wellness', sourceRefId: id })
+const wellness = (id: string, day: string, weight: number) => ({
+  id,
+  date: new Date(`${day}T00:00:00.000Z`),
+  weight
+})
+
+// `entries` are newest first, as the repository orders them.
+async function run(entries: any[], rows: any[] = [], preferred: string | null = null) {
+  vi.mocked(prisma.bodyMeasurementEntry.findMany).mockResolvedValue(entries as any)
+  vi.mocked(prisma.bodyMeasurementEntry.findFirst).mockResolvedValue(
+    (entries.find((e) => !e.isDeleted) || null) as any
+  )
+  vi.mocked(prisma.wellness.findMany).mockResolvedValue(rows as any)
+  vi.mocked(prisma.user.findUnique).mockResolvedValue({
+    dashboardSettings: { bodyMetrics: { preferredSources: { weight: preferred } } }
+  } as any)
+  const handler = (await import('../../../../../server/api/performance/weight-evolution.get'))
+    .default as any
+  const result = await handler({})
+  return result.data.map((point: any) => [point.date.toISOString().slice(0, 10), point.weight])
+}
+
+describe('GET /api/performance/weight-evolution', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1', weight: 85 } as any)
+  })
+
+  it('moves a point to its corrected date', async () => {
+    const data = await run(
+      [entry('2026-03-02', 80, fromWellness('w-1'))],
+      [wellness('w-1', '2026-03-05', 80)]
+    )
+
+    expect(data).toEqual([['2026-03-02', 80]])
+  })
+
+  it('does not bring a deleted entry back through Wellness', async () => {
+    const data = await run(
+      [
+        entry('2026-03-05', 99, { ...fromWellness('w-2'), isDeleted: true }),
+        entry('2026-03-01', 80)
+      ],
+      [wellness('w-2', '2026-03-05', 99)]
+    )
+
+    expect(data).toEqual([['2026-03-01', 80]])
+  })
+
+  it('takes the preferred source on days that have it, else the latest entry', async () => {
+    const data = await run(
+      [
+        entry('2026-03-05', 82, { source: 'intervals' }),
+        entry('2026-03-03', 83, { source: 'intervals' }),
+        entry('2026-03-03', 81)
+      ],
+      [],
+      'withings'
+    )
+
+    expect(data).toEqual([
+      ['2026-03-03', 81],
+      ['2026-03-05', 82]
+    ])
+  })
+
+  it('keeps Wellness-only days and does not repeat the current weight today', async () => {
+    const data = await run([entry('2026-03-05', 80)], [wellness('w-3', '2026-03-01', 78)])
+
+    expect(data).toEqual([
+      ['2026-03-01', 78],
+      ['2026-03-05', 80]
+    ])
+  })
+
+  it('appends today when the current weight comes from the profile', async () => {
+    const data = await run([], [wellness('w-3', '2026-03-01', 78)], 'profile')
+
+    expect(data).toEqual([
+      ['2026-03-01', 78],
+      ['2026-03-10', 85]
+    ])
+  })
+})

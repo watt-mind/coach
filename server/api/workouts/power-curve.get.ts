@@ -5,6 +5,7 @@ import { getServerSession } from '../../utils/session'
 import { subDays } from 'date-fns'
 import { getUserTimezone, getStartOfYearUTC } from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
+import { calculateBestPowers } from '../../utils/analytics/best-power'
 
 const DURATIONS = [5, 10, 30, 60, 120, 300, 600, 1200, 1800, 3600]
 const FRESHNESS_THRESHOLDS = {
@@ -14,28 +15,6 @@ const FRESHNESS_THRESHOLDS = {
 const VALIDATION_PCT = 0.97
 
 type FreshnessState = 'fresh' | 'aging' | 'stale' | 'unknown'
-
-function calculateBestPowerForDuration(powerData: number[], durationSec: number): number {
-  if (!Array.isArray(powerData) || powerData.length < durationSec) return 0
-
-  let maxAvg = 0
-  let rolling = 0
-
-  for (let i = 0; i < powerData.length; i++) {
-    rolling += powerData[i] || 0
-
-    if (i >= durationSec) {
-      rolling -= powerData[i - durationSec] || 0
-    }
-
-    if (i >= durationSec - 1) {
-      const avg = rolling / durationSec
-      if (avg > maxAvg) maxAvg = avg
-    }
-  }
-
-  return Math.round(maxAvg)
-}
 
 function getDaysSince(date: Date | null, now: Date): number | null {
   if (!date) return null
@@ -145,7 +124,9 @@ export default defineEventHandler(async (event) => {
   })
 
   // 2. Fetch all-time bests (All-Time Curve)
-  const allTimeStartDate = subDays(now, 730) // 2 years
+  // Two years, widened to the selected period when that is longer, so it never misses a current best
+  const twoYearsAgo = subDays(now, 730)
+  const allTimeStartDate = startDate < twoYearsAgo ? startDate : twoYearsAgo
   const allTimeWorkouts = await workoutRepository.getForUser(userId, {
     startDate: allTimeStartDate,
     endDate: now,
@@ -160,7 +141,7 @@ export default defineEventHandler(async (event) => {
   // the `streams` relation directly would only ever see the legacy table and
   // return an empty curve for V2-only athletes. The two workout sets overlap
   // heavily, so resolve the union once instead of fetching streams twice.
-  const wattsByWorkoutId = await workoutStreamRepository.findWattsByWorkoutIds([
+  const powerByWorkoutId = await workoutStreamRepository.findWattsByWorkoutIds([
     ...new Set([...currentWorkouts, ...allTimeWorkouts].map((workout: any) => workout.id))
   ])
 
@@ -180,13 +161,14 @@ export default defineEventHandler(async (event) => {
     // Pass 1: collect every workout's best effort per duration, and the overall
     // best for this workout set.
     workouts.forEach((workout) => {
-      const watts = wattsByWorkoutId.get(workout.id)
-      if (!watts || watts.length === 0) return
+      const power = powerByWorkoutId.get(workout.id)
+      if (!power) return
 
       const workoutDate = new Date(workout.date)
+      const bests = calculateBestPowers(power.watts, power.time, DURATIONS)
 
-      DURATIONS.forEach((duration) => {
-        const best = calculateBestPowerForDuration(watts, duration)
+      DURATIONS.forEach((duration, index) => {
+        const best = bests[index]!
         if (best <= 0) return
 
         const current = bestByDuration.get(duration)

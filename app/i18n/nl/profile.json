@@ -199,6 +199,7 @@
   "nutrition_desc_adaptive_engine": "Geavanceerde macro-aanpassing op basis van trainingsfase en tolerantie.",
   "nutrition_desc_adaptive_engine_secondary": "Verfijn adaptieve voedingsparameters en supplementenstrategie.",
   "nutrition_desc_constraints": "Stel dieetvoorkeuren en uitsluitingen in om de maaltijdplanning te personaliseren.",
+  "nutrition_constraints_english_only": "De maaltijdcontrole herkent alleen Engelse voedingsnamen. Maaltijden in andere talen worden niet gecontroleerd.",
   "nutrition_desc_enable": "Activeer geperiodiseerde voedingsbegeleiding en metabole tracking.",
   "nutrition_desc_fuel_calibration": "Kalibreer voedingszones om overeen te komen met je glycogeenstatusovergangen.",
   "nutrition_desc_hydration": "Configureer vloeistof- en natriumdoelen voor trainingen en wedstrijden.",

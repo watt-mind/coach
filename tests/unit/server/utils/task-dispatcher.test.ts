@@ -118,6 +118,35 @@ describe('Task Dispatcher Framework', () => {
       expect(result).toEqual({ id: 'run_trigger_999' })
     })
 
+    it('postpones the pending run of a debounced task', async () => {
+      const options = { debounce: { key: 'u1', delaySec: 120 } }
+      process.env.TASK_QUEUE_DRIVER = 'redis'
+      vi.mocked(mainTaskQueue.add).mockResolvedValue({ id: 'job' } as any)
+
+      await dispatchTask('recalculate-training-load', { userId: 'u1' }, options)
+
+      const jobOptions = vi.mocked(mainTaskQueue.add).mock.lastCall![2]!
+      expect(jobOptions).toMatchObject({
+        delay: 120_000,
+        deduplication: {
+          id: expect.stringContaining('recalculate-training-load-'),
+          ttl: 119_000,
+          extend: true,
+          replace: true
+        }
+      })
+      expect(jobOptions.jobId).toBeUndefined()
+
+      process.env.TASK_QUEUE_DRIVER = 'trigger'
+      await dispatchTask('recalculate-training-load', { userId: 'u1' }, options)
+
+      expect(triggerCheck.safeTriggerTask).toHaveBeenCalledWith(
+        'recalculate-training-load',
+        { userId: 'u1' },
+        { debounce: { key: 'u1', delay: '120s' } }
+      )
+    })
+
     it('dispatches to BullMQ with retry/backoff metadata and a prefixed run ID', async () => {
       process.env.TASK_QUEUE_DRIVER = 'redis'
       vi.mocked(mainTaskQueue.add).mockResolvedValueOnce({ id: 'redis_job_888' } as any)

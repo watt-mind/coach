@@ -99,6 +99,29 @@ describe('workoutStreamRepository', () => {
   })
 
   describe('upsert', () => {
+    it('preserves omitted series while retaining create defaults', async () => {
+      await workoutStreamRepository.upsert('workout-1', { hrZoneTimes: [1, 2], latlng: undefined })
+      const { create, update } = workoutStreamV2.upsert.mock.calls.at(-1)![0]
+      expect(update).toEqual({ hrZoneTimes: [1, 2], updatedAt: expect.any(Date) })
+      expect(create).toMatchObject({ time: [], watts: [], lat: [], lng: [] })
+    })
+
+    it('writes supplied empty and sanitized series including coordinates', async () => {
+      await workoutStreamRepository.upsert('workout-1', {
+        time: [],
+        cadence: [null, 88] as unknown as number[],
+        latlng: [[48.85, 2.35], null] as unknown as [number, number][]
+      })
+      const { update } = workoutStreamV2.upsert.mock.calls.at(-1)![0]
+      expect(update).toEqual({
+        time: [],
+        cadence: [0, 88],
+        lat: [48.85],
+        lng: [2.35],
+        updatedAt: expect.any(Date)
+      })
+    })
+
     it('sanitizes nullable cadence values before writing to WorkoutStreamV2', async () => {
       await workoutStreamRepository.upsert('workout-1', {
         cadence: [null, null, 88, 90] as unknown as number[]
@@ -143,6 +166,36 @@ describe('workoutStreamRepository', () => {
           })
         })
       )
+    })
+
+    // CW-1053: two writers both take the create branch and the loser hits workoutId.
+    it('retries once when a concurrent writer wins the insert', async () => {
+      workoutStreamV2.upsert.mockRejectedValueOnce(
+        Object.assign(new Error('Unique constraint failed'), { code: 'P2002' })
+      )
+
+      await expect(workoutStreamRepository.upsert('workout-1', { watts: [200] })).resolves.toEqual({
+        id: 'stream-1'
+      })
+
+      expect(workoutStreamV2.upsert).toHaveBeenCalledTimes(2)
+      const { update } = workoutStreamV2.upsert.mock.calls[1]![0]
+      expect(update.watts).toEqual([200])
+      expect(update).not.toHaveProperty('heartrate')
+    })
+
+    it('does not retry other errors, and retries a P2002 only once', async () => {
+      workoutStreamV2.upsert.mockRejectedValueOnce(new Error('connection lost'))
+      await expect(workoutStreamRepository.upsert('workout-1', {})).rejects.toThrow(
+        'connection lost'
+      )
+      expect(workoutStreamV2.upsert).toHaveBeenCalledTimes(1)
+
+      workoutStreamV2.upsert.mockClear()
+      const conflict = Object.assign(new Error('Unique constraint failed'), { code: 'P2002' })
+      workoutStreamV2.upsert.mockRejectedValueOnce(conflict).mockRejectedValueOnce(conflict)
+      await expect(workoutStreamRepository.upsert('workout-1', {})).rejects.toBe(conflict)
+      expect(workoutStreamV2.upsert).toHaveBeenCalledTimes(2)
     })
   })
 
@@ -393,7 +446,7 @@ describe('workoutStreamRepository', () => {
       expect(prisma.workoutStream.findMany).not.toHaveBeenCalled()
     })
 
-    it('reads watts from WorkoutStreamV2 and selects only the watts column', async () => {
+    it('reads watts from WorkoutStreamV2 and selects only the watts and time columns', async () => {
       workoutStreamV2.findMany.mockResolvedValue([
         { workoutId: 'workout-1', watts: [100, 110, 120] }
       ])
@@ -402,9 +455,9 @@ describe('workoutStreamRepository', () => {
 
       expect(workoutStreamV2.findMany).toHaveBeenCalledWith({
         where: { workoutId: { in: ['workout-1'] } },
-        select: { workoutId: true, watts: true }
+        select: { workoutId: true, watts: true, time: true }
       })
-      expect(watts.get('workout-1')).toEqual([100, 110, 120])
+      expect(watts.get('workout-1')).toEqual({ watts: [100, 110, 120], time: null })
       // V2 covered every ID, so the legacy table is never touched.
       expect(prisma.workoutStream.findMany).not.toHaveBeenCalled()
     })
@@ -428,11 +481,11 @@ describe('workoutStreamRepository', () => {
 
       expect(prisma.workoutStream.findMany).toHaveBeenCalledWith({
         where: { workoutId: { in: ['workout-empty-v2', 'workout-v1-only'] } },
-        select: { workoutId: true, watts: true }
+        select: { workoutId: true, watts: true, time: true }
       })
-      expect(watts.get('workout-v2')).toEqual([200])
-      expect(watts.get('workout-empty-v2')).toEqual([150])
-      expect(watts.get('workout-v1-only')).toEqual([175])
+      expect(watts.get('workout-v2')).toEqual({ watts: [200], time: null })
+      expect(watts.get('workout-empty-v2')).toEqual({ watts: [150], time: null })
+      expect(watts.get('workout-v1-only')).toEqual({ watts: [175], time: null })
     })
 
     it('omits workouts that have no power data in either table', async () => {

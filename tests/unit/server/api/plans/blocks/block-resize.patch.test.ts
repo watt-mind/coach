@@ -1,0 +1,89 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { prisma } from '../../../../../../server/utils/db'
+import { trainingBlockRepository } from '../../../../../../server/utils/repositories/trainingBlockRepository'
+
+// The real shiftPlanDates runs here. The global client has no write methods, so any write
+// outside the transaction throws.
+const { state, tx } = vi.hoisted(() => {
+  const state = { writes: [] as string[], committed: [] as string[], failOn: '' }
+  const write = (name: string) => {
+    if (state.failOn === name) throw new Error(`${name} failed`)
+    state.writes.push(name)
+  }
+  const tx = {
+    $queryRaw: async () => [],
+    $executeRawUnsafe: async (sql: string) => write(sql.match(/UPDATE "(\w+)"/)![1]!),
+    trainingBlock: { findMany: async () => [{ id: 'block-b' }], update: async () => write('meta') },
+    trainingWeek: {
+      findMany: async () => [{ id: 'week-3' }],
+      deleteMany: async () => write('deleteWeeks')
+    },
+    plannedWorkout: { deleteMany: async () => write('deleteWorkouts') }
+  }
+  return { state, tx }
+})
+
+vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+vi.stubGlobal('getRouterParam', (event: any, name: string) => event.params[name])
+vi.stubGlobal('readBody', async (event: any) => event.body)
+vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
+vi.mock('../../../../../../server/utils/auth-guard', () => ({
+  requireAuth: vi.fn(async () => ({ id: 'user-a' }))
+}))
+vi.mock('../../../../../../server/utils/db', () => ({ prisma: { $transaction: vi.fn() } }))
+
+const resize = async () => {
+  const { default: handler } =
+    await import('../../../../../../server/api/plans/[id]/blocks/[blockId].patch')
+  return (handler as any)({
+    params: { id: 'plan-a', blockId: 'block-a' },
+    body: { durationWeeks: 1 }
+  })
+}
+
+describe('PATCH block resize', () => {
+  beforeEach(() => {
+    Object.assign(state, { writes: [], committed: [], failOn: '' })
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => {
+      state.writes = []
+      const result = await fn(tx)
+      state.committed.push(...state.writes)
+      return result
+    })
+    vi.mocked(prisma.$transaction).mockClear()
+    vi.spyOn(trainingBlockRepository, 'getById').mockResolvedValue({
+      id: 'block-a',
+      trainingPlanId: 'plan-a',
+      plan: { userId: 'user-a' },
+      durationWeeks: 2,
+      order: 1,
+      type: 'BASE',
+      weeks: [
+        { id: 'week-1', weekNumber: 1 },
+        { id: 'week-2', weekNumber: 2 }
+      ]
+    } as any)
+  })
+
+  it('commits the resize and each date shift once, together', async () => {
+    await resize()
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1)
+    expect(state.committed).toEqual([
+      'deleteWorkouts',
+      'deleteWeeks',
+      'TrainingBlock',
+      'TrainingWeek',
+      'PlannedWorkout',
+      'meta'
+    ])
+  })
+
+  it.each(['TrainingWeek', 'PlannedWorkout', 'meta'])(
+    'commits nothing when the %s write fails',
+    async (failOn) => {
+      state.failOn = failOn
+      await expect(resize()).rejects.toThrow(`${failOn} failed`)
+      expect(state.committed).toEqual([])
+    }
+  )
+})

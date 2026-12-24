@@ -1,18 +1,21 @@
 import { prisma } from '../db'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
-import { getUserLocalDate, formatUserDate, formatDateUTC } from '../date'
+import {
+  getUserLocalDate,
+  formatStoredDay,
+  formatUserDate,
+  formatDateUTC,
+  daysUntilStoredDay
+} from '../date'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { nutritionRepository } from '../repositories/nutritionRepository'
 import { wellnessRepository } from '../repositories/wellnessRepository'
 import { generateTrainingContext, formatTrainingContextForPrompt } from '../training-metrics'
 import { getInjuryLabel } from '../../utils/wellness'
 import { filterGoalsForContext } from '../goal-context'
+import { sortGoalsByPriority } from '../goal-priority'
 import { getUserAiSettings } from '../ai-user-settings'
-import {
-  formatPromptDistance,
-  formatPromptHeight,
-  formatPromptWeight
-} from '../ai-prompt-format'
+import { formatPromptDistance, formatPromptHeight, formatPromptWeight } from '../ai-prompt-format'
 
 type BuildAthleteContextOptions = {
   includeDomainToolInstructions?: boolean
@@ -79,7 +82,7 @@ export async function buildAthleteContext(
         userId,
         status: 'ACTIVE'
       },
-      orderBy: { priority: 'desc' },
+      orderBy: { createdAt: 'asc' },
       select: {
         id: true,
         type: true,
@@ -139,7 +142,11 @@ export async function buildAthleteContext(
   const userTimezone = userProfile?.timezone || 'UTC'
   const nutritionTrackingEnabled = userProfile?.nutritionTrackingEnabled !== false
   const todayDate = getUserLocalDate(userTimezone)
-  const currentGoals = filterGoalsForContext(activeGoals, userTimezone, todayDate)
+  const currentGoals = filterGoalsForContext(
+    sortGoalsByPriority(activeGoals),
+    userTimezone,
+    todayDate
+  )
 
   // 2. Fetch Recent Activity Data (Last 7 Days)
   const sevenDaysAgo = new Date(todayDate)
@@ -440,10 +447,10 @@ export async function buildAthleteContext(
     athleteContext += '\n\n## Current Goals\n'
     for (const goal of currentGoals) {
       const daysToTarget = goal.targetDate
-        ? Math.ceil((new Date(goal.targetDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+        ? daysUntilStoredDay(new Date(goal.targetDate), userTimezone)
         : null
       const daysToEvent = goal.eventDate
-        ? Math.ceil((new Date(goal.eventDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+        ? daysUntilStoredDay(new Date(goal.eventDate), userTimezone)
         : null
 
       athleteContext += `\n### [${goal.priority}] ${goal.title} (${goal.type})\n`
@@ -456,14 +463,15 @@ export async function buildAthleteContext(
         athleteContext += '\n'
       }
 
-      if (daysToTarget) {
+      if (daysToTarget !== null) {
         athleteContext += `- **Timeline**: ${daysToTarget} days remaining`
-        if (goal.targetDate) athleteContext += ` (Target: ${formatDateUTC(goal.targetDate)})`
+        if (goal.targetDate)
+          athleteContext += ` (Target: ${formatStoredDay(goal.targetDate, userTimezone)})`
         athleteContext += '\n'
       }
 
       if (goal.eventDate) {
-        athleteContext += `- **Event**: ${goal.eventType || 'race'} on ${formatDateUTC(goal.eventDate)} (${daysToEvent} days away)\n`
+        athleteContext += `- **Event**: ${goal.eventType || 'race'} on ${formatStoredDay(goal.eventDate, userTimezone)} (${daysToEvent} days away)\n`
       }
 
       if (goal.aiContext) {

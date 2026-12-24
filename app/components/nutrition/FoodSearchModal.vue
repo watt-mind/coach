@@ -292,15 +292,19 @@
   const portionGrams = ref<number>(100)
 
   let debounceTimer: ReturnType<typeof setTimeout> | null = null
+  // Only the response to the newest search or lookup may touch results and selection
+  let latestRequest = 0
 
   watch(searchQuery, (newVal) => {
     if (searchMode.value !== 'keyword') return
     if (debounceTimer) clearTimeout(debounceTimer)
+    const requestId = ++latestRequest
     errorMessage.value = ''
 
     if (!newVal || newVal.trim().length < 2) {
       items.value = []
       selectedItem.value = null
+      loading.value = false
       return
     }
 
@@ -310,6 +314,7 @@
         const res = await $fetch<any, string & {}>('/api/nutrition/search', {
           params: { q: newVal.trim(), limit: 10 }
         })
+        if (requestId !== latestRequest) return
         items.value = res.items || []
         if (items.value.length > 0) {
           selectItem(items.value[0])
@@ -317,18 +322,21 @@
           selectedItem.value = null
         }
       } catch (err: any) {
+        if (requestId !== latestRequest) return
         console.error('Failed to search food database:', err)
         errorMessage.value = err.data?.message || 'Error searching food database'
         items.value = []
         selectedItem.value = null
       } finally {
-        loading.value = false
+        if (requestId === latestRequest) loading.value = false
       }
     }, 300)
   })
 
   async function performBarcodeLookup() {
     if (!barcodeQuery.value || !barcodeQuery.value.trim()) return
+    if (debounceTimer) clearTimeout(debounceTimer)
+    const requestId = ++latestRequest
     errorMessage.value = ''
     loading.value = true
     hasSearchedBarcode.value = true
@@ -337,6 +345,7 @@
       const res = await $fetch<any, string & {}>(
         `/api/nutrition/barcode/${encodeURIComponent(barcodeQuery.value.trim())}`
       )
+      if (requestId !== latestRequest) return
       if (res && res.item) {
         items.value = [res.item]
         selectItem(res.item)
@@ -346,11 +355,12 @@
         errorMessage.value = `No item found for barcode ${barcodeQuery.value}`
       }
     } catch (err: any) {
+      if (requestId !== latestRequest) return
       items.value = []
       selectedItem.value = null
       errorMessage.value = err.data?.message || `Barcode ${barcodeQuery.value} not found.`
     } finally {
-      loading.value = false
+      if (requestId === latestRequest) loading.value = false
     }
   }
 

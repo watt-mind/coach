@@ -1,7 +1,42 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { dispatchTaskMock } = vi.hoisted(() => ({
-  dispatchTaskMock: vi.fn()
+const { dispatchTaskMock, prismaMock, streamTextMock, executeToolMock } = vi.hoisted(() => ({
+  dispatchTaskMock: vi.fn(),
+  prismaMock: {
+    chatTurn: { findUnique: vi.fn(), updateMany: vi.fn() },
+    chatMessage: { findMany: vi.fn(), findFirst: vi.fn() },
+    llmUsage: { create: vi.fn(), update: vi.fn() }
+  },
+  streamTextMock: vi.fn(),
+  executeToolMock: vi.fn()
+}))
+
+vi.mock('../db', () => ({ prisma: prismaMock }))
+vi.mock('ai', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('ai')>()),
+  streamText: streamTextMock
+}))
+vi.mock('../ai-tools', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../ai-tools')>()),
+  getToolsWithContext: () => ({ delete_planned_workout: { execute: executeToolMock } })
+}))
+vi.mock('../ai-user-settings', () => ({
+  getUserAiSettings: async () => ({ aiRequireToolApproval: true, aiMemoryEnabled: false })
+}))
+vi.mock('../ai-operation-settings', () => ({
+  getLlmOperationSettings: async () => ({ model: 'flash', modelId: 'gemini-test' })
+}))
+vi.mock('../date', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../date')>()),
+  getUserTimezone: async () => 'UTC'
+}))
+vi.mock('../quotas/engine', () => ({ checkQuota: vi.fn() }))
+vi.mock('../ws-state', () => ({ sendToUser: vi.fn().mockResolvedValue(undefined) }))
+vi.mock('../services/chatContextService', () => ({
+  buildAthleteContext: async () => ({ systemInstruction: 'Base' })
+}))
+vi.mock('../services/userMemoryService', () => ({
+  userMemoryService: { composePromptMemoryBlock: async () => ({ globalBlock: '', roomBlock: '' }) }
 }))
 
 vi.mock('../task-dispatcher', () => ({
@@ -15,6 +50,7 @@ const {
   getHardcodedChatProviderOptions,
   buildWriteRepairSystemInstruction,
   buildTurnExecutionSkillConfig,
+  executeChatTurn,
   findApprovedToolContinuation,
   hasSuccessfulMutatingToolResult,
   normalizeMessagesForSdk,
@@ -25,6 +61,7 @@ const {
   shouldRetryEmptyToolResponse,
   stripAssistantToolOutputsWhenCanonicalToolMessagesExist
 } = await import('./turn-executor')
+const { chatTurnService } = await import('../services/chatTurnService')
 
 beforeEach(() => {
   dispatchTaskMock.mockReset()
@@ -788,5 +825,115 @@ describe('chat room summary scheduling', () => {
     ).resolves.toBe(false)
 
     expect(dispatchTaskMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('executeChatTurn approval continuation', () => {
+  const pendingCall = {
+    toolCallId: 'call_1',
+    name: 'delete_planned_workout',
+    toolName: 'delete_planned_workout',
+    args: { workout_id: 'workout-1' }
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    executeToolMock.mockResolvedValue({ success: true, message: 'Workout deleted.' })
+    streamTextMock.mockImplementation(() => {
+      throw new Error('model reached')
+    })
+    prismaMock.llmUsage.create.mockResolvedValue({ id: 'usage-1' })
+    prismaMock.llmUsage.update.mockResolvedValue({})
+    prismaMock.chatTurn.updateMany.mockResolvedValue({ count: 1 })
+    prismaMock.chatMessage.findMany.mockResolvedValue([
+      {
+        id: 'assistant-1',
+        createdAt: new Date('2026-01-01T10:00:00Z'),
+        metadata: { pendingApprovals: [pendingCall] },
+        turn: { finishedAt: new Date('2026-01-01T10:00:05Z') }
+      }
+    ])
+    prismaMock.chatTurn.findUnique.mockResolvedValue({
+      id: 'turn-2',
+      roomId: 'room-1',
+      userId: 'user-1',
+      userMessageId: 'tool-1',
+      lineageId: 'turn-1',
+      runId: 'run-1',
+      room: { metadata: {}, deletedAt: null, name: 'Room', _count: { messages: 3 } },
+      metadata: {
+        request: {
+          messages: [
+            { id: 'user-1', role: 'user', parts: [{ type: 'text', text: 'Delete my workout' }] },
+            {
+              id: 'assistant-1',
+              role: 'assistant',
+              parts: [
+                {
+                  type: 'tool-delete_planned_workout',
+                  toolCallId: 'call_1',
+                  state: 'approval-requested',
+                  input: pendingCall.args,
+                  approval: { id: 'call_1' }
+                }
+              ]
+            },
+            {
+              id: 'tool-1',
+              role: 'tool',
+              createdAt: '2026-01-01T10:05:00.000Z',
+              parts: [
+                {
+                  type: 'tool-approval-response',
+                  toolCallId: 'call_1',
+                  approvalId: 'call_1',
+                  approved: true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    })
+
+    vi.spyOn(chatTurnService, 'tryStartExecution').mockResolvedValue({ id: 'turn-2' } as any)
+    vi.spyOn(chatTurnService, 'recordEvent').mockResolvedValue({} as any)
+    vi.spyOn(chatTurnService, 'createAssistantDraft').mockResolvedValue({
+      id: 'assistant-2',
+      content: ' ',
+      createdAt: new Date(),
+      metadata: {}
+    } as any)
+    vi.spyOn(chatTurnService, 'updateAssistantDraft').mockResolvedValue({
+      id: 'assistant-2',
+      content: ' ',
+      createdAt: new Date(),
+      metadata: {}
+    } as any)
+    vi.spyOn(chatTurnService, 'upsertToolResultMessage').mockResolvedValue({} as any)
+    vi.spyOn(chatTurnService, 'heartbeat').mockResolvedValue({ count: 1 } as any)
+    vi.spyOn(chatTurnService, 'updateStatusIfOwned').mockResolvedValue({ count: 1 } as any)
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('executes an approved draft that was not cancelled', async () => {
+    prismaMock.chatMessage.findFirst.mockResolvedValue(null)
+
+    await expect(executeChatTurn('turn-2', 'run-1')).resolves.toMatchObject({ success: true })
+
+    expect(executeToolMock).toHaveBeenCalledTimes(1)
+    expect(streamTextMock).not.toHaveBeenCalled()
+  })
+
+  it('does not execute an approval for a draft the user cancelled with a text reply', async () => {
+    prismaMock.chatMessage.findFirst.mockResolvedValue({ id: 'user-2' })
+
+    await expect(executeChatTurn('turn-2', 'run-1')).rejects.toThrow('model reached')
+
+    expect(executeToolMock).not.toHaveBeenCalled()
+    expect(JSON.stringify(streamTextMock.mock.calls[0]?.[0].messages)).toContain('execution-denied')
   })
 })

@@ -4,6 +4,7 @@ import { z } from 'zod/v3'
 import { requireAuth } from './auth-guard'
 import { prisma } from './db'
 import { bodyMeasurementService } from './services/bodyMeasurementService'
+import { WELLNESS_ANALYSIS_INPUT_FIELDS } from './wellness'
 import { normalizeWellnessFields } from './wellnessNormalization'
 
 export const wellnessPatchSchema = z.object({
@@ -27,7 +28,7 @@ export const wellnessPatchSchema = z.object({
   stress: z.number().int().nullable().optional(),
   mood: z.number().int().nullable().optional(),
   motivation: z.number().int().nullable().optional(),
-  weight: z.number().nullable().optional(),
+  weight: z.number().nullable().optional(), // New values must be positive, checked below
   spO2: z.number().nullable().optional(),
   ctl: z.number().nullable().optional(),
   atl: z.number().nullable().optional(),
@@ -109,6 +110,12 @@ export async function handleWellnessPatch(event: H3Event) {
   }
 
   const body = result.data
+
+  // The web form sends every field back, so a stored zero weight may return unchanged.
+  if (body.weight != null && body.weight <= 0 && body.weight !== wellness.weight) {
+    throw createError({ statusCode: 400, message: 'Weight must be greater than zero' })
+  }
+
   const incomingData: Record<string, any> = {}
 
   for (const [key, value] of Object.entries(body)) {
@@ -156,9 +163,21 @@ export async function handleWellnessPatch(event: H3Event) {
     }
   }
 
+  const clearedMetricKeys: Array<'weight' | 'body_fat_pct'> = []
+  if (body.weight === null) clearedMetricKeys.push('weight')
+  if (body.bodyFat === null) clearedMetricKeys.push('body_fat_pct')
+
   const changedFields = Object.keys(changes)
 
   if (changedFields.length === 0) {
+    if (clearedMetricKeys.length > 0) {
+      await bodyMeasurementService.recordWellnessMetrics(
+        user.id,
+        { id: wellness.id, date: wellness.date },
+        'manual_edit',
+        clearedMetricKeys
+      )
+    }
     return { success: true, wellness }
   }
 
@@ -170,27 +189,52 @@ export async function handleWellnessPatch(event: H3Event) {
     changes
   }
 
-  try {
-    const updated = await prisma.wellness.update({
-      where: { id: wellness.id },
-      data: {
-        ...updateData,
-        lastSource: 'manual_edit',
-        history: [...existingHistory, historyEntry]
-      }
-    })
+  // Stored advice no longer describes the record once one of its inputs changes.
+  const analysisReset = changedFields.some((field) =>
+    WELLNESS_ANALYSIS_INPUT_FIELDS.includes(field)
+  )
+    ? { aiAnalysisJson: Prisma.DbNull, aiAnalysisStatus: 'NOT_STARTED', aiAnalyzedAt: null }
+    : {}
 
-    await bodyMeasurementService.recordWellnessMetrics(
-      user.id,
-      {
-        id: updated.id,
-        date: updated.date,
-        weight: updated.weight,
-        bodyFat: updated.bodyFat,
-        rawJson: updated.rawJson
-      },
-      'manual_edit'
-    )
+  try {
+    const updated = await prisma.$transaction(async (tx) => {
+      const updated = await tx.wellness.update({
+        where: { id: wellness.id },
+        data: {
+          ...updateData,
+          ...analysisReset,
+          lastSource: 'manual_edit',
+          history: [...existingHistory, historyEntry]
+        }
+      })
+
+      if (updateData.date) {
+        await tx.bodyMeasurementEntry.updateMany({
+          where: {
+            userId: user.id,
+            sourceRefType: 'wellness',
+            sourceRefId: updated.id,
+            isDeleted: false
+          },
+          data: { recordedAt: updated.date }
+        })
+      }
+
+      // Only what this edit changed is the user's own; the rest may come from a provider.
+      await bodyMeasurementService.recordWellnessMetrics(
+        user.id,
+        {
+          id: updated.id,
+          date: updated.date,
+          weight: updateData.weight,
+          bodyFat: updateData.bodyFat
+        },
+        'manual_edit',
+        clearedMetricKeys,
+        tx
+      )
+      return updated
+    })
 
     return {
       success: true,

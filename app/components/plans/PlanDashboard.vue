@@ -6,7 +6,7 @@
         <h2 class="text-2xl font-bold">{{ plan.goal?.title || plan.name || 'Untitled Plan' }}</h2>
         <div class="flex items-center gap-2 text-muted mt-1">
           <UIcon name="i-heroicons-calendar" class="w-4 h-4" />
-          <span>Target: {{ formatDateUTC(plan.targetDate) }}</span>
+          <span>Target: {{ formatStoredDay(plan.targetDate, timezone) }}</span>
           <span class="text-xs px-2 py-0.5 bg-primary/10 text-primary rounded-full">{{
             plan.strategy
           }}</span>
@@ -1415,6 +1415,18 @@
     emit('refresh')
 
     generatingWorkouts.value = false
+
+    if (run.output?.success === false) {
+      toast.add({
+        title: 'Plan Not Updated',
+        description:
+          run.output.reason === 'QUOTA_EXCEEDED'
+            ? 'You have reached your weekly plan generation limit.'
+            : 'No new workouts were saved.',
+        color: 'error'
+      })
+      return
+    }
 
     toast.add({ title: 'Plan Updated', description: 'Check the new schedule.', color: 'info' })
   })

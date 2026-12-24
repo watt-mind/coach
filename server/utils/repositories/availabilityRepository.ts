@@ -25,12 +25,12 @@ export const availabilityRepository = {
    * Update or create availability for a user
    */
   async updateSchedule(userId: string, availability: any[]) {
-    // Current pattern is delete and recreate for the whole schedule
-    await prisma.trainingAvailability.deleteMany({
+    // Replaces the whole schedule. Both writes share a transaction so a failed insert
+    // keeps the saved schedule.
+    const clearSchedule = prisma.trainingAvailability.deleteMany({
       where: { userId }
     })
-
-    return prisma.trainingAvailability.createMany({
+    const createSchedule = prisma.trainingAvailability.createMany({
       data: availability.map((item: any) => ({
         userId,
         dayOfWeek: item.dayOfWeek,
@@ -46,6 +46,9 @@ export const availabilityRepository = {
         notes: item.notes || null
       }))
     })
+
+    const [, created] = await prisma.$transaction([clearSchedule, createSchedule])
+    return created
   },
 
   /**

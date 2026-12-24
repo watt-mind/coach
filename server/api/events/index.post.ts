@@ -95,6 +95,7 @@ export default defineEventHandler(async (event) => {
 
     return { success: true, event: finalEvent }
   } catch (error: any) {
+    if (error.statusCode === 403) throw error
     throw createError({ statusCode: 500, message: error.message })
   }
 })
