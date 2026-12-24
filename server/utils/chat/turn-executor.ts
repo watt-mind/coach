@@ -546,16 +546,40 @@ function buildWellnessMetricsFallback(payload: any): string | null {
   return lines.join('\n')
 }
 
-function buildMutationConfirmation(toolResults: any[]): string | null {
-  for (let index = toolResults.length - 1; index >= 0; index -= 1) {
-    const toolResult = toolResults[index]
-    const toolName = toolResult?.toolName || toolResult?.name || ''
-    const payload = getToolResultPayload(toolResult)
-    if (!isMutatingChatTool(toolName) || !isSuccessfulToolResult(toolResult)) continue
+const WORKOUT_STRUCTURE_TOOL = /^adjust_planned_workout$|planned_workout_structure$/
 
-    return buildApprovedContinuationConfirmation(toolName, payload)
+/** What a tool call was about, to tell a repaired step from a change of something else. */
+function getChangedItem(args: any): string {
+  const { workout_id, id, item_id, meal_id, recommendation_id, ticket_id, date } = args ?? {}
+  return String(
+    workout_id ?? id ?? item_id ?? meal_id ?? recommendation_id ?? ticket_id ?? date ?? ''
+  )
+}
+
+function buildMutationConfirmation(toolResults: any[]): string | null {
+  let confirmation: string | null = null
+  let failed: Array<{ toolName: string; item: string }> = []
+  for (const toolResult of toolResults) {
+    const toolName = toolResult?.toolName || toolResult?.name || ''
+    if (!isMutatingChatTool(toolName)) continue
+    const item = getChangedItem(toolResult?.args)
+    if (!isSuccessfulToolResult(toolResult)) {
+      failed.push({ toolName, item })
+      continue
+    }
+    // A failed step counts as repaired by the same tool, or by another one that writes the structure
+    failed = failed.filter(
+      (failure) =>
+        failure.item !== item ||
+        (failure.toolName !== toolName &&
+          !(WORKOUT_STRUCTURE_TOOL.test(failure.toolName) && WORKOUT_STRUCTURE_TOOL.test(toolName)))
+    )
+    confirmation = buildApprovedContinuationConfirmation(toolName, getToolResultPayload(toolResult))
   }
-  return null
+  if (!confirmation || failed.length === 0) return confirmation
+
+  const steps = [...new Set(failed.map(({ toolName }) => toolName.replaceAll('_', ' ')))].join(', ')
+  return `${confirmation}\n\nOne part reported an error: ${steps}. Please check the result, or ask me to try that part again.`
 }
 
 function buildWorkoutAnalysisFallback(analysis: any): string | null {

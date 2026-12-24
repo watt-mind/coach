@@ -725,6 +725,52 @@ describe('write repair prompt helpers', () => {
     ).toBe(false)
   })
 
+  describe('with a change that failed', () => {
+    it('still names a refused workout when one on another day was created', () => {
+      const create = (date: string, success: boolean) => ({
+        toolName: 'create_planned_workout',
+        args: { date },
+        result: success ? { message: 'Created.', success } : { error: 'Refused.', success }
+      })
+      const results = [create('2026-01-06', false), create('2026-01-08', true)]
+      expect(buildEmptyResponseFallbackFromToolResults(results)).toContain(
+        'reported an error: create planned workout'
+      )
+      expect(
+        buildEmptyResponseFallbackFromToolResults([...results, create('2026-01-06', true)])
+      ).toBe('Created.')
+    })
+
+    const call = (toolName: string, workoutId: string | undefined, success: boolean) => ({
+      toolName,
+      args: workoutId ? { workout_id: workoutId } : {},
+      result: success ? { message: `${toolName} done.`, success } : { error: 'No units.', success }
+    })
+    const text = (...results: any[]) => buildEmptyResponseFallbackFromToolResults(results)
+    const created = call('create_planned_workout', undefined, true)
+    const refused = call('set_planned_workout_structure', 'w1', false)
+
+    it('names it after another one was saved', () => {
+      expect(text(created, refused)).toBe(
+        'create_planned_workout done.\n\nOne part reported an error: set planned workout structure. Please check the result, or ask me to try that part again.'
+      )
+    })
+
+    it.each([
+      'set_planned_workout_structure',
+      'patch_planned_workout_structure',
+      'adjust_planned_workout'
+    ])('does not name it once %s saved the same workout', (toolName) => {
+      expect(text(created, refused, call(toolName, 'w1', true))).toBe(`${toolName} done.`)
+    })
+
+    it('still names it when the same tool saved another workout', () => {
+      expect(text(refused, call('set_planned_workout_structure', 'w2', true))).toContain(
+        'reported an error: set planned workout structure'
+      )
+    })
+  })
+
   it('treats structure mutations as successful writes for empty-response retry guards', () => {
     const setStructure = [
       {
