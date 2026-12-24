@@ -33,8 +33,6 @@
   "meta_description": "Hole dir Hilfe zu Coach Watts. Tritt unserer Discord-Community bei oder kontaktiere unser Support-Team.",
   "toast": {
     "error": "Nachricht konnte nicht gesendet werden",
-    "missing_content": "Betreff und Nachricht sind erforderlich",
-    "missing_fields": "Name und E-Mail sind erforderlich",
     "success": "Nachricht gesendet",
     "unknown_error": "Unbekannter Fehler"
   }

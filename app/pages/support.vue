@@ -36,8 +36,12 @@
 
           <UForm
             :state="form"
+            :validate="validate"
+            :validate-on="['input']"
+            novalidate
             class="mt-6 grid max-w-3xl grid-cols-1 gap-6 md:grid-cols-2"
             @submit="sendMessage"
+            @error="focusFirstError"
           >
             <template v-if="!isAuthenticated">
               <UFormField :label="t('form.name')" name="name" required>
@@ -134,16 +138,15 @@
     message: ''
   })
 
-  async function sendMessage() {
-    if (!isAuthenticated.value && (!form.name || !form.email)) {
-      toast.add({ title: translate('toast.missing_fields'), color: 'error' })
-      return
-    }
-    if (!form.subject || !form.message) {
-      toast.add({ title: translate('toast.missing_content'), color: 'error' })
-      return
-    }
+  const { t: tCommon } = useTranslate('common')
+  const validate = () =>
+    requiredFieldErrors(
+      form,
+      isAuthenticated.value ? ['subject', 'message'] : ['name', 'email', 'subject', 'message'],
+      { required: tCommon.value('validation_required'), email: tCommon.value('validation_email') }
+    )
 
+  async function sendMessage() {
     loading.value = true
     try {
       await $fetch<any, string & {}>('/api/support/send', {

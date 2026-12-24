@@ -170,4 +170,13 @@
       margin: 18px 0 0;
     }
   }
+  /* The phone chart is drawn up to twice as large on a tablet, its text is not. */
+  @media (min-width: 600px) and (max-width: 899px) {
+    .phone text {
+      font-size: 9px;
+    }
+    .phone .watts {
+      font-size: 11px;
+    }
+  }
 </style>

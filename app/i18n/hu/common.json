@@ -472,6 +472,7 @@
   "validation_url": "Adj meg egy érvényes http vagy https címet.",
   "validation_youtube": "Adj meg egy érvényes YouTube-címet.",
   "validation_email": "Adj meg egy érvényes e-mail-címet.",
+  "validation_required": "Töltsd ki ezt a mezőt.",
   "validation_phone": "Adj meg egy érvényes telefonszámot.",
   "validation_review_fields": "Ellenőrizd a megjelölt mezőket.",
   "enum_pending": "Függőben",

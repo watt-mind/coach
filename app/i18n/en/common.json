@@ -471,6 +471,7 @@
   "validation_url": "Enter a valid http or https URL.",
   "validation_youtube": "Enter a valid YouTube URL.",
   "validation_email": "Enter a valid email address.",
+  "validation_required": "Please fill this in.",
   "validation_phone": "Enter a valid phone number.",
   "validation_review_fields": "Please review the highlighted fields.",
   "enum_pending": "Pending",

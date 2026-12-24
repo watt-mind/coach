@@ -472,6 +472,7 @@
   "validation_url": "Saisissez une URL http ou https valide.",
   "validation_youtube": "Saisissez une URL YouTube valide.",
   "validation_email": "Saisissez une adresse e-mail valide.",
+  "validation_required": "Veuillez remplir ce champ.",
   "validation_phone": "Saisissez un numéro de téléphone valide.",
   "validation_review_fields": "Vérifiez les champs signalés.",
   "enum_pending": "En attente",

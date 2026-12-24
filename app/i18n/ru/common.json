@@ -472,6 +472,7 @@
   "validation_url": "Введите корректный адрес http или https.",
   "validation_youtube": "Введите корректную ссылку на YouTube.",
   "validation_email": "Введите корректный адрес эл. почты.",
+  "validation_required": "Заполните это поле.",
   "validation_phone": "Введите корректный номер телефона.",
   "validation_review_fields": "Проверьте выделенные поля.",
   "enum_pending": "Ожидает",

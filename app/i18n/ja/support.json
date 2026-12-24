@@ -33,8 +33,6 @@
   "meta_description": "Coach Wattsのサポートはこちら。Discordコミュニティに参加するか、サポートチームにお問い合わせください。",
   "toast": {
     "error": "メッセージを送信できませんでした",
-    "missing_content": "件名とメッセージは必須です",
-    "missing_fields": "名前とメールアドレスは必須です",
     "success": "メッセージを送信しました",
     "unknown_error": "不明なエラー"
   }

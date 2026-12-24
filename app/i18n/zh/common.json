@@ -472,6 +472,7 @@
   "validation_url": "请输入有效的 http 或 https 网址。",
   "validation_youtube": "请输入有效的 YouTube 网址。",
   "validation_email": "请输入有效的邮箱地址。",
+  "validation_required": "请填写此项。",
   "validation_phone": "请输入有效的电话号码。",
   "validation_review_fields": "请检查标出的字段。",
   "enum_pending": "待处理",

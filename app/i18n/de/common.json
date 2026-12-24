@@ -472,6 +472,7 @@
   "validation_url": "Gib eine gültige http- oder https-Adresse ein.",
   "validation_youtube": "Gib eine gültige YouTube-Adresse ein.",
   "validation_email": "Gib eine gültige E-Mail-Adresse ein.",
+  "validation_required": "Bitte ausfüllen.",
   "validation_phone": "Gib eine gültige Telefonnummer ein.",
   "validation_review_fields": "Bitte prüfe die markierten Felder.",
   "enum_pending": "Ausstehend",

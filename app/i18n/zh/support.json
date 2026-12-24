@@ -33,8 +33,6 @@
   "meta_description": "获取 Coach Watts 帮助。加入我们的 Discord 社区或联系支持团队。",
   "toast": {
     "error": "消息发送失败",
-    "missing_content": "主题和正文必须填写。",
-    "missing_fields": "姓名和电子邮件地址为必填项",
     "success": "消息已发送",
     "unknown_error": "未知错误"
   }

@@ -33,8 +33,6 @@
   "meta_description": "Kérj segítséget a Coach Watts használatához. Csatlakozz a Discord-közösségünkhöz, vagy írj az ügyfélszolgálatunknak.",
   "toast": {
     "error": "Nem sikerült elküldeni az üzenetet",
-    "missing_content": "A tárgy és az üzenet megadása kötelező",
-    "missing_fields": "A név és az e-mail-cím megadása kötelező",
     "success": "Üzenet elküldve",
     "unknown_error": "Ismeretlen hiba"
   }
