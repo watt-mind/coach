@@ -528,6 +528,7 @@
   "danger_toast_future_cleared_desc": "Eltávolítottunk {count} jövőbeli tervezett edzést.",
   "danger_toast_future_failed": "Nem sikerült törölni a jövőbeli edzéseket.",
   "danger_toast_past_cleared_desc": "Eltávolítottunk {count} korábbi tervezett edzést.",
+  "danger_toast_removal_pending": "Néhányat hamarosan az Intervals.icu-ról is eltávolítunk.",
   "danger_toast_past_failed": "Nem sikerült törölni a korábbi edzéseket.",
   "danger_toast_orphaned_cleared_title": "Terv nélkül maradt edzések törölve",
   "danger_toast_orphaned_cleared_desc": "Eltávolított, terv nélkül maradt tervezett edzések: {local} helyi és {remote} távoli.",

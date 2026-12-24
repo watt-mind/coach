@@ -174,7 +174,7 @@ export async function runIngestWhoop(payload: IngestWhoopPayload): Promise<Inges
           })
           logger.log('[Whoop Ingest] Captured HR zones', {
             workoutId: upsertedWorkout.record.id,
-            hrZoneTimes
+            zoneCount: hrZoneTimes?.length
           })
         }
 

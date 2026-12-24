@@ -9,6 +9,10 @@ import {
   decideUnlinkedSignIn,
   provesAccountOwnership
 } from '../../../../server/utils/auth-account-linking'
+import {
+  triggerInitialProviderIngest,
+  userHasHealthConsent
+} from '../../../../server/utils/deferred-provider-ingest'
 
 const h = vi.hoisted(() => ({
   options: null as any,
@@ -39,7 +43,7 @@ const h = vi.hoisted(() => ({
     $queryRaw: vi.fn(),
     verificationToken: { deleteMany: vi.fn() },
     $transaction: vi.fn(),
-    integration: { findUnique: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() }
+    integration: { findUnique: vi.fn(), findFirst: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() }
   },
   adapter: {
     getUserByAccount: vi.fn(),
@@ -292,7 +296,7 @@ describe('provider callback', () => {
       }
     }
 
-    await h.options.events.linkAccount({
+    await h.options.events.signIn({
       user: { id: 'user-1' },
       account: { provider: 'intervals', providerAccountId: 'i42', access_token: 't' }
     })
@@ -300,6 +304,34 @@ describe('provider callback', () => {
     expect(String(headers['set-cookie'])).toContain(
       'intervals_connect_error=account-already-linked'
     )
+  })
+
+  it.each(['intervals', 'strava'])('starts one import when %s is linked', async (provider) => {
+    vi.mocked(userHasHealthConsent).mockResolvedValue(true)
+    h.prisma.account.count.mockResolvedValue(2)
+
+    expect((await signIn(provider)).redirect).toBe('/dashboard')
+
+    expect(h.adapter.linkAccount).toHaveBeenCalledTimes(1)
+    expect(h.prisma.integration.upsert).toHaveBeenCalledTimes(1)
+    expect(triggerInitialProviderIngest).toHaveBeenCalledTimes(1)
+    expect(triggerInitialProviderIngest).toHaveBeenCalledWith(expect.any(String), provider)
+    vi.mocked(userHasHealthConsent).mockResolvedValue(false)
+  })
+
+  it('logs no email when a provider profile is mapped or linked', async () => {
+    const providers = h.options.providers.filter((provider: any) => provider.profile)
+    for (const provider of providers) {
+      await provider.profile({ id: 42, sub: '42', email: 'athlete@example.com' })
+    }
+    await h.options.events.linkAccount({
+      user: { id: 'user-1', email: 'athlete@example.com' },
+      account: { provider: 'google', providerAccountId: 'g1' }
+    })
+
+    expect(providers.length).toBeGreaterThan(1)
+    expect(console.log).toHaveBeenCalledWith(expect.stringContaining('to user user-1'))
+    expect(JSON.stringify(vi.mocked(console.log).mock.calls)).not.toContain('athlete@example.com')
   })
 
   it.each(['intervals', 'strava'])('creates nothing for a refused %s sign-in', async (provider) => {

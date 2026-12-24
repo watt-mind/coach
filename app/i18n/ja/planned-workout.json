@@ -219,6 +219,7 @@
   "detail_note_imported": "インポートしたワークアウトです。現在の目標ポリシーとスポーツ設定で再構築したい場合は、再生成または調整してください。",
   "detail_toast_deleted": "ワークアウトを削除しました",
   "detail_toast_deleted_desc": "予定ワークアウトを削除しました。",
+  "toast_removal_pending_desc": "Coach Wattsから削除しました。まもなくIntervals.icuからも削除されます。",
   "detail_toast_delete_failed": "削除に失敗しました",
   "detail_toast_delete_failed_desc": "ワークアウトを削除できませんでした",
   "detail_toast_published": "公開しました",

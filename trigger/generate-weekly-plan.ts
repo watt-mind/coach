@@ -44,7 +44,7 @@ import {
   autoUploadPlannedWorkoutToIntervalsIfEnabled,
   removeReplacedPlannedWorkoutsFromIntervals
 } from '../server/utils/intervals-sync'
-import { isIntervalsEventId } from '../server/utils/intervals'
+import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from '../server/utils/published-event'
 import { hasPlanEnded } from '../server/utils/plans/ended-plan'
 import { normalizeGeneratedWorkoutType } from '../server/utils/plans/workout-type'
 import {
@@ -226,7 +226,7 @@ export async function runGenerateWeeklyPlan(payload: {
     userId,
     startDate: payload.startDate,
     daysToPlan,
-    userInstructions,
+    userInstructionsChars: userInstructions?.length ?? 0,
     trainingWeekId,
     anchorWorkoutIds
   })
@@ -454,11 +454,7 @@ export async function runGenerateWeeklyPlan(payload: {
 
   logger.log('Existing workouts fetched details', {
     count: existingPlannedWorkouts.length,
-    workouts: existingPlannedWorkouts.map((w) => ({
-      date: w.date.toISOString(),
-      title: w.title,
-      id: w.id
-    }))
+    workouts: existingPlannedWorkouts.map((w) => ({ date: w.date.toISOString(), id: w.id }))
   })
 
   logger.log('Data fetched', {
@@ -817,14 +813,9 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
 
   logger.log(`Generating plan with Gemini (${aiSettings.aiModelPreference})`)
 
-  // Log prompt instructions for debugging
-  const instructionStart = prompt.indexOf('INSTRUCTIONS:')
-  logger.log('Prompt Instructions sent to AI', {
-    instructions:
-      instructionStart > -1
-        ? prompt.substring(instructionStart)
-        : 'Instructions not found in prompt',
-    userInstructions: userInstructions || 'None'
+  logger.log('Prompt sent to AI', {
+    promptChars: prompt.length,
+    userInstructionsChars: userInstructions?.length ?? 0
   })
 
   // A run takes one unit of the allowance, so a corrective retry is not counted.
@@ -881,8 +872,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   let volumeViolations = validateGeneratedBlockWeeks([daysToBlockWeek(planDays)], weekTargets)
   if (volumeViolations.length > 0 || instructionCheck.violations.length > 0) {
     logger.warn('Generated week breaks its budget or the instructions, retrying with feedback', {
-      violations: volumeViolations.map((v) => v.message),
-      instructionViolations: instructionCheck.violations
+      violations: volumeViolations.map((v) => v.kind),
+      instructionViolationCount: instructionCheck.violations.length
     })
 
     const feedback = [
@@ -917,7 +908,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         if (typeof clamped.tssEstimate === 'number') d.targetTSS = clamped.tssEstimate
       })
       logger.warn('Retry still over budget - clamped generated week deterministically', {
-        adjustments
+        adjustmentCount: adjustments.length
       })
     }
   }
@@ -991,7 +982,6 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         rawDate: d.date,
         parsedDate: workoutDate.toISOString(),
         isValid: !isNaN(workoutDate.getTime()),
-        title: d.title,
         timezone
       })
 
@@ -1049,7 +1039,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
 
   logger.log('Workouts prepared for creation', {
     count: workoutsToCreate.length,
-    data: workoutsToCreate
+    dates: workoutsToCreate.map((w: { date: Date }) => w.date)
   })
 
   // Determine the TrainingWeek ID to link to
@@ -1192,7 +1182,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       select: {
         id: true,
         externalId: true,
-        publishTargets: { where: { provider: 'intervals' }, select: { externalId: true } }
+        publishTargets: PUBLISHED_EVENT_TARGETS
       }
     })
     const deleted = await tx.plannedWorkout.deleteMany({
@@ -1208,13 +1198,10 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     // A publish can record the event only on its target, which the delete cascades away.
     const replaced = candidates
       .filter((w) => !survivors.some((s) => s.id === w.id))
-      .map((w) => {
-        const published = w.publishTargets?.[0]?.externalId ?? null
-        return {
-          id: w.id,
-          externalId: isIntervalsEventId(published) ? published! : w.externalId
-        }
-      })
+      .map((w) => ({
+        id: w.id,
+        externalId: getPublishedEventId({ ...w, managedBy: 'COACH_WATTS' }) ?? w.externalId
+      }))
     if (linkAnchors) {
       await tx.plannedWorkout.updateMany({
         where: { id: { in: anchorWorkoutIds }, userId },

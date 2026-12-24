@@ -378,8 +378,7 @@ export async function runAnalyzeNutrition(
 
     logger.log('Nutrition data fetched', {
       nutritionId,
-      date: nutrition.date,
-      calories: nutrition.calories
+      date: nutrition.date
     })
 
     const [user, aiSettings] = await Promise.all([
@@ -441,8 +440,7 @@ export async function runAnalyzeNutrition(
     logger.log('Analysis generated successfully', {
       sections: structuredAnalysis.sections?.length || 0,
       recommendations: structuredAnalysis.recommendations?.length || 0,
-      completeness: structuredAnalysis.data_completeness?.status,
-      scores: structuredAnalysis.scores
+      completeness: structuredAnalysis.data_completeness?.status
     })
 
     // Save both formats to the database, including scores and explanations

@@ -1,5 +1,6 @@
 import type { Integration } from '@prisma/client'
 import { prisma } from './db'
+import { excerptUpstreamBody } from './upstream-error'
 
 interface RouvyTokenResponse {
   access_token: string
@@ -41,7 +42,7 @@ export async function refreshRouvyToken(integration: Integration): Promise<Integ
 
   if (!response.ok) {
     const errorText = await response.text()
-    console.error('ROUVY token refresh failed:', errorText)
+    console.error('ROUVY token refresh failed:', excerptUpstreamBody(errorText))
     throw new Error(`Failed to refresh ROUVY token: ${response.status} ${response.statusText}`)
   }
 
@@ -155,7 +156,7 @@ export async function fetchRouvyActivities(
 
   if (!response.ok) {
     const errorText = await response.text()
-    console.error('ROUVY API Error Response:', errorText)
+    console.error('ROUVY API Error Response:', excerptUpstreamBody(errorText))
     throw new Error(`ROUVY API error: ${response.status} ${response.statusText}`)
   }
 

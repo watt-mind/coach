@@ -219,6 +219,7 @@
   "detail_note_imported": "Séance importée : régénérez-la ou ajustez-la ici si vous voulez que Coach Watts la reconstruise selon vos règles de ciblage et paramètres actuels.",
   "detail_toast_deleted": "Séance supprimée",
   "detail_toast_deleted_desc": "La séance planifiée a été supprimée.",
+  "toast_removal_pending_desc": "Supprimée de Coach Watts. Elle sera bientôt supprimée d’Intervals.icu.",
   "detail_toast_delete_failed": "Échec de la suppression",
   "detail_toast_delete_failed_desc": "Impossible de supprimer la séance",
   "detail_toast_published": "Publiée",

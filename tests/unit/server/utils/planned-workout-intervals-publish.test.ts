@@ -34,6 +34,7 @@ vi.mock('../../../../server/utils/repositories/sportSettingsRepository', () => (
 vi.mock('../../../../server/utils/repositories/plannedWorkoutPublishRepository', () => ({
   plannedWorkoutPublishRepository: {
     getByProvider: vi.fn(),
+    markUpdated: vi.fn(async () => ({ count: 1 })),
     upsert: vi.fn()
   }
 }))
@@ -197,6 +198,11 @@ describe('planned-workout-intervals-publish', () => {
       expect(result.action).toBe('recreated')
     }
     expect(createIntervalsPlannedWorkout).toHaveBeenCalled()
+    expect(plannedWorkoutPublishRepository.upsert).toHaveBeenCalledWith(
+      workoutId,
+      'intervals',
+      expect.objectContaining({ externalId: '54321', createdByCoachWatts: true })
+    )
   })
 
   it.each([

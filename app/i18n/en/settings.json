@@ -528,6 +528,7 @@
   "danger_toast_future_cleared_desc": "Removed {count} future planned workouts.",
   "danger_toast_future_failed": "Could not clear future workouts.",
   "danger_toast_past_cleared_desc": "Removed {count} past planned workouts.",
+  "danger_toast_removal_pending": "Some will be removed from Intervals.icu shortly.",
   "danger_toast_past_failed": "Could not clear past workouts.",
   "danger_toast_orphaned_cleared_title": "Orphaned workouts cleared",
   "danger_toast_orphaned_cleared_desc": "Removed {local} local and {remote} remote orphaned planned workouts.",

@@ -5,16 +5,26 @@ import * as Sentry from '@sentry/node'
 import {
   buildWebhookJob,
   claimPendingWebhookLogs,
-  createWebhookClaimFailureTracker,
+  createStaleWebhookRecovery,
+  createWebhookFailureTracker,
+  createWebhookPoller,
   drainClaimedWebhookLogs,
+  ensureWebhookLog,
   formatMemoryUsage,
   handleMainTaskFailure,
+  MAX_WEBHOOK_RECOVERIES,
+  processFitbitWebhookJob,
+  processIntervalsBulkJob,
+  processIntervalsWebhookJob,
   processMainTaskJob,
   processPolarWebhookJob,
   queueGarminAdminRetry,
   registerScheduledTasks,
   releaseClaimedWebhookLog,
+  STALE_WEBHOOK_MIN_AGE_MS,
   WEBHOOK_CLAIM_ESCALATION_THRESHOLD,
+  WEBHOOK_ENQUEUE_TIMEOUT_MS,
+  WEBHOOK_ESCALATION_REPEAT,
   WEBHOOK_POLL_BATCH_SIZE,
   type ClaimedWebhookLog
 } from '../../../cli/worker/start'
@@ -29,7 +39,22 @@ import {
 } from '../../../server/utils/integration-errors'
 import { registerTaskHandler } from '../../../server/utils/task-registry'
 
-const { dispatchTask, findIntegration, publishRunUpdate, updateWebhookStatus } = vi.hoisted(() => ({
+const {
+  dispatchTask,
+  executeRaw,
+  findIntegration,
+  findLogs,
+  finishQueuedWebhook,
+  logWebhookRequest,
+  processIntervalsEvent,
+  publishRunUpdate,
+  updateWebhookStatus
+} = vi.hoisted(() => ({
+  executeRaw: vi.fn(),
+  findLogs: vi.fn(),
+  finishQueuedWebhook: vi.fn(),
+  logWebhookRequest: vi.fn(),
+  processIntervalsEvent: vi.fn(),
   publishRunUpdate: vi.fn().mockResolvedValue(undefined),
   dispatchTask: vi.fn(),
   findIntegration: vi.fn(),
@@ -43,11 +68,19 @@ vi.mock('../../../server/utils/task-run-events', () => ({
   publishTaskRunUpdateEvent: publishRunUpdate
 }))
 vi.mock('../../../server/utils/webhook-logger', () => ({
-  logWebhookRequest: vi.fn(),
+  finishQueuedWebhook,
+  logWebhookRequest,
   updateWebhookStatus
 }))
 vi.mock('../../../server/utils/db', () => ({
-  prisma: { integration: { findFirst: findIntegration } }
+  prisma: {
+    $executeRaw: executeRaw,
+    integration: { findFirst: findIntegration },
+    webhookLog: { findMany: findLogs }
+  }
+}))
+vi.mock('../../../server/utils/services/intervalsService', () => ({
+  IntervalsService: { processWebhookEvent: processIntervalsEvent }
 }))
 vi.mock('@sentry/node', () => ({ init: vi.fn(), captureException: vi.fn() }))
 
@@ -340,7 +373,7 @@ describe('Webhook claim failure escalation', () => {
   // it. A failure streak must become loud instead of looping on console.error.
   it('does not escalate a transient failure that recovers', () => {
     const onEscalate = vi.fn()
-    const tracker = createWebhookClaimFailureTracker({ onEscalate })
+    const tracker = createWebhookFailureTracker({ onEscalate })
 
     tracker.recordFailure(new Error('blip'))
     tracker.recordSuccess()
@@ -354,7 +387,7 @@ describe('Webhook claim failure escalation', () => {
 
   it('escalates once the failure streak reaches the threshold', () => {
     const onEscalate = vi.fn()
-    const tracker = createWebhookClaimFailureTracker({ onEscalate })
+    const tracker = createWebhookFailureTracker({ onEscalate })
     const err = new Error('could not determine data type of parameter $1')
 
     for (let i = 1; i < WEBHOOK_CLAIM_ESCALATION_THRESHOLD; i++) {
@@ -370,7 +403,7 @@ describe('Webhook claim failure escalation', () => {
 
   it('escalates only once per streak, so a permanent failure does not spam', () => {
     const onEscalate = vi.fn()
-    const tracker = createWebhookClaimFailureTracker({ onEscalate, threshold: 2 })
+    const tracker = createWebhookFailureTracker({ onEscalate, threshold: 2 })
 
     // Simulate the 5s poll loop failing for a long time.
     for (let i = 0; i < 100; i++) tracker.recordFailure(new Error('broken'))
@@ -381,7 +414,7 @@ describe('Webhook claim failure escalation', () => {
 
   it('re-arms after a recovery so a second outage escalates again', () => {
     const onEscalate = vi.fn()
-    const tracker = createWebhookClaimFailureTracker({ onEscalate, threshold: 2 })
+    const tracker = createWebhookFailureTracker({ onEscalate, threshold: 2 })
 
     tracker.recordFailure(new Error('a'))
     tracker.recordFailure(new Error('a'))
@@ -398,6 +431,124 @@ describe('Webhook claim failure escalation', () => {
   it('uses a threshold that keeps the halt window short', () => {
     expect(WEBHOOK_CLAIM_ESCALATION_THRESHOLD).toBeGreaterThan(1)
     expect(WEBHOOK_CLAIM_ESCALATION_THRESHOLD).toBeLessThanOrEqual(5)
+  })
+})
+
+describe('Webhook poller failures (CW-554)', () => {
+  const captureException = vi.mocked(Sentry.captureException)
+  const row = { id: 'log-1', provider: 'garmin', eventType: 'PUSH', payload: {} }
+  const claim = vi.fn()
+  const add = vi.fn()
+  const release = vi.fn()
+  const requestRestart = vi.fn()
+  let poll: () => Promise<void>
+  const pollTimes = async (times: number) => {
+    for (let i = 0; i < times; i++) await poll()
+  }
+
+  beforeEach(() => {
+    vi.stubEnv('SENTRY_DSN', 'https://key@example.com/1')
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    captureException.mockReset()
+    requestRestart.mockReset()
+    claim.mockReset().mockResolvedValue([row])
+    release.mockReset().mockResolvedValue(1)
+    add.mockReset().mockRejectedValue(new Error('OOM command not allowed'))
+    poll = createWebhookPoller({ $queryRaw: claim, $executeRaw: release }, { add }, requestRestart)
+  })
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  it('escalates an enqueue that keeps failing although the claims work', async () => {
+    await pollTimes(WEBHOOK_CLAIM_ESCALATION_THRESHOLD - 1)
+    expect(captureException).not.toHaveBeenCalled()
+
+    await poll()
+    expect(captureException).toHaveBeenCalledTimes(1)
+    expect(captureException.mock.calls[0]).toEqual([
+      expect.objectContaining({ message: 'OOM command not allowed' }),
+      expect.objectContaining({
+        level: 'fatal',
+        tags: { worker: 'webhookPoller', failure: 'drain-enqueue' }
+      })
+    ])
+    expect(requestRestart).not.toHaveBeenCalled()
+  })
+
+  it('escalates again after 100 more failures', async () => {
+    await pollTimes(WEBHOOK_CLAIM_ESCALATION_THRESHOLD + WEBHOOK_ESCALATION_REPEAT - 1)
+    expect(captureException).toHaveBeenCalledTimes(1)
+    await poll()
+    expect(captureException).toHaveBeenCalledTimes(2)
+  })
+
+  it('starts a new streak after a batch was queued, but not after an empty one', async () => {
+    await pollTimes(WEBHOOK_CLAIM_ESCALATION_THRESHOLD - 1)
+    claim.mockResolvedValueOnce([])
+    await pollTimes(2)
+    expect(captureException).toHaveBeenCalledTimes(1)
+
+    add.mockResolvedValueOnce({})
+    await pollTimes(WEBHOOK_CLAIM_ESCALATION_THRESHOLD)
+    expect(captureException).toHaveBeenCalledTimes(1)
+    await poll()
+    expect(captureException).toHaveBeenCalledTimes(2)
+  })
+
+  it('requests a restart at the first lost Redis connection', async () => {
+    const lost = Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' })
+    add.mockRejectedValue(lost)
+    await poll()
+    expect(requestRestart).toHaveBeenCalledExactlyOnceWith(expect.any(String), lost)
+  })
+
+  it('does not start a poll while one is running, and goes on after it', async () => {
+    let accept = (_job: object) => {}
+    add.mockReturnValueOnce(new Promise((resolve) => (accept = resolve)))
+    const first = poll()
+    await poll()
+    expect(claim).toHaveBeenCalledTimes(1)
+
+    accept({})
+    await first
+    await poll()
+    expect(claim).toHaveBeenCalledTimes(2)
+  })
+
+  it('counts an enqueue without an answer as a failure and releases the row', async () => {
+    vi.useFakeTimers()
+    try {
+      let accept = (_job: object) => {}
+      add.mockImplementation(() => new Promise((resolve) => (accept = resolve)))
+      for (let i = 0; i < WEBHOOK_CLAIM_ESCALATION_THRESHOLD; i++) {
+        const run = poll()
+        await vi.advanceTimersByTimeAsync(WEBHOOK_ENQUEUE_TIMEOUT_MS)
+        await run
+      }
+      expect(release).toHaveBeenCalledTimes(WEBHOOK_CLAIM_ESCALATION_THRESHOLD)
+      expect(captureException.mock.calls[0]![1]).toMatchObject({
+        tags: { failure: 'drain-enqueue' }
+      })
+
+      // BullMQ ignores a job whose ID exists, so an enqueue that succeeds late is not doubled.
+      accept({})
+      expect(add.mock.calls.map(([, , options]) => options.jobId)).toEqual(
+        Array(WEBHOOK_CLAIM_ESCALATION_THRESHOLD).fill('webhook-log-1')
+      )
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('names a database failover as a possible cause of a failing claim', async () => {
+    claim.mockRejectedValue(new Error('the database system is starting up'))
+    await pollTimes(WEBHOOK_CLAIM_ESCALATION_THRESHOLD)
+    expect(captureException.mock.calls[0]![1]).toMatchObject({ tags: { failure: 'claim-query' } })
+    const text = vi.mocked(console.error).mock.calls.flat().join(' ')
+    expect(text).toContain('failing over')
+    expect(text).not.toContain('not a transient error')
   })
 })
 
@@ -438,25 +589,32 @@ describe('Webhook poller batch drain', () => {
     expect(released).toEqual([])
   })
 
-  it('retries only Strava jobs, starting after 5 minutes', async () => {
+  it('retries Strava jobs after 5 minutes and Fitbit jobs after 30 seconds', async () => {
     const { client } = makeReleaseClient()
     const queue = { add: vi.fn(async (..._args: unknown[]) => ({}) as never) }
-    const [strava, other] = makeLogs(2)
+    const [strava, other, fitbit] = makeLogs(3)
     other!.provider = 'garmin'
+    fitbit!.provider = 'fitbit'
 
-    await drainClaimedWebhookLogs(client as any, queue, [strava!, other!])
+    await drainClaimedWebhookLogs(client as any, queue, [strava!, other!, fitbit!])
 
     expect(queue.add.mock.calls[0]![2]).toEqual({
       attempts: 5,
-      backoff: { type: 'exponential', delay: 300_000 }
+      backoff: { type: 'exponential', delay: 300_000 },
+      jobId: 'webhook-log-0'
     })
-    expect(queue.add.mock.calls[1]![2]).toBeUndefined()
+    expect(queue.add.mock.calls[1]![2]).toEqual({ jobId: 'webhook-log-1' })
+    expect(queue.add.mock.calls[2]![2]).toEqual({
+      attempts: 5,
+      backoff: { type: 'exponential', delay: 30_000 },
+      jobId: 'webhook-log-2'
+    })
   })
 
   it('releases the failing row AND the whole unenqueued remainder', async () => {
     // Regression: the batch is already flipped to QUEUED by the claim, and we
     // abandon the loop on error. Releasing only the row that threw stranded
-    // every later row in QUEUED with no job and no reaper to recover it.
+    // every later row in QUEUED with no job.
     const { client, released } = makeReleaseClient()
     const queue = {
       add: vi.fn(async () => {
@@ -496,6 +654,246 @@ describe('Webhook poller batch drain', () => {
 
     // log-1's release failed but must not abort the rest of the drain.
     expect(released).toEqual(['log-0', 'log-2'])
+  })
+})
+
+describe('Webhook rows left without a job (CW-499)', () => {
+  const job = (state: string, returnvalue?: unknown) => ({
+    getState: async () => state,
+    remove: vi.fn(),
+    returnvalue
+  })
+  const released = () => executeRaw.mock.calls.map(([query]) => query.values[0])
+
+  function setup(jobs: Record<string, ReturnType<typeof job> | undefined>) {
+    const counts: Record<string, number> = {}
+    findLogs.mockReset().mockResolvedValue(Object.keys(jobs).map((id) => ({ id })))
+    const redis = {
+      incr: async (key: string) => (counts[key] = (counts[key] ?? 0) + 1),
+      expire: vi.fn()
+    }
+    const getJob = async (id: string) => jobs[id.replace('webhook-', '')]
+    return createStaleWebhookRecovery({ getJob } as any, redis as any)
+  }
+  const wait = () => vi.advanceTimersByTime(STALE_WEBHOOK_MIN_AGE_MS)
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    executeRaw.mockReset().mockResolvedValue(1)
+    finishQueuedWebhook.mockReset()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('hands back rows whose job is lost or has failed, and leaves live jobs alone', async () => {
+    const failed = job('failed')
+    const recover = setup({
+      lost: undefined,
+      failed,
+      waiting: job('waiting'),
+      delayed: job('delayed'),
+      active: job('active')
+    })
+
+    await expect(recover()).resolves.toBe(0)
+    wait()
+    await expect(recover()).resolves.toBe(2)
+
+    expect(released()).toEqual(['lost', 'failed'])
+    // BullMQ would ignore the new job otherwise.
+    expect(failed.remove).toHaveBeenCalledTimes(1)
+    expect(finishQueuedWebhook).not.toHaveBeenCalled()
+  })
+
+  it('skips a run while one is active', async () => {
+    const recover = setup({ lost: undefined })
+    let answer = (_rows: object[]) => {}
+    findLogs.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+
+    const first = recover()
+    await expect(recover()).resolves.toBe(0)
+    expect(findLogs).toHaveBeenCalledTimes(1)
+
+    answer([])
+    await first
+    await recover()
+    expect(findLogs).toHaveBeenCalledTimes(2)
+  })
+
+  it('leaves a row alone that gets its job in the meantime', async () => {
+    const jobs: Parameters<typeof setup>[0] = { late: undefined }
+    const recover = setup(jobs)
+    await recover()
+    jobs.late = job('waiting')
+    wait()
+    await expect(recover()).resolves.toBe(0)
+    jobs.late = undefined
+    await expect(recover()).resolves.toBe(0)
+  })
+
+  it('looks only at unprocessed rows of the last 24 hours', async () => {
+    await setup({})()
+    const { where } = findLogs.mock.calls[0]![0]
+    expect(where).toMatchObject({
+      status: 'QUEUED',
+      processedAt: null,
+      provider: { not: 'resend' }
+    })
+    expect(Date.now() - where.createdAt.gt.getTime()).toBe(24 * 60 * 60 * 1000)
+    expect(Date.now() - where.createdAt.lt.getTime()).toBe(STALE_WEBHOOK_MIN_AGE_MS)
+  })
+
+  it('gives up on a row whose job is lost again and again', async () => {
+    const recover = setup({ lost: undefined })
+    for (let i = 0; i <= MAX_WEBHOOK_RECOVERIES; i++) {
+      await recover()
+      wait()
+      await recover()
+    }
+
+    expect(released()).toHaveLength(MAX_WEBHOOK_RECOVERIES)
+    expect(finishQueuedWebhook.mock.calls).toEqual([
+      ['lost', 'FAILED', 'The job was lost repeatedly']
+    ])
+  })
+
+  it('stores the missing result of a completed job instead of repeating it', async () => {
+    const recover = setup({
+      done: job('completed', { handled: true, message: 'ok' }),
+      ignored: job('completed', { handled: false, message: 'User not found' })
+    })
+    await expect(recover()).resolves.toBe(0)
+    expect(released()).toEqual([])
+    expect(finishQueuedWebhook.mock.calls).toEqual([
+      ['done', 'PROCESSED', 'ok'],
+      ['ignored', 'IGNORED', 'User not found']
+    ])
+  })
+})
+
+describe('Intervals.icu events (CW-1222)', () => {
+  const events = [
+    { athlete_id: 'i1', type: 'ACTIVITY_UPDATED', activity: { id: 'a1' } },
+    // A single calendar event has an `events` list of its own.
+    { athlete_id: 'i2', type: 'CALENDAR_UPDATED', events: [{ id: 5 }] }
+  ]
+  const updateData = vi.fn()
+  const split = (queue: any) =>
+    processIntervalsBulkJob({ id: 'bulk', data: { payload: { events } }, updateData }, queue)
+
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    updateData.mockReset()
+    updateWebhookStatus.mockReset()
+    executeRaw.mockReset().mockResolvedValue(1)
+    processIntervalsEvent.mockReset().mockResolvedValue({ handled: true, message: 'done' })
+    logWebhookRequest
+      .mockReset()
+      .mockImplementation(async (log: any) => ({ id: log.payload.athlete_id ?? 'parent', ...log }))
+    findIntegration
+      .mockReset()
+      .mockImplementation(async ({ where }: any) => ({ userId: `user-${where.externalUserId}` }))
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  it('logs each event so that only its own job processes it', async () => {
+    const add = vi.fn()
+    await expect(split({ add })).resolves.toEqual({ queuedCount: 2 })
+    expect(logWebhookRequest.mock.calls.map(([log]) => log.status)).toEqual(Array(3).fill('QUEUED'))
+    expect(updateData).toHaveBeenCalledWith(expect.objectContaining({ logId: 'parent' }))
+    expect(add.mock.calls.map(([, , options]) => options)).toEqual([
+      { jobId: 'webhook-i1' },
+      { jobId: 'webhook-i2' }
+    ])
+  })
+
+  it('processes the same events when they could not be queued at first', async () => {
+    const add = vi.fn().mockRejectedValue(new Error('redis down'))
+    await split({ add })
+    expect(executeRaw.mock.calls.map(([query]) => query.values)).toEqual([['i1'], ['i2']])
+
+    for (const [log] of logWebhookRequest.mock.calls.slice(1)) {
+      const { queueJobName, jobData } = buildWebhookJob({ id: 'log', query: null, ...log })
+      expect(queueJobName).toBe('intervals-webhook')
+      await processIntervalsWebhookJob({ id: 'job', data: jobData })
+    }
+    expect(processIntervalsEvent.mock.calls).toEqual(
+      events.map((event) => [`user-${event.athlete_id}`, event.type, event])
+    )
+  })
+
+  it('goes on with the other events after a failure', async () => {
+    findIntegration.mockRejectedValueOnce(new Error('database down'))
+    const add = vi.fn()
+    await expect(split({ add })).rejects.toThrow('database down')
+    expect(add).toHaveBeenCalledTimes(1)
+    expect(updateWebhookStatus).toHaveBeenCalledWith('parent', 'FAILED', 'database down')
+  })
+
+  it('skips an athlete who is not connected and queues the other events', async () => {
+    findIntegration.mockResolvedValueOnce(null)
+    const add = vi.fn()
+    await expect(split({ add })).resolves.toEqual({ queuedCount: 1 })
+    expect(updateWebhookStatus).toHaveBeenCalledWith(
+      'parent',
+      'PROCESSED',
+      'Dispatched 1 child events (1 orphaned, no integration)'
+    )
+  })
+
+  it('ignores an event whose athlete is not connected any more', async () => {
+    findIntegration.mockResolvedValue(null)
+    await processIntervalsWebhookJob({ id: 'job', data: { event: events[0], logId: 'log' } })
+    expect(processIntervalsEvent).not.toHaveBeenCalled()
+    expect(updateWebhookStatus).toHaveBeenCalledWith('log', 'IGNORED', 'User not found')
+  })
+})
+
+describe('Log row of a webhook job', () => {
+  it('is created in QUEUED, away from the poller, and used again by a retry', async () => {
+    logWebhookRequest.mockReset().mockResolvedValue({ id: 'log-1' })
+    const job: any = { data: { provider: 'whoop' }, updateData: async (d: any) => (job.data = d) }
+
+    expect(await ensureWebhookLog(job, { provider: 'whoop' })).toBe('log-1')
+    expect(await ensureWebhookLog(job, { provider: 'whoop' })).toBe('log-1')
+
+    expect(logWebhookRequest.mock.calls).toEqual([[{ provider: 'whoop', status: 'QUEUED' }]])
+  })
+})
+
+describe('Fitbit webhook job', () => {
+  const payload = [
+    { collectionType: 'sleep', date: '2026-03-01', ownerId: 'a' },
+    { collectionType: 'foods', date: '2026-03-01', ownerId: 'b' },
+    { collectionType: 'userRevokedAccess', ownerId: 'c' }
+  ]
+  const run = () => processFitbitWebhookJob({ id: 'job', data: { payload, logId: 'log' } })
+
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    updateWebhookStatus.mockReset()
+    findIntegration
+      .mockReset()
+      .mockImplementation(async ({ where }: any) => ({ userId: `user-${where.externalUserId}` }))
+  })
+  afterEach(() => {
+    dispatchTask.mockReset()
+    vi.restoreAllMocks()
+  })
+
+  it('fails after the other syncs were started, and a retry does not double those', async () => {
+    dispatchTask.mockReset().mockRejectedValueOnce(new Error('redis down')).mockResolvedValue({})
+
+    await expect(run()).rejects.toThrow('redis down')
+    expect(dispatchTask).toHaveBeenCalledTimes(2)
+    expect(updateWebhookStatus.mock.calls).toEqual([['log', 'FAILED', 'redis down']])
+
+    await expect(run()).resolves.toEqual({ triggeredCount: 2 })
+    expect(updateWebhookStatus).toHaveBeenLastCalledWith('log', 'PROCESSED', 'Triggered 2 syncs')
+    const keys = dispatchTask.mock.calls.map(([, , options]) => options.idempotencyKey)
+    expect(keys.slice(2)).toEqual(keys.slice(0, 2))
+    expect(new Set(keys).size).toBe(2)
   })
 })
 

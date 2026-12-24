@@ -11,7 +11,10 @@ vi.mock('../../../../server/utils/db', () => ({
   }
 }))
 vi.mock('../../../../server/utils/repositories/plannedWorkoutPublishRepository', () => ({
-  plannedWorkoutPublishRepository: { upsert: vi.fn() }
+  plannedWorkoutPublishRepository: {
+    markUpdated: vi.fn(async () => ({ count: 1 })),
+    upsert: vi.fn()
+  }
 }))
 
 // The real event builder runs; only the request itself is replaced.

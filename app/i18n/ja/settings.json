@@ -528,6 +528,7 @@
   "danger_toast_future_cleared_desc": "今後の予定ワークアウトを{count}件削除しました。",
   "danger_toast_future_failed": "今後のワークアウトを削除できませんでした。",
   "danger_toast_past_cleared_desc": "過去の予定ワークアウトを{count}件削除しました。",
+  "danger_toast_removal_pending": "一部はまもなくIntervals.icuから削除されます。",
   "danger_toast_past_failed": "過去のワークアウトを削除できませんでした。",
   "danger_toast_orphaned_cleared_title": "孤立したワークアウトを削除しました",
   "danger_toast_orphaned_cleared_desc": "孤立した予定ワークアウトを削除しました（ローカル{local}件、リモート{remote}件）。",

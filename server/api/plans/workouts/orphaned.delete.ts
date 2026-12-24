@@ -3,6 +3,7 @@ import {
   deleteIntervalsPlannedWorkout,
   fetchIntervalsPlannedWorkouts
 } from '../../../utils/intervals'
+import { queuePlannedWorkoutRemoval } from '../../../utils/intervals-sync'
 import { getUserLocalDate, getUserTimezone } from '../../../utils/date'
 import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
@@ -90,6 +91,7 @@ export default defineEventHandler(async (event) => {
   })
 
   let remoteDeleteCount = 0
+  let pendingCount = 0
   const deletedLocalIds = new Set<string>(allOrphans.map((o) => o.id))
 
   if (integration) {
@@ -115,15 +117,17 @@ export default defineEventHandler(async (event) => {
             const externalId = String(rw.id)
 
             // Find if we have this workout locally
-            const localWorkout = await prisma.plannedWorkout.findUnique({
-              where: {
-                userId_externalId: {
-                  userId,
-                  externalId
-                }
-              },
-              select: { id: true, trainingWeekId: true, date: true }
-            })
+            const select = { id: true, trainingWeekId: true, date: true }
+            const localWorkout =
+              (await prisma.plannedWorkout.findUnique({
+                where: { userId_externalId: { userId, externalId } },
+                select
+              })) ??
+              // The event id can be on the publish target only
+              (await prisma.plannedWorkout.findFirst({
+                where: { userId, publishTargets: { some: { provider: 'intervals', externalId } } },
+                select
+              }))
 
             let shouldDelete = false
 
@@ -154,6 +158,8 @@ export default defineEventHandler(async (event) => {
                 remoteDeleteCount++
               } catch (err) {
                 console.error(`Failed to delete remote orphan ${externalId}`, err)
+                await queuePlannedWorkoutRemoval(userId, externalId, externalId, err)
+                pendingCount++
               }
             }
           })
@@ -176,6 +182,7 @@ export default defineEventHandler(async (event) => {
   return {
     success: true,
     localCount: finalLocalDeleteResult.count,
-    remoteCount: remoteDeleteCount
+    remoteCount: remoteDeleteCount,
+    pendingCount
   }
 })

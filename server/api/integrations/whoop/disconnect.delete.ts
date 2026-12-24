@@ -75,6 +75,7 @@ export default defineEventHandler(async (event) => {
       message: 'Whoop disconnected successfully'
     }
   } catch (error: any) {
+    if (error?.statusCode) throw error
     console.error('Failed to disconnect Whoop:', error)
     throw createError({
       statusCode: 500,

@@ -3,6 +3,7 @@ import { prisma } from './db'
 import { fromZonedTime } from 'date-fns-tz'
 import { pickMealScheduledTime } from './nutrition/meal-pattern'
 import { recalculateNutritionTotals } from './nutrition/totals'
+import { excerptUpstreamBody } from './upstream-error'
 
 const FITBIT_API_BASE = 'https://api.fitbit.com'
 
@@ -361,7 +362,7 @@ async function fitbitGet<T>(integration: Integration, path: string): Promise<T> 
 
   if (!response.ok) {
     const errorText = await response.text()
-    console.error('[Fitbit] API error:', errorText)
+    console.error('[Fitbit] API error:', excerptUpstreamBody(errorText))
 
     if (response.status === 429) {
       const resetHeader =
