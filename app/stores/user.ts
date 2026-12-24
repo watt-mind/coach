@@ -401,6 +401,7 @@ export const useUserStore = defineStore('user', () => {
     generating.value = false
 
     const output = run.output as any
+    if (output?.skipped) return
     if (output?.success === false) {
       if (output.reason === 'QUOTA_EXCEEDED') {
         const { showQuotaPaywall } = useQuotaPaywall()
