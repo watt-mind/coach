@@ -77,7 +77,7 @@
 
         <div class="max-w-none text-default">
           <p v-if="release.title" class="font-semibold text-highlighted">{{ release.title }}</p>
-          <MDC :value="release.content || ''" :components="components" />
+          <ReleaseNoteContent :content="release.content" />
         </div>
       </UCard>
     </div>
@@ -85,7 +85,6 @@
 </template>
 
 <script setup lang="ts">
-  import { h } from 'vue'
   import { useTranslate } from '@tolgee/vue'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
 
@@ -108,25 +107,6 @@
       ]
     }))
   )
-
-  // Custom components to override default Prose components and force small text
-  // Matching ReleaseNotification.vue styling
-  const components = {
-    h1: (props: any, { slots }: any) =>
-      h('h1', { ...props, class: 'text-lg font-semibold my-2' }, slots.default?.()),
-    h2: (props: any, { slots }: any) =>
-      h('h2', { ...props, class: 'text-base font-semibold my-2' }, slots.default?.()),
-    h3: (props: any, { slots }: any) =>
-      h('h3', { ...props, class: 'text-sm font-semibold my-1' }, slots.default?.()),
-    p: (props: any, { slots }: any) =>
-      h('p', { ...props, class: 'text-sm my-2 leading-relaxed' }, slots.default?.()),
-    li: (props: any, { slots }: any) =>
-      h('li', { ...props, class: 'text-sm my-0.5' }, slots.default?.()),
-    ul: (props: any, { slots }: any) =>
-      h('ul', { ...props, class: 'list-disc list-inside my-2' }, slots.default?.()),
-    ol: (props: any, { slots }: any) =>
-      h('ol', { ...props, class: 'list-decimal list-inside my-2' }, slots.default?.())
-  }
 
   function formatDate(date: string | null) {
     if (!date) return ''

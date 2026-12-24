@@ -136,7 +136,7 @@ Each section is a list of entries like "- **Food search.** One or two short sent
         const [title = '', ...body] = userChangelog.trim().split('\n')
         const releaseContent = `---
 date: ${new Date().toISOString().slice(0, 10)}
-title: ${title.trim()}
+title: ${title.replace(/^[#*\s]+|[*\s]+$/g, '')}
 ---
 
 # Release v${version}

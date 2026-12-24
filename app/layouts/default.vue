@@ -956,7 +956,7 @@
       {
         label: navLabel('navigation_settings_changelog', 'Changelog'),
         icon: 'i-lucide-history',
-        to: '/settings/changelog',
+        to: '/changelog',
         onSelect: () => (open.value = false)
       },
       {

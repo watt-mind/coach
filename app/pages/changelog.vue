@@ -44,15 +44,15 @@
             </div>
           </div>
 
-          <!-- The notes themselves are only written in English. -->
-          <div class="max-w-2xl" lang="en">
+          <div class="max-w-2xl">
             <h2
               :id="`${release.version}-title`"
+              lang="en"
               class="text-2xl font-semibold tracking-tight text-white"
             >
               {{ release.title || release.version }}
             </h2>
-            <MDC :value="release.content" :cache-key="release.version" class="mt-4" />
+            <ReleaseNoteContent :content="release.content" class="mt-4" />
           </div>
         </article>
       </template>

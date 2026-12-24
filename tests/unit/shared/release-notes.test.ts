@@ -21,6 +21,7 @@ describe('the files in public/content/releases', () => {
     expect(note?.date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     expect(new Date(note!.date!).toISOString().slice(0, 10)).toBe(note!.date)
     expect(note!.title).toBeTruthy()
+    expect(note!.title).not.toMatch(/[#*`]/)
     expect(note!.title!.length).toBeLessThanOrEqual(80)
     expect(note!.content).toMatch(/^- /m)
     // The page gives these texts a style: paragraphs, ### headings and lists.
