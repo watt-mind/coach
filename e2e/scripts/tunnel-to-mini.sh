@@ -48,7 +48,7 @@ if [ -n "${tunnel_pid}" ]; then
   printf '%s\n' "${tunnel_pid}" > "${PID_FILE}"
 fi
 
-for i in $(seq 1 20); do
+for _ in $(seq 1 20); do
   if tunnel_healthy; then
     echo "Tunnel ready → http://127.0.0.1:3199 (db :5440, redis :6389)"
     exit 0

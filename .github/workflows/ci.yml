@@ -69,7 +69,8 @@ jobs:
   lint:
     name: Lint
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    # Also runs for documentation, which has to be formatted too.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -79,10 +80,15 @@ jobs:
       - name: Setup Node + pnpm
         uses: ./.github/actions/setup-node-pnpm
         with:
-          nuxt-prepare: 'true'
+          nuxt-prepare: ${{ needs.changes.outputs.code != 'false' }}
 
       - name: Run ESLint
+        if: ${{ needs.changes.outputs.code != 'false' }}
         run: pnpm lint
+
+      - name: Check the formatting
+        if: ${{ !cancelled() }}
+        run: pnpm format:check
 
       # No pnpm store upload here. Each job installs from scratch on a fresh VM;
       # the ~440 MB store archive would land in a repository cache that is
@@ -130,6 +136,15 @@ jobs:
 
       - name: Lint the workflows
         run: docker run --rm -v "$PWD:/repo:ro" -w /repo "$ACTIONLINT" -color
+
+      # Both tools come from PyPI, at a pinned version.
+      - name: Lint the shell scripts
+        if: ${{ !cancelled() }}
+        run: git ls-files -z '*.sh' .husky/pre-commit | xargs -0 pipx run --spec shellcheck-py==0.12.0.1 shellcheck -S warning
+
+      - name: Lint the Dockerfiles
+        if: ${{ !cancelled() }}
+        run: pipx run --spec hadolint-bin==2.15.1 hadolint Dockerfile Dockerfile.e2e
 
       # Catches a job that is routed to our own machines by mistake (CW-645). It can't
       # stop a pull request that means to: that takes the runner settings on GitHub.

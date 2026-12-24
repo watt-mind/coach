@@ -15,7 +15,7 @@ PROOF_FILE="./public/.well-known/mcp-registry-auth"
 
 if command -v /opt/homebrew/opt/openssl@3/bin/openssl >/dev/null 2>&1; then
   OPENSSL=/opt/homebrew/opt/openssl@3/bin/openssl
-elif openssl version 2>/dev/null | grep -q 'OpenSSL 3'; then
+elif [[ "$(openssl version 2>/dev/null)" == *'OpenSSL 3'* ]]; then
   OPENSSL=openssl
 else
   echo "OpenSSL 3+ is required for Ed25519. On macOS: brew install openssl@3" >&2

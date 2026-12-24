@@ -52,7 +52,8 @@ get_repo_info() {
     fi
 
     # Get remote URL
-    local remote_url=$(git config --get remote.origin.url 2>/dev/null || echo "")
+    local remote_url
+    remote_url=$(git config --get remote.origin.url 2>/dev/null || echo "")
 
     if [ -z "$remote_url" ]; then
         print_error "No remote origin configured"
@@ -85,15 +86,17 @@ create_issue() {
     print_info "Creating issue in $repo..."
 
     # Create temporary file for issue body
-    local temp_file=$(mktemp)
+    local temp_file
+    temp_file=$(mktemp)
     echo "$body" > "$temp_file"
 
-    # Create the issue
-    local issue_url=$(gh issue create \
+    # Create the issue. A failure is reported below, with its message.
+    local issue_url
+    issue_url=$(gh issue create \
         --repo "$repo" \
         --title "$title" \
         --body-file "$temp_file" \
-        --label "$labels" 2>&1)
+        --label "$labels" 2>&1) || true
 
     # Clean up temp file
     rm -f "$temp_file"
@@ -104,7 +107,8 @@ create_issue() {
         echo "$issue_url"
 
         # Extract issue number
-        local issue_number=$(echo "$issue_url" | grep -oE '[0-9]+$')
+        local issue_number
+        issue_number=$(echo "$issue_url" | grep -oE '[0-9]+$')
         echo ""
         print_success "Issue #$issue_number created"
     else
