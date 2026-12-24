@@ -47,7 +47,7 @@
         <!-- Wellness Metrics -->
         <button
           v-if="dayWellness && settings?.showWellness !== false"
-          class="flex flex-wrap items-center gap-1.5 text-2xs text-muted hover:text-default transition-colors cursor-pointer"
+          class="flex items-center gap-2 whitespace-nowrap text-2xs tabular-nums text-muted hover:text-default transition-colors cursor-pointer"
           :title="t('calendar_cell_view_wellness')"
           @click="
             () => {
@@ -63,14 +63,6 @@
             <UIcon name="i-ph-moon-bold" class="w-2.5 h-2.5" />
             <span class="font-medium">{{ dayWellness.hoursSlept.toFixed(1) }}</span>
           </span>
-          <span v-if="dayWellness.restingHr != null" class="flex items-center gap-0.5">
-            <UIcon name="i-ph-heart-bold" class="w-2.5 h-2.5" />
-            <span class="font-medium">{{ dayWellness.restingHr }}</span>
-          </span>
-          <span v-if="dayWellness.weight != null" class="flex items-center gap-0.5">
-            <UIcon name="i-ph-scales-bold" class="w-2.5 h-2.5" />
-            <span class="font-medium">{{ formatWeight(dayWellness.weight, false) }}</span>
-          </span>
         </button>
       </div>
     </div>
@@ -84,15 +76,15 @@
           <button
             v-for="activity in group.activities"
             :key="activity.id"
-            class="w-full shrink-0 text-left px-2 py-1 rounded text-xs hover:bg-elevated transition-colors group relative cursor-pointer"
+            class="w-full shrink-0 text-left px-2 py-1.5 rounded-lg text-xs hover:bg-elevated transition-colors group relative cursor-pointer"
             :class="{
-              'bg-success/10': activity.source === 'completed' && !activity.plannedWorkoutId,
               'bg-muted':
-                (activity.source === 'completed' && activity.plannedWorkoutId) ||
+                activity.source === 'completed' ||
                 (activity.source === 'planned' && activity.status === 'completed_plan'),
-              'bg-warning/10': activity.source === 'planned' && activity.status === 'planned',
-              'bg-error/10': activity.status === 'missed',
-              'bg-muted border-dashed border-accented': activity.source === 'note',
+              'bg-default ring-1 ring-inset ring-accented':
+                activity.source === 'planned' && activity.status === 'planned',
+              'bg-default ring-1 ring-inset ring-error/50': activity.status === 'missed',
+              'border border-dashed border-accented': activity.source === 'note',
               'ring-2 ring-primary ring-offset-1': isDragOver === activity.id
             }"
             @click="
@@ -137,25 +129,19 @@
               </div>
             </div>
 
-            <!-- Status Dot -->
-            <div class="flex items-start gap-1.5">
-              <div
-                class="w-2 h-2 rounded-full mt-0.5 flex-shrink-0"
-                :class="{
-                  'bg-success': activity.source === 'completed' && !activity.plannedWorkoutId,
-                  'bg-info':
-                    (activity.source === 'completed' && activity.plannedWorkoutId) ||
-                    (activity.source === 'planned' && activity.status === 'completed_plan'),
-                  'bg-warning': activity.source === 'planned' && activity.status === 'planned',
-                  'bg-error': activity.status === 'missed',
-                  'bg-data-gray': activity.source === 'note'
-                }"
-              />
-
-              <div class="flex-1 min-w-0">
+            <div>
+              <div class="min-w-0">
                 <!-- Title -->
-                <div class="font-medium flex items-center gap-1 min-w-0" :title="activity.title">
-                  <span class="truncate">{{ activity.title }}</span>
+                <div class="flex min-w-0 items-start gap-1.5 font-medium" :title="activity.title">
+                  <UiSportIcon
+                    v-if="activity.source !== 'note'"
+                    :type="activity.type"
+                    size="xs"
+                    class="shrink-0"
+                  />
+                  <span class="line-clamp-2 min-w-0 break-words leading-4 text-highlighted">{{
+                    activity.title
+                  }}</span>
                   <UIcon
                     v-if="activity.isWeeklyNote"
                     name="i-ph-calendar-dots-bold"
@@ -174,75 +160,23 @@
 
                 <!-- Metrics -->
                 <div
-                  v-if="
-                    activity.duration ||
-                    activity.plannedDuration ||
-                    activity.distance ||
-                    activity.plannedDistance ||
-                    activity.averageHr ||
-                    activity.tss ||
-                    activity.trimp ||
-                    activity.plannedTss ||
-                    getActivityStartTime(activity)
-                  "
-                  class="flex items-center gap-1 text-2xs text-muted mt-0.5 flex-wrap"
+                  v-if="activity.source !== 'note' && activityMetrics(activity).length"
+                  class="mt-1 flex flex-wrap items-center gap-x-1.5 text-2xs tabular-nums text-muted"
                 >
                   <span
-                    v-if="getActivityStartTime(activity)"
-                    class="inline-flex items-center gap-0.5 text-muted mr-1"
-                  >
-                    <UIcon name="i-ph-clock-bold" class="w-2.5 h-2.5" />
-                    <span>{{ getActivityStartTime(activity) }}</span>
-                  </span>
-
-                  <template
-                    v-for="(item, i) in [
-                      activity.duration || activity.plannedDuration
-                        ? {
-                            label: formatDuration(
-                              activity.duration || activity.plannedDuration || 0
-                            )
-                          }
-                        : null,
-                      activity.distance || activity.plannedDistance
-                        ? {
-                            label: formatDistance(
-                              activity.distance || activity.plannedDistance || 0
-                            )
-                          }
-                        : null,
-                      activity.averageHr
-                        ? {
-                            label: Math.round(activity.averageHr).toString(),
-                            icon: 'i-ph-heart-bold',
-                            class: ''
-                          }
-                        : null,
-                      activity.tss || activity.trimp || activity.plannedTss
-                        ? {
-                            label: Math.round(
-                              activity.tss ?? activity.trimp ?? activity.plannedTss ?? 0
-                            ).toString(),
-                            dot: true,
-                            dotClass: activity.source === 'completed' ? 'bg-success' : 'bg-warning'
-                          }
-                        : null
-                    ].filter(Boolean)"
-                    :key="i"
-                  >
-                    <template v-if="item">
-                      <span v-if="i > 0" class="opacity-50 text-2xs mx-0.5">•</span>
-                      <span class="flex items-center gap-0.5" :class="item.class">
-                        <UIcon v-if="item.icon" :name="item.icon" class="w-2.5 h-2.5" />
-                        <div
-                          v-if="item.dot"
-                          class="w-2.5 h-0.5 rounded-full"
-                          :class="item.dotClass"
-                        />
-                        <span>{{ item.label }}</span>
-                      </span>
-                    </template>
-                  </template>
+                    class="size-1.5 shrink-0 rounded-full"
+                    :class="{
+                      'bg-success': activity.source === 'completed' && !activity.plannedWorkoutId,
+                      'bg-info':
+                        (activity.source === 'completed' && activity.plannedWorkoutId) ||
+                        (activity.source === 'planned' && activity.status === 'completed_plan'),
+                      'bg-warning': activity.source === 'planned' && activity.status === 'planned',
+                      'bg-error': activity.status === 'missed'
+                    }"
+                  />
+                  <span v-for="metric in activityMetrics(activity)" :key="metric">{{
+                    metric
+                  }}</span>
                 </div>
 
                 <!-- Training Stress Metrics (CTL/ATL/TSB) for completed workouts -->
@@ -282,38 +216,6 @@
                   </UTooltip>
                 </div>
 
-                <!-- Planned Indicator Badge -->
-                <div
-                  v-if="activity.source === 'completed' && activity.plannedWorkoutId"
-                  class="mt-1"
-                >
-                  <UBadge color="primary" variant="subtle" size="xs">
-                    <UIcon name="i-ph-calendar-blank-bold" class="w-3 h-3" />
-                    <span class="ml-0.5">{{ t('calendar_cell_planned') }}</span>
-                  </UBadge>
-                </div>
-
-                <!-- Linked Planned Workout Details -->
-                <div
-                  v-if="activity.linkedPlannedWorkout"
-                  class="mt-1.5 ml-2 pl-2 border-l-2 border-primary/25 space-y-0.5 opacity-80"
-                >
-                  <div class="flex items-center gap-1">
-                    <UIcon name="i-ph-link-bold" class="w-2.5 h-2.5 text-muted shrink-0" />
-                    <div class="text-2xs text-primary truncate font-medium">
-                      {{ activity.linkedPlannedWorkout?.title }}
-                    </div>
-                  </div>
-                  <div class="text-2xs text-muted pl-3.5">
-                    <span v-if="activity.linkedPlannedWorkout?.duration">{{
-                      formatDuration(activity.linkedPlannedWorkout?.duration)
-                    }}</span>
-                    <span v-if="activity.linkedPlannedWorkout?.tss">
-                      • {{ Math.round(activity.linkedPlannedWorkout?.tss || 0) }} TSS</span
-                    >
-                  </div>
-                </div>
-
                 <!-- Mini Workout Chart (Structured Planned) -->
                 <div
                   v-if="activity.source === 'planned' && hasActivityChartPreview(activity)"
@@ -323,7 +225,7 @@
                     :workout="activity"
                     :sport-settings="getActivityZones(activity)"
                     :preference="getActivityChartPreference(activity)"
-                    class="w-full h-6 opacity-75"
+                    class="w-full h-6"
                   />
                 </div>
 
@@ -404,62 +306,24 @@
       "
       @click.stop="$emit('nutrition-click', date)"
     >
-      <div class="grid grid-cols-[auto_auto] justify-between gap-x-1 gap-y-0.5 tabular-nums">
-        <div v-if="dayNutrition.caloriesGoal != null" class="flex items-center gap-0.5">
-          <UIcon
-            name="i-ph-fire-bold"
-            class="w-2.5 h-2.5 shrink-0"
-            :class="getNutritionClass('calories')"
-          />
-          <span class="font-medium text-muted">
+      <div v-if="dayNutrition.caloriesGoal != null" class="space-y-1 tabular-nums">
+        <div class="flex items-center justify-between gap-1">
+          <UIcon name="i-ph-fork-knife-bold" class="size-3 shrink-0" />
+          <span class="truncate">
             {{
               dayNutrition.isEstimate
                 ? dayNutrition.caloriesGoal
-                : `${dayNutrition.calories ?? 0}/${dayNutrition.caloriesGoal}`
+                : `${dayNutrition.calories ?? 0} / ${dayNutrition.caloriesGoal}`
             }}
+            kcal
           </span>
         </div>
-        <div v-if="dayNutrition.proteinGoal != null" class="flex items-center gap-0.5">
-          <UIcon
-            name="i-ph-egg-bold"
-            class="w-2.5 h-2.5 shrink-0"
-            :class="getNutritionClass('protein')"
+        <div v-if="!dayNutrition.isEstimate" class="h-1 overflow-hidden rounded-full bg-elevated">
+          <div
+            class="h-full rounded-full"
+            :class="caloriesBarClass"
+            :style="{ width: `${caloriesPercent}%` }"
           />
-          <span class="font-medium text-muted">
-            {{
-              dayNutrition.isEstimate
-                ? Math.round(dayNutrition.proteinGoal)
-                : `${Math.round(dayNutrition.protein ?? 0)}/${Math.round(dayNutrition.proteinGoal)}`
-            }}g
-          </span>
-        </div>
-        <div v-if="dayNutrition.carbsGoal != null" class="flex items-center gap-0.5">
-          <UIcon
-            name="i-ph-bread-bold"
-            class="w-2.5 h-2.5 shrink-0"
-            :class="getNutritionClass('carbs')"
-          />
-          <span class="font-medium text-muted">
-            {{
-              dayNutrition.isEstimate
-                ? Math.round(dayNutrition.carbsGoal)
-                : `${Math.round(dayNutrition.carbs ?? 0)}/${Math.round(dayNutrition.carbsGoal)}`
-            }}g
-          </span>
-        </div>
-        <div v-if="dayNutrition.fatGoal != null" class="flex items-center gap-0.5">
-          <UIcon
-            name="i-ph-drop-bold"
-            class="w-2.5 h-2.5 shrink-0"
-            :class="getNutritionClass('fat')"
-          />
-          <span class="font-medium text-muted">
-            {{
-              dayNutrition.isEstimate
-                ? Math.round(dayNutrition.fatGoal)
-                : `${Math.round(dayNutrition.fat ?? 0)}/${Math.round(dayNutrition.fatGoal)}`
-            }}g
-          </span>
         </div>
       </div>
     </div>
@@ -816,21 +680,6 @@
 
     return null
   })
-
-  const isNutritionCompliant = computed(() => {
-    const nutrition = dayNutrition.value as any
-    if (!nutrition || nutrition.isEstimate) return false
-    const score = nutrition.overallScore || 0
-    return score >= 85
-  })
-
-  const isNutritionNonCompliant = computed(() => {
-    const nutrition = dayNutrition.value as any
-    if (!nutrition || nutrition.isEstimate) return false
-    const score = nutrition.overallScore
-    return score !== null && score < 70
-  })
-
   function formatDuration(seconds: number | undefined | null): string {
     if (typeof seconds !== 'number' || isNaN(seconds)) return ''
 
@@ -847,16 +696,15 @@
     return formatDist(meters, userStore.profile?.distanceUnits || 'Kilometers')
   }
 
-  function getActivityStartTime(activity: CalendarActivity): string {
-    if (activity.source === 'planned' && activity.startTime) {
-      return formatTime(activity.startTime)
-    }
-
-    if (activity.source === 'completed' && activity.date) {
-      return formatTime(activity.date)
-    }
-
-    return ''
+  function activityMetrics(activity: CalendarActivity): string[] {
+    const duration = activity.duration || activity.plannedDuration
+    const distance = activity.distance || activity.plannedDistance
+    const load = activity.tss ?? activity.trimp ?? activity.plannedTss
+    return [
+      duration ? formatDuration(duration) : '',
+      distance ? formatDistance(distance) : '',
+      load ? `${Math.round(load)} TSS` : ''
+    ].filter(Boolean)
   }
 
   function getActivityStartTimeSortKey(activity: CalendarActivity): string {
@@ -884,40 +732,21 @@
     return t.value('calendar_cell_tsb_severe')
   }
 
-  function getNutritionClass(metric: 'calories' | 'protein' | 'carbs' | 'fat'): string {
+  const caloriesPercent = computed(() => {
     const nutrition = dayNutrition.value as any
-    if (!nutrition) return ''
+    if (!nutrition?.caloriesGoal) return 0
+    return Math.min(100, Math.round(((nutrition.calories ?? 0) / nutrition.caloriesGoal) * 100))
+  })
 
-    // Force gray for all future dates to be subtle
+  const caloriesBarClass = computed(() => {
+    const nutrition = dayNutrition.value as any
+    // A day that isn't over yet has no verdict.
     const todayStr = formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
-    const dateStr = formatDateUTC(props.date, 'yyyy-MM-dd')
-    if (dateStr > todayStr) {
-      return 'text-muted'
-    }
+    if (formatDateUTC(props.date, 'yyyy-MM-dd') >= todayStr) return 'bg-data-gray'
 
-    // For estimates on today or past (unlikely but safe), use primary color
-    if (nutrition.isEstimate) {
-      return 'text-primary'
-    }
-
-    const actual = nutrition[metric] ?? 0
-    const goal = nutrition[`${metric}Goal` as keyof typeof nutrition]
-
-    if (goal == null) return ''
-
-    const percentage = actual / (goal as number)
-
-    // Within 90-110% of goal is good (green)
-    if (percentage >= 0.9 && percentage <= 1.1) {
-      return 'text-success'
-    }
-    // Within 80-120% is okay (amber)
-    else if (percentage >= 0.8 && percentage <= 1.2) {
-      return 'text-warning'
-    }
-    // Outside range is concerning (red)
-    else {
-      return 'text-error'
-    }
-  }
+    const ratio = (nutrition?.calories ?? 0) / (nutrition?.caloriesGoal || 1)
+    if (ratio >= 0.9 && ratio <= 1.1) return 'bg-data-green'
+    if (ratio >= 0.8 && ratio <= 1.2) return 'bg-data-amber'
+    return 'bg-data-red'
+  })
 </script>

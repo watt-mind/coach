@@ -121,18 +121,6 @@
                 <div class="w-2 h-2 rounded-full bg-error" />
                 <span>{{ tl('missed') }}</span>
               </div>
-              <div class="flex items-center gap-1.5 border-l border-accented pl-4 ml-1">
-                <div class="w-2 h-2 rounded-full bg-data-amber" />
-                <span>{{ tl('goal') }}</span>
-              </div>
-              <div class="flex items-center gap-1.5">
-                <div class="w-2 h-2 rounded-full bg-data-purple" />
-                <span>{{ tl('threshold') }}</span>
-              </div>
-              <div class="flex items-center gap-1.5">
-                <div class="w-2 h-2 rounded-full bg-data-cyan" />
-                <span>{{ tl('personal_best') }}</span>
-              </div>
               <div
                 v-if="nutritionEnabled"
                 class="flex items-center gap-3 border-l border-accented pl-4 ml-1"

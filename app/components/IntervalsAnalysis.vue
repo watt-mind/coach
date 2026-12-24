@@ -273,6 +273,7 @@
     publicToken?: string
   }>()
 
+  const theme = useTheme()
   const userStore = useUserStore()
   const distanceUnits = computed(() => userStore.profile?.distanceUnits || 'Kilometers')
 
