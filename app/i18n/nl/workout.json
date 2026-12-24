@@ -79,7 +79,6 @@
   "analysis_button_publish": "Publiceren",
   "analysis_legacy_analysis": "Legacy-analyse • {date}",
   "analysis_pending_desc": "Klik op ‘Analyseren’ voor een uitgebreide analyse van deze training.",
-  "analysis_pending_title": "AI-analyse in afwachting",
   "analysis_quota_skipped_desc": "Niet geanalyseerd: het gratis abonnement dekt 6 trainingen per week.",
   "analysis_quota_skipped_retry": "Nu analyseren",
   "analysis_quota_skipped_title": "Analyse overgeslagen door limiet",

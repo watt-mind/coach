@@ -24,7 +24,7 @@
 <template>
   <div
     v-if="comparisonStore.count > 0"
-    class="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-xl border border-default bg-default p-2 shadow-2xl backdrop-blur"
+    class="fixed bottom-[calc(1.25rem+var(--tab-bar,0px))] right-5 z-40 sm:right-16 flex items-center gap-2 rounded-xl border border-default bg-default p-2 shadow-2xl backdrop-blur"
   >
     <div class="hidden min-w-0 px-2 sm:block">
       <div class="text-xs font-medium text-muted">

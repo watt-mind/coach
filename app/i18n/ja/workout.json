@@ -79,7 +79,6 @@
   "analysis_button_publish": "公開",
   "analysis_legacy_analysis": "レガシー分析 • {date}",
   "analysis_pending_desc": "「分析」をクリックすると、このワークアウトの詳しい分析が見られます。",
-  "analysis_pending_title": "AI分析保留中",
   "analysis_quota_skipped_desc": "未分析：無料プランの対象は週6件のワークアウトです。",
   "analysis_quota_skipped_retry": "今すぐ分析",
   "analysis_quota_skipped_title": "上限のため分析をスキップしました",

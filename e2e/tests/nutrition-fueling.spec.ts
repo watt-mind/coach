@@ -466,7 +466,7 @@ test.describe('Nutrition fueling plan', () => {
 
     // The dot used to be parsed out of the intra window's description, so a gym day showed none.
     await expect(cell).not.toHaveAttribute('data-fuel-state', '', { timeout: 20000 })
-    await expect(cell.locator('[title^="Fuel State"]')).toBeVisible()
+    await expect(cell.locator('[title^="Fuel state"]')).toBeVisible()
   })
 
   test('never reports absorbing more carbohydrate than was logged', async ({ authedPage }) => {

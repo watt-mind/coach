@@ -79,7 +79,6 @@
   "analysis_button_publish": "Veröffentlichen",
   "analysis_legacy_analysis": "Legacy-Analyse • {date}",
   "analysis_pending_desc": "Klicke auf „Analysieren“, um eine ausführliche Analyse dieser Einheit zu erhalten.",
-  "analysis_pending_title": "KI-Analyse ausstehend",
   "analysis_quota_skipped_desc": "Nicht analysiert – der kostenlose Tarif umfasst 6 Workouts pro Woche.",
   "analysis_quota_skipped_retry": "Jetzt analysieren",
   "analysis_quota_skipped_title": "Analyse wegen Kontingent übersprungen",

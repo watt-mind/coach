@@ -79,7 +79,6 @@
   "analysis_button_publish": "Publier",
   "analysis_legacy_analysis": "Analyse héritée • {date}",
   "analysis_pending_desc": "Cliquez sur « Analyser » pour obtenir une analyse détaillée de cette séance.",
-  "analysis_pending_title": "Analyse IA en attente",
   "analysis_quota_skipped_desc": "Non analysée : la formule gratuite couvre 6 séances par semaine.",
   "analysis_quota_skipped_retry": "Analyser maintenant",
   "analysis_quota_skipped_title": "Analyse ignorée (quota atteint)",

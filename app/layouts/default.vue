@@ -105,7 +105,9 @@
   const open = ref(false)
 
   // A conversation and a running workout use the bottom of the screen themselves.
-  const hasBottomNav = computed(() => !/^\/chat|\/(run|live)$/.test(route.path))
+  const hasBottomNav = computed(
+    () => !/^\/chat/.test(route.path) && !/\/(run|live)$/.test(route.path)
+  )
 
   function navLabel(key: string, fallback: string) {
     if (typeof t.value !== 'function') return fallback
@@ -127,6 +129,25 @@
       ? { label: navLabel('navigation_my_coaches', 'My Coaches'), to: '/coaching/team' }
       : { label: navLabel('navigation_coaching', 'Coaching'), to: '/coaching' }
   })
+
+  /** Pages of the account menu, so that the search finds them too. */
+  const accountPages = computed(() => [
+    ...(coachingLink.value ? [{ ...coachingLink.value, icon: 'i-ph-users-bold' }] : []),
+    {
+      label: navLabel('navigation_help_center', 'Help Center'),
+      icon: 'i-ph-lifebuoy-bold',
+      to: '/help-center'
+    },
+    ...((user.value as any)?.isAdmin
+      ? [
+          {
+            label: navLabel('navigation_admin', 'Admin'),
+            icon: 'i-ph-shield-check-bold',
+            to: '/admin'
+          }
+        ]
+      : [])
+  ])
 
   function onNavigate(path: string, label: string) {
     trackNavClick(path, label)
@@ -251,16 +272,26 @@
     searchGroups.push({
       id: 'links',
       label: navLabel('navigation_search_go_to', 'Go to'),
-      items: navSections.value.flatMap((section) =>
-        section.pages.map((page) => ({
-          id: `nav-${page.labelKey}-${section.id}`,
-          label: navLabel(page.labelKey, page.label),
-          suffix: section.pages.length > 1 ? navLabel(section.labelKey, section.label) : undefined,
+      items: [
+        ...navSections.value.flatMap((section) =>
+          section.pages.map((page) => ({
+            id: `nav-${page.labelKey}-${section.id}`,
+            label: navLabel(page.labelKey, page.label),
+            suffix:
+              section.pages.length > 1 ? navLabel(section.labelKey, section.label) : undefined,
+            icon: page.icon,
+            to: navPageLocation(page),
+            onSelect: () => (open.value = false)
+          }))
+        ),
+        ...accountPages.value.map((page) => ({
+          id: `nav-${page.to}`,
+          label: page.label,
           icon: page.icon,
-          to: navPageLocation(page),
+          to: page.to,
           onSelect: () => (open.value = false)
         }))
-      )
+      ]
     })
 
     // 6. Settings Group (Deep Links)
