@@ -1,6 +1,10 @@
 import { requireAuth } from '../../../utils/auth-guard'
 import { prisma } from '../../../utils/db'
 import {
+  getDefaultWorkoutStartTime,
+  resolveNewWorkoutStartTime
+} from '../../../utils/default-start-time'
+import {
   syncPlannedWorkoutToIntervals,
   autoUploadPlannedWorkoutToIntervalsIfEnabled
 } from '../../../utils/intervals-sync'
@@ -148,6 +152,7 @@ export default defineEventHandler(async (event) => {
         userId,
         externalId: `recommendation-${id}`,
         date: recommendation.date,
+        startTime: resolveNewWorkoutStartTime(null, type, await getDefaultWorkoutStartTime(userId)),
         title,
         description: newDescription,
         type,

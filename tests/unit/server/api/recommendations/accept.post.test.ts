@@ -24,6 +24,7 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
+    user: { findUnique: vi.fn(async () => ({ defaultWorkoutStartTime: '06:00' })) },
     activityRecommendation: {
       findUnique: vi.fn(),
       update: vi.fn()
@@ -393,6 +394,7 @@ describe('POST /api/recommendations/[id]/accept', () => {
     expect(prisma.plannedWorkout.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         userId: 'user-1',
+        startTime: null,
         externalId: 'recommendation-rec-1',
         date: new Date('2026-03-12T00:00:00Z'),
         title: 'Rest Day',

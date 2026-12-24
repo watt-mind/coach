@@ -3,6 +3,7 @@ import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { prisma } from '../server/utils/db'
+import { resolveNewWorkoutStartTime } from '../server/utils/default-start-time'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
@@ -302,7 +303,8 @@ export async function runGenerateWeeklyPlan(payload: {
         lthr: true,
         dob: true,
         sex: true,
-        language: true
+        language: true,
+        defaultWorkoutStartTime: true
       }
     }),
     availabilityRepository.getFullSchedule(userId),
@@ -924,6 +926,11 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       return {
         userId,
         date: workoutDate, // Stored as UTC start of day for user
+        startTime: resolveNewWorkoutStartTime(
+          null,
+          normalizeGeneratedWorkoutType(d.workoutType),
+          user?.defaultWorkoutStartTime
+        ),
         title: d.title,
         description: d.description + (d.reasoningText ? `\n\nReasoning: ${d.reasoningText}` : ''),
         // "Rest" is preserved, "Gym" becomes "WeightTraining"; everything else passes through.

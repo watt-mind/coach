@@ -80,6 +80,8 @@
   "basic_localization_distance_units": "Unités de distance",
   "basic_localization_language": "Langue",
   "basic_localization_temperature_units": "Unités de température",
+  "basic_training_default_start_time": "Heure de début par défaut",
+  "basic_training_default_start_time_help": "Les nouvelles séances prennent cette heure, sauf si vous en choisissez une autre. Les séances déjà planifiées ne changent pas. Laissez vide pour ne rien définir.",
   "basic_localization_timezone": "Fuseau horaire",
   "basic_localization_title": "Localisation & Préférences",
   "basic_localization_ui_language": "Langue de l'interface",

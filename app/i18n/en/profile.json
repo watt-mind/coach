@@ -80,6 +80,8 @@
   "basic_localization_distance_units": "Distance Units",
   "basic_localization_language": "Language",
   "basic_localization_temperature_units": "Temperature Units",
+  "basic_training_default_start_time": "Default Workout Start Time",
+  "basic_training_default_start_time_help": "New workouts get this time unless you choose another. Workouts already planned don't change. Leave empty for no default.",
   "basic_localization_timezone": "Timezone",
   "basic_localization_title": "Localization & Preferences",
   "basic_localization_ui_language": "Interface Language",

@@ -80,6 +80,8 @@
   "basic_localization_distance_units": "Entfernungseinheiten",
   "basic_localization_language": "Sprache",
   "basic_localization_temperature_units": "Temperatureinheiten",
+  "basic_training_default_start_time": "Standard-Startzeit für Workouts",
+  "basic_training_default_start_time_help": "Neue Workouts erhalten diese Zeit, sofern du keine andere wählst. Bereits geplante Workouts ändern sich nicht. Leer lassen für keine Standardzeit.",
   "basic_localization_timezone": "Zeitzone",
   "basic_localization_title": "Lokalisierung & Einstellungen",
   "basic_localization_ui_language": "Sprache der Benutzeroberfläche",

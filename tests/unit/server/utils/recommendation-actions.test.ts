@@ -7,7 +7,14 @@ import { enqueuePlannedWorkoutStructureGeneration } from '../../../../server/uti
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
     activityRecommendation: { findUnique: vi.fn(), update: vi.fn() },
-    plannedWorkout: { count: vi.fn(), findFirst: vi.fn(), update: vi.fn(), findUnique: vi.fn() },
+    user: { findUnique: vi.fn(async () => ({ defaultWorkoutStartTime: '06:00' })) },
+    plannedWorkout: {
+      create: vi.fn(),
+      count: vi.fn(),
+      findFirst: vi.fn(),
+      update: vi.fn(),
+      findUnique: vi.fn()
+    },
     workoutStructureGenerationRun: { updateMany: vi.fn() }
   }
 }))
@@ -78,5 +85,36 @@ describe('acceptActivityRecommendation structure', () => {
     expect(data).not.toHaveProperty('structuredWorkout')
     expect(prisma.workoutStructureGenerationRun.updateMany).not.toHaveBeenCalled()
     expect(enqueuePlannedWorkoutStructureGeneration).toHaveBeenCalled()
+  })
+})
+
+describe('acceptActivityRecommendation on an empty day', () => {
+  it("creates the workout at the athlete's default start time", async () => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.plannedWorkout.count).mockResolvedValue(0)
+    vi.mocked(prisma.activityRecommendation.findUnique).mockResolvedValue({
+      id: 'rec-1',
+      userId: 'user-1',
+      date: new Date('2026-03-12T00:00:00Z'),
+      userAccepted: false,
+      plannedWorkoutId: null,
+      analysisJson: {
+        guardrails: { targetPlannedWorkout: null, plannedWorkoutCandidateCount: 0 },
+        suggested_modifications: { new_type: 'Ride', new_duration_min: 60, new_tss: 50 }
+      },
+      plannedWorkout: null
+    } as any)
+    vi.mocked(prisma.plannedWorkout.create).mockResolvedValue({
+      id: 'planned-1',
+      type: 'Ride',
+      syncStatus: 'LOCAL_ONLY',
+      externalId: 'recommendation-rec-1'
+    } as any)
+
+    await acceptActivityRecommendation('user-1', 'rec-1')
+
+    expect(vi.mocked(prisma.plannedWorkout.create).mock.calls[0]![0].data).toMatchObject({
+      startTime: '06:00'
+    })
   })
 })

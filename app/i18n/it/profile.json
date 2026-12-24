@@ -80,6 +80,8 @@
   "basic_localization_distance_units": "Unità di distanza",
   "basic_localization_language": "Lingua",
   "basic_localization_temperature_units": "Unità di temperatura",
+  "basic_training_default_start_time": "Ora di inizio predefinita",
+  "basic_training_default_start_time_help": "I nuovi allenamenti avranno questo orario, se non ne scegli un altro. Quelli già pianificati non cambiano. Lascia vuoto per non impostarlo.",
   "basic_localization_timezone": "Fuso orario",
   "basic_localization_title": "Localizzazione & Preferenze",
   "basic_localization_ui_language": "Lingua dell'interfaccia",

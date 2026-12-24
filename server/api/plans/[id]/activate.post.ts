@@ -6,6 +6,10 @@ import { trainingBlockRepository } from '../../../utils/repositories/trainingBlo
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
 import { requireAuth } from '../../../utils/auth-guard'
 import { dispatchTask } from '../../../utils/task-dispatcher'
+import {
+  getDefaultWorkoutStartTime,
+  resolveNewWorkoutStartTime
+} from '../../../utils/default-start-time'
 import { getUserTimezone, getUserLocalDate, getStartOfDayUTC } from '../../../utils/date'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import { buildTemplateStructureWriteData } from '../../../utils/canonical-planned-workout-write'
@@ -144,6 +148,8 @@ export default defineEventHandler(async (event) => {
       }
     }
 
+    const defaultStartTime = await getDefaultWorkoutStartTime(userId)
+
     // Clone the template into a new ACTIVE plan
     const newPlanData: Prisma.TrainingPlanUncheckedCreateInput = {
       userId,
@@ -207,6 +213,11 @@ export default defineEventHandler(async (event) => {
                         userId,
                         externalId: `plan_${Math.random().toString(36).substr(2, 9)}`,
                         date: workoutDate,
+                        startTime: resolveNewWorkoutStartTime(
+                          workout.startTime,
+                          workout.type,
+                          defaultStartTime
+                        ),
                         dayIndex: dayOffset,
                         weekIndex: workout.weekIndex,
                         title: workout.title,

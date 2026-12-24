@@ -45,6 +45,7 @@ model User {
   sex                                String?
   state                              String?
   temperatureUnits                   String?                      @default("Celsius")
+  defaultWorkoutStartTime            String? // HH:mm in the athlete's timezone
   uiLanguage                         String?                      @default("en")
   timezone                           String?
   visibility                         String?                      @default("Private")

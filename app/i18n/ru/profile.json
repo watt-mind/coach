@@ -80,6 +80,8 @@
   "basic_localization_distance_units": "Единицы измерения расстояния",
   "basic_localization_language": "Язык",
   "basic_localization_temperature_units": "Единицы измерения температуры",
+  "basic_training_default_start_time": "Время начала тренировок по умолчанию",
+  "basic_training_default_start_time_help": "Новые тренировки получат это время, если вы не выберете другое. Уже запланированные тренировки не изменятся. Оставьте пустым, чтобы не задавать время.",
   "basic_localization_timezone": "Часовой пояс",
   "basic_localization_title": "Локализация и настройки",
   "basic_localization_ui_language": "Язык интерфейса",

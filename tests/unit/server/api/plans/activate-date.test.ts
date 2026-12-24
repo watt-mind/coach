@@ -35,7 +35,10 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 }))
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { $transaction: (fn: any) => fn(tx) }
+  prisma: {
+    $transaction: (fn: any) => fn(tx),
+    user: { findUnique: async () => null }
+  }
 }))
 vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
   ...(await importOriginal<any>()),

@@ -150,7 +150,10 @@ describe('generateWeeklyPlan task', () => {
     const compliantDays = [day('2026-03-16', 150), day('2026-03-18', 150)]
 
     beforeEach(async () => {
-      vi.mocked(prisma.user.findUnique).mockResolvedValue(user as any)
+      vi.mocked(prisma.user.findUnique).mockResolvedValue({
+        ...user,
+        defaultWorkoutStartTime: '06:15'
+      } as any)
       vi.mocked(prisma.sportSettings.upsert).mockResolvedValue({
         id: 'ss-1',
         userId: 'user-1',
@@ -479,6 +482,7 @@ describe('generateWeeklyPlan task', () => {
       const createArg = vi.mocked(prisma.plannedWorkout.createMany).mock.calls[0]![0] as any
       expect(createArg.data).toHaveLength(2)
       expect(createArg.data[0].durationSec).toBe(150 * 60)
+      expect(createArg.data[0].startTime).toBe('06:15')
     })
 
     it('clamps deterministically when the retry is still over budget', async () => {

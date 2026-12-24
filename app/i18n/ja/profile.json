@@ -80,6 +80,8 @@
   "basic_localization_distance_units": "距離単位",
   "basic_localization_language": "言語",
   "basic_localization_temperature_units": "温度単位",
+  "basic_training_default_start_time": "ワークアウトの既定の開始時刻",
+  "basic_training_default_start_time_help": "別の時刻を選ばない限り、新しいワークアウトにはこの時刻が設定されます。計画済みのワークアウトは変わりません。空欄にすると既定の時刻はなしになります。",
   "basic_localization_timezone": "タイムゾーン",
   "basic_localization_title": "ローカリゼーションと設定",
   "basic_localization_ui_language": "インターフェース言語",

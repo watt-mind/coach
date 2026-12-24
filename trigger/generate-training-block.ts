@@ -4,6 +4,7 @@ import type { SyncQueue } from '@prisma/client'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
 import { formatPromptHeight } from '../server/utils/ai-prompt-format'
 import { prisma } from '../server/utils/db'
+import { resolveNewWorkoutStartTime } from '../server/utils/default-start-time'
 import { userReportsQueue } from './queues'
 import {
   getUserTimezone,
@@ -163,6 +164,7 @@ export async function runGenerateTrainingBlock(
     where: { id: userId },
     select: {
       ftp: true,
+      defaultWorkoutStartTime: true,
       weight: true,
       weightUnits: true,
       height: true,
@@ -774,6 +776,7 @@ Return valid JSON matching the schema provided.`
                   userId,
                   trainingWeekId: createdWeek.id,
                   date: targetDate,
+                  startTime: resolveNewWorkoutStartTime(null, type, user?.defaultWorkoutStartTime),
                   title: workout.title,
                   description: workout.description,
                   type,

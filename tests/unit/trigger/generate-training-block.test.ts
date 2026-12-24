@@ -467,6 +467,10 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
   })
 
   it('persists zero-duration Rest days without uploading them as provider activities', async () => {
+    mocks.prisma.user.findUnique.mockResolvedValue({
+      language: 'English',
+      defaultWorkoutStartTime: '06:15'
+    })
     mocks.generate.mockResolvedValue({
       weeks: [
         {
@@ -483,8 +487,10 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
         expect.objectContaining({
           title: 'Rest',
           type: 'Rest',
-          durationSec: 0
-        })
+          durationSec: 0,
+          startTime: null
+        }),
+        expect.objectContaining({ title: 'Monday ride', startTime: '06:15' })
       ])
     )
     expect(mocks.upload.mock.calls.map(([row]) => row.title)).toEqual([

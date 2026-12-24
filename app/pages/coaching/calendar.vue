@@ -1145,6 +1145,7 @@
         method: 'POST',
         body: {
           date: formatDateUTC(date, 'yyyy-MM-dd'),
+          startTime: sourceWorkout.startTime ?? undefined,
           title: sourceWorkout.title,
           description: sourceWorkout.description || '',
           type: sourceWorkout.type || sourceWorkout.category || 'Ride',
