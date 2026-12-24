@@ -156,6 +156,7 @@
   "detail_toast_structure_failed": "Structure generation failed.",
   "detail_adjust_failed": "Adjustment Failed",
   "detail_generation_failed": "Generation Failed",
+  "detail_generation_rejected": "The generated workout did not pass our checks. It does not count against your allowance. Please try again.",
   "detail_usage_limit": "Usage Limit Reached",
   "detail_pro_feature": "Pro Feature",
   "detail_publish_intervals": "Publish to Intervals.icu",

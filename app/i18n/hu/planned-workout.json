@@ -156,6 +156,7 @@
   "detail_toast_structure_failed": "A struktúra generálása sikertelen.",
   "detail_adjust_failed": "A módosítás sikertelen",
   "detail_generation_failed": "A generálás sikertelen",
+  "detail_generation_rejected": "A generált edzés nem felelt meg az ellenőrzéseinken. Nem számít bele a keretedbe. Próbáld újra.",
   "detail_usage_limit": "Elérted a használati korlátot",
   "detail_pro_feature": "Pro-funkció",
   "detail_publish_intervals": "Közzététel az Intervals.icu-n",

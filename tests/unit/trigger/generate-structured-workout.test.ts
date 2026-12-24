@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   findUser: vi.fn(),
   generateStructuredAnalysis: vi.fn(),
   findUsage: vi.fn(),
+  releaseUsage: vi.fn(),
   templateUpdate: vi.fn(),
   sportSettings: vi.fn(),
   findPlanned: vi.fn(),
@@ -30,7 +31,7 @@ vi.mock('../../../server/utils/gemini', () => ({
 
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
-    llmUsage: { findFirst: mocks.findUsage },
+    llmUsage: { findFirst: mocks.findUsage, updateMany: mocks.releaseUsage },
     workoutStructureGenerationRun: { findFirst: vi.fn(async () => null) },
     workoutTemplate: {
       findUnique: vi.fn(async () => ({
@@ -439,6 +440,46 @@ describe('generate structured workout allowance on a retried run', () => {
   it('counts a retry when no earlier call succeeded', async () => {
     mocks.findUsage.mockResolvedValue(null)
     expect(await attempt(2)).toBe(true)
+  })
+})
+
+describe('generated workouts that fail validation', () => {
+  beforeEach(() => {
+    mocks.generateStructuredAnalysis.mockReset()
+    mocks.releaseUsage.mockReset()
+    mocks.templateUpdate.mockReset().mockImplementation(async ({ data }) => data)
+    mocks.sportSettings.mockReset().mockResolvedValue({ ftp: null, powerZones })
+  })
+
+  const returns = (structure: unknown) =>
+    mocks.generateStructuredAnalysis.mockImplementation(async () => structuredClone(structure))
+
+  it('adds the missing recovery when the retry still lacks it', async () => {
+    returns(ride({ reps: 3, name: 'Set', steps: [active({ durationSeconds: 300 })] }))
+
+    await expect(run()).resolves.toMatchObject({ success: true })
+
+    expect(prompts()).toHaveLength(2)
+    expect(prompts()[1]).toContain('lacks recovery')
+    expect(savedMain().steps).toHaveLength(2)
+    expect(savedMain().steps[1]).toMatchObject({ type: 'Rest' })
+    expect(mocks.releaseUsage).not.toHaveBeenCalled()
+  })
+
+  it('gives the allowance back when the generation fails', async () => {
+    returns(ride(active({ durationSeconds: 60 })))
+
+    await expect(run()).rejects.toThrow('duration coverage too low')
+
+    expect(mocks.releaseUsage).toHaveBeenCalledExactlyOnceWith({
+      where: expect.objectContaining({
+        userId: 'user-1',
+        entityId: 'template-1',
+        operation: 'generate_structured_workout',
+        counted: true
+      }),
+      data: { counted: false }
+    })
   })
 })
 

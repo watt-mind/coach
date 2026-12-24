@@ -156,6 +156,7 @@
   "detail_toast_structure_failed": "構成の生成に失敗しました。",
   "detail_adjust_failed": "調整に失敗しました",
   "detail_generation_failed": "生成に失敗しました",
+  "detail_generation_rejected": "生成されたワークアウトがチェックを通過しませんでした。利用枠は消費されません。もう一度お試しください。",
   "detail_usage_limit": "利用上限に達しました",
   "detail_pro_feature": "Pro 機能",
   "detail_publish_intervals": "Intervals.icu に公開",

@@ -26,3 +26,28 @@ export async function hasRetriedRunUsage(options: {
   })
   return Boolean(earlier)
 }
+
+/** A run that ends without a result gives its unit of the allowance back. */
+export async function releaseRunUsage(options: {
+  userId: string
+  entityId: string
+  operation: string
+  since: Date
+}) {
+  try {
+    await prisma.llmUsage.updateMany({
+      where: {
+        userId: options.userId,
+        entityId: options.entityId,
+        operation: options.operation,
+        success: true,
+        counted: true,
+        createdAt: { gte: options.since }
+      },
+      data: { counted: false }
+    })
+  } catch (error) {
+    // The failure of the run is what matters to the caller.
+    console.error('[Quota] Failed to release the usage of a failed run:', error)
+  }
+}

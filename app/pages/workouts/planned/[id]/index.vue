@@ -1816,8 +1816,12 @@
 
   function extractStructureRunErrorMessage(run: { status?: string; error?: any }) {
     const err = run.error
-    if (typeof err === 'string' && err.trim()) return err
-    if (err?.message) return err.message
+    const message = typeof err === 'string' ? err.trim() : err?.message
+    // The reasons of a rejected result are technical, and in English.
+    if (/^Generated (structured )?workout /.test(message || '')) {
+      return t.value('detail_generation_rejected')
+    }
+    if (message) return message
     if (run.status === 'TIMED_OUT') {
       return t.value('detail_toast_publish_timeout')
     }

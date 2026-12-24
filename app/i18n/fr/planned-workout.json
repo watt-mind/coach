@@ -156,6 +156,7 @@
   "detail_toast_structure_failed": "La génération de la structure a échoué.",
   "detail_adjust_failed": "Échec de l'ajustement",
   "detail_generation_failed": "Échec de la génération",
+  "detail_generation_rejected": "La séance générée n’a pas passé nos vérifications. Elle n’est pas décomptée de votre quota. Veuillez réessayer.",
   "detail_usage_limit": "Limite d'utilisation atteinte",
   "detail_pro_feature": "Fonction Pro",
   "detail_publish_intervals": "Publier sur Intervals.icu",
