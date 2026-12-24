@@ -5,13 +5,11 @@
   "cta": {
     "description": "Schließe dich Ausdauerathleten an, die mit Coach Watts jeden Tag smarter trainieren und sich mit gutem Gefühl verpflegen.",
     "headline": "Bereit, deine Höchstform zu erreichen?",
-    "primary": "Kostenlos starten",
-    "secondary": "Erfolgsgeschichten lesen"
+    "primary": "Kostenlos starten"
   },
   "cta_description": "Schließe dich Ausdauerathleten an, die mit Coach Watts jeden Tag smarter trainieren und sich mit gutem Gefühl verpflegen.",
   "cta_headline": "Bereit, deine Höchstform zu erreichen?",
   "cta_primary": "Kostenlos starten",
-  "cta_secondary": "Erfolgsgeschichten lesen",
   "footer": {
     "architecture": "Architektur",
     "cookies": "Cookies",
@@ -136,8 +134,7 @@
     "integrations": "Integrationen",
     "pricing": "Preise",
     "pricing_badge": "Kostenlos",
-    "sign_in": "Anmelden",
-    "stories": "Stories"
+    "sign_in": "Anmelden"
   },
   "seo": {
     "home_title": "KI-Ausdauercoaching",
@@ -151,7 +148,6 @@
   "nav_pricing": "Preise",
   "nav_pricing_badge": "Kostenlos",
   "nav_sign_in": "Anmelden",
-  "nav_stories": "Stories",
   "navigation_activities": "Aktivitäten",
   "navigation_admin": "Admin",
   "navigation_analytics": "Analysen",

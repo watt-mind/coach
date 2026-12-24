@@ -5,13 +5,11 @@
   "cta": {
     "description": "Sluit je aan bij duursporters die Coach Watts gebruiken om slimmer te trainen en elke dag met vertrouwen bij te tanken.",
     "headline": "Klaar om je top te bereiken?",
-    "primary": "Gratis aan de slag",
-    "secondary": "Lees succesverhalen"
+    "primary": "Gratis aan de slag"
   },
   "cta_description": "Sluit je aan bij duursporters die Coach Watts gebruiken om slimmer te trainen en elke dag met vertrouwen bij te tanken.",
   "cta_headline": "Klaar om je top te bereiken?",
   "cta_primary": "Gratis aan de slag",
-  "cta_secondary": "Lees succesverhalen",
   "footer": {
     "architecture": "Architectuur",
     "cookies": "Cookies",
@@ -136,8 +134,7 @@
     "integrations": "Integraties",
     "pricing": "Prijzen",
     "pricing_badge": "Gratis",
-    "sign_in": "Inloggen",
-    "stories": "Verhalen"
+    "sign_in": "Inloggen"
   },
   "seo": {
     "home_title": "AI-duursportcoaching",
@@ -151,7 +148,6 @@
   "nav_pricing": "Prijzen",
   "nav_pricing_badge": "Gratis",
   "nav_sign_in": "Inloggen",
-  "nav_stories": "Verhalen",
   "navigation_activities": "Activiteiten",
   "navigation_admin": "Beheer",
   "navigation_analytics": "Analyse",

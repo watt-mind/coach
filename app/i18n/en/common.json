@@ -5,13 +5,11 @@
   "cta": {
     "description": "Join endurance athletes using Coach Watts to train smarter and fuel with confidence every day.",
     "headline": "Ready to reach your peak?",
-    "primary": "Get Started for Free",
-    "secondary": "Read Success Stories"
+    "primary": "Get Started for Free"
   },
   "cta_description": "Join endurance athletes using Coach Watts to train smarter and fuel with confidence every day.",
   "cta_headline": "Ready to reach your peak?",
   "cta_primary": "Get Started for Free",
-  "cta_secondary": "Read Success Stories",
   "footer": {
     "architecture": "Architecture",
     "cookies": "Cookies",
@@ -136,8 +134,7 @@
     "integrations": "Integrations",
     "pricing": "Pricing",
     "pricing_badge": "Free",
-    "sign_in": "Sign In",
-    "stories": "Stories"
+    "sign_in": "Sign In"
   },
   "seo": {
     "home_title": "AI Endurance Coaching",
@@ -151,7 +148,6 @@
   "nav_pricing": "Pricing",
   "nav_pricing_badge": "Free",
   "nav_sign_in": "Sign In",
-  "nav_stories": "Stories",
   "navigation_activities": "Activities",
   "navigation_admin": "Admin",
   "navigation_analytics": "Analytics",

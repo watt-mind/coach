@@ -5,13 +5,11 @@
   "cta": {
     "description": "加入耐力运动员的行列，使用 Coach Watts 进行更科学的训练，并每天充满信心地补充能量。",
     "headline": "准备好达到巅峰了吗？",
-    "primary": "免费开始使用",
-    "secondary": "阅读成功案例"
+    "primary": "免费开始使用"
   },
   "cta_description": "加入耐力运动员的行列，使用 Coach Watts 进行更科学的训练，并每天充满信心地补充能量。",
   "cta_headline": "准备好达到巅峰了吗？",
   "cta_primary": "免费开始使用",
-  "cta_secondary": "阅读成功案例",
   "footer": {
     "architecture": "系统架构",
     "cookies": "Cookie",
@@ -136,8 +134,7 @@
     "integrations": "集成",
     "pricing": "定价",
     "pricing_badge": "免费",
-    "sign_in": "登录",
-    "stories": "故事"
+    "sign_in": "登录"
   },
   "seo": {
     "home_title": "AI 耐力训练指导",
@@ -151,7 +148,6 @@
   "nav_pricing": "定价",
   "nav_pricing_badge": "免费",
   "nav_sign_in": "登录",
-  "nav_stories": "故事",
   "navigation_activities": "活动",
   "navigation_admin": "管理后台",
   "navigation_analytics": "分析",

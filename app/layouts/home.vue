@@ -42,9 +42,6 @@
           <NuxtLink to="/works-with" class="whitespace-nowrap transition-colors hover:text-white">{{
             t('nav.integrations')
           }}</NuxtLink>
-          <NuxtLink to="/stories" class="whitespace-nowrap transition-colors hover:text-white">{{
-            t('nav.stories')
-          }}</NuxtLink>
         </nav>
 
         <div class="flex items-center gap-2">
@@ -113,11 +110,6 @@
                   to="/works-with"
                   class="text-sm font-medium whitespace-nowrap transition-colors hover:text-primary"
                   >{{ t('nav.integrations') }}</NuxtLink
-                >
-                <NuxtLink
-                  to="/stories"
-                  class="text-sm font-medium whitespace-nowrap transition-colors hover:text-primary"
-                  >{{ t('nav.stories') }}</NuxtLink
                 >
                 <template v-if="!isAuthPage && isSignedIn">
                   <hr class="border-white/10" />

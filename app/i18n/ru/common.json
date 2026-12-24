@@ -5,13 +5,11 @@
   "cta": {
     "description": "Присоединяйтесь к спортсменам на выносливость, которые с Coach Watts тренируются умнее и уверенно строят питание каждый день.",
     "headline": "Готовы выйти на пик?",
-    "primary": "Начать бесплатно",
-    "secondary": "Читать истории успеха"
+    "primary": "Начать бесплатно"
   },
   "cta_description": "Присоединяйтесь к спортсменам на выносливость, которые с Coach Watts тренируются умнее и уверенно строят питание каждый день.",
   "cta_headline": "Готовы выйти на пик?",
   "cta_primary": "Начать бесплатно",
-  "cta_secondary": "Читать истории успеха",
   "footer": {
     "architecture": "Архитектура",
     "cookies": "Файлы cookie",
@@ -136,8 +134,7 @@
     "integrations": "Интеграции",
     "pricing": "Цены",
     "pricing_badge": "Бесплатно",
-    "sign_in": "Войти",
-    "stories": "Истории"
+    "sign_in": "Войти"
   },
   "seo": {
     "home_title": "ИИ-тренер для видов на выносливость",
@@ -151,7 +148,6 @@
   "nav_pricing": "Цены",
   "nav_pricing_badge": "Бесплатно",
   "nav_sign_in": "Войти",
-  "nav_stories": "Истории",
   "navigation_activities": "Активности",
   "navigation_admin": "Администратор",
   "navigation_analytics": "Аналитика",

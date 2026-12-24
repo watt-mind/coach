@@ -5,13 +5,11 @@
   "cta": {
     "description": "Coach Wattsで、より賢くトレーニングし、自信を持って補給している持久系アスリートの仲間になりましょう。",
     "headline": "ピークに到達する準備はできていますか？",
-    "primary": "無料で始める",
-    "secondary": "成功事例を読む"
+    "primary": "無料で始める"
   },
   "cta_description": "Coach Wattsで、より賢くトレーニングし、自信を持って補給している持久系アスリートの仲間になりましょう。",
   "cta_headline": "ピークに到達する準備はできていますか？",
   "cta_primary": "無料で始める",
-  "cta_secondary": "成功事例を読む",
   "footer": {
     "architecture": "アーキテクチャ",
     "cookies": "Cookie",
@@ -136,8 +134,7 @@
     "integrations": "連携",
     "pricing": "料金",
     "pricing_badge": "無料",
-    "sign_in": "サインイン",
-    "stories": "ストーリー"
+    "sign_in": "サインイン"
   },
   "seo": {
     "home_title": "AI持久系コーチング",
@@ -151,7 +148,6 @@
   "nav_pricing": "料金",
   "nav_pricing_badge": "無料",
   "nav_sign_in": "サインイン",
-  "nav_stories": "ストーリー",
   "navigation_activities": "アクティビティ",
   "navigation_admin": "管理者",
   "navigation_analytics": "分析",

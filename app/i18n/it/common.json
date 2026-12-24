@@ -5,13 +5,11 @@
   "cta": {
     "description": "Unisciti agli atleti endurance che usano Coach Watts per allenarsi in modo più intelligente e alimentarsi con sicurezza ogni giorno.",
     "headline": "Pronto a raggiungere la vetta?",
-    "primary": "Inizia gratis",
-    "secondary": "Leggi le storie di successo"
+    "primary": "Inizia gratis"
   },
   "cta_description": "Unisciti agli atleti endurance che usano Coach Watts per allenarsi in modo più intelligente e alimentarsi con sicurezza ogni giorno.",
   "cta_headline": "Pronto a raggiungere la vetta?",
   "cta_primary": "Inizia gratis",
-  "cta_secondary": "Leggi le storie di successo",
   "footer": {
     "architecture": "Architettura",
     "cookies": "Cookie",
@@ -136,8 +134,7 @@
     "integrations": "Integrazioni",
     "pricing": "Prezzi",
     "pricing_badge": "Gratis",
-    "sign_in": "Accedi",
-    "stories": "Storie"
+    "sign_in": "Accedi"
   },
   "seo": {
     "home_title": "Coaching di resistenza con IA",
@@ -151,7 +148,6 @@
   "nav_pricing": "Prezzi",
   "nav_pricing_badge": "Gratis",
   "nav_sign_in": "Accedi",
-  "nav_stories": "Storie",
   "navigation_activities": "Attività",
   "navigation_admin": "Amministrazione",
   "navigation_analytics": "Analisi",

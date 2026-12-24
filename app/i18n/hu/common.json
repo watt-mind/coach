@@ -5,13 +5,11 @@
   "cta": {
     "description": "Csatlakozz az állóképességi sportolókhoz, akik a Coach Watts segítségével edzenek okosabban, és minden nap tudatosabban tervezik meg az energia-utánpótlásukat.",
     "headline": "Készen állsz okosabban edzeni?",
-    "primary": "Kezdj el ingyen",
-    "secondary": "Sikertörténetek olvasása"
+    "primary": "Kezdj el ingyen"
   },
   "cta_description": "Csatlakozz az állóképességi sportolókhoz, akik a Coach Watts segítségével edzenek okosabban, és minden nap magabiztosan frissítenek.",
   "cta_headline": "Készen állsz a csúcsra?",
   "cta_primary": "Kezdj el ingyen",
-  "cta_secondary": "Sikertörténetek olvasása",
   "footer": {
     "architecture": "Architektúra",
     "cookies": "Sütik",
@@ -136,8 +134,7 @@
     "integrations": "Integrációk",
     "pricing": "Árazás",
     "pricing_badge": "Ingyenes",
-    "sign_in": "Bejelentkezés",
-    "stories": "Történetek"
+    "sign_in": "Bejelentkezés"
   },
   "seo": {
     "home_title": "AI-alapú állóképességi edzés",
@@ -151,7 +148,6 @@
   "nav_pricing": "Árazás",
   "nav_pricing_badge": "Ingyenes",
   "nav_sign_in": "Bejelentkezés",
-  "nav_stories": "Történetek",
   "navigation_activities": "Tevékenységek",
   "navigation_admin": "Adminisztráció",
   "navigation_analytics": "Elemzések",

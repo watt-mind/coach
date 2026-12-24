@@ -5,13 +5,11 @@
   "cta": {
     "description": "Rejoignez les athlètes d'endurance qui utilisent Coach Watts pour s'entraîner plus intelligemment et s'alimenter en toute confiance chaque jour.",
     "headline": "Prêt à atteindre votre sommet ?",
-    "primary": "Commencer gratuitement",
-    "secondary": "Lire les témoignages de réussite"
+    "primary": "Commencer gratuitement"
   },
   "cta_description": "Rejoignez les athlètes d'endurance qui utilisent Coach Watts pour s'entraîner plus intelligemment et s'alimenter en toute confiance chaque jour.",
   "cta_headline": "Prêt à atteindre votre sommet ?",
   "cta_primary": "Commencer gratuitement",
-  "cta_secondary": "Lire les témoignages de réussite",
   "footer": {
     "architecture": "Architecture",
     "cookies": "Cookies",
@@ -136,8 +134,7 @@
     "integrations": "Intégrations",
     "pricing": "Tarifs",
     "pricing_badge": "Gratuit",
-    "sign_in": "Se connecter",
-    "stories": "Témoignages"
+    "sign_in": "Se connecter"
   },
   "seo": {
     "home_title": "Coaching d'endurance par IA",
@@ -151,7 +148,6 @@
   "nav_pricing": "Tarifs",
   "nav_pricing_badge": "Gratuit",
   "nav_sign_in": "Se connecter",
-  "nav_stories": "Témoignages",
   "navigation_activities": "Activités",
   "navigation_admin": "Admin",
   "navigation_analytics": "Analyses",
