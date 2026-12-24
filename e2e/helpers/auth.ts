@@ -5,7 +5,9 @@ export async function loginAs(
   email = process.env.E2E_TEST_USER_EMAIL ?? 'e2e-athlete@coachwatts.test'
 ) {
   const response = await page.request.post('/api/__e2e/login', {
-    data: { email }
+    data: { email },
+    // The server closes idle connections after 5 s, sometimes just as one is reused.
+    maxRetries: 2
   })
 
   if (!response.ok()) {

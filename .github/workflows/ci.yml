@@ -122,6 +122,16 @@ jobs:
       - name: Lint the workflows
         run: docker run --rm -v "$PWD:/repo:ro" -w /repo "$ACTIONLINT" -color
 
+      # This repository is public, so a pull request can run any code it likes. That
+      # must never reach our own machines (CW-645).
+      - name: Only use GitHub-hosted runners
+        if: ${{ !cancelled() }}
+        run: |
+          if grep -rnE '(^|[{,])[[:space:]]*["'\'']?runs-on["'\'']?:' .github/workflows | grep -vE 'runs-on: ubuntu-latest$'; then
+            echo '::error::The jobs above must run on ubuntu-latest.'
+            exit 1
+          fi
+
       - name: Setup pnpm
         if: ${{ !cancelled() }}
         uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
