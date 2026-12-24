@@ -31,6 +31,8 @@ Change a value there, not in a page.
 | Dense tables, calendar | `text-2xs` (12px), the smallest size                      |
 
 - Three weights: 400, `font-medium`, `font-semibold`. No `uppercase`, wide `tracking-*`, `italic`.
+- The title stands in the body, at the top left of the content, on every page that a menu leads to and on reading pages. It stands in the bar at the top only where the page is a tool that needs the whole height (calendar, map, chat, chart builder, plan architect) or a short step with a way back (connecting a service).
+- Pages with a row of tabs (settings, profile) show the name of the open tab as their title and don't center their content, so that the title stays where it is from tab to tab.
 - A page has one title. Add a line under it only when it tells the reader something, such as a date.
 - Stored values without a translation go through `enumLabel()`: `IN_PROGRESS` becomes `In progress`.
 - Dates go through `useFormat()`, which follows the interface language.
