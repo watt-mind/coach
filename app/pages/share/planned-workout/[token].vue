@@ -238,8 +238,8 @@
   // Meta tags for social sharing
   const pageTitle = computed(() =>
     workout.value
-      ? `${t.value('planned_meta_title', { title: workout.value.title })} | Coach Wattz`
-      : `${t.value('workout_meta_title_fallback')} | Coach Wattz`
+      ? `${t.value('planned_meta_title', { title: workout.value.title })} | Coach Watts`
+      : `${t.value('workout_meta_title_fallback')} | Coach Watts`
   )
   const pageDescription = computed(() => {
     if (workout.value) {

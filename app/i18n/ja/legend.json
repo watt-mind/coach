@@ -1,10 +1,10 @@
 {
   "completed": "完了",
-  "fuel_states": "燃料州",
-  "goal": "ゴール",
-  "missed": "逃した",
-  "personal_best": "個人ベスト",
+  "fuel_states": "補給状態",
+  "goal": "目標",
+  "missed": "未実施",
+  "personal_best": "自己ベスト",
   "plan": "プラン",
   "proposed": "提案",
-  "threshold": "しきい値"
+  "threshold": "閾値"
 }

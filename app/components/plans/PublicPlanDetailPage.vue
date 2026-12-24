@@ -929,7 +929,7 @@
   })
 
   const pageTitle = () =>
-    `${plan.value ? plan.value.name : t.value('public_training_plan')} | Coach Wattz`
+    `${plan.value ? plan.value.name : t.value('public_training_plan')} | Coach Watts`
   const pageDescription = () =>
     plan.value?.publicDescription ||
     plan.value?.publicHeadline ||

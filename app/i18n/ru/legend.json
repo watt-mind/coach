@@ -1,10 +1,10 @@
 {
-  "completed": "Завершенный",
-  "fuel_states": "Топливные штаты",
+  "completed": "Выполнено",
+  "fuel_states": "Уровни топлива",
   "goal": "Цель",
-  "missed": "Пропущенный",
+  "missed": "Пропущено",
   "personal_best": "Личный рекорд",
   "plan": "План",
-  "proposed": "Предложенный",
+  "proposed": "Предложено",
   "threshold": "Порог"
 }

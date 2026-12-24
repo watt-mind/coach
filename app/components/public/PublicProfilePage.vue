@@ -239,7 +239,7 @@
   useSeoMeta({
     title: () =>
       resolvedProfile.value?.settings?.seoTitle ||
-      `${resolvedProfile.value?.settings?.displayName || author.value?.name || t.value('pp_profile')} | Coach Wattz`,
+      `${resolvedProfile.value?.settings?.displayName || author.value?.name || t.value('pp_profile')} | Coach Watts`,
     description: () =>
       resolvedProfile.value?.settings?.seoDescription ||
       resolvedProfile.value?.settings?.bio ||

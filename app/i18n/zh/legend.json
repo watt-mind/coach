@@ -1,10 +1,10 @@
 {
-  "completed": "完全的",
-  "fuel_states": "燃料状态",
+  "completed": "已完成",
+  "fuel_states": "补给状态",
   "goal": "目标",
   "missed": "错过",
   "personal_best": "个人最佳",
   "plan": "计划",
-  "proposed": "建议的",
-  "threshold": "临界点"
+  "proposed": "建议中",
+  "threshold": "阈值"
 }

@@ -1,10 +1,10 @@
 {
-  "completed": "Terminé",
-  "fuel_states": "États du carburant",
+  "completed": "Réalisée",
+  "fuel_states": "États énergétiques",
   "goal": "Objectif",
-  "missed": "Manqués",
+  "missed": "Manquées",
   "personal_best": "Record personnel",
   "plan": "Plan",
-  "proposed": "Proposé",
+  "proposed": "Proposée",
   "threshold": "Seuil"
 }

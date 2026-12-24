@@ -1,7 +1,7 @@
 {
   "meter_used_calendar_day": "{used} van {limit} vandaag gebruikt",
   "meter_used_window": "{used} van {limit} gebruikt",
-  "meter_resets_at": "reset {time}",
+  "meter_resets_at": "reset om {time}",
   "meter_resets_midnight": "reset om middernacht",
   "meter_next_tier_supporter": "Supporter: {limit} per {window}",
   "meter_next_tier_pro": "Pro: {limit} per {window}",
@@ -20,7 +20,7 @@
   "operation_activity_recommendation": "Activiteitaanbeveling",
   "operation_meal_recommendation": "Maaltijdaanbeveling",
   "operation_generate_structured_workout": "Gestructureerde training genereren",
-  "operation_wellness_analysis": "Wellnessanalyse",
+  "operation_wellness_analysis": "Welzijnsanalyse",
   "operation_match_strength_exercise_defaults": "Standaardwaarden krachtoefeningen koppelen",
   "operation_chat_turn_start": "Start van chatantwoord",
   "operation_adjust_structured_workout": "Gestructureerde training aanpassen",

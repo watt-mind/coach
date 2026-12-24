@@ -208,7 +208,7 @@ export const WorkoutConverter = {
     const root = create({ version: '1.0', encoding: 'UTF-8' })
       .ele('workout_file')
       .ele('author')
-      .txt(workout.author || 'Coach Wattz')
+      .txt(workout.author || 'Coach Watts')
       .up()
       .ele('name')
       .txt(workout.title)
@@ -297,7 +297,7 @@ export const WorkoutConverter = {
       serial_number: 0,
       time_created: toFitTimestamp(new Date()),
       number: 0,
-      product_name: 'Coach Wattz'
+      product_name: 'Coach Watts'
     })
 
     const steps = expandRepeats(workout.steps)

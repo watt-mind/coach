@@ -6,28 +6,28 @@
   },
   "email": {
     "btn": "サポートに問い合わせる",
-    "desc": "具体的な問題がある場合や、個別のサポートが必要な場合は、メールをお送りください。できるだけ早くご返答いたします。",
+    "desc": "具体的な問題がある場合や、個別のサポートが必要な場合は、メールをお送りください。できるだけ早くご返信します。",
     "title": "メールサポート"
   },
   "form": {
     "email": "メール",
     "email_placeholder": "your@email.com",
     "message": "メッセージ",
-    "message_placeholder": "問題またはフィードバックについて説明してください...",
+    "message_placeholder": "問題やご意見を入力してください…",
     "name": "名前",
-    "name_placeholder": "あなたの名前",
+    "name_placeholder": "お名前",
     "sending_as": "送信者",
-    "subject": "主題",
-    "subject_placeholder": "これって何ですか？",
+    "subject": "件名",
+    "subject_placeholder": "ご用件は何ですか？",
     "submit": "メッセージを送信",
     "title": "メッセージを送信"
   },
   "github": {
-    "btn": "問題を開く",
-    "desc": "バグを見つけた場合や機能のリクエストがある場合は、GitHub リポジトリで問題を開いて進捗状況を追跡し、貢献してください。",
-    "title": "GitHub の問題"
+    "btn": "Issueを作成",
+    "desc": "バグを見つけた場合や機能のご要望がある場合は、GitHubリポジトリでIssueを作成してください。進捗を追跡し、開発に貢献できます。",
+    "title": "GitHub Issues"
   },
-  "subtitle": "お手伝いいたします。ご自分に最適なチャネルをお選びください。",
+  "subtitle": "お手伝いします。ご都合のよい方法をお選びください。",
   "title": "サポート",
   "meta_title": "サポート | Coach Watts",
   "meta_description": "Coach Wattsのサポートはこちら。Discordコミュニティに参加するか、サポートチームにお問い合わせください。",
@@ -35,7 +35,7 @@
     "error": "メッセージを送信できませんでした",
     "missing_content": "件名とメッセージは必須です",
     "missing_fields": "名前とメールアドレスは必須です",
-    "success": "メッセージは正常に送信されました。",
+    "success": "メッセージを送信しました！",
     "unknown_error": "不明なエラー"
   }
 }

@@ -197,8 +197,8 @@
   useSeoMeta({
     title: () =>
       author.value
-        ? `${author.value.displayName} | Coach Wattz`
-        : `${t.value('public_coach_title')} | Coach Wattz`,
+        ? `${author.value.displayName} | Coach Watts`
+        : `${t.value('public_coach_title')} | Coach Watts`,
     description: () => author.value?.bio || t.value('public_coach_meta_description')
   })
 

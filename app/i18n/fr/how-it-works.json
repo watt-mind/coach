@@ -5,13 +5,13 @@
   "step1_desc": "Connectez vos applications d'entraînement et de nutrition. Nous combinons Strava, Whoop, Garmin, Yazio et plus encore dans une chronologie de performance unique.",
   "step1_title": "Connecter les données",
   "step2_desc": "Notre IA modélise la fatigue, la récupération et la disponibilité énergétique pour vous montrer ce qui échappe aux graphiques standard.",
-  "step2_status": "Statut : Fatigue profonde détectée",
-  "step2_title": "Préparation du modèle",
+  "step2_status": "Statut : fatigue profonde détectée",
+  "step2_title": "Modéliser la disponibilité",
   "step3_desc": "Obtenez des objectifs nutritionnels avant, pendant et après l'entraînement en glucides, liquides et sodium en fonction de votre charge d'entraînement réelle.",
-  "step3_status1": "Carburant : Optimisé",
+  "step3_status1": "Ravitaillement : optimisé",
   "step3_status2": "Récupération : équilibrée",
   "step3_title": "Planifier le ravitaillement",
   "step4_desc": "Recevez des actions précises pour l'entraînement et la nutrition. Sachez s'il faut forcer, récupérer ou refaire le plein avant votre prochaine séance clé.",
-  "step4_quote": "Réserves faibles pour un travail au seuil. Ajoutez 60g de glucides 90min avant l'effort.",
-  "step4_title": "Exécuter quotidiennement"
+  "step4_quote": "Réserves faibles pour un travail au seuil. Ajoutez 60 g de glucides 90 min avant la sortie.",
+  "step4_title": "Agir au quotidien"
 }
