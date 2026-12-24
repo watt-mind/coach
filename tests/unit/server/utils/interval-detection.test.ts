@@ -7,6 +7,7 @@ import {
   resolveHrWorkThreshold,
   resolvePlannedStepTypes,
   resolveProviderIntervalTypes,
+  smoothData,
   timeWeightedMean
 } from '../../../../server/utils/interval-detection'
 import {
@@ -1442,5 +1443,80 @@ describe('easy steps of a plan that are typed as work (CW-1182)', () => {
     expect(getPlannedWorkIntervalsForAnalysis({ structuredWorkout: { steps } }, REFS)).toHaveLength(
       3
     )
+  })
+})
+
+describe('repeated efforts shorter than 30 seconds without a plan (CW-1184)', () => {
+  const FTP = 250
+  const detectWork = (segments: Array<[seconds: number, watts: number]>, smooth = false) => {
+    const watts = segments.flatMap(([seconds, value]) =>
+      Array.from({ length: seconds }, () => value)
+    )
+    const time = watts.map((_, index) => index)
+    const smoothed = smooth ? smoothData(watts, 30) : undefined
+    return detectIntervals(time, watts, 'power', FTP, undefined, smoothed).filter(
+      (interval) => interval.type === 'WORK'
+    )
+  }
+  const series = (reps: number, on: number, off: number): Array<[number, number]> =>
+    Array.from({ length: reps }, () => [
+      [on, 400],
+      [off, 120]
+    ]).flat() as Array<[number, number]>
+
+  it.each([
+    [15, 45],
+    [20, 40],
+    [29, 60]
+  ])('finds 10 x %i s with %i s easy', (on, off) => {
+    const work = detectWork([[600, 140], ...series(10, on, off), [600, 120]])
+
+    expect(work).toHaveLength(10)
+    work.forEach((interval, index) => {
+      if (on < 25) expect(interval.start_index).toBe(600 + index * (on + off))
+      expect(interval.avg_power).toBeGreaterThan(FTP)
+    })
+  })
+
+  it('finds a series next to a longer interval, which stays the same', () => {
+    const longer: Array<[number, number]> = [
+      [600, 140],
+      [600, 245],
+      [300, 120]
+    ]
+    const work = detectWork([...longer, ...series(8, 20, 40)])
+
+    expect(work).toHaveLength(9)
+    expect(work[0]).toEqual(detectWork(longer)[0])
+  })
+
+  it('ignores single surges, short groups and uneven surges', () => {
+    expect(
+      detectWork([
+        [900, 140],
+        [20, 450],
+        [900, 140]
+      ])
+    ).toHaveLength(0)
+    expect(detectWork([[900, 140], ...series(5, 20, 40), [900, 140]])).toHaveLength(0)
+    const gaps = [60, 95, 60, 150, 45, 210, 70, 120, 35, 80]
+    expect(
+      detectWork(
+        gaps.flatMap((gap, index): Array<[number, number]> => [
+          [15 + ((index * 5) % 5), 400],
+          [gap, 150]
+        ])
+      )
+    ).toHaveLength(0)
+  })
+
+  it.each([
+    // The wide smoothing of the analysis joins reps with short breaks, as before
+    [30, 30, false, 12],
+    [40, 20, false, 12],
+    [30, 30, true, 1],
+    [30, 90, true, 12]
+  ])('keeps the result for %i/%i s (smoothed: %s)', (on, off, smooth, count) => {
+    expect(detectWork([[600, 140], ...series(12, on, off), [600, 120]], smooth)).toHaveLength(count)
   })
 })
