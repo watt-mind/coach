@@ -83,7 +83,7 @@ describe('public coach start endpoint', () => {
     ])
 
     const mod = await import('../../../../../server/api/public/coaches/[slug]/start.get')
-    const result = await mod.default({ context: { params: { slug: 'coach-jane' } } })
+    const result = await mod.default({ context: { params: { slug: 'coach-jane' } } } as any)
 
     expect(result.viewer.isAuthenticated).toBe(true)
     expect(result.viewer.hasActiveCoach).toBe(true)

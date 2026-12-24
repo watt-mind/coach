@@ -505,11 +505,20 @@
                       class="rounded-lg bg-warning/5 p-4"
                     >
                       <p class="text-xs font-semibold text-warning">
-                        {{ t('athlete_detail_days_out', { count: getDaysUntil(event.date) }) }}
+                        {{
+                          t('athlete_detail_days_out', {
+                            count: Math.max(0, getDaysUntil(event.date))
+                          })
+                        }}
                       </p>
                       <p class="mt-2 font-semibold">{{ event.title }}</p>
-                      <p class="text-sm text-warning mt-1">
-                        {{ formatLongDate(event.date) }}
+                      <p class="text-sm text-muted mt-1">
+                        {{
+                          formatLocalizedDateRange(event.date, event.endDate, {
+                            dateStyle: 'medium',
+                            timeZone: 'UTC'
+                          })
+                        }}
                       </p>
                     </div>
                   </div>
@@ -753,7 +762,7 @@
   const { tr } = useCoachingI18n()
   const { t } = useTranslate('coaching')
   const { formatDateUTC } = useFormat()
-  const { formatLocalizedDate } = useLocalizedDate()
+  const { formatLocalizedDate, formatLocalizedDateRange } = useLocalizedDate()
   const route = useRoute()
   const router = useRouter()
   const coachingStore = useCoachingStore()

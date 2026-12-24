@@ -306,8 +306,8 @@ export const analyzeLast7NutritionTask = task({
       })
 
       // Calculate date range from nutrition data
-      const dateRangeStart = new Date(nutritionDays[nutritionDays.length - 1].date)
-      const dateRangeEnd = new Date(nutritionDays[0].date)
+      const dateRangeStart = new Date(nutritionDays[nutritionDays.length - 1]!.date)
+      const dateRangeEnd = new Date(nutritionDays[0]!.date)
 
       // Save both formats to the database and link nutrition entries
       await prisma.$transaction(async (tx) => {

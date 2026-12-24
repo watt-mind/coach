@@ -52,7 +52,7 @@ describe('update_workout_notes tool', () => {
 
       const result = await tools.update_workout_notes.execute(
         { workout_id: 'workout-1', notes: 'Felt strong on intervals' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(workoutRepository.getById).toHaveBeenCalledWith('workout-1', userId)
@@ -76,7 +76,7 @@ describe('update_workout_notes tool', () => {
 
       const result = await tools.update_workout_notes.execute(
         { workout_id: 'workout-1', notes: 'Replaced notes', mode: 'REPLACE' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(workoutRepository.update).toHaveBeenCalledWith('workout-1', {
@@ -102,7 +102,7 @@ describe('update_workout_notes tool', () => {
 
       const result = await tools.update_workout_notes.execute(
         { workout_id: 'planned-1', notes: 'Remember to warm up well' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(workoutRepository.getById).toHaveBeenCalledWith('planned-1', userId)
@@ -127,7 +127,7 @@ describe('update_workout_notes tool', () => {
 
       const result = await tools.update_workout_notes.execute(
         { workout_id: 'planned-1', notes: 'New description', mode: 'REPLACE' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(plannedWorkoutRepository.update).toHaveBeenCalledWith('planned-1', userId, {
@@ -147,7 +147,7 @@ describe('update_workout_notes tool', () => {
 
       const result = await tools.update_workout_notes.execute(
         { workout_id: 'unknown-id', notes: 'Some notes' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual({ error: 'Workout not found' })
@@ -158,7 +158,7 @@ describe('update_workout_notes tool', () => {
 
       const result = await tools.update_workout_notes.execute(
         { workout_id: 'workout-1', notes: 'Some notes' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual({ error: 'Failed to update notes: DB failure' })

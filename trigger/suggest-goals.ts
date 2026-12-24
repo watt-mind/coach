@@ -428,7 +428,7 @@ Identify any potential goal conflicts and provide resolution strategies.`
       logger.log(`Generating goal suggestions with Gemini (${aiSettings.aiModelPreference})`)
 
       // Generate structured suggestions
-      const suggestionsJson = await generateStructuredAnalysis(
+      const suggestionsJson = await generateStructuredAnalysis<{ suggested_goals?: unknown[] }>(
         prompt,
         goalSuggestionsSchema,
         aiSettings.aiModelPreference,

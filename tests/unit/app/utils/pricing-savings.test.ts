@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { PRICING_PLANS, calculateAnnualSavings, computeSavingsPercent } from '../../../../app/utils/pricing'
+import {
+  PRICING_PLANS,
+  calculateAnnualSavings,
+  computeSavingsPercent
+} from '../../../../app/utils/pricing'
 
 describe('computeSavingsPercent', () => {
   it('reports the real saving between a monthly and an annual price', () => {

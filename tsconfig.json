@@ -13,6 +13,12 @@
     },
     {
       "path": "./.nuxt/tsconfig.node.json"
+    },
+    {
+      "path": "./tsconfig.jobs.json"
+    },
+    {
+      "path": "./tsconfig.tests.json"
     }
   ]
 }

@@ -729,5 +729,14 @@
   "editor_type_testing_desc": "Een blok om je huidige prestaties te meten (FTP, VO2max of tijdritten).",
   "editor_type_transition": "Overgang/Off-season",
   "editor_type_transition_desc": "Mentaal en fysiek herstel met vrije activiteiten of crosstraining.",
-  "editor_update_failed": "Plan bijwerken mislukt"
+  "editor_update_failed": "Plan bijwerken mislukt",
+  "settings_title": "Planinstellingen wijzigen",
+  "settings_hint": "Nieuwe doelen gelden vanaf deze week. Opnieuw genereren vervangt de openstaande trainingen van het huidige blok. Latere blokken gebruiken de nieuwe instellingen zodra je ze genereert.",
+  "settings_availability": "Wekelijkse beschikbaarheid wijzigen",
+  "settings_save": "Alleen opslaan",
+  "settings_save_regenerate": "Opslaan en opnieuw genereren",
+  "settings_saved": "Planinstellingen opgeslagen",
+  "settings_save_failed": "Instellingen konden niet worden opgeslagen",
+  "settings_availability_saved": "Wekelijkse beschikbaarheid opgeslagen",
+  "settings_availability_load_failed": "Beschikbaarheid kon niet worden geladen"
 }

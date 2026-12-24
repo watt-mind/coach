@@ -196,6 +196,10 @@ function redisJobTags(job: Job): string[] {
 
 async function redisJobToRun(job: Job): Promise<TaskRunRecord> {
   const state = await job.getState()
+  if (!job.finishedOn && (state === 'completed' || state === 'failed')) {
+    // It finished after we read it, so our copy has no result yet.
+    job = (await mainTaskQueue.getJob(String(job.id))) ?? job
+  }
   const startedAtMs = job.processedOn || job.timestamp
   return {
     id: formatTaskRunId('redis', String(job.id)),

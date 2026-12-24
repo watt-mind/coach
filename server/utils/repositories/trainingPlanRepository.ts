@@ -8,16 +8,17 @@ export const trainingPlanRepository = {
     options: {
       include?: T
       select?: Prisma.TrainingPlanSelect
-    } = {}
+    } = {},
+    tx: Prisma.TransactionClient = prisma
   ) {
     if (options.select) {
-      return prisma.trainingPlan.findFirst({
+      return tx.trainingPlan.findFirst({
         where: { id, userId },
         select: options.select
       })
     }
     // We cast the return to allow T to drive the result type, leveraging Prisma's automatic inference
-    return prisma.trainingPlan.findFirst({
+    return tx.trainingPlan.findFirst({
       where: { id, userId },
       include: options.include
     }) as unknown as Promise<Prisma.TrainingPlanGetPayload<{ include: T }> | null>

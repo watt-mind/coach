@@ -1,6 +1,7 @@
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
+import { describeMultiDayGoalEvents, multiDayGoalEvents } from '../server/utils/event-schedule'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
@@ -163,7 +164,8 @@ export const dailyCoachTask = task({
           description: true,
           targetDate: true,
           eventDate: true,
-          priority: true
+          priority: true,
+          events: multiDayGoalEvents(userId)
         }
       }),
 
@@ -246,6 +248,7 @@ ${activeGoals
     if (g.description) goalLine += ` - ${g.description}`
     if (daysToTarget !== null) goalLine += ` | ${daysToTarget} days to target`
     if (daysToEvent !== null) goalLine += ` | Event in ${daysToEvent} days`
+    goalLine += describeMultiDayGoalEvents(g, ' | ')
 
     return goalLine
   })
@@ -326,7 +329,7 @@ CRITICAL INSTRUCTIONS:
 
     logger.log(`Generating suggestion with Gemini (${aiSettings.aiModelPreference})`)
 
-    const suggestion = await generateStructuredAnalysis(
+    const suggestion = await generateStructuredAnalysis<{ action: string; reason: string }>(
       prompt,
       suggestionSchema,
       aiSettings.aiModelPreference,

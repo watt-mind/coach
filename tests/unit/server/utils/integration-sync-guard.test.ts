@@ -4,7 +4,7 @@ const prismaMock = vi.hoisted(() => ({
   integration: {
     findFirst: vi.fn(),
     findMany: vi.fn(),
-    update: vi.fn()
+    updateMany: vi.fn()
   }
 }))
 
@@ -23,7 +23,7 @@ vi.mock('../../../../server/utils/task-dispatcher', () => ({
 describe('integration-sync-guard', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    prismaMock.integration.update.mockResolvedValue({})
+    prismaMock.integration.updateMany.mockResolvedValue({})
   })
 
   it('clears stale SYNCING status when no ingest task is running', async () => {
@@ -39,8 +39,8 @@ describe('integration-sync-guard', () => {
     })
 
     expect(result).toEqual({ blocked: false })
-    expect(prismaMock.integration.update).toHaveBeenCalledWith({
-      where: { id: 'integration-oura' },
+    expect(prismaMock.integration.updateMany).toHaveBeenCalledWith({
+      where: { id: 'integration-oura', syncStatus: 'SYNCING' },
       data: {
         syncStatus: 'FAILED',
         errorMessage: 'Previous sync did not complete'
@@ -61,7 +61,7 @@ describe('integration-sync-guard', () => {
     })
 
     expect(result).toEqual({ blocked: true, provider: 'oura', reason: 'provider' })
-    expect(prismaMock.integration.update).not.toHaveBeenCalled()
+    expect(prismaMock.integration.updateMany).not.toHaveBeenCalled()
   })
 
   it('clears stale integrations and allows sync-all when no tasks are running', async () => {
@@ -75,7 +75,7 @@ describe('integration-sync-guard', () => {
     const result = await resolveSyncAllBlock('user-1')
 
     expect(result).toEqual({ blocked: false })
-    expect(prismaMock.integration.update).toHaveBeenCalledTimes(1)
+    expect(prismaMock.integration.updateMany).toHaveBeenCalledTimes(1)
   })
 
   it('blocks sync-all when ingest-all is running', async () => {
@@ -87,7 +87,7 @@ describe('integration-sync-guard', () => {
     const result = await resolveSyncAllBlock('user-1')
 
     expect(result).toEqual({ blocked: true, provider: 'oura', reason: 'ingest-all' })
-    expect(prismaMock.integration.update).not.toHaveBeenCalled()
+    expect(prismaMock.integration.updateMany).not.toHaveBeenCalled()
   })
 
   it('blocks sync-all when a provider ingest task is actively running', async () => {
@@ -116,7 +116,7 @@ describe('integration-sync-guard', () => {
     })
 
     expect(result).toEqual({ blocked: true, provider: 'oura', reason: 'provider' })
-    expect(prismaMock.integration.update).not.toHaveBeenCalled()
+    expect(prismaMock.integration.updateMany).not.toHaveBeenCalled()
   })
 
   it('fails closed and blocks sync-all when the ingest-all run-status check errors (transient API failure)', async () => {
@@ -128,7 +128,7 @@ describe('integration-sync-guard', () => {
     const result = await resolveSyncAllBlock('user-1')
 
     expect(result).toEqual({ blocked: true, provider: 'oura', reason: 'ingest-all' })
-    expect(prismaMock.integration.update).not.toHaveBeenCalled()
+    expect(prismaMock.integration.updateMany).not.toHaveBeenCalled()
   })
 
   it('does not fail closed when the run-status check cleanly reports nothing running', async () => {
@@ -142,7 +142,7 @@ describe('integration-sync-guard', () => {
     const result = await resolveSyncAllBlock('user-1')
 
     expect(result).toEqual({ blocked: false })
-    expect(prismaMock.integration.update).toHaveBeenCalledTimes(1)
+    expect(prismaMock.integration.updateMany).toHaveBeenCalledTimes(1)
   })
 
   it('formats sync-in-progress messages for batch and provider blocks', async () => {

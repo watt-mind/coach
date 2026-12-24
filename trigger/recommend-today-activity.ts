@@ -1,6 +1,12 @@
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
+import {
+  describeEventDates,
+  multiDayEventGuidance,
+  notEndedEventWhere
+} from '../server/utils/event-schedule'
+import { eventDayCount } from '../shared/event-dates'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
@@ -404,10 +410,8 @@ export async function runRecommendTodayActivity(
       prisma.event.findMany({
         where: {
           userId,
-          date: {
-            gte: today,
-            lte: new Date(today.getTime() + 14 * 24 * 60 * 60 * 1000)
-          }
+          ...notEndedEventWhere(today),
+          date: { lte: new Date(today.getTime() + 14 * 24 * 60 * 60 * 1000) }
         },
         orderBy: { date: 'asc' }
       }),
@@ -652,9 +656,10 @@ UPCOMING EVENTS (Next 14 Days):
 ${upcomingEvents
   .map(
     (e) =>
-      `- ${formatDateUTC(e.date, 'EEE MMM dd')}: ${e.title} (${e.subType || e.type || 'Event'}) - Priority: ${e.priority || 'B'}`
+      `- ${formatDateUTC(e.date, 'EEE MMM dd')}: ${e.title} (${e.subType || e.type || 'Event'}) - Priority: ${e.priority || 'B'}${eventDayCount(e) > 1 ? ` - ${describeEventDates(e)}` : ''}`
   )
   .join('\n')}
+${multiDayEventGuidance(upcomingEvents)}
 `
     }
 

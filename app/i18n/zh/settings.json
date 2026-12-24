@@ -663,5 +663,6 @@
   "ai_consent_withdrawn_title": "已撤回 AI 许可",
   "ai_consent_withdrawn_desc": "你已撤回与我们的 AI 提供商 Google Gemini 共享数据的许可。自动分析已暂停。如果你自行启动 AI 功能，数据仍会被发送。",
   "ai_consent_allow_again": "重新允许",
-  "ai_consent_allowed_toast": "已允许使用 AI"
+  "ai_consent_allowed_toast": "已允许使用 AI",
+  "danger_modal_delete_account_email": "你正在删除账户 {email}。"
 }

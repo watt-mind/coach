@@ -2,6 +2,7 @@ import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { NoObjectGeneratedError } from 'ai'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
+import { describeMultiDayGoalEvents, multiDayGoalEvents } from '../server/utils/event-schedule'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
@@ -606,7 +607,8 @@ export async function runGenerateAthleteProfile(
         where: {
           userId,
           status: 'ACTIVE'
-        }
+        },
+        include: { events: multiDayGoalEvents(userId) }
       }),
       // Fetch current active plan
       prisma.weeklyTrainingPlan.findFirst({
@@ -748,6 +750,7 @@ Recent sleep: ${recentWellness
               if (daysToTarget !== null) goalInfo += `\n  Timeline: ${daysToTarget} days remaining`
               if (g.eventDate)
                 goalInfo += `\n  Event: ${g.eventType || 'race'} on ${formatStoredDay(g.eventDate, timezone)} (${daysToEvent} days)`
+              goalInfo += describeMultiDayGoalEvents(g, '\n  ')
               if (g.aiContext) goalInfo += `\n  Context: ${g.aiContext}`
 
               return goalInfo

@@ -37,7 +37,7 @@ describe('recommendationTools', () => {
         indoor_only: true,
         notes: 'Testing MyWhoosh sync'
       },
-      { toolCallId: 'tool-1', messages: [] }
+      { toolCallId: 'tool-1', messages: [], context: {} }
     )
 
     expect(result).toEqual(
@@ -68,9 +68,9 @@ describe('recommendationTools', () => {
       }
     } as any)
 
-    const result = await tools.recommend_workout.execute(
+    const result: any = await tools.recommend_workout.execute(
       { day_of_week: 2 },
-      { toolCallId: 'tool-1', messages: [] }
+      { toolCallId: 'tool-1', messages: [], context: {} }
     )
 
     expect(result.recommendation).toEqual(
@@ -101,9 +101,9 @@ describe('recommendationTools', () => {
       }
     } as any)
 
-    const result = await tools.recommend_workout.execute(
+    const result: any = await tools.recommend_workout.execute(
       { day_of_week: 3 },
-      { toolCallId: 'tool-1', messages: [] }
+      { toolCallId: 'tool-1', messages: [], context: {} }
     )
 
     expect(result.recommendation).toEqual(
@@ -137,9 +137,9 @@ describe('recommendationTools', () => {
       }
     } as any)
 
-    const result = await tools.recommend_workout.execute(
+    const result: any = await tools.recommend_workout.execute(
       { day_of_week: 4 },
-      { toolCallId: 'tool-1', messages: [] }
+      { toolCallId: 'tool-1', messages: [], context: {} }
     )
 
     expect(result.recommendation).toEqual(
@@ -172,9 +172,9 @@ describe('recommendationTools', () => {
       }
     } as any)
 
-    const result = await tools.recommend_workout.execute(
+    const result: any = await tools.recommend_workout.execute(
       { day_of_week: 6 },
-      { toolCallId: 'tool-1', messages: [] }
+      { toolCallId: 'tool-1', messages: [], context: {} }
     )
 
     expect(result.recommendation).toEqual(
@@ -193,7 +193,7 @@ describe('recommendationTools', () => {
 
       const result = await tools.get_recommendation_details.execute(
         { recommendation_id: 'rec1' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(recommendationRepository.findById).toHaveBeenCalledWith('rec1', userId)
@@ -205,7 +205,7 @@ describe('recommendationTools', () => {
 
       const result = await tools.get_recommendation_details.execute(
         { recommendation_id: 'rec1' },
-        { toolCallId: '1', messages: [] }
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result).toEqual({ error: 'Recommendation not found' })
@@ -220,10 +220,11 @@ describe('recommendationTools', () => {
       ]
       vi.mocked(recommendationRepository.list).mockResolvedValue(mockRecs as any)
 
-      const result = await tools.list_pending_recommendations.execute(
-        { status: 'ACTIVE' },
-        { toolCallId: '1', messages: [] }
-      )
+      const result = await tools.list_pending_recommendations.execute({ status: 'ACTIVE' } as any, {
+        toolCallId: '1',
+        messages: [],
+        context: {}
+      })
 
       expect(recommendationRepository.list).toHaveBeenCalledWith(userId, {
         status: 'ACTIVE',
@@ -239,9 +240,9 @@ describe('recommendationTools', () => {
       ]
       vi.mocked(recommendationRepository.list).mockResolvedValue(mockRecs as any)
 
-      const result = await tools.list_pending_recommendations.execute(
-        { status: 'ACTIVE', priority: 'HIGH' },
-        { toolCallId: '1', messages: [] }
+      const result: any = await tools.list_pending_recommendations.execute(
+        { status: 'ACTIVE', priority: 'HIGH' } as any,
+        { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(result.recommendations).toHaveLength(1)

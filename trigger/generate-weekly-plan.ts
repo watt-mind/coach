@@ -1,6 +1,11 @@
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
+import {
+  describeMultiDayGoalEvents,
+  multiDayGoalEvents,
+  multiDayEventGuidance
+} from '../server/utils/event-schedule'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { prisma } from '../server/utils/db'
 import { resolveNewWorkoutStartTime } from '../server/utils/default-start-time'
@@ -435,7 +440,8 @@ export async function runGenerateWeeklyPlan(payload: {
         eventDate: true,
         eventType: true,
         priority: true,
-        aiContext: true
+        aiContext: true,
+        events: multiDayGoalEvents(userId)
       }
     }),
 
@@ -585,6 +591,9 @@ CONTEXT FROM MASTER PLAN:
 - Target Weekly Volume: ${Math.round(fullContext.volumeTargetMinutes / 60)} hours
 - Target Weekly TSS: ${weekTssTarget ?? 'not set'}
 `
+      if (fullContext.block.plan.customInstructions) {
+        planContext += `- Athlete's instructions for the whole plan: ${fullContext.block.plan.customInstructions}\n`
+      }
       // Override phase instruction with strict block context
       phaseInstruction = `\nCURRENT PHASE: ${fullContext.block.type}. Focus strictly on ${fullContext.block.primaryFocus}. This is Week ${fullContext.weekNumber} of the block.`
     }
@@ -712,11 +721,13 @@ ${activeGoals
     if (daysToTarget !== null) goalInfo += `\n  Timeline: ${daysToTarget} days remaining`
     if (daysToEvent !== null)
       goalInfo += `\n  Event: ${g.eventType || 'race'} on ${formatStoredDay(g.eventDate!, timezone)} (${daysToEvent} days)`
+    goalInfo += describeMultiDayGoalEvents(g, '\n  ')
     if (g.aiContext) goalInfo += `\n  Context: ${g.aiContext}`
 
     return goalInfo
   })
   .join('\n\n')}
+${multiDayEventGuidance(activeGoals.flatMap((g) => g.events))}
 `
   } else {
     athleteContext += `

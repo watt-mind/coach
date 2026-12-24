@@ -1,7 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { runDeleteUserAccount } from '../../../../../server/utils/services/accountDeletionService'
+import {
+  runDeleteUserAccount,
+  scheduleAccountDeletion
+} from '../../../../../server/utils/services/accountDeletionService'
+import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
 
 const mocks = vi.hoisted(() => ({
   findUser: vi.fn(),
@@ -15,6 +19,9 @@ const mocks = vi.hoisted(() => ({
   retrieve: vi.fn(),
   cancel: vi.fn(),
   sessions: vi.fn(),
+  expire: vi.fn(),
+  readSession: vi.fn(),
+  accounts: vi.fn(),
   client: vi.fn(),
   garmin: vi.fn(),
   email: vi.fn()
@@ -23,7 +30,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('stripe', () => ({
   default: class {
     subscriptions = { list: mocks.list, retrieve: mocks.retrieve, cancel: mocks.cancel }
-    checkout = { sessions: { list: mocks.sessions } }
+    checkout = {
+      sessions: { list: mocks.sessions, expire: mocks.expire, retrieve: mocks.readSession }
+    }
     constructor(key: string) {
       mocks.client(key)
     }
@@ -32,6 +41,8 @@ vi.mock('stripe', () => ({
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: mocks.findUser, delete: mocks.deleteUser },
+    account: { findMany: mocks.accounts },
+    session: { deleteMany: vi.fn() },
     integration: { findFirst: vi.fn(async () => ({ id: 'garmin-1' })) },
     llmUsage: { updateMany: mocks.redactUsage },
     emailDelivery: { updateMany: mocks.updateDeliveries },
@@ -247,6 +258,7 @@ describe('runDeleteUserAccount and Stripe', () => {
     mocks.list.mockImplementation(() => {
       throw missing()
     })
+    mocks.sessions.mockRejectedValue(missing())
     mocks.retrieve.mockRejectedValue(missing())
     await run()
 
@@ -262,13 +274,50 @@ describe('runDeleteUserAccount and Stripe', () => {
     expect(mocks.deleteUser).toHaveBeenCalledTimes(1)
   })
 
-  it('deletes without a Stripe key', async () => {
+  it('keeps the user when there is no Stripe key to end a subscription with', async () => {
     vi.stubEnv('STRIPE_SECRET_KEY', '')
 
-    await run()
+    await expect(run()).rejects.toThrow('Stripe is not configured')
+    expect(mocks.deleteUser).not.toHaveBeenCalled()
 
+    userHas({ stripeCustomerId: null, stripeSubscriptionId: null })
+    await run()
     expect(mocks.client).not.toHaveBeenCalled()
     expect(mocks.deleteUser).toHaveBeenCalledTimes(1)
+  })
+
+  describe('open checkouts', () => {
+    const open = (id: string, userId: string) => ({ id, metadata: { userId } })
+
+    it('expires the ones of this user before it lists the subscriptions', async () => {
+      mocks.sessions.mockResolvedValue({ data: [open('cs_1', 'user-1'), open('cs_2', 'other')] })
+
+      await run()
+
+      expect(mocks.sessions).toHaveBeenCalledWith({
+        customer: 'cus_1',
+        status: 'open',
+        limit: 100
+      })
+      expect(mocks.expire.mock.calls).toEqual([['cs_1']])
+      expect(mocks.expire.mock.invocationCallOrder[0]!).toBeLessThan(
+        mocks.list.mock.invocationCallOrder[0]!
+      )
+    })
+
+    it('goes on when a checkout was paid meanwhile, and stops when it is still open', async () => {
+      mocks.sessions.mockResolvedValue({ data: [open('cs_1', 'user-1')] })
+      mocks.expire.mockRejectedValue(new Error('not open'))
+
+      mocks.readSession.mockResolvedValue({ status: 'open' })
+      await expect(run()).rejects.toThrow('not open')
+      expect(mocks.deleteUser).not.toHaveBeenCalled()
+
+      mocks.readSession.mockResolvedValue({ status: 'complete' })
+      await run()
+      expect(canceled()).toEqual(['sub_1'])
+      expect(mocks.deleteUser).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('keeps the user when no plan is configured to compare a live subscription with', async () => {
@@ -354,6 +403,113 @@ describe('runDeleteUserAccount and AI usage', () => {
   it('fails the deletion when the transaction is rolled back', async () => {
     mocks.transaction.mockRejectedValue(new Error('rolled back'))
     await expect(run()).rejects.toThrow('rolled back')
+  })
+})
+
+describe('scheduleAccountDeletion and Stripe', () => {
+  const schedule = () =>
+    scheduleAccountDeletion({ userId: 'user-1', actor: { type: 'self', id: 'user-1' } })
+
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.stubEnv('NUXT_STRIPE_SECRET_KEY', 'sk_test')
+    vi.stubEnv('NUXT_STRIPE_PRO_PRODUCT_ID', 'prod_pro')
+    vi.mocked(dispatchTask).mockResolvedValue({ id: 'job-1' })
+    mocks.accounts.mockResolvedValue([])
+    mocks.sessions.mockResolvedValue({ data: [] })
+    mocks.transaction.mockImplementation((steps) => Promise.all(steps))
+    userHas()
+    stripeHas([subscription('sub_1')])
+  })
+
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('cancels the subscription before the job starts', async () => {
+    await schedule()
+
+    expect(canceled()).toEqual(['sub_1'])
+    expect(mocks.cancel.mock.invocationCallOrder[0]!).toBeLessThan(
+      vi.mocked(dispatchTask).mock.invocationCallOrder[0]!
+    )
+  })
+
+  it('starts no deletion when Stripe fails', async () => {
+    mocks.cancel.mockRejectedValue(new Error('Stripe is down'))
+
+    await expect(schedule()).rejects.toMatchObject({ statusCode: 503 })
+
+    expect(dispatchTask).not.toHaveBeenCalled()
+  })
+
+  it('lets a worker without a Stripe key finish what the request settled', async () => {
+    await schedule()
+    vi.stubEnv('NUXT_STRIPE_SECRET_KEY', '')
+    vi.stubEnv('STRIPE_SECRET_KEY', '')
+
+    await runDeleteUserAccount(vi.mocked(dispatchTask).mock.calls[0]![1] as any)
+
+    expect(mocks.deleteUser).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('scheduleAccountDeletion and Sign in with Apple', () => {
+  const appleFetch = vi.fn()
+  const schedule = () =>
+    scheduleAccountDeletion({ userId: 'user-1', actor: { type: 'self', id: 'user-1' } })
+
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.stubGlobal('fetch', appleFetch)
+    vi.stubEnv('APPLE_ID', 'com.example.web')
+    vi.stubEnv('APPLE_CLIENT_SECRET', 'client-secret')
+    vi.mocked(dispatchTask).mockResolvedValue({ id: 'job-1' })
+    userHas({ stripeCustomerId: null, stripeSubscriptionId: null })
+    mocks.accounts.mockResolvedValue([{ refresh_token: 'refresh-1', access_token: 'access-1' }])
+    appleFetch.mockResolvedValue({ ok: true, status: 200 })
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+  })
+
+  it('revokes the stored token once', async () => {
+    await expect(schedule()).resolves.toMatchObject({ success: true })
+
+    expect(mocks.accounts.mock.calls[0]![0].where).toEqual({ userId: 'user-1', provider: 'apple' })
+    expect(appleFetch).toHaveBeenCalledTimes(1)
+    const [url, request] = appleFetch.mock.calls[0]!
+    expect(url).toBe('https://appleid.apple.com/auth/revoke')
+    expect(Object.fromEntries(request.body)).toEqual({
+      client_id: 'com.example.web',
+      client_secret: 'client-secret',
+      token: 'refresh-1',
+      token_type_hint: 'refresh_token'
+    })
+  })
+
+  it('deletes the account when Apple fails, and logs no token', async () => {
+    appleFetch.mockResolvedValue({ ok: false, status: 400 })
+
+    await expect(schedule()).resolves.toMatchObject({ success: true, jobId: 'job-1' })
+    const logged = JSON.stringify(vi.mocked(console.error).mock.calls)
+    expect(logged).toContain('Apple answered 400')
+    expect(logged).not.toMatch(/refresh-1|client-secret/)
+  })
+
+  it('asks Apple nothing for an account without an Apple login', async () => {
+    mocks.accounts.mockResolvedValue([])
+    await schedule()
+    expect(appleFetch).not.toHaveBeenCalled()
+  })
+
+  it('revokes nothing when the deletion could not be scheduled', async () => {
+    vi.mocked(dispatchTask).mockRejectedValue(new Error('queue down'))
+    await expect(schedule()).rejects.toThrow('queue down')
+    expect(appleFetch).not.toHaveBeenCalled()
   })
 })
 

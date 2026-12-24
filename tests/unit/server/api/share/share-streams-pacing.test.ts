@@ -141,12 +141,12 @@ function makeRawSplitsWorkout() {
 
 async function callShareStreams() {
   const mod = await import('../../../../../server/api/share/workouts/[token]/streams.get')
-  return mod.default({ context: { params: { token: SHARE_TOKEN } } })
+  return mod.default({ context: { params: { token: SHARE_TOKEN } } } as any)
 }
 
 async function callOwnerStreams() {
   const mod = await import('../../../../../server/api/workouts/[id]/streams.get')
-  return mod.default({ context: { params: { id: 'workout-1' } } })
+  return mod.default({ context: { params: { id: 'workout-1' } } } as any)
 }
 
 describe('GET /api/share/workouts/[token]/streams pacing verdict gate (CW-441)', () => {

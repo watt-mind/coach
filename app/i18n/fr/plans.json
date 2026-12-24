@@ -729,5 +729,14 @@
   "editor_type_testing_desc": "Un bloc dédié à la mesure de vos performances (FTP, VO2 max ou contre-la-montre).",
   "editor_type_transition": "Transition/Intersaison",
   "editor_type_transition_desc": "Récupération mentale et physique avec des activités libres ou du cross-training.",
-  "editor_update_failed": "Impossible de mettre à jour le plan"
+  "editor_update_failed": "Impossible de mettre à jour le plan",
+  "settings_title": "Modifier les réglages du plan",
+  "settings_hint": "Les nouveaux objectifs s'appliquent dès cette semaine. La régénération remplace les séances à venir du bloc actuel. Les blocs suivants utiliseront les nouveaux réglages lorsque vous les générerez.",
+  "settings_availability": "Modifier les disponibilités hebdomadaires",
+  "settings_save": "Enregistrer seulement",
+  "settings_save_regenerate": "Enregistrer et régénérer",
+  "settings_saved": "Réglages du plan enregistrés",
+  "settings_save_failed": "Impossible d'enregistrer les réglages",
+  "settings_availability_saved": "Disponibilités hebdomadaires enregistrées",
+  "settings_availability_load_failed": "Impossible de charger les disponibilités"
 }

@@ -95,8 +95,8 @@
     })
   }
 
-  function save() {
-    const dataToSave = availability.value.map((day) => {
+  function getAvailability() {
+    return availability.value.map((day) => {
       const slots = day.slots || []
       if (slots.length === 0) return { ...day }
       return {
@@ -118,8 +118,13 @@
         indoorOnly: slots.every((s: any) => s.indoorOnly)
       }
     })
-    emit('save', dataToSave)
   }
+
+  function save() {
+    emit('save', getAvailability())
+  }
+
+  defineExpose({ getAvailability })
 
   const activityTypes = Object.keys(WORKOUT_ICONS)
     .sort()

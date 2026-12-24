@@ -13,5 +13,20 @@ export function useLocalizedDate() {
     return new Intl.DateTimeFormat(tolgee.value?.getLanguage() || 'en', options).format(value)
   }
 
-  return { formatLocalizedDate }
+  /** One date, or a range such as "May 1 – 3, 2026" when `end` is a later one. */
+  const formatLocalizedDateRange = (
+    start: string | Date,
+    end: string | Date | null | undefined,
+    options: Intl.DateTimeFormatOptions
+  ) => {
+    const first = new Date(start)
+    const last = new Date(end || start)
+    if (!(last > first)) return formatLocalizedDate(start, options)
+    return new Intl.DateTimeFormat(tolgee.value?.getLanguage() || 'en', options).formatRange(
+      first,
+      last
+    )
+  }
+
+  return { formatLocalizedDate, formatLocalizedDateRange }
 }

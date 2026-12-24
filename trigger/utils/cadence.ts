@@ -7,12 +7,7 @@ const HIGH_CADENCE_PATTERNS = [
   /\b95\+\s*rpm\b/i
 ]
 
-const RECOVERY_CADENCE_PATTERNS = [
-  /recovery/i,
-  /easy/i,
-  /standard cadence/i,
-  /settle/i
-]
+const RECOVERY_CADENCE_PATTERNS = [/recovery/i, /easy/i, /standard cadence/i, /settle/i]
 
 const VARIATION_INTENT_PATTERNS = [
   /cadence variation/i,
@@ -86,11 +81,7 @@ function joinHintText(step: any, parentStep?: any): string {
     .join(' ')
 }
 
-export function resolveCyclingCadence(
-  step: any,
-  parentStep?: any,
-  stepIndex?: number
-): number {
+export function resolveCyclingCadence(step: any, parentStep?: any, stepIndex?: number): number {
   const explicit = toPositiveNumber(step?.cadence)
   if (explicit) return Math.round(explicit)
 

@@ -729,5 +729,14 @@
   "editor_type_testing_desc": "Un bloque para medir el rendimiento actual (FTP, VO2 máx. o contrarrelojes).",
   "editor_type_transition": "Transición/Fuera de temporada",
   "editor_type_transition_desc": "Recuperación mental y física con actividades libres o entrenamiento cruzado.",
-  "editor_update_failed": "No se pudo actualizar el plan"
+  "editor_update_failed": "No se pudo actualizar el plan",
+  "settings_title": "Cambiar ajustes del plan",
+  "settings_hint": "Los nuevos objetivos se aplican desde esta semana. Al regenerar se sustituyen los entrenamientos pendientes del bloque actual. Los bloques posteriores usarán los nuevos ajustes cuando los generes.",
+  "settings_availability": "Cambiar disponibilidad semanal",
+  "settings_save": "Solo guardar",
+  "settings_save_regenerate": "Guardar y regenerar",
+  "settings_saved": "Ajustes del plan guardados",
+  "settings_save_failed": "No se pudieron guardar los ajustes",
+  "settings_availability_saved": "Disponibilidad semanal guardada",
+  "settings_availability_load_failed": "No se pudo cargar la disponibilidad"
 }

@@ -119,13 +119,13 @@ const workoutFactsCommand = new Command('workout-facts')
         workout,
         sportSettings,
         plannedWorkout: workout.plannedWorkout,
-        userProfile
+        userProfile: userProfile ?? undefined
       })
       const factsV2 = buildWorkoutAnalysisFactsV2({
         workout,
         sportSettings,
         plannedWorkout: workout.plannedWorkout,
-        userProfile
+        userProfile: userProfile ?? undefined
       })
 
       if (options.json) {

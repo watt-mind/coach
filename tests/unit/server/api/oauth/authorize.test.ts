@@ -82,7 +82,7 @@ describe('POST /api/oauth/authorize', () => {
     ['missing user', {}, {}],
     ['missing user ID', { user: {} }, {}],
     ['empty user ID', { user: { id: '' } }, {}]
-  ])('rejects %s before creating a code', async (_name, session, headers) => {
+  ])('rejects %s before creating a code', async (_name, session, headers: any) => {
     getServerSession.mockResolvedValue(session)
     const handler = await getHandler()
     await expect(
@@ -94,7 +94,7 @@ describe('POST /api/oauth/authorize', () => {
           scope: 'health:read workout:write offline_access',
           action: 'approve'
         }
-      })
+      } as any)
     ).rejects.toMatchObject({ statusCode: 401 })
     expect(getEffectiveUserId).not.toHaveBeenCalled()
     expect(findUnique).not.toHaveBeenCalled()
@@ -111,7 +111,7 @@ describe('POST /api/oauth/authorize', () => {
         redirect_uri: 'https://example.com/callback',
         action: 'approve'
       }
-    })
+    } as any)
     expect(createAuthCode).toHaveBeenCalledWith(
       expect.objectContaining({ userId: 'effective-session-user' })
     )
@@ -137,7 +137,7 @@ describe('POST /api/oauth/authorize', () => {
         Object.entries(payload).forEach(([key, value]) => form.set(key, value))
         body = form
       }
-      const result = await (await getHandler())({ body })
+      const result = await (await getHandler())({ body } as any)
       expect(result).toMatchObject({
         statusCode: 303,
         location: 'https://example.com/callback?code=auth-code-123&state=state-123'
@@ -169,7 +169,7 @@ describe('POST /api/oauth/authorize', () => {
           action: 'approve',
           ...invalid
         }
-      })
+      } as any)
     ).rejects.toMatchObject({ statusCode: 400 })
     expect(createAuthCode).not.toHaveBeenCalled()
   })
@@ -183,7 +183,7 @@ describe('POST /api/oauth/authorize', () => {
           action: 'approve',
           ...overrides
         }
-      })
+      } as any)
 
     beforeEach(() => {
       findUnique.mockResolvedValue({
@@ -232,7 +232,7 @@ describe('POST /api/oauth/authorize', () => {
         code_challenge: 'challenge',
         action: 'approve'
       }
-    })
+    } as any)
     if (allowed) {
       await expect(result).resolves.toMatchObject({ statusCode: 303 })
       // The exact URI is stored, so the token endpoint comparison still holds.
@@ -257,7 +257,7 @@ describe('POST /api/oauth/authorize', () => {
       }
     }
 
-    const result = await handler(event)
+    const result = await handler(event as any)
 
     expect(getServerSession).toHaveBeenCalledWith(event)
     expect(getEffectiveUserId).not.toHaveBeenCalled()
@@ -287,7 +287,7 @@ describe('POST /api/oauth/authorize', () => {
       }
     }
 
-    const result = await handler(event)
+    const result = await handler(event as any)
 
     expect(createAuthCode).not.toHaveBeenCalled()
     expect(result).toMatchObject({
@@ -308,7 +308,7 @@ describe('POST /api/oauth/authorize', () => {
           redirect_uri: 'https://example.com/callback',
           action: 'approve'
         }
-      })
+      } as any)
     ).rejects.toMatchObject({
       statusCode: 403,
       message: expect.stringContaining('Exit the athlete view')
@@ -320,13 +320,13 @@ describe('POST /api/oauth/authorize', () => {
     getServerSession.mockResolvedValue({ user: { id: 'athlete-1', isCoaching: true } })
     const handler = await getHandler()
 
-    const result = await handler({
+    const result: any = await handler({
       body: {
         client_id: 'client-1',
         redirect_uri: 'https://example.com/callback',
         action: 'deny'
       }
-    })
+    } as any)
 
     expect(result.location).toContain('error=access_denied')
     expect(createAuthCode).not.toHaveBeenCalled()
@@ -342,7 +342,7 @@ describe('POST /api/oauth/authorize', () => {
         redirect_uri: 'https://example.com/callback',
         action: 'approve'
       }
-    })
+    } as any)
 
     expect(createAuthCode).toHaveBeenCalledWith(expect.objectContaining({ userId: 'user-1' }))
   })
@@ -358,7 +358,7 @@ describe('POST /api/oauth/authorize', () => {
           redirect_uri: 'https://example.com/callback',
           action: 'approve'
         }
-      })
+      } as any)
     ).rejects.toMatchObject({
       message: 'Account deactivated',
       statusCode: 403
@@ -372,7 +372,7 @@ describe('POST /api/oauth/authorize', () => {
     const handler = await getHandler()
 
     await expect(
-      handler({ body: { client_id: 'client-1', action: 'approve' } })
+      handler({ body: { client_id: 'client-1', action: 'approve' } } as any)
     ).rejects.toMatchObject({
       message: 'Missing required fields.',
       statusCode: 400
@@ -390,7 +390,7 @@ describe('POST /api/oauth/authorize', () => {
           redirect_uri: 'https://example.com/callback',
           action: 'approve'
         }
-      })
+      } as any)
     ).rejects.toMatchObject({ message: 'Invalid client_id.', statusCode: 400 })
     expect(createAuthCode).not.toHaveBeenCalled()
   })
@@ -405,7 +405,7 @@ describe('POST /api/oauth/authorize', () => {
           redirect_uri: 'https://malicious.example/callback',
           action: 'approve'
         }
-      })
+      } as any)
     ).rejects.toMatchObject({
       message:
         'The redirect_uri provided does not match any registered redirect URIs for this application.',
@@ -424,7 +424,7 @@ describe('POST /api/oauth/authorize', () => {
       }).toString()
     }
 
-    const result = await handler(event)
+    const result = await handler(event as any)
 
     expect(result).toMatchObject({
       location:
@@ -442,7 +442,7 @@ describe('POST /api/oauth/authorize', () => {
       action: 'deny'
     }))
 
-    const result = await handler({ body: {} })
+    const result = await handler({ body: {} } as any)
 
     expect(result).toMatchObject({
       location:

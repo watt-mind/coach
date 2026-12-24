@@ -33,7 +33,10 @@ describe('profileTools', () => {
 
       vi.mocked(userRepository.getById).mockResolvedValue(mockUser as any)
 
-      const result = await tools.get_user_profile.execute({}, { toolCallId: '1', messages: [] })
+      const result = await tools.get_user_profile.execute(
+        {},
+        { toolCallId: '1', messages: [], context: {} }
+      )
 
       expect(userRepository.getById).toHaveBeenCalledWith(userId)
       expect(result).toEqual({
@@ -62,7 +65,10 @@ describe('profileTools', () => {
     it('should return error when user does not exist', async () => {
       vi.mocked(userRepository.getById).mockResolvedValue(null)
 
-      const result = await tools.get_user_profile.execute({}, { toolCallId: '1', messages: [] })
+      const result = await tools.get_user_profile.execute(
+        {},
+        { toolCallId: '1', messages: [], context: {} }
+      )
 
       expect(userRepository.getById).toHaveBeenCalledWith(userId)
       expect(result).toEqual({ error: 'Profile not found' })
@@ -75,7 +81,7 @@ describe('profileTools', () => {
 
       const result = await tools.update_user_profile.execute(
         { gender: 'Male' },
-        { toolCallId: '2', messages: [] }
+        { toolCallId: '2', messages: [], context: {} }
       )
 
       expect(userRepository.update).toHaveBeenCalledWith(userId, { sex: 'Male' })
@@ -91,7 +97,7 @@ describe('profileTools', () => {
 
       await tools.update_user_profile.execute(
         { sex: 'Female', gender: 'Male' },
-        { toolCallId: '3', messages: [] }
+        { toolCallId: '3', messages: [], context: {} }
       )
 
       expect(userRepository.update).toHaveBeenCalledWith(userId, { sex: 'Female' })
@@ -105,7 +111,10 @@ describe('profileTools', () => {
       vi.mocked(userRepository.update).mockResolvedValue({ id: userId, height: 182.88 } as any)
 
       // "set my height to 6 feet" -> tool receives 6 (interpreted in user's preferred units)
-      await tools.update_user_profile.execute({ height: 6 }, { toolCallId: '4', messages: [] })
+      await tools.update_user_profile.execute(
+        { height: 6 },
+        { toolCallId: '4', messages: [], context: {} }
+      )
 
       expect(userRepository.update).toHaveBeenCalledWith(userId, { height: 6 * 2.54 })
     })
@@ -117,7 +126,10 @@ describe('profileTools', () => {
       } as any)
       vi.mocked(userRepository.update).mockResolvedValue({ id: userId, height: 180 } as any)
 
-      await tools.update_user_profile.execute({ height: 180 }, { toolCallId: '5', messages: [] })
+      await tools.update_user_profile.execute(
+        { height: 180 },
+        { toolCallId: '5', messages: [], context: {} }
+      )
 
       expect(userRepository.update).toHaveBeenCalledWith(userId, { height: 180 })
     })

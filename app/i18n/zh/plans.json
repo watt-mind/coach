@@ -729,5 +729,14 @@
   "editor_type_testing_desc": "专门测量当前表现的周期（FTP、最大摄氧量或计时赛）。",
   "editor_type_transition": "过渡/休赛期",
   "editor_type_transition_desc": "通过自由活动或交叉训练实现身心恢复。",
-  "editor_update_failed": "无法更新计划"
+  "editor_update_failed": "无法更新计划",
+  "settings_title": "更改计划设置",
+  "settings_hint": "新目标从本周起生效。重新生成会替换当前训练阶段中未完成的训练。后续阶段在生成时使用新设置。",
+  "settings_availability": "更改每周可用时间",
+  "settings_save": "仅保存",
+  "settings_save_regenerate": "保存并重新生成",
+  "settings_saved": "计划设置已保存",
+  "settings_save_failed": "无法保存设置",
+  "settings_availability_saved": "每周可用时间已保存",
+  "settings_availability_load_failed": "无法加载可用时间"
 }

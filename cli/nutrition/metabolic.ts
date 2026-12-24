@@ -35,7 +35,9 @@ const metabolicCommand = new Command('metabolic')
       process.exit(1)
     }
 
-    console.log(chalk[isProd ? 'yellow' : 'blue'](`Using ${isProd ? 'PRODUCTION' : 'DEVELOPMENT'} database.`))
+    console.log(
+      chalk[isProd ? 'yellow' : 'blue'](`Using ${isProd ? 'PRODUCTION' : 'DEVELOPMENT'} database.`)
+    )
 
     const pool = new pg.Pool({ connectionString })
     const adapter = new PrismaPg(pool)

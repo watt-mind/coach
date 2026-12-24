@@ -6,7 +6,10 @@ const read = (file: string) => readFileSync(resolve(__dirname, '../../..', file)
 
 /** The instructions of the `deps` stage that install native modules, without Dockerfile comments. */
 function nativePolicy(file: string) {
-  const stage = read(file).split(/^FROM base AS deps$/m)[1]?.split(/^FROM /m)[0] ?? ''
+  const stage =
+    read(file)
+      .split(/^FROM base AS deps$/m)[1]
+      ?.split(/^FROM /m)[0] ?? ''
   const [instructions = '', script = ''] = stage
     .slice(stage.indexOf('ENV PNPM_CONFIG_SIDE_EFFECTS_CACHE'))
     .split("<<'EOS'\n")

@@ -3,6 +3,9 @@ import chalk from 'chalk'
 import { prisma } from '../../server/utils/db'
 import { calculateHrZones, calculatePowerZones, type Zone } from '../../server/utils/zones'
 
+/** `Zone` is an interface, which Prisma does not accept as JSON. */
+const zonesJson = (zones: Zone[]) => zones.map((zone) => ({ ...zone }))
+
 const migrateZonesCommand = new Command('migrate-zones')
 
 /**
@@ -108,8 +111,8 @@ async function recomputeExistingProfiles(dryRun: boolean) {
       await prisma.sportSettings.update({
         where: { id: profile.id },
         data: {
-          ...(hrZones.length > 0 ? { hrZones } : {}),
-          ...(powerZones.length > 0 ? { powerZones } : {})
+          ...(hrZones.length > 0 ? { hrZones: zonesJson(hrZones) } : {}),
+          ...(powerZones.length > 0 ? { powerZones: zonesJson(powerZones) } : {})
         }
       })
     }
@@ -199,8 +202,8 @@ migrateZonesCommand
             await prisma.sportSettings.update({
               where: { id: existingDefault.id },
               data: {
-                hrZones: finalHrZones,
-                powerZones: finalPowerZones,
+                hrZones: zonesJson(finalHrZones),
+                powerZones: zonesJson(finalPowerZones),
                 ftp: user.ftp,
                 maxHr: user.maxHr,
                 lthr: user.lthr,
@@ -228,8 +231,8 @@ migrateZonesCommand
                 lthr: user.lthr,
                 maxHr: user.maxHr,
                 restingHr: user.restingHr,
-                hrZones: finalHrZones,
-                powerZones: finalPowerZones,
+                hrZones: zonesJson(finalHrZones),
+                powerZones: zonesJson(finalPowerZones),
                 warmupTime: 10,
                 cooldownTime: 10,
                 loadPreference: 'POWER_HR_PACE'

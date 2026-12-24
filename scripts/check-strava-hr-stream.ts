@@ -108,7 +108,7 @@ async function checkStravaHRStream() {
       console.log(`\n   First ${sampleSize} HR readings: ${sample.join(', ')} bpm`)
 
       console.log('\n💡 You can store this data by running:')
-      console.log('   npx tsx scripts/test-strava-pacing.ts')
+      console.log('   pnpm cw:cli backfill strava-streams --user <email> --dry-run')
     } else {
       console.log('   ❌ NO HR stream data available from Strava')
       console.log('   This likely means the activity was recorded without a heart rate monitor')

@@ -221,5 +221,6 @@
   "metric_pace_5k": "Allure 5 km (min/km)",
   "metric_pace_10k": "Allure 10 km (min/km)",
   "metric_vo2max": "VO2 Max",
-  "metric_workouts": "Séances"
+  "metric_workouts": "Séances",
+  "card_running": "En cours"
 }

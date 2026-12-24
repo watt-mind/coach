@@ -17,7 +17,7 @@ function checkPluginRegistration(): { missing: string[]; registered: string[] } 
     encoding: 'utf8'
   })
   const nsMatches = [...vueOutput.matchAll(/useTranslate\(['"]([^'"]+)['"]\)/g)]
-  const usedNamespaces = [...new Set(nsMatches.map((m) => m[1]))]
+  const usedNamespaces = [...new Set(nsMatches.map((m) => m[1]!))]
 
   const missing: string[] = []
   const registered: string[] = []

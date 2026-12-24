@@ -45,17 +45,19 @@ describe('dispatch consent revalidation', () => {
       emailPreferences: [{ channel: 'EMAIL', globalUnsubscribe: false, workoutAnalysis: true }]
     }
     suppression = null
-    vi.mocked(prisma.emailDelivery.findUnique).mockImplementation(async () => ({ ...row }))
-    vi.mocked(prisma.user.findUnique).mockImplementation(async () => user)
-    vi.mocked(prisma.emailSuppression.findFirst).mockImplementation(async () => suppression)
-    vi.mocked(prisma.emailDelivery.updateMany).mockImplementation(async ({ data }: any) => {
+    vi.mocked(prisma.emailDelivery.findUnique).mockImplementation((async () => ({ ...row })) as any)
+    vi.mocked(prisma.user.findUnique).mockImplementation((async () => user) as any)
+    vi.mocked(prisma.emailSuppression.findFirst).mockImplementation(
+      (async () => suppression) as any
+    )
+    vi.mocked(prisma.emailDelivery.updateMany).mockImplementation((async ({ data }: any) => {
       Object.assign(row, data)
       return { count: 1 }
-    })
-    vi.mocked(prisma.emailDelivery.update).mockImplementation(async ({ data }: any) => {
+    }) as any)
+    vi.mocked(prisma.emailDelivery.update).mockImplementation((async ({ data }: any) => {
       Object.assign(row, data)
       return { ...row }
-    })
+    }) as any)
     send.mockResolvedValue({ data: { id: 'provider-1' }, error: null })
     vi.mocked(getResend).mockReturnValue({ emails: { send } } as any)
     vi.stubEnv('INTERNAL_API_TOKEN', 'test-token')
@@ -73,10 +75,10 @@ describe('dispatch consent revalidation', () => {
     for (const gate of ['global', 'template', 'status', 'suppression']) {
       it(`suppresses ${status} after ${gate} changes following queueing`, async () => {
         vi.stubEnv('DISABLE_EMAILS', 'true')
-        vi.mocked(prisma.emailDelivery.create).mockImplementation(async ({ data }: any) => {
+        vi.mocked(prisma.emailDelivery.create).mockImplementation((async ({ data }: any) => {
           Object.assign(row, data)
           return { ...row }
-        })
+        }) as any)
         const queued = await EmailDeliveryService.runSendEmail({
           userId: user.id,
           toEmail: row.toEmail,

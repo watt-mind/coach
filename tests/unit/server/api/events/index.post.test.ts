@@ -79,6 +79,23 @@ describe('POST /api/events', () => {
     expect(result).toMatchObject({ success: true, event: { id: 'ev-1' } })
   })
 
+  it('stores the last day of an event over several days (CW-1219)', async () => {
+    const mod = await import('../../../../../server/api/events/index.post')
+    const post = async (endDate: string) => {
+      readBody.mockResolvedValue({ title: 'Tour', date: '2026-05-01T00:00:00.000Z', endDate })
+      return mod.default({} as any)
+    }
+
+    await post('2026-05-03')
+    expect(create.mock.calls[0]![1].endDate).toEqual(new Date('2026-05-03T00:00:00Z'))
+    await post('2026-05-01')
+    expect(create.mock.calls[1]![1].endDate).toBeNull()
+    await expect(post('2026-04-30')).rejects.toMatchObject({ statusCode: 400 })
+    await expect(post('9999-05-01')).rejects.toMatchObject({ statusCode: 400 })
+    await expect(post('soon')).rejects.toMatchObject({ statusCode: 400 })
+    expect(create).toHaveBeenCalledTimes(2)
+  })
+
   it('rejects invalid input', async () => {
     readBody.mockResolvedValue({ title: '' })
 

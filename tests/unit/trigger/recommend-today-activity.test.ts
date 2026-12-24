@@ -172,7 +172,7 @@ describe('recommendTodayActivityTask', () => {
     const { recommendTodayActivityTask } = await import('../../../trigger/recommend-today-activity')
 
     await expect(
-      recommendTodayActivityTask.run({
+      (recommendTodayActivityTask as any).run({
         userId: 'user-1',
         date: new Date('2026-03-10T00:00:00.000Z'),
         source: 'AUTOMATIC'
@@ -185,7 +185,7 @@ describe('recommendTodayActivityTask', () => {
     const { recommendTodayActivityTask } = await import('../../../trigger/recommend-today-activity')
 
     await expect(
-      recommendTodayActivityTask.run({
+      (recommendTodayActivityTask as any).run({
         userId: 'user-1',
         date: new Date('2026-03-10T00:00:00.000Z'),
         recommendationId: 'rec-1'

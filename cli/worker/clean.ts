@@ -1,12 +1,13 @@
 import { Command } from 'commander'
 import chalk from 'chalk'
+import type { Queue } from 'bullmq'
 import { webhookQueue, pingQueue, streamsQueue } from '../../server/utils/queue'
 import { prisma } from '../../server/utils/db'
 
 type QueueState = 'completed' | 'failed' | 'delayed' | 'wait' | 'active'
 
 async function cleanQueue(
-  queue: { clean: (grace: number, limit: number, type?: string) => Promise<string[]> },
+  queue: Pick<Queue, 'clean'>,
   name: string,
   states: QueueState[],
   graceMs: number,

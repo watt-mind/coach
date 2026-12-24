@@ -68,7 +68,7 @@ export default defineEventHandler(async (event) => {
       blockId!,
       {
         include: {
-          plan: { select: { recoveryRhythm: true } },
+          plan: { select: { recoveryRhythm: true, weeklyVolumeMinutes: true } },
           weeks: { orderBy: { weekNumber: 'asc' } }
         }
       },
@@ -92,7 +92,10 @@ export default defineEventHandler(async (event) => {
 
         // Inherit the block's loading volume instead of resetting to defaults (CW-318)
         const blockType = type || block.type
-        const baseVolumeMinutes = deriveBaseVolumeMinutesFromWeeks(block.weeks)
+        const baseVolumeMinutes = deriveBaseVolumeMinutesFromWeeks(block.weeks, {
+          volumeMinutes: (block.plan as any).weeklyVolumeMinutes,
+          today
+        })
         const recoveryRhythm =
           recoveryWeekIndex || block.recoveryWeekIndex || (block.plan as any).recoveryRhythm || 4
 

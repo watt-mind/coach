@@ -145,21 +145,21 @@ describe('Wahoo FIT ownership', () => {
     // Model query filtering and persisted writes so a global hash lookup really
     // selects A's row and reproduces the ownership transfer.
     vi.mocked(prisma.fitFile.findFirst).mockImplementation(
-      async ({ where }: any) =>
+      (async ({ where }: any) =>
         (files.find((file) =>
           Object.entries(where).every(([key, value]) => file[key as keyof typeof file] === value)
-        ) as any) ?? null
+        ) as any) ?? null) as any
     )
-    vi.mocked(prisma.fitFile.create).mockImplementation(async ({ data }: any) => {
+    vi.mocked(prisma.fitFile.create).mockImplementation((async ({ data }: any) => {
       const file = { ...data, id: 'file-b', workoutId: null }
       files.push(file)
       return file
-    })
-    vi.mocked(prisma.fitFile.update).mockImplementation(async ({ where, data }: any) => {
+    }) as any)
+    vi.mocked(prisma.fitFile.update).mockImplementation((async ({ where, data }: any) => {
       const file = files.find((file) => file.id === where.id)!
       Object.assign(file, data)
       return file as any
-    })
+    }) as any)
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({
@@ -186,7 +186,7 @@ describe('Wahoo FIT ownership', () => {
   }
 
   it('creates B’s own file for identical bytes without changing A’s linked file', async () => {
-    const result = await ingestWahooTask.run(payload)
+    const result = await (ingestWahooTask as any).run(payload)
 
     expect(result.counts).toEqual({ workouts: 1, fitFiles: 1 })
     expect(files).toEqual([
@@ -207,8 +207,8 @@ describe('Wahoo FIT ownership', () => {
 
   it('reuses B’s file on retry even when A’s matching hash appears first', async () => {
     files.push({ ...foreignFile, id: 'file-b', userId: 'user-b', workoutId: 'workout-b' })
-    await ingestWahooTask.run(payload)
-    await ingestWahooTask.run(payload)
+    await (ingestWahooTask as any).run(payload)
+    await (ingestWahooTask as any).run(payload)
 
     expect(files).toHaveLength(2)
     expect(files[0]).toEqual(foreignFile)
@@ -235,7 +235,7 @@ describe('Wahoo FIT ownership', () => {
       record: { id: 'summary-b' }
     } as any)
 
-    const result = await ingestWahooTask.run(payload)
+    const result = await (ingestWahooTask as any).run(payload)
 
     expect(result.counts).toEqual({ workouts: 1, fitFiles: 0 })
     expect(files).toEqual([foreignFile])
@@ -264,7 +264,7 @@ describe('Wahoo workout import setting', () => {
   })
 
   it('imports nothing when workout import is switched off', async () => {
-    const result = await ingestWahooTask.run(payload)
+    const result = await (ingestWahooTask as any).run(payload)
 
     expect(result).toMatchObject({ success: true, counts: { workouts: 0 } })
     expect(fetchWahooWorkouts).not.toHaveBeenCalled()

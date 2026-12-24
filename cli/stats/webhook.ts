@@ -64,10 +64,7 @@ webhookStatsCommand
 
       for (let h = 0; h < 24; h++) {
         const hourStr = h.toString().padStart(2, '0') + ':00'
-        pivotData[hourStr] = {}
-        dates.forEach((date) => {
-          pivotData[hourStr][date] = 0
-        })
+        pivotData[hourStr] = Object.fromEntries(dates.map((date) => [date, 0]))
       }
 
       // Fill the pivot table
@@ -133,7 +130,7 @@ webhookStatsCommand
       console.log(chalk.bold('\nLast 7 Days Breakdown:'))
       if (Array.isArray(dailyStats)) {
         dailyStats.forEach((stat) => {
-          const dateStr = new Date(stat.day).toISOString().split('T')[0]
+          const dateStr = new Date(stat.day).toISOString().slice(0, 10)
           const failedStr =
             stat.failed_count > 0
               ? chalk.red(`${stat.failed_count} failed`)

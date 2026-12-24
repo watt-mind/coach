@@ -49,6 +49,7 @@ import {
   adaptStructuredWorkout,
   validateStructuredWorkoutLimits
 } from '../../../shared/structured-workout-contract'
+import { normalizeWorkoutSport } from '../../../shared/workout-support-matrix'
 import { writeCanonicalPlannedWorkoutStructure } from '../../utils/canonical-planned-workout-write'
 import {
   buildManualStructureEditStatusMessage,
@@ -292,8 +293,16 @@ const structuredWorkoutSchema = z
     description: z.string().optional(),
     coachInstructions: z.string().optional(),
     messages: z.array(structuredMessageSchema).optional(),
-    steps: z.array(structuredStepSchema).optional(),
-    exercises: z.array(z.record(z.string(), z.unknown())).optional()
+    steps: z
+      .array(structuredStepSchema)
+      .optional()
+      .describe(
+        'Intervals of a ride, run, swim or other endurance workout. Give every step a duration or distance and a target (power, heartRate, pace or rpe).'
+      ),
+    exercises: z
+      .array(z.record(z.string(), z.unknown()))
+      .optional()
+      .describe('Strength workouts only. Never put endurance intervals here.')
   })
   .passthrough()
   .refine(
@@ -308,6 +317,20 @@ const structuredWorkoutSchema = z
         'structured_workout must include at least one of: description, coachInstructions, messages, steps, exercises'
     }
   )
+
+/**
+ * The model sometimes sends the intervals of a ride, run or swim inside `exercises`, which only
+ * strength workouts use. Saved like that, the workout shows no intervals and gets almost no load,
+ * so the model has to send them again as steps.
+ */
+function getMisplacedIntervalsError(structure: Record<string, unknown>, workoutType: unknown) {
+  const sport = normalizeWorkoutSport(String(workoutType || ''))
+  if (!['ride', 'run', 'swim'].includes(sport)) return null
+  if (Array.isArray(structure.steps) && structure.steps.length > 0) return null
+  if (!Array.isArray(structure.exercises) || structure.exercises.length === 0) return null
+
+  return 'Nothing was saved: this workout needs its intervals in structured_workout.steps, not in exercises. Call the tool again with steps, and use reps with nested steps for repeats.'
+}
 
 const parsePlanningDateInput = (field: string, value: string, input: Record<string, unknown>) => {
   const parsed = parseCalendarDate(value)
@@ -841,6 +864,8 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
       })) as any
 
       if (!existing) return { error: 'Planned workout not found' }
+      const misplacedError = getMisplacedIntervalsError(structured_workout, existing.type)
+      if (misplacedError) return { success: false, error: misplacedError }
       if (await hasActiveStructureGenerationRun(workout_id)) {
         return {
           success: false,

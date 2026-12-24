@@ -221,5 +221,6 @@
   "wizard_not_available": "N/A",
   "wizard_notes": "Notes & Motivation (Optional)",
   "wizard_notes_placeholder": "Add some details about why this goal is important, specific sub-goals, or motivation...",
-  "wizard_title_and_others": "{title} and others"
+  "wizard_title_and_others": "{title} and others",
+  "card_running": "In progress"
 }

@@ -5,14 +5,7 @@ export type ActivityRealtimeEvent = {
   entityType: 'workout' | 'planned_workout' | 'calendar_note' | 'bulk'
   entityId?: string
   reason:
-    | 'created'
-    | 'updated'
-    | 'deleted'
-    | 'linked'
-    | 'completed'
-    | 'moved'
-    | 'synced'
-    | 'bulk_changed'
+    'created' | 'updated' | 'deleted' | 'linked' | 'completed' | 'moved' | 'synced' | 'bulk_changed'
   occurredAt?: string
 }
 

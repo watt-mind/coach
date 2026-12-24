@@ -1,6 +1,6 @@
 import { Command } from 'commander'
 import chalk from 'chalk'
-import { PrismaClient } from '@prisma/client'
+import { Prisma, PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
 import {
@@ -93,9 +93,13 @@ backfillBodyMeasurementsCommand
 
     try {
       const userFilter = userId ? { id: userId } : userEmail ? { email: userEmail } : {}
-      const wellnessWhere = {
+      const wellnessWhere: Prisma.WellnessWhereInput = {
         ...(userId || userEmail ? { user: userFilter } : {}),
-        OR: [{ weight: { not: null } }, { bodyFat: { not: null } }, { rawJson: { not: null } }]
+        OR: [
+          { weight: { not: null } },
+          { bodyFat: { not: null } },
+          { rawJson: { not: Prisma.AnyNull } }
+        ]
       }
       const usersWhere = {
         ...userFilter,

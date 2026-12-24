@@ -136,5 +136,9 @@
   "type_gran_fondo": "Gran Fondo",
   "type_gravel": "Gravel",
   "type_pool_race": "Beckenwettkampf",
-  "type_aquathlon": "Aquathlon"
+  "type_aquathlon": "Aquathlon",
+  "form_end_date": "Letzter Tag",
+  "form_end_date_help": "Nur für Events über mehrere Tage",
+  "form_end_date_early": "Der letzte Tag darf nicht vor dem ersten liegen",
+  "table_running": "Läuft"
 }

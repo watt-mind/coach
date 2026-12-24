@@ -362,7 +362,7 @@ locationCommand
         const firstAudit = await prisma.auditLog.findFirst({
           where: {
             userId: user.id,
-            ipAddress: { not: null, not: 'unknown' }
+            ipAddress: { not: 'unknown' }
           },
           orderBy: { createdAt: 'asc' },
           select: { ipAddress: true, createdAt: true }
@@ -458,7 +458,7 @@ locationCommand
             orderBy: { createdAt: 'desc' },
             select: { ipAddress: true }
           })
-          ip = lastAudit?.ipAddress
+          ip = lastAudit?.ipAddress ?? null
         }
 
         let geoInfo = 'Unknown'

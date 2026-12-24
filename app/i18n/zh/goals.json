@@ -221,5 +221,6 @@
   "metric_pace_5k": "5 公里配速 (min/km)",
   "metric_pace_10k": "10 公里配速 (min/km)",
   "metric_vo2max": "VO2 Max",
-  "metric_workouts": "训练次数"
+  "metric_workouts": "训练次数",
+  "card_running": "进行中"
 }

@@ -594,13 +594,13 @@ describe('extractGarminActivityCadence (CW-97)', () => {
 describe('GarminService.processActivities cadence mapping (CW-97)', () => {
   it('maps run cadence into averageCadence/maxCadence for a running activity', async () => {
     prismaMock.user.findUnique.mockResolvedValue({ dashboardSettings: {} })
-    prismaMock.fitFile = { findUnique: vi.fn().mockResolvedValue(null) } as any
+    ;(prismaMock as any).fitFile = { findUnique: vi.fn().mockResolvedValue(null) } as any
 
     const workoutRepoModule =
       await import('../../../../../server/utils/repositories/workoutRepository')
     const upsertSpy = vi.spyOn(workoutRepoModule.workoutRepository, 'upsert').mockResolvedValue({
       record: { id: 'workout-run-1' } as any,
-      created: true
+      isNew: true
     })
 
     const streamRepoModule =
@@ -635,13 +635,13 @@ describe('GarminService.processActivities cadence mapping (CW-97)', () => {
 
   it('maps swim cadence into averageCadence/maxCadence for a swimming activity', async () => {
     prismaMock.user.findUnique.mockResolvedValue({ dashboardSettings: {} })
-    prismaMock.fitFile = { findUnique: vi.fn().mockResolvedValue(null) } as any
+    ;(prismaMock as any).fitFile = { findUnique: vi.fn().mockResolvedValue(null) } as any
 
     const workoutRepoModule =
       await import('../../../../../server/utils/repositories/workoutRepository')
     const upsertSpy = vi.spyOn(workoutRepoModule.workoutRepository, 'upsert').mockResolvedValue({
       record: { id: 'workout-swim-1' } as any,
-      created: true
+      isNew: true
     })
 
     const streamRepoModule =
@@ -675,13 +675,13 @@ describe('GarminService.processActivities cadence mapping (CW-97)', () => {
 
   it('keeps mapping bike cadence into averageCadence/maxCadence for a cycling activity', async () => {
     prismaMock.user.findUnique.mockResolvedValue({ dashboardSettings: {} })
-    prismaMock.fitFile = { findUnique: vi.fn().mockResolvedValue(null) } as any
+    ;(prismaMock as any).fitFile = { findUnique: vi.fn().mockResolvedValue(null) } as any
 
     const workoutRepoModule =
       await import('../../../../../server/utils/repositories/workoutRepository')
     const upsertSpy = vi.spyOn(workoutRepoModule.workoutRepository, 'upsert').mockResolvedValue({
       record: { id: 'workout-ride-1' } as any,
-      created: true
+      isNew: true
     })
 
     const streamRepoModule =
@@ -853,7 +853,7 @@ describe('GarminService.runIngestGarmin', () => {
 describe('GarminService activity push stream & file ingestion', () => {
   it('does not attempt direct REST file download during processActivities when pullToken is absent', async () => {
     prismaMock.user.findUnique.mockResolvedValue({ dashboardSettings: {} })
-    prismaMock.fitFile = { findUnique: vi.fn().mockResolvedValue(null) } as any
+    ;(prismaMock as any).fitFile = { findUnique: vi.fn().mockResolvedValue(null) } as any
 
     const garminModule = await import('../../../../../server/utils/garmin')
     const fetchFileSpy = vi
@@ -864,7 +864,7 @@ describe('GarminService activity push stream & file ingestion', () => {
       await import('../../../../../server/utils/repositories/workoutRepository')
     const upsertSpy = vi.spyOn(workoutRepoModule.workoutRepository, 'upsert').mockResolvedValue({
       record: { id: 'workout-100' } as any,
-      created: true
+      isNew: true
     })
 
     const streamRepoModule =
@@ -890,12 +890,12 @@ describe('GarminService activity push stream & file ingestion', () => {
 
   it('downloads FIT file directly and creates workout when activityFiles push arrives out-of-order', async () => {
     prismaMock.user.findUnique.mockResolvedValue({ dashboardSettings: {} })
-    prismaMock.workout = {
+    ;(prismaMock as any).workout = {
       findFirst: vi.fn().mockResolvedValue(null),
       findUnique: vi.fn().mockResolvedValue({ rawJson: null }),
       update: vi.fn().mockResolvedValue({})
     } as any
-    prismaMock.fitFile = {
+    ;(prismaMock as any).fitFile = {
       findUnique: vi.fn().mockResolvedValue(null),
       upsert: vi.fn().mockResolvedValue({})
     } as any
@@ -909,7 +909,7 @@ describe('GarminService activity push stream & file ingestion', () => {
       await import('../../../../../server/utils/repositories/workoutRepository')
     const upsertSpy = vi.spyOn(workoutRepoModule.workoutRepository, 'upsert').mockResolvedValue({
       record: { id: 'workout-early-1', externalId: '23703759997' } as any,
-      created: true
+      isNew: true
     })
 
     const streamRepoModule =
@@ -959,7 +959,7 @@ describe('GarminService activity push stream & file ingestion', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    prismaMock.workout = {
+    ;(prismaMock as any).workout = {
       findFirst: vi.fn().mockResolvedValue({
         id: 'workout-expired-1',
         externalId: '23772550387',
@@ -970,7 +970,7 @@ describe('GarminService activity push stream & file ingestion', () => {
       }),
       update: vi.fn().mockResolvedValue({})
     } as any
-    prismaMock.fitFile = {
+    ;(prismaMock as any).fitFile = {
       findUnique: vi.fn().mockResolvedValue(null)
     } as any
 
@@ -1004,7 +1004,7 @@ describe('GarminService activity push stream & file ingestion', () => {
       )
     ).resolves.toBeUndefined()
 
-    expect(prismaMock.workout.update).toHaveBeenCalledWith(
+    expect((prismaMock as any).workout.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 'workout-expired-1' },
         data: expect.objectContaining({
@@ -1039,8 +1039,8 @@ describe('GarminService activity push stream & file ingestion', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     prismaMock.user.findUnique.mockResolvedValue({ dashboardSettings: {} })
-    prismaMock.fitFile = { findUnique: vi.fn().mockResolvedValue(null) } as any
-    prismaMock.workout = {
+    ;(prismaMock as any).fitFile = { findUnique: vi.fn().mockResolvedValue(null) } as any
+    ;(prismaMock as any).workout = {
       findUnique: vi.fn().mockResolvedValue({ rawJson: {}, tss: 40 }),
       update: vi.fn().mockResolvedValue({})
     } as any
@@ -1057,7 +1057,7 @@ describe('GarminService activity push stream & file ingestion', () => {
       await import('../../../../../server/utils/repositories/workoutRepository')
     vi.spyOn(workoutRepoModule.workoutRepository, 'upsert').mockResolvedValue({
       record: { id: 'workout-200', externalId: 'activity-200' } as any,
-      created: true
+      isNew: true
     })
 
     const streamRepoModule =
@@ -1079,7 +1079,7 @@ describe('GarminService activity push stream & file ingestion', () => {
       )
     ).resolves.toBeUndefined()
 
-    expect(prismaMock.workout.update).toHaveBeenCalledWith(
+    expect((prismaMock as any).workout.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 'workout-200' },
         data: expect.objectContaining({
@@ -1810,7 +1810,7 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
         rawJson: { parentSummaryId: 900 }
       })
       const update = vi.fn()
-      Object.assign(prismaMock.workout, {
+      Object.assign((prismaMock as any).workout, {
         findMany: vi.fn(async () => [
           part('swim', -12),
           part('change', -5),
@@ -1820,7 +1820,7 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
         update
       })
       const file = { id: 'file-1', fileData: Buffer.from('fit'), workout: { externalId: '900' } }
-      Object.assign(prismaMock.fitFile, {
+      Object.assign((prismaMock as any).fitFile, {
         findMany: vi.fn(async () => [file]),
         findUnique: vi.fn(async () => file)
       })

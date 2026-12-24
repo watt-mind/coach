@@ -183,7 +183,6 @@ export const ingestWithingsTask = task({
             id: record.id,
             date: record.date,
             weight: wellness.weight,
-            bodyFat: wellness.bodyFat,
             rawJson: wellness.rawJson
           },
           'withings'

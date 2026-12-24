@@ -10,7 +10,7 @@ import {
   getInitialPMCValues,
   getCurrentFitnessSummary,
   calculateProjectedPMC,
-  PMCMetrics
+  type PMCMetrics
 } from '../../../../server/utils/training-stress'
 import { prisma } from '../../../../server/utils/db'
 

@@ -729,5 +729,14 @@
   "editor_type_testing_desc": "A jelenlegi teljesítmény mérésére szánt blokk (FTP, VO2 max vagy időfutam).",
   "editor_type_transition": "Átmenet/holtszezon",
   "editor_type_transition_desc": "Mentális és fizikai regeneráció kötetlen mozgással vagy keresztedzéssel.",
-  "editor_update_failed": "Nem sikerült frissíteni a tervet"
+  "editor_update_failed": "Nem sikerült frissíteni a tervet",
+  "settings_title": "Terv beállításainak módosítása",
+  "settings_hint": "Az új célok ettől a héttől érvényesek. Az újragenerálás lecseréli az aktuális blokk még nyitott edzéseit. A későbbi blokkok akkor használják az új beállításokat, amikor generálod őket.",
+  "settings_availability": "Heti elérhetőség módosítása",
+  "settings_save": "Csak mentés",
+  "settings_save_regenerate": "Mentés és újragenerálás",
+  "settings_saved": "A terv beállításai elmentve",
+  "settings_save_failed": "A beállításokat nem sikerült menteni",
+  "settings_availability_saved": "Heti elérhetőség elmentve",
+  "settings_availability_load_failed": "Az elérhetőséget nem sikerült betölteni"
 }

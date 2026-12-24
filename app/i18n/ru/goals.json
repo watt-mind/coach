@@ -221,5 +221,6 @@
   "metric_pace_5k": "Темп на 5 км (мин/км)",
   "metric_pace_10k": "Темп на 10 км (мин/км)",
   "metric_vo2max": "VO2 Max",
-  "metric_workouts": "Тренировки"
+  "metric_workouts": "Тренировки",
+  "card_running": "Идёт"
 }

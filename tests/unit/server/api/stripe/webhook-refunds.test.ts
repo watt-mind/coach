@@ -205,7 +205,7 @@ describe('charge.refunded', () => {
     const { resolveSubscriptionTier } =
       await import('../../../../../server/utils/subscription-tier')
     const findOther = vi.mocked(db.prisma.user.findMany)
-    const original = findOther.getMockImplementation()!
+    const original = findOther.getMockImplementation() as any
     findOther.mockImplementationOnce(async (args: any) => {
       await blocked
       return original(args)

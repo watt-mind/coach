@@ -41,14 +41,16 @@ const recalculateCostsCommand = new Command('recalculate-costs')
             gte: new Date(Date.now() - days * 24 * 60 * 60 * 1000)
           },
           success: true,
-          inputTokens: { not: null },
-          outputTokens: { not: null }
+          // Only Gemini usage has a price; the rest is stored with a cost of 0.
+          provider: 'gemini',
+          promptTokens: { not: null },
+          completionTokens: { not: null }
         },
         select: {
           id: true,
           model: true,
-          inputTokens: true,
-          outputTokens: true,
+          promptTokens: true,
+          completionTokens: true,
           cachedTokens: true,
           reasoningTokens: true,
           estimatedCost: true,
@@ -68,9 +70,8 @@ const recalculateCostsCommand = new Command('recalculate-costs')
       let totalNewCost = 0
 
       for (const record of records) {
-        const inputTokens = record.inputTokens || 0
-        const outputTokens =
-          (record.outputTokens || 0) + (record.outputTokenDetails.reasoningTokens || 0)
+        const inputTokens = record.promptTokens || 0
+        const outputTokens = (record.completionTokens || 0) + (record.reasoningTokens || 0)
         const cachedTokens = record.cachedTokens || 0
 
         const newCost = calculateLlmCost(record.model, inputTokens, outputTokens, cachedTokens)

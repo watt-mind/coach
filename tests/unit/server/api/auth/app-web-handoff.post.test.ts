@@ -17,9 +17,9 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 }))
 
 vi.mock('../../../../../server/utils/app-web-handoff', () => ({
-  createAppWebHandoff: (...args: unknown[]) => createAppWebHandoffMock(...args),
-  sanitizeReturnTo: (...args: unknown[]) => sanitizeReturnToMock(...args),
-  siteOriginForEvent: (...args: unknown[]) => siteOriginForEventMock(...args)
+  createAppWebHandoff: (...args: unknown[]) => (createAppWebHandoffMock as any)(...args),
+  sanitizeReturnTo: (...args: unknown[]) => (sanitizeReturnToMock as any)(...args),
+  siteOriginForEvent: (...args: unknown[]) => (siteOriginForEventMock as any)(...args)
 }))
 
 const getHandler = async () =>

@@ -9,9 +9,11 @@ import { trainingPlanRepository } from '../../utils/repositories/trainingPlanRep
 import {
   baseWeeklyVolumeMinutes,
   calculateWeekTargets,
-  computeRampBaseMinutes,
   isRecoveryWeek
 } from '../../utils/plans/week-targets'
+import { eventLastDay } from '../../../shared/event-dates'
+import { describeEventDates, multiDayEventGuidance } from '../../utils/event-schedule'
+import { getRampBaseMinutes } from '../../utils/plans/recent-volume'
 
 const initializePlanSchema = z.object({
   goalId: z.string(),
@@ -75,7 +77,7 @@ export default defineEventHandler(async (event) => {
 
   let targetDate = endDate ? new Date(endDate) : goal.targetDate || goal.eventDate
   if (!targetDate && goal.events.length > 0 && goal.events[0] && !endDate) {
-    targetDate = goal.events[0].date
+    targetDate = new Date(eventLastDay(goal.events[0]))
   }
 
   if (!targetDate) {
@@ -126,8 +128,7 @@ export default defineEventHandler(async (event) => {
     goal.events.length > 0
       ? goal.events
           .map((e) => {
-            const dateStr = e.date instanceof Date ? e.date.toISOString().split('T')[0] : e.date
-            return `- [Priority ${e.priority || 'B'}] ${e.title} (${e.subType || e.type || 'General'}) on ${dateStr}. Distance: ${e.distance || 'N/A'}`
+            return `- [Priority ${e.priority || 'B'}] ${e.title} (${e.subType || e.type || 'General'}) on ${describeEventDates(e)}. Distance: ${e.distance || 'N/A'}`
           })
           .join('\n    ')
       : 'No specific events linked (General Fitness Goal).'
@@ -144,6 +145,7 @@ export default defineEventHandler(async (event) => {
 
     Scheduled Events:
     ${allEventsContext}
+    ${multiDayEventGuidance(goal.events)}
 
     Custom Instructions: ${customInstructions || 'None'}
 
@@ -264,18 +266,8 @@ export default defineEventHandler(async (event) => {
   // trained in the last 4 weeks, so a plan can't jump straight to a multiple
   // of their real load. The cap grows per loading week until it reaches the
   // requested volume; it never raises targets.
-  const twentyEightDaysAgo = new Date(Date.now() - 28 * 24 * 60 * 60 * 1000)
-  const recentLoad = await prisma.workout.aggregate({
-    _sum: { durationSec: true },
-    where: {
-      userId,
-      isDuplicate: false,
-      date: { gte: twentyEightDaysAgo }
-    }
-  })
-  const recentWeeklyAvgMinutes = (recentLoad._sum.durationSec || 0) / 60 / 4
   const requestedBaseMinutes = baseWeeklyVolumeMinutes(volumeHours, volumePreference)
-  const rampBaseMinutes = computeRampBaseMinutes(recentWeeklyAvgMinutes)
+  const rampBaseMinutes = await getRampBaseMinutes(userId)
   let loadingWeekOrdinal = 0
 
   // 5. Create Plan Skeleton

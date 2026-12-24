@@ -212,6 +212,7 @@
       v-model:open="showAdaptModal"
       :title="t('dashboard_adapt_title')"
       :description="t('dashboard_adapt_description')"
+      :ui="{ content: 'max-w-3xl' }"
     >
       <template #body>
         <div class="space-y-4">
@@ -256,6 +257,13 @@
               {{ t('dashboard_push_forward_hint') }}
             </p>
           </div>
+
+          <PlanSettingsForm
+            :plan="plan"
+            :can-regenerate="!!blockToRegenerate && !generatingWorkouts && !isGenerating"
+            class="border-t border-default pt-5"
+            @saved="handleSettingsSaved"
+          />
         </div>
       </template>
     </UModal>
@@ -1046,6 +1054,7 @@
   import WeeklyZoneSummary from '~/components/ui/WeeklyZoneSummary.vue'
   import PlanAIModal from '~/components/plans/PlanAIModal.vue'
   import PlanOverviewModal from '~/components/plans/PlanOverviewModal.vue'
+  import PlanSettingsForm from '~/components/plans/PlanSettingsForm.vue'
   import PlanTimelineEditor from '~/components/plans/PlanTimelineEditor.vue'
   import { TRAINING_BLOCK_FOCUSES } from '~/utils/training-constants'
 
@@ -1892,6 +1901,24 @@
         })
       }
     }
+  }
+
+  /** The current block, or the first one of a plan that starts later. */
+  const blockToRegenerate = computed(() => {
+    const today = getUserLocalDate().getTime()
+    return [...props.plan.blocks]
+      .sort((a: any, b: any) => a.order - b.order)
+      .find(
+        (b: any) => new Date(b.startDate).getTime() + b.durationWeeks * 7 * 24 * 3600 * 1000 > today
+      )
+  })
+
+  function handleSettingsSaved(regenerate: boolean) {
+    showAdaptModal.value = false
+    emit('refresh')
+    if (!regenerate || !blockToRegenerate.value) return
+    selectedBlockId.value = blockToRegenerate.value.id
+    void generateWorkoutsForBlock()
   }
 
   async function adaptPlan(type: string) {

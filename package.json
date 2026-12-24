@@ -142,7 +142,6 @@
   "private": true,
   "scripts": {
     "backfill:provider-subscriptions": "tsx scripts/backfill-provider-subscriptions.ts",
-    "backfill-scores": "tsx scripts/backfill-scores.ts",
     "test": "vitest",
     "test:unit": "vitest run",
     "test:mcp": "vitest run --config vitest.mcp.config.ts",
@@ -185,9 +184,13 @@
     "typecheck:fast": "NODE_OPTIONS='--max-old-space-size=8192' vue-tsc -b --noEmit",
     "typecheck:app": "NODE_OPTIONS='--max-old-space-size=8192' vue-tsc -p .nuxt/tsconfig.app.json --noEmit",
     "typecheck:server": "NODE_OPTIONS='--max-old-space-size=8192' tsc -p .nuxt/tsconfig.server.json --noEmit",
+    "typecheck:jobs": "NODE_OPTIONS='--max-old-space-size=8192' tsc -p tsconfig.jobs.json --noEmit",
+    "typecheck:code": "NODE_OPTIONS='--max-old-space-size=8192' vue-tsc -b --noEmit .nuxt/tsconfig.app.json .nuxt/tsconfig.server.json .nuxt/tsconfig.shared.json .nuxt/tsconfig.node.json tsconfig.jobs.json",
+    "typecheck:tests": "NODE_OPTIONS='--max-old-space-size=8192' vue-tsc -p tsconfig.tests.json --noEmit",
     "typecheck:watch": "NODE_OPTIONS='--max-old-space-size=8192' vue-tsc -b --noEmit --watch",
     "typecheck:diagnostics": "NODE_OPTIONS='--max-old-space-size=8192' vue-tsc -b --noEmit --extendedDiagnostics",
     "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "postinstall": "prisma generate",
     "preview": "nuxt preview",
     "prisma:generate": "prisma generate",
@@ -218,7 +221,7 @@
       "eslint --fix",
       "prettier --write"
     ],
-    "*.{json,md,css,html,yml,yaml}": [
+    "*.{cjs,json,md,css,html,yml,yaml}": [
       "prettier --write"
     ]
   },

@@ -61,7 +61,7 @@ describe('processSyncQueueTask', () => {
     syncQueueUpdate.mockResolvedValue({})
 
     const { processSyncQueueTask } = await import('../../../trigger/process-sync-queue')
-    await processSyncQueueTask.run({})
+    await (processSyncQueueTask as any).run({})
 
     expect(syncQueueUpdateMany).toHaveBeenCalledWith({
       where: {
@@ -92,7 +92,7 @@ describe('processSyncQueueTask', () => {
     syncQueueUpdateMany.mockResolvedValue({ count: 0 })
 
     const { processSyncQueueTask } = await import('../../../trigger/process-sync-queue')
-    await processSyncQueueTask.run({})
+    await (processSyncQueueTask as any).run({})
 
     expect(processSyncQueueItem).not.toHaveBeenCalled()
     expect(syncQueueUpdate).not.toHaveBeenCalled()
@@ -127,7 +127,10 @@ describe('processSyncQueueTask', () => {
       queueDb(row)
       processSyncQueueItem.mockResolvedValue(true)
       const { processSyncQueueTask } = await import('../../../trigger/process-sync-queue')
-      await Promise.all([processSyncQueueTask.run({}), processSyncQueueTask.run({})])
+      await Promise.all([
+        (processSyncQueueTask as any).run({}),
+        (processSyncQueueTask as any).run({})
+      ])
       expect(processSyncQueueItem).toHaveBeenCalledTimes(1)
       expect(processSyncQueueItem).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -145,7 +148,7 @@ describe('processSyncQueueTask', () => {
     const row = { id: 'active', status: 'PROCESSING', attempts: 0, lastAttempt: new Date() }
     queueDb(row)
     const { processSyncQueueTask } = await import('../../../trigger/process-sync-queue')
-    await processSyncQueueTask.run({})
+    await (processSyncQueueTask as any).run({})
     expect(syncQueueUpdateMany).not.toHaveBeenCalled()
     expect(processSyncQueueItem).not.toHaveBeenCalled()
   })
@@ -158,7 +161,7 @@ describe('processSyncQueueTask', () => {
     processSyncQueueItem.mockResolvedValue(false)
     const { processSyncQueueTask } = await import('../../../trigger/process-sync-queue')
     for (let i = 0; i < 3; i++) {
-      await processSyncQueueTask.run({})
+      await (processSyncQueueTask as any).run({})
       vi.advanceTimersByTime(11 * 60 * 1000)
     }
     expect(row).toEqual(
@@ -179,7 +182,7 @@ describe('processSyncQueueTask', () => {
       throw new Error('old owner')
     })
     const { processSyncQueueTask } = await import('../../../trigger/process-sync-queue')
-    await processSyncQueueTask.run({})
+    await (processSyncQueueTask as any).run({})
     expect(row.status).toBe('PROCESSING')
     expect(row.attempts).toBe(0)
   })

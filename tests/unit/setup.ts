@@ -70,7 +70,7 @@ const mockNuxtApp = {
   runWithContext: (fn: any) => fn()
 }
 
-const origUseNuxtApp = globalThis.useNuxtApp
+const origUseNuxtApp = (globalThis as any).useNuxtApp
 vi.stubGlobal('useNuxtApp', (...args: any[]) => {
   let app: any
   if (typeof origUseNuxtApp === 'function') {
@@ -114,11 +114,11 @@ vi.stubGlobal('useRuntimeConfig', () => {
   return mockConfig
 })
 
-if (typeof globalThis.useRuntimeConfig !== 'function') {
+if (typeof (globalThis as any).useRuntimeConfig !== 'function') {
   vi.stubGlobal('useRuntimeConfig', () => mockConfig)
 }
 
-if (typeof globalThis.useAppConfig !== 'function') {
+if (typeof (globalThis as any).useAppConfig !== 'function') {
   vi.stubGlobal('useAppConfig', () => appConfig)
 }
 

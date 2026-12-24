@@ -97,7 +97,7 @@ describe('public coach start request endpoint', () => {
           ]
         }
       }
-    })
+    } as any)
 
     expect(createCoachingRequestForAthlete).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -151,7 +151,7 @@ describe('public coach start request endpoint', () => {
             answers: []
           }
         }
-      })
+      } as any)
     ).rejects.toMatchObject({
       statusCode: 404,
       message: 'Coach start page not found.'

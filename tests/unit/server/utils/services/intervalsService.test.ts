@@ -319,14 +319,17 @@ describe('IntervalsService syncActivities batch filtering', () => {
     vi.clearAllMocks()
     vi.mocked(prisma.workout.findMany).mockResolvedValue([])
     vi.mocked(prisma.integration.findUnique).mockResolvedValue(null as any)
-    vi.mocked(fetchIntervalsActivity).mockImplementation(async (_integration, id) => ({
+    vi.mocked(fetchIntervalsActivity).mockImplementation((async (
+      _integration: unknown,
+      id: string
+    ) => ({
       id,
       start_date: '2026-04-27T17:41:56Z',
       name: 'Recovered Ride',
       type: 'Ride',
       moving_time: 3600,
       source: 'STRAVA'
-    }))
+    })) as any)
     vi.mocked(workoutRepository.upsert).mockResolvedValue({
       record: { id: 'w-sync' } as any,
       isNew: true
@@ -500,7 +503,7 @@ describe('IntervalsService syncActivities deduplication', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(fetchIntervalsWorkouts).mockResolvedValue([])
-    vi.mocked(prisma.integration.findUnique).mockImplementation(async (args: any) => {
+    vi.mocked(prisma.integration.findUnique).mockImplementation((async (args: any) => {
       if (args?.where?.userId_provider?.provider === 'intervals') {
         return {
           id: 'int-1',
@@ -508,7 +511,7 @@ describe('IntervalsService syncActivities deduplication', () => {
         } as any
       }
       return null
-    })
+    }) as any)
   })
 
   it('triggers deduplication after activity sync even when no new workouts were ingested', async () => {
@@ -567,7 +570,7 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
   }
 
   function mockStoredWorkoutType(type: string | null) {
-    vi.mocked(prisma.workout.findUnique).mockImplementation(async (args: any) => {
+    vi.mocked(prisma.workout.findUnique).mockImplementation((async (args: any) => {
       if (args?.select?.type) return { type } as any
       return {
         averageWatts: 200,
@@ -575,7 +578,7 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
         normalizedPower: 210,
         elevationGain: 0
       } as any
-    })
+    }) as any)
   }
 
   beforeEach(() => {
@@ -647,11 +650,15 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
 
   it('stores the power of an indoor ride and fills an empty power summary from it', async () => {
     mockStreams([130, 150], [180, 220])
-    vi.mocked(prisma.workout.findUnique).mockImplementation(async (args: any) =>
+    vi.mocked(prisma.workout.findUnique).mockImplementation((async (args: any) =>
       args?.select?.type
         ? ({ type: 'VirtualRide' } as any)
-        : ({ averageWatts: null, maxWatts: null, normalizedPower: null, elevationGain: 0 } as any)
-    )
+        : ({
+            averageWatts: null,
+            maxWatts: null,
+            normalizedPower: null,
+            elevationGain: 0
+          } as any)) as any)
 
     await IntervalsService.syncActivityStream(userId, workoutId, activityId)
 
@@ -834,6 +841,7 @@ describe('a race changed into a regular workout on Intervals (CW-840)', () => {
     } as any)
     ;(prisma as any).calendarNote = { findMany: vi.fn(async () => []) }
     ;(prisma as any).event = {
+      findUnique: vi.fn().mockResolvedValue(null),
       findMany: vi.fn(async () => []),
       deleteMany: vi.fn(async ({ where }: any) => {
         events = events.filter((row) => !matches(row, where))

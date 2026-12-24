@@ -1,10 +1,5 @@
 export type WorkoutComparisonCategory =
-  | 'summary'
-  | 'streams'
-  | 'intervals'
-  | 'power'
-  | 'efficiency'
-  | 'benchmarking'
+  'summary' | 'streams' | 'intervals' | 'power' | 'efficiency' | 'benchmarking'
 
 export type WorkoutComparisonMode = 'summary' | 'stream' | 'interval'
 

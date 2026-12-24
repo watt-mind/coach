@@ -79,7 +79,7 @@ describe('public coach join endpoint', () => {
     })
 
     const mod = await import('../../../../../server/api/public/coaches/[slug]/join.get')
-    const result = await mod.default({ context: { params: { slug: 'coach-jane' } } })
+    const result = await mod.default({ context: { params: { slug: 'coach-jane' } } } as any)
 
     expect(result.fallbackToGenericJoin).toBe(false)
     expect(result.join.activeInviteCode).toBe('ABC12345')
@@ -102,7 +102,7 @@ describe('public coach join endpoint', () => {
     getActivePublicAthleteInviteForCoach.mockResolvedValue({ id: 'invite-1', code: 'ABC12345' })
 
     const mod = await import('../../../../../server/api/public/coaches/[slug]/join.get')
-    const result = await mod.default({ context: { params: { slug: 'coach-jane' } } })
+    const result = await mod.default({ context: { params: { slug: 'coach-jane' } } } as any)
 
     expect(result.fallbackToGenericJoin).toBe(true)
     expect(result.join.activeInviteCode).toBeNull()

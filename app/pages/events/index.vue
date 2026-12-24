@@ -110,6 +110,7 @@
   import { useTranslate } from '@tolgee/vue'
   import EventForm from '~/components/events/EventForm.vue'
   import EventTable from '~/components/events/EventTable.vue'
+  import { eventLastDay } from '#shared/event-dates'
 
   definePageMeta({
     middleware: 'auth',
@@ -153,8 +154,8 @@
   function sortUpcomingFirst(items: any[]) {
     const today = new Date().toISOString().slice(0, 10)
     const day = (event: any) => String(event.date).slice(0, 10)
-    const upcoming = items.filter((event) => day(event) >= today)
-    const past = items.filter((event) => day(event) < today)
+    const upcoming = items.filter((event) => eventLastDay(event) >= today)
+    const past = items.filter((event) => eventLastDay(event) < today)
     return [
       ...upcoming.sort((a, b) => day(a).localeCompare(day(b))),
       ...past.sort((a, b) => day(b).localeCompare(day(a)))

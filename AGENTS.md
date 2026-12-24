@@ -84,6 +84,7 @@ pnpm build            # production build
 pnpm typecheck        # tsc
 pnpm test             # unit tests
 pnpm lint             # eslint
+pnpm format           # prettier; CI fails on unformatted files
 pnpm exec prisma migrate deploy   # apply committed migrations (never 'migrate dev' in an agent shell)
 ```
 

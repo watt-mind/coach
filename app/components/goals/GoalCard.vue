@@ -73,11 +73,14 @@
               <UIcon name="i-ph-calendar-blank-bold" class="w-3.5 h-3.5 text-dimmed" />
               <span class="text-default">{{ event.title }}</span>
             </div>
-            <div v-if="daysUntil(event.date) > 0" class="text-muted">
+            <div v-if="daysUntil(event.date) > 0 && !isRunning(event)" class="text-muted">
               {{ t('card_days_left', { count: daysUntil(event.date) }) }}
             </div>
+            <div v-else-if="isRunning(event)" class="text-warning">
+              {{ t('card_running') }}
+            </div>
             <div v-else class="text-success flex items-center gap-1">
-              <UIcon name="i-ph-check-bold" class="w-3 h-3" />
+              <UIcon name="i-heroicons-check" class="w-3 h-3" />
               {{ t('card_done') }}
             </div>
           </div>
@@ -102,6 +105,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { isMultiDayEventRunning } from '#shared/event-dates'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
   const { formatDateUTC, getUserLocalDate, timezone } = useFormat()
@@ -181,6 +185,9 @@
     }
     return null
   })
+
+  const isRunning = (event: any) =>
+    isMultiDayEventRunning(event, getUserLocalDate().toISOString().slice(0, 10))
 
   const sortedEvents = computed(() => {
     if (!props.goal.events) return []

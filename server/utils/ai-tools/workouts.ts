@@ -197,16 +197,20 @@ async function resolveDetailIntervals(userId: string, workout: Record<string, an
 export const workoutTools = (userId: string, timezone: string, aiSettings: AiSettings) => ({
   get_recent_workouts: tool({
     description:
-      'Get recent workouts with summary metrics (duration, TSS, intensity). Use this to see what the user has done recently.',
+      'Get recent workouts with summary metrics (duration, TSS, intensity). Use this to see what the user has done recently. The list can be shorter than the period: "total" is the number of matching workouts, "count" the number listed. Never report "count" as the total.',
     inputSchema: z.object({
-      limit: z.number().optional().default(5),
+      limit: z
+        .number()
+        .optional()
+        .describe('Maximum number of workouts to list. Default: 5, or 50 when days is given.'),
       type: z
         .string()
         .optional()
         .describe('Filter by sport type (Ride, Run, Swim, WeightTraining, etc)'),
       days: z.number().optional().describe('Number of days to look back')
     }),
-    execute: async ({ limit = 5, type, days }) => {
+    execute: async ({ limit: requestedLimit, type, days }) => {
+      const limit = requestedLimit ?? (days ? 50 : 5)
       const where: any = {}
 
       if (type) {
@@ -217,13 +221,13 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
         where.date = { gte: getStartOfDaysAgoUTC(timezone, days) }
       }
 
-      const workouts = await workoutRepository.getForUser(userId, {
-        limit,
-        orderBy: { date: 'desc' },
-        where
-      })
+      const [workouts, total] = await Promise.all([
+        workoutRepository.getForUser(userId, { limit, orderBy: { date: 'desc' }, where }),
+        workoutRepository.count(userId, { where })
+      ])
 
       return {
+        total,
         count: workouts.length,
         workouts: workouts.map((w) => ({
           id: w.id,

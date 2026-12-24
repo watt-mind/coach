@@ -136,5 +136,9 @@
   "type_gran_fondo": "Gran Fondo",
   "type_gravel": "砾石赛",
   "type_pool_race": "泳池比赛",
-  "type_aquathlon": "水陆两项"
+  "type_aquathlon": "水陆两项",
+  "form_end_date": "最后一天",
+  "form_end_date_help": "仅适用于持续多天的赛事",
+  "form_end_date_early": "最后一天不能早于第一天",
+  "table_running": "进行中"
 }

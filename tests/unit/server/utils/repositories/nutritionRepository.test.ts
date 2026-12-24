@@ -85,7 +85,7 @@ describe('nutritionRepository', () => {
         calories: 100
       }
       // Model Prisma's conditional update and @updatedAt fallback, not scripted conflicts.
-      vi.mocked(prisma.nutrition.update).mockImplementation(async ({ where, data }: any) => {
+      vi.mocked(prisma.nutrition.update).mockImplementation((async ({ where, data }: any) => {
         if (where.updatedAt.getTime() !== row.updatedAt.getTime()) {
           throw new Prisma.PrismaClientKnownRequestError('stale', {
             code: 'P2025',
@@ -94,7 +94,7 @@ describe('nutritionRepository', () => {
         }
         row = { ...row, ...data, updatedAt: data.updatedAt ?? new Date(Date.now()) }
         return structuredClone(row) as any
-      })
+      }) as any)
       vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) => callback(prisma))
       const stale = structuredClone(row)
       const edited = await nutritionRepository.updateWithVersionCheck(row.id, stale.updatedAt, {

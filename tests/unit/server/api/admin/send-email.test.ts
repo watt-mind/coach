@@ -116,11 +116,11 @@ describe('Admin Send Email API', () => {
     } as any)
     vi.mocked(prisma.emailDelivery.updateMany).mockResolvedValue({ count: 1 })
     vi.mocked(prisma.emailDelivery.update).mockImplementation(
-      async ({ data }: any) =>
+      (async ({ data }: any) =>
         ({
           id: 'del-1',
           ...data
-        }) as any
+        }) as any) as any
     )
     // @ts-expect-error: mocking internal h3 event
     const result = await handler({ context: { params: { id: 'del-1' } } })

@@ -1,10 +1,10 @@
 import { getServerSession } from '#auth'
 import type { CoachPublicSectionType } from '../../../../shared/public-presence'
 import { prisma } from '../../../utils/db'
+import type { getPublicAuthorSummary } from '../../../utils/public-plan-response'
 import {
   buildFeaturedPublicPlanPreview,
-  buildPublicPlanSummary,
-  getPublicAuthorSummary
+  buildPublicPlanSummary
 } from '../../../utils/public-plan-response'
 import { canViewPublicPage, resolveCoachPublicProfile } from '../../../utils/public-presence'
 

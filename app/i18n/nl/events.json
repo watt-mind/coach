@@ -136,5 +136,9 @@
   "type_gran_fondo": "Gran Fondo",
   "type_gravel": "Gravel",
   "type_pool_race": "Zwembadwedstrijd",
-  "type_aquathlon": "Aquatlon"
+  "type_aquathlon": "Aquatlon",
+  "form_end_date": "Laatste dag",
+  "form_end_date_help": "Alleen voor evenementen van meerdere dagen",
+  "form_end_date_early": "De laatste dag kan niet voor de eerste liggen",
+  "table_running": "Bezig"
 }

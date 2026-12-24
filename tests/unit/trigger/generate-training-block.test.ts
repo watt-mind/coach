@@ -341,6 +341,32 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     expect(calls[0]).toMatchObject({ usageOperation: 'weekly_plan_generation', counted })
   })
 
+  it('keeps week targets that changed during the generation', async () => {
+    mocks.tx.trainingWeek.findMany.mockResolvedValue([
+      { id: 'old-week-1', weekNumber: 1, volumeTargetMinutes: 360, isRecovery: false },
+      { id: 'old-week-2', weekNumber: 2, volumeTargetMinutes: 216, isRecovery: true }
+    ])
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    expect(mocks.tx.trainingWeek.create.mock.calls.map(([{ data }]) => data)).toMatchObject([
+      { volumeTargetMinutes: 360, isRecovery: false },
+      { volumeTargetMinutes: 216, isRecovery: true }
+    ])
+  })
+
+  it('names the recovery weeks of the stored weeks, not of the cadence', async () => {
+    const block = await mocks.prisma.trainingBlock.findUnique()
+    block.recoveryWeekIndex = 2
+    block.weeks[0].isRecovery = true
+    mocks.prisma.trainingBlock.findUnique.mockResolvedValue(block)
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    const prompt = mocks.generate.mock.calls[0]![0]
+    expect(prompt).toContain('- Recovery Weeks: Week 1\n')
+  })
+
   it('does not count a corrective volume retry', async () => {
     const block = await mocks.prisma.trainingBlock.findUnique()
     block.weeks[0].volumeTargetMinutes = 10

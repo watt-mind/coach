@@ -1,24 +1,10 @@
 export type WorkoutExplorerCategory =
-  | 'overview'
-  | 'zones'
-  | 'streams'
-  | 'terrain'
-  | 'intervals'
-  | 'power'
-  | 'efficiency'
+  'overview' | 'zones' | 'streams' | 'terrain' | 'intervals' | 'power' | 'efficiency'
 
 export type WorkoutExplorerMode = 'summary' | 'stream' | 'interval' | 'density'
 
 export type WorkoutExplorerVisualType =
-  | 'line'
-  | 'bar'
-  | 'scatter'
-  | 'map'
-  | 'map-heatmap'
-  | 'density-heatmap'
-  | 'radar'
-  | 'combo'
-  | 'mmp'
+  'line' | 'bar' | 'scatter' | 'map' | 'map-heatmap' | 'density-heatmap' | 'radar' | 'combo' | 'mmp'
 
 export interface WorkoutExplorerPreset {
   id: string

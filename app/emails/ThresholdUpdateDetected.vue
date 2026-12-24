@@ -125,8 +125,8 @@
           >
 
           <EText style="font-size: 16px; line-height: 1.6; color: #71717a; margin-bottom: 24px">
-            Based on your performance in <strong style="color: #09090b">{{ workoutTitle }}</strong
-            >, Coach Watts has detected an improvement in your
+            Based on your performance in <strong style="color: #09090b">{{ workoutTitle }}</strong>,
+            Coach Watts has detected an improvement in your
             <strong>{{ sportProfileName ? `${sportProfileName} ` : '' }}{{ metricLabel }}</strong
             >.
           </EText>

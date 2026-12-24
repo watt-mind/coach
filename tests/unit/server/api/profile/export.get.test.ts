@@ -109,7 +109,7 @@ describe('GET /api/profile/export', () => {
 
     const event = {}
     const stream = await handler(event as any)
-    const payload = JSON.parse(await readStream(stream))
+    const payload = JSON.parse(await readStream(stream as any))
 
     expect(collectorConstructorMock).toHaveBeenCalledWith(prismaMock, 'user-1')
     expect(sendStreamMock).toHaveBeenCalledWith(event, expect.anything())

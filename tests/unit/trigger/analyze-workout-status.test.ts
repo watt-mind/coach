@@ -87,7 +87,10 @@ describe('analysis status when automatic analysis is disabled after enqueue', ()
   })
 
   it('releases the pending workout when its queued automatic job is skipped', async () => {
-    const result = await analyzeWorkoutTask.run({ workoutId: 'workout-1', source: 'AUTOMATIC' })
+    const result = await (analyzeWorkoutTask as any).run({
+      workoutId: 'workout-1',
+      source: 'AUTOMATIC'
+    })
 
     expect(result).toEqual({ success: true, skipped: true, reason: 'AUTO_ANALYZE_DISABLED' })
     expect(status).toBe('NOT_STARTED')
@@ -104,7 +107,10 @@ describe('analysis status when automatic analysis is disabled after enqueue', ()
       aiConsentGranted: false
     })
 
-    const result = await analyzeWorkoutTask.run({ workoutId: 'workout-1', source: 'AUTOMATIC' })
+    const result = await (analyzeWorkoutTask as any).run({
+      workoutId: 'workout-1',
+      source: 'AUTOMATIC'
+    })
 
     expect(result).toEqual({ success: true, skipped: true, reason: 'AUTO_ANALYZE_DISABLED' })
     expect(status).toBe('NOT_STARTED')
@@ -114,13 +120,13 @@ describe('analysis status when automatic analysis is disabled after enqueue', ()
     'preserves a concurrent %s status',
     async (next) => {
       status = next
-      await analyzeWorkoutTask.run({ workoutId: 'workout-1', source: 'AUTOMATIC' })
+      await (analyzeWorkoutTask as any).run({ workoutId: 'workout-1', source: 'AUTOMATIC' })
       expect(status).toBe(next)
     }
   )
 
   it.each(['MANUAL', undefined] as const)('does not skip manual analysis (%s)', async (source) => {
-    const result = await analyzeWorkoutTask.run({ workoutId: 'workout-1', source })
+    const result = await (analyzeWorkoutTask as any).run({ workoutId: 'workout-1', source })
 
     expect(result).toEqual({ success: true, skipped: true, reason: 'EMPTY_SESSION' })
     expect(prisma.workout.updateMany).not.toHaveBeenCalled()

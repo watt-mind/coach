@@ -690,14 +690,14 @@ describe('metabolicService smoke coverage', () => {
     it('does not back-distribute when the day has no overflow', async () => {
       // Return fresh window objects per call - Pass 2 mutates windows in place, and reusing the
       // same object references across days would let one day's mutation leak into the other's.
-      vi.spyOn(metabolicService, 'calculateFuelingPlanForDate').mockImplementation(async () => ({
+      vi.spyOn(metabolicService, 'calculateFuelingPlanForDate').mockImplementation((async () => ({
         success: true,
         skipped: false,
         plan: {
           windows: [makeWindow(50, '3'), makeWindow(50, '3'), makeWindow(50, '3')],
           dailyTotals: { carbs: 150, protein: 100, fat: 50 }
         }
-      }))
+      })) as any)
 
       const result = await metabolicService.getUpcomingFuelingWindows(userId, 2)
 
@@ -860,7 +860,7 @@ describe('metabolicService smoke coverage', () => {
       )
       const withGhostIncludedLast = withGhostIncluded[withGhostIncluded.length - 1]
 
-      expect(withGhostIncludedLast.level).toBeLessThan(finalizedEndingGlycogen)
+      expect(withGhostIncludedLast.level).toBeLessThan(finalizedEndingGlycogen as number)
     })
 
     it.each([

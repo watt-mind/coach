@@ -25,7 +25,11 @@ replayWebhooksCommand
       process.exit(1)
     }
 
-    console.log(chalk[isProd ? 'yellow' : 'blue'](isProd ? 'Using PRODUCTION database.' : 'Using DEVELOPMENT database.'))
+    console.log(
+      chalk[isProd ? 'yellow' : 'blue'](
+        isProd ? 'Using PRODUCTION database.' : 'Using DEVELOPMENT database.'
+      )
+    )
 
     process.env.DATABASE_URL = connectionString
     const pool = new pg.Pool({ connectionString })
@@ -112,7 +116,9 @@ replayWebhooksCommand
 
       if (!integration?.externalUserId) {
         console.error(
-          chalk.red(`Intervals integration with externalUserId not found for ${user.email || user.id}.`)
+          chalk.red(
+            `Intervals integration with externalUserId not found for ${user.email || user.id}.`
+          )
         )
         process.exit(1)
       }
@@ -175,7 +181,7 @@ replayWebhooksCommand
           if (!eventTypes.includes(String(event?.type || ''))) continue
 
           const records = Array.isArray(event?.records) ? event.records : []
-          const filteredRecords = records.filter((record) => {
+          const filteredRecords = records.filter((record: any) => {
             if (typeof record?.id !== 'string') return false
             const date = new Date(`${record.id}T00:00:00Z`)
             if (Number.isNaN(date.getTime())) return false
@@ -198,7 +204,11 @@ replayWebhooksCommand
       const totalRecords = matched.reduce((sum, item) => sum + item.records.length, 0)
       matched.sort((left, right) => left.createdAt.getTime() - right.createdAt.getTime())
 
-      console.log(chalk.green(`Matched ${matched.length} webhook event payload(s), ${totalRecords} record(s).`))
+      console.log(
+        chalk.green(
+          `Matched ${matched.length} webhook event payload(s), ${totalRecords} record(s).`
+        )
+      )
       for (const item of matched.slice(0, 20)) {
         const firstDate = item.records[0]?.id
         const lastDate = item.records[item.records.length - 1]?.id
@@ -213,7 +223,9 @@ replayWebhooksCommand
       }
 
       if (!options.apply) {
-        console.log(chalk.yellow('Preview only. Re-run with --apply to write the replayed records.'))
+        console.log(
+          chalk.yellow('Preview only. Re-run with --apply to write the replayed records.')
+        )
         return
       }
 
