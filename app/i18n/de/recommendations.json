@@ -80,5 +80,11 @@
   "page_toast_update_failed": "Aktualisierung fehlgeschlagen",
   "page_toast_updated": "Aktualisiert",
   "page_update": "Aktualisieren",
-  "page_update_recommendations": "Empfehlungen aktualisieren"
+  "page_update_recommendations": "Empfehlungen aktualisieren",
+  "card_unpin": "Lösen",
+  "card_pin_to_focus": "Im Fokus anheften",
+  "card_generated": "Erstellt: {date}",
+  "card_mark_done": "Als erledigt markieren",
+  "card_restore": "Wieder aktivieren",
+  "card_view_details": "Details und Verlauf ansehen"
 }

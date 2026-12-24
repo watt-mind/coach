@@ -19,16 +19,16 @@
       <div class="flex justify-between items-center">
         <div class="flex items-center gap-2.5">
           <UBadge :color="priorityColor" variant="subtle" size="sm" class="font-bold px-2 py-0.5">
-            {{ recommendation.priority.toUpperCase() }}
+            {{ priorityLabel.toUpperCase() }}
           </UBadge>
           <UBadge color="neutral" variant="soft" size="sm" class="px-2 py-0.5 capitalize">
             {{ topicLabel }}
           </UBadge>
         </div>
         <div class="flex items-center gap-1" @click.stop>
-          <UTooltip :text="recommendation.isPinned ? 'Unpin' : 'Pin to Focus'">
+          <UTooltip :text="t(recommendation.isPinned ? 'card_unpin' : 'card_pin_to_focus')">
             <UButton
-              :aria-label="recommendation.isPinned ? 'Unpin' : 'Pin to Focus'"
+              :aria-label="t(recommendation.isPinned ? 'card_unpin' : 'card_pin_to_focus')"
               :icon="
                 recommendation.isPinned ? 'i-heroicons-paper-clip-solid' : 'i-heroicons-paper-clip'
               "
@@ -71,10 +71,8 @@
     <template #footer>
       <div class="flex justify-between items-center w-full text-xs text-gray-500">
         <div class="flex items-center gap-3">
-          <UTooltip :text="`Generated ${formatDate(recommendation.generatedAt)}`">
-            <span class="cursor-default">{{
-              formatDate(recommendation.generatedAt, 'MMM d')
-            }}</span>
+          <UTooltip :text="t('card_generated', { date: longDate(recommendation.generatedAt) })">
+            <span class="cursor-default">{{ shortDate(recommendation.generatedAt) }}</span>
           </UTooltip>
           <AiFeedback
             v-if="recommendation.llmUsageId"
@@ -84,9 +82,9 @@
           />
         </div>
         <div class="flex gap-1" @click.stop>
-          <UTooltip v-if="recommendation.status !== 'COMPLETED'" text="Mark Done">
+          <UTooltip v-if="recommendation.status !== 'COMPLETED'" :text="t('card_mark_done')">
             <UButton
-              aria-label="Mark Done"
+              :aria-label="t('card_mark_done')"
               color="success"
               variant="ghost"
               size="xs"
@@ -107,9 +105,9 @@
             </UButton>
           </UTooltip>
 
-          <UTooltip v-if="recommendation.status === 'ACTIVE'" text="Dismiss">
+          <UTooltip v-if="recommendation.status === 'ACTIVE'" :text="t('detail_dismiss')">
             <UButton
-              aria-label="Dismiss"
+              :aria-label="t('detail_dismiss')"
               color="neutral"
               variant="ghost"
               size="xs"
@@ -136,8 +134,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { renderSafeInlineMarkdown } from '~/utils/publicRichText'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
+
+  const { t } = useTranslate('recommendations')
 
   const props = defineProps<{
     recommendation: any
@@ -145,7 +146,23 @@
 
   const emit = defineEmits(['toggle-pin', 'update-status'])
 
-  const { formatDate } = useFormat()
+  const { timezone } = useFormat()
+  const { formatLocalizedDate } = useLocalizedDate()
+  const shortDate = (date: string | Date) =>
+    formatLocalizedDate(date, { month: 'short', day: 'numeric', timeZone: timezone.value })
+  const longDate = (date: string | Date) =>
+    formatLocalizedDate(date, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: timezone.value
+    })
+  const priorityLabel = computed(() => {
+    const { priority } = props.recommendation
+    return ['high', 'medium', 'low'].includes(priority)
+      ? t.value(`detail_priority_${priority}`)
+      : priority
+  })
   const descriptionHtml = computed(() => renderSafeInlineMarkdown(props.recommendation.description))
 
   function onDescriptionClick(event: MouseEvent) {
@@ -180,7 +197,7 @@
     return [
       [
         {
-          label: isDismissed || isCompleted ? 'Restore to Active' : 'Dismiss',
+          label: t.value(isDismissed || isCompleted ? 'card_restore' : 'detail_dismiss'),
           icon:
             isDismissed || isCompleted ? 'i-heroicons-arrow-uturn-left' : 'i-heroicons-eye-slash',
           onSelect: () =>
@@ -191,7 +208,7 @@
             )
         },
         {
-          label: 'View Details & History',
+          label: t.value('card_view_details'),
           icon: 'i-heroicons-clock',
           to: `/recommendations/${props.recommendation.id}`
         }

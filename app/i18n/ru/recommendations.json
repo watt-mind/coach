@@ -80,5 +80,11 @@
   "page_toast_update_failed": "Ошибка обновления",
   "page_toast_updated": "Обновлено",
   "page_update": "Обновить",
-  "page_update_recommendations": "Обновить рекомендации"
+  "page_update_recommendations": "Обновить рекомендации",
+  "card_unpin": "Открепить",
+  "card_pin_to_focus": "Закрепить в фокусе",
+  "card_generated": "Создано: {date}",
+  "card_mark_done": "Отметить выполненной",
+  "card_restore": "Вернуть в активные",
+  "card_view_details": "Подробности и история"
 }

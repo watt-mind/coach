@@ -80,5 +80,11 @@
   "page_toast_update_failed": "更新に失敗しました",
   "page_toast_updated": "更新しました",
   "page_update": "更新",
-  "page_update_recommendations": "おすすめを更新"
+  "page_update_recommendations": "おすすめを更新",
+  "card_unpin": "固定を解除",
+  "card_pin_to_focus": "フォーカスに固定",
+  "card_generated": "作成日：{date}",
+  "card_mark_done": "完了にする",
+  "card_restore": "アクティブに戻す",
+  "card_view_details": "詳細と履歴を表示"
 }

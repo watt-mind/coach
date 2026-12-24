@@ -80,5 +80,11 @@
   "page_toast_update_failed": "Sikertelen frissítés",
   "page_toast_updated": "Frissítve",
   "page_update": "Frissítés",
-  "page_update_recommendations": "Javaslatok frissítése"
+  "page_update_recommendations": "Javaslatok frissítése",
+  "card_unpin": "Kitűzés megszüntetése",
+  "card_pin_to_focus": "Kitűzés a fókuszba",
+  "card_generated": "Létrehozva: {date}",
+  "card_mark_done": "Megjelölés késznek",
+  "card_restore": "Visszaállítás aktívra",
+  "card_view_details": "Részletek és előzmények"
 }

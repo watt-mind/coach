@@ -80,5 +80,11 @@
   "page_toast_update_failed": "更新失败",
   "page_toast_updated": "已更新",
   "page_update": "更新",
-  "page_update_recommendations": "更新建议"
+  "page_update_recommendations": "更新建议",
+  "card_unpin": "取消固定",
+  "card_pin_to_focus": "固定到重点",
+  "card_generated": "生成于 {date}",
+  "card_mark_done": "标记完成",
+  "card_restore": "恢复为进行中",
+  "card_view_details": "查看详情和历史"
 }

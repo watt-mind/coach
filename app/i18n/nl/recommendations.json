@@ -80,5 +80,11 @@
   "page_toast_update_failed": "Bijwerken mislukt",
   "page_toast_updated": "Bijgewerkt",
   "page_update": "Bijwerken",
-  "page_update_recommendations": "Aanbevelingen bijwerken"
+  "page_update_recommendations": "Aanbevelingen bijwerken",
+  "card_unpin": "Losmaken",
+  "card_pin_to_focus": "Vastzetten als focus",
+  "card_generated": "Gemaakt op {date}",
+  "card_mark_done": "Markeren als gedaan",
+  "card_restore": "Weer activeren",
+  "card_view_details": "Details en geschiedenis bekijken"
 }
