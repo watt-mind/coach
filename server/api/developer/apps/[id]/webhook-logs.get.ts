@@ -2,32 +2,7 @@ import { requireAuth } from '../../../../utils/auth-guard'
 import { oauthRepository } from '../../../../utils/repositories/oauthRepository'
 import { getEffectiveUserId } from '../../../../utils/coaching'
 import { prisma } from '../../../../utils/db'
-import { oauthWebhookAppSuffix } from '../../../../utils/webhook-logger'
-
-const REDACTED = '[REDACTED]'
-
-// Every other header may carry a signature, token, cookie or address, so its value is hidden.
-const VISIBLE_HEADERS = new Set([
-  'accept',
-  'accept-encoding',
-  'accept-language',
-  'content-encoding',
-  'content-length',
-  'content-type',
-  'date',
-  'user-agent'
-])
-
-/** Keeps the names, and the values of the visible ones only. */
-function redactValues(values: unknown, visible?: Set<string>) {
-  if (!values || typeof values !== 'object') return null
-  return Object.fromEntries(
-    Object.entries(values).map(([name, value]) => [
-      name,
-      visible?.has(name.toLowerCase()) ? value : REDACTED
-    ])
-  )
-}
+import { oauthWebhookAppSuffix, redactWebhookRequest } from '../../../../utils/webhook-logger'
 
 defineRouteMeta({
   openAPI: {
@@ -105,10 +80,6 @@ export default defineEventHandler(async (event) => {
     take: 50
   })
 
-  return logs.map((log) => ({
-    ...log,
-    headers: redactValues(log.headers, VISIBLE_HEADERS),
-    // Apps choose their own query parameters, and the webhook secret can be one of them.
-    query: redactValues(log.query)
-  }))
+  // Rows from before the values were hidden on receipt still hold them.
+  return logs.map((log) => ({ ...log, ...redactWebhookRequest(log) }))
 })

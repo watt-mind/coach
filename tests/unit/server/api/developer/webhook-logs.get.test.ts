@@ -52,8 +52,7 @@ const receive = (await import('../../../../../server/api/webhooks/oauth/[clientI
 const list = (await import('../../../../../server/api/developer/apps/[id]/webhook-logs.get'))
   .default as any
 
-const send = (clientId: string, headers = {}, query = {}) =>
-  receive({ params: { clientId }, headers, query })
+const send = (clientId: string) => receive({ params: { clientId }, headers: {}, query: {} })
 const logsOf = (id: string) => list({ params: { id } })
 
 describe('GET /api/developer/apps/:id/webhook-logs', () => {
@@ -76,18 +75,19 @@ describe('GET /api/developer/apps/:id/webhook-logs', () => {
     expect(logs[0]).toMatchObject({ eventType: 'oauth:Sync:app-1', payload: { hello: 'world' } })
   })
 
-  it('shows only harmless header values, and no query values', async () => {
-    await send(
-      'client-1',
-      {
+  it('shows only harmless header values, and no query values, of older rows', async () => {
+    h.rows.push({
+      provider: 'oauth-generic',
+      eventType: 'oauth:Sync:app-1',
+      headers: {
         'content-type': 'application/json',
         authorization: 'Bearer private',
         cookie: 'private',
         'x-webhook-secret': 'private',
         'x-acme-hmac': 'private'
       },
-      { secret: 'private', id: ['private'] }
-    )
+      query: { secret: 'private', id: ['private'] }
+    })
 
     const [log] = await logsOf('app-1')
 

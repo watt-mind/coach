@@ -177,6 +177,23 @@ describe('POST /api/webhooks/oauth/[clientId]', () => {
     })
   })
 
+  it('stores the names of headers and query parameters, but no values that may be secret (CW-567)', async () => {
+    const handler = await getHandler()
+
+    await handler(
+      buildEvent({
+        headers: { 'content-type': 'application/json', 'x-webhook-secret': 'super-secret' },
+        query: { secret: 'super-secret', source: 'relay' }
+      }) as any
+    )
+
+    expect(webhookLogCreate.mock.calls[0]![0].data).toMatchObject({
+      payload: { hello: 'world' },
+      headers: { 'content-type': 'application/json', 'x-webhook-secret': '[REDACTED]' },
+      query: { secret: '[REDACTED]', source: '[REDACTED]' }
+    })
+  })
+
   it('still returns 200 with the captured payload envelope', async () => {
     const handler = await getHandler()
 

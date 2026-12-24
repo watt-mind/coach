@@ -1,5 +1,9 @@
 import { z } from 'zod'
-import { logWebhookRequest, oauthWebhookEventType } from '../../../utils/webhook-logger'
+import {
+  logWebhookRequest,
+  oauthWebhookEventType,
+  redactWebhookRequest
+} from '../../../utils/webhook-logger'
 import { prisma } from '../../../utils/db'
 import { secretsMatch } from '../../../utils/secret-compare'
 
@@ -83,8 +87,7 @@ export default defineEventHandler(async (event) => {
     // Metadata for the generic worker - must be final at creation time.
     eventType: oauthWebhookEventType(app),
     payload: body,
-    headers,
-    query,
+    ...redactWebhookRequest({ headers, query }),
     status: 'PENDING',
     secretStatus
   })
