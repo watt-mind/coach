@@ -20,8 +20,6 @@ describe('FREE tier quota registry', () => {
 
 describe('usage that counts towards an allowance (CW-1242)', () => {
   it.each([
-    ['workout_analysis', 'analyze_plan_adherence'],
-    ['unified_report_generation', 'weekly_report_generation'],
     ['chat_transcription', 'chat_transcription'],
     ['chat_tts', 'chat_tts_preview'],
     ['generate_recommendations', 'generate_recommendations'],
@@ -48,6 +46,11 @@ describe('usage that counts towards an allowance (CW-1242)', () => {
     )
   })
 
+  it('leaves plan checks and weekly reports out of the paid analysis allowances', () => {
+    expect(quotaUsageOperations('workout_analysis')).toEqual(['workout_analysis'])
+    expect(quotaUsageOperations('unified_report_generation')).toEqual(['unified_report_generation'])
+  })
+
   it('counts no logged operation towards two allowances', () => {
     const logged = Object.keys(QUOTA_REGISTRY.FREE).flatMap(quotaUsageOperations)
     expect(new Set(logged).size).toBe(logged.length)
@@ -67,6 +70,15 @@ describe('registry entries', () => {
       expect(supporter).toBeLessThan(pro!)
     }
   })
+
+  it.each(['chat_transcription', 'chat_tts', 'generate_recommendations', 'nutrition_log'] as const)(
+    '%s is measured and blocks nobody',
+    (operation) => {
+      for (const tier of ['FREE', 'SUPPORTER', 'PRO'] as const) {
+        expect(QUOTA_REGISTRY[tier][operation]?.enforcement).toBe('MEASURE')
+      }
+    }
+  )
 
   it('have a name in every language', () => {
     const i18nDir = resolve(__dirname, '../../../../app/i18n')

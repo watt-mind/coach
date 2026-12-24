@@ -151,7 +151,7 @@ describe('unified recurring report quota (CW-846)', () => {
 
       const [userId, operation, window] = params
       expect(userId).toBe('user-1')
-      expect(operation).toEqual(['unified_report_generation', 'weekly_report_generation'])
+      expect(operation).toEqual(['unified_report_generation'])
       expect(window).toBe('30 days')
 
       const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
