@@ -68,7 +68,7 @@ async function checkWorkoutHRStream() {
       console.log('   ❌ No stream data found')
       console.log('\n💡 To fetch stream data:')
       if (workout.source === 'strava') {
-        console.log('   Run: npx tsx scripts/test-strava-pacing.ts')
+        console.log('   Run: npx tsx scripts/backfill-strava-streams.ts')
       } else if (workout.source === 'intervals') {
         console.log('   Run the intervals stream ingestion trigger')
       }
