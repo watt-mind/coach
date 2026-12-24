@@ -5,6 +5,7 @@ import { VueTolgee } from '@tolgee/vue'
 import enCommon from '../i18n/en/common.json'
 import enDashboard from '../i18n/en/dashboard.json'
 import enActivities from '../i18n/en/activities.json'
+import enLibrary from '../i18n/en/library.json'
 import enPlannedWorkout from '../i18n/en/planned-workout.json'
 import enWorkout from '../i18n/en/workout.json'
 import enProfile from '../i18n/en/profile.json'
@@ -81,6 +82,7 @@ import zhRecommendations from '../i18n/zh/recommendations.json'
 import esCommon from '../i18n/es/common.json'
 import esDashboard from '../i18n/es/dashboard.json'
 import esActivities from '../i18n/es/activities.json'
+import esLibrary from '../i18n/es/library.json'
 import esPlannedWorkout from '../i18n/es/planned-workout.json'
 import esWorkout from '../i18n/es/workout.json'
 import esProfile from '../i18n/es/profile.json'
@@ -114,6 +116,7 @@ import esAdminStats from '../i18n/es/admin-stats.json'
 import huCommon from '../i18n/hu/common.json'
 import huDashboard from '../i18n/hu/dashboard.json'
 import huActivities from '../i18n/hu/activities.json'
+import huLibrary from '../i18n/hu/library.json'
 import huPlannedWorkout from '../i18n/hu/planned-workout.json'
 import huWorkout from '../i18n/hu/workout.json'
 import huProfile from '../i18n/hu/profile.json'
@@ -146,6 +149,7 @@ import huCoaching from '../i18n/hu/coaching.json'
 import deCommon from '../i18n/de/common.json'
 import deDashboard from '../i18n/de/dashboard.json'
 import deActivities from '../i18n/de/activities.json'
+import deLibrary from '../i18n/de/library.json'
 import dePlannedWorkout from '../i18n/de/planned-workout.json'
 import deWorkout from '../i18n/de/workout.json'
 import deProfile from '../i18n/de/profile.json'
@@ -177,6 +181,7 @@ import deCoaching from '../i18n/de/coaching.json'
 import frCommon from '../i18n/fr/common.json'
 import frDashboard from '../i18n/fr/dashboard.json'
 import frActivities from '../i18n/fr/activities.json'
+import frLibrary from '../i18n/fr/library.json'
 import frPlannedWorkout from '../i18n/fr/planned-workout.json'
 import frWorkout from '../i18n/fr/workout.json'
 import frProfile from '../i18n/fr/profile.json'
@@ -208,6 +213,7 @@ import frCoaching from '../i18n/fr/coaching.json'
 import itCommon from '../i18n/it/common.json'
 import itDashboard from '../i18n/it/dashboard.json'
 import itActivities from '../i18n/it/activities.json'
+import itLibrary from '../i18n/it/library.json'
 import itPlannedWorkout from '../i18n/it/planned-workout.json'
 import itWorkout from '../i18n/it/workout.json'
 import itProfile from '../i18n/it/profile.json'
@@ -239,6 +245,7 @@ import itCoaching from '../i18n/it/coaching.json'
 import nlCommon from '../i18n/nl/common.json'
 import nlDashboard from '../i18n/nl/dashboard.json'
 import nlActivities from '../i18n/nl/activities.json'
+import nlLibrary from '../i18n/nl/library.json'
 import nlPlannedWorkout from '../i18n/nl/planned-workout.json'
 import nlWorkout from '../i18n/nl/workout.json'
 import nlProfile from '../i18n/nl/profile.json'
@@ -270,6 +277,7 @@ import nlCoaching from '../i18n/nl/coaching.json'
 import ruCommon from '../i18n/ru/common.json'
 import ruDashboard from '../i18n/ru/dashboard.json'
 import ruActivities from '../i18n/ru/activities.json'
+import ruLibrary from '../i18n/ru/library.json'
 import ruPlannedWorkout from '../i18n/ru/planned-workout.json'
 import ruWorkout from '../i18n/ru/workout.json'
 import ruProfile from '../i18n/ru/profile.json'
@@ -301,6 +309,7 @@ import ruCoaching from '../i18n/ru/coaching.json'
 import jaCommon from '../i18n/ja/common.json'
 import jaDashboard from '../i18n/ja/dashboard.json'
 import jaActivities from '../i18n/ja/activities.json'
+import jaLibrary from '../i18n/ja/library.json'
 import jaPlannedWorkout from '../i18n/ja/planned-workout.json'
 import jaWorkout from '../i18n/ja/workout.json'
 import jaProfile from '../i18n/ja/profile.json'
@@ -332,6 +341,7 @@ import jaCoaching from '../i18n/ja/coaching.json'
 import zhCommon from '../i18n/zh/common.json'
 import zhDashboard from '../i18n/zh/dashboard.json'
 import zhActivities from '../i18n/zh/activities.json'
+import zhLibrary from '../i18n/zh/library.json'
 import zhPlannedWorkout from '../i18n/zh/planned-workout.json'
 import zhWorkout from '../i18n/zh/workout.json'
 import zhProfile from '../i18n/zh/profile.json'
@@ -481,6 +491,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'en:recommendations': enRecommendations,
       'en:dashboard': enDashboard,
       'en:activities': enActivities,
+      'en:library': enLibrary,
       'en:planned-workout': enPlannedWorkout,
       'en:workout': enWorkout,
       'en:profile': enProfile,
@@ -520,6 +531,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'es:recommendations': esRecommendations,
       'es:dashboard': esDashboard,
       'es:activities': esActivities,
+      'es:library': esLibrary,
       'es:planned-workout': esPlannedWorkout,
       'es:workout': esWorkout,
       'es:profile': esProfile,
@@ -558,6 +570,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'hu:recommendations': huRecommendations,
       'hu:dashboard': huDashboard,
       'hu:activities': huActivities,
+      'hu:library': huLibrary,
       'hu:planned-workout': huPlannedWorkout,
       'hu:workout': huWorkout,
       'hu:profile': huProfile,
@@ -594,6 +607,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'de:recommendations': deRecommendations,
       'de:dashboard': deDashboard,
       'de:activities': deActivities,
+      'de:library': deLibrary,
       'de:planned-workout': dePlannedWorkout,
       'de:workout': deWorkout,
       'de:profile': deProfile,
@@ -630,6 +644,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'fr:recommendations': frRecommendations,
       'fr:dashboard': frDashboard,
       'fr:activities': frActivities,
+      'fr:library': frLibrary,
       'fr:planned-workout': frPlannedWorkout,
       'fr:workout': frWorkout,
       'fr:profile': frProfile,
@@ -666,6 +681,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'it:recommendations': itRecommendations,
       'it:dashboard': itDashboard,
       'it:activities': itActivities,
+      'it:library': itLibrary,
       'it:planned-workout': itPlannedWorkout,
       'it:workout': itWorkout,
       'it:profile': itProfile,
@@ -702,6 +718,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'nl:recommendations': nlRecommendations,
       'nl:dashboard': nlDashboard,
       'nl:activities': nlActivities,
+      'nl:library': nlLibrary,
       'nl:planned-workout': nlPlannedWorkout,
       'nl:workout': nlWorkout,
       'nl:profile': nlProfile,
@@ -738,6 +755,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'ru:recommendations': ruRecommendations,
       'ru:dashboard': ruDashboard,
       'ru:activities': ruActivities,
+      'ru:library': ruLibrary,
       'ru:planned-workout': ruPlannedWorkout,
       'ru:workout': ruWorkout,
       'ru:profile': ruProfile,
@@ -774,6 +792,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'ja:recommendations': jaRecommendations,
       'ja:dashboard': jaDashboard,
       'ja:activities': jaActivities,
+      'ja:library': jaLibrary,
       'ja:planned-workout': jaPlannedWorkout,
       'ja:workout': jaWorkout,
       'ja:profile': jaProfile,
@@ -810,6 +829,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       'zh:recommendations': zhRecommendations,
       'zh:dashboard': zhDashboard,
       'zh:activities': zhActivities,
+      'zh:library': zhLibrary,
       'zh:planned-workout': zhPlannedWorkout,
       'zh:workout': zhWorkout,
       'zh:profile': zhProfile,

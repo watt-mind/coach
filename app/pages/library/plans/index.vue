@@ -1,13 +1,13 @@
 <template>
   <UDashboardPanel id="plan-library">
     <template #header>
-      <UDashboardNavbar title="Plans">
+      <UDashboardNavbar :title="tl('plans_title')">
         <template #leading><UDashboardSidebarCollapse /></template>
         <template #right>
           <UButton
             color="primary"
             icon="i-heroicons-plus"
-            label="New Plan"
+            :label="tl('plans_new')"
             :loading="isCreating"
             @click="
               () => {
@@ -23,9 +23,9 @@
       <div class="space-y-6 px-0 py-4 sm:p-6">
         <div class="flex flex-col justify-between gap-4 px-4 md:flex-row md:items-center sm:px-0">
           <div>
-            <h1 class="text-3xl font-black uppercase tracking-tight">Plans</h1>
+            <h1 class="text-3xl font-black uppercase tracking-tight">{{ tl('plans_title') }}</h1>
             <p class="mt-1 text-xs font-bold uppercase italic tracking-[0.2em] text-muted">
-              Architectural Blueprint for Your Season
+              {{ tl('plans_subtitle') }}
             </p>
           </div>
 
@@ -66,7 +66,7 @@
               <UInput
                 v-model="searchQuery"
                 icon="i-heroicons-magnifying-glass"
-                placeholder="Search plans..."
+                :placeholder="tl('plans_search')"
                 class="min-w-0 flex-1 md:w-64 md:flex-none"
               />
             </div>
@@ -92,7 +92,7 @@
 
               <div v-if="selectedTab === 'my'" class="space-y-1 border-t border-default/60 pt-6">
                 <TrainingPlanFolderSelector
-                  title="My Folders"
+                  :title="tl('plans_my_folders')"
                   :tree="folderTree"
                   :counts="folderCounts"
                   :selected-scope="selectedScope"
@@ -119,8 +119,7 @@
               class="flex flex-wrap items-center justify-between gap-3 rounded-none border-y border-primary/20 bg-primary/5 px-4 py-4 sm:rounded-2xl sm:border sm:p-4"
             >
               <div class="text-sm font-medium text-highlighted">
-                {{ selectedPlanIds.length }} plan{{ selectedPlanIds.length === 1 ? '' : 's' }}
-                selected
+                {{ tl('plans_selected', { count: selectedPlanIds.length }) }}
               </div>
 
               <div class="flex items-center gap-2">
@@ -136,7 +135,7 @@
                     }
                   "
                 >
-                  Move to folder
+                  {{ tl('plans_move_to_folder_button') }}
                 </UButton>
                 <UButton
                   size="sm"
@@ -148,7 +147,7 @@
                     }
                   "
                 >
-                  Clear
+                  {{ tl('plans_clear') }}
                 </UButton>
               </div>
             </div>
@@ -172,13 +171,9 @@
               class="border-y border-dashed border-gray-200 bg-gray-50 px-4 py-20 text-center dark:border-gray-800 dark:bg-gray-900/50 sm:rounded-xl sm:border"
             >
               <UIcon name="i-heroicons-document-duplicate" class="mb-4 h-12 w-12 text-gray-300" />
-              <h3 class="text-lg font-bold">No plans found</h3>
+              <h3 class="text-lg font-bold">{{ tl('plans_empty_title') }}</h3>
               <p class="mx-auto mb-6 max-w-xs text-sm text-muted">
-                {{
-                  searchQuery
-                    ? 'Try a different search or folder.'
-                    : 'Start by creating your first training plan template.'
-                }}
+                {{ searchQuery ? tl('plans_empty_search') : tl('plans_empty_new') }}
               </p>
               <UButton
                 color="primary"
@@ -187,7 +182,7 @@
                     void createNewPlanTemplate()
                   }
                 "
-                >Create Plan Template</UButton
+                >{{ tl('plans_create_template') }}</UButton
               >
             </div>
 
@@ -211,7 +206,7 @@
                     <div class="min-w-0 flex-1">
                       <div class="flex items-center gap-2">
                         <div class="truncate font-bold text-highlighted group-hover:text-primary">
-                          {{ plan.name || 'Untitled Plan' }}
+                          {{ plan.name || tl('plans_untitled') }}
                         </div>
                         <UButton
                           :aria-label="
@@ -238,7 +233,11 @@
                           variant="outline"
                           size="xs"
                         >
-                          {{ plan.ownerScope === 'coach' ? 'Coach' : 'Athlete' }}
+                          {{
+                            plan.ownerScope === 'coach'
+                              ? tl('plans_owner_coach')
+                              : tl('plans_owner_athlete')
+                          }}
                         </UBadge>
                         <UBadge v-if="plan.folder?.name" color="neutral" variant="soft" size="xs">
                           {{ plan.folder.name }}
@@ -260,7 +259,7 @@
                       </UDropdownMenu>
 
                       <UCheckbox
-                        aria-label="Select plan"
+                        :aria-label="tl('plans_select')"
                         :model-value="selectedPlanIds.includes(plan.id)"
                         @click.stop
                         @update:model-value="togglePlanSelection(plan.id)"
@@ -271,7 +270,7 @@
 
                 <div class="flex-1 space-y-4">
                   <p class="min-h-[2.5rem] line-clamp-2 text-xs text-muted">
-                    {{ plan.description || 'No description provided.' }}
+                    {{ plan.description || tl('plans_no_description') }}
                   </p>
 
                   <div
@@ -279,7 +278,7 @@
                   >
                     <div class="flex items-center gap-1.5">
                       <UIcon name="i-heroicons-calendar-days" class="h-3.5 w-3.5 text-primary" />
-                      {{ getTotalWeeks(plan) }} Weeks
+                      {{ tl('plans_weeks', { count: getTotalWeeks(plan) }) }}
                     </div>
                     <div class="flex items-center gap-1.5">
                       <UIcon name="i-heroicons-bolt" class="h-3.5 w-3.5 text-amber-500" />
@@ -301,7 +300,7 @@
                         variant="soft"
                         size="xs"
                       >
-                        Public
+                        {{ tl('plans_public') }}
                       </UBadge>
                       <UBadge
                         v-else-if="plan.visibility === 'TEAM'"
@@ -309,7 +308,7 @@
                         variant="soft"
                         size="xs"
                       >
-                        Team
+                        {{ tl('plans_team') }}
                       </UBadge>
                     </div>
 
@@ -317,7 +316,9 @@
                       size="xs"
                       color="primary"
                       variant="soft"
-                      :label="canEditPlan(plan) ? 'Architect' : 'Add to Library'"
+                      :label="
+                        canEditPlan(plan) ? tl('plans_architect') : tl('plans_add_to_library')
+                      "
                       icon="i-heroicons-pencil-square"
                       :loading="importingPlanIds.includes(plan.id)"
                       @click.stop="editStructure(plan)"
@@ -334,12 +335,12 @@
 
   <UModal
     v-model:open="isFolderModalOpen"
-    :title="folderModalMode === 'rename' ? 'Rename Folder' : 'New Folder'"
+    :title="folderModalMode === 'rename' ? tl('plans_rename_folder') : tl('plans_new_folder')"
   >
     <template #body>
       <div class="space-y-4 p-4">
-        <UFormField label="Folder Name">
-          <UInput v-model="folderFormName" placeholder="Base Phase, Race Prep..." />
+        <UFormField :label="tl('plans_folder_name')">
+          <UInput v-model="folderFormName" :placeholder="tl('plans_folder_placeholder')" />
         </UFormField>
       </div>
     </template>
@@ -353,7 +354,7 @@
               isFolderModalOpen = false
             }
           "
-          >Cancel</UButton
+          >{{ tl('plans_cancel') }}</UButton
         >
         <UButton
           color="primary"
@@ -364,7 +365,7 @@
             }
           "
         >
-          {{ folderModalMode === 'rename' ? 'Save' : 'Create Folder' }}
+          {{ folderModalMode === 'rename' ? tl('plans_save') : tl('plans_create_folder') }}
         </UButton>
       </div>
     </template>
@@ -372,8 +373,8 @@
 
   <UModal
     v-model:open="isDeleteFolderModalOpen"
-    title="Delete Folder"
-    description="Child folders move up one level and plans in this folder become Unfiled."
+    :title="tl('plans_delete_folder')"
+    :description="tl('plans_delete_folder_desc')"
   >
     <template #footer>
       <div class="flex w-full justify-end gap-3">
@@ -386,7 +387,7 @@
             }
           "
         >
-          Cancel
+          {{ tl('plans_cancel') }}
         </UButton>
         <UButton
           color="error"
@@ -396,17 +397,17 @@
               void deleteFolder()
             }
           "
-          >Delete Folder</UButton
+          >{{ tl('plans_delete_folder') }}</UButton
         >
       </div>
     </template>
   </UModal>
 
-  <UModal v-model:open="isMovePlansModalOpen" title="Move to Folder">
+  <UModal v-model:open="isMovePlansModalOpen" :title="tl('plans_move_to_folder_title')">
     <template #body>
       <div class="p-4">
         <TrainingPlanFolderSelector
-          title="Choose Destination"
+          :title="tl('plans_choose_destination')"
           :tree="folderTree"
           :counts="folderCounts"
           :selected-scope="movePlansTargetScope"
@@ -427,7 +428,7 @@
             }
           "
         >
-          Cancel
+          {{ tl('plans_cancel') }}
         </UButton>
         <UButton
           color="primary"
@@ -437,7 +438,7 @@
               void moveSelectedPlans()
             }
           "
-          >Move</UButton
+          >{{ tl('plans_move') }}</UButton
         >
       </div>
     </template>
@@ -445,13 +446,15 @@
 
   <UModal
     v-model:open="showContextModal"
-    title="Plan Library"
-    description="Choose the plan view and folder scope."
+    :title="tl('plans_context_title')"
+    :description="tl('plans_context_desc')"
   >
     <template #body>
       <div class="space-y-6 p-4">
         <div class="space-y-1">
-          <div class="mb-2 text-[10px] font-black uppercase tracking-[0.22em] text-muted">View</div>
+          <div class="mb-2 text-[10px] font-black uppercase tracking-[0.22em] text-muted">
+            {{ tl('plans_view') }}
+          </div>
           <UButton
             v-for="tab in planTabs"
             :key="tab.value"
@@ -472,7 +475,7 @@
         <div v-if="selectedTab === 'my'" class="space-y-4">
           <div v-if="isCoachingMode" class="space-y-2 border-t border-default/60 pt-4">
             <div class="text-[10px] font-black uppercase tracking-[0.22em] text-muted">
-              Library Source
+              {{ tl('plans_library_source') }}
             </div>
             <div class="flex flex-wrap gap-2">
               <UButton
@@ -494,9 +497,11 @@
           </div>
 
           <div class="space-y-2 border-t border-default/60 pt-4">
-            <div class="text-[10px] font-black uppercase tracking-[0.22em] text-muted">Folders</div>
+            <div class="text-[10px] font-black uppercase tracking-[0.22em] text-muted">
+              {{ tl('plans_folders') }}
+            </div>
             <TrainingPlanFolderSelector
-              title="My Folders"
+              :title="tl('plans_my_folders')"
               :tree="folderTree"
               :counts="folderCounts"
               :selected-scope="selectedScope"
@@ -527,7 +532,7 @@
               showContextModal = false
             }
           "
-          >Done</UButton
+          >{{ tl('plans_done') }}</UButton
         >
       </div>
     </template>
@@ -573,12 +578,10 @@
   import PlanShareModal from '~/components/plans/library/PlanShareModal.vue'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
-  useHead({
-    title: 'Training Plans'
-  })
-
   const toast = useToast()
   const { t } = useTranslate('common')
+  const { t: tl } = useTranslate('library')
+  useHead(computed(() => ({ title: tl.value('plans_meta_title') })))
   const isCoachingMode = computed(() => useCoachingStore().isCoachingMode)
   const { source: librarySource, options: librarySourceOptions } = useLibrarySource(
     'plan-library',
@@ -608,12 +611,16 @@
     librarySource
   })
 
-  const planTabs = [
-    { label: 'My Plans', value: 'my' as const, icon: 'i-heroicons-document-text' },
-    { label: 'Favorites', value: 'favorites' as const, icon: 'i-heroicons-star' },
-    { label: 'Team Plans', value: 'team' as const, icon: 'i-heroicons-users' },
-    { label: 'Public Store', value: 'public' as const, icon: 'i-heroicons-globe-alt' }
-  ]
+  const planTabs = computed(() => [
+    { label: tl.value('plans_tab_my'), value: 'my' as const, icon: 'i-heroicons-document-text' },
+    {
+      label: tl.value('plans_tab_favorites'),
+      value: 'favorites' as const,
+      icon: 'i-heroicons-star'
+    },
+    { label: tl.value('plans_tab_team'), value: 'team' as const, icon: 'i-heroicons-users' },
+    { label: tl.value('plans_tab_public'), value: 'public' as const, icon: 'i-heroicons-globe-alt' }
+  ])
 
   const queryParams = computed(() => ({
     scope: librarySource.value,
@@ -678,18 +685,22 @@
   })
 
   const selectedTabLabel = computed(
-    () => planTabs.find((tab) => tab.value === selectedTab.value)?.label || 'Plans'
+    () =>
+      planTabs.value.find((tab) => tab.value === selectedTab.value)?.label ||
+      tl.value('plans_title')
   )
   const selectedLibrarySourceLabel = computed(
     () =>
       librarySourceOptions.value.find((option) => option.value === librarySource.value)?.label ||
-      'Coach'
+      tl.value('plans_owner_coach')
   )
   const selectedFolderContextLabel = computed(() => {
-    if (librarySource.value === 'all') return `${selectedLibrarySourceLabel.value} plans`
-    if (selectedScope.value === 'all') return `${selectedLibrarySourceLabel.value} • All plans`
+    if (librarySource.value === 'all')
+      return tl.value('plans_context_source', { source: selectedLibrarySourceLabel.value })
+    if (selectedScope.value === 'all')
+      return tl.value('plans_context_all', { source: selectedLibrarySourceLabel.value })
     if (selectedScope.value === 'unfiled') {
-      return `${selectedLibrarySourceLabel.value} • Unfiled plans`
+      return tl.value('plans_context_unfiled', { source: selectedLibrarySourceLabel.value })
     }
     return `${selectedLibrarySourceLabel.value} • ${selectedFolderLabel.value}`
   })
@@ -719,7 +730,7 @@
   const deletingPlan = ref(false)
   const deletePlanDescription = computed(() => {
     const plan = planToDelete.value
-    const params = { name: plan?.name || 'Untitled Plan' }
+    const params = { name: plan?.name || tl.value('plans_untitled') }
     return plan?.visibility === 'PUBLIC' || plan?.visibility === 'TEAM'
       ? t.value('library_plan_delete_shared_description', params)
       : t.value('library_plan_delete_description', params)
@@ -742,10 +753,10 @@
         }
       })
 
-      toast.add({ title: 'Blueprint created', color: 'success' })
+      toast.add({ title: tl.value('plans_toast_created'), color: 'success' })
       navigateTo(`/library/plans/${newPlan.id}/architect`)
     } catch (error: any) {
-      toast.add({ title: 'Creation failed', color: 'error' })
+      toast.add({ title: tl.value('plans_toast_create_failed'), color: 'error' })
     } finally {
       isCreating.value = false
     }
@@ -777,7 +788,7 @@
       })
 
       if (imported.imported) {
-        toast.add({ title: 'Plan added to your library', color: 'success' })
+        toast.add({ title: tl.value('plans_toast_added'), color: 'success' })
       }
 
       const targetPath =
@@ -789,8 +800,8 @@
       navigateTo(targetPath)
     } catch (error: any) {
       toast.add({
-        title: 'Could not add plan to library',
-        description: error?.data?.message || 'Please try again.',
+        title: tl.value('plans_toast_add_failed'),
+        description: error?.data?.message || tl.value('plans_try_again'),
         color: 'error'
       })
     } finally {
@@ -828,7 +839,7 @@
       })
     } catch (e) {
       plan.isFavorite = !next
-      toast.add({ title: 'Update failed', color: 'error' })
+      toast.add({ title: tl.value('plans_toast_update_failed'), color: 'error' })
     }
   }
 
@@ -849,7 +860,7 @@
       return [
         [
           {
-            label: 'Add to library',
+            label: tl.value('plans_menu_add'),
             icon: 'i-heroicons-plus',
             onSelect: () => importPlanToLibrary(plan, 'architect')
           }
@@ -860,12 +871,12 @@
     return [
       [
         {
-          label: 'Copy private link',
+          label: tl.value('plans_menu_copy_link'),
           icon: 'i-heroicons-link',
           onSelect: () => sharePlan(plan)
         },
         {
-          label: 'Share settings',
+          label: tl.value('plans_menu_share'),
           icon: 'i-heroicons-share',
           onSelect: () => {
             activePlan.value = plan
@@ -873,7 +884,7 @@
           }
         },
         {
-          label: 'Move to folder',
+          label: tl.value('plans_move_to_folder_button'),
           icon: 'i-heroicons-folder-open',
           onSelect: () => openMovePlansModal([plan.id]),
           disabled: selectedTab.value !== 'my'
@@ -927,9 +938,9 @@
       if (import.meta.client && navigator?.clipboard) {
         await navigator.clipboard.writeText(res.url)
       }
-      toast.add({ title: 'Private link copied', color: 'success' })
+      toast.add({ title: tl.value('plans_toast_link_copied'), color: 'success' })
     } catch (error: any) {
-      toast.add({ title: 'Share failed', color: 'error' })
+      toast.add({ title: tl.value('plans_toast_share_failed'), color: 'error' })
     }
   }
 
@@ -983,7 +994,7 @@
       isFolderModalOpen.value = false
     } catch (error) {
       console.error('Failed to save folder:', error)
-      toast.add({ title: 'Folder save failed', color: 'error' })
+      toast.add({ title: tl.value('plans_toast_folder_save_failed'), color: 'error' })
     } finally {
       savingFolder.value = false
     }
@@ -1012,7 +1023,7 @@
       })
       await refreshFolders()
     } catch (e) {
-      toast.add({ title: 'Move failed', color: 'error' })
+      toast.add({ title: tl.value('plans_toast_move_failed'), color: 'error' })
     }
   }
 
@@ -1049,9 +1060,9 @@
         body: { planIds, folderId, ownerScope: librarySource.value }
       })
       await Promise.all([refresh(), refreshFolders()])
-      toast.add({ title: 'Plans moved', color: 'success' })
+      toast.add({ title: tl.value('plans_toast_moved'), color: 'success' })
     } catch (e) {
-      toast.add({ title: 'Move failed', color: 'error' })
+      toast.add({ title: tl.value('plans_toast_move_failed'), color: 'error' })
     }
   }
 
