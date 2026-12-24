@@ -956,6 +956,7 @@ export const deduplicationService = {
         )
         if (donor) {
           updates[field] = donor[field]
+          if (field === 'tss' && isEstimatedTSS(donor)) updates.tssEstimate = donor.tssEstimate
           logger.log(
             `Merging field ${field} from duplicate ${donor.id} to primary ${bestWorkout.id}`
           )

@@ -97,6 +97,16 @@ describe('normalizeTSS power load', () => {
     expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(100)
   })
 
+  it('goes on to heart rate and an estimate when a sensor only sent zeros', async () => {
+    Object.assign(state, { datedFtp: 200, watts: Array(3600).fill(0) })
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ maxHr: 200, restingHr: 50 } as any)
+
+    state.heartrate = Array(3600).fill(150)
+    expect((await normalizeTSS('w-1', 'user-1', true)).source).toBe('calculated_hr')
+    state.heartrate = Array(3600).fill(0)
+    expect((await normalizeTSS('w-1', 'user-1', true)).source).toBe('estimated')
+  })
+
   it('does not assume an FTP when none is known', async () => {
     expect((await normalizeTSS('w-1', 'user-1')).source).not.toBe('calculated_power')
   })

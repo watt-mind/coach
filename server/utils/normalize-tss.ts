@@ -296,15 +296,18 @@ export async function normalizeTSS(
       }
 
       const tss = await calculateTSSFromPowerStream(wattsData, workout.durationSec, effectiveFtp)
-      await prisma.workout.update({
-        where: { id: workoutId },
-        data: { tss }
-      })
-      return {
-        tss,
-        source: 'calculated_power',
-        confidence: 'high',
-        method: `Calculated from power stream (NP/IF) using FTP ${effectiveFtp}W`
+      // Only zeros mean that the sensor sent nothing.
+      if (tss > 0) {
+        await prisma.workout.update({
+          where: { id: workoutId },
+          data: { tss }
+        })
+        return {
+          tss,
+          source: 'calculated_power',
+          confidence: 'high',
+          method: `Calculated from power stream (NP/IF) using FTP ${effectiveFtp}W`
+        }
       }
     }
   }
@@ -319,15 +322,17 @@ export async function normalizeTSS(
         user.maxHr,
         user.restingHr
       )
-      await prisma.workout.update({
-        where: { id: workoutId },
-        data: { tss: hrss }
-      })
-      return {
-        tss: hrss,
-        source: 'calculated_hr',
-        confidence: 'medium',
-        method: 'Calculated from HR stream (HRSS)'
+      if (hrss > 0) {
+        await prisma.workout.update({
+          where: { id: workoutId },
+          data: { tss: hrss }
+        })
+        return {
+          tss: hrss,
+          source: 'calculated_hr',
+          confidence: 'medium',
+          method: 'Calculated from HR stream (HRSS)'
+        }
       }
     }
   }

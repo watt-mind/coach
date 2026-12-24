@@ -374,6 +374,7 @@ describe('deduplicationService with an estimated training load (CW-1212)', () =>
   it.each([
     ['an estimate', { tss: 54, tssEstimate: 54 }, { tss: 90 }, 90],
     ['nothing', {}, { tss: 90 }, 90],
+    ['nothing, by an estimate,', {}, { tss: 50, tssEstimate: 50 }, 50],
     ['a calculated value', { tss: 60, tssEstimate: 54 }, { tss: 90 }, undefined],
     [
       'an estimate, by another estimate',
@@ -395,6 +396,8 @@ describe('deduplicationService with an estimated training load (CW-1212)', () =>
       .map(([args]: any) => args)
       .find(({ where }: any) => where.id === 'garmin')
     expect(update.data.tss).toBe(expected)
+    // A copied estimate stays recognisable as one.
+    expect(update.data.tssEstimate).toBe(expected === 50 ? 50 : undefined)
   })
 })
 
