@@ -4,7 +4,6 @@ FROM node:24-slim AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 ENV PNPM_CONFIG_IGNORE_SCRIPTS="false"
-ENV PNPM_CONFIG_ONLY_BUILT_DEPENDENCIES=""
 RUN corepack enable
 
 # Needed at run time (Prisma, outbound TLS). The compiler toolchain is not: see `deps`.
@@ -14,7 +13,7 @@ WORKDIR /app
 
 # Stage 1: Install dependencies
 FROM base AS deps
-COPY package.json pnpm-lock.yaml .npmrc* pnpm-workspace.yaml* ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY patches ./patches/
 COPY prisma ./prisma/
 COPY prisma.config.ts ./
@@ -32,8 +31,8 @@ COPY prisma.config.ts ./
 # the deps layer looked healthy, `pnpm build` died minutes later pointing at Node
 # internals, and the shared registry cache kept the broken artifact.
 #
-# pnpm's `onlyBuiltDependencies` (.npmrc) / `allowBuilds` (pnpm-workspace.yaml)
-# allowlists cannot express this policy: they only decide *whether* a package may
+# pnpm's `allowBuilds` allowlist (pnpm-workspace.yaml)
+# cannot express this policy: it only decides *whether* a package may
 # run its install script, not which branch of that script runs. `pnpm rebuild`
 # re-runs the same script string. Hence this wrapper, which enforces the policy in
 # three independent layers:

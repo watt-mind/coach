@@ -39,7 +39,7 @@
     "@vue-leaflet/vue-leaflet": "^0.10.1",
     "@vue/devtools-api": "^8.2.1",
     "@vueuse/core": "^14.3.0",
-    "ai": "^7.1.18",
+    "ai": "catalog:",
     "bcrypt": "^6.0.0",
     "better-sqlite3": "^13.2.0",
     "bullmq": "^6.9.0",
@@ -212,24 +212,6 @@
   },
   "type": "module",
   "version": "0.5.25",
-  "onlyBuiltDependencies": [
-    "@parcel/watcher",
-    "@prisma/client",
-    "@prisma/engines",
-    "@sentry/cli",
-    "bcrypt",
-    "esbuild",
-    "msgpackr-extract",
-    "prisma",
-    "unrs-resolver",
-    "vue-demi"
-  ],
-  "overrides": {
-    "ai": "$ai",
-    "@vercel/nft": "^0.27.4",
-    "@vueuse/core": "^14.3.0",
-    "@vueuse/shared": "^14.3.0"
-  },
   "lint-staged": {
     "*.{js,jsx,mjs,ts,tsx,vue}": [
       "eslint --fix",
