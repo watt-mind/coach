@@ -48,6 +48,7 @@
     </section>
 
     <section class="public-wrap py-10 lg:py-14">
+      <h2 class="sr-only">{{ t('page_meta_title') }}</h2>
       <SettingsBillingPlans conversion-goal="supporter" />
       <p v-if="subscriptionsEnabled" class="mt-8 text-center text-muted">
         {{ t('cancel_anytime') }} {{ t('guarantee') }}

@@ -129,7 +129,8 @@
     "training_plans": "Планы тренировок",
     "skip_to_content": "Перейти к содержанию",
     "language": "Язык",
-    "get_started_short": "Начать"
+    "get_started_short": "Начать",
+    "more_pages": "Другие страницы"
   },
   "seo": {
     "home_title": "ИИ-тренер для видов на выносливость",
@@ -544,5 +545,11 @@
   "enum_note": "Заметка",
   "enum_holiday": "Отпуск",
   "enum_sick": "Болезнь",
-  "enum_injured": "Травма"
+  "enum_injured": "Травма",
+  "error_page_missing_title": "Такой страницы нет",
+  "error_page_missing_text": "Возможно, в адресе опечатка или страница переехала.",
+  "error_page_failed_title": "Не удалось загрузить страницу",
+  "error_page_failed_text": "Попробуйте ещё раз чуть позже. Если это повторится, напишите нам.",
+  "error_page_reload": "Обновить страницу",
+  "error_page_home": "На главную"
 }

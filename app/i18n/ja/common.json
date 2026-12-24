@@ -129,7 +129,8 @@
     "training_plans": "トレーニングプラン",
     "skip_to_content": "本文へスキップ",
     "language": "言語",
-    "get_started_short": "無料で開始"
+    "get_started_short": "無料で開始",
+    "more_pages": "その他のページ"
   },
   "seo": {
     "home_title": "AI持久系コーチング",
@@ -544,5 +545,11 @@
   "enum_note": "メモ",
   "enum_holiday": "休暇",
   "enum_sick": "病気",
-  "enum_injured": "けが"
+  "enum_injured": "けが",
+  "error_page_missing_title": "このページは存在しません",
+  "error_page_missing_text": "アドレスに誤りがあるか、ページが移動した可能性があります。",
+  "error_page_failed_title": "このページを読み込めませんでした",
+  "error_page_failed_text": "しばらくしてからもう一度お試しください。繰り返し起きる場合はご連絡ください。",
+  "error_page_reload": "ページを再読み込み",
+  "error_page_home": "トップページへ"
 }

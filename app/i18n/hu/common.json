@@ -129,7 +129,8 @@
     "training_plans": "Edzéstervek",
     "skip_to_content": "Ugrás a tartalomhoz",
     "language": "Nyelv",
-    "get_started_short": "Kezdés"
+    "get_started_short": "Kezdés",
+    "more_pages": "További oldalak"
   },
   "seo": {
     "home_title": "AI-alapú állóképességi edzés",
@@ -544,5 +545,11 @@
   "enum_note": "Jegyzet",
   "enum_holiday": "Szabadság",
   "enum_sick": "Betegség",
-  "enum_injured": "Sérülés"
+  "enum_injured": "Sérülés",
+  "error_page_missing_title": "Ez az oldal nem létezik",
+  "error_page_missing_text": "Lehet, hogy elírás van a címben, vagy az oldal elköltözött.",
+  "error_page_failed_title": "Ezt az oldalt nem sikerült betölteni",
+  "error_page_failed_text": "Próbáld újra egy kicsit később. Ha megint előfordul, írj nekünk.",
+  "error_page_reload": "Oldal újratöltése",
+  "error_page_home": "Ugrás a kezdőlapra"
 }

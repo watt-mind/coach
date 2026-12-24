@@ -129,7 +129,8 @@
     "training_plans": "Trainingspläne",
     "skip_to_content": "Zum Inhalt springen",
     "language": "Sprache",
-    "get_started_short": "Starten"
+    "get_started_short": "Starten",
+    "more_pages": "Weitere Seiten"
   },
   "seo": {
     "home_title": "KI-Ausdauercoaching",
@@ -544,5 +545,11 @@
   "enum_note": "Notiz",
   "enum_holiday": "Urlaub",
   "enum_sick": "Krank",
-  "enum_injured": "Verletzt"
+  "enum_injured": "Verletzt",
+  "error_page_missing_title": "Diese Seite gibt es nicht",
+  "error_page_missing_text": "Vielleicht enthält die Adresse einen Tippfehler, oder die Seite ist umgezogen.",
+  "error_page_failed_title": "Diese Seite konnte nicht geladen werden",
+  "error_page_failed_text": "Versuche es gleich noch einmal. Wenn es wieder passiert, schreib uns.",
+  "error_page_reload": "Seite neu laden",
+  "error_page_home": "Zur Startseite"
 }

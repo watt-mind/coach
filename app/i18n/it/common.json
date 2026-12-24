@@ -129,7 +129,8 @@
     "training_plans": "Piani di allenamento",
     "skip_to_content": "Vai al contenuto",
     "language": "Lingua",
-    "get_started_short": "Inizia"
+    "get_started_short": "Inizia",
+    "more_pages": "Altre pagine"
   },
   "seo": {
     "home_title": "Coaching di resistenza con IA",
@@ -544,5 +545,11 @@
   "enum_note": "Nota",
   "enum_holiday": "Ferie",
   "enum_sick": "Malattia",
-  "enum_injured": "Infortunio"
+  "enum_injured": "Infortunio",
+  "error_page_missing_title": "Questa pagina non esiste",
+  "error_page_missing_text": "Forse c'è un errore nell'indirizzo, oppure la pagina è stata spostata.",
+  "error_page_failed_title": "Impossibile caricare questa pagina",
+  "error_page_failed_text": "Riprova tra un momento. Se succede di nuovo, scrivici.",
+  "error_page_reload": "Ricarica la pagina",
+  "error_page_home": "Vai alla pagina iniziale"
 }

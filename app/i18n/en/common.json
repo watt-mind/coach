@@ -129,7 +129,8 @@
     "training_plans": "Training plans",
     "skip_to_content": "Skip to content",
     "language": "Language",
-    "get_started_short": "Start free"
+    "get_started_short": "Start free",
+    "more_pages": "More pages"
   },
   "seo": {
     "home_title": "AI Endurance Coaching",
@@ -544,5 +545,11 @@
   "enum_holiday": "Holiday",
   "enum_sick": "Sick",
   "enum_injured": "Injured",
-  "navigation_tab_coach": "Coach"
+  "navigation_tab_coach": "Coach",
+  "error_page_missing_title": "This page does not exist",
+  "error_page_missing_text": "The address may have a typo, or the page has moved.",
+  "error_page_failed_title": "This page could not be loaded",
+  "error_page_failed_text": "Try again in a moment. If it happens again, write to us.",
+  "error_page_reload": "Reload the page",
+  "error_page_home": "Go to the start page"
 }

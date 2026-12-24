@@ -129,7 +129,8 @@
     "training_plans": "Trainingsplannen",
     "skip_to_content": "Naar de inhoud",
     "language": "Taal",
-    "get_started_short": "Starten"
+    "get_started_short": "Starten",
+    "more_pages": "Meer pagina's"
   },
   "seo": {
     "home_title": "AI-duursportcoaching",
@@ -544,5 +545,11 @@
   "enum_note": "Notitie",
   "enum_holiday": "Vakantie",
   "enum_sick": "Ziek",
-  "enum_injured": "Geblesseerd"
+  "enum_injured": "Geblesseerd",
+  "error_page_missing_title": "Deze pagina bestaat niet",
+  "error_page_missing_text": "Misschien zit er een typefout in het adres, of de pagina is verplaatst.",
+  "error_page_failed_title": "Deze pagina kon niet worden geladen",
+  "error_page_failed_text": "Probeer het zo opnieuw. Gebeurt het nog een keer, schrijf ons dan.",
+  "error_page_reload": "Pagina opnieuw laden",
+  "error_page_home": "Naar de startpagina"
 }

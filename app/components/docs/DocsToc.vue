@@ -44,7 +44,7 @@
   >
     <h2 class="mb-3 text-sm font-semibold text-highlighted">{{ t('docs_toc_title') }}</h2>
 
-    <nav>
+    <nav :aria-label="t('docs_toc_title')">
       <template v-for="link in links" :key="link.id">
         <a
           v-for="item in [link, ...(link.children ?? [])]"

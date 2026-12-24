@@ -129,7 +129,8 @@
     "training_plans": "Plans d’entraînement",
     "skip_to_content": "Aller au contenu",
     "language": "Langue",
-    "get_started_short": "Essayer"
+    "get_started_short": "Essayer",
+    "more_pages": "Autres pages"
   },
   "seo": {
     "home_title": "Coaching d'endurance par IA",
@@ -544,5 +545,11 @@
   "enum_note": "Note",
   "enum_holiday": "Vacances",
   "enum_sick": "Maladie",
-  "enum_injured": "Blessure"
+  "enum_injured": "Blessure",
+  "error_page_missing_title": "Cette page n'existe pas",
+  "error_page_missing_text": "L'adresse contient peut-être une erreur, ou la page a été déplacée.",
+  "error_page_failed_title": "Cette page n'a pas pu être chargée",
+  "error_page_failed_text": "Réessayez dans un instant. Si cela se reproduit, écrivez-nous.",
+  "error_page_reload": "Recharger la page",
+  "error_page_home": "Aller à la page d'accueil"
 }

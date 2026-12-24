@@ -48,7 +48,7 @@
         />
       </NuxtLink>
 
-      <nav v-if="!isAuthPage" class="hidden items-center gap-7 lg:flex">
+      <nav v-if="!isAuthPage" :aria-label="t('nav.menu')" class="hidden items-center gap-7 lg:flex">
         <NuxtLink
           v-for="link in links"
           :key="link.to"
@@ -108,7 +108,7 @@
       id="public-menu"
       class="public-wrap max-h-[calc(100dvh-4rem)] overflow-y-auto pb-5 lg:hidden"
     >
-      <nav v-if="!isAuthPage" class="flex flex-col">
+      <nav v-if="!isAuthPage" :aria-label="t('nav.menu')" class="flex flex-col">
         <NuxtLink
           v-for="link in links"
           :key="link.to"

@@ -29,7 +29,10 @@
         >
         <LanguageSwitcher class="ring ring-accented" />
       </div>
-      <nav class="flex flex-wrap gap-x-6 lg:ms-auto lg:justify-end">
+      <nav
+        :aria-label="t('nav.more_pages')"
+        class="flex flex-wrap gap-x-6 lg:ms-auto lg:justify-end"
+      >
         <NuxtLink
           v-for="link in links"
           :key="link.to"
