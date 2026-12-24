@@ -199,10 +199,8 @@
           </div>
         </div>
 
-        <!-- Subtle Watermark Attribution -->
-        <div
-          class="opacity-30 grayscale hover:grayscale-0 hover:opacity-100 transition-all duration-500 pb-1"
-        >
+        <!-- Source: shown unaltered, as the brand rules of Strava and Garmin ask -->
+        <div class="pb-1">
           <UiDataAttribution
             v-if="
               [
@@ -218,6 +216,7 @@
               ].includes(workout.source)
             "
             :provider="workout.source"
+            :device-name="workout.deviceName"
             mode="minimal"
           />
           <span v-else class="text-xs font-medium text-muted">{{

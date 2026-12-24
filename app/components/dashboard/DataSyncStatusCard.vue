@@ -53,7 +53,7 @@
               <UiDataAttribution
                 :provider="provider.toLowerCase().replace('.icu', '')"
                 mode="minimal"
-                class="opacity-80 grayscale hover:grayscale-0 transition-all shrink-0"
+                class="shrink-0"
               />
             </template>
           </div>
@@ -92,7 +92,7 @@
               <UiDataAttribution
                 :provider="provider.toLowerCase().replace('.icu', '')"
                 mode="minimal"
-                class="opacity-80 grayscale hover:grayscale-0 transition-all shrink-0"
+                class="shrink-0"
               />
             </template>
           </div>
@@ -131,7 +131,7 @@
               <UiDataAttribution
                 :provider="provider.toLowerCase().replace('.icu', '')"
                 mode="minimal"
-                class="opacity-80 grayscale hover:grayscale-0 transition-all shrink-0"
+                class="shrink-0"
               />
             </template>
           </div>
@@ -161,7 +161,7 @@
               <UiDataAttribution
                 :provider="provider.toLowerCase()"
                 mode="minimal"
-                class="opacity-80 grayscale hover:grayscale-0 transition-all shrink-0"
+                class="shrink-0"
               />
             </template>
           </div>

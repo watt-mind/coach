@@ -21,7 +21,6 @@
             provider="garmin"
             :device-name="item.deviceName"
             mode="minimal"
-            class="opacity-60 grayscale hover:grayscale-0 transition-all ml-1"
           />
         </div>
         <span class="text-xs font-medium text-muted ml-7">{{ dateLabel }}</span>

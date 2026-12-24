@@ -53,6 +53,7 @@
 
 <script setup lang="ts">
   import { computed } from 'vue'
+  import { formatGarminDevice } from '~/utils/attribution-rules'
 
   const props = defineProps<{
     item: any
@@ -63,6 +64,16 @@
 
   const sourceLabel = computed(() => {
     if (props.item.type !== 'workout') return ''
+    const { source: provider, deviceName } = props.item
+    if (provider === 'garmin') return formatGarminDevice(deviceName)
+    // Garmin has to be named too when its data came through another service.
+    if (/garmin/i.test(deviceName || '')) {
+      return [providerLabel.value, deviceName].filter(Boolean).join(' · ')
+    }
+    return providerLabel.value
+  })
+
+  const providerLabel = computed(() => {
     if (props.item.sourceName) return props.item.sourceName
     if (!props.item.source) return ''
 

@@ -282,7 +282,7 @@
                   <span>{{
                     workout.type ? formatActivityType(workout.type) : t('detail_activity')
                   }}</span>
-                  <template v-if="workout.deviceName">
+                  <template v-if="workout.deviceName && workout.source !== 'garmin'">
                     <span aria-hidden="true">·</span>
                     <span class="max-w-60 truncate">{{ workout.deviceName }}</span>
                   </template>
@@ -536,7 +536,7 @@
                   />
                 </div>
 
-                <div class="opacity-40 grayscale scale-75 origin-right">
+                <div>
                   <UiDataAttribution
                     v-if="
                       [

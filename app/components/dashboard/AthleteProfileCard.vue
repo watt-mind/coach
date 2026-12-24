@@ -428,7 +428,6 @@
               v-if="userStore.profile?.wellnessSource === 'garmin'"
               provider="garmin"
               mode="minimal"
-              class="opacity-60 grayscale hover:grayscale-0 transition-all ml-1"
             />
             <UTooltip v-if="wellnessStatus.isStale" :text="wellnessStatus.label">
               <UIcon name="i-heroicons-exclamation-triangle" class="w-4 h-4 text-amber-500" />

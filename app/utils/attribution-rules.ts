@@ -1,6 +1,7 @@
 export interface AttributionRule {
-  logoLight: string
-  logoDark: string
+  /** Leave the logos out for a provider that is credited in plain text. */
+  logoLight?: string
+  logoDark?: string
   requiresDeviceName: boolean
   // Function to format the text displayed next to the logo
   textFormat: (deviceName?: string) => string
@@ -11,12 +12,18 @@ export interface AttributionRule {
   invertInDarkMode?: boolean
 }
 
+export function formatGarminDevice(deviceName?: string): string {
+  const name = deviceName?.trim()
+  if (!name) return 'Garmin'
+  return /garmin/i.test(name) ? name : `Garmin ${name}`
+}
+
 export const ATTRIBUTION_RULES: Record<string, AttributionRule> = {
   garmin: {
-    logoLight: '/images/logos/WorksWithGarmin-Black.svg',
-    logoDark: '/images/logos/WorksWithGarmin-White.svg',
+    // Garmin's API brand guidelines ask for "Garmin [device model]" next to the title of every
+    // view of its data, or "Garmin" when the model is unknown. "Works with Garmin" is no credit.
     requiresDeviceName: true,
-    textFormat: (deviceName) => deviceName || 'Device',
+    textFormat: formatGarminDevice,
     logoHeightClass: 'h-6'
   },
   strava: {
