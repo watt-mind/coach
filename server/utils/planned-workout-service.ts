@@ -334,12 +334,14 @@ export async function queueMovedPlannedWorkouts(userId: string, workoutIds: stri
  * Deletes the generated workouts of weeks that are about to be deleted, and queues the removal of
  * their Intervals.icu events. Completed ones and those of the athlete stay: deleting the weeks
  * only detaches them. Returns the number of queued removals, to pass to
- * `processQueuedRemovals` after the commit.
+ * `processQueuedRemovals` after the commit. With `from`, only workouts on or after that day are
+ * deleted.
  */
 export async function removeGeneratedPlannedWorkouts(
   tx: Prisma.TransactionClient,
   userId: string,
-  weekIds: string[]
+  weekIds: string[],
+  from?: Date
 ): Promise<number> {
   if (weekIds.length === 0) return 0
 
@@ -347,6 +349,7 @@ export async function removeGeneratedPlannedWorkouts(
     userId,
     trainingWeekId: { in: weekIds },
     managedBy: { not: 'USER' },
+    ...(from ? { date: { gte: from } } : {}),
     ...NOT_COMPLETED
   } satisfies Prisma.PlannedWorkoutWhereInput
   const candidates = await tx.plannedWorkout.findMany({
@@ -391,6 +394,35 @@ export async function removeGeneratedPlannedWorkouts(
   })
   if (removals.length > 0) await tx.syncQueue.createMany({ data: removals })
   return removals.length
+}
+
+/**
+ * Clears a plan that is no longer active from the calendar, from the given day on. The athlete's own
+ * workouts stay without the plan, and completed ones stay as they are. Run `processQueuedRemovals`
+ * after the transaction.
+ */
+export async function clearFuturePlanWorkouts(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  planId: string,
+  from: Date
+) {
+  const weeks = await tx.trainingWeek.findMany({
+    where: { block: { trainingPlanId: planId } },
+    select: { id: true }
+  })
+  const weekIds = weeks.map((week) => week.id)
+  const future = { userId, trainingWeekId: { in: weekIds }, date: { gte: from } }
+
+  await tx.plannedWorkout.updateMany({
+    where: { ...future, completed: false, managedBy: 'USER' },
+    data: { trainingWeekId: null }
+  })
+  const deletedWorkouts = await tx.plannedWorkout.count({
+    where: { ...future, managedBy: { not: 'USER' }, ...NOT_COMPLETED }
+  })
+  const queuedRemovals = await removeGeneratedPlannedWorkouts(tx, userId, weekIds, from)
+  return { deletedWorkouts, queuedRemovals }
 }
 
 /** Starts the removals queued by `removeGeneratedPlannedWorkouts`; it never throws. */

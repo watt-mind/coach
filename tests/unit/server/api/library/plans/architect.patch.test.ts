@@ -40,6 +40,7 @@ vi.mock('../../../../../../server/utils/db', () => ({
       create: vi.fn(),
       deleteMany: vi.fn()
     },
+    $executeRaw: vi.fn(),
     $transaction: vi.fn()
   }
 }))
@@ -275,6 +276,59 @@ describe('PATCH /api/library/plans/:id/architect IDOR', () => {
       }
     })
     expect(prisma.plannedWorkout.update).not.toHaveBeenCalled()
+  })
+})
+
+describe('PATCH /api/library/plans/:id/architect library session uses', () => {
+  const save = async (workouts: any[]) =>
+    (await getHandler())({
+      params: { id: 'plan-attacker' },
+      body: {
+        blocks: [
+          {
+            ...baseBlockPayload,
+            id: 'block-attacker',
+            weeks: [
+              {
+                ...baseBlockPayload.weeks[0],
+                id: 'week-attacker',
+                workouts: workouts.map((workout) => ({
+                  ...baseBlockPayload.weeks[0]!.workouts[0],
+                  ...workout
+                }))
+              }
+            ]
+          }
+        ]
+      }
+    } as any)
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'coach-1' } } as any)
+    vi.mocked(prisma.trainingPlan.findUnique).mockResolvedValue(attackerPlan as any)
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(prisma))
+    vi.mocked(prisma.plannedWorkout.create).mockResolvedValue({ id: 'workout-new' } as any)
+  })
+
+  it('counts each added session, and not the ones saved before', async () => {
+    await save([
+      { id: 'workout-attacker', libraryTemplateId: 'saved' },
+      { id: 'temp-1', libraryTemplateId: 'added' },
+      { id: 'temp-2', libraryTemplateId: 'added' },
+      { id: 'temp-3' }
+    ])
+
+    expect(prisma.$executeRaw).toHaveBeenCalledTimes(1)
+    const [, count, , id] = vi.mocked(prisma.$executeRaw).mock.calls[0]!
+    expect([id, count]).toEqual(['added', 2])
+  })
+
+  it('counts nothing when the save fails', async () => {
+    vi.mocked(prisma.plannedWorkout.create).mockRejectedValue(new Error('database busy'))
+
+    await expect(save([{ id: 'temp-1', libraryTemplateId: 'added' }])).rejects.toThrow()
+    expect(prisma.$executeRaw).not.toHaveBeenCalled()
   })
 })
 

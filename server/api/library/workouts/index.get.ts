@@ -28,7 +28,7 @@ export default defineEventHandler(async (event) => {
         }
       }
     },
-    orderBy: [{ lastUsedAt: 'desc' }, { updatedAt: 'desc' }]
+    orderBy: [{ lastUsedAt: { sort: 'desc', nulls: 'last' } }, { updatedAt: 'desc' }]
   })
 
   if (scope === 'all') {

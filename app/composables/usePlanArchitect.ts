@@ -314,7 +314,8 @@ export function usePlanArchitect(planId: string) {
             durationSec: Number(workout.durationSec) || 0,
             tss: Number(workout.tss) || 0,
             category: workout.category || null,
-            structuredWorkout: workout.structuredWorkout || null
+            structuredWorkout: workout.structuredWorkout || null,
+            libraryTemplateId: workout.libraryTemplateId
           }))
         }))
       }))
@@ -455,7 +456,9 @@ export function usePlanArchitect(planId: string) {
     clone.workouts = (clone.workouts || []).map((workout: any) => ({
       ...workout,
       id: tempId('workout'),
-      weekIndex: clone.weekNumber
+      weekIndex: clone.weekNumber,
+      // A copy within the plan is not another use of the library session
+      libraryTemplateId: undefined
     }))
     const sourceIndex = block.weeks.findIndex((entry: any) => entry.id === weekId)
     block.weeks.splice(sourceIndex + 1, 0, clone)
@@ -476,7 +479,9 @@ export function usePlanArchitect(planId: string) {
       // Without a TSS of its own, a structured session is estimated from its steps on save.
       tss: isNote ? 0 : Number(source.tss) || (source.structuredWorkout ? 0 : 20),
       category: source.category || (isNote ? 'Note' : 'Workout'),
-      structuredWorkout: isNote ? null : (source.structuredWorkout ?? null)
+      structuredWorkout: isNote ? null : (source.structuredWorkout ?? null),
+      // Only library sessions have an id here; the server counts their use on save
+      libraryTemplateId: source.id as string | undefined
     }
     week.workouts.push(item)
     return item

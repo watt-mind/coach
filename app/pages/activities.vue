@@ -2327,7 +2327,8 @@
           durationSec: template.durationSec,
           tss: template.tss,
           workIntensity: template.workIntensity,
-          structuredWorkout: template.structuredWorkout
+          structuredWorkout: template.structuredWorkout,
+          libraryTemplateId: template.id
         }
       })
 

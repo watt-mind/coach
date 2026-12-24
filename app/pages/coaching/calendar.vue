@@ -1099,7 +1099,8 @@
           durationSec: template.durationSec || 0,
           tss: template.tss ?? null,
           workIntensity: template.workIntensity ?? null,
-          structuredWorkout: template.structuredWorkout ?? undefined
+          structuredWorkout: template.structuredWorkout ?? undefined,
+          libraryTemplateId: template.id
         }
       })
 

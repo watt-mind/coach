@@ -93,7 +93,7 @@ describe('POST /api/webhooks/oauth/[clientId]', () => {
 
     expect(webhookLogCreate.mock.calls[0]![0].data).toMatchObject({
       provider: 'oauth-generic',
-      eventType: 'oauth:withings',
+      eventType: 'oauth:withings:app-1',
       secretStatus: 'SECRET_MATCHED',
       status: 'PENDING'
     })
@@ -112,7 +112,7 @@ describe('POST /api/webhooks/oauth/[clientId]', () => {
     expect(queueJobName).toBe('oauth-webhook')
     expect(jobData).toMatchObject({
       provider: 'oauth-generic',
-      type: 'oauth:withings',
+      type: 'oauth:withings:app-1',
       appName: 'withings',
       secretMatched: true,
       logId: 'log-1'
@@ -135,7 +135,7 @@ describe('POST /api/webhooks/oauth/[clientId]', () => {
       expect(webhookLogCreate.mock.calls.map(([args]) => args.data)).toEqual([
         {
           provider: 'oauth-generic',
-          eventType: 'oauth:withings',
+          eventType: 'oauth:withings:app-1',
           status: 'FAILED',
           error: 'Invalid or missing webhook secret',
           secretStatus

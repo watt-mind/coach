@@ -373,6 +373,18 @@ describe('usePlanArchitect saving new items', () => {
     expect(server.created).toEqual(['db-1', 'db-2'])
   })
 
+  it('names the library session of an added workout, but not in a copied week', async () => {
+    architect.addWorkoutFromTemplate('week-1', 0, { id: 'template-1', title: 'Intervals' })
+    architect.duplicateWeek('block-1', 'week-1')
+    await save()
+
+    const sent = server.architectBodies[0].blocks[0].weeks.map((week: any) => week.workouts)
+    expect(sent.map((workouts: any[]) => workouts.at(-1).libraryTemplateId)).toEqual([
+      'template-1',
+      undefined
+    ])
+  })
+
   describe('copying draft items', () => {
     // The spread leaves a reactive structuredWorkout inside a plain workout, as renumberPlan does
     beforeEach(() => {

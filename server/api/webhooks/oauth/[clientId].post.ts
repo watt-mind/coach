@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { logWebhookRequest } from '../../../utils/webhook-logger'
+import { logWebhookRequest, oauthWebhookEventType } from '../../../utils/webhook-logger'
 import { prisma } from '../../../utils/db'
 import { secretsMatch } from '../../../utils/secret-compare'
 
@@ -67,7 +67,7 @@ export default defineEventHandler(async (event) => {
     // Record the attempt without its payload, headers or query, which can hold the sent secret.
     await logWebhookRequest({
       provider: `oauth-generic`,
-      eventType: `oauth:${app.name}`,
+      eventType: oauthWebhookEventType(app),
       status: 'FAILED',
       error: 'Invalid or missing webhook secret',
       secretStatus
@@ -81,7 +81,7 @@ export default defineEventHandler(async (event) => {
   await logWebhookRequest({
     provider: `oauth-generic`,
     // Metadata for the generic worker - must be final at creation time.
-    eventType: `oauth:${app.name}`,
+    eventType: oauthWebhookEventType(app),
     payload: body,
     headers,
     query,

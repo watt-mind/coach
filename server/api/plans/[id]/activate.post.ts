@@ -14,6 +14,10 @@ import { getUserTimezone, getUserLocalDate, getStartOfDayUTC } from '../../../ut
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import { buildTemplateStructureWriteData } from '../../../utils/canonical-planned-workout-write'
 import { checkQuota } from '../../../utils/quotas/engine'
+import {
+  clearFuturePlanWorkouts,
+  processQueuedRemovals
+} from '../../../utils/planned-workout-service'
 
 function normalizeStartDate(value: unknown) {
   // YYYY-MM-DD, or an ISO timestamp from older callers (normalized to its UTC day).
@@ -104,10 +108,12 @@ export default defineEventHandler(async (event) => {
     await trainingPlanRepository.archiveAllExcept(userId, activePlanId, tx)
     return activePlans.filter((p) => !p.isTemplate && p.id !== activePlanId).map((p) => p.id)
   }
-  const cleanupArchivedPlans = async (planIds: string[], client?: Prisma.TransactionClient) => {
+  const cleanupArchivedPlans = async (planIds: string[], tx: Prisma.TransactionClient) => {
+    let queued = 0
     for (const id of planIds) {
-      await trainingPlanRepository.cleanupWorkouts(userId, id, startDate, client)
+      queued += (await clearFuturePlanWorkouts(tx, userId, id, startDate)).queuedRemovals
     }
+    return queued
   }
 
   // 2. Handle Template vs Draft
@@ -238,15 +244,19 @@ export default defineEventHandler(async (event) => {
     }
 
     // The clone and the archiving succeed or fail together.
-    const newPlan = await prisma.$transaction(
+    const { newPlan, queuedRemovals } = await prisma.$transaction(
       async (tx) => {
         await lockUserPlans(tx)
         const created = await trainingPlanRepository.create(newPlanData, undefined, tx)
-        await cleanupArchivedPlans(await archiveOtherPlans(created.id, tx), tx)
-        return created
+        return {
+          newPlan: created,
+          queuedRemovals: await cleanupArchivedPlans(await archiveOtherPlans(created.id, tx), tx)
+        }
       },
       { maxWait: 10_000, timeout: 60_000 }
     )
+
+    await processQueuedRemovals(queuedRemovals)
 
     return { success: true, planId: newPlan.id }
   }
@@ -330,7 +340,12 @@ export default defineEventHandler(async (event) => {
       },
       { maxWait: 10_000, timeout: 60_000 }
     )
-    await cleanupArchivedPlans(archivedIds)
+    await processQueuedRemovals(
+      await prisma.$transaction((tx) => cleanupArchivedPlans(archivedIds, tx), {
+        maxWait: 10_000,
+        timeout: 60_000
+      })
+    )
   } catch (error) {
     console.error(`Failed to archive the previous plans of plan ${planId}:`, error)
   }

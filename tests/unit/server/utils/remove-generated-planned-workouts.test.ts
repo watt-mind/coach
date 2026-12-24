@@ -13,6 +13,7 @@ const db = { workouts: [] as any[], queue: [] as any[], settings: {} as any, com
 const matches = (w: any, where: any) =>
   (!where.id || where.id.in.includes(w.id)) &&
   (!where.trainingWeekId || where.trainingWeekId.in.includes(w.trainingWeekId)) &&
+  (!where.date || w.date >= where.date.gte) &&
   (!where.managedBy || w.managedBy !== where.managedBy.not) &&
   (!where.OR || !w.completed) &&
   (!where.completionStatus || w.completionStatus !== where.completionStatus.not) &&
@@ -74,6 +75,19 @@ describe('removeGeneratedPlannedWorkouts', () => {
         payload: { externalId: '101' }
       })
     ])
+  })
+
+  it('leaves workouts before the given day', async () => {
+    const day = (value: string) => new Date(`${value}T00:00:00Z`)
+    db.workouts = [
+      workout('1', { date: day('2026-01-04') }),
+      workout('2', { date: day('2026-01-05') })
+    ]
+
+    await removeGeneratedPlannedWorkouts(tx, 'user-1', ['week-1'], day('2026-01-05'))
+
+    expect(keptIds()).toEqual(['1'])
+    expect(db.queue.map((item) => item.entityId)).toEqual(['2'])
   })
 
   it('queues an event that only the publish target knows, and nothing for local workouts', async () => {

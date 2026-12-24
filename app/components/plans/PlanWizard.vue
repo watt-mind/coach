@@ -1681,10 +1681,13 @@
   })
 
   onBeforeUnmount(() => {
-    if (!shouldAbandonDraftOnUnmount.value || !generatedPlan.value?.id) return
+    // An activation still under way is what the athlete asked for, so it keeps its draft.
+    if (!shouldAbandonDraftOnUnmount.value || activating.value || !generatedPlan.value?.id) return
 
     void $fetch<any, string & {}>(`/api/plans/${generatedPlan.value.id}/abandon`, {
-      method: 'POST'
+      method: 'POST',
+      // The activation may have succeeded without its response arriving: the server decides.
+      body: { draftOnly: true }
     }).catch((error: unknown) => {
       console.error('[PlanWizard] Failed to abandon draft plan on close:', error)
     })
