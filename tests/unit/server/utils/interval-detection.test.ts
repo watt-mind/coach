@@ -1208,3 +1208,64 @@ describe('plan-guided detection does not re-read the step name (CW-414)', () => 
     ])
   })
 })
+
+describe('planned pace targets', () => {
+  // Warmup, 4x4 min with 2 min jogs, cooldown
+  const RUN: Array<[type: string, seconds: number, mps: number]> = [
+    ['Warmup', 600, 2.8],
+    ...Array.from({ length: 4 }, (): Array<[string, number, number]> => [
+      ['Active', 240, 4.2],
+      ['Rest', 120, 2.4]
+    ]).flat(),
+    ['Cooldown', 600, 2.6]
+  ]
+  const STARTS = [0, 600, 840, 960, 1200, 1320, 1560, 1680, 1920, 2040]
+
+  const startsFor = (toTarget: (mps: number, index: number) => any) => {
+    const values = RUN.flatMap(([, seconds, mps]) =>
+      Array.from({ length: seconds }, (_, i) => mps + ((i % 5) - 2) / 50)
+    )
+    return detectIntervals(
+      values.map((_, index) => index),
+      values,
+      'pace',
+      4,
+      RUN.map(([type, durationSeconds, mps], index) => ({
+        type,
+        durationSeconds,
+        pace: toTarget(mps, index)
+      }))
+    ).map((interval) => interval.start_index)
+  }
+  const minutesPer = (meters: number, mps: number) => Number((meters / mps / 60).toFixed(2))
+  const range = (mps: number) => ({
+    start: minutesPer(1000, mps * 0.97),
+    end: minutesPer(1000, mps * 1.03)
+  })
+
+  it.each<[string, (mps: number, index: number) => any]>([
+    ['/km', (mps) => ({ value: minutesPer(1000, mps), units: '/km' })],
+    ['a /km range', (mps) => ({ range: range(mps), units: '/km' })],
+    ['min/mi', (mps) => ({ value: minutesPer(1609.344, mps), units: 'min/mi' })],
+    ['s/km', (mps) => ({ value: Math.round(1000 / mps), units: 's/km' })],
+    ['m/s', (mps) => ({ value: mps, units: 'm/s' })],
+    ['a share of threshold', (mps) => ({ value: mps / 4, units: '%' })],
+    ['minutes without a unit', (mps) => ({ value: minutesPer(1000, mps) })],
+    [
+      '/km next to a share of threshold',
+      (mps, index) =>
+        index % 2 ? { value: minutesPer(1000, mps), units: '/km' } : { value: mps / 4, units: '%' }
+    ],
+    [
+      '/km with a step that has no target',
+      (mps, index) => (index === 2 ? undefined : { value: minutesPer(1000, mps), units: '/km' })
+    ]
+  ])('finds the steps of a run done as planned with targets in %s', (_name, toTarget) => {
+    const starts = startsFor(toTarget)
+
+    expect(starts).toHaveLength(STARTS.length)
+    starts.forEach((start, index) =>
+      expect(Math.abs(start - STARTS[index]!)).toBeLessThanOrEqual(10)
+    )
+  })
+})

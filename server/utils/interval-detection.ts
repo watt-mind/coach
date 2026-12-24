@@ -29,14 +29,20 @@ export interface Interval {
   ambiguity_note?: string
 }
 
+export interface PlannedStepTarget {
+  value?: number
+  range?: { start: number; end: number }
+  units?: string
+}
+
 export interface PlannedStep {
   name?: string
   durationSeconds?: number
   duration?: number
   type?: string
-  power?: { value?: number; range?: { start: number; end: number } }
-  heartRate?: { value?: number; range?: { start: number; end: number } }
-  pace?: { value?: number; range?: { start: number; end: number } }
+  power?: PlannedStepTarget
+  heartRate?: PlannedStepTarget
+  pace?: PlannedStepTarget
   cadence?: number
   ramp?: boolean
 }
@@ -580,7 +586,10 @@ type NormalizedPlannedDetectionStep = {
   name?: string
   durationSeconds: number
   type: Interval['type']
+  /** Paces given as time per distance are converted to m/s, so higher is always harder. */
   metricTarget: number | null
+  /** Unit of `metricTarget`, empty when the plan does not say. */
+  metricUnits: string
   cadence: number | null
   ramp: boolean
 }
@@ -686,13 +695,42 @@ function getTargetMidpoint(
   return null
 }
 
+const PACE_DISTANCE_METERS: Record<string, number> = {
+  km: 1000,
+  mi: 1609.344,
+  mile: 1609.344,
+  '100m': 100,
+  '100y': 91.44,
+  '100yd': 91.44
+}
+
+/** Converter to m/s for a unit of time per distance (`/km`, `min/mi`, `s/km`), else null. */
+function getPaceConverter(units: string): ((value: number) => number) | null {
+  const [time = '', distance = ''] = units.split('/')
+  const meters = PACE_DISTANCE_METERS[distance]
+  if (!meters || !/^(|min|mins|minutes|s|sec|secs|seconds)$/.test(time)) return null
+  // A plain `/km` is in minutes, but some plans store seconds (see `paceValueToMps`)
+  return (value) => meters / (time.startsWith('s') || value > 20 ? value : value * 60)
+}
+
 function getPlannedTargetForMetric(
   step: PlannedStep,
   metricType: 'power' | 'heartrate' | 'pace'
-): number | null {
-  if (metricType === 'power') return getTargetMidpoint(step.power)
-  if (metricType === 'heartrate') return getTargetMidpoint(step.heartRate)
-  return getTargetMidpoint(step.pace)
+): { value: number | null; units: string } {
+  const target =
+    metricType === 'power' ? step.power : metricType === 'heartrate' ? step.heartRate : step.pace
+  const units = String(target?.units || '')
+    .toLowerCase()
+    .replace(/\s+/g, '')
+  const toMps = metricType === 'pace' ? getPaceConverter(units) : null
+  if (!target || !toMps) return { value: getTargetMidpoint(target), units }
+
+  const { value, range } = target
+  const speed = getTargetMidpoint({
+    value: typeof value === 'number' ? toMps(value) : undefined,
+    range: range && { start: toMps(range.start), end: toMps(range.end) }
+  })
+  return { value: speed, units: 'm/s' }
 }
 
 function flattenPlannedStepsForDetection(
@@ -720,12 +758,14 @@ function flattenPlannedStepsForDetection(
         type: step.type,
         name: step.type ? undefined : step.name
       }) ?? 'WORK'
+    const target = getPlannedTargetForMetric(step, metricType)
     flattened.push({
       id: `step-${path}`,
       name: step.name,
       durationSeconds,
       type: resolvedType,
-      metricTarget: getPlannedTargetForMetric(step, metricType),
+      metricTarget: target.value,
+      metricUnits: target.units,
       cadence:
         typeof step.cadence === 'number' && Number.isFinite(step.cadence) ? step.cadence : null,
       ramp: Boolean(step.ramp || resolvedType === 'COOLDOWN')
@@ -940,12 +980,119 @@ function refineStepEdge(values: number[], edge: number, first: number, last: num
   return best
 }
 
+/** Longest part of each step, in samples, used to judge the noise around a planned edge. */
+const PLANNED_EDGE_NOISE_SAMPLES = 120
+/** Smaller steps than this many standard deviations of the noise cannot be placed exactly. */
+const PLANNED_EDGE_MIN_STEP = 1.5
+/** How much better, in units of the noise variance, a place must fit than the planned one. */
+const PLANNED_EDGE_MIN_GAIN = 8
+
+/**
+ * Like `refineStepEdge`, for an edge with a planned place. The plan is usually right, so
+ * noise must not move an edge away from it: another place is used only when it explains
+ * the recorded values clearly better than the planned one would by chance.
+ *
+ * `edge` is the edge found so far and `plannedEdge` the one the plan expects, both as the
+ * first sample of the later step. The result is that too. `first` and `last` are the outer
+ * samples of the two steps.
+ *
+ * Each place splits the same window in two parts with their own mean, and is rated by the
+ * squared error that leaves. Power noise lasts for several samples, which makes chance
+ * improvements larger, so the noise variance is raised to match.
+ */
+function refinePlannedEdge(
+  values: number[],
+  edge: number,
+  plannedEdge: number,
+  first: number,
+  last: number
+): number {
+  const wide = EDGE_SEARCH_SAMPLES + EDGE_CONTRAST_SAMPLES
+  const start = Math.max(first, edge - wide)
+  const end = Math.min(last, edge + wide - 1)
+  const from = Math.max(edge - EDGE_SEARCH_SAMPLES, start + EDGE_CONTRAST_SAMPLES)
+  const to = Math.min(edge + EDGE_SEARCH_SAMPLES, end - EDGE_CONTRAST_SAMPLES + 1)
+  if (from > edge || to < edge) return edge
+
+  /** Means on both sides of `index`, and the squared error they leave. */
+  const split = (index: number, low: number, high: number) => {
+    const part = (a: number, b: number) => {
+      let sum = 0
+      let squares = 0
+      for (let i = a; i <= b; i++) {
+        const value = values[i] || 0
+        sum += value
+        squares += value * value
+      }
+      return { mean: sum / (b - a + 1), error: squares - (sum * sum) / (b - a + 1) }
+    }
+    const before = part(low, index - 1)
+    const after = part(index, high)
+    return { before: before.mean, after: after.mean, error: before.error + after.error }
+  }
+
+  let best = edge
+  let bestError = Infinity
+  for (let index = from; index <= to; index++) {
+    const { error } = split(index, start, end)
+    if (error < bestError) {
+      best = index
+      bestError = error
+    }
+  }
+
+  const nearby = split(best, start, end)
+  const minStep = Math.max(nearby.before, nearby.after) * EDGE_MIN_CONTRAST
+  if (Math.abs(nearby.after - nearby.before) < minStep) return edge
+
+  const low = Math.max(first, best - PLANNED_EDGE_NOISE_SAMPLES)
+  const high = Math.min(last, best + PLANNED_EDGE_NOISE_SAMPLES - 1)
+  const { before, after, error } = split(best, low, high)
+  const variance = error / (high - low + 1)
+  if (Math.abs(after - before) < Math.sqrt(variance) * PLANNED_EDGE_MIN_STEP) return edge
+
+  let products = 0
+  for (let i = low + 1; i <= high; i++) {
+    const residual = (values[i] || 0) - (i < best ? before : after)
+    products += residual * ((values[i - 1] || 0) - (i - 1 < best ? before : after))
+  }
+  const correlation = error > 0 ? Math.min(0.9, Math.max(0, products / error)) : 0
+  const noise = (variance * (1 + correlation)) / (1 - correlation)
+
+  const reference = plannedEdge >= from && plannedEdge <= to ? plannedEdge : edge
+  const gain = split(reference, start, end).error - bestError
+  return gain > noise * PLANNED_EDGE_MIN_GAIN ? best : reference
+}
+
 /** Seconds between the start offsets tried for a plan. */
 const PLAN_OFFSET_STEP_SEC = 5
 /** Longest extra time before the first planned change that is looked for. */
 const PLAN_MAX_OFFSET_SEC = 1800
 /** How much better (in correlation) a shifted plan must fit than a stretched one. */
 const PLAN_FIT_MARGIN = 0.1
+
+/**
+ * How hard each planned step is compared with the others: its target, or only work
+ * against not work when the targets cannot be compared with each other.
+ */
+function resolvePlannedLevels(steps: NormalizedPlannedDetectionStep[]): number[] {
+  const targets = steps.map((step) => step.metricTarget ?? 0)
+  const isWork = steps.map((step) => step.type === 'WORK')
+  const workLevels = isWork.map((work) => (work ? 1 : 0))
+
+  const lowest = Math.min(...targets)
+  if (!(lowest > 0)) return workLevels
+  // Mixed units, such as a ratio next to watts or m/s, also when they are not named
+  if (steps.some((step) => step.metricUnits !== steps[0]!.metricUnits)) return workLevels
+  if (Math.max(...targets) / lowest >= 20) return workLevels
+
+  // Work below the other steps means a pace whose unit is missing: higher is slower
+  const average = (work: boolean) => {
+    const group = targets.filter((_, index) => isWork[index] === work)
+    return group.reduce((sum, target) => sum + target, 0) / group.length
+  }
+  return average(true) <= average(false) ? workLevels : targets
+}
 
 /**
  * Expected end time of each planned step on the recorded clock.
@@ -973,11 +1120,7 @@ function resolvePlannedStepEndTimes(
   const plannedEnds = steps.map((step) => (elapsed += step.durationSeconds))
   const stretched = plannedEnds.map((end) => firstTime + (end * actualDuration) / plannedDuration)
 
-  const targets = steps.map((step) => step.metricTarget ?? 0)
-  const lowest = Math.min(...targets)
-  // Targets in mixed units (a ratio next to watts) cannot be compared with each other
-  const hasTargets = lowest > 0 && Math.max(...targets) / lowest < 20
-  const levels = hasTargets ? targets : steps.map((step) => (step.type === 'WORK' ? 1 : 0))
+  const levels = resolvePlannedLevels(steps)
 
   const prefix = [0]
   let sumSquares = 0
@@ -1139,9 +1282,13 @@ function detectIntervalsFromPlannedSteps(
         }
       }
 
-      endIdx = best.index
       if (smoothedValues) {
-        endIdx = refineStepEdge(values, endIdx + 1, currentStartIdx, values.length - 1) - 1
+        const nextEndTime = (times[best.index] ?? plannedEndTime) + nextStep.durationSeconds
+        const nextEndIdx = findLastIndexBeforeTime(times, nextEndTime, best.index)
+        endIdx =
+          refinePlannedEdge(values, best.index + 1, endIdx + 1, currentStartIdx, nextEndIdx) - 1
+      } else {
+        endIdx = best.index
       }
       ambiguityNote = best.ambiguityNote
       confidence = Math.max(0.35, Math.min(0.99, 0.45 + Math.max(0, best.score) / 4))

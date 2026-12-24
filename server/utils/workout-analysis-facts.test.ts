@@ -3886,6 +3886,78 @@ describe('power interval edges (CW-587)', () => {
     })
   }
 
+  // Noise that lasts several samples used to pull good edges to the wrong place
+  it.each<[name: string, repeats: number, set: Block[]]>([
+    [
+      'over-unders',
+      8,
+      [
+        ['Active', 60, 250],
+        ['Active', 60, 290]
+      ]
+    ],
+    [
+      '3x3 min',
+      3,
+      [
+        ['Active', 180, 353],
+        ['Rest', 180, 120]
+      ]
+    ],
+    [
+      '30/30 s',
+      12,
+      [
+        ['Active', 30, 340],
+        ['Rest', 30, 130]
+      ]
+    ],
+    [
+      'long steady steps',
+      1,
+      [
+        ['Active', 1200, 210],
+        ['Active', 1200, 235]
+      ]
+    ]
+  ])('keeps the edges of %s ridden as planned on a noisy ride', (_name, repeats, set) => {
+    const main = Array.from({ length: repeats }, () => set).flat()
+    // The change from a last rest to the cooldown is too small to find
+    if (main.at(-1)![0] === 'Rest') main.pop()
+    const blocks: Block[] = [['Warmup', 600, 130], ...main, ['Cooldown', 600, 110]]
+    let off = 0
+    let total = 0
+    for (let seed = 1; seed <= 30; seed++) {
+      let state = seed * 7919
+      const random = () => (state = (state * 48271) % 2147483647) / 2147483647
+      const gaussian = () => Math.sqrt(-2 * Math.log(random())) * Math.cos(2 * Math.PI * random())
+      let noise = gaussian()
+      const watts = blocks.flatMap(([, seconds, power]) =>
+        Array.from({ length: seconds }, () => {
+          noise = 0.8 * noise + 0.6 * gaussian()
+          return Math.max(0, Math.round(power * (1 + 0.2 * noise)))
+        })
+      )
+      const steps = blocks.map(([type, durationSeconds, power]) => ({
+        type,
+        durationSeconds,
+        power: { value: power / FTP }
+      }))
+      const { intervals } = buildDetectedIntervalCandidate(
+        { type: 'Ride', ftp: FTP, streams: { time: watts.map((_, index) => index), watts } },
+        { structuredWorkout: { steps } },
+        refs
+      )
+      trueRanges(blocks)
+        .slice(1)
+        .forEach(([start], index) => {
+          total++
+          if (Math.abs((intervals[index + 1]?.start_index ?? -99) - start!) > 2) off++
+        })
+    }
+    expect(off / total).toBeLessThan(0.03)
+  })
+
   it('leaves out planned steps that a stopped ride never reached', () => {
     const intervals = detect(PLAN.slice(0, 4), true)
 
