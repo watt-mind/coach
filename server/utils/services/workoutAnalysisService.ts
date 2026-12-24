@@ -20,6 +20,7 @@ import {
 } from './workout-analysis-prompt'
 import { generateWorkoutAnalysis } from './workout-analysis-generation'
 import { registerTaskHandler } from '../task-registry'
+import { allowsAutomaticAi } from '../ai-consent'
 import { isRetryAttempt, type TaskAttemptContext } from '../task-retry'
 import {
   ANALYSIS_RESULT_STATUSES,
@@ -139,7 +140,8 @@ export async function runWorkoutAnalysis(
           language: true,
           temperatureUnits: true,
           distanceUnits: true,
-          aiAutoAnalyzeWorkouts: true
+          aiAutoAnalyzeWorkouts: true,
+          aiConsentGranted: true
         }
       }),
       prisma.emailPreference.findUnique({
@@ -169,7 +171,7 @@ export async function runWorkoutAnalysis(
       return { success: true, skipped: true, reason: 'FUTURE_DATE' }
     }
 
-    if (source === 'AUTOMATIC' && !user?.aiAutoAnalyzeWorkouts) {
+    if (source === 'AUTOMATIC' && !(user?.aiAutoAnalyzeWorkouts && allowsAutomaticAi(user))) {
       await workoutRepository.updateAnalysis(workoutId, ['PENDING', 'PROCESSING'], {
         aiAnalysisStatus: 'NOT_STARTED'
       })

@@ -659,5 +659,9 @@
   "availability_template_hiit": "HIIT / Crossfit",
   "availability_template_yoga": "Yoga / Mobilité",
   "availability_template_walk": "Marche de récupération",
-  "availability_template_commute": "Trajet domicile-travail"
+  "availability_template_commute": "Trajet domicile-travail",
+  "ai_consent_withdrawn_title": "Autorisation IA retirée",
+  "ai_consent_withdrawn_desc": "Vous avez retiré l'autorisation de partager vos données avec Google Gemini, notre fournisseur d'IA. Les analyses automatiques sont en pause. Si vous lancez vous-même une fonction d'IA, vos données sont toujours envoyées.",
+  "ai_consent_allow_again": "Autoriser à nouveau",
+  "ai_consent_allowed_toast": "Les analyses automatiques sont réactivées"
 }

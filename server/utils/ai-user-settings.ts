@@ -1,4 +1,5 @@
 import { prisma } from './db'
+import { allowsAutomaticAi } from './ai-consent'
 import type { GeminiModel } from './ai-config'
 
 export interface AiSettings {
@@ -50,6 +51,7 @@ export async function getUserAiSettings(userId: string): Promise<AiSettings> {
       aiAutoAnalyzeWorkouts: true,
       aiAutoAnalyzeNutrition: true,
       aiAutoAnalyzeReadiness: true,
+      aiConsentGranted: true,
       aiRequireToolApproval: true,
       aiProactivityEnabled: true,
       aiConversationalEngagement: true,
@@ -69,13 +71,18 @@ export async function getUserAiSettings(userId: string): Promise<AiSettings> {
     return DEFAULT_SETTINGS
   }
 
+  const automaticAi = allowsAutomaticAi(user)
+
   return {
     aiPersona: user.aiPersona || DEFAULT_SETTINGS.aiPersona,
     aiModelPreference:
       (user.aiModelPreference as GeminiModel) || DEFAULT_SETTINGS.aiModelPreference,
-    aiAutoAnalyzeWorkouts: user.aiAutoAnalyzeWorkouts ?? DEFAULT_SETTINGS.aiAutoAnalyzeWorkouts,
-    aiAutoAnalyzeNutrition: user.aiAutoAnalyzeNutrition ?? DEFAULT_SETTINGS.aiAutoAnalyzeNutrition,
-    aiAutoAnalyzeReadiness: user.aiAutoAnalyzeReadiness ?? DEFAULT_SETTINGS.aiAutoAnalyzeReadiness,
+    aiAutoAnalyzeWorkouts:
+      automaticAi && (user.aiAutoAnalyzeWorkouts ?? DEFAULT_SETTINGS.aiAutoAnalyzeWorkouts),
+    aiAutoAnalyzeNutrition:
+      automaticAi && (user.aiAutoAnalyzeNutrition ?? DEFAULT_SETTINGS.aiAutoAnalyzeNutrition),
+    aiAutoAnalyzeReadiness:
+      automaticAi && (user.aiAutoAnalyzeReadiness ?? DEFAULT_SETTINGS.aiAutoAnalyzeReadiness),
     aiRequireToolApproval: user.aiRequireToolApproval ?? DEFAULT_SETTINGS.aiRequireToolApproval,
     aiProactivityEnabled: user.aiProactivityEnabled ?? DEFAULT_SETTINGS.aiProactivityEnabled,
     aiConversationalEngagement:

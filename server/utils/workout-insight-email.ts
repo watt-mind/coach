@@ -5,6 +5,7 @@ import { formatUserDate, getStartOfDaysAgoUTC } from './date'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { buildWorkoutStreamInsights } from './workout-email-stream-insights'
 import { isWorkoutEligibleForAutomaticInsights } from './automatic-workout-insights'
+import { allowsAutomaticAi } from './ai-consent'
 
 const WORKOUT_RECEIVED_LOOKBACK_HOURS = 24
 const WORKOUT_RECEIVED_MIN_DURATION_SEC = 10 * 60
@@ -733,6 +734,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
         name: true,
         timezone: true,
         aiAutoAnalyzeWorkouts: true,
+        aiConsentGranted: true,
         distanceUnits: true
       }
     }),
@@ -957,7 +959,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
   }
 
   if (triggerType === 'on-workout-received') {
-    if (user.aiAutoAnalyzeWorkouts) {
+    if (user.aiAutoAnalyzeWorkouts && allowsAutomaticAi(user)) {
       logWorkoutInsightSkip({
         ...logContext,
         userId: workout.userId,

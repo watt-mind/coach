@@ -43,6 +43,7 @@ describe('getUserAiSettings', () => {
         aiAutoAnalyzeWorkouts: true,
         aiAutoAnalyzeNutrition: true,
         aiAutoAnalyzeReadiness: true,
+        aiConsentGranted: true,
         aiRequireToolApproval: true,
         aiProactivityEnabled: true,
         aiConversationalEngagement: true,
@@ -103,6 +104,29 @@ describe('getUserAiSettings', () => {
       aiTtsSpeed: 'normal',
       aiTtsAutoReadMessages: false
     })
+  })
+
+  it('pauses the automatic analyses after the AI permission was withdrawn', async () => {
+    const switches = {
+      aiAutoAnalyzeWorkouts: true,
+      aiAutoAnalyzeNutrition: true,
+      aiAutoAnalyzeReadiness: true
+    }
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      ...switches,
+      aiConsentGranted: false
+    } as any)
+    await expect(getUserAiSettings(userId)).resolves.toMatchObject({
+      aiAutoAnalyzeWorkouts: false,
+      aiAutoAnalyzeNutrition: false,
+      aiAutoAnalyzeReadiness: false
+    })
+
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      ...switches,
+      aiConsentGranted: null
+    } as any)
+    await expect(getUserAiSettings(userId)).resolves.toMatchObject(switches)
   })
 
   it('should return default values for missing user fields', async () => {

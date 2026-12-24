@@ -67,6 +67,7 @@ import {
   type TaskAttemptContext
 } from '../server/utils/task-retry'
 import { SUPERSEDED_RUN_RESULT } from '../server/utils/analysis-run'
+import { allowsAutomaticAi } from '../server/utils/ai-consent'
 
 interface RecommendationAnalysis {
   recommendation: 'proceed' | 'modify' | 'reduce_intensity' | 'rest'
@@ -217,6 +218,7 @@ export async function runRecommendTodayActivity(
         language: true,
         nutritionTrackingEnabled: true,
         aiAutoAnalyzeReadiness: true,
+        aiConsentGranted: true,
         distanceUnits: true
       }
     })
@@ -238,7 +240,7 @@ export async function runRecommendTodayActivity(
     logger.log('Proceeding with recommendation using latest available context.')
 
     // Logic Check: If AUTOMATIC, ensure aiAutoAnalyzeReadiness is enabled
-    if (source === 'AUTOMATIC' && !user?.aiAutoAnalyzeReadiness) {
+    if (source === 'AUTOMATIC' && !(user?.aiAutoAnalyzeReadiness && allowsAutomaticAi(user))) {
       logger.log('EXIT: Auto-analyze readiness disabled for user.')
       return { success: true, skipped: true, reason: 'AUTO_ANALYZE_DISABLED' }
     }
