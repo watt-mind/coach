@@ -3727,7 +3727,7 @@
   import { useNow } from '@vueuse/core'
   import { nextTick } from 'vue'
   import { useTranslate } from '@tolgee/vue'
-  import { marked } from 'marked'
+  import { escapeHtml, renderSafeMarkdown } from '~/utils/publicRichText'
   import PlanAdherence from '~/components/workouts/PlanAdherence.vue'
   import StreamChartModal from '~/components/charts/streams/StreamChartModal.vue'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
@@ -3900,8 +3900,7 @@
   })
 
   const renderedAnalysis = computed(() => {
-    if (!workout.value?.aiAnalysis) return ''
-    return marked(workout.value.aiAnalysis)
+    return renderSafeMarkdown(workout.value?.aiAnalysis)
   })
 
   const analysisFacts = computed(() => workout.value?.analysisFacts || null)
@@ -5946,7 +5945,7 @@
     // Matches: 0.980 VI, 66 rpm, -22 min, 250W, 180bpm, 10.5km, etc.
     const technicalRegex =
       /(\b-?\d+(?:\.\d+)?\s*(?:VI|EF|IF|rpm|min|sec|W|bpm|km|m|kJ|kg|%|TSS|CTL|ATL|TSB)\b)/gi
-    return text.replace(
+    return escapeHtml(text).replace(
       technicalRegex,
       '<span class="text-[#00DC82] font-black tabular-nums">$1</span>'
     )
