@@ -2992,7 +2992,7 @@
     const mins = Math.floor((seconds % 3600) / 60)
 
     if (hours > 0) {
-      return `${hours}h ${mins}m`
+      return mins ? `${hours}h ${mins}m` : `${hours}h`
     }
     return `${mins}m`
   }

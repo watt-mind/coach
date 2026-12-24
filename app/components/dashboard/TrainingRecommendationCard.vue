@@ -210,7 +210,7 @@
       <div class="space-y-3 border-t border-default pt-4">
         <div v-if="nextStep">
           <p class="text-lg font-semibold text-highlighted">{{ nextStep.title }}</p>
-          <p class="max-w-prose text-base text-muted">{{ nextStep.hint }}</p>
+          <p v-if="nextStep.hint" class="max-w-prose text-base text-muted">{{ nextStep.hint }}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <UButton
@@ -268,7 +268,7 @@
             variant="link"
             class="px-0 sm:px-2"
             :loading="integrationStore.syncingData"
-            @click="syncActivities"
+            @click="$emit('sync')"
           >
             {{ t('training_recommendation_already_trained') }}
           </UButton>
@@ -316,6 +316,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useNow } from '@vueuse/core'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import DashboardCreateAdHocModal from '~/components/dashboard/DashboardCreateAdHocModal.vue'
@@ -373,7 +374,7 @@
     return false
   })
 
-  const emit = defineEmits(['open-details', 'open-checkin'])
+  const emit = defineEmits(['open-details', 'open-checkin', 'sync'])
 
   const showCreateAdHoc = ref(false)
   const showRefine = ref(false)
@@ -424,7 +425,8 @@
   const allDone = computed(
     () => plannedToday.value.length > 0 && plannedToday.value.every((w: any) => w.completed)
   )
-  const isMorning = computed(() => getUserLocalTime() < '11:00')
+  const now = useNow({ interval: 60_000 })
+  const isMorning = computed(() => !!now.value && getUserLocalTime() < '11:00')
 
   /** A planned workout that is still open late in the day may only be missing its upload. */
   const mayHaveTrained = computed(
@@ -446,12 +448,14 @@
         hint: t.value('training_recommendation_ready_hint')
       }
     }
-    const isLate = !isMorning.value && plannedToday.value.length > 0
+    if (!plannedToday.value.length) {
+      return { title: t.value('training_recommendation_checkin_question_today'), hint: '' }
+    }
     return {
       title: t.value(
-        isLate
-          ? 'training_recommendation_checkin_question_later'
-          : 'training_recommendation_checkin_question'
+        isMorning.value
+          ? 'training_recommendation_checkin_question'
+          : 'training_recommendation_checkin_question_later'
       ),
       hint: t.value('training_recommendation_checkin_hint')
     }
@@ -462,14 +466,9 @@
     () => !!recommendationStore.todayRecommendation || (checkinStore.isCompleted && !allDone.value)
   )
 
-  async function syncActivities() {
-    await integrationStore.syncAllData()
-    await recommendationStore.fetchTodayWorkout()
-  }
-
   const moreItems = computed(() => [
     [
-      ...(!showAdviceButton.value && !allDone.value
+      ...(!showAdviceButton.value
         ? [
             {
               label: getButtonLabel(),
@@ -487,7 +486,7 @@
             }
           ]
         : []),
-      ...(checkinStore.isCompleted
+      ...(checkinStore.isCompleted || allDone.value
         ? [
             {
               label: t.value('training_recommendation_checkin_title'),

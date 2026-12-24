@@ -44,7 +44,10 @@
 </template>
 
 <script setup lang="ts">
-  import type { FuelingTimelineWindow } from '~/utils/nutrition-timeline'
+  import {
+    hasMissingPlannedWorkoutStartTime,
+    type FuelingTimelineWindow
+  } from '~/utils/nutrition-timeline'
 
   const { windowName } = useFuelingWindowName()
 
@@ -95,8 +98,7 @@
   function isUntimed(window: any): boolean {
     return (
       /^(PRE|INTRA|POST)_WORKOUT$/.test(window.type) &&
-      !!window.workout &&
-      !window.workout.startTime
+      hasMissingPlannedWorkoutStartTime(window.workout)
     )
   }
 

@@ -413,7 +413,9 @@
   const statusText = computed(() => {
     if (isDone.value) return t.value('window_logged')
     if (hasLogged.value) return t.value('window_partly_logged')
-    return t.value(end.value < new Date() ? 'window_not_logged' : 'status_planned')
+    return t.value(
+      !props.untimed && end.value < new Date() ? 'window_not_logged' : 'status_planned'
+    )
   })
 
   // Named foods are only suggested when the athlete's constraints are known and none conflict -

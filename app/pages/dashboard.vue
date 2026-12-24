@@ -112,6 +112,7 @@
                     class="h-full"
                     @open-details="openRecommendationModal"
                     @open-checkin="openCheckinModal"
+                    @sync="handleSync"
                   />
                 </div>
                 <div
@@ -395,6 +396,7 @@
       // cache so the athlete card reflects post-sync values (CW-852).
       userStore.fetchProfile(true),
       recommendationStore.fetchTodayRecommendation(),
+      recommendationStore.fetchTodayWorkout(),
       activityStore.fetchRecentActivity(),
       fetchUpcomingWorkouts(),
       checkinStore.fetchToday(),

@@ -41,7 +41,9 @@
           <div
             class="flex flex-col justify-between text-xs text-muted w-8 sm:w-12 pr-1 sm:pr-2 text-right h-[140px] sm:h-[200px]"
           >
-            <span v-for="label in yAxisLabels" :key="label">{{ label }}%</span>
+            <span v-for="label in yAxisLabels" :key="label"
+              >{{ label }}{{ isAbsoluteScale ? '' : '%' }}</span
+            >
           </div>
 
           <!-- Chart area -->
@@ -442,6 +444,7 @@
     }
 
     isDragging.value = true
+    dragScale.value = chartMaxPower.value
     selectedStepUid.value = step.uid
     dragStartStep.value = step
     dragStartY.value = event.clientY
@@ -460,12 +463,10 @@
     const chartEl = (event.currentTarget as HTMLElement).closest('.relative.min-w-0')
     if (!chartEl) return
 
-    const rect = chartEl.getBoundingClientRect()
-    const relativeY = event.clientY - rect.top
-    const height = rect.height
+    const { height } = chartEl.getBoundingClientRect()
 
-    // Calculate new intensity based on mouse position relative to chart
-    const newIntensity = Math.max(0.1, (1 - relativeY / height) * chartMaxPower.value)
+    const change = ((dragStartY.value - event.clientY) / height) * chartMaxPower.value
+    const newIntensity = Math.max(0.1, dragStartIntensity.value + change)
 
     // We must update the actual source steps in the workoutData payload
     // Ensure we are working on the current session steps
@@ -491,6 +492,7 @@
   function handleGlobalMouseUp() {
     if (isDragging.value) {
       isDragging.value = false
+      dragScale.value = null
       dragStartStep.value = null
       if (previewSteps.value) {
         emit('update:steps', previewSteps.value)
@@ -600,26 +602,45 @@
     )
   })
 
+  /** Distance between two lines of the axis: a round number, for shares and for watts or bpm. */
   function axisStep(max: number) {
-    return max > 1.5 ? 0.5 : 0.25
+    if (max <= 1.5) return 0.25
+    if (max <= 3) return 0.5
+    return Math.max(1, Math.ceil(max / 50) * 10)
   }
 
-  const chartMaxPower = computed(() => {
-    if (!normalizedSteps.value.length) return 1.5
+  const highestTarget = computed(() => {
     let max = 0
     normalizedSteps.value.forEach((step: any) => {
       const target = step.power || step.heartRate || step.pace
       const val = target?.range ? target.range.end : target?.value || 0
       if (val > max) max = val
     })
-    // Up to the next line of the axis, so that its labels are round numbers.
-    return Math.max(1, Math.ceil(max / axisStep(max)) * axisStep(max))
+    return max
+  })
+
+  // Watts and bpm stay as they are when the athlete has no threshold to compare them with.
+  const isAbsoluteScale = computed(() => highestTarget.value > 3)
+
+  // The scale stands still during a drag, or the bar would move away from the pointer.
+  const dragScale = ref<number | null>(null)
+
+  const chartMaxPower = computed(() => {
+    if (dragScale.value) return dragScale.value
+    if (!normalizedSteps.value.length) return 1.5
+    const max = highestTarget.value
+    const step = axisStep(max)
+    const top = Math.max(1, Math.ceil(max / step) * step)
+    // Room to drag the hardest step upwards.
+    return activeStepsTab.value === 'edit' && top - max < step / 2 ? top + step : top
   })
 
   const yAxisLabels = computed(() => {
     const step = axisStep(chartMaxPower.value)
     const lines = Math.round(chartMaxPower.value / step)
-    return Array.from({ length: lines + 1 }, (_, i) => Math.round((lines - i) * step * 100))
+    return Array.from({ length: lines + 1 }, (_, i) =>
+      Math.round((lines - i) * step * (isAbsoluteScale.value ? 1 : 100))
+    )
   })
 
   const avgPower = computed(() => {
@@ -678,22 +699,27 @@
       seconds(step) % 60 === 0 && seconds(step) < 3600
         ? `${seconds(step) / 60} min`
         : formatDuration(seconds(step))
-    const target = (step: any) =>
-      hasRefValue.value && absUnit.value
-        ? `${getAvgValue(step)} ${absUnit.value}`
-        : formatPowerTarget(step)
+    const target = (step: any) => {
+      if (!hasRefValue.value || !absUnit.value) {
+        return getStepIntensity(step) > 0 ? formatPowerTarget(step) : null
+      }
+      const value = getAvgValue(step)
+      return typeof value === 'number' && value > 0 ? `${value} ${absUnit.value}` : null
+    }
+    const workTarget = target(set.work)
+    const restTarget = set.rest && target(set.rest)
     return {
-      work: t.value('chart_main_set', {
-        count: set.count,
-        duration: duration(set.work),
-        target: target(set.work)
-      }),
+      work: workTarget
+        ? t.value('chart_main_set', {
+            count: set.count,
+            duration: duration(set.work),
+            target: workTarget
+          })
+        : `${set.count} × ${duration(set.work)}`,
       rest:
-        set.rest &&
-        t.value('chart_main_set_rest', {
-          duration: duration(set.rest),
-          target: target(set.rest)
-        })
+        set.rest && restTarget
+          ? t.value('chart_main_set_rest', { duration: duration(set.rest), target: restTarget })
+          : null
     }
   })
 
@@ -821,6 +847,33 @@
     }
 
     return null
+  }
+
+  /** Beats per minute and shares of the maximum heart rate, as a share of the threshold. */
+  function normalizeHeartRateTarget(target: any) {
+    const normalized = normalizeTarget(target)
+    const units = normalized?.units?.toLowerCase()
+    const lthr = Number(effectiveSportSettings.value?.lthr || 0)
+    const maxHr = Number(effectiveSportSettings.value?.maxHr || 0)
+    const isBpm = units === 'bpm'
+    if (!normalized || !lthr || (!isBpm && !(units === 'hr' && maxHr))) return normalized
+
+    const toShare = (value: number) => {
+      if (isBpm) return value / lthr
+      return ((value > 3 ? value / 100 : value) * maxHr) / lthr
+    }
+    const { value, range, ramp } = normalized
+    return {
+      ...(range
+        ? { range: { start: toShare(range.start), end: toShare(range.end) } }
+        : { value: toShare(value || 0) }),
+      ramp,
+      units: 'ratio',
+      ...(isBpm && {
+        originalUnits: 'bpm',
+        ...(range ? { originalRange: range } : { originalValue: value })
+      })
+    }
   }
 
   function normalizePowerTarget(target: any):
@@ -988,7 +1041,7 @@
         ...step,
         _depth: depth,
         power: normalizePowerTarget(step.power) || step.power,
-        heartRate: normalizeTarget(step.heartRate) || step.heartRate,
+        heartRate: normalizeHeartRateTarget(step.heartRate) || step.heartRate,
         pace: normalizeTarget(step.pace) || step.pace
       })
     })
@@ -1118,7 +1171,12 @@
   })
 
   function getAvgValue(step: any): string | number {
-    const target = step.power || step.heartRate || step.pace
+    const target =
+      chartPreference.value === 'hr'
+        ? step.heartRate
+        : chartPreference.value === 'pace'
+          ? step.pace
+          : step.power
     if (!target) return '-'
 
     let refValue = 0
