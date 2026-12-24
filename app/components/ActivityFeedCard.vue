@@ -170,7 +170,10 @@
         class="flex flex-wrap justify-between items-end gap-6 w-full min-w-0 mt-auto pt-8 border-t border-default/50"
       >
         <div class="flex flex-col gap-3 min-w-0">
-          <div v-if="workout.deviceName" class="text-xs text-muted flex items-center gap-2">
+          <div
+            v-if="workout.deviceName && workout.source !== 'garmin'"
+            class="text-xs text-muted flex items-center gap-2"
+          >
             <UIcon name="i-lucide-watch" class="w-3.5 h-3.5 opacity-40" />
             <span class="truncate">{{ workout.deviceName }}</span>
           </div>

@@ -424,7 +424,7 @@
 </script>
 
 <template>
-  <UDashboardPanel id="analytics-browse" :ui="{ body: 'pb-4 sm:pb-6' }">
+  <UDashboardPanel id="analytics-browse" :ui="{ body: 'p-0 sm:p-0 lg:p-0' }">
     <template #header>
       <UDashboardNavbar>
         <template #leading>
@@ -442,9 +442,7 @@
             "
           />
         </template>
-        <template #title>
-          <CoachingNavbarLinks />
-        </template>
+        <template #title>{{ $t({ key: 'navigation_charts', ns: 'common' }) }}</template>
         <template #right>
           <ClientOnly>
             <div class="flex items-center gap-2">

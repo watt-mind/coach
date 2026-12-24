@@ -153,7 +153,10 @@ export default defineAppConfig({
       }
     },
     dashboardSidebar: {
-      slots: { root: 'bg-default dark:bg-canvas' }
+      slots: {
+        root: 'app-sidebar bg-default dark:bg-canvas',
+        content: 'app-sidebar bg-default dark:bg-canvas'
+      }
     },
     modal: {
       slots: {

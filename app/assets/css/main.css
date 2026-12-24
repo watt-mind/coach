@@ -116,6 +116,28 @@
   --ui-info: var(--color-blue-400);
 }
 
+/*
+ * The menu is deep green in light mode. It redefines the theme tokens for everything inside it,
+ * so its content uses the ordinary classes. To go back to a white menu, delete this block.
+ */
+html:not(.dark) .app-sidebar {
+  --ui-bg: #06301d;
+  --ui-bg-muted: #0b3d26;
+  --ui-bg-elevated: #0f4a2f;
+  --ui-bg-accented: #1a5c3d;
+  --ui-border: #1c553a;
+  --ui-border-muted: #1c553a;
+  --ui-border-accented: #2a6a4a;
+  --ui-text: #e4f2ea;
+  --ui-text-toned: #d3e8dc;
+  --ui-text-muted: #a9cbb8;
+  --ui-text-dimmed: #8db59f;
+  --ui-text-highlighted: white;
+  --ui-text-inverted: #04331e;
+  --ui-primary: var(--color-green-400);
+  color: var(--ui-text);
+}
+
 @theme inline {
   --color-canvas: var(--ui-canvas);
 }

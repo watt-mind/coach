@@ -1,39 +1,35 @@
 <template>
   <span class="inline-flex shrink-0">
     <img
+      v-if="!onDark"
       src="/media/logo-lettering-light.svg"
       alt="Coach Watts"
       width="688"
       height="55"
-      :loading="loading"
       decoding="async"
       class="w-auto object-contain dark:hidden"
-      :class="lightClass"
+      :class="sizeClass"
     />
     <img
-      src="/media/coach_watts_text_cropped.webp"
+      src="/media/logo-lettering-dark.svg"
       alt="Coach Watts"
-      width="702"
-      height="135"
-      :loading="loading"
+      width="688"
+      height="55"
       decoding="async"
-      class="hidden w-auto object-contain dark:block"
-      :class="darkClass"
+      class="w-auto object-contain"
+      :class="[sizeClass, !onDark && 'hidden dark:block']"
     />
   </span>
 </template>
 
 <script setup lang="ts">
-  /**
-   * The lettering logo. Light mode shows only the letters; dark mode the version on its plate.
-   * The plate and tagline make the dark file taller, so each version gets its own height class.
-   */
+  /** The lettering logo: dark letters on light pages, white and bright green on dark ones. */
   withDefaults(
     defineProps<{
-      lightClass?: string
-      darkClass?: string
-      loading?: 'eager' | 'lazy'
+      sizeClass?: string
+      /** The surface is dark in both modes, such as the menu. */
+      onDark?: boolean
     }>(),
-    { lightClass: 'h-3.5', darkClass: 'h-7', loading: 'eager' }
+    { sizeClass: 'h-3.5', onDark: false }
   )
 </script>

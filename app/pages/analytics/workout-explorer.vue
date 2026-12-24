@@ -941,15 +941,13 @@
 </script>
 
 <template>
-  <UDashboardPanel id="analytics-workout-explorer" :ui="{ body: 'pb-4 sm:pb-6' }">
+  <UDashboardPanel id="analytics-workout-explorer" :ui="{ body: 'p-0 sm:p-0 lg:p-0' }">
     <template #header>
       <UDashboardNavbar>
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
-        <template #title>
-          <CoachingNavbarLinks />
-        </template>
+        <template #title>{{ t('workout_explorer') }}</template>
         <template #right>
           <div class="flex items-center gap-2">
             <UButton

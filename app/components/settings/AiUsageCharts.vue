@@ -57,8 +57,7 @@
                   :y="100 - (day.tokens / maxTokens) * 90"
                   :width="300 / dailyData.length - 10"
                   :height="(day.tokens / maxTokens) * 90"
-                  class="fill-purple-500 dark:fill-purple-400 hover:fill-purple-600 dark:hover:fill-purple-300 transition-colors cursor-pointer"
-                  opacity="0.7"
+                  class="fill-primary hover:fill-primary/80 transition-colors cursor-pointer"
                   @mouseenter="
                     showTooltip($event, `${day.dateLabel}: ${formatNumber(day.tokens)} tokens`)
                   "
