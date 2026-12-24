@@ -4,7 +4,9 @@
       {{ t('zone_summary_title') }}
     </div>
     <div
-      class="w-full h-4 flex gap-[1px] rounded overflow-hidden shadow-sm hover:ring-2 hover:ring-primary-500 transition-all cursor-pointer"
+      v-press
+      :aria-label="`${t('zone_summary_title')}: ${[...new Set(zoneSegments.map(getSegmentTooltip))].join(', ')}`"
+      class="w-full h-4 flex gap-[1px] rounded overflow-hidden hover:ring-2 hover:ring-primary transition-all cursor-pointer"
       @click="
         () => {
           void $emit('click')

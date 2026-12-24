@@ -63,6 +63,9 @@ const garminRow = (overrides = {}) => ({
 const garminAnswers = (status: number, body: unknown = {}) =>
   vi.fn(async () => new Response(JSON.stringify(body), { status }))
 
+// Runs after a failed test too, so its spies never reach the next one.
+afterEach(() => vi.restoreAllMocks())
+
 describe('Garmin admin events are confirmed with Garmin (CW-13)', () => {
   const { integration } = prismaMock
   const deregister = { deregistrations: [{ userId: 'garmin-1' }] }
@@ -83,7 +86,6 @@ describe('Garmin admin events are confirmed with Garmin (CW-13)', () => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
-    vi.restoreAllMocks()
   })
 
   it('ignores a deregistration while Garmin accepts the token', async () => {
@@ -223,6 +225,73 @@ describe('Garmin admin events are confirmed with Garmin (CW-13)', () => {
       'not confirmed'
     )
     expect(wellness).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('A Garmin delivery with records of several athletes (CW-1222)', () => {
+  const { integration } = prismaMock
+  const hrv = (userId: unknown, value: number) => ({ userId, lastNightAvg: value })
+  const stored = () => processHRV.mock.calls.map(([userId, [record]]: any) => [userId, record])
+  let processHRV: any
+
+  beforeEach(() => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    processHRV = vi.spyOn(GarminService, 'processHRV').mockResolvedValue(undefined as any)
+    integration.findMany
+      .mockReset()
+      .mockImplementation(async ({ where }: any) =>
+        ['garmin-1', 'garmin-2']
+          .filter((id) => id === where.externalUserId)
+          .map((externalUserId) =>
+            garminRow({ externalUserId, userId: externalUserId.replace('garmin', 'user') })
+          )
+      )
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  it('stores every record for the athlete it belongs to', async () => {
+    const [one, two] = [hrv('garmin-1', 45), hrv('garmin-2', 83)]
+    await expect(GarminService.processWebhookEvent({ hrv: [one, two] })).resolves.toMatchObject({
+      handled: true
+    })
+    expect(stored()).toEqual([
+      ['user-1', one],
+      ['user-2', two]
+    ])
+  })
+
+  it('applies the settings of each athlete', async () => {
+    const lookup = integration.findMany.getMockImplementation()!
+    integration.findMany.mockImplementation(async (args: any) =>
+      (await lookup(args)).map((row: any) =>
+        row.userId === 'user-1' ? { ...row, settings: { ingestWellness: false } } : row
+      )
+    )
+    const two = hrv('garmin-2', 83)
+    await GarminService.processWebhookEvent({ hrv: [hrv('garmin-1', 45), two] })
+    expect(stored()).toEqual([['user-2', two]])
+  })
+
+  it('ignores records without a user or without a known connection', async () => {
+    const known = hrv('garmin-2', 83)
+    const records = [hrv(undefined, 1), hrv({ not: '' }, 2), hrv('unknown', 3), known]
+    await expect(GarminService.processWebhookEvent({ hrv: records })).resolves.toMatchObject({
+      handled: true
+    })
+    expect(stored()).toEqual([['user-2', known]])
+    await expect(
+      GarminService.processWebhookEvent({ hrv: records.slice(0, 3) })
+    ).resolves.toMatchObject({ handled: false })
+  })
+
+  it('stores the records of the others before it reports a failure', async () => {
+    processHRV.mockRejectedValueOnce(new Error('database down'))
+    const two = hrv('garmin-2', 83)
+    await expect(
+      GarminService.processWebhookEvent({ hrv: [hrv('garmin-1', 45), two] })
+    ).rejects.toThrow('database down')
+    expect(stored()).toContainEqual(['user-2', two])
   })
 })
 
@@ -630,7 +699,6 @@ describe('GarminService.processActivities cadence mapping (CW-97)', () => {
       expect.objectContaining({ type: 'Run', averageCadence: 176, maxCadence: 190 }),
       expect.objectContaining({ type: 'Run', averageCadence: 176, maxCadence: 190 })
     )
-    vi.restoreAllMocks()
   })
 
   it('maps swim cadence into averageCadence/maxCadence for a swimming activity', async () => {
@@ -670,7 +738,6 @@ describe('GarminService.processActivities cadence mapping (CW-97)', () => {
       expect.objectContaining({ type: 'Swim', averageCadence: 31, maxCadence: 36 }),
       expect.objectContaining({ type: 'Swim', averageCadence: 31, maxCadence: 36 })
     )
-    vi.restoreAllMocks()
   })
 
   it('keeps mapping bike cadence into averageCadence/maxCadence for a cycling activity', async () => {
@@ -710,7 +777,6 @@ describe('GarminService.processActivities cadence mapping (CW-97)', () => {
       expect.objectContaining({ type: 'Ride', averageCadence: 85, maxCadence: 105 }),
       expect.objectContaining({ type: 'Ride', averageCadence: 85, maxCadence: 105 })
     )
-    vi.restoreAllMocks()
   })
 })
 
@@ -744,8 +810,6 @@ describe('GarminService.processStressDetails', () => {
       expect.objectContaining({ recoveryScore: 85 }),
       'garmin'
     )
-
-    vi.restoreAllMocks()
   })
 
   it('skips Stress Details records with no usable date or recovery signal without throwing', async () => {
@@ -760,8 +824,6 @@ describe('GarminService.processStressDetails', () => {
     ])
 
     expect(upsertSpy).not.toHaveBeenCalled()
-
-    vi.restoreAllMocks()
   })
 })
 
@@ -786,8 +848,6 @@ describe('GarminService.processBodyComp measurements', () => {
       expect.objectContaining({ id: 'wellness-1', weight: 71, bodyFat: null }),
       'garmin'
     )
-
-    vi.restoreAllMocks()
   })
 })
 
@@ -845,8 +905,6 @@ describe('GarminService.runIngestGarmin', () => {
         })
       })
     )
-
-    vi.restoreAllMocks()
   })
 })
 
@@ -885,7 +943,6 @@ describe('GarminService activity push stream & file ingestion', () => {
       expect.objectContaining({ externalId: 'activity-100', source: 'garmin' }),
       expect.objectContaining({ externalId: 'activity-100', source: 'garmin' })
     )
-    vi.restoreAllMocks()
   })
 
   it('downloads FIT file directly and creates workout when activityFiles push arrives out-of-order', async () => {
@@ -951,8 +1008,6 @@ describe('GarminService activity push stream & file ingestion', () => {
       expect.objectContaining({ externalId: '23703759997', source: 'garmin' }),
       expect.objectContaining({ externalId: '23703759997', source: 'garmin' })
     )
-
-    vi.restoreAllMocks()
   })
 
   it('marks file ingestion expired and requests backfill when activityFiles download token is invalid', async () => {
@@ -1030,8 +1085,6 @@ describe('GarminService activity push stream & file ingestion', () => {
       expect.objectContaining({ workoutId: 'workout-expired-1' })
     )
     expect(errorSpy).not.toHaveBeenCalled()
-
-    vi.restoreAllMocks()
   })
 
   it('handles expired download tokens during processActivities without failing the batch', async () => {
@@ -1096,8 +1149,6 @@ describe('GarminService activity push stream & file ingestion', () => {
     expect(backfillSpy).toHaveBeenCalled()
     expect(warnSpy).toHaveBeenCalled()
     expect(errorSpy).not.toHaveBeenCalled()
-
-    vi.restoreAllMocks()
   })
 })
 
@@ -1327,8 +1378,6 @@ describe('CW-1051: runIngestGarmin when historical data was not shared', () => {
     const finalWrite = prismaMock.integration.update.mock.lastCall?.[0]
     expect(finalWrite.data.syncStatus).toBe('SUCCESS')
     expect(finalWrite.data.errorMessage).toBeUndefined()
-
-    vi.restoreAllMocks()
   })
 })
 
@@ -1377,8 +1426,6 @@ describe('CW-1117: the missing-history explanation stays until reconnect', () =>
     const finalWrite = prismaMock.integration.update.mock.lastCall?.[0]
     expect(finalWrite.data.syncStatus).toBe('SUCCESS')
     expect(finalWrite.data.errorMessage).toBeUndefined()
-
-    vi.restoreAllMocks()
   })
 })
 
@@ -1405,8 +1452,6 @@ describe('CW-95: GarminService.startBackfill result reporting', () => {
 
     expect(result).toEqual({ status: 'no-integration', requested: [], failed: [] })
     expect(backfillSpy).not.toHaveBeenCalled()
-
-    vi.restoreAllMocks()
   })
 
   it('reports total failure when every backfill request is rejected', async () => {
@@ -1426,8 +1471,6 @@ describe('CW-95: GarminService.startBackfill result reporting', () => {
     expect(result.requested).toEqual([])
     expect(result.failed.map((f) => f.type)).toEqual([...BACKFILL_TYPES])
     expect(result.failed[0]?.error).toContain('User not registered with consumer')
-
-    vi.restoreAllMocks()
   })
 
   it('reports partial success with the exact types that succeeded and failed', async () => {
@@ -1452,8 +1495,6 @@ describe('CW-95: GarminService.startBackfill result reporting', () => {
       { type: 'hrv', error: 'Garmin Backfill API error (400): hrv not permitted' },
       { type: 'bodyComps', error: 'Garmin Backfill API error (400): bodyComps not permitted' }
     ])
-
-    vi.restoreAllMocks()
   })
 
   it('reports full success for every requested type', async () => {
@@ -1471,8 +1512,6 @@ describe('CW-95: GarminService.startBackfill result reporting', () => {
 
     expect(result).toEqual({ status: 'success', requested: [...BACKFILL_TYPES], failed: [] })
     expect(backfillSpy).toHaveBeenCalledTimes(BACKFILL_TYPES.length)
-
-    vi.restoreAllMocks()
   })
 })
 
@@ -1492,8 +1531,6 @@ describe('CW-95: garmin-backfill task surfaces backfill status to the platform',
     await expect(runBackfillTask('user-without-garmin')).rejects.toThrow(
       /no Garmin integration found for user user-without-garmin/
     )
-
-    vi.restoreAllMocks()
   })
 
   it('fails the task when every backfill request fails', async () => {
@@ -1509,8 +1546,6 @@ describe('CW-95: garmin-backfill task surfaces backfill status to the platform',
     await expect(runBackfillTask('user-1')).rejects.toThrow(
       /all 2 backfill requests were rejected .*boom-activities.*boom-dailies/s
     )
-
-    vi.restoreAllMocks()
   })
 
   it('succeeds with an explicit summary when only some types fail', async () => {
@@ -1528,8 +1563,6 @@ describe('CW-95: garmin-backfill task surfaces backfill status to the platform',
       requested: ['activities', 'dailies'],
       failed: [{ type: 'hrv', error: 'hrv not permitted' }]
     })
-
-    vi.restoreAllMocks()
   })
 
   it('keeps reporting success for a fully successful backfill', async () => {
@@ -1543,8 +1576,6 @@ describe('CW-95: garmin-backfill task surfaces backfill status to the platform',
 
     expect(result).toMatchObject({ success: true, status: 'success', failed: [] })
     expect(result.requested).toHaveLength(6)
-
-    vi.restoreAllMocks()
   })
 })
 
@@ -1614,7 +1645,6 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
     vi.spyOn(workoutStreamRepository, 'existsByWorkoutId').mockImplementation(async () => hasFile)
     streamUpsert = vi.spyOn(workoutStreamRepository, 'upsert').mockResolvedValue({} as any)
   })
-  afterEach(() => vi.restoreAllMocks())
 
   it.each([
     [['summary', 'fit', 'fit', 'summary']],

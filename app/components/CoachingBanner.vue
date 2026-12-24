@@ -8,11 +8,15 @@
     <div
       v-if="coachingStore.isCoachingMode"
       role="status"
-      class="fixed left-1/2 -translate-x-1/2 z-[60] max-w-[calc(100vw-2rem)] bg-primary-600 text-white py-2 px-4 rounded-full shadow-xl flex items-center gap-4 border border-white/20 whitespace-nowrap"
-      :class="impersonationMeta ? 'bottom-20' : 'bottom-4'"
+      class="fixed left-1/2 -translate-x-1/2 z-[60] max-w-[calc(100vw-2rem)] bg-primary text-inverted py-2 px-4 rounded-full shadow-xl flex items-center gap-4 border border-white/20 whitespace-nowrap"
+      :class="
+        impersonationMeta
+          ? 'bottom-[calc(5rem+var(--tab-bar,0px))]'
+          : 'bottom-[calc(1rem+var(--tab-bar,0px))]'
+      "
     >
       <div class="flex items-center gap-2 text-sm font-medium min-w-0">
-        <UIcon name="i-heroicons-eye" class="w-5 h-5 shrink-0" />
+        <UIcon name="i-ph-eye-bold" class="w-5 h-5 shrink-0" />
         <span class="truncate">
           {{ tCommon('coaching_banner_active', { name: coachingStore.actingAsUserName }) }}
         </span>
@@ -48,15 +52,15 @@
       <template #body>
         <ul class="space-y-2 p-4 text-sm text-muted">
           <li class="flex items-start gap-2">
-            <UIcon name="i-heroicons-eye" class="w-4 h-4 mt-0.5 shrink-0" />
+            <UIcon name="i-ph-eye-bold" class="w-4 h-4 mt-0.5 shrink-0" />
             <span>{{ t('act_as_confirm_point_view', { name: pendingName }) }}</span>
           </li>
           <li class="flex items-start gap-2">
-            <UIcon name="i-heroicons-arrow-path" class="w-4 h-4 mt-0.5 shrink-0" />
+            <UIcon name="i-ph-arrows-clockwise-bold" class="w-4 h-4 mt-0.5 shrink-0" />
             <span>{{ t('act_as_confirm_point_persists') }}</span>
           </li>
           <li class="flex items-start gap-2">
-            <UIcon name="i-heroicons-arrow-left-on-rectangle" class="w-4 h-4 mt-0.5 shrink-0" />
+            <UIcon name="i-ph-sign-in-bold" class="w-4 h-4 mt-0.5 shrink-0" />
             <span>{{ t('act_as_confirm_point_exit') }}</span>
           </li>
         </ul>
@@ -66,7 +70,7 @@
           <UButton
             ref="cancelButton"
             color="neutral"
-            variant="ghost"
+            variant="outline"
             :label="t('act_as_confirm_cancel')"
             @click="
               () => {
@@ -92,6 +96,7 @@
 <script setup lang="ts">
   import type { ComponentPublicInstance } from 'vue'
   import { useTranslate } from '@tolgee/vue'
+  import { takeAccountChangedNotice } from '~/utils/account-changed'
 
   const { t: tCommon } = useTranslate('common')
   const { t } = useTranslate('coaching')
@@ -100,6 +105,16 @@
   const impersonationMeta = useCookie('auth.impersonation_meta')
 
   const pendingName = computed(() => coachingStore.pendingActAs?.userName ?? '')
+
+  const toast = useToast()
+  onMounted(() => {
+    if (!takeAccountChangedNotice()) return
+    toast.add({
+      title: tCommon.value('account_changed_title'),
+      description: tCommon.value('account_changed_description'),
+      color: 'warning'
+    })
+  })
 
   const cancelButton = useTemplateRef<ComponentPublicInstance>('cancelButton')
 

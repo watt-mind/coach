@@ -27,6 +27,8 @@ export const useIntegrationStore = defineStore('integration', () => {
   const dataSyncStatus = ref<DataSyncStatus | null>(null)
   const syncingData = ref(false)
   const toast = useToast()
+  const { t } = useAppTranslate('dashboard')
+  const { serverError } = useAppServerMessage()
   const { onTaskCompleted, onTaskFailed } = useUserRunsState()
 
   onTaskCompleted('ingest-all', async () => {
@@ -38,10 +40,10 @@ export const useIntegrationStore = defineStore('integration', () => {
     syncingData.value = false
     await fetchStatus()
     toast.add({
-      title: 'Sync Failed',
-      description: run.error?.message || 'Data sync failed',
+      title: t('task_graph_toast_sync_failed_title'),
+      description: run.error?.message || t('store_sync_failed_desc'),
       color: 'error',
-      icon: 'i-heroicons-exclamation-circle'
+      icon: 'i-ph-warning-circle-bold'
     })
   })
 
@@ -99,11 +101,10 @@ export const useIntegrationStore = defineStore('integration', () => {
       showDashboardProgressToast(
         toast,
         {
-          title: 'Data Sync Started',
-          description:
-            'Syncing data from all connected integrations. You can monitor progress in the dashboard.',
+          title: t('store_sync_started'),
+          description: t('store_sync_started_desc'),
           color: 'success',
-          icon: 'i-heroicons-arrow-path'
+          icon: 'i-ph-arrows-clockwise-bold'
         },
         'integration.sync.start'
       )
@@ -117,10 +118,8 @@ export const useIntegrationStore = defineStore('integration', () => {
         error.data?.code === 'SYNC_IN_PROGRESS'
       const reason = error.data?.data?.reason || error.data?.reason
       const message =
-        error.data?.message ||
-        (conflict
-          ? 'A sync is already in progress. You can monitor it in the activity monitor.'
-          : 'Failed to sync data. Please try again.')
+        serverError(error) ||
+        (conflict ? t('store_sync_running_desc') : t('store_sync_failed_desc'))
 
       if (conflict) {
         // Adopt in-progress UI when the batch sync itself is already running.
@@ -128,10 +127,10 @@ export const useIntegrationStore = defineStore('integration', () => {
         showDashboardProgressToast(
           toast,
           {
-            title: 'Sync already in progress',
+            title: t('store_sync_running'),
             description: message,
             color: 'warning',
-            icon: 'i-heroicons-arrow-path',
+            icon: 'i-ph-arrows-clockwise-bold',
             duration: 5000
           },
           'integration.sync.in_progress'
@@ -143,10 +142,10 @@ export const useIntegrationStore = defineStore('integration', () => {
       showDashboardProgressToast(
         toast,
         {
-          title: 'Sync Failed',
+          title: t('task_graph_toast_sync_failed_title'),
           description: message,
           color: 'error',
-          icon: 'i-heroicons-exclamation-circle',
+          icon: 'i-ph-warning-circle-bold',
           duration: 3000
         },
         'integration.sync.failed'

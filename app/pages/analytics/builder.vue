@@ -1,6 +1,8 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
 
+  const { serverError } = useServerMessage()
+
   definePageMeta({
     middleware: 'auth'
   })
@@ -38,8 +40,8 @@
   ])
 
   const typeOptions = computed(() => [
-    { label: t.value('line_chart'), value: 'line', icon: 'i-lucide-line-chart' },
-    { label: t.value('bar_chart'), value: 'bar', icon: 'i-lucide-bar-chart' }
+    { label: t.value('line_chart'), value: 'line', icon: 'i-ph-chart-line-up-bold' },
+    { label: t.value('bar_chart'), value: 'bar', icon: 'i-ph-chart-bar-bold' }
   ])
 
   const timeRangeOptions = computed(() => [
@@ -131,7 +133,7 @@
     } catch (e: any) {
       toast.add({
         title: t.value('builder_toast_load_failed'),
-        description: e.data?.statusMessage,
+        description: serverError(e),
         color: 'error'
       })
       await router.replace('/analytics')
@@ -176,7 +178,7 @@
 </script>
 
 <template>
-  <UDashboardPanel id="analytics-builder">
+  <UDashboardPanel id="analytics-builder" :ui="{ body: 'p-0 sm:p-0 lg:p-0' }">
     <template #header>
       <UDashboardNavbar>
         <template #leading>
@@ -186,7 +188,7 @@
               :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
               color="neutral"
               variant="ghost"
-              icon="i-lucide-arrow-left"
+              icon="i-ph-arrow-left-bold"
               @click="
                 () => {
                   void router.back()
@@ -195,9 +197,7 @@
             />
           </div>
         </template>
-        <template #title>
-          <CoachingNavbarLinks />
-        </template>
+        <template #title>{{ t('chart_builder') }}</template>
         <template #right>
           <div class="flex items-center gap-2">
             <UButton
@@ -205,6 +205,7 @@
               variant="outline"
               :label="t('cancel')"
               size="sm"
+              class="hidden sm:inline-flex"
               @click="
                 () => {
                   void router.back()
@@ -215,7 +216,7 @@
               color="primary"
               variant="solid"
               :label="widgetId ? t('builder_update') : t('builder_save')"
-              icon="i-lucide-save"
+              icon="i-ph-floppy-disk-bold"
               size="sm"
               class="font-semibold"
               :loading="saving"
@@ -234,13 +235,13 @@
       <div class="flex h-full flex-col overflow-y-auto md:flex-row md:overflow-hidden">
         <!-- Left Pane: Controls -->
         <div
-          class="w-full shrink-0 md:w-1/3 lg:w-1/4 md:h-full md:overflow-y-auto border-b md:border-b-0 md:border-r border-default p-6 space-y-8 bg-muted/30"
+          class="w-full shrink-0 md:w-1/3 lg:w-1/4 md:h-full md:overflow-y-auto border-b md:border-b-0 md:border-r border-default p-6 space-y-8 bg-muted"
         >
           <div class="space-y-6">
             <div class="space-y-4">
-              <h3 class="text-base font-semibold text-highlighted">
+              <h2 class="text-base font-semibold text-highlighted">
                 {{ t('builder_data_scope') }}
-              </h3>
+              </h2>
               <p class="text-xs text-muted leading-relaxed">
                 {{ t('builder_scope_hint') }}
               </p>
@@ -250,9 +251,9 @@
             <div class="border-t border-default" />
 
             <div>
-              <h3 class="text-base font-semibold text-highlighted mb-4">
+              <h2 class="text-base font-semibold text-highlighted mb-4">
                 {{ t('builder_core_definition') }}
-              </h3>
+              </h2>
               <div class="space-y-4">
                 <UFormField :label="t('builder_name')" :help="t('builder_name_help')">
                   <UInput
@@ -275,9 +276,9 @@
             <div class="border-t border-default" />
 
             <div>
-              <h3 class="text-base font-semibold text-highlighted mb-4">
+              <h2 class="text-base font-semibold text-highlighted mb-4">
                 {{ t('builder_time_aggregation') }}
-              </h3>
+              </h2>
               <div class="space-y-4">
                 <UFormField :label="t('builder_time_range')" :help="t('builder_time_range_help')">
                   <USelect
@@ -297,13 +298,13 @@
 
             <div>
               <div class="flex items-center justify-between mb-4">
-                <h3 class="text-base font-semibold text-highlighted">
+                <h2 class="text-base font-semibold text-highlighted">
                   {{ t('builder_metrics') }}
-                </h3>
+                </h2>
                 <UButton
-                  color="primary"
-                  variant="soft"
-                  icon="i-lucide-plus"
+                  color="neutral"
+                  variant="outline"
+                  icon="i-ph-plus-bold"
                   size="xs"
                   :label="t('builder_add_metric')"
                   @click="
@@ -331,9 +332,9 @@
                     :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
                     color="error"
                     variant="ghost"
-                    icon="i-lucide-x"
+                    icon="i-ph-x-bold"
                     size="xs"
-                    class="absolute -top-2 -right-2 hidden group-hover:flex shadow-sm bg-default rounded-full"
+                    class="absolute -top-2 -right-2 hidden group-hover:flex bg-default rounded-full"
                     @click="
                       () => {
                         void removeMetric(index)
@@ -397,19 +398,16 @@
             </div>
 
             <!-- Preview Chart -->
-            <UCard
-              class="flex-1 min-h-[400px] border-2 border-primary-500/10 shadow-sm overflow-hidden"
-              :ui="{ body: 'p-0 h-full' }"
-            >
+            <UCard class="flex-1 min-h-[400px] overflow-hidden" :ui="{ body: 'p-0 h-full' }">
               <div v-if="loadingWidget" class="h-full flex items-center justify-center">
-                <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
+                <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
               </div>
               <div
                 v-else-if="state.metrics.length === 0"
                 class="h-full flex flex-col items-center justify-center text-center p-12"
               >
                 <div class="inline-flex p-4 bg-muted rounded-full mb-4">
-                  <UIcon name="i-lucide-plus" class="w-8 h-8 text-dimmed" />
+                  <UIcon name="i-ph-plus-bold" class="w-8 h-8 text-dimmed" />
                 </div>
                 <p class="text-sm font-semibold text-muted">
                   {{ t('builder_preview_empty') }}

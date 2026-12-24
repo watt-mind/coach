@@ -6,15 +6,20 @@ vi.mock('../../../trigger/queues', () => ({
   userReportsQueue: { name: 'user-reports' }
 }))
 
-const { userFindUnique, trendFindMany, workoutFindMany } = vi.hoisted(() => ({
-  userFindUnique: vi.fn(),
-  trendFindMany: vi.fn(),
-  workoutFindMany: vi.fn()
-}))
+const { userFindUnique, trendFindMany, workoutFindMany, usageCount, usageFindFirst, checkQuota } =
+  vi.hoisted(() => ({
+    usageCount: vi.fn(),
+    usageFindFirst: vi.fn(),
+    checkQuota: vi.fn(),
+    userFindUnique: vi.fn(),
+    trendFindMany: vi.fn(),
+    workoutFindMany: vi.fn()
+  }))
 
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: userFindUnique },
+    llmUsage: { count: usageCount, findFirst: usageFindFirst },
     scoreTrendExplanation: { findMany: trendFindMany },
     workout: { findMany: workoutFindMany }
   }
@@ -67,7 +72,7 @@ vi.mock('../../../server/utils/goal-context', () => ({
 }))
 
 vi.mock('../../../server/utils/quotas/engine', () => ({
-  checkQuota: vi.fn().mockResolvedValue(undefined)
+  checkQuota
 }))
 
 vi.mock('../../../server/utils/task-registry', () => ({
@@ -492,5 +497,62 @@ describe('runGenerateRecommendations: context the athlete already has (CW-1199, 
   it('works without any of it', async () => {
     const prompt = await promptFor({}, [])
     expect(prompt).toContain('ADVICE THE ATHLETE ALREADY SEES IN THEIR PROFILE:\nNone')
+  })
+})
+
+describe('runGenerateRecommendations — allowance (CW-1242)', () => {
+  const run = async (payload: Record<string, unknown>, attemptNumber = 1) => {
+    const { runGenerateRecommendations } = await import('../../../trigger/generate-recommendations')
+    return runGenerateRecommendations(
+      { userId: USER_ID, requestedAt: '2026-08-01T00:00:00.000Z', ...payload },
+      { runId: 'run-1', attemptNumber }
+    )
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.resetModules()
+    generateStructuredAnalysis.mockReset()
+    generateStructuredAnalysis.mockResolvedValue({})
+    getActive.mockReset()
+    getActive.mockResolvedValue([])
+    userFindUnique.mockResolvedValue({ name: 'Athlete', goals: [] })
+    trendFindMany.mockResolvedValue([])
+    workoutFindMany.mockResolvedValue([])
+    usageFindFirst.mockResolvedValue(null)
+    usageCount.mockResolvedValue(0)
+  })
+
+  it('takes a unit of its own allowance when the athlete asks for it', async () => {
+    await run({})
+
+    expect(checkQuota).toHaveBeenCalledExactlyOnceWith(USER_ID, 'generate_recommendations')
+    expect(generateStructuredAnalysis.mock.calls[0]![3]).toMatchObject({
+      operation: 'generate_recommendations',
+      entityId: 'run-1',
+      counted: true
+    })
+  })
+
+  it('takes no second unit when the run is retried after the model has answered', async () => {
+    usageFindFirst.mockResolvedValue({ id: 'usage-1' })
+    await run({}, 2)
+
+    expect(checkQuota).not.toHaveBeenCalled()
+    expect(generateStructuredAnalysis.mock.calls[0]![3]).toMatchObject({ counted: false })
+  })
+
+  it('takes no unit when another job started it', async () => {
+    await run({ isFollowUp: true })
+
+    expect(checkQuota).not.toHaveBeenCalled()
+    expect(generateStructuredAnalysis.mock.calls[0]![3]).toMatchObject({ counted: false })
+  })
+
+  it('stops follow-up runs at the daily maximum', async () => {
+    usageCount.mockResolvedValue(5)
+
+    expect(await run({ isFollowUp: true })).toMatchObject({ skipped: true })
+    expect(generateStructuredAnalysis).not.toHaveBeenCalled()
   })
 })

@@ -84,7 +84,7 @@ if (!config.public.sentryEnabled || !config.public.sentryDsn) {
     replaysSessionSampleRate: 0.1,
     replaysOnErrorSampleRate: 1.0,
     integrations: [
-      Sentry.replayIntegration(),
+      // Session recordings need consent: app/plugins/cookie-consent.client.ts adds them.
       Sentry.consoleLoggingIntegration({ levels: ['log', 'warn', 'error'] })
     ],
     // CW-601: see sentry.server.config.ts — PII collection is not needed

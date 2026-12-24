@@ -1,8 +1,9 @@
 import { requireAuth } from '../../utils/auth-guard'
-import { dispatchTask } from '../../utils/task-dispatcher'
+import { enqueueWorkoutAnalysis } from '../../utils/workout-analysis-enqueue'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
-import { getUserTimezone, getUserLocalDate } from '../../utils/date'
+import { getUserTimezone, getEndOfDayUTC } from '../../utils/date'
 import { getQuotaStatus } from '../../utils/quotas/engine'
+import { isAnalysisInProgress } from '../../../shared/analysis-status'
 
 const MAX_MANUAL_WORKOUT_ANALYSES = 10
 
@@ -41,11 +42,13 @@ export default defineEventHandler(async (event) => {
 
   try {
     const timezone = await getUserTimezone(userId)
-    const today = getUserLocalDate(timezone)
+    const endOfToday = getEndOfDayUTC(timezone)
     const quotaStatus = await getQuotaStatus(userId, 'workout_analysis')
 
     // Find all workouts that need analysis (excluding duplicates)
-    let workoutsToAnalyze = await workoutRepository.getPendingAnalysis(userId, today)
+    let workoutsToAnalyze = (await workoutRepository.getPendingAnalysis(userId, endOfToday)).filter(
+      (w) => !isAnalysisInProgress(w.aiAnalysisStatus, w.updatedAt)
+    )
     const totalPending = workoutsToAnalyze.length
 
     // Manual bulk analysis is intentionally batched for every tier to avoid excessive token usage.
@@ -77,36 +80,24 @@ export default defineEventHandler(async (event) => {
       }
     }
 
-    // Update all to PENDING status
-    await workoutRepository.updateMany(
-      {
-        id: { in: workoutsToAnalyze.map((w) => w.id) }
-      },
-      {
-        aiAnalysisStatus: 'PENDING'
-      }
-    )
-
     // Trigger analysis jobs for each workout with per-user concurrency
     const triggerPromises = workoutsToAnalyze.map(async (workout) => {
       try {
-        const handle = await dispatchTask(
-          'analyze-workout',
-          {
-            workoutId: workout.id
-          },
-          {
-            concurrencyKey: userId,
-            tags: [`user:${userId}`]
-          }
-        )
-        return { success: true, workoutId: workout.id, jobId: handle.id }
+        const { queued, runId } = await enqueueWorkoutAnalysis({
+          workoutId: workout.id,
+          userId,
+          currentStatus: workout.aiAnalysisStatus,
+          updatedAt: workout.updatedAt,
+          source: 'MANUAL'
+        })
+        // Not queued: another request claimed this workout first.
+        return { success: true, queued, workoutId: workout.id, jobId: runId }
       } catch (error) {
         console.error(`Failed to trigger analysis for workout ${workout.id}:`, error)
-        // Mark as failed if trigger fails
         await workoutRepository.updateStatus(workout.id, 'FAILED')
         return {
           success: false,
+          queued: false,
           workoutId: workout.id,
           error: error instanceof Error ? error.message : 'Unknown error'
         }
@@ -114,9 +105,9 @@ export default defineEventHandler(async (event) => {
     })
 
     const results = await Promise.all(triggerPromises)
-    const successful = results.filter((r) => r.success).length
+    const successful = results.filter((r) => r.queued).length
     const failed = results.filter((r) => !r.success).length
-    const attempted = successful + failed
+    const attempted = results.length
     const limitedByQuota =
       quotaStatus &&
       Number.isFinite(quotaStatus.remaining) &&

@@ -1,15 +1,7 @@
 <template>
   <div>
     <div class="mb-10 text-center">
-      <div class="flex justify-center mb-8">
-        <img
-          src="/media/logo_with_text_cropped.webp"
-          :alt="consentLogoAlt"
-          class="w-full max-h-60 object-contain"
-        />
-      </div>
-
-      <h1 class="text-2xl font-bold tracking-tight text-highlighted mb-3">
+      <h1 class="text-2xl font-semibold tracking-tight text-highlighted mb-3">
         {{ consentTitle }}
       </h1>
       <p class="max-w-sm mx-auto text-sm text-muted">
@@ -20,20 +12,18 @@
     <form class="space-y-6" @submit.prevent="submitConsent">
       <div class="space-y-4">
         <div
-          role="button"
-          tabindex="0"
-          class="rounded-xl border-2 p-4 transition-all duration-200 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
-          :class="
-            acceptedTerms
-              ? 'border-primary-500 bg-primary-50/50 dark:bg-primary-900/10'
-              : 'border-default'
-          "
-          :aria-pressed="acceptedTerms"
+          data-mouse-shortcut
+          class="rounded-xl border-2 p-4 transition-all duration-200 cursor-pointer"
+          :class="acceptedTerms ? 'border-primary bg-primary/10' : 'border-default'"
           @click="acceptedTerms = !acceptedTerms"
-          @keydown.enter.prevent="toggleAcceptedTerms"
-          @keydown.space.prevent="acceptedTerms = !acceptedTerms"
         >
-          <UCheckbox v-model="acceptedTerms" name="terms" aria-required="true" @click.stop>
+          <UCheckbox
+            v-model="acceptedTerms"
+            :aria-label="consentTermsLabel"
+            name="terms"
+            aria-required="true"
+            @click.stop
+          >
             <template #label>
               <span class="font-medium text-highlighted">{{ consentTermsLabel }}</span>
             </template>
@@ -43,7 +33,7 @@
             <a
               href="/terms"
               target="_blank"
-              class="text-primary-600 hover:text-primary-500 font-semibold underline decoration-dotted decoration-primary-500/50 underline-offset-4"
+              class="text-primary font-semibold underline decoration-dotted decoration-primary/50 underline-offset-4"
               @click.stop
               @keydown.enter.stop
               @keydown.space.stop
@@ -53,7 +43,7 @@
             <a
               href="/privacy"
               target="_blank"
-              class="text-primary-600 hover:text-primary-500 font-semibold underline decoration-dotted decoration-primary-500/50 underline-offset-4"
+              class="text-primary font-semibold underline decoration-dotted decoration-primary/50 underline-offset-4"
               @click.stop
               @keydown.enter.stop
               @keydown.space.stop
@@ -62,20 +52,18 @@
         </div>
 
         <div
-          role="button"
-          tabindex="0"
-          class="rounded-xl border-2 p-4 transition-all duration-200 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
-          :class="
-            acceptedHealth
-              ? 'border-primary-500 bg-primary-50/50 dark:bg-primary-900/10'
-              : 'border-default'
-          "
-          :aria-pressed="acceptedHealth"
+          data-mouse-shortcut
+          class="rounded-xl border-2 p-4 transition-all duration-200 cursor-pointer"
+          :class="acceptedHealth ? 'border-primary bg-primary/10' : 'border-default'"
           @click="acceptedHealth = !acceptedHealth"
-          @keydown.enter.prevent="acceptedHealth = !acceptedHealth"
-          @keydown.space.prevent="acceptedHealth = !acceptedHealth"
         >
-          <UCheckbox v-model="acceptedHealth" name="health" aria-required="true" @click.stop>
+          <UCheckbox
+            v-model="acceptedHealth"
+            :aria-label="consentHealthLabel"
+            name="health"
+            aria-required="true"
+            @click.stop
+          >
             <template #label>
               <span class="font-medium text-highlighted">
                 {{ consentHealthLabel }}
@@ -100,7 +88,7 @@
         :variant="isValid ? 'solid' : 'soft'"
         :disabled="!isValid"
         :loading="loading"
-        class="shadow-sm transition-all py-4 font-semibold rounded-xl"
+        class="transition-all py-4 font-semibold rounded-xl"
       >
         {{ isValid ? consentSubmitReady : consentSubmitDisabled }}
       </UButton>
@@ -120,6 +108,7 @@
   })
 
   const { t } = useTranslate('onboarding')
+  const { serverError } = useServerMessage()
   const tolgee = useTolgee(['language'])
   const localeCookie = useCookie(LOCALE_COOKIE_NAME, { maxAge: 60 * 60 * 24 * 365 })
   const route = useRoute()
@@ -144,21 +133,12 @@
 
   const postConsentDestination = computed(() => sanitizeCallbackUrl(route.query.redirect))
 
-  function toggleAcceptedTerms(event: KeyboardEvent) {
-    if (event.target instanceof HTMLAnchorElement) {
-      return
-    }
-
-    acceptedTerms.value = !acceptedTerms.value
-  }
-
   const translateOrFallback = (key: string, fallback: string) =>
     computed(() => {
       const translated = t.value(key)
       return translated === key ? fallback : translated
     })
 
-  const consentLogoAlt = translateOrFallback('consent.logo_alt', 'Coach Watts Logo')
   const consentTitle = translateOrFallback('consent.title', 'Welcome to the Future of Training')
   const consentSubtitle = translateOrFallback(
     'consent.subtitle',
@@ -237,13 +217,9 @@
       await navigateTo(postConsentDestination.value)
     } catch (error: unknown) {
       console.error('Failed to save consent:', error)
-      const message =
-        error && typeof error === 'object' && 'data' in error
-          ? (error as { data?: { message?: string } }).data?.message
-          : undefined
       toast.add({
         title: consentErrorTitle.value,
-        description: message || consentErrorDescription.value,
+        description: serverError(error) || consentErrorDescription.value,
         color: 'error'
       })
     } finally {

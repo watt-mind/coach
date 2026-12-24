@@ -1,15 +1,13 @@
 <template>
-  <div
-    class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-default"
-  >
-    <div class="flex items-center justify-between mb-8">
-      <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
-        <UIcon name="i-heroicons-document-text" class="w-5 h-5 text-primary-500" />
-        {{ t('notes_title') }}
+  <div class="bg-default rounded-xl p-4 sm:p-5 border border-default">
+    <div class="flex items-center justify-between gap-3 mb-4">
+      <h2 class="text-base font-semibold text-highlighted flex items-center gap-2">
+        <UIcon name="i-ph-file-text-bold" class="w-5 h-5 text-primary" />
+        {{ title || t('notes_title') }}
       </h2>
       <UButton
         v-if="!isEditing"
-        icon="i-heroicons-pencil"
+        icon="i-ph-pencil-simple-bold"
         color="neutral"
         variant="ghost"
         size="sm"
@@ -24,7 +22,7 @@
       </UButton>
       <div v-else class="flex gap-2">
         <UButton
-          icon="i-heroicons-check"
+          icon="i-ph-check-bold"
           color="primary"
           size="sm"
           class="font-semibold text-xs"
@@ -39,7 +37,7 @@
           {{ t('notes_save') }}
         </UButton>
         <UButton
-          icon="i-heroicons-x-mark"
+          icon="i-ph-x-bold"
           color="neutral"
           variant="ghost"
           size="sm"
@@ -57,41 +55,31 @@
     </div>
 
     <!-- Empty State (not editing, no notes) -->
-    <div
-      v-if="!isEditing && !hasNotes"
-      class="text-center py-12 bg-muted rounded-xl border border-default"
-    >
-      <div class="text-muted">
-        <div
-          class="w-16 h-16 bg-default rounded-full flex items-center justify-center mx-auto mb-4 shadow-sm border border-default"
-        >
-          <UIcon name="i-heroicons-document-text" class="w-8 h-8 opacity-30" />
-        </div>
-        <p class="text-sm font-semibold text-muted">
-          {{ t('notes_empty_title') }}
-        </p>
-        <p class="text-xs mt-2 text-muted max-w-xs mx-auto font-medium">
-          {{ t('notes_empty_hint') }}
-        </p>
-        <UButton
-          size="xs"
-          color="primary"
-          variant="soft"
-          class="mt-6 font-semibold text-xs"
-          @click="
-            () => {
-              void startEditing()
-            }
-          "
-        >
-          {{ t('notes_initialize') }}
-        </UButton>
-      </div>
+    <div v-if="!isEditing && !hasNotes" class="text-center py-4">
+      <p class="text-sm font-semibold text-highlighted">
+        {{ t('notes_empty_title') }}
+      </p>
+      <p class="text-xs mt-1 text-muted max-w-xs mx-auto">
+        {{ t('notes_empty_hint') }}
+      </p>
+      <UButton
+        size="xs"
+        color="neutral"
+        variant="outline"
+        class="mt-3 font-semibold text-xs"
+        @click="
+          () => {
+            void startEditing()
+          }
+        "
+      >
+        {{ t('notes_initialize') }}
+      </UButton>
     </div>
 
     <!-- Display Notes (not editing, has notes) - Rendered HTML -->
     <div v-if="!isEditing && hasNotes" class="space-y-4">
-      <div class="rounded-xl border border-default bg-muted p-6">
+      <div>
         <!-- eslint-disable vue/no-v-html -- markdown-rendered notes -->
         <div
           class="prose prose-sm dark:prose-invert max-w-none font-medium leading-relaxed text-default"
@@ -103,14 +91,14 @@
         v-if="notesUpdatedAt"
         class="flex items-center justify-center gap-2 text-xs font-medium text-muted pt-2"
       >
-        <UIcon name="i-heroicons-clock" class="w-3 h-3" />
+        <UIcon name="i-ph-clock-bold" class="w-3 h-3" />
         <span>{{ t('notes_synchronized', { date: formatDate(notesUpdatedAt) }) }}</span>
       </div>
     </div>
 
     <!-- Editor (is editing) -->
     <div v-if="isEditing" class="space-y-4">
-      <div class="rounded-xl border border-default overflow-hidden bg-default shadow-inner">
+      <div class="overflow-hidden">
         <!-- Custom Toolbar -->
         <div
           v-if="editor"
@@ -118,15 +106,15 @@
         >
           <!-- Bold -->
           <UButton
+            :aria-pressed="editor?.isActive('bold')"
             :aria-label="$t({ key: 'a11y_bold', ns: 'common' })"
-            icon="i-lucide-bold"
+            icon="i-ph-text-b-bold"
             size="xs"
             color="neutral"
             variant="ghost"
-            class="hover:bg-primary-50 dark:hover:bg-primary-950"
+            class="hover:bg-primary/10"
             :class="{
-              'bg-primary-100 dark:bg-primary-900 text-primary-600 dark:text-primary-400':
-                editor?.isActive('bold')
+              'bg-primary/10 text-primary': editor?.isActive('bold')
             }"
             @click="
               () => {
@@ -136,15 +124,15 @@
           />
           <!-- Italic -->
           <UButton
+            :aria-pressed="editor?.isActive('italic')"
             :aria-label="$t({ key: 'a11y_italic', ns: 'common' })"
-            icon="i-lucide-italic"
+            icon="i-ph-text-italic-bold"
             size="xs"
             color="neutral"
             variant="ghost"
-            class="hover:bg-primary-50 dark:hover:bg-primary-950"
+            class="hover:bg-primary/10"
             :class="{
-              'bg-primary-100 dark:bg-primary-900 text-primary-600 dark:text-primary-400':
-                editor?.isActive('italic')
+              'bg-primary/10 text-primary': editor?.isActive('italic')
             }"
             @click="
               () => {
@@ -157,15 +145,15 @@
 
           <!-- Heading -->
           <UButton
+            :aria-pressed="editor?.isActive('heading', { level: 2 })"
             :aria-label="$t({ key: 'a11y_heading', ns: 'common' })"
-            icon="i-lucide-heading-2"
+            icon="i-ph-text-h-two-bold"
             size="xs"
             color="neutral"
             variant="ghost"
-            class="hover:bg-primary-50 dark:hover:bg-primary-950"
+            class="hover:bg-primary/10"
             :class="{
-              'bg-primary-100 dark:bg-primary-900 text-primary-600 dark:text-primary-400':
-                editor?.isActive('heading', { level: 2 })
+              'bg-primary/10 text-primary': editor?.isActive('heading', { level: 2 })
             }"
             @click="
               () => {
@@ -178,15 +166,15 @@
 
           <!-- Bullet List -->
           <UButton
+            :aria-pressed="editor?.isActive('bulletList')"
             :aria-label="$t({ key: 'a11y_bullet_list', ns: 'common' })"
-            icon="i-lucide-list"
+            icon="i-ph-list-bullets-bold"
             size="xs"
             color="neutral"
             variant="ghost"
-            class="hover:bg-primary-50 dark:hover:bg-primary-950"
+            class="hover:bg-primary/10"
             :class="{
-              'bg-primary-100 dark:bg-primary-900 text-primary-600 dark:text-primary-400':
-                editor?.isActive('bulletList')
+              'bg-primary/10 text-primary': editor?.isActive('bulletList')
             }"
             @click="
               () => {
@@ -196,15 +184,15 @@
           />
           <!-- Ordered List -->
           <UButton
+            :aria-pressed="editor?.isActive('orderedList')"
             :aria-label="$t({ key: 'a11y_numbered_list', ns: 'common' })"
-            icon="i-lucide-list-ordered"
+            icon="i-ph-list-numbers-bold"
             size="xs"
             color="neutral"
             variant="ghost"
-            class="hover:bg-primary-50 dark:hover:bg-primary-950"
+            class="hover:bg-primary/10"
             :class="{
-              'bg-primary-100 dark:bg-primary-900 text-primary-600 dark:text-primary-400':
-                editor?.isActive('orderedList')
+              'bg-primary/10 text-primary': editor?.isActive('orderedList')
             }"
             @click="
               () => {
@@ -218,11 +206,11 @@
           <!-- Undo -->
           <UButton
             :aria-label="$t({ key: 'a11y_undo', ns: 'common' })"
-            icon="i-lucide-undo"
+            icon="i-ph-arrow-counter-clockwise-bold"
             size="xs"
             color="neutral"
             variant="ghost"
-            class="hover:bg-primary-50 dark:hover:bg-primary-950"
+            class="hover:bg-primary/10"
             :disabled="!editor?.can().undo()"
             @click="
               () => {
@@ -235,18 +223,13 @@
         <!-- Editor Content -->
         <EditorContent :editor="editor" class="px-6 py-4 min-h-[250px]" />
       </div>
-      <div
-        class="flex items-start gap-3 p-4 bg-blue-50/50 dark:bg-blue-900/10 rounded-xl border border-blue-100 dark:border-blue-900/30"
-      >
-        <UIcon
-          name="i-heroicons-information-circle"
-          class="w-4 h-4 mt-0.5 text-blue-500 flex-shrink-0"
-        />
+      <div class="flex items-start gap-3">
+        <UIcon name="i-ph-info-bold" class="w-4 h-4 mt-0.5 text-muted flex-shrink-0" />
         <div class="space-y-1">
-          <p class="text-xs font-semibold text-blue-900 dark:text-blue-300">
+          <p class="text-xs font-semibold text-default">
             {{ t('notes_format_title') }}
           </p>
-          <p class="text-2xs font-medium text-blue-800 dark:text-blue-200 leading-relaxed">
+          <p class="text-2xs font-medium text-default leading-relaxed">
             {{ t('notes_format_intro') }}
             <span class="font-semibold">CMD+B</span> {{ t('notes_shortcut_bold') }},
             <span class="font-semibold">CMD+I</span> {{ t('notes_shortcut_italic') }},
@@ -267,6 +250,8 @@
   import { marked } from 'marked'
   import { renderSafeMarkdown } from '~/utils/publicRichText'
 
+  const { errorText } = useServerMessage()
+
   const { t } = useTranslate('workout')
 
   const { formatDateTime, timezone } = useFormat()
@@ -276,6 +261,7 @@
     modelValue?: string | null
     notesUpdatedAt?: string | Date | null
     apiEndpoint: string
+    title?: string
   }>()
 
   // Initialize Turndown for HTML to Markdown conversion
@@ -313,9 +299,11 @@
     content: '',
     editable: true,
     editorProps: {
-      attributes: {
+      attributes: () => ({
+        'aria-label': props.title || t.value('notes_title'),
+        'aria-multiline': 'true',
         class: 'prose prose-sm dark:prose-invert max-w-none focus:outline-none min-h-[300px]'
-      },
+      }),
       // Runs before TipTap's keymap, so Cmd/Ctrl+Enter adds no line break.
       handleKeyDown: (_view, event) => {
         if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return false
@@ -378,16 +366,16 @@
           title: t.value('notes_saved_title'),
           description: t.value('notes_saved_description'),
           color: 'success',
-          icon: 'i-heroicons-check-circle'
+          icon: 'i-ph-check-circle-bold'
         })
       }
     } catch (e: any) {
       console.error('Error saving notes:', e)
       toast.add({
         title: t.value('notes_save_failed_title'),
-        description: e.data?.message || e.message || t.value('notes_save_failed'),
+        description: errorText(e) || t.value('notes_save_failed'),
         color: 'error',
-        icon: 'i-heroicons-exclamation-circle'
+        icon: 'i-ph-warning-circle-bold'
       })
     } finally {
       saving.value = false
@@ -419,7 +407,7 @@
   :deep(.ProseMirror p.is-editor-empty:first-child::before) {
     content: attr(data-placeholder);
     float: left;
-    color: rgb(156 163 175);
+    color: var(--ui-text-dimmed);
     pointer-events: none;
     height: 0;
   }

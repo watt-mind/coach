@@ -5,9 +5,9 @@
         <template #header>
           <div class="flex items-start justify-between gap-4">
             <div>
-              <h3 class="text-base font-semibold text-highlighted">
+              <h2 class="text-base font-semibold text-highlighted">
                 {{ t('public_coach_profile_title') }}
-              </h3>
+              </h2>
               <p class="mt-1 text-sm text-muted">
                 {{ t('public_coach_profile_desc') }}
               </p>
@@ -23,7 +23,7 @@
             v-if="coachProfile.settings.enabled && !isProfilePublic"
             color="warning"
             variant="soft"
-            icon="i-heroicons-eye-slash"
+            icon="i-ph-eye-slash-bold"
             :title="t('public_presence_offline_title', 'This page is offline')"
             :description="
               t(
@@ -158,9 +158,9 @@
         <template #header>
           <div class="flex items-start justify-between gap-4">
             <div>
-              <h3 class="text-base font-semibold text-highlighted">
+              <h2 class="text-base font-semibold text-highlighted">
                 {{ t('public_start_title') }}
-              </h3>
+              </h2>
               <p class="mt-1 text-sm text-muted">
                 {{ t('public_start_desc') }}
               </p>
@@ -221,7 +221,7 @@
         <template #header>
           <div class="flex items-start justify-between gap-4">
             <div>
-              <h3 class="text-base font-semibold text-highlighted">{{ t('public_join_title') }}</h3>
+              <h2 class="text-base font-semibold text-highlighted">{{ t('public_join_title') }}</h2>
               <p class="mt-1 text-sm text-muted">
                 {{ t('public_join_desc') }}
               </p>
@@ -277,6 +277,7 @@
           <UFormField :label="t('public_join_welcome_copy')">
             <PublicRichTextEditor
               v-model="coachJoinPage.welcomeBody"
+              :label="t('public_join_welcome_copy')"
               :placeholder="t('public_join_welcome_copy_placeholder')"
             />
           </UFormField>
@@ -311,13 +312,13 @@
             />
           </UFormField>
 
-          <div class="space-y-3">
+          <div class="divide-y divide-default">
             <div class="text-sm font-semibold text-highlighted">{{ t('public_join_steps') }}</div>
             <div class="text-xs text-muted">{{ t('public_join_steps_default_hint') }}</div>
             <div
               v-for="(step, index) in coachJoinPage.steps"
               :key="step.id"
-              class="rounded-xl border border-default/70 p-4"
+              class="py-3 first:pt-0 last:pb-0"
             >
               <div class="text-xs font-semibold text-primary">
                 {{ t('public_join_step_number', { number: index + 1 }) }}
@@ -325,11 +326,13 @@
               <div class="mt-3 grid gap-3">
                 <UInput
                   v-model="step.title"
+                  :aria-label="`${t('public_join_step_number', { number: index + 1 })}: ${t('public_join_step_title')}`"
                   :placeholder="t('public_join_step_title')"
                   class="w-full"
                 />
                 <UTextarea
                   v-model="step.description"
+                  :aria-label="`${t('public_join_step_number', { number: index + 1 })}: ${t('public_join_step_desc')}`"
                   :rows="2"
                   :placeholder="t('public_join_step_desc')"
                   class="w-full"
@@ -338,7 +341,7 @@
             </div>
           </div>
 
-          <div class="space-y-3">
+          <div class="divide-y divide-default">
             <div class="flex items-center justify-between gap-3">
               <div>
                 <div class="text-sm font-semibold text-highlighted">{{ t('public_join_faq') }}</div>
@@ -348,7 +351,7 @@
               </div>
               <UButton
                 color="neutral"
-                variant="soft"
+                variant="outline"
                 size="sm"
                 @click="
                   () => {
@@ -362,10 +365,11 @@
             <div
               v-for="item in coachJoinPage.faq"
               :key="item.id"
-              class="space-y-3 rounded-xl border border-default/70 p-4"
+              class="space-y-3 py-3 first:pt-0 last:pb-0"
             >
               <UInput
                 v-model="item.question"
+                :aria-label="t('public_join_question')"
                 :placeholder="t('public_join_question')"
                 class="w-full"
               />
@@ -426,9 +430,9 @@
         <template #header>
           <div class="flex items-start justify-between gap-4">
             <div>
-              <h3 class="text-base font-semibold text-highlighted">
+              <h2 class="text-base font-semibold text-highlighted">
                 {{ t('public_athlete_title') }}
-              </h3>
+              </h2>
               <p class="mt-1 text-sm text-muted">
                 {{ t('public_athlete_desc') }}
               </p>
@@ -444,7 +448,7 @@
             v-if="athleteProfile.settings.enabled && !isProfilePublic"
             color="warning"
             variant="soft"
-            icon="i-heroicons-eye-slash"
+            icon="i-ph-eye-slash-bold"
             :title="t('public_presence_offline_title', 'This page is offline')"
             :description="
               t(
@@ -555,7 +559,7 @@
     <UCard :ui="profileSettingsCardUi">
       <template #header>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">{{ t('public_how_title') }}</h3>
+          <h2 class="text-base font-semibold text-highlighted">{{ t('public_how_title') }}</h2>
           <p class="mt-1 text-sm text-muted">
             {{ t('public_how_desc') }}
           </p>
@@ -563,7 +567,7 @@
       </template>
 
       <div class="grid gap-4 md:grid-cols-3">
-        <div class="rounded-xl border border-default/70 bg-muted/10 p-4">
+        <div class="">
           <div class="text-xs font-semibold text-primary">
             {{ t('public_how_step1') }}
           </div>
@@ -571,7 +575,7 @@
             {{ t('public_how_step1_desc') }}
           </p>
         </div>
-        <div class="rounded-xl border border-default/70 bg-muted/10 p-4">
+        <div class="">
           <div class="text-xs font-semibold text-primary">
             {{ t('public_how_step2') }}
           </div>
@@ -579,7 +583,7 @@
             {{ t('public_how_step2_desc') }}
           </p>
         </div>
-        <div class="rounded-xl border border-default/70 bg-muted/10 p-4">
+        <div class="">
           <div class="text-xs font-semibold text-primary">
             {{ t('public_how_step3') }}
           </div>
@@ -610,6 +614,8 @@
     validatePublicPresenceSettings
   } from '~/utils/publicPresenceValidation'
   import PublicRichTextEditor from '~/components/public/PublicRichTextEditor.vue'
+
+  const { serverText } = useServerMessage()
 
   const toast = useToast()
   const { t } = useTranslate('profile')
@@ -774,7 +780,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('public_presence_visibility_error', 'Could not change visibility'),
-        description: formatPublicPresenceApiError(error, ''),
+        description: serverText(formatPublicPresenceApiError(error, '')),
         color: 'error'
       })
     } finally {
@@ -826,7 +832,9 @@
     } catch (error: any) {
       toast.add({
         title: t.value('public_toast_save_failed'),
-        description: formatPublicPresenceApiError(error, t.value('public_toast_coach_failed_desc')),
+        description: serverText(
+          formatPublicPresenceApiError(error, t.value('public_toast_coach_failed_desc'))
+        ),
         color: 'error'
       })
     } finally {
@@ -862,9 +870,8 @@
     } catch (error: any) {
       toast.add({
         title: t.value('public_toast_save_failed'),
-        description: formatPublicPresenceApiError(
-          error,
-          t.value('public_toast_athlete_failed_desc')
+        description: serverText(
+          formatPublicPresenceApiError(error, t.value('public_toast_athlete_failed_desc'))
         ),
         color: 'error'
       })
@@ -891,7 +898,9 @@
     } catch (error: any) {
       toast.add({
         title: t.value('public_toast_save_failed'),
-        description: formatPublicPresenceApiError(error, t.value('public_toast_join_failed_desc')),
+        description: serverText(
+          formatPublicPresenceApiError(error, t.value('public_toast_join_failed_desc'))
+        ),
         color: 'error'
       })
     } finally {
@@ -917,7 +926,9 @@
     } catch (error: any) {
       toast.add({
         title: t.value('public_toast_save_failed'),
-        description: formatPublicPresenceApiError(error, t.value('public_toast_start_failed_desc')),
+        description: serverText(
+          formatPublicPresenceApiError(error, t.value('public_toast_start_failed_desc'))
+        ),
         color: 'error'
       })
     } finally {

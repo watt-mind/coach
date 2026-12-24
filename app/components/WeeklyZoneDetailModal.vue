@@ -16,7 +16,7 @@
         <div class="grid grid-cols-3 gap-4 pt-4 border-b border-default pb-4">
           <div class="text-center">
             <div class="text-xs text-muted mb-1">{{ t('week_zones_duration') }}</div>
-            <div class="text-xl font-bold text-highlighted">
+            <div class="text-xl font-semibold text-highlighted">
               {{ formatTime(weekData.totalDuration) }}
             </div>
             <div class="text-xs text-muted">
@@ -25,7 +25,7 @@
           </div>
           <div class="text-center">
             <div class="text-xs text-muted mb-1">{{ t('week_zones_distance') }}</div>
-            <div class="text-xl font-bold text-highlighted">
+            <div class="text-xl font-semibold text-highlighted">
               {{ distanceText(weekData.totalDistance) }}
             </div>
             <div class="text-xs text-muted">
@@ -34,7 +34,7 @@
           </div>
           <div class="text-center">
             <div class="text-xs text-muted mb-1">TSS</div>
-            <div class="text-xl font-bold text-highlighted">
+            <div class="text-xl font-semibold text-highlighted">
               {{ Math.round(weekData.totalTSS) }}
             </div>
             <div class="text-xs text-muted">
@@ -62,12 +62,16 @@
                   </span>
                 </div>
               </div>
-              <div class="relative w-full h-6 bg-elevated rounded overflow-hidden">
+              <div
+                class="relative w-full h-6 bg-elevated rounded overflow-hidden"
+                role="img"
+                :aria-label="`${zone.name}: ${t('week_zones_actual', { time: formatTime(zone.actualTime) })}, ${t('week_zones_planned', { time: formatTime(zone.plannedTime) })}`"
+              >
                 <!-- Planned Bar (Background) -->
                 <UTooltip
                   v-if="zone.plannedPerc > 0"
                   :text="t('week_zones_planned', { time: formatTime(zone.plannedTime) })"
-                  class="absolute top-0 left-0 h-full bg-gray-300 dark:bg-gray-600 transition-all opacity-50"
+                  class="absolute top-0 left-0 h-full bg-accented transition-all opacity-50"
                   :style="{ width: zone.plannedPerc + '%' }"
                 >
                   <div class="w-full h-full" />
@@ -102,7 +106,7 @@
               class="flex items-center justify-between p-3 bg-muted rounded-lg"
             >
               <div class="flex items-center gap-2">
-                <UIcon :name="getActivityIcon(type.type)" class="w-5 h-5 text-toned" />
+                <UiSportIcon :type="type.type" size="sm" />
                 <span class="font-medium">{{
                   type.type === 'Unknown' ? t('week_zones_unknown') : type.type
                 }}</span>
@@ -123,7 +127,7 @@
       <div class="flex justify-end">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               void closeModal()
@@ -242,15 +246,6 @@
       return `${hours}h ${minutes}m`
     }
     return `${minutes}m`
-  }
-
-  function getActivityIcon(type: string) {
-    const t = (type || '').toLowerCase()
-    if (t.includes('ride') || t.includes('cycle')) return 'i-heroicons-bolt'
-    if (t.includes('run')) return 'i-heroicons-fire'
-    if (t.includes('swim')) return 'i-heroicons-beaker'
-    if (t.includes('weight') || t.includes('strength')) return 'i-heroicons-trophy'
-    return 'i-heroicons-check-circle'
   }
 
   function closeModal() {

@@ -3,122 +3,39 @@
     :class="[
       'px-0 py-4 sm:p-6 transition-colors',
       isBlueprint
-        ? 'bg-default/95 border-x-0 border-y border-default/80 rounded-none shadow-sm sm:border sm:rounded-xl'
-        : 'bg-default border-x-0 border-y border-default shadow-sm rounded-none sm:border sm:rounded-xl'
+        ? 'bg-default border-x-0 border border-default rounded-none shadow-sm  sm:rounded-xl'
+        : 'bg-default border-x-0 border border-default shadow-sm rounded-none  sm:rounded-xl'
     ]"
   >
     <div
-      class="mb-4 flex flex-col gap-3 px-4 sm:px-0 sm:flex-row sm:items-center sm:justify-between"
+      class="mb-4 flex flex-col gap-3 px-1 sm:px-0 sm:flex-row sm:items-center sm:justify-between"
     >
       <h3 class="text-base font-semibold text-highlighted">{{ t('strength_title') }}</h3>
-      <div class="grid grid-cols-2 gap-2 sm:flex">
-        <UButton
-          size="xs"
-          color="neutral"
-          variant="ghost"
-          icon="i-heroicons-eye"
-          @click="
-            () => {
-              void $emit('view')
-            }
-          "
-        >
-          {{ t('view_view') }}
-        </UButton>
-        <UButton
-          size="xs"
-          color="neutral"
-          variant="ghost"
-          icon="i-heroicons-adjustments-horizontal"
-          @click="
-            () => {
-              void $emit('adjust')
-            }
-          "
-        >
-          {{ t('view_adjust') }}
-        </UButton>
-        <UButton
-          size="xs"
-          color="neutral"
-          variant="ghost"
-          icon="i-heroicons-pencil-square"
-          :class="{ 'bg-primary-50 dark:bg-primary-900/20 text-primary': activeTab === 'edit' }"
-          @click="
-            () => {
-              activeTab = activeTab === 'edit' ? 'view' : 'edit'
-            }
-          "
-        >
-          {{ t('view_edit') }}
-        </UButton>
-        <UButton
-          size="xs"
-          color="neutral"
-          variant="ghost"
-          icon="i-heroicons-arrow-path"
-          :loading="generating"
-          @click="
-            () => {
-              void $emit('regenerate')
-            }
-          "
-        >
-          {{ t('detail_regenerate') }}
-        </UButton>
-      </div>
+      <WorkoutStructureActions
+        :editing="activeTab === 'edit'"
+        :generating="generating"
+        @view="$emit('view')"
+        @adjust="$emit('adjust')"
+        @edit="activeTab = activeTab === 'edit' ? 'view' : 'edit'"
+        @regenerate="$emit('regenerate')"
+      />
     </div>
 
-    <div
-      class="mb-5 flex gap-2 overflow-x-auto px-4 pb-1 sm:grid sm:px-0 sm:gap-3 sm:grid-cols-2 xl:grid-cols-5"
-    >
+    <dl class="mb-5 flex flex-wrap gap-x-8 gap-y-2 px-4 sm:px-0">
       <div
-        class="min-w-[112px] rounded-xl border border-default/70 bg-muted/10 p-2.5 sm:min-w-0 sm:p-3"
+        v-for="item in [
+          { label: t('strength_blocks'), value: summary.blockCount },
+          { label: t('strength_exercises'), value: summary.exerciseCount },
+          { label: t('strength_sets'), value: summary.totalSets },
+          { label: t('detail_col_duration'), value: formatDuration(displayDurationSec) },
+          { label: 'TSS', value: displayTss }
+        ]"
+        :key="item.label"
       >
-        <div class="text-xs text-muted">
-          {{ t('strength_blocks') }}
-        </div>
-        <div class="mt-1 text-lg font-semibold text-highlighted sm:text-xl">
-          {{ summary.blockCount }}
-        </div>
+        <dt class="text-sm text-muted">{{ item.label }}</dt>
+        <dd class="text-lg font-semibold tabular-nums text-highlighted">{{ item.value }}</dd>
       </div>
-      <div
-        class="min-w-[112px] rounded-xl border border-default/70 bg-muted/10 p-2.5 sm:min-w-0 sm:p-3"
-      >
-        <div class="text-xs text-muted">
-          {{ t('strength_exercises') }}
-        </div>
-        <div class="mt-1 text-lg font-semibold text-highlighted sm:text-xl">
-          {{ summary.exerciseCount }}
-        </div>
-      </div>
-      <div
-        class="min-w-[112px] rounded-xl border border-default/70 bg-muted/10 p-2.5 sm:min-w-0 sm:p-3"
-      >
-        <div class="text-xs text-muted">
-          {{ t('strength_sets') }}
-        </div>
-        <div class="mt-1 text-lg font-semibold text-highlighted sm:text-xl">
-          {{ summary.totalSets }}
-        </div>
-      </div>
-      <div
-        class="min-w-[132px] rounded-xl border border-default/70 bg-muted/10 p-2.5 sm:min-w-0 sm:p-3"
-      >
-        <div class="text-xs text-muted">
-          {{ t('detail_col_duration') }}
-        </div>
-        <div class="mt-1 text-lg font-semibold text-highlighted sm:text-xl">
-          {{ formatDuration(displayDurationSec) }}
-        </div>
-      </div>
-      <div
-        class="min-w-[112px] rounded-xl border border-default/70 bg-muted/10 p-2.5 sm:min-w-0 sm:p-3"
-      >
-        <div class="text-xs text-muted">TSS</div>
-        <div class="mt-1 text-lg font-semibold text-highlighted sm:text-xl">{{ displayTss }}</div>
-      </div>
-    </div>
+    </dl>
 
     <div v-if="activeTab === 'edit' && allowEdit" class="space-y-4">
       <StrengthExercisesEditor
@@ -135,9 +52,9 @@
       <div
         v-for="(block, blockIndex) in blocks"
         :key="block.id"
-        class="overflow-hidden rounded-none border-x-0 border-y border-default/70 bg-default/70 shadow-sm sm:rounded-xl sm:border"
+        class="overflow-hidden rounded-none border-x-0 border border-default bg-default sm:rounded-xl"
       >
-        <div class="border-b border-default/70 bg-muted/20 px-4 py-3 sm:px-5 sm:py-4">
+        <div class="border-b border-default bg-muted px-4 py-3 sm:px-5 sm:py-4">
           <div class="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
             <div class="space-y-2">
               <div class="flex flex-wrap items-center gap-2">
@@ -161,6 +78,7 @@
           <div
             v-for="(step, stepIndex) in block.steps"
             :key="step.id"
+            data-mouse-shortcut
             class="rounded-none bg-muted px-3 py-4 transition-colors sm:rounded-xl sm:p-4"
             :class="allowEdit ? 'cursor-pointer hover:bg-elevated' : ''"
             @click="
@@ -179,7 +97,13 @@
                   </div>
                   <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-2">
-                      <div class="font-medium text-highlighted">{{ step.name }}</div>
+                      <component
+                        :is="allowEdit ? 'button' : 'div'"
+                        :type="allowEdit ? 'button' : undefined"
+                        class="text-left font-medium text-highlighted"
+                      >
+                        {{ step.name }}
+                      </component>
                       <UButton
                         v-if="step.name"
                         :to="getYouTubeSearchUrl(step.name)"
@@ -220,10 +144,7 @@
                   </div>
                 </div>
 
-                <div
-                  v-if="getYouTubeEmbedUrl(step.videoUrl)"
-                  class="overflow-hidden rounded-xl border border-default/70 bg-default"
-                >
+                <div v-if="getYouTubeEmbedUrl(step.videoUrl)" class="overflow-hidden">
                   <iframe
                     :src="getYouTubeEmbedUrl(step.videoUrl) || undefined"
                     :title="t('strength_video')"
@@ -242,9 +163,7 @@
                 </div>
               </div>
 
-              <div
-                class="overflow-x-auto rounded-xl border border-default/70 bg-default xl:self-start"
-              >
+              <div class="overflow-x-auto xl:self-start">
                 <table class="min-w-full divide-y divide-default/70 text-sm xl:table-fixed">
                   <colgroup>
                     <col style="width: 56px" />
@@ -252,7 +171,7 @@
                     <col />
                     <col v-if="step.showRestColumn" style="width: 120px" />
                   </colgroup>
-                  <thead class="bg-muted/10">
+                  <thead class="bg-muted">
                     <tr>
                       <th class="px-3 py-2 text-left text-xs font-medium text-muted">
                         {{ t('strength_set') }}
@@ -326,7 +245,7 @@
           </div>
 
           <div class="grid gap-3 md:grid-cols-2">
-            <div class="rounded-xl border border-default/70 bg-muted/10 p-4">
+            <div class="rounded-xl border border-default bg-muted p-4">
               <div class="text-xs font-medium text-muted">
                 {{ t('strength_movement_pattern') }}
               </div>
@@ -334,7 +253,7 @@
                 {{ selectedStep.movementPattern || '--' }}
               </div>
             </div>
-            <div class="rounded-xl border border-default/70 bg-muted/10 p-4">
+            <div class="rounded-xl border border-default bg-muted p-4">
               <div class="text-xs font-medium text-muted">
                 {{ t('strength_intent') }}
               </div>
@@ -344,7 +263,7 @@
 
           <div
             v-if="getYouTubeEmbedUrl(selectedStep.videoUrl)"
-            class="overflow-hidden rounded-xl border border-default/70 bg-default"
+            class="overflow-hidden rounded-xl border border-default bg-default"
           >
             <iframe
               :src="getYouTubeEmbedUrl(selectedStep.videoUrl) || undefined"
@@ -363,9 +282,9 @@
             />
           </div>
 
-          <div class="overflow-x-auto rounded-xl border border-default/70 bg-default">
+          <div class="overflow-x-auto rounded-xl border border-default bg-default">
             <table class="min-w-full divide-y divide-default/70 text-sm">
-              <thead class="bg-muted/10">
+              <thead class="bg-muted">
                 <tr>
                   <th class="px-3 py-2 text-left text-xs font-medium text-muted">
                     {{ t('strength_set') }}
@@ -404,7 +323,7 @@
 
           <div
             v-if="selectedStep.notes"
-            class="rounded-xl border border-default/70 bg-muted/10 p-4 text-sm text-muted"
+            class="rounded-xl border border-default bg-muted p-4 text-sm text-muted"
           >
             {{ selectedStep.notes }}
           </div>
@@ -416,6 +335,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import WorkoutStructureActions from '~/components/workouts/planned/StructureActions.vue'
 
   import StrengthExercisesEditor from './StrengthExercisesEditor.vue'
   import {

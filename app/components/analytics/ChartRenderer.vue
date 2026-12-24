@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { chartAlpha } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Bar, Line, Scatter, Radar } from 'vue-chartjs'
   import { ensureChartJsAnnotationDefaults } from '~/utils/chartjs-annotation'
@@ -61,7 +62,7 @@
       ctx.moveTo(pixelX, top)
       ctx.lineTo(pixelX, bottom)
       ctx.lineWidth = 1
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.5)'
+      ctx.strokeStyle = chartAlpha('gray', 0.5)
       ctx.setLineDash([4, 3])
       ctx.stroke()
       ctx.restore()
@@ -131,6 +132,19 @@
    * If the color is already rgba/hsla, it returns it as is (ignoring the requested opacity for simplicity,
    * or we could implement a more complex parser if needed).
    */
+  const { formatLocalizedDate } = useLocalizedDate()
+
+  function isCalendarDay(label: unknown): label is string {
+    return typeof label === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(label)
+  }
+
+  /** Calendar days arrive as 2026-10-07; athletes read "Oct 7". */
+  function axisLabel(label: string | number) {
+    return isCalendarDay(label)
+      ? formatLocalizedDate(label, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+      : label
+  }
+
   function withOpacity(color: string, opacityHex: string) {
     if (!color) return 'transparent'
     if (color.startsWith('#')) return `${color}${opacityHex}`
@@ -262,23 +276,19 @@
             usePointStyle: true,
             boxWidth: 6,
             boxHeight: 6,
-            font: { size: 10, weight: 'bold' as const },
-            color: '#94a3b8'
+            font: { size: 12, weight: 600 }
           }
         },
         tooltip: {
-          backgroundColor: theme.isDark.value ? '#111827' : '#ffffff',
-          titleColor: theme.isDark.value ? '#f3f4f6' : '#111827',
-          bodyColor: theme.isDark.value ? '#d1d5db' : '#374151',
-          borderColor: theme.isDark.value ? '#374151' : '#e5e7eb',
-          borderWidth: 1,
+          ...theme.colors.value.chartTooltip,
           padding: 12,
-          titleFont: { size: 12, weight: 'bold' as const },
-          bodyFont: { size: 11 },
+          titleFont: { size: 12, weight: 600 },
+          bodyFont: { size: 12 },
           displayColors: true,
           mode: isScatter ? ('nearest' as const) : ('index' as const),
           intersect: isScatter,
           callbacks: {
+            title: (items: any[]) => (isScatter ? '' : String(axisLabel(items[0]?.label ?? ''))),
             label: (context: any) => {
               if (context.dataset?.overlayMeta?.hiddenFromTooltip) return ''
               const datasetUnit = context.dataset.unit || ''
@@ -320,13 +330,9 @@
         props.visualType === 'radar'
           ? {
               r: {
-                angleLines: {
-                  color: theme.isDark.value ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'
-                },
-                grid: {
-                  color: theme.isDark.value ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'
-                },
-                pointLabels: { color: '#94a3b8', font: { size: 10, weight: 'bold' } },
+                angleLines: { color: theme.colors.value.chartGrid },
+                grid: { color: theme.colors.value.chartGrid },
+                pointLabels: { font: { size: 12, weight: 600 } },
                 ticks: { display: false }
               }
             }
@@ -338,13 +344,13 @@
                   (isScatter || isHorizontal ? ('linear' as const) : ('category' as const)),
                 stacked,
                 grid: {
-                  display: !isHorizontal,
-                  color: theme.isDark.value ? 'rgba(255, 255, 255, 0.04)' : 'rgba(0, 0, 0, 0.04)'
+                  display: !isHorizontal
                 },
                 ticks: {
-                  color: '#94a3b8',
-                  font: { size: 10, weight: '600' as const },
-                  maxTicksLimit: isScatter ? 6 : 8,
+                  font: { size: 12, weight: 600 },
+                  maxTicksLimit: isScatter ? 6 : isMobile.value ? 5 : 8,
+                  // Dates stay horizontal and drop out when they don't fit; names may tilt.
+                  maxRotation: isCalendarDay(props.data?.labels?.[0]) ? 0 : 50,
                   autoSkip: !isScatter,
                   callback: function (value: number | string, index: number, ticks: any[]) {
                     // On mobile, hide the first and last labels to save space and maintain edge-to-edge feel
@@ -363,7 +369,7 @@
                     }
 
                     if (typeof value === 'number' && Array.isArray(props.data?.labels)) {
-                      return props.data.labels[value] ?? value
+                      return axisLabel(props.data.labels[value] ?? value)
                     }
 
                     return value
@@ -386,12 +392,10 @@
                 stacked,
                 min: settings.yScale === 'fixed' ? settings.yMin || 0 : undefined,
                 grid: {
-                  color: theme.isDark.value ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)',
                   drawTicks: false
                 },
                 ticks: {
-                  color: '#94a3b8',
-                  font: { size: 10, weight: '600' as const },
+                  font: { size: 12, weight: 600 },
                   maxTicksLimit: 6,
                   // Let the category scale resolve its labels for horizontal bars.
                   callback: (value: number | string) =>
@@ -411,8 +415,7 @@
                       position: 'left' as const,
                       grid: { display: false },
                       ticks: {
-                        color: '#94a3b8',
-                        font: { size: 10, weight: '600' as const },
+                        font: { size: 12, weight: 600 },
                         maxTicksLimit: 6,
                         callback: (value: number | string) =>
                           formatAxisTick(value, props.axisUnits.y1 || props.axisUnits.y)

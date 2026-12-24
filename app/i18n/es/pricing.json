@@ -13,7 +13,9 @@
     "per_month": "/ mes",
     "per_year": "/ año",
     "save_pct": "Ahorra un {pct} %",
-    "price_per_mo": "{price}/mes"
+    "price_per_mo": "{price}/mes",
+    "a_month": "al mes",
+    "or_a_year": "o {price} al año"
   },
   "btn": {
     "choose_supporter": "Elegir Supporter",
@@ -30,10 +32,9 @@
     "upgrade_pro": "Pasarse a Pro"
   },
   "cancel_anytime": "Cancela cuando quieras. Vuelta inmediata al plan Free.",
-  "description": "Empieza gratis con 14 días de prueba con acceso completo. Mejora tu plan cuando necesites más.",
+  "description": "Después de 14 días, tu cuenta pasa a Free. Puedes subir de plan cuando quieras. Si vuelves a preguntar el mismo día, por ejemplo tras indicar cómo te sientes, cuenta como otra sugerencia.",
   "guarantee": "Los planes de pago incluyen una garantía de devolución de 14 días. No se necesita tarjeta de crédito para empezar gratis.",
-  "headline": "Planes para cada atleta",
-  "label": "PRECIOS",
+  "headline": "La sugerencia diaria está en todos los planes",
   "modal": {
     "cancel": "Cancelar",
     "confirm_change": "Confirmar cambio",
@@ -52,29 +53,28 @@
   },
   "plan": {
     "free": {
-      "description": "El libro de registro más inteligente que hayas usado jamás.",
-      "feature_1": "Historial de datos ilimitado",
-      "feature_2": "Modo de sincronización manual",
-      "feature_3": "Análisis bajo demanda",
-      "feature_4": "Análisis rápido de IA",
-      "name": "Gratis"
+      "name": "Free",
+      "description": "Cuando la pidas",
+      "feature_1": "Hasta 2 sugerencias al día",
+      "feature_2": "Sincronización manual",
+      "feature_3": "Análisis de entrenamientos cuando lo pidas",
+      "feature_4": "Todo tu historial de entrenamiento"
     },
     "pro": {
-      "description": "Tu gemelo digital y entrenador de servicio completo.",
-      "feature_1": "Estrategia de carrera adaptativa y planificación periodizada",
-      "feature_2": "Coaching de IA reflexivo con análisis de escenarios",
-      "feature_3": "Alertas proactivas de disposición y riesgo de sobreentrenamiento",
-      "feature_4": "Inteligencia de tendencias avanzada con pronósticos a largo plazo",
-      "feature_5": "Procesamiento y respuesta prioritarios de vía rápida",
-      "name": "Pro"
+      "name": "Pro",
+      "description": "Avisos y planes de carrera",
+      "feature_1": "Hasta 20 sugerencias al día",
+      "feature_2": "Todo lo de Supporter",
+      "feature_3": "Avisos cuando te arriesgas a hacer demasiado",
+      "feature_4": "Análisis detallado de entrenamientos"
     },
     "supporter": {
-      "description": "Análisis automatizados para el atleta que se entrena solo.",
-      "feature_1": "Sincronización automática de entrenamientos y métricas de salud",
-      "feature_2": "Análisis de IA siempre activo después de nuevas actividades",
-      "feature_3": "Procesamiento prioritario durante picos de uso",
-      "feature_4": "Seguimiento fiable de tendencias y resúmenes semanales",
-      "name": "Supporter"
+      "name": "Supporter",
+      "description": "Sincronización y análisis automáticos",
+      "feature_1": "Hasta 5 sugerencias al día",
+      "feature_2": "Sincronización automática",
+      "feature_3": "Análisis de cada entrenamiento",
+      "feature_4": "Resúmenes semanales"
     }
   },
   "upgrade_modal": {
@@ -82,7 +82,7 @@
     "close": "Cerrar",
     "compare_plans": "Comparar todos los planes",
     "default_title": "Mejora tu plan",
-    "eyebrow": "Solución de rendimiento de élite",
+    "eyebrow": "Saca más partido a Coach Watts",
     "maintenance_body": "Estamos haciendo tareas de mantenimiento en el sistema de suscripciones. ¡Vuelve más tarde!",
     "maintenance_title": "Suscripciones no disponibles temporalmente",
     "maybe_later": "Quizá más tarde",
@@ -94,5 +94,14 @@
   "plan_card_current_plan": "Plan actual",
   "plan_card_upgrade": "Mejorar plan",
   "page_meta_title": "Precios",
-  "page_meta_description": "Elige el plan perfecto para tu entrenamiento de resistencia. Desde el seguimiento gratuito hasta el coaching profesional con IA."
+  "page_meta_description": "Compara los planes Free, Supporter y Pro de Coach Watts: sugerencias al día, sincronización, análisis de entrenamientos y precios.",
+  "limits": {
+    "title": "Límites de cada plan",
+    "activity_recommendation": "Sugerencias al día",
+    "chat": "Mensajes de chat cada 4 horas",
+    "workout_analysis": "Análisis de entrenamientos por semana",
+    "generate_structured_workout": "Entrenamientos generados por semana",
+    "weekly_plan_generation": "Planes semanales generados por semana",
+    "nutrition_analysis": "Análisis de nutrición por semana"
+  }
 }

@@ -23,6 +23,9 @@ importers:
       '@ai-sdk/vue':
         specifier: ^4.0.208
         version: 4.0.208(@vue/test-utils@2.6.0(@vue/compiler-dom@3.5.48)(@vue/server-renderer@3.5.48)(vue@3.5.48(typescript@6.0.3)))(vue@3.5.48(typescript@6.0.3))(zod@4.6.7)
+      '@fontsource-variable/inter':
+        specifier: 5.3.2
+        version: 5.3.2
       '@google-cloud/storage':
         specifier: ^9.1.0
         version: 9.1.0(supports-color@10.2.2)
@@ -360,6 +363,9 @@ importers:
       '@vue/test-utils':
         specifier: ^2.6.0
         version: 2.6.0(@vue/compiler-dom@3.5.48)(@vue/server-renderer@3.5.48)(vue@3.5.48(typescript@6.0.3))
+      axe-core:
+        specifier: 4.14.1
+        version: 4.14.1
       esbuild-plugin-copy:
         specifier: ^2.1.1
         version: 2.1.1(esbuild@0.28.2)
@@ -1564,6 +1570,11 @@ packages:
     peerDependencies:
       vue: '>=3.3.0'
 
+  '@fontsource-variable/inter@5.3.2':
+    resolution:
+      {
+        integrity: sha512-uCZvVMkXSHx/ZIfx4ahVFFH1iyI+Lm2utPI5X12NXXfoAjWBm50tC6N9clm5vBrAl0Fm0sa5Vrnr1qYGcEs67A==
+      }
   '@formatjs/fast-memoize@3.1.8':
     resolution:
       {
@@ -17184,6 +17195,7 @@ snapshots:
       '@floating-ui/utils': 0.2.13
       vue: 3.5.48(typescript@6.0.3)
 
+  '@fontsource-variable/inter@5.3.2': {}
   '@formatjs/fast-memoize@3.1.8': {}
 
   '@formatjs/icu-messageformat-parser@3.5.23':

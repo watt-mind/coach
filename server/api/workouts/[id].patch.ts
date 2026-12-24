@@ -11,6 +11,7 @@ import {
   mergeWorkoutTags,
   normalizeTagList
 } from '../../utils/workout-tags'
+import { getStressScore } from '../../../shared/training-load'
 
 const patchSchema = z.object({
   title: z.string().optional(),
@@ -179,9 +180,12 @@ export default defineEventHandler(async (event) => {
   try {
     const updatedWorkout = await workoutRepository.update(workoutId, updateData)
 
-    // Fitness and fatigue depend on the date and TSS of every non-duplicate workout
+    // Fitness and fatigue depend on the date and load of every non-duplicate workout
     const dateChanged = updatedWorkout.date.getTime() !== workout.date.getTime()
-    if (!workout.isDuplicate && (dateChanged || updatedWorkout.tss !== workout.tss)) {
+    if (
+      !workout.isDuplicate &&
+      (dateChanged || getStressScore(updatedWorkout) !== getStressScore(workout))
+    ) {
       try {
         const earliestDate = updatedWorkout.date < workout.date ? updatedWorkout.date : workout.date
         await recalculateStressAfterDate(userId, earliestDate)

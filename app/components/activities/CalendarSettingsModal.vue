@@ -13,7 +13,7 @@
             </h3>
             <UButton
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-              icon="i-heroicons-x-mark"
+              icon="i-ph-x-bold"
               color="neutral"
               variant="ghost"
               @click="
@@ -27,9 +27,9 @@
 
         <div class="space-y-6">
           <div class="space-y-4">
-            <h4 class="text-sm font-semibold text-highlighted">
+            <h3 class="text-sm font-semibold text-highlighted">
               {{ t('calendar_settings_visual') }}
-            </h4>
+            </h3>
 
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
@@ -38,7 +38,10 @@
                 </div>
                 <div class="text-xs text-muted">{{ t('calendar_settings_horizon_desc') }}</div>
               </div>
-              <USwitch v-model="settings.showMetabolicWave" />
+              <USwitch
+                v-model="settings.showMetabolicWave"
+                :aria-label="t('calendar_settings_horizon')"
+              />
             </div>
 
             <div class="flex items-center justify-between">
@@ -50,7 +53,10 @@
                   {{ t('calendar_settings_fuel_dot_desc') }}
                 </div>
               </div>
-              <USwitch v-model="settings.showFuelState" />
+              <USwitch
+                v-model="settings.showFuelState"
+                :aria-label="t('calendar_settings_fuel_dot')"
+              />
             </div>
 
             <div class="flex items-center justify-between">
@@ -60,7 +66,10 @@
                 </div>
                 <div class="text-xs text-muted">{{ t('calendar_settings_separator_desc') }}</div>
               </div>
-              <USwitch v-model="settings.showWeekSeparator" />
+              <USwitch
+                v-model="settings.showWeekSeparator"
+                :aria-label="t('calendar_settings_separator')"
+              />
             </div>
 
             <div class="flex items-center justify-between">
@@ -70,7 +79,10 @@
                 </div>
                 <div class="text-xs text-muted">{{ t('calendar_settings_current_top_desc') }}</div>
               </div>
-              <USwitch v-model="settings.reverseWeekOrder" />
+              <USwitch
+                v-model="settings.reverseWeekOrder"
+                :aria-label="t('calendar_settings_current_top')"
+              />
             </div>
 
             <div class="flex items-center justify-between">
@@ -82,36 +94,48 @@
                   {{ t('calendar_settings_time_aligned_desc') }}
                 </div>
               </div>
-              <USwitch v-model="settings.alignActivitiesByTime" />
+              <USwitch
+                v-model="settings.alignActivitiesByTime"
+                :aria-label="t('calendar_settings_time_aligned')"
+              />
             </div>
           </div>
 
           <div class="border-t border-default" />
 
           <div class="space-y-4">
-            <h4 class="text-sm font-semibold text-highlighted">
+            <h3 class="text-sm font-semibold text-highlighted">
               {{ t('calendar_settings_cell_info') }}
-            </h4>
+            </h3>
 
             <div class="flex items-center justify-between">
               <div class="text-sm font-medium text-highlighted">
                 {{ t('calendar_settings_wellness') }}
               </div>
-              <USwitch v-model="settings.showWellness" />
+              <USwitch
+                v-model="settings.showWellness"
+                :aria-label="t('calendar_settings_wellness')"
+              />
             </div>
 
             <div class="flex items-center justify-between">
               <div class="text-sm font-medium text-highlighted">
                 {{ t('calendar_settings_nutrition') }}
               </div>
-              <USwitch v-model="settings.showNutrition" />
+              <USwitch
+                v-model="settings.showNutrition"
+                :aria-label="t('calendar_settings_nutrition')"
+              />
             </div>
 
             <div class="flex items-center justify-between">
               <div class="text-sm font-medium text-highlighted">
                 {{ t('calendar_settings_tsb') }}
               </div>
-              <USwitch v-model="settings.showTrainingStress" />
+              <USwitch
+                v-model="settings.showTrainingStress"
+                :aria-label="t('calendar_settings_tsb')"
+              />
             </div>
           </div>
         </div>
@@ -164,7 +188,7 @@
     alignActivitiesByTime: false,
     showWellness: true,
     showNutrition: true,
-    showTrainingStress: true
+    showTrainingStress: false
   }
 
   // Local state for the form, initialized from store

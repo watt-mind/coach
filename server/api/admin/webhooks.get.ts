@@ -1,6 +1,7 @@
 import { defineEventHandler, createError, getQuery } from 'h3'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
+import { redactWebhookRequest } from '../../utils/webhook-logger'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -30,7 +31,10 @@ export default defineEventHandler(async (event) => {
   ])
 
   return {
-    data: logs,
+    // Rows of app webhooks from before the values were hidden on receipt still hold them.
+    data: logs.map((log) =>
+      log.provider === 'oauth-generic' ? { ...log, ...redactWebhookRequest(log) } : log
+    ),
     meta: {
       total,
       page,

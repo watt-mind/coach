@@ -9,7 +9,7 @@
         <div
           class="flex items-center justify-center cursor-grab active:cursor-grabbing text-dimmed hover:text-muted drag-handle pt-1"
         >
-          <UIcon name="i-heroicons-bars-2" class="w-4 h-4" />
+          <UIcon name="i-ph-dots-six-bold" class="w-4 h-4" />
         </div>
 
         <!-- Col 1: Combined Content (Dot, Name, Type) -->
@@ -23,6 +23,7 @@
             <!-- Name -->
             <UInput
               v-model="localName"
+              :aria-label="t('steps_name_placeholder')"
               :placeholder="t('steps_name_placeholder')"
               size="xs"
               variant="none"
@@ -35,6 +36,7 @@
           <div class="flex items-center gap-1.5">
             <USelect
               v-model="localType"
+              :aria-label="`${localName || t('steps_name_placeholder')}: ${$t({ key: 'step_type', ns: 'a11y' })}`"
               :items="typeOptions"
               size="xs"
               variant="none"
@@ -46,6 +48,7 @@
               <span class="text-xs text-muted font-medium">x</span>
               <UInput
                 v-model.number="localReps"
+                :aria-label="`${localName || t('steps_name_placeholder')}: ${t('strength_col_reps')}`"
                 type="number"
                 size="xs"
                 variant="none"
@@ -67,15 +70,16 @@
           <div v-if="!hasNestedSteps" class="flex items-center justify-center gap-0.5">
             <UInput
               v-model.number="localCadence"
+              :aria-label="`${localName || t('steps_name_placeholder')}: ${$t({ key: 'detail_cadence', ns: 'workout' })}`"
               type="number"
               size="xs"
               variant="none"
               placeholder="--"
-              class="w-12 p-0 text-blue-500 font-semibold text-center text-sm"
+              class="w-12 p-0 text-info font-semibold text-center text-sm"
               :ui="{ base: 'px-0 py-0' }"
               @update:model-value="emitUpdate"
             />
-            <span class="text-xs text-blue-400 font-semibold">{{ cadenceUnit }}</span>
+            <span class="text-xs text-info font-semibold">{{ cadenceUnit }}</span>
           </div>
         </div>
 
@@ -84,6 +88,7 @@
           <div v-if="!hasNestedSteps" class="flex items-center justify-end gap-1">
             <UInput
               v-model.number="localDurationMin"
+              :aria-label="`${localName || t('steps_name_placeholder')}: ${t('detail_duration_minutes')}`"
               type="number"
               size="xs"
               variant="none"
@@ -102,6 +107,7 @@
               <div class="flex items-center gap-1">
                 <UInput
                   v-model.number="localIntensityStart"
+                  :aria-label="`${localName || t('steps_name_placeholder')}: ${localIsRamp ? $t({ key: 'intensity_start', ns: 'a11y' }) : t('detail_intensity')} (${intensityUnit})`"
                   type="number"
                   size="xs"
                   variant="none"
@@ -113,6 +119,7 @@
                   <span class="text-2xs text-muted font-semibold">-</span>
                   <UInput
                     v-model.number="localIntensityEnd"
+                    :aria-label="`${localName || t('steps_name_placeholder')}: ${$t({ key: 'intensity_end', ns: 'a11y' })} (${intensityUnit})`"
                     type="number"
                     size="xs"
                     variant="none"
@@ -144,7 +151,7 @@
         <!-- Col 6: Metric Value (Watts/BPM/Pace) -->
         <div class="text-right pt-0.5">
           <div v-if="!hasNestedSteps" class="text-sm font-semibold text-primary tabular-nums">
-            {{ formattedValue }}<span class="text-2xs ml-0.5 opacity-60">{{ valueUnit }}</span>
+            {{ formattedValue }}<span class="text-2xs ml-0.5 text-muted">{{ valueUnit }}</span>
           </div>
         </div>
 
@@ -157,17 +164,17 @@
               [
                 {
                   label: t('steps_menu_add_after'),
-                  icon: 'i-heroicons-plus',
+                  icon: 'i-ph-plus-bold',
                   onSelect: () => $emit('add-after')
                 },
                 {
                   label: t('steps_menu_add_nested'),
-                  icon: 'i-heroicons-chevron-double-right',
+                  icon: 'i-ph-caret-double-right-bold',
                   onSelect: () => $emit('add-nested')
                 },
                 {
                   label: t('steps_menu_remove'),
-                  icon: 'i-heroicons-trash',
+                  icon: 'i-ph-trash-bold',
                   color: 'error' as const,
                   onSelect: () => $emit('remove')
                 }
@@ -179,7 +186,7 @@
               color="neutral"
               variant="ghost"
               size="xs"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-ph-dots-three-bold"
             />
           </UDropdownMenu>
         </div>
@@ -190,7 +197,7 @@
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2 min-w-0 flex-1">
             <div class="cursor-grab active:cursor-grabbing text-dimmed drag-handle">
-              <UIcon name="i-heroicons-bars-2" class="w-4 h-4" />
+              <UIcon name="i-ph-dots-six-bold" class="w-4 h-4" />
             </div>
             <div
               class="w-2.5 h-2.5 rounded-full flex-shrink-0"
@@ -198,6 +205,7 @@
             />
             <UInput
               v-model="localName"
+              :aria-label="t('steps_name_placeholder')"
               :placeholder="t('steps_name_placeholder')"
               size="sm"
               variant="none"
@@ -210,6 +218,7 @@
             <UInput
               v-if="!hasNestedSteps"
               v-model.number="localDurationMin"
+              :aria-label="`${localName || t('steps_name_placeholder')}: ${t('detail_duration_minutes')}`"
               type="number"
               size="xs"
               variant="none"
@@ -223,7 +232,7 @@
               color="neutral"
               variant="ghost"
               size="xs"
-              icon="i-heroicons-trash"
+              icon="i-ph-trash-bold"
               @click="
                 () => {
                   void $emit('remove')
@@ -235,6 +244,7 @@
         <div v-if="!hasNestedSteps" class="flex items-center gap-4 pl-4.5">
           <USelect
             v-model="localType"
+            :aria-label="`${localName || t('steps_name_placeholder')}: ${$t({ key: 'step_type', ns: 'a11y' })}`"
             :items="typeOptions"
             size="xs"
             class="w-24"
@@ -244,6 +254,7 @@
             <div class="flex items-center gap-1">
               <UInput
                 v-model.number="localIntensityStart"
+                :aria-label="`${localName || t('steps_name_placeholder')}: ${localIsRamp ? $t({ key: 'intensity_start', ns: 'a11y' }) : t('detail_intensity')} (${intensityUnit})`"
                 type="number"
                 size="xs"
                 class="w-12 text-center font-semibold"
@@ -253,6 +264,7 @@
                 <span class="text-2xs text-muted">-</span>
                 <UInput
                   v-model.number="localIntensityEnd"
+                  :aria-label="`${localName || t('steps_name_placeholder')}: ${$t({ key: 'intensity_end', ns: 'a11y' })} (${intensityUnit})`"
                   type="number"
                   size="xs"
                   class="w-12 text-center font-semibold"
@@ -279,18 +291,20 @@
           <div class="flex items-center gap-1">
             <UInput
               v-model.number="localCadence"
+              :aria-label="`${localName || t('steps_name_placeholder')}: ${$t({ key: 'detail_cadence', ns: 'workout' })}`"
               type="number"
               size="xs"
-              class="w-16 text-center font-semibold text-blue-500"
+              class="w-16 text-center font-semibold text-info"
               @update:model-value="emitUpdate"
             />
-            <span class="text-xs text-blue-400 font-semibold">{{ cadenceUnit }}</span>
+            <span class="text-xs text-info font-semibold">{{ cadenceUnit }}</span>
           </div>
         </div>
         <!-- For repeats on mobile, just show the type/reps if it has children -->
         <div v-else class="flex items-center gap-4 pl-4.5">
           <USelect
             v-model="localType"
+            :aria-label="`${localName || t('steps_name_placeholder')}: ${$t({ key: 'step_type', ns: 'a11y' })}`"
             :items="typeOptions"
             size="xs"
             class="w-24"
@@ -300,6 +314,7 @@
             <span class="text-xs text-muted font-medium">x</span>
             <UInput
               v-model.number="localReps"
+              :aria-label="`${localName || t('steps_name_placeholder')}: ${t('strength_col_reps')}`"
               type="number"
               size="xs"
               variant="none"
@@ -313,7 +328,7 @@
     </div>
 
     <!-- Nested Steps -->
-    <div v-if="hasNestedSteps" class="ml-2 border-l border-primary-500/20 pl-2 mt-1 space-y-1">
+    <div v-if="hasNestedSteps" class="ml-2 border-l border-primary/25 pl-2 mt-1 space-y-1">
       <draggable
         :model-value="step.steps"
         item-key="uid"
@@ -344,9 +359,11 @@
 </template>
 
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
 
   import draggable from 'vuedraggable'
+  import { safeRandomUUID } from '~/utils/uuid'
   import { ZONE_COLORS } from '~/utils/zone-colors'
 
   const { t } = useTranslate('planned-workout')
@@ -479,7 +496,7 @@
     else if (intensity <= 1.2) colorIdx = 4
     else colorIdx = 5
 
-    return ZONE_COLORS[colorIdx] || '#9ca3af'
+    return ZONE_COLORS[colorIdx] || chartColors.gray
   })
 
   const formattedValue = computed(() => {
@@ -623,7 +640,7 @@
     updatedChild.steps = [
       ...updatedChild.steps,
       {
-        uid: Math.random().toString(36).substring(7),
+        uid: safeRandomUUID(),
         type: 'Active',
         name: 'Interval',
         durationSeconds: 60,
@@ -651,9 +668,9 @@
     }
 
     updatedStep.steps.splice(idx + 1, 0, {
-      uid: Math.random().toString(36).substring(7),
+      uid: safeRandomUUID(),
       type: 'Active',
-      name: 'New Step',
+      name: t.value('steps_default_new'),
       durationSeconds: 300,
       duration: 300,
       _durationMin: 5,

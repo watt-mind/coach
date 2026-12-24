@@ -4,7 +4,7 @@
     <UCard :ui="profileSettingsCardUi">
       <template #header>
         <div class="flex items-center gap-2">
-          <UIcon name="i-heroicons-calendar" class="w-5 h-5 text-warning" />
+          <UIcon name="i-ph-calendar-blank-bold" class="w-5 h-5 text-warning" />
           <h2 class="text-lg font-semibold text-highlighted">{{ t('danger_schedule_header') }}</h2>
         </div>
       </template>
@@ -19,8 +19,8 @@
           </p>
           <div class="flex flex-wrap gap-2">
             <UButton
-              color="warning"
-              variant="soft"
+              color="error"
+              variant="outline"
               :loading="clearingSchedule"
               :disabled="coachingStore.isCoachingMode"
               @click="
@@ -32,8 +32,8 @@
               {{ t('danger_button_clear_future') }}
             </UButton>
             <UButton
-              color="warning"
-              variant="soft"
+              color="error"
+              variant="outline"
               :loading="clearingPastSchedule"
               :disabled="coachingStore.isCoachingMode"
               @click="
@@ -45,8 +45,8 @@
               {{ t('danger_button_clear_past') }}
             </UButton>
             <UButton
-              color="warning"
-              variant="soft"
+              color="error"
+              variant="outline"
               :loading="clearingOrphanedSchedule"
               :disabled="coachingStore.isCoachingMode"
               @click="
@@ -66,7 +66,7 @@
     <UCard :ui="profileSettingsCardUi">
       <template #header>
         <div class="flex items-center gap-2">
-          <UIcon name="i-heroicons-user-circle" class="w-5 h-5 text-warning" />
+          <UIcon name="i-ph-user-circle-bold" class="w-5 h-5 text-warning" />
           <h2 class="text-lg font-semibold text-highlighted">{{ t('danger_athlete_header') }}</h2>
         </div>
       </template>
@@ -80,8 +80,8 @@
             {{ t('danger_athlete_wipe_desc') }}
           </p>
           <UButton
-            color="warning"
-            variant="soft"
+            color="error"
+            variant="outline"
             :loading="wipingProfiles"
             :disabled="coachingStore.isCoachingMode"
             @click="
@@ -100,7 +100,7 @@
     <UCard :ui="profileSettingsCardUi">
       <template #header>
         <div class="flex items-center gap-2">
-          <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-warning" />
+          <UIcon name="i-ph-sparkle-bold" class="w-5 h-5 text-warning" />
           <h2 class="text-lg font-semibold text-highlighted">{{ t('danger_ai_header') }}</h2>
         </div>
       </template>
@@ -114,8 +114,8 @@
             {{ t('danger_ai_wipe_desc') }}
           </p>
           <UButton
-            color="warning"
-            variant="soft"
+            color="error"
+            variant="outline"
             :loading="wipingAnalysis"
             :disabled="coachingStore.isCoachingMode"
             @click="
@@ -134,7 +134,7 @@
     <UCard :ui="profileSettingsCardUi">
       <template #header>
         <div class="flex items-center gap-2">
-          <UIcon name="i-heroicons-circle-stack" class="w-5 h-5 text-warning" />
+          <UIcon name="i-ph-database-bold" class="w-5 h-5 text-warning" />
           <h2 class="text-lg font-semibold text-highlighted">{{ t('danger_imported_header') }}</h2>
         </div>
       </template>
@@ -148,8 +148,8 @@
             {{ t('danger_activities_wipe_desc') }}
           </p>
           <UButton
-            color="warning"
-            variant="soft"
+            color="error"
+            variant="outline"
             :loading="wipingSyncedActivities"
             :disabled="coachingStore.isCoachingMode"
             @click="
@@ -172,8 +172,8 @@
             {{ t('danger_wellness_wipe_desc') }}
           </p>
           <UButton
-            color="warning"
-            variant="soft"
+            color="error"
+            variant="outline"
             :loading="wipingWellness"
             :disabled="coachingStore.isCoachingMode"
             @click="
@@ -196,8 +196,8 @@
             {{ t('danger_nutrition_wipe_desc') }}
           </p>
           <UButton
-            color="warning"
-            variant="soft"
+            color="error"
+            variant="outline"
             :loading="wipingNutrition"
             :disabled="coachingStore.isCoachingMode"
             @click="
@@ -216,7 +216,7 @@
     <UCard :ui="profileSettingsCardUi">
       <template #header>
         <div class="flex items-center gap-2">
-          <UIcon name="i-heroicons-exclamation-triangle" class="w-5 h-5 text-error" />
+          <UIcon name="i-ph-warning-bold" class="w-5 h-5 text-error" />
           <h2 class="text-lg font-semibold text-error">{{ t('danger_account_header') }}</h2>
         </div>
       </template>
@@ -248,7 +248,7 @@
     <UCard :ui="profileSettingsCardUi">
       <template #header>
         <div class="flex items-center gap-2">
-          <UIcon name="i-heroicons-arrow-down-tray" class="w-5 h-5 text-primary" />
+          <UIcon name="i-ph-download-simple-bold" class="w-5 h-5 text-primary" />
           <h2 class="text-lg font-semibold text-highlighted">{{ t('danger_export_header') }}</h2>
         </div>
       </template>
@@ -262,9 +262,9 @@
             {{ t('danger_export_desc') }}
           </p>
           <UButton
-            color="primary"
-            variant="soft"
-            icon="i-heroicons-arrow-down-tray"
+            color="neutral"
+            variant="outline"
+            icon="i-ph-download-simple-bold"
             :loading="exportingData"
             :disabled="coachingStore.isCoachingMode"
             @click="
@@ -295,7 +295,7 @@
         <div class="flex gap-2 justify-end w-full">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isClearScheduleModalOpen = false
@@ -333,7 +333,7 @@
         <div class="flex gap-2 justify-end w-full">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isClearPastScheduleModalOpen = false
@@ -371,7 +371,7 @@
         <div class="flex gap-2 justify-end w-full">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isClearOrphanedScheduleModalOpen = false
@@ -408,7 +408,7 @@
         <div class="flex gap-2 justify-end w-full">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isWipeProfilesModalOpen = false
@@ -445,7 +445,7 @@
         <div class="flex gap-2 justify-end w-full">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isWipeAnalysisModalOpen = false
@@ -485,7 +485,7 @@
         <div class="flex gap-2 justify-end w-full">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isWipeSyncedActivitiesModalOpen = false
@@ -525,7 +525,7 @@
         <div class="flex gap-2 justify-end w-full">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isWipeWellnessModalOpen = false
@@ -565,7 +565,7 @@
         <div class="flex gap-2 justify-end w-full">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isWipeNutritionModalOpen = false
@@ -612,7 +612,7 @@
         <div class="flex gap-2 justify-end w-full">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isDeleteAccountModalOpen = false
@@ -742,6 +742,12 @@
     }
   }
 
+  function withPendingRemovals(description: string, result: { pendingCount?: number }) {
+    return result.pendingCount
+      ? `${description} ${t.value('danger_toast_removal_pending')}`
+      : description
+  }
+
   async function executeClearSchedule() {
     clearingSchedule.value = true
     try {
@@ -751,7 +757,10 @@
 
       toast.add({
         title: t.value('danger_toast_schedule_cleared_title'),
-        description: t.value('danger_toast_future_cleared_desc', { count: result.count }),
+        description: withPendingRemovals(
+          t.value('danger_toast_future_cleared_desc', { count: result.count }),
+          result
+        ),
         color: 'success'
       })
       isClearScheduleModalOpen.value = false
@@ -776,7 +785,10 @@
 
       toast.add({
         title: t.value('danger_toast_schedule_cleared_title'),
-        description: t.value('danger_toast_past_cleared_desc', { count: result.count }),
+        description: withPendingRemovals(
+          t.value('danger_toast_past_cleared_desc', { count: result.count }),
+          result
+        ),
         color: 'success'
       })
       isClearPastScheduleModalOpen.value = false
@@ -801,10 +813,13 @@
 
       toast.add({
         title: t.value('danger_toast_orphaned_cleared_title'),
-        description: t.value('danger_toast_orphaned_cleared_desc', {
-          local: result.localCount,
-          remote: result.remoteCount
-        }),
+        description: withPendingRemovals(
+          t.value('danger_toast_orphaned_cleared_desc', {
+            local: result.localCount,
+            remote: result.remoteCount
+          }),
+          result
+        ),
         color: 'success'
       })
       isClearOrphanedScheduleModalOpen.value = false

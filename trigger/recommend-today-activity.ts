@@ -1,3 +1,4 @@
+import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
@@ -24,7 +25,11 @@ import {
   getTimestampDateKey,
   daysUntilStoredDay
 } from '../server/utils/date'
-import { calculateProjectedPMC, getCurrentFitnessSummary } from '../server/utils/training-stress'
+import {
+  addOpenLoad,
+  calculateProjectedPMC,
+  getCurrentFitnessSummary
+} from '../server/utils/training-stress'
 import { analyzeWellness } from '../server/utils/services/wellness-analysis'
 import { getCheckinHistoryContext } from '../server/utils/services/checkin-service'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
@@ -74,6 +79,7 @@ import {
 } from '../server/utils/task-retry'
 import { SUPERSEDED_RUN_RESULT } from '../server/utils/analysis-run'
 import { allowsAutomaticAi } from '../server/utils/ai-consent'
+import { sportProfileTypes } from '../shared/ski-types'
 
 interface RecommendationAnalysis {
   recommendation: 'proceed' | 'modify' | 'reduce_intensity' | 'rest'
@@ -401,6 +407,7 @@ export async function runRecommendTodayActivity(
             gte: today
           }
         },
+        orderBy: [{ weekStartDate: 'desc' }, { updatedAt: 'desc' }],
         select: {
           planJson: true
         }
@@ -530,11 +537,13 @@ export async function runRecommendTodayActivity(
     })
 
     // Calculate Projected PMC Trends
+    // The current values cover today's completed workouts; the projection also needs the open ones.
+    const endOfToday = addOpenLoad(currentFitness, plannedWorkouts)
     const projectedMetrics = calculateProjectedPMC(
-      today,
+      new Date(today.getTime() + 24 * 60 * 60 * 1000),
       new Date(today.getTime() + 14 * 24 * 60 * 60 * 1000),
-      currentFitness.ctl,
-      currentFitness.atl,
+      endOfToday.ctl,
+      endOfToday.atl,
       futureWorkouts
     )
 
@@ -692,8 +701,9 @@ ${projectedMetrics
     let zoneDefinitions = ''
     let activeProfile = sportSettings.find((s: any) => s.isDefault)
     if (primaryPlannedWorkout?.type) {
+      const matchingTypes = sportProfileTypes(primaryPlannedWorkout.type)
       const match = sportSettings.find(
-        (s: any) => !s.isDefault && s.types.includes(primaryPlannedWorkout.type!)
+        (s: any) => !s.isDefault && s.types.some((type: string) => matchingTypes.includes(type))
       )
       if (match) activeProfile = match
     }
@@ -830,7 +840,7 @@ ${focusedRecommendations.map((r) => `- [${r.priority.toUpperCase()}] ${r.title}:
       : ''
 
     if (checkinHistory) {
-      logger.log('Check-ins Summary for Prompt', { checkinHistory })
+      logger.log('Check-ins Summary for Prompt', { checkinChars: checkinHistory.length })
     }
 
     // Build current fitness context
@@ -854,6 +864,9 @@ CURRENT CONTEXT:
 - Preferred Language: ${user?.language || 'English'} (CRITICAL: ALL analysis, reasoning, and text responses MUST be written in this language)
 
 ${currentStatusContext}
+
+ATHLETE IDENTITY:
+${formatAthleteIdentity(aiSettings)}
 
 ${athleteContext}
 ${planContext}
@@ -1127,7 +1140,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
         const notification = await createUserNotification(userId, {
           title: pushTitle,
           message: pushBody,
-          icon: 'i-heroicons-bolt',
+          icon: 'i-lucide-zap',
           link: '/today'
         })
         await sendExpoPushToUser(userId, {

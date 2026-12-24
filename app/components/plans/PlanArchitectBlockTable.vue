@@ -1,10 +1,8 @@
 <template>
-  <div
-    class="overflow-hidden rounded-none border-y border-default/70 bg-muted/10 sm:rounded-xl sm:border"
-  >
+  <div class="overflow-hidden rounded-none border border-default bg-muted sm:rounded-xl">
     <div class="overflow-x-auto">
       <table class="w-full min-w-[860px] table-fixed text-xs text-left">
-        <thead class="bg-muted/20">
+        <thead class="bg-muted">
           <tr class="text-left text-xs font-medium text-muted">
             <th class="px-3 py-2.5 w-[28%]">{{ t('architect_block') }}</th>
             <th class="px-3 py-2.5 w-[10%]">{{ t('architect_span') }}</th>
@@ -20,7 +18,8 @@
           <template v-for="block in blockAnalytics" :key="`analytics-${block.blockId}`">
             <!-- Block row -->
             <tr
-              class="group/row cursor-pointer border-t border-default/70 transition-colors hover:bg-muted/5"
+              data-mouse-shortcut
+              class="group/row cursor-pointer border-t border-default transition-colors hover:bg-muted"
               :class="{ 'bg-primary/5': expandedIds.includes(block.blockId) }"
               @click="
                 () => {
@@ -33,12 +32,13 @@
                   <UIcon
                     :name="
                       expandedIds.includes(block.blockId)
-                        ? 'i-heroicons-chevron-down'
-                        : 'i-heroicons-chevron-right'
+                        ? 'i-ph-caret-down-bold'
+                        : 'i-ph-caret-right-bold'
                     "
                     class="h-3.5 w-3.5 shrink-0 text-muted"
                   />
                   <UBadge
+                    v-press
                     size="sm"
                     variant="soft"
                     :color="blockChrome(block.blockType).badgeColor"
@@ -48,15 +48,19 @@
                     {{ block.blockType ? blockTypeLabel(block.blockType) : t('architect_block') }}
                   </UBadge>
                   <div class="min-w-0 flex items-center gap-2">
-                    <div class="truncate text-xs font-semibold text-highlighted">
+                    <button
+                      type="button"
+                      class="truncate text-left text-xs font-semibold text-highlighted"
+                      :aria-expanded="expandedIds.includes(block.blockId)"
+                    >
                       {{ block.blockName }}
-                    </div>
+                    </button>
                     <UButton
                       :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
                       size="xs"
                       color="neutral"
                       variant="ghost"
-                      icon="i-heroicons-pencil-square"
+                      icon="i-ph-note-pencil-bold"
                       class="opacity-0 group-hover/row:opacity-100 transition-opacity p-0 h-4 w-4"
                       @click.stop="$emit('edit-block', block.blockId)"
                     />
@@ -92,11 +96,11 @@
             </tr>
 
             <!-- Weeks sub-table -->
-            <tr v-if="expandedIds.includes(block.blockId)" class="bg-muted/5">
-              <td colspan="8" class="p-0 border-t border-default/40">
+            <tr v-if="expandedIds.includes(block.blockId)" class="bg-muted">
+              <td colspan="8" class="p-0 border-t border-default">
                 <div class="overflow-x-auto">
                   <table class="w-full text-2xs">
-                    <thead class="bg-muted/10">
+                    <thead class="bg-muted">
                       <tr class="text-left text-2xs font-medium text-muted">
                         <th class="px-8 py-1.5 w-[28%]">{{ t('architect_week') }}</th>
                         <th class="px-3 py-1.5 w-[20%]">{{ t('dashboard_focus') }}</th>
@@ -118,7 +122,8 @@
                       >
                         <!-- Week row -->
                         <tr
-                          class="border-t border-default/30 last:border-b-0 cursor-pointer transition-colors"
+                          data-mouse-shortcut
+                          class="border-t border-default last:border-b-0 cursor-pointer transition-colors"
                           :class="
                             expandedWeekIds.includes(week.weekId)
                               ? 'bg-primary/10'
@@ -133,14 +138,18 @@
                               <UIcon
                                 :name="
                                   expandedWeekIds.includes(week.weekId)
-                                    ? 'i-heroicons-chevron-down'
-                                    : 'i-heroicons-chevron-right'
+                                    ? 'i-ph-caret-down-bold'
+                                    : 'i-ph-caret-right-bold'
                                 "
                                 class="h-3 w-3 shrink-0 text-muted"
                               />
-                              <span>{{
-                                t('dashboard_week_number', { number: week.weekNumber })
-                              }}</span>
+                              <button
+                                type="button"
+                                class="text-left"
+                                :aria-expanded="expandedWeekIds.includes(week.weekId)"
+                              >
+                                {{ t('dashboard_week_number', { number: week.weekNumber }) }}
+                              </button>
                             </div>
                           </td>
                           <td class="px-3 py-2 text-muted truncate max-w-[12rem]">
@@ -149,6 +158,7 @@
                           <td class="px-3 py-2 text-highlighted">
                             <UInput
                               v-model.number="week.targetMinutes"
+                              :aria-label="`${t('architect_week')} ${week.weekNumber}: ${t('architect_target_minutes')}`"
                               type="number"
                               size="xs"
                               variant="none"
@@ -171,6 +181,7 @@
                           <td class="px-3 py-2 text-highlighted">
                             <UInput
                               v-model.number="week.targetTss"
+                              :aria-label="`${t('architect_week')} ${week.weekNumber}: ${t('architect_target_tss')}`"
                               type="number"
                               size="xs"
                               variant="none"
@@ -190,10 +201,10 @@
                         <!-- Day sub-rows -->
                         <tr
                           v-if="expandedWeekIds.includes(week.weekId)"
-                          class="border-t border-default/20"
+                          class="border-t border-default"
                         >
                           <td colspan="7" class="p-0">
-                            <table class="w-full text-2xs bg-muted/10">
+                            <table class="w-full text-2xs bg-muted">
                               <thead>
                                 <tr class="text-left text-2xs font-medium text-muted">
                                   <th class="px-12 py-1.5 w-[15%]">{{ t('dashboard_day') }}</th>
@@ -206,20 +217,25 @@
                                 <tr
                                   v-for="dayIdx in 7"
                                   :key="dayIdx"
-                                  class="group/day border-t border-default/20 transition-colors"
+                                  class="group/day border-t border-default transition-colors"
                                   :class="[
                                     dragOverKey === `${week.weekId}:${dayIdx - 1}`
                                       ? 'bg-primary/20 ring-1 ring-primary/40 ring-inset'
                                       : getWorkoutsByDay(week.weekId, dayIdx - 1).length
                                         ? ''
-                                        : 'opacity-40'
+                                        : 'text-muted'
                                   ]"
                                   @dragover.prevent="dragOverKey = `${week.weekId}:${dayIdx - 1}`"
                                   @dragleave="dragOverKey = null"
                                   @drop.prevent="onDayDrop(week.weekId, dayIdx - 1, $event)"
                                 >
                                   <td
-                                    class="px-12 py-1.5 font-semibold text-highlighted whitespace-nowrap"
+                                    class="px-12 py-1.5 font-semibold whitespace-nowrap"
+                                    :class="
+                                      getWorkoutsByDay(week.weekId, dayIdx - 1).length
+                                        ? 'text-highlighted'
+                                        : 'text-muted'
+                                    "
                                   >
                                     {{ DAY_LABELS[dayIdx - 1] }}
                                   </td>
@@ -241,14 +257,14 @@
                                             onWorkoutDragStart($event, week.weekId, workout)
                                           "
                                         >
-                                          <UIcon
-                                            :name="getWorkoutIcon(workout)"
-                                            class="h-2.5 w-2.5 shrink-0 text-primary/70"
+                                          <UiSportIcon
+                                            :type="workout.type || workout.category"
+                                            size="xs"
                                           />
                                           {{ workout.title || t('dashboard_workout') }}
                                         </span>
                                       </div>
-                                      <span v-else class="text-muted/60">{{
+                                      <span v-else class="text-muted">{{
                                         t('architect_rest')
                                       }}</span>
 
@@ -261,7 +277,7 @@
                                           size="xs"
                                           color="neutral"
                                           variant="ghost"
-                                          icon="i-heroicons-plus-circle"
+                                          icon="i-ph-plus-circle-bold"
                                           class="h-5 w-5 p-0 opacity-0 transition-opacity group-hover/day:opacity-100"
                                         />
                                       </UDropdownMenu>
@@ -304,13 +320,13 @@
                       </template>
 
                       <!-- Quick Add Week Row -->
-                      <tr class="border-t border-default/30 bg-muted/5">
+                      <tr class="border-t border-default bg-muted">
                         <td colspan="7" class="px-8 py-2">
                           <UButton
                             size="xs"
                             color="primary"
                             variant="ghost"
-                            icon="i-heroicons-plus-circle"
+                            icon="i-ph-plus-circle-bold"
                             :label="t('architect_add_week')"
                             @click.stop="$emit('add-week', block.blockId)"
                           />
@@ -324,12 +340,12 @@
           </template>
 
           <!-- Quick Add Block Row -->
-          <tr class="border-t border-default/70">
+          <tr class="border-t border-default">
             <td colspan="8" class="px-3 py-3">
               <UButton
-                color="primary"
-                variant="soft"
-                icon="i-heroicons-plus"
+                color="neutral"
+                variant="outline"
+                icon="i-ph-plus-bold"
                 :label="t('architect_add_block')"
                 block
                 @click="
@@ -417,12 +433,12 @@
       [
         {
           label: t.value('architect_new_workout'),
-          icon: 'i-tabler-bike',
+          icon: 'i-ph-person-simple-bike-bold',
           onSelect: () => emit('add-day-item', weekId, dayIndex, 'workout')
         },
         {
           label: t.value('architect_new_note'),
-          icon: 'i-heroicons-document-text',
+          icon: 'i-ph-file-text-bold',
           onSelect: () => emit('add-day-item', weekId, dayIndex, 'note')
         }
       ]
@@ -437,25 +453,6 @@
       }
     }
     return []
-  }
-
-  function getWorkoutIcon(workout: any): string {
-    const f = `${workout.type || ''} ${workout.category || ''}`.toUpperCase()
-    if (f.includes('NOTE')) return 'i-heroicons-document-text'
-    if (f.includes('SWIM')) return 'i-tabler-swimming'
-    if (f.includes('RUN') || f.includes('MARATHON') || f.includes('TRAIL')) return 'i-tabler-run'
-    if (f.includes('RIDE') || f.includes('BIKE') || f.includes('CYCLE') || f.includes('CYCLING'))
-      return 'i-tabler-bike'
-    if (f.includes('GYM') || f.includes('STRENGTH') || f.includes('WEIGHT'))
-      return 'i-tabler-barbell'
-    if (f.includes('YOGA') || f.includes('FLEX') || f.includes('MOBILITY')) return 'i-tabler-yoga'
-    if (f.includes('WALK') || f.includes('HIKE')) return 'i-tabler-walk'
-    if (f.includes('ROW') || f.includes('KAYAK') || f.includes('PADDLE')) return 'i-tabler-rowing'
-    if (f.includes('SKI') || f.includes('CROSS_COUNTRY')) return 'i-tabler-ski-jumping'
-    if (f.includes('REST') || f.includes('RECOVERY')) return 'i-tabler-moon'
-    if (f.includes('BRICK') || f.includes('TRIATHLON')) return 'i-tabler-trophy'
-    if (f.includes('CLIMB') || f.includes('BOULDERING')) return 'i-tabler-mountain'
-    return 'i-tabler-activity'
   }
 
   function blockTypeLabel(type: string) {

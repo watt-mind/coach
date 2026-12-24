@@ -1,313 +1,498 @@
-<template>
-  <div class="relative isolate overflow-hidden">
-    <div
-      class="relative z-10 mx-auto grid max-w-[88rem] grid-cols-1 items-center gap-x-16 px-6 pb-16 pt-12 sm:pb-20 sm:pt-14 lg:grid-cols-12 lg:px-8 lg:py-16"
-    >
-      <div class="mx-auto max-w-2xl lg:col-span-7 lg:mx-0 lg:max-w-3xl">
-        <NuxtLink
-          to="#architecture"
-          class="inline-flex items-center gap-3 text-xs font-semibold uppercase tracking-widest text-gray-400 transition-colors hover:text-white"
-        >
-          <span
-            class="rounded-sm bg-primary-500/10 px-2.5 py-1 text-primary-400 ring-1 ring-inset ring-primary-500/25"
-            >{{ t('badge') }}</span
-          >
-          <span class="inline-flex items-center gap-1.5">
-            {{ t('badge_link') }}
-            <UIcon name="i-heroicons-chevron-right" class="h-4 w-4" />
-          </span>
-        </NuxtLink>
+<script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+  import {
+    chosenSession,
+    MORNINGS,
+    SESSIONS,
+    sessionMinutes,
+    sessionTss,
+    type Choice,
+    type Morning
+  } from '~/utils/landing-example'
 
-        <h1
-          class="font-athletic mt-6 text-balance text-5xl font-bold uppercase leading-[0.9] tracking-tight text-white sm:text-6xl xl:text-[5rem]"
-        >
-          {{ t('headline_1') }}
-        </h1>
-        <p class="mt-6 max-w-2xl text-lg font-medium leading-relaxed text-gray-400 sm:text-xl">
-          {{ t('description') }}
-        </p>
-        <div class="mt-10 flex flex-wrap items-center gap-5">
-          <UButton
-            to="/join"
-            size="xl"
-            color="primary"
-            variant="solid"
-            class="hero-cta h-14 rounded-xl px-8 text-[13px] font-bold uppercase tracking-[0.18em] transition-[background-color,transform] duration-200 hover:brightness-110 active:translate-y-px"
-          >
-            {{ t('cta_primary') }}
-          </UButton>
-          <UButton
-            to="#how-it-works"
-            size="xl"
-            color="neutral"
-            variant="link"
-            trailing-icon="i-heroicons-arrow-right-20-solid"
-            class="text-[13px] font-bold uppercase tracking-[0.12em] text-gray-400 transition-colors hover:text-white"
-          >
-            {{ t('cta_secondary') }}
-          </UButton>
+  const morning = defineModel<Morning>('morning', { required: true })
+  const choice = defineModel<Choice>('choice', { required: true })
+
+  const { t } = useTranslate('landing')
+
+  const session = computed(() => chosenSession(morning.value, choice.value))
+  const isPlanned = computed(() => session.value === 'full')
+  const name = computed(() => t.value(`session_${session.value}`))
+  const watts = computed(() => `${session.value === 'easy' ? 160 : 288} ${t.value('watts')}`)
+
+  const suggestion = computed(() =>
+    session.value === 'easy'
+      ? `${name.value}, 60 ${t.value('minutes')}, ${watts.value}`
+      : `${name.value}, ${watts.value}`
+  )
+  const answer = computed(() => {
+    const steps = SESSIONS[session.value]
+    const text = `${name.value}, ${sessionMinutes(steps)} ${t.value('minutes')}, ${sessionTss(steps)} TSS`
+    return t.value(choice.value === 'kept' ? 'kept' : 'accepted', { session: text })
+  })
+
+  /** Labels on the bars: every effort, or once in the middle of an easy ride. */
+  const label = (index: number) => {
+    if (session.value === 'easy') return index === 3 ? `33 ${t.value('minutes')}` : null
+    return SESSIONS[session.value][index]!.zone === 5 ? `3 ${t.value('minutes')}` : null
+  }
+
+  // The header leaves out its own "Start free" until this one has been scrolled away.
+  const startScrolledAway = useState('public-start-scrolled-away', () => false)
+  const start = useTemplateRef<HTMLElement>('start')
+  let observer: IntersectionObserver | undefined
+
+  onMounted(() => {
+    observer = new IntersectionObserver(([entry]) => {
+      startScrolledAway.value = !entry!.isIntersecting && entry!.boundingClientRect.top < 0
+    })
+    observer.observe(start.value!)
+  })
+  onBeforeUnmount(() => {
+    observer?.disconnect()
+    startScrolledAway.value = false
+  })
+
+  const actions = useTemplateRef<HTMLElement>('actions')
+  async function choose(next: Choice) {
+    choice.value = next
+    await nextTick()
+    actions.value?.querySelector('button')?.focus()
+  }
+</script>
+
+<template>
+  <section class="hero brand-surface bg-default">
+    <div class="public-wrap content">
+      <h1>{{ t('hero_title') }}</h1>
+
+      <div class="pitch">
+        <p class="pitch-text">{{ t('hero_text') }}</p>
+        <div ref="start" class="start">
+          <UButton to="/join" class="start-button">{{ t('start_free') }}</UButton>
+          <p class="terms">{{ t('trial_terms') }}<br />{{ t('works_with_short') }}</p>
         </div>
       </div>
 
-      <motion.div
-        ref="dashboardRef"
-        :initial="{ opacity: 0, x: 32 }"
-        :animate="{ opacity: 1, x: 0 }"
-        :transition="{ duration: 0.5, ease: [0.16, 1, 0.3, 1], delay: 0.08 }"
-        class="mx-auto mt-12 w-full max-w-2xl sm:mt-14 lg:col-span-5 lg:mt-0 lg:max-w-none lg:justify-end"
-      >
-        <figure class="w-full max-w-3xl lg:max-w-[42rem]">
-          <div
-            class="relative overflow-hidden rounded-2xl border border-white/10 bg-[oklch(14%_0.02_155)] shadow-[0_24px_48px_-24px_oklch(0%_0_0_/_0.8)]"
+      <div class="verdict">
+        <p id="landing-example" class="example">{{ t('example_label') }}</p>
+        <fieldset class="mornings" aria-labelledby="landing-example">
+          <label v-for="option in MORNINGS" :key="option">
+            <input
+              v-model="morning"
+              type="radio"
+              name="landing-morning"
+              :value="option"
+              @change="choice = null"
+            />
+            <span>{{ t(`morning_${option}`) }}</span>
+          </label>
+        </fieldset>
+        <div class="answer" aria-live="polite">
+          <p class="answer-title">{{ t(`verdict_${morning}`) }}</p>
+          <p class="answer-reason">{{ t(`reason_${morning}`) }}</p>
+          <LandingMorningSignals :morning="morning" class="signals" />
+        </div>
+        <div ref="actions" class="actions">
+          <p v-if="morning === 'fresh'">{{ t('nothing_to_change') }}</p>
+          <template v-else-if="choice">
+            <p role="status">{{ answer }}</p>
+            <button type="button" @click="() => void choose(null)">{{ t('undo') }}</button>
+          </template>
+          <template v-else>
+            <button type="button" class="main" @click="() => void choose('accepted')">
+              {{ t('accept') }}
+            </button>
+            <button type="button" @click="() => void choose('kept')">{{ t('keep') }}</button>
+          </template>
+        </div>
+      </div>
+
+      <div class="chart" :class="{ decided: choice }">
+        <div class="legend">
+          <span v-if="!isPlanned" class="planned"
+            ><i />{{ t('planned') }}: {{ t('session_full') }}</span
           >
-            <div class="aspect-[16/10] w-full overflow-hidden">
-              <div class="flex h-12 items-center justify-between border-b border-white/8 px-5">
-                <span class="text-xs font-bold uppercase tracking-[0.2em] text-gray-500"
-                  >Coach Watts</span
-                >
-                <span
-                  class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-primary-400"
-                >
-                  <span class="live-dot h-1.5 w-1.5 rounded-full bg-primary-500" />
-                  {{ t('card_live') }}
-                </span>
-              </div>
-
-              <div class="grid h-full grid-cols-12 gap-6 p-6">
-                <div class="col-span-1 flex flex-col items-center space-y-6 pt-4 text-gray-700">
-                  <UIcon name="i-heroicons-home-solid" class="h-5 w-5 text-primary-500" />
-                  <UIcon name="i-heroicons-chart-bar-solid" class="h-5 w-5" />
-                  <UIcon name="i-heroicons-calendar-solid" class="h-5 w-5" />
-                  <UIcon name="i-heroicons-user-solid" class="h-5 w-5" />
-                </div>
-
-                <div class="col-span-11 grid grid-cols-2 gap-5">
-                  <div class="col-span-2 py-3 px-1">
-                    <div class="mb-3 flex items-center gap-3">
-                      <div
-                        class="flex h-9 w-9 items-center justify-center rounded-lg border border-primary-500/20 bg-primary-500/10 text-primary-400"
-                      >
-                        <UIcon name="i-heroicons-bolt-solid" class="h-5 w-5" />
-                      </div>
-                      <span class="text-xs font-bold uppercase tracking-[0.2em] text-gray-500">{{
-                        t('card_insight')
-                      }}</span>
-                    </div>
-                    <div class="min-h-[3rem] text-[15px] font-medium leading-relaxed text-gray-100">
-                      <span>{{ typedInsight }}</span>
-                      <span
-                        v-if="isTyping"
-                        class="ml-1 inline-block h-4 w-1 animate-pulse bg-primary-500"
-                      />
-                    </div>
-                  </div>
-
-                  <div class="rounded-xl border border-white/8 bg-black/30 p-5">
-                    <div class="mb-2 text-xs font-bold uppercase tracking-[0.15em] text-slate-500">
-                      {{ t('card_fitness') }}
-                    </div>
-                    <div
-                      class="font-athletic flex items-baseline gap-2 text-4xl font-bold leading-none text-white"
-                    >
-                      {{ activeScenario.fitness }}
-                      <span class="mb-0.5 flex items-center text-xs font-bold text-primary-400">
-                        <UIcon name="i-heroicons-arrow-trending-up" class="mr-0.5 h-3.5 w-3.5" />
-                        {{ activeScenario.fitnessDelta }}
-                      </span>
-                    </div>
-                    <div class="mt-5 flex h-10 items-end space-x-2">
-                      <div
-                        v-for="(bar, barIndex) in activeScenario.fitnessBars"
-                        :key="`fitness-${barIndex}-${chartCycle}`"
-                        class="relative flex h-full w-1/5 items-end"
-                      >
-                        <motion.div
-                          :initial="{ scaleY: 0.1 }"
-                          :animate="{ scaleY: isDashboardVisible ? 1 : 0.1 }"
-                          :transition="{
-                            duration: 0.35,
-                            ease: [0.16, 1, 0.3, 1],
-                            delay: 0.04 * barIndex
-                          }"
-                          class="w-full origin-bottom rounded-t-sm bg-white/10"
-                          :class="{
-                            'bg-primary-500': barIndex === activeScenario.fitnessBars.length - 1
-                          }"
-                          :style="{ height: `${bar}%` }"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div class="rounded-xl border border-white/8 bg-black/30 p-5">
-                    <div class="mb-2 text-xs font-bold uppercase tracking-[0.15em] text-slate-500">
-                      {{ t('card_recovery') }}
-                    </div>
-                    <div
-                      class="font-athletic flex items-baseline gap-2 text-4xl font-bold leading-none text-white"
-                    >
-                      {{ activeScenario.recovery
-                      }}<span class="text-xs font-bold uppercase tracking-widest text-slate-500"
-                        >%</span
-                      >
-                      <span
-                        class="ml-auto rounded-sm border border-rose-500/25 bg-rose-500/10 px-2 py-0.5 text-xs font-bold uppercase tracking-widest text-rose-400"
-                        >{{ activeScenario.recoveryLabel }}</span
-                      >
-                    </div>
-                    <div class="mt-6 h-2 w-full overflow-hidden rounded-full bg-white/8">
-                      <motion.div
-                        :key="`recovery-${chartCycle}`"
-                        :initial="{ width: '0%' }"
-                        :animate="{
-                          width: isDashboardVisible ? `${activeScenario.recovery}%` : '0%'
-                        }"
-                        :transition="{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }"
-                        class="h-full rounded-full bg-rose-500"
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
+          <span
+            ><i :style="{ background: `var(--zone-${session === 'easy' ? 2 : 5})` }" />{{
+              choice || isPlanned ? t('today') : t('suggested')
+            }}: {{ suggestion }}</span
+          >
+        </div>
+        <div class="bars">
+          <LandingSessionBars
+            :steps="SESSIONS[session]"
+            :planned="SESSIONS.full"
+            starts-as-planned
+          />
+          <div class="labels" aria-hidden="true">
+            <div
+              v-for="(step, i) in SESSIONS[session]"
+              :key="i"
+              :style="{ flexGrow: step.minutes }"
+            >
+              <b v-if="label(i)" :style="{ bottom: `${(step.power / 1.15) * 100}%` }"
+                >{{ watts }}<small>{{ label(i) }}</small></b
+              >
             </div>
           </div>
-          <figcaption class="sr-only">{{ t('preview_aria') }}</figcaption>
-        </figure>
-      </motion.div>
+        </div>
+        <div class="axis" aria-hidden="true">
+          <span>0</span><span>15</span><span>30</span><span>45</span
+          ><span>60 {{ t('minutes') }}</span>
+        </div>
+      </div>
     </div>
-  </div>
+  </section>
 </template>
 
-<script setup lang="ts">
-  import { motion } from 'motion-v'
-  import { useTranslate } from '@tolgee/vue'
-
-  const { t } = useTranslate('hero')
-
-  interface DashboardScenario {
-    insight: string
-    fitness: number
-    fitnessDelta: string
-    fitnessAvg: number
-    fitnessBars: number[]
-    fitnessTooltips: string[]
-    recovery: number
-    recoveryLabel: string
-  }
-
-  const activeScenario = computed<DashboardScenario>(() => ({
-    insight: t.value('preview_insight'),
-    fitness: 72,
-    fitnessDelta: '+2.4',
-    fitnessAvg: 68,
-    fitnessBars: [36, 54, 47, 74, 100],
-    fitnessTooltips: ['Mon: 62', 'Tue: 66', 'Wed: 65', 'Thu: 70', 'Today: 72'],
-    recovery: 34,
-    recoveryLabel: t.value('preview_recovery_low')
-  }))
-
-  const dashboardRef = ref<HTMLElement | { $el?: Element } | null>(null)
-  const isDashboardVisible = ref(false)
-  const typedInsight = ref('')
-  const isTyping = ref(false)
-  const chartCycle = ref(0)
-
-  let typeTimer: ReturnType<typeof setInterval> | null = null
-  let visibilityObserver: IntersectionObserver | null = null
-
-  const getObservedElement = (): Element | null => {
-    const candidate = dashboardRef.value
-    if (!candidate) return null
-    if (candidate instanceof Element) return candidate
-    if (candidate.$el instanceof Element) return candidate.$el
-    return null
-  }
-
-  const clearTypeTimer = () => {
-    if (!typeTimer) return
-    clearInterval(typeTimer)
-    typeTimer = null
-  }
-
-  const startTypewriter = () => {
-    const message = activeScenario.value.insight
-    if (!message) return
-
-    if (import.meta.client && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      typedInsight.value = message
-      isTyping.value = false
-      return
-    }
-
-    clearTypeTimer()
-    typedInsight.value = ''
-    isTyping.value = true
-
-    let index = 0
-    typeTimer = setInterval(() => {
-      index += 1
-      typedInsight.value = message.slice(0, index)
-      if (index >= message.length) {
-        clearTypeTimer()
-        isTyping.value = false
-      }
-    }, 22)
-  }
-
-  onMounted(() => {
-    const observedEl = getObservedElement()
-    if (!observedEl) return
-
-    visibilityObserver = new IntersectionObserver(
-      (entries) => {
-        if (entries[0]?.isIntersecting) {
-          isDashboardVisible.value = true
-          startTypewriter()
-          visibilityObserver?.disconnect()
-          visibilityObserver = null
-        }
-      },
-      { threshold: 0.35 }
-    )
-
-    visibilityObserver.observe(observedEl)
-
-    const rect = observedEl.getBoundingClientRect()
-    if (rect.top < window.innerHeight * 0.9) {
-      isDashboardVisible.value = true
-      startTypewriter()
-      visibilityObserver.disconnect()
-      visibilityObserver = null
-    }
-  })
-
-  onBeforeUnmount(() => {
-    clearTypeTimer()
-    visibilityObserver?.disconnect()
-    visibilityObserver = null
-  })
-</script>
-
 <style scoped>
-  .live-dot {
-    animation: livePulse 1.8s ease-out infinite;
+  .hero {
+    overflow: hidden;
+  }
+  .content {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    column-gap: clamp(32px, 6vw, 104px);
+    padding-top: clamp(20px, 2.6vw, 44px);
+  }
+  h1 {
+    grid-column: 1 / -1;
+    max-width: 13ch;
+    font-size: clamp(45px, min(7.9vw, 13.2vh), 130px);
+    font-weight: 700;
+    line-height: 0.96;
+    letter-spacing: -0.052em;
+    text-wrap: balance;
+    color: var(--ui-text-highlighted);
+  }
+  /* Languages with longer words get a smaller, wider title. */
+  h1:is(:lang(de), :lang(es), :lang(fr), :lang(it), :lang(nl), :lang(ru)) {
+    max-width: 17ch;
+    font-size: clamp(38px, min(6.2vw, 10.8vh), 96px);
+  }
+  h1:lang(ru) {
+    letter-spacing: -0.04em;
+  }
+  h1:lang(hu) {
+    max-width: 15ch;
+  }
+  h1:is(:lang(ja), :lang(zh)) {
+    max-width: none;
+    font-size: clamp(38px, 6.4vw, 96px);
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+  }
+  .pitch,
+  .verdict {
+    margin-top: clamp(18px, 2vw, 34px);
+  }
+  .pitch-text {
+    max-width: 42ch;
+    font-size: clamp(17px, 1.35vw, 20px);
+    line-height: 1.5;
+    color: var(--ui-text-toned);
+  }
+  .start {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 20px;
+    align-items: center;
+    margin-top: 24px;
+  }
+  .start-button {
+    justify-content: center;
+    min-height: 56px;
+    padding-inline: 30px;
+    font-size: 18px;
+    font-weight: 650;
+    border-radius: 12px;
+  }
+  .terms,
+  .example {
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--ui-text-muted);
+  }
+  .verdict {
+    display: flex;
+    flex-direction: column;
+  }
+  .mornings {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 28px;
+    min-width: 0;
+  }
+  .mornings label {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: 550;
+    color: var(--ui-text-muted);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+  }
+  .mornings label:hover {
+    color: var(--ui-text-highlighted);
+  }
+  .mornings label:has(:checked) {
+    color: var(--ui-text-highlighted);
+    border-color: var(--ui-primary);
+  }
+  .mornings label:has(:focus-visible) {
+    border-radius: 6px;
+    outline: 3px solid var(--ui-primary);
+    outline-offset: 3px;
+  }
+  .mornings input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+    opacity: 0;
+  }
+  .answer {
+    margin-top: 16px;
+  }
+  .answer-title {
+    font-size: clamp(32px, 3.5vw, 54px);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.04em;
+    text-wrap: balance;
+    color: var(--ui-primary);
+  }
+  .answer-title:is(:lang(ja), :lang(zh)) {
+    letter-spacing: -0.02em;
+  }
+  .answer-reason {
+    max-width: 58ch;
+    margin-top: 10px;
+    font-size: 17px;
+    line-height: 1.5;
+    text-wrap: pretty;
+    color: var(--ui-text);
+  }
+  .signals {
+    margin-top: 14px;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    align-items: center;
+    min-height: 44px;
+    margin-top: 16px;
+    font-size: 16px;
+  }
+  .actions button {
+    min-height: 44px;
+    padding: 8px 18px;
+    font-weight: 600;
+    color: var(--ui-text-highlighted);
+    border: 1.5px solid #6f9a84;
+    border-radius: 10px;
+  }
+  .actions button:hover {
+    border-color: white;
+  }
+  .actions .main {
+    color: #06301d;
+    background: white;
+    border-color: white;
+  }
+  .actions .main:hover {
+    background: #dff3e8;
+  }
+  button:focus-visible {
+    outline: 3px solid var(--ui-primary);
+    outline-offset: 3px;
+  }
+  .chart {
+    grid-column: 1 / -1;
+    margin: clamp(18px, 1.8vw, 28px) calc(50% - 50vw) 0;
+  }
+  .legend {
+    display: flex;
+    gap: 8px 30px;
+    max-width: 1440px;
+    padding: 0 var(--public-gutter) 12px;
+    margin-inline: auto;
+    font-size: 15px;
+    color: var(--ui-text-toned);
+  }
+  .legend span {
+    display: flex;
+    align-items: center;
+  }
+  .legend i {
+    flex: none;
+    width: 18px;
+    height: 14px;
+    margin-right: 9px;
+  }
+  .planned i {
+    background: color-mix(in srgb, var(--zone-5) 36%, transparent);
+    border: 2px solid var(--zone-5);
+    border-bottom: 0;
+  }
+  .bars {
+    position: relative;
+    height: clamp(200px, 31vh, 380px);
+  }
+  .decided :deep(.ghost) {
+    opacity: 0.35;
+  }
+  .decided .planned {
+    opacity: 0.7;
+  }
+  .labels {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    gap: 4px;
+    pointer-events: none;
+  }
+  .labels div {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .labels b {
+    position: absolute;
+    left: 10px;
+    padding-top: 7px;
+    font-size: clamp(12px, 1.1vw, 16px);
+    font-weight: 700;
+    line-height: 1.25;
+    color: #1c0300;
+    white-space: nowrap;
+    transform: translateY(100%);
+  }
+  .labels small {
+    display: block;
+    font-size: 0.92em;
+    font-weight: 600;
+  }
+  .axis {
+    position: relative;
+    height: 38px;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ui-text-toned);
+    background: var(--public-deeper);
+  }
+  .axis span {
+    position: absolute;
+    top: 8px;
+  }
+  .axis span:nth-child(1) {
+    left: 12px;
+  }
+  .axis span:nth-child(2) {
+    left: 25%;
+  }
+  .axis span:nth-child(3) {
+    left: 50%;
+  }
+  .axis span:nth-child(4) {
+    left: 75%;
+  }
+  .axis span:nth-child(5) {
+    right: 12px;
   }
 
-  @keyframes livePulse {
-    0% {
-      box-shadow: 0 0 0 0 oklch(72% 0.19 155 / 0.45);
+  /* On phones the example comes before the button, and the chart before the answer. */
+  @media (max-width: 899px) {
+    .content {
+      display: flex;
+      flex-direction: column;
+      padding-top: 8px;
     }
-    70% {
-      box-shadow: 0 0 0 8px oklch(72% 0.19 155 / 0);
+    .pitch,
+    .verdict,
+    .answer {
+      display: contents;
     }
-    100% {
-      box-shadow: 0 0 0 0 oklch(72% 0.19 155 / 0);
+    .pitch-text {
+      order: 1;
+      margin-top: 12px;
+      line-height: 1.42;
     }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .live-dot {
-      animation: none;
+    .example {
+      order: 2;
+      margin-top: 12px;
+    }
+    .mornings {
+      display: grid;
+      grid-template-columns: repeat(3, auto);
+      gap: 0 10px;
+      justify-content: space-between;
+      order: 3;
+    }
+    .mornings label {
+      font-size: 16px;
+      line-height: 1.2;
+    }
+    .chart {
+      order: 4;
+      margin: 8px calc(var(--public-gutter) * -1) 0;
+    }
+    .legend {
+      flex-direction: column;
+      gap: 2px;
+      padding-bottom: 10px;
+      font-size: 14.5px;
+    }
+    .bars {
+      height: 112px;
+    }
+    .labels,
+    .signals {
+      display: none;
+    }
+    .axis {
+      height: 28px;
+      font-size: 13px;
+    }
+    .axis span {
+      top: 4px;
+    }
+    .answer-title {
+      order: 5;
+      margin-top: 10px;
+      font-size: 33px;
+    }
+    .answer-reason {
+      order: 6;
+      margin-top: 6px;
+      font-size: 16.5px;
+      line-height: 1.42;
+    }
+    .actions {
+      order: 7;
+      margin-top: 12px;
+    }
+    .actions button {
+      flex: 1 1 140px;
+      min-height: 48px;
+    }
+    .actions p {
+      flex: 1 1 100%;
+    }
+    .start {
+      order: 8;
+      margin: 14px 0 30px;
+    }
+    .start-button {
+      width: 100%;
+    }
+    .terms {
+      width: 100%;
+      text-align: center;
     }
   }
 </style>

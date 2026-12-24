@@ -60,13 +60,25 @@ describe('recordAccountCreated', () => {
     vi.stubGlobal('fetch', fetchSpy)
 
     const { recordAccountCreated } = await import('../../../../server/utils/product-analytics')
-    const result = await recordAccountCreated('user-2', 'google')
+    const result = await recordAccountCreated('user-2', 'google', { statisticsAllowed: true })
 
     expect(result.ga4ServerSent).toBe(true)
     expect(fetchSpy).toHaveBeenCalledWith(
       expect.stringContaining('measurement_id=G-M3CJW4RW5S'),
       expect.anything()
     )
+  })
+
+  it('sends nothing to Google without consent and leaves the event to the browser', async () => {
+    vi.stubEnv('NUXT_GA_MEASUREMENT_API_SECRET', 'test_secret')
+    auditLogFindFirst.mockResolvedValueOnce(null)
+
+    const { recordAccountCreated } = await import('../../../../server/utils/product-analytics')
+    const result = await recordAccountCreated('user-3', 'google')
+
+    expect(result).toEqual({ created: true, ga4ServerSent: false })
+    expect(fetch).not.toHaveBeenCalled()
+    expect(auditLogUpdateMany).not.toHaveBeenCalled()
   })
 })
 

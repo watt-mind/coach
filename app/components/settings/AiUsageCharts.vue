@@ -2,7 +2,7 @@
   <UCard>
     <template #header>
       <div class="flex items-center gap-2">
-        <UIcon name="i-heroicons-chart-pie" class="w-5 h-5 text-primary" />
+        <UIcon name="i-ph-chart-pie-slice-bold" class="w-5 h-5 text-primary" />
         <h2 class="text-lg font-semibold text-highlighted">{{ t('usage_analytics_title') }}</h2>
       </div>
     </template>
@@ -10,7 +10,7 @@
     <div ref="chartContainer" class="space-y-6 relative">
       <!-- Loading State -->
       <div v-if="loading" class="flex items-center justify-center py-12">
-        <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
+        <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
       </div>
 
       <template v-if="!loading && data">
@@ -20,7 +20,13 @@
             {{ t('usage_token_trend') }}
           </h3>
           <div class="relative h-32">
-            <svg viewBox="0 0 300 100" class="w-full h-full" preserveAspectRatio="none">
+            <svg
+              viewBox="0 0 300 100"
+              class="w-full h-full"
+              preserveAspectRatio="none"
+              role="img"
+              :aria-label="`${t('usage_token_trend')}: ${dailyData.map((day) => `${day.dateLabel} ${formatNumber(day.tokens)}`).join(', ')}`"
+            >
               <!-- Grid lines -->
               <line
                 x1="0"
@@ -29,7 +35,7 @@
                 y2="25"
                 stroke="currentColor"
                 stroke-width="0.5"
-                class="text-gray-200 dark:text-gray-700"
+                class="text-dimmed"
               />
               <line
                 x1="0"
@@ -38,7 +44,7 @@
                 y2="50"
                 stroke="currentColor"
                 stroke-width="0.5"
-                class="text-gray-200 dark:text-gray-700"
+                class="text-dimmed"
               />
               <line
                 x1="0"
@@ -47,7 +53,7 @@
                 y2="75"
                 stroke="currentColor"
                 stroke-width="0.5"
-                class="text-gray-200 dark:text-gray-700"
+                class="text-dimmed"
               />
 
               <!-- Bar chart -->
@@ -57,8 +63,7 @@
                   :y="100 - (day.tokens / maxTokens) * 90"
                   :width="300 / dailyData.length - 10"
                   :height="(day.tokens / maxTokens) * 90"
-                  class="fill-purple-500 dark:fill-purple-400 hover:fill-purple-600 dark:hover:fill-purple-300 transition-colors cursor-pointer"
-                  opacity="0.7"
+                  class="fill-primary hover:fill-primary/80 transition-colors cursor-pointer"
                   @mouseenter="
                     showTooltip($event, `${day.dateLabel}: ${formatNumber(day.tokens)} tokens`)
                   "
@@ -108,12 +113,12 @@
       <!-- Tooltip -->
       <div
         v-if="tooltip.visible"
-        class="fixed z-50 px-3 py-2 text-xs font-medium text-white bg-gray-900 rounded shadow-lg pointer-events-none transform -translate-x-1/2 -translate-y-full mb-2 whitespace-nowrap dark:bg-gray-700"
+        class="fixed z-50 px-3 py-2 text-xs font-medium text-inverted bg-inverted rounded shadow-lg pointer-events-none transform -translate-x-1/2 -translate-y-full mb-2 whitespace-nowrap"
         :style="{ left: `${tooltip.x}px`, top: `${tooltip.y - 8}px` }"
       >
         {{ tooltip.content }}
         <div
-          class="absolute left-1/2 bottom-0 transform -translate-x-1/2 translate-y-1/2 border-4 border-transparent border-t-gray-900 dark:border-t-gray-700"
+          class="absolute left-1/2 bottom-0 transform -translate-x-1/2 translate-y-1/2 border-4 border-transparent border-t-(--ui-bg-inverted)"
         ></div>
       </div>
     </div>
@@ -121,6 +126,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
 
   const { t } = useTranslate('settings')
@@ -249,15 +255,15 @@
 
   function getColor(index: number): string {
     const colors = [
-      '#3b82f6', // blue
-      '#8b5cf6', // purple
-      '#ec4899', // pink
-      '#f59e0b', // amber
-      '#10b981', // emerald
-      '#06b6d4', // cyan
-      '#f97316' // orange
+      chartColors.blue, // blue
+      chartColors.purple, // purple
+      chartColors.pink, // pink
+      chartColors.amber, // amber
+      chartColors.green, // emerald
+      chartColors.cyan, // cyan
+      chartColors.orange // orange
     ]
-    return colors[index % colors.length] || '#3b82f6'
+    return colors[index % colors.length] || chartColors.blue
   }
 
   function formatDateLabel(dateStr: string): string {

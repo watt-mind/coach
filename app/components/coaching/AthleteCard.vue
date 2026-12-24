@@ -1,8 +1,9 @@
 <template>
   <UCard
+    data-mouse-shortcut
     class="flex flex-col h-full transition-all overflow-hidden group"
     :class="{
-      'hover:ring-2 hover:ring-primary-500 cursor-pointer': canInteract,
+      'hover:ring-2 hover:ring-primary cursor-pointer': canInteract,
       'opacity-80 grayscale-[0.5]': !canInteract
     }"
     :ui="mobileListCardUi"
@@ -17,12 +18,12 @@
         <div class="flex items-center gap-3 min-w-0">
           <UAvatar :src="athlete.image" :alt="athlete.name" size="lg" class="ring-2 ring-default" />
           <div class="min-w-0">
-            <h4
+            <h2
               class="text-sm font-semibold text-highlighted truncate transition-colors"
-              :class="{ 'group-hover:text-primary-600': canInteract }"
+              :class="{ 'group-hover:text-primary': canInteract }"
             >
               {{ athlete.name }}
-            </h4>
+            </h2>
             <p v-if="!athlete.isMasked" class="text-xs text-muted truncate">
               {{ athlete.email }}
             </p>
@@ -47,7 +48,7 @@
           </p>
         </div>
         <div v-else>
-          <UIcon name="i-heroicons-lock-closed" class="w-4 h-4 text-dimmed" />
+          <UIcon name="i-ph-lock-simple-bold" class="w-4 h-4 text-dimmed" />
         </div>
       </div>
     </template>
@@ -55,20 +56,17 @@
     <div class="space-y-4">
       <!-- 1. Primary Metrics Grid -->
       <div class="grid grid-cols-3 gap-2">
-        <div class="bg-muted/50 p-2 rounded-lg text-center border border-default">
+        <div class="text-center">
           <p class="text-xs text-muted font-medium mb-0.5">
             {{ t('athlete_card_fitness') }}
           </p>
-          <p
-            v-if="!athlete.isMasked"
-            class="text-lg font-semibold text-blue-600 dark:text-blue-400 leading-tight"
-          >
+          <p v-if="!athlete.isMasked" class="text-lg font-semibold text-highlighted leading-tight">
             {{ currentCTL !== undefined && currentCTL !== null ? Math.round(currentCTL) : '--' }}
           </p>
           <p v-else class="text-lg font-semibold text-dimmed leading-tight">--</p>
           <p class="text-2xs text-muted">CTL</p>
         </div>
-        <div class="bg-muted/50 p-2 rounded-lg text-center border border-default">
+        <div class="text-center">
           <p class="text-xs text-muted font-medium mb-0.5">
             {{ t('athlete_card_form') }}
           </p>
@@ -82,7 +80,7 @@
           <p v-else class="text-lg font-semibold text-dimmed leading-tight">--</p>
           <p class="text-2xs text-muted">TSB</p>
         </div>
-        <div class="bg-muted/50 p-2 rounded-lg text-center border border-default">
+        <div class="text-center">
           <p class="text-xs text-muted font-medium mb-0.5">
             {{ t('athlete_card_compliance') }}
           </p>
@@ -92,8 +90,8 @@
             :class="
               adherence7d !== null && adherence7d !== undefined
                 ? adherence7d >= 80
-                  ? 'text-green-600'
-                  : 'text-orange-500'
+                  ? 'text-success'
+                  : 'text-warning'
                 : 'text-muted'
             "
           >
@@ -115,7 +113,11 @@
         <!-- Alert Pulse -->
         <div
           v-if="isOvertrained || isSlacking"
-          class="absolute top-0 right-0 w-2 h-2 rounded-full bg-red-500 animate-ping"
+          class="absolute top-0 right-0 w-2 h-2 rounded-full bg-error animate-ping"
+          role="img"
+          :aria-label="
+            isOvertrained ? t('athlete_card_fatigue_alert') : t('athlete_card_compliance_alert')
+          "
           :title="
             isOvertrained ? t('athlete_card_fatigue_alert') : t('athlete_card_compliance_alert')
           "
@@ -123,9 +125,9 @@
       </div>
       <div
         v-else
-        class="h-16 w-full bg-muted/50 rounded-lg border border-dashed border-default flex items-center justify-center"
+        class="h-16 w-full bg-muted rounded-lg border border-dashed border-default flex items-center justify-center"
       >
-        <UIcon name="i-heroicons-eye-slash" class="w-5 h-5 text-neutral-200" />
+        <UIcon name="i-ph-eye-slash-bold" class="w-5 h-5 text-dimmed" />
       </div>
 
       <!-- 3. Training Preview -->
@@ -137,14 +139,8 @@
           }}</span>
         </div>
 
-        <div
-          v-if="nextWorkout && !athlete.isMasked"
-          class="flex items-center gap-2 bg-muted/30 p-2 rounded border border-dashed border-default"
-        >
-          <UIcon
-            :name="getWorkoutIcon(nextWorkout.type)"
-            class="w-4 h-4 text-primary-500 shrink-0"
-          />
+        <div v-if="nextWorkout && !athlete.isMasked" class="flex items-center gap-2">
+          <UiSportIcon :type="nextWorkout.type" size="sm" />
           <span class="text-xs font-semibold truncate text-default">
             {{ nextWorkout.title }}
           </span>
@@ -159,7 +155,7 @@
           </UBadge>
         </div>
         <div v-else-if="athlete.isMasked" class="text-2xs text-muted py-1 flex items-center gap-1">
-          <UIcon name="i-heroicons-lock-closed" class="w-3 h-3" />
+          <UIcon name="i-ph-lock-simple-bold" class="w-3 h-3" />
           {{ t('athlete_card_private') }}
         </div>
         <div v-else class="text-2xs text-muted py-1">
@@ -169,9 +165,9 @@
         <!-- Next Major Event -->
         <div
           v-if="nextEvent && !athlete.isMasked"
-          class="flex items-center gap-2 mt-2 px-1 text-orange-600 dark:text-orange-400"
+          class="flex items-center gap-2 mt-2 px-1 text-warning"
         >
-          <UIcon name="i-heroicons-flag" class="w-3.5 h-3.5" />
+          <UIcon name="i-ph-flag-bold" class="w-3.5 h-3.5" />
           <span class="text-xs font-semibold">
             {{ t('athlete_card_days_to', { count: daysToEvent, title: nextEvent.title }) }}
           </span>
@@ -192,11 +188,11 @@
           "
           :icon="
             athlete.isMasked || athlete.canViewDetails === false
-              ? 'i-heroicons-lock-closed'
-              : 'i-heroicons-chart-bar'
+              ? 'i-ph-lock-simple-bold'
+              : 'i-ph-chart-bar-bold'
           "
-          :variant="canInteract ? 'soft' : 'ghost'"
-          :color="canInteract ? 'primary' : 'neutral'"
+          :variant="canInteract ? 'outline' : 'ghost'"
+          color="neutral"
           size="sm"
           :disabled="!canInteract"
           @click.stop="
@@ -210,7 +206,7 @@
             :aria-label="t('athlete_card_ask_ai')"
             color="neutral"
             variant="ghost"
-            icon="i-heroicons-chat-bubble-left-right"
+            icon="i-ph-chat-circle-dots-bold"
             size="sm"
             class="min-h-11 min-w-11 justify-center sm:min-h-0 sm:min-w-0"
             @click.stop="$emit('message', athlete)"
@@ -220,7 +216,7 @@
           <UButton
             color="neutral"
             variant="ghost"
-            icon="i-heroicons-eye"
+            icon="i-ph-eye-bold"
             size="sm"
             class="min-h-11 sm:min-h-0"
             :label="t('athlete_card_act_as')"
@@ -241,6 +237,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { Line as LineChart } from 'vue-chartjs'
   import {
     Chart as ChartJS,
@@ -315,8 +312,8 @@
 
   const getTSBColor = (tsb: number | null) => {
     if (tsb === null) return 'text-muted'
-    if (tsb > 5) return 'text-green-500'
-    if (tsb < -20) return 'text-red-500'
+    if (tsb > 5) return 'text-success'
+    if (tsb < -20) return 'text-error'
     return 'text-highlighted'
   }
 
@@ -340,15 +337,6 @@
     return labels[rec] ? t.value(labels[rec]) : rec
   }
 
-  const getWorkoutIcon = (type: string) => {
-    if (type?.toLowerCase().includes('run')) return 'i-heroicons-bolt'
-    if (type?.toLowerCase().includes('ride') || type?.toLowerCase().includes('bike'))
-      return 'i-heroicons-command-line'
-    if (type?.toLowerCase().includes('weight') || type?.toLowerCase().includes('gym'))
-      return 'i-heroicons-square-3-stack-3d'
-    return 'i-heroicons-activity-diet'
-  }
-
   const { formatLocalizedDate } = useLocalizedDate()
   const { formatRelative: formatRelativeTime } = useCoachingRelativeTime()
 
@@ -368,8 +356,8 @@
         {
           label: t.value('athlete_card_fitness'),
           data: history.map((w: any) => w.ctl),
-          borderColor: '#3b82f6',
-          backgroundColor: 'rgba(59, 130, 246, 0.1)',
+          borderColor: chartColors.blue,
+          backgroundColor: chartAlpha('blue', 0.1),
           borderWidth: 2,
           pointRadius: 0,
           tension: 0.4,
@@ -390,10 +378,9 @@
       legend: { display: false },
       tooltip: {
         enabled: true,
-        backgroundColor: 'rgba(0, 0, 0, 0.8)',
         padding: 8,
         titleFont: { size: 10 },
-        bodyFont: { size: 12, weight: 'bold' as const },
+        bodyFont: { size: 12, weight: 600 },
         callbacks: {
           label: (context: any) =>
             t.value('athlete_card_fitness_tooltip', { value: Math.round(context.raw) }),

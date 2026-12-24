@@ -1,6 +1,7 @@
 <template>
   <div
-    class="group flex items-center gap-3 py-3 px-2 -mx-2 rounded-lg hover:bg-muted/50 cursor-pointer transition-colors border-b border-default last:border-0"
+    v-press
+    class="group flex items-center gap-3 py-3 cursor-pointer"
     @click="
       () => {
         void $emit('click')
@@ -8,19 +9,16 @@
     "
   >
     <!-- Icon -->
-    <div
-      class="shrink-0 w-9 h-9 flex items-center justify-center rounded-full"
-      :class="getIconBgClass(item)"
-    >
-      <UIcon :name="item.icon" class="w-4.5 h-4.5" :class="getIconColorClass(item)" />
-    </div>
+    <UIcon :name="item.icon" class="size-5 shrink-0 text-muted" />
 
     <!-- Content -->
     <div class="flex-1 min-w-0 flex flex-col justify-center gap-0.5">
       <div class="flex items-start justify-between">
         <div class="min-w-0 pr-2">
-          <span class="text-sm font-semibold text-highlighted truncate block">
-            {{ item.title }}
+          <span
+            class="block truncate text-sm font-medium text-highlighted transition-colors group-hover:text-primary"
+          >
+            {{ title }}
           </span>
         </div>
         <div class="shrink-0 text-right">
@@ -37,16 +35,10 @@
       <div class="flex items-center gap-2.5 text-xs text-muted truncate leading-none mt-1">
         <template v-for="(detail, i) in compactDetails" :key="i">
           <div class="flex items-center gap-1">
-            <UIcon
-              v-if="detail.icon"
-              :name="detail.icon"
-              class="w-3 h-3 opacity-80"
-              :class="getIconColorClass(item)"
-            />
             <span v-if="detail.shortLabel" class="text-xs font-medium text-muted">{{
               detail.shortLabel
             }}</span>
-            <span class="text-xs font-medium text-toned">{{ detail.value }}</span>
+            <span class="text-xs text-muted">{{ detail.value }}</span>
           </div>
         </template>
       </div>
@@ -54,14 +46,16 @@
 
     <!-- Chevron -->
     <UIcon
-      name="i-heroicons-chevron-right"
-      class="w-4 h-4 text-dimmed group-hover:text-primary-500 transition-colors shrink-0"
+      name="i-ph-caret-right-bold"
+      class="w-4 h-4 text-dimmed group-hover:text-primary transition-colors shrink-0"
     />
   </div>
 </template>
 
 <script setup lang="ts">
   import { computed } from 'vue'
+  import { useTranslate } from '@tolgee/vue'
+  import { getGarminCredit } from '#shared/garmin'
 
   const props = defineProps<{
     item: any
@@ -70,8 +64,26 @@
 
   defineEmits(['click'])
 
+  const { t } = useTranslate('dashboard')
+
+  // The API writes these two titles in English.
+  const title = computed(() => {
+    if (props.item.type === 'wellness') return t.value('activity_wellness_check')
+    const meals =
+      props.item.type === 'nutrition' && /^Nutrition \((\d+) meals?\)$/.exec(props.item.title)
+    return meals
+      ? t.value('activity_nutrition_title', { count: Number(meals[1]) })
+      : props.item.title
+  })
+
   const sourceLabel = computed(() => {
     if (props.item.type !== 'workout') return ''
+    const garmin = getGarminCredit(props.item)
+    if (props.item.source === 'garmin') return garmin
+    return [providerLabel.value, garmin].filter(Boolean).join(' · ')
+  })
+
+  const providerLabel = computed(() => {
     if (props.item.sourceName) return props.item.sourceName
     if (!props.item.source) return ''
 
@@ -90,6 +102,7 @@
         let shortLabel = d.label
         const value = d.value
 
+        if (d.label === 'Sleep') shortLabel = t.value('activity_metric_sleep')
         if (d.label === 'Protein') shortLabel = 'P'
         if (d.label === 'Carbs') shortLabel = 'C'
         if (d.label === 'Fat') shortLabel = 'F'
@@ -107,30 +120,4 @@
       })
       .slice(0, 3) as any[] // Limit to 3 metrics
   })
-
-  function getIconBgClass(item: any) {
-    switch (item.type) {
-      case 'workout':
-        return 'bg-amber-50 dark:bg-amber-900/10'
-      case 'wellness':
-        return 'bg-blue-50 dark:bg-blue-900/10'
-      case 'nutrition':
-        return 'bg-emerald-50 dark:bg-emerald-900/10'
-      default:
-        return 'bg-muted'
-    }
-  }
-
-  function getIconColorClass(item: any) {
-    switch (item.type) {
-      case 'workout':
-        return 'text-amber-500'
-      case 'wellness':
-        return 'text-blue-500'
-      case 'nutrition':
-        return 'text-emerald-500'
-      default:
-        return 'text-muted'
-    }
-  }
 </script>

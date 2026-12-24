@@ -13,12 +13,14 @@
     "per_month": "/ maand",
     "per_year": "/ jaar",
     "save_pct": "Bespaar {pct}%",
-    "price_per_mo": "{price}/mnd"
+    "price_per_mo": "{price}/mnd",
+    "a_month": "per maand",
+    "or_a_year": "of {price} per jaar"
   },
   "btn": {
     "choose_supporter": "Kies Supporter",
     "current_plan": "Huidig abonnement",
-    "downgrade_free": "Downgraden naar Gratis",
+    "downgrade_free": "Downgraden naar Free",
     "get_pro": "Word Pro",
     "get_supporter": "Word Supporter",
     "sign_up": "Registreren",
@@ -26,14 +28,13 @@
     "stay_free": "Blijf gratis",
     "switch_pro": "Overstappen naar Pro",
     "switch_supporter": "Overschakelen naar Supporter",
-    "unavailable": "Tijdelijk onbeschikbaar",
+    "unavailable": "Tijdelijk niet beschikbaar",
     "upgrade_pro": "Upgraden naar Pro"
   },
-  "cancel_anytime": "Altijd opzegbaar. Direct terug naar Gratis.",
-  "description": "Start gratis met 14 dagen volledige toegang. Upgrade wanneer je meer nodig hebt.",
+  "cancel_anytime": "Altijd opzegbaar. Direct terug naar Free.",
+  "description": "Na 14 dagen gaat je account over naar Free. Upgraden kan altijd. Vraag je het dezelfde dag opnieuw, bijvoorbeeld nadat je hebt ingevuld hoe je je voelt, dan telt dat als nog een advies.",
   "guarantee": "Betaalde abonnementen hebben 14 dagen niet-goed-geld-terug-garantie. Gratis starten kan zonder creditcard.",
-  "headline": "Abonnementen voor elke atleet",
-  "label": "PRIJZEN",
+  "headline": "Het dagelijkse advies zit in elk abonnement",
   "modal": {
     "cancel": "Annuleren",
     "confirm_change": "Wijziging bevestigen",
@@ -52,29 +53,28 @@
   },
   "plan": {
     "free": {
-      "description": "Het slimste logboek dat je ooit hebt gebruikt.",
-      "feature_1": "Onbeperkte datageschiedenis",
-      "feature_2": "Handmatige synchronisatiemodus",
-      "feature_3": "Analyse op aanvraag",
-      "feature_4": "Snelle AI-analyse",
-      "name": "Gratis"
+      "name": "Free",
+      "description": "Wanneer je erom vraagt",
+      "feature_1": "Tot 2 adviezen per dag",
+      "feature_2": "Handmatig synchroniseren",
+      "feature_3": "Trainingsanalyse op verzoek",
+      "feature_4": "Je volledige trainingsgeschiedenis"
     },
     "pro": {
-      "description": "Je complete digitale tweeling en coach.",
-      "feature_1": "Adaptieve racestrategie en geperiodiseerde planning",
-      "feature_2": "Doordachte AI-coaching met scenario-analyse",
-      "feature_3": "Proactieve meldingen over paraatheid en risico op overbelasting",
-      "feature_4": "Geavanceerde trend-intelligentie met lange-termijnvoorspellingen",
-      "feature_5": "Fast-lane prioriteitsverwerking en respons",
-      "name": "Pro"
+      "name": "Pro",
+      "description": "Waarschuwingen en wedstrijdplannen",
+      "feature_1": "Tot 20 adviezen per dag",
+      "feature_2": "Alles van Supporter",
+      "feature_3": "Waarschuwing als je te veel dreigt te doen",
+      "feature_4": "Uitgebreide trainingsanalyse"
     },
     "supporter": {
-      "description": "Geautomatiseerde inzichten voor de zelf-gecoachte atleet.",
-      "feature_1": "Automatische synchronisatie voor trainingen en gezondheidsgegevens",
-      "feature_2": "Altijd actieve AI-analyse na nieuwe activiteiten",
-      "feature_3": "Prioritaire verwerking tijdens piekgebruik",
-      "feature_4": "Betrouwbare trendtracking en wekelijkse samenvattingen",
-      "name": "Supporter"
+      "name": "Supporter",
+      "description": "Automatisch synchroniseren en analyseren",
+      "feature_1": "Tot 5 adviezen per dag",
+      "feature_2": "Automatisch synchroniseren",
+      "feature_3": "Analyse van elke training",
+      "feature_4": "Weekoverzichten"
     }
   },
   "upgrade_modal": {
@@ -82,7 +82,7 @@
     "close": "Sluiten",
     "compare_plans": "Alle abonnementen vergelijken",
     "default_title": "Upgrade je abonnement",
-    "eyebrow": "Topsportoplossing",
+    "eyebrow": "Haal meer uit Coach Watts",
     "maintenance_body": "We voeren momenteel onderhoud uit aan ons abonnementssysteem. Kom later nog eens terug!",
     "maintenance_title": "Abonnementen tijdelijk niet beschikbaar",
     "maybe_later": "Misschien later",
@@ -94,5 +94,14 @@
   "plan_card_current_plan": "Huidig abonnement",
   "plan_card_upgrade": "Upgraden",
   "page_meta_title": "Prijzen",
-  "page_meta_description": "Kies het juiste abonnement voor je duurtraining, van gratis bijhouden tot professionele AI-coaching."
+  "page_meta_description": "Vergelijk de abonnementen Free, Supporter en Pro van Coach Watts: adviezen per dag, synchronisatie, trainingsanalyses en prijzen.",
+  "limits": {
+    "title": "Limieten per abonnement",
+    "activity_recommendation": "Adviezen per dag",
+    "chat": "Chatberichten per 4 uur",
+    "workout_analysis": "Trainingsanalyses per week",
+    "generate_structured_workout": "Gemaakte trainingen per week",
+    "weekly_plan_generation": "Gemaakte weekplannen per week",
+    "nutrition_analysis": "Voedingsanalyses per week"
+  }
 }

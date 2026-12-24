@@ -20,7 +20,7 @@
         <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
           <UButton
             color="neutral"
-            variant="soft"
+            variant="outline"
             class="w-full sm:w-auto"
             @click="
               () => {
@@ -32,10 +32,10 @@
           </UButton>
           <UButton
             :to="publicPageUrl"
-            color="primary"
+            color="neutral"
             variant="outline"
             class="w-full sm:w-auto"
-            icon="i-heroicons-arrow-top-right-on-square"
+            icon="i-ph-arrow-square-out-bold"
             :disabled="!publicPageUrl"
             target="_blank"
           >
@@ -45,7 +45,7 @@
       </div>
     </section>
 
-    <section class="space-y-4 pt-4 border-t border-default/60">
+    <section class="space-y-4 pt-4 border-t border-default">
       <div class="text-xs font-medium text-muted">
         {{ t('public_discovery') }}
       </div>
@@ -85,7 +85,7 @@
       </div>
     </section>
 
-    <section class="space-y-4 pt-4 border-t border-default/60">
+    <section class="space-y-4 pt-4 border-t border-default">
       <div class="text-xs font-medium text-muted">
         {{ t('public_story') }}
       </div>
@@ -113,7 +113,7 @@
       </UFormField>
     </section>
 
-    <section class="space-y-4 pt-4 border-t border-default/60">
+    <section class="space-y-4 pt-4 border-t border-default">
       <div class="flex items-center justify-between gap-3">
         <div>
           <div class="text-xs font-medium text-muted">
@@ -132,7 +132,7 @@
         <label
           v-for="week in weekOptions"
           :key="week.id"
-          class="flex items-start gap-3 rounded-xl border border-default/70 bg-muted/10 p-3"
+          class="flex items-start gap-3 rounded-xl border border-default bg-muted p-3"
         >
           <UCheckbox
             :model-value="selectedWeekIdSet.has(week.id)"

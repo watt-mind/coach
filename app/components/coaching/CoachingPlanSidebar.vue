@@ -6,17 +6,18 @@
         <div class="flex items-center gap-2">
           <UInput
             v-model="searchQuery"
-            icon="i-heroicons-magnifying-glass"
+            icon="i-ph-magnifying-glass-bold"
             :placeholder="t('sidebar_search')"
             size="sm"
             class="min-w-0 flex-1"
+            :aria-label="t('sidebar_search')"
           />
           <UButton
             :aria-label="$t({ key: 'a11y_refresh', ns: 'common' })"
             size="sm"
             color="neutral"
             variant="ghost"
-            icon="i-heroicons-ellipsis-horizontal"
+            icon="i-ph-dots-three-bold"
             class="h-8 w-8 shrink-0 p-0"
             @click="
               () => {
@@ -30,8 +31,8 @@
           <UButton
             size="sm"
             color="neutral"
-            variant="soft"
-            icon="i-heroicons-folder-open"
+            variant="outline"
+            icon="i-ph-folder-open-bold"
             class="h-8 min-w-0 flex-1 justify-start rounded-xl px-3"
             @click="
               () => {
@@ -46,7 +47,7 @@
             size="sm"
             :color="selectedTab === 'all' ? 'neutral' : 'primary'"
             variant="soft"
-            icon="i-heroicons-funnel"
+            icon="i-ph-funnel-bold"
             class="h-8 shrink-0 rounded-xl px-3"
             @click="
               () => {
@@ -66,7 +67,7 @@
 
         <div
           v-else-if="filteredTemplates.length === 0"
-          class="rounded-xl border border-dashed border-default/80 py-8 text-center text-sm text-muted mx-2"
+          class="rounded-xl border border-dashed border-default py-8 text-center text-sm text-muted mx-2"
         >
           {{ t('sidebar_no_templates') }}
         </div>
@@ -75,7 +76,7 @@
           v-for="plan in filteredTemplates"
           v-else
           :key="plan.id"
-          class="w-full text-left p-3 rounded-xl border border-default/70 bg-default transition hover:border-primary/50 group"
+          class="w-full text-left p-3 rounded-xl border border-default bg-default transition hover:border-primary/50 group"
           @click="
             () => {
               void selectPlan(plan.id)
@@ -88,7 +89,7 @@
             </div>
             <UIcon
               v-if="plan.isFavorite"
-              name="i-heroicons-star-solid"
+              name="i-ph-star-bold"
               class="w-3.5 h-3.5 text-warning shrink-0"
             />
           </div>
@@ -98,11 +99,11 @@
           <div class="mt-2 flex items-center justify-between text-2xs text-muted">
             <div class="flex items-center gap-3">
               <span class="flex items-center gap-1">
-                <UIcon name="i-heroicons-cube-transparent" class="w-3.5 h-3.5" />
+                <UIcon name="i-ph-package-bold" class="w-3.5 h-3.5" />
                 {{ t('sidebar_block_count', { count: plan._count?.blocks || 0 }) }}
               </span>
               <span v-if="plan.primarySport" class="flex items-center gap-1">
-                <UIcon name="i-heroicons-tag" class="w-3.5 h-3.5" />
+                <UIcon name="i-ph-tag-bold" class="w-3.5 h-3.5" />
                 {{ plan.primarySport }}
               </span>
             </div>
@@ -121,7 +122,7 @@
           size="xs"
           color="neutral"
           variant="ghost"
-          icon="i-heroicons-chevron-left"
+          icon="i-ph-caret-left-bold"
           class="rounded-xl"
           @click="
             () => {
@@ -135,7 +136,7 @@
           size="xs"
           color="neutral"
           variant="ghost"
-          icon="i-heroicons-arrow-top-right-on-square"
+          icon="i-ph-arrow-square-out-bold"
           class="rounded-xl"
           :title="t('sidebar_open_library')"
           @click="
@@ -165,11 +166,13 @@
           <div
             v-for="(block, bIdx) in detailedPlan.blocks as any[]"
             :key="block.id"
-            class="rounded-xl border border-default/70 bg-muted/5 overflow-hidden"
+            class="rounded-xl border border-default bg-muted overflow-hidden"
           >
             <!-- Block Header -->
             <div
-              class="flex items-center justify-between bg-muted/10 px-3 py-2.5 cursor-pointer border-b border-default/40"
+              v-press
+              :aria-expanded="expandedBlockIds.includes(block.id)"
+              class="flex items-center justify-between bg-muted px-3 py-2.5 cursor-pointer border-b border-default"
               @click="
                 () => {
                   void toggleBlock(block.id)
@@ -180,8 +183,8 @@
                 <UIcon
                   :name="
                     expandedBlockIds.includes(block.id)
-                      ? 'i-heroicons-chevron-down'
-                      : 'i-heroicons-chevron-right'
+                      ? 'i-ph-caret-down-bold'
+                      : 'i-ph-caret-right-bold'
                   "
                   class="h-3.5 w-3.5 shrink-0 text-muted"
                 />
@@ -198,7 +201,9 @@
             <div v-if="expandedBlockIds.includes(block.id)" class="divide-y divide-default/30">
               <div v-for="week in block.weeks" :key="week.id" class="flex flex-col">
                 <div
-                  class="flex items-center justify-between px-6 py-2 cursor-pointer hover:bg-muted/10 transition-colors"
+                  v-press
+                  :aria-expanded="expandedWeekIds.includes(week.id)"
+                  class="flex items-center justify-between px-6 py-2 cursor-pointer hover:bg-muted transition-colors"
                   :class="{ 'bg-primary/5': expandedWeekIds.includes(week.id) }"
                   @click="
                     () => {
@@ -210,8 +215,8 @@
                     <UIcon
                       :name="
                         expandedWeekIds.includes(week.id)
-                          ? 'i-heroicons-chevron-down'
-                          : 'i-heroicons-chevron-right'
+                          ? 'i-ph-caret-down-bold'
+                          : 'i-ph-caret-right-bold'
                       "
                       class="h-3 w-3 shrink-0 text-muted"
                     />
@@ -225,15 +230,12 @@
                 </div>
 
                 <!-- Workouts in Week -->
-                <div
-                  v-if="expandedWeekIds.includes(week.id)"
-                  class="bg-muted/10 px-4 py-2 space-y-2"
-                >
+                <div v-if="expandedWeekIds.includes(week.id)" class="bg-muted px-4 py-2 space-y-2">
                   <div
                     v-for="workout in week.workouts"
                     :key="workout.id"
                     draggable="true"
-                    class="group relative cursor-grab rounded-xl border border-default/80 bg-default p-2 transition hover:border-primary/40 active:cursor-grabbing"
+                    class="group relative cursor-grab rounded-xl border border-default bg-default p-2 transition hover:border-primary/40 active:cursor-grabbing"
                     @dragstart="onWorkoutDragStart($event, workout)"
                   >
                     <div class="flex items-center justify-between gap-2">
@@ -244,10 +246,7 @@
                           {{ workout.title }}
                         </div>
                         <div class="flex items-center gap-1.5 mt-0.5">
-                          <UIcon
-                            :name="getWorkoutIcon(workout.type)"
-                            class="h-3 w-3 text-primary/70"
-                          />
+                          <UiSportIcon :type="workout.type" size="xs" />
                           <span class="text-xs text-muted">
                             {{
                               t('sidebar_day', { number: ((workout.dayIndex as number) || 0) + 1 })
@@ -267,7 +266,7 @@
                           size="xs"
                           color="primary"
                           variant="ghost"
-                          icon="i-heroicons-plus"
+                          icon="i-ph-plus-bold"
                           class="h-6 w-6 p-0 rounded-lg opacity-60 group-hover:opacity-100"
                           @click.stop
                         />
@@ -307,7 +306,6 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { getWorkoutIcon } from '~/utils/activity-types'
   import LibraryScopeModal from '~/components/library/LibraryScopeModal.vue'
   import TrainingPlanFolderSelector from '~/components/plans/library/TrainingPlanFolderSelector.vue'
 
@@ -459,7 +457,7 @@
   function getScheduleActions(workout: any) {
     return (props.scheduleTargets || []).map((target) => ({
       label: target.label,
-      icon: 'i-heroicons-calendar-days',
+      icon: 'i-ph-calendar-dots-bold',
       onSelect: () =>
         emit('schedule-template', {
           template: workout,

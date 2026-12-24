@@ -19,7 +19,7 @@ Unlike systems that reset on the 1st of the month, Coach Watts uses **Rolling Wi
 
 Defined in the registry for each operation/tier:
 
-- `MEASURE`: Usage is calculated and displayed. If a user exceeds the limit, the system logs it but allows the operation to proceed.
+- `MEASURE`: Usage is calculated and displayed. If a user exceeds the limit, the operation still proceeds. `/api/profile/quotas` leaves these allowances out. Voice notes, read aloud, recommendation updates and AI food logging are measured.
 - `STRICT`: If the user exceeds the limit, the system throws a `429 Too Many Requests` error and prevents the AI call.
 
 ## 3. Architecture
@@ -54,7 +54,12 @@ The engine performs high-performance raw SQL queries against the `LlmUsage` tabl
 
 ### 3.3 Data Source
 
-The system uses the existing `LlmUsage` table. Every successful LLM call (where `success: true`) counts towards the quota.
+The system uses the existing `LlmUsage` table. Every successful LLM call (`success: true`, `counted: true`) that logs an operation of the allowance counts towards it.
+
+An allowance counts rows of its own name, unless `quotaUsageOperations` in the registry lists others for it (for example `adjust_structured_workout` counts towards `generate_structured_workout`). Plan adherence checks and weekly reports log their own operation and take nothing from the workout analysis and report allowances. Two rules apply:
+
+- One action of the athlete costs one unit. Supporting calls (chat titles, the draft of an ad-hoc workout, whose structure takes the unit) are not listed.
+- Work that starts automatically does not use up what the athlete can start by hand. It logs `counted: false` and has its own bound, such as the recommendations that follow a refresh of the score explanations.
 
 ## 4. Admin & Monitoring
 
@@ -115,4 +120,6 @@ To update a limit or add a new operation:
 1.  Open `server/utils/quotas/registry.ts`.
 2.  Update the `QuotaOperation` type.
 3.  Add/Update the definition in the `QUOTA_REGISTRY` object.
-4.  If the operation has variations (e.g., `chat_ws` vs `chat`), add a mapping in the `mapOperationToQuota` function.
+4.  If the feature logs its usage under another name, add that name to `QUOTA_USAGE_OPERATIONS`.
+5.  Add the operation to `QuotaPaywallOperation` (`shared/quota-paywall.ts`) and its name (`operation_<id>`) to `app/i18n/*/quotas.json`.
+6.  If the operation has variations (e.g., `chat_ws` vs `chat`), add a mapping in the `mapOperationToQuota` function.

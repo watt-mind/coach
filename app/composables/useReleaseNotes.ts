@@ -1,39 +1,26 @@
+import type { ReleaseNote } from '#shared/release-notes'
+
 export const useReleaseNotes = () => {
   const STORAGE_KEY = 'coach-wattz-last-seen-release'
-  const config = useRuntimeConfig()
 
-  // State
-  const hasNewRelease = ref(false)
-  const currentReleaseContent = ref<string | null>(null)
-  const isReleaseModalOpen = ref(false)
-  const loading = ref(false)
+  // Shared: the dashboard menu opens the message that another component shows.
+  const hasNewRelease = useState('release-notes-new', () => false)
+  const currentRelease = useState<ReleaseNote | null>('release-notes-current', () => null)
+  const isReleaseModalOpen = useState('release-notes-open', () => false)
+  const loading = useState('release-notes-loading', () => false)
 
-  // Actions
+  /** Stored without the v, as in earlier versions of the app. */
+  const seenValue = (release: ReleaseNote) => release.version.replace(/^v/, '')
+
   async function checkForNewRelease() {
-    // Only run on client side because we need localStorage
+    // localStorage only exists in the browser.
     if (import.meta.server) return
 
     loading.value = true
     try {
-      const { version, content } = (await ($fetch as any)('/api/releases/current')) as {
-        version: string
-        content: string | null
-      }
-
-      if (!content) {
-        hasNewRelease.value = false
-        return
-      }
-
-      const lastSeenVersion = localStorage.getItem(STORAGE_KEY)
-
-      // If we haven't seen this version yet, mark as new
-      if (lastSeenVersion !== version) {
-        hasNewRelease.value = true
-        currentReleaseContent.value = content
-      } else {
-        hasNewRelease.value = false
-      }
+      const release = await $fetch('/api/releases/current')
+      currentRelease.value = release
+      hasNewRelease.value = !!release && localStorage.getItem(STORAGE_KEY) !== seenValue(release)
     } catch (error) {
       console.error('Failed to check for release notes:', error)
       hasNewRelease.value = false
@@ -43,8 +30,9 @@ export const useReleaseNotes = () => {
   }
 
   function markAsSeen() {
-    const version = config.public.version as string
-    localStorage.setItem(STORAGE_KEY, version)
+    if (currentRelease.value) {
+      localStorage.setItem(STORAGE_KEY, seenValue(currentRelease.value))
+    }
     hasNewRelease.value = false
     isReleaseModalOpen.value = false
   }
@@ -55,7 +43,7 @@ export const useReleaseNotes = () => {
 
   return {
     hasNewRelease,
-    currentReleaseContent,
+    currentRelease,
     isReleaseModalOpen,
     loading,
     checkForNewRelease,

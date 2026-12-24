@@ -2,6 +2,8 @@
   import { useTranslate } from '@tolgee/vue'
   import CoachJoinPage from '~/components/public/CoachJoinPage.vue'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('coaching')
   const { t: tp } = useTranslate('public-coach')
 
@@ -9,13 +11,15 @@
   const router = useRouter()
   const toast = useToast()
   const { data: session } = useAuth()
+  const localePath = useLocalePath()
+  const { enumLabel } = useEnumLabel()
 
   // Public invite landing page: reachable signed-out *and* signed-in, so it must
   // not pick up the `guest` middleware (which bounces authenticated visitors to
-  // /dashboard). `layout: false` matches the sibling branded join page at
-  // `coach/[slug]/join.vue`, which renders the same CoachJoinPage full-bleed.
+  // /dashboard).
   definePageMeta({
-    layout: false,
+    layout: 'public',
+    startInPage: true,
     auth: false
   })
 
@@ -29,6 +33,24 @@
   const brandedJoin = computed(
     () => invite.value?.type === 'ATHLETE_INVITE' && invite.value?.coachJoin
   )
+  const inviteTitle = computed(() =>
+    invite.value?.type === 'TEAM'
+      ? t.value('join_title_team', 'Join team')
+      : invite.value?.type === 'COACHING'
+        ? t.value('join_title_athlete', 'Connect with athlete')
+        : t.value('join_title_coach', 'Connect with coach')
+  )
+  // The branded page names itself after the coach.
+  useSeoMeta({
+    title: () =>
+      brandedJoin.value
+        ? undefined
+        : error.value
+          ? t.value('join_not_found_title', 'Invitation not found')
+          : invite.value
+            ? `${inviteTitle.value}: ${invite.value.name}`
+            : undefined
+  })
   const signupUrl = computed(
     () => `/join?callbackUrl=${encodeURIComponent(`/join/${code.value}?accept=1`)}`
   )
@@ -43,7 +65,7 @@
       invite.value = await $fetch<any, string & {}>(`/api/join/${code.value}`)
     } catch (err: any) {
       error.value =
-        err.data?.message || t.value('join_error_default', 'Invalid or expired invitation code.')
+        serverError(err) || t.value('join_error_default', 'Invalid or expired invitation code.')
     } finally {
       loading.value = false
     }
@@ -81,7 +103,7 @@
     } catch (err: any) {
       toast.add({
         title: t.value('join_toast_failed', 'Failed to join: {message}', {
-          message: err.data?.message || t.value('join_toast_unknown_error', 'Unknown error')
+          message: serverError(err) || t.value('join_toast_unknown_error', 'Unknown error')
         }),
         color: 'error'
       })
@@ -122,155 +144,112 @@
     @join="acceptJoin"
   />
 
-  <div v-else class="min-h-screen bg-gray-50 dark:bg-gray-950 flex items-center justify-center p-4">
-    <UCard class="w-full max-w-md overflow-hidden">
-      <div v-if="loading" class="p-8 text-center space-y-4">
-        <UIcon
-          name="i-heroicons-arrow-path"
-          class="w-12 h-12 text-primary-500 animate-spin mx-auto"
-        />
-        <p class="text-neutral-500 font-medium">
-          {{ t('join_checking', 'Checking invitation...') }}
-        </p>
+  <div v-else class="public-wrap py-10 lg:py-16">
+    <div
+      class="mx-auto w-full max-w-lg rounded-xl border border-default bg-default px-5 py-8 sm:px-10 sm:py-10"
+    >
+      <div v-if="loading" class="flex items-center justify-center gap-3 py-8" role="status">
+        <UIcon name="i-ph-circle-notch-bold" class="size-6 animate-spin text-primary" />
+        <p class="text-muted">{{ t('join_checking', 'Checking invitation...') }}</p>
       </div>
 
-      <div v-else-if="error" class="p-8 text-center space-y-6">
-        <div class="bg-error-50 dark:bg-error-950/20 p-4 rounded-full inline-block">
-          <UIcon name="i-heroicons-exclamation-triangle" class="w-12 h-12 text-error-500" />
-        </div>
-        <div class="space-y-2">
-          <h1 class="text-2xl font-black text-gray-900 dark:text-white uppercase">
-            {{ t('join_not_found_title', 'Invite Not Found') }}
-          </h1>
-          <p class="text-neutral-500">{{ error }}</p>
-        </div>
-        <UButton
-          v-if="session"
-          to="/dashboard"
-          color="neutral"
-          variant="ghost"
-          :label="t('join_back_to_dashboard', 'Back to Dashboard')"
-          block
-          size="lg"
-        />
-        <div v-else class="space-y-2">
-          <UButton to="/" color="primary" :label="tp('go_home')" block size="lg" />
+      <template v-else-if="error">
+        <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+          {{ t('join_not_found_title', 'Invitation not found') }}
+        </h1>
+        <p class="mt-3 text-muted">{{ error }}</p>
+        <div class="mt-8 space-y-3">
           <UButton
-            to="/login"
+            v-if="session"
+            to="/dashboard"
+            block
+            size="xl"
+            class="min-h-12"
+            :label="t('join_back_to_dashboard', 'Back to dashboard')"
+          />
+          <template v-else>
+            <UButton
+              :to="localePath('/')"
+              block
+              size="xl"
+              class="min-h-12"
+              :label="tp('go_home')"
+            />
+            <UButton
+              to="/login"
+              color="neutral"
+              variant="outline"
+              block
+              size="xl"
+              class="min-h-12"
+              :label="tp('log_in')"
+            />
+          </template>
+        </div>
+      </template>
+
+      <template v-else-if="invite">
+        <UAvatar
+          v-if="invite.type !== 'TEAM'"
+          :src="invite.image || undefined"
+          :alt="invite.name"
+          class="mb-5 size-16 text-xl"
+        />
+        <p class="text-muted">{{ inviteTitle }}</p>
+        <h1 class="mt-1 text-3xl font-semibold tracking-tight break-words text-highlighted">
+          {{ invite.name }}
+        </h1>
+        <p v-if="invite.description" class="mt-3 break-words text-default">
+          {{ invite.description }}
+        </p>
+        <p
+          v-if="invite.type === 'ATHLETE_INVITE' && invite.email"
+          class="mt-3 break-words text-muted"
+        >
+          {{
+            t('join_reserved_for', 'This invitation is reserved for {email}.', {
+              email: invite.email
+            })
+          }}
+        </p>
+        <ul v-if="invite.type === 'TEAM'" class="mt-4 space-y-1 text-muted">
+          <li>{{ t('join_role', 'Role: {role}', { role: enumLabel(invite.role) }) }}</li>
+          <li v-if="invite.groupName">
+            {{ t('join_group', 'Group: {group}', { group: invite.groupName }) }}
+          </li>
+        </ul>
+
+        <div class="mt-8 space-y-3">
+          <UButton
+            size="xl"
+            block
+            class="min-h-12"
+            :loading="joining"
+            @click="
+              () => {
+                void acceptJoin()
+              }
+            "
+          >
+            {{
+              session ? t('join_accept', 'Accept invitation') : t('join_login', 'Log in to join')
+            }}
+          </UButton>
+          <p v-if="!session" class="text-center text-sm text-muted">
+            {{ t('join_account_required', 'You must have a Coach Watts account to join') }}
+          </p>
+          <UButton
+            v-if="session"
+            to="/dashboard"
             color="neutral"
             variant="ghost"
-            :label="tp('log_in')"
             block
-            size="lg"
+            size="xl"
+            class="min-h-12"
+            :label="t('join_not_now', 'Not now')"
           />
         </div>
-      </div>
-
-      <div v-else-if="invite" class="p-0">
-        <!-- Hero Header -->
-        <div class="bg-primary-600 p-8 text-center text-white space-y-2 relative overflow-hidden">
-          <div class="relative z-10">
-            <p class="text-[10px] font-black uppercase tracking-[0.2em] opacity-80">
-              {{ t('join_eyebrow', "You've been invited") }}
-            </p>
-            <h1 class="text-3xl font-black uppercase tracking-tight leading-none">
-              {{
-                invite.type === 'TEAM'
-                  ? t('join_title_team', 'Join Team')
-                  : t('join_title_coach', 'Connect with Coach')
-              }}
-            </h1>
-          </div>
-          <!-- Decorative Background -->
-          <div class="absolute inset-0 opacity-10 pointer-events-none">
-            <UIcon
-              name="i-lucide-users"
-              class="w-64 h-64 -bottom-12 -right-12 absolute transform rotate-12"
-            />
-          </div>
-        </div>
-
-        <div class="p-8 space-y-8">
-          <!-- Content -->
-          <div class="flex flex-col items-center text-center space-y-4">
-            <UAvatar
-              v-if="invite.image"
-              :src="invite.image"
-              :alt="invite.name"
-              size="2xl"
-              class="ring-4 ring-primary-500/20"
-            />
-            <div v-else class="bg-primary-50 dark:bg-primary-950/30 p-6 rounded-full">
-              <UIcon
-                :name="invite.type === 'TEAM' ? 'i-heroicons-user-group' : 'i-heroicons-user'"
-                class="w-12 h-12 text-primary-600 dark:text-primary-400"
-              />
-            </div>
-
-            <div class="space-y-1">
-              <h2 class="text-2xl font-bold text-gray-900 dark:text-white">{{ invite.name }}</h2>
-              <p v-if="invite.description" class="text-sm text-neutral-500 italic max-w-xs">
-                "{{ invite.description }}"
-              </p>
-              <p
-                v-if="invite.type === 'ATHLETE_INVITE' && invite.email"
-                class="text-xs text-neutral-500 max-w-xs"
-              >
-                {{
-                  t('join_reserved_for', 'This invitation is reserved for {email}.', {
-                    email: invite.email
-                  })
-                }}
-              </p>
-              <div v-if="invite.type === 'TEAM'" class="mt-4 flex flex-wrap justify-center gap-2">
-                <UBadge color="neutral" variant="subtle" size="xs" class="font-bold uppercase">
-                  {{ t('join_role', 'Role: {role}', { role: invite.role }) }}
-                </UBadge>
-                <UBadge
-                  v-if="invite.groupName"
-                  color="primary"
-                  variant="subtle"
-                  size="xs"
-                  class="font-bold uppercase"
-                >
-                  {{ t('join_group', 'Group: {group}', { group: invite.groupName }) }}
-                </UBadge>
-              </div>
-            </div>
-          </div>
-
-          <!-- Actions -->
-          <div class="space-y-3">
-            <UButton
-              color="primary"
-              size="xl"
-              block
-              class="font-black uppercase tracking-wide"
-              :loading="joining"
-              @click="
-                () => {
-                  void acceptJoin()
-                }
-              "
-            >
-              {{
-                session ? t('join_accept', 'Accept Invitation') : t('join_login', 'Login to Join')
-              }}
-            </UButton>
-            <p v-if="!session" class="text-[10px] text-center text-neutral-400 uppercase font-bold">
-              {{ t('join_account_required', 'You must have a Coach Watts account to join') }}
-            </p>
-            <UButton
-              v-if="session"
-              to="/dashboard"
-              color="neutral"
-              variant="ghost"
-              :label="t('join_not_now', 'Not now')"
-              block
-            />
-          </div>
-        </div>
-      </div>
-    </UCard>
+      </template>
+    </div>
   </div>
 </template>

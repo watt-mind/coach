@@ -318,6 +318,55 @@ export const oauthRepository = {
   },
 
   /**
+   * The apps a user authorized. The consent row holds the scopes of the latest authorization
+   * only, while tokens from earlier ones keep theirs, so `scopes` combines both.
+   */
+  async listConsents(userId: string) {
+    const now = new Date()
+    const [consents, tokens] = await Promise.all([
+      prisma.oAuthConsent.findMany({
+        where: { userId },
+        include: {
+          app: {
+            select: {
+              id: true,
+              name: true,
+              logoUrl: true,
+              description: true,
+              homepageUrl: true
+            }
+          }
+        },
+        orderBy: { createdAt: 'desc' }
+      }),
+      prisma.oAuthToken.findMany({
+        where: {
+          userId,
+          OR: [
+            { accessTokenExpiresAt: { gt: now } },
+            {
+              refreshToken: { not: null },
+              refreshTokenRotatedAt: null,
+              OR: [{ refreshTokenExpiresAt: null }, { refreshTokenExpiresAt: { gt: now } }]
+            }
+          ]
+        },
+        select: { appId: true, scopes: true }
+      })
+    ])
+
+    return consents.map((consent) => ({
+      ...consent,
+      scopes: [
+        ...new Set([
+          ...consent.scopes,
+          ...tokens.filter(({ appId }) => appId === consent.appId).flatMap(({ scopes }) => scopes)
+        ])
+      ]
+    }))
+  },
+
+  /**
    * Removes everything a user granted to an app. Returns whether a consent existed.
    */
   async revokeAppAccess(userId: string, appId: string) {

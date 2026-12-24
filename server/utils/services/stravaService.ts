@@ -1,7 +1,6 @@
 import { prisma } from '../db'
-import { deduplicationService } from './deduplicationService'
 import { pbDetectionService } from './pbDetectionService'
-import { attachStreamsToWorkouts } from '../repositories/workoutStreamRepository'
+import { promoteBestDuplicate } from '../duplicate-promotion'
 import { shouldIngestActivities } from '../integration-settings'
 import { dispatchTask } from '../task-dispatcher'
 import { registerTaskHandler } from '../task-registry'
@@ -335,43 +334,7 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
           return { handled: true, message: `Workout ${object_id} not found in DB` }
         }
 
-        if (!workout.isDuplicate) {
-          recalculateFrom = workout.date
-          const duplicates = await tx.workout.findMany({
-            where: { userId, duplicateOf: workout.id },
-            include: { exercises: true }
-          })
-          const hydrated = duplicates.length
-            ? await attachStreamsToWorkouts(duplicates, { fields: [] })
-            : []
-          const ranked = hydrated
-            .map((copy) => ({
-              ...copy,
-              score: deduplicationService.calculateCompletenessScore(copy)
-            }))
-            .sort((a, b) => b.score - a.score)
-          const survivor = ranked[0]
-
-          if (survivor) {
-            if (survivor.date < workout.date) recalculateFrom = survivor.date
-            await tx.workout.update({
-              where: { id: survivor.id, userId },
-              data: {
-                isDuplicate: false,
-                duplicateOf: null,
-                plannedWorkoutId: survivor.plannedWorkoutId || workout.plannedWorkoutId
-              }
-            })
-            await tx.workout.updateMany({
-              where: {
-                userId,
-                id: { in: ranked.slice(1).map((copy) => copy.id) }
-              },
-              data: { isDuplicate: true, duplicateOf: survivor.id }
-            })
-          }
-        }
-
+        recalculateFrom = await promoteBestDuplicate(tx, workout)
         pbTypes = await pbDetectionService.removeForWorkout(userId, workout.id, tx)
         const { plannedWorkoutId } = await tx.workout.delete({
           where: { id: workout.id, userId }

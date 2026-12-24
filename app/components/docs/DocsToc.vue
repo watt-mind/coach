@@ -40,43 +40,26 @@
 
 <template>
   <aside
-    class="sticky top-[--header-height] h-[calc(100vh-var(--header-height))] overflow-y-auto py-8 pl-4"
+    class="sticky top-(--header-height) max-h-[calc(100vh-var(--header-height))] overflow-y-auto py-10"
   >
-    <div class="mb-4">
-      <h3 class="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider">
-        {{ t('docs_toc_title') }}
-      </h3>
-    </div>
+    <h2 class="mb-3 text-sm font-semibold text-highlighted">{{ t('docs_toc_title') }}</h2>
 
-    <nav class="space-y-1">
+    <nav :aria-label="t('docs_toc_title')">
       <template v-for="link in links" :key="link.id">
         <a
-          :href="`#${link.id}`"
-          class="block text-sm py-1 transition-colors border-l-2 pl-3"
+          v-for="item in [link, ...(link.children ?? [])]"
+          :key="item.id"
+          :href="`#${item.id}`"
+          class="block border-l-2 py-1.5 text-sm"
           :class="[
-            activeId === link.id
-              ? 'text-primary-600 dark:text-primary-400 border-primary-600 dark:border-primary-400 font-medium'
-              : 'text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200 border-transparent'
+            item === link ? 'pl-3' : 'pl-6',
+            activeId === item.id
+              ? 'border-primary font-medium text-primary'
+              : 'border-default text-muted hover:text-highlighted'
           ]"
         >
-          {{ link.text }}
+          {{ item.text }}
         </a>
-
-        <template v-if="link.children">
-          <a
-            v-for="child in link.children"
-            :key="child.id"
-            :href="`#${child.id}`"
-            class="block text-sm py-1 transition-colors border-l-2 pl-6"
-            :class="[
-              activeId === child.id
-                ? 'text-primary-600 dark:text-primary-400 border-primary-600 dark:border-primary-400 font-medium'
-                : 'text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200 border-transparent'
-            ]"
-          >
-            {{ child.text }}
-          </a>
-        </template>
       </template>
     </nav>
   </aside>

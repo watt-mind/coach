@@ -1,3 +1,4 @@
+import { getPreferredAthleteName } from '../athlete-identity'
 import { describeMultiDayGoalEvents, multiDayGoalEvents } from '../event-schedule'
 import { prisma } from '../db'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
@@ -360,6 +361,10 @@ export async function buildAthleteContext(
     }
     if (settings.length > 0) {
       athleteContext += `- **Preferences**: ${settings.join(' | ')}\n`
+    }
+    if (!intervalsIntegration) {
+      athleteContext +=
+        '- **Intervals.icu**: not connected. Do not offer to publish or sync workouts there.\n'
     }
 
     if (hrv4tBaseline) {
@@ -734,7 +739,7 @@ export async function buildAthleteContext(
   // Dynamic content (Date, Activity history) is at the BOTTOM.
 
   const persona = userProfile?.aiPersona || 'Supportive'
-  const preferredName = userProfile?.nickname || userProfile?.name?.split(' ')[0] || 'Athlete'
+  const preferredName = getPreferredAthleteName(userProfile)
 
   // Stabilize date for caching (Day precision only)
   const todayDateForContext = getUserLocalDate(userTimezone)
@@ -783,6 +788,7 @@ export async function buildAthleteContext(
     - \`delete_planned_workout\`
     - \`delete_workout\`
     - \`update_training_plan_blocks\`
+    - \`save_to_workout_library\`
     - \`analyze_workout\`
     - \`delete_nutrition_item\`
     - \`update_user_settings\`

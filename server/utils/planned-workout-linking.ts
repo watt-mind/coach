@@ -1,4 +1,5 @@
 import type { PlannedWorkout, Prisma, Workout } from '@prisma/client'
+import { sportProfileTypes } from '../../shared/ski-types'
 import { prisma } from './db'
 import { formatUserDate, getUserTimezone } from './date'
 import { publishActivityEvent } from './activity-realtime'
@@ -14,8 +15,12 @@ type PlannedWorkoutMatch = Pick<
   'id' | 'title' | 'type' | 'durationSec' | 'date' | 'completed' | 'completionStatus'
 >
 
-function workoutTypeMatchesPlan(workoutType: string, planType: string) {
+export function workoutTypeMatchesPlan(workoutType: string, planType: string) {
   if (planType === workoutType) return true
+  // A plan or an activity of the general type Ski matches every kind of skiing.
+  const skiTypes = sportProfileTypes('Ski').map((type) => type.toLowerCase())
+  if (planType === 'ski') return skiTypes.includes(workoutType)
+  if (workoutType === 'ski') return skiTypes.includes(planType)
   if (workoutType.includes('ride') && planType.includes('ride')) return true
   if (workoutType.includes('run') && planType.includes('run')) return true
   return false
@@ -177,7 +182,7 @@ export async function findMatchingPlannedWorkoutForWorkout(
 
     if (bestMatch) {
       console.log(
-        `Multiple matching planned workouts found. Selected best duration match: ${bestMatch.plannedWorkout.title} (Diff: ${bestMatch.diff}s)`
+        `Multiple matching planned workouts found. Selected best duration match: ${bestMatch.plannedWorkout.id} (Diff: ${bestMatch.diff}s)`
       )
       return bestMatch.plannedWorkout
     }

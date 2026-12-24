@@ -15,6 +15,10 @@ export type QuotaOperation =
   | 'meal_recommendation'
   | 'generate_structured_workout'
   | 'wellness_analysis'
+  | 'chat_transcription'
+  | 'chat_tts'
+  | 'generate_recommendations'
+  | 'nutrition_log'
 
 export type EnforcementType = 'STRICT' | 'MEASURE'
 export type ResetType = 'ROLLING' | 'CALENDAR'
@@ -26,6 +30,10 @@ export interface QuotaDefinition {
   resetType?: ResetType
 }
 
+/**
+ * Voice notes, read aloud, recommendation updates and AI food logging are only measured: their
+ * limits were set without figures on real use. Compare them with it before making them STRICT.
+ */
 export const QUOTA_REGISTRY: Record<
   SubscriptionTier,
   Partial<Record<QuotaOperation, QuotaDefinition>>
@@ -49,7 +57,11 @@ export const QUOTA_REGISTRY: Record<
     generate_structured_workout: { limit: 5, window: '7 days', enforcement: 'STRICT' },
     wellness_analysis: { limit: 3, window: '7 days', enforcement: 'STRICT' },
     custom_report_generation: { limit: 1, window: '30 days', enforcement: 'STRICT' },
-    weekly_plan_generation: { limit: 1, window: '7 days', enforcement: 'STRICT' }
+    weekly_plan_generation: { limit: 1, window: '7 days', enforcement: 'STRICT' },
+    chat_transcription: { limit: 10, window: '4 hours', enforcement: 'MEASURE' },
+    chat_tts: { limit: 10, window: '4 hours', enforcement: 'MEASURE' },
+    generate_recommendations: { limit: 2, window: '7 days', enforcement: 'MEASURE' },
+    nutrition_log: { limit: 20, window: '24 hours', enforcement: 'MEASURE' }
   },
   SUPPORTER: {
     chat: { limit: 50, window: '4 hours', enforcement: 'STRICT' },
@@ -70,7 +82,11 @@ export const QUOTA_REGISTRY: Record<
     generate_structured_workout: { limit: 20, window: '7 days', enforcement: 'STRICT' },
     wellness_analysis: { limit: 20, window: '7 days', enforcement: 'STRICT' },
     custom_report_generation: { limit: 5, window: '30 days', enforcement: 'STRICT' },
-    weekly_plan_generation: { limit: 2, window: '7 days', enforcement: 'STRICT' }
+    weekly_plan_generation: { limit: 2, window: '7 days', enforcement: 'STRICT' },
+    chat_transcription: { limit: 100, window: '4 hours', enforcement: 'MEASURE' },
+    chat_tts: { limit: 100, window: '4 hours', enforcement: 'MEASURE' },
+    generate_recommendations: { limit: 10, window: '7 days', enforcement: 'MEASURE' },
+    nutrition_log: { limit: 60, window: '24 hours', enforcement: 'MEASURE' }
   },
   PRO: {
     chat: { limit: 500, window: '4 hours', enforcement: 'STRICT' },
@@ -91,7 +107,11 @@ export const QUOTA_REGISTRY: Record<
     generate_structured_workout: { limit: 250, window: '7 days', enforcement: 'STRICT' },
     wellness_analysis: { limit: 100, window: '7 days', enforcement: 'STRICT' },
     custom_report_generation: { limit: 20, window: '30 days', enforcement: 'STRICT' },
-    weekly_plan_generation: { limit: 5, window: '7 days', enforcement: 'STRICT' }
+    weekly_plan_generation: { limit: 5, window: '7 days', enforcement: 'STRICT' },
+    chat_transcription: { limit: 1000, window: '4 hours', enforcement: 'MEASURE' },
+    chat_tts: { limit: 1000, window: '4 hours', enforcement: 'MEASURE' },
+    generate_recommendations: { limit: 40, window: '7 days', enforcement: 'MEASURE' },
+    nutrition_log: { limit: 200, window: '24 hours', enforcement: 'MEASURE' }
   }
 }
 
@@ -125,7 +145,11 @@ export function mapOperationToQuota(operation: string): QuotaOperation | null {
     'activity_recommendation',
     'meal_recommendation',
     'generate_structured_workout',
-    'wellness_analysis'
+    'wellness_analysis',
+    'chat_transcription',
+    'chat_tts',
+    'generate_recommendations',
+    'nutrition_log'
   ]
 
   if (validOps.includes(operation)) return operation as QuotaOperation
@@ -133,19 +157,33 @@ export function mapOperationToQuota(operation: string): QuotaOperation | null {
   return null
 }
 
-/** Both are one allowance: every finished structure run takes a unit of it. */
-const STRUCTURE_USAGE_OPERATIONS = ['generate_structured_workout', 'adjust_structured_workout']
+/**
+ * The logged `LlmUsage` operations that take a unit of an allowance, where they are not just the
+ * operation itself. One action of the athlete must log exactly one counted row of its group:
+ * supporting calls (chat titles, the draft of an ad-hoc workout) are left out on purpose.
+ */
+const QUOTA_USAGE_OPERATIONS: Partial<Record<QuotaOperation, string[]>> = {
+  generate_structured_workout: ['generate_structured_workout', 'adjust_structured_workout'],
+  chat_tts: ['chat_tts', 'chat_tts_preview'],
+  nutrition_log: ['LOG_NUTRITION_AI']
+}
 
 /** The logged `LlmUsage` operations that count against the allowance of `operation`. */
 export function quotaUsageOperations(operation: string): string[] {
-  return STRUCTURE_USAGE_OPERATIONS.includes(operation) ? STRUCTURE_USAGE_OPERATIONS : [operation]
+  const canonical = mapOperationToQuota(operation)
+  if (canonical) return QUOTA_USAGE_OPERATIONS[canonical] ?? [canonical]
+
+  return (
+    Object.values(QUOTA_USAGE_OPERATIONS).find((group) => group.includes(operation)) ?? [operation]
+  )
 }
 
 /**
  * Feature codes shared with API clients (mobile app, MCP) so a 429 identifies
  * *what* was limited without parsing operation names or English copy.
  * Operations without a client-facing feature are omitted; clients then fall back
- * to the feature they asked for.
+ * to the feature they asked for. Each code belongs to one operation: clients look up an
+ * allowance by its code.
  */
 export const QUOTA_FEATURE_BY_OPERATION: Partial<Record<QuotaOperation, string>> = {
   chat: 'COACH_CHAT',

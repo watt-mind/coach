@@ -11,14 +11,14 @@
     <template #header>
       <div class="flex items-center justify-between w-full">
         <div class="flex items-center gap-2">
-          <UIcon name="i-heroicons-magnifying-glass-circle" class="w-6 h-6 text-primary-500" />
+          <UIcon name="i-ph-magnifying-glass-bold" class="w-6 h-6 text-muted" />
           <h3 class="text-base font-semibold text-highlighted">{{ t('search_title') }}</h3>
         </div>
         <UButton
           :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
           color="neutral"
           variant="ghost"
-          icon="i-heroicons-x-mark"
+          icon="i-ph-x-bold"
           @click="
             () => {
               isOpen = false
@@ -33,10 +33,11 @@
         <!-- Search mode tabs -->
         <div class="flex border-b border-default pb-2 gap-2">
           <UButton
+            :aria-pressed="searchMode === 'keyword'"
             :color="searchMode === 'keyword' ? 'primary' : 'neutral'"
             :variant="searchMode === 'keyword' ? 'solid' : 'ghost'"
             size="sm"
-            icon="i-heroicons-magnifying-glass"
+            icon="i-ph-magnifying-glass-bold"
             @click="
               () => {
                 searchMode = 'keyword'
@@ -46,10 +47,11 @@
             {{ t('search_tab_keyword') }}
           </UButton>
           <UButton
+            :aria-pressed="searchMode === 'barcode'"
             :color="searchMode === 'barcode' ? 'primary' : 'neutral'"
             :variant="searchMode === 'barcode' ? 'solid' : 'ghost'"
             size="sm"
-            icon="i-heroicons-qr-code"
+            icon="i-ph-qr-code-bold"
             @click="
               () => {
                 searchMode = 'barcode'
@@ -64,8 +66,9 @@
         <div v-if="searchMode === 'keyword'" class="space-y-2">
           <UInput
             v-model="searchQuery"
+            :aria-label="t('search_placeholder')"
             :placeholder="t('search_placeholder')"
-            icon="i-heroicons-magnifying-glass"
+            icon="i-ph-magnifying-glass-bold"
             class="w-full"
             :loading="loading"
           />
@@ -75,8 +78,9 @@
         <div v-else class="flex gap-2">
           <UInput
             v-model="barcodeQuery"
+            :aria-label="t('barcode_placeholder')"
             :placeholder="t('barcode_placeholder')"
-            icon="i-heroicons-qr-code"
+            icon="i-ph-qr-code-bold"
             class="flex-1"
             :loading="loading"
             @keyup.enter="performBarcodeLookup"
@@ -89,9 +93,9 @@
         <!-- Error / Warning Alert -->
         <div
           v-if="errorMessage"
-          class="p-3 text-sm rounded-lg bg-error-50 dark:bg-error-950/40 border border-error-200 dark:border-error-800 text-error-700 dark:text-error-300 flex items-center gap-2"
+          class="p-3 text-sm rounded-lg bg-error/5 text-error flex items-center gap-2"
         >
-          <UIcon name="i-heroicons-exclamation-triangle" class="w-4 h-4 shrink-0" />
+          <UIcon name="i-ph-warning-bold" class="w-4 h-4 shrink-0" />
           <span>{{ errorMessage }}</span>
         </div>
 
@@ -100,11 +104,13 @@
           <div
             v-for="item in items"
             :key="item.barcode || item.external_key || item.name"
+            v-press
+            :aria-pressed="selectedItem === item"
             class="p-3 rounded-lg border transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-2"
             :class="
               selectedItem === item
-                ? 'border-primary-500 bg-primary-50/50 dark:bg-primary-950/30'
-                : 'border-default hover:border-accented bg-muted/50'
+                ? 'border-primary bg-primary/10'
+                : 'border-default hover:border-accented bg-muted'
             "
             @click="selectItem(item)"
           >
@@ -123,9 +129,7 @@
               </p>
             </div>
             <div class="flex items-center gap-2 text-xs font-mono">
-              <span
-                class="px-2 py-1 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 font-semibold"
-              >
+              <span class="px-2 py-1 rounded bg-warning/10 text-warning font-semibold">
                 {{ Math.round(item.nutrients_per_100g.calories_kcal) }} kcal
               </span>
               <span class="text-toned">
@@ -145,15 +149,10 @@
         </div>
 
         <!-- Portion Size Calculator -->
-        <div
-          v-if="selectedItem"
-          class="p-4 rounded-xl border border-primary-200 dark:border-primary-800 bg-primary-50/30 dark:bg-primary-950/20 space-y-3"
-        >
+        <div v-if="selectedItem" class="p-4 rounded-xl bg-muted space-y-3">
           <div class="flex items-center justify-between">
-            <h4
-              class="text-sm font-semibold text-primary-700 dark:text-primary-300 flex items-center gap-1.5"
-            >
-              <UIcon name="i-heroicons-calculator" class="w-4 h-4" />
+            <h4 class="text-sm font-semibold text-primary flex items-center gap-1.5">
+              <UIcon name="i-ph-calculator-bold" class="w-4 h-4" />
               {{ t('portion_calculator') }}
             </h4>
             <span class="text-xs font-medium text-muted">
@@ -196,40 +195,34 @@
           </div>
 
           <!-- Calculated Macros Summary -->
-          <div
-            class="grid grid-cols-4 gap-2 text-center pt-2 border-t border-primary-200/60 dark:border-primary-800/60"
-          >
-            <div class="p-2 rounded bg-elevated/80">
+          <div class="grid grid-cols-4 gap-2 text-center pt-2 border-t border-primary/25">
+            <div>
               <div class="text-xs text-muted font-medium">
                 {{ t('history_table_calories') }}
               </div>
-              <div class="text-base font-semibold text-amber-600 dark:text-amber-400">
+              <div class="text-base font-semibold text-warning">
                 {{ calculatedPortion.calories }}
               </div>
             </div>
-            <div class="p-2 rounded bg-elevated/80">
+            <div>
               <div class="text-xs text-muted font-medium">
                 {{ t('history_table_carbs') }}
               </div>
-              <div class="text-base font-semibold text-blue-600 dark:text-blue-400">
-                {{ calculatedPortion.carbs_g }}g
-              </div>
+              <div class="text-base font-semibold text-info">{{ calculatedPortion.carbs_g }}g</div>
             </div>
-            <div class="p-2 rounded bg-elevated/80">
+            <div>
               <div class="text-xs text-muted font-medium">
                 {{ t('history_table_protein') }}
               </div>
-              <div class="text-base font-semibold text-emerald-600 dark:text-emerald-400">
+              <div class="text-base font-semibold text-success">
                 {{ calculatedPortion.protein_g }}g
               </div>
             </div>
-            <div class="p-2 rounded bg-elevated/80">
+            <div>
               <div class="text-xs text-muted font-medium">
                 {{ t('history_table_fat') }}
               </div>
-              <div class="text-base font-semibold text-rose-600 dark:text-rose-400">
-                {{ calculatedPortion.fat_g }}g
-              </div>
+              <div class="text-base font-semibold text-error">{{ calculatedPortion.fat_g }}g</div>
             </div>
           </div>
         </div>
@@ -237,10 +230,10 @@
     </template>
 
     <template #footer>
-      <div class="flex justify-between w-full">
+      <div class="flex justify-end gap-2 w-full">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isOpen = false
@@ -251,7 +244,7 @@
         </UButton>
         <UButton
           color="primary"
-          icon="i-heroicons-plus"
+          icon="i-ph-plus-bold"
           :disabled="!selectedItem"
           @click="confirmSelection"
         >
@@ -265,6 +258,8 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { ref, computed, watch } from 'vue'
+
+  const { serverError } = useServerMessage()
 
   const { t } = useTranslate('nutrition')
 
@@ -331,7 +326,7 @@
       } catch (err: any) {
         if (requestId !== latestRequest) return
         console.error('Failed to search food database:', err)
-        errorMessage.value = err.data?.message || t.value('search_error')
+        errorMessage.value = serverError(err) || t.value('search_error')
         items.value = []
         selectedItem.value = null
       } finally {
@@ -366,7 +361,7 @@
       items.value = []
       selectedItem.value = null
       errorMessage.value =
-        err.data?.message || t.value('barcode_not_found', { barcode: barcodeQuery.value })
+        serverError(err) || t.value('barcode_not_found', { barcode: barcodeQuery.value })
     } finally {
       if (requestId === latestRequest) loading.value = false
     }

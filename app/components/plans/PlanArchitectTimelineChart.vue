@@ -1,10 +1,11 @@
 <template>
   <div class="h-[320px] w-full">
-    <Chart type="bar" :data="chartData" :options="chartOptions" />
+    <Chart type="bar" :aria-label="label" :data="chartData" :options="chartOptions" />
   </div>
 </template>
 
 <script setup lang="ts">
+  import { chartAlpha, chartColors, type ChartColor } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { ensureChartJsAnnotationDefaults } from '~/utils/chartjs-annotation'
   import { Chart } from 'vue-chartjs'
@@ -22,6 +23,7 @@
   } from 'chart.js'
 
   const { t } = useTranslate('plans')
+  const { colors: theme } = useTheme()
 
   ChartJS.register(
     CategoryScale,
@@ -40,6 +42,8 @@
   type ChartMetric = 'tss' | 'minutes'
 
   const props = defineProps<{
+    /** What the chart shows, for screen readers. */
+    label?: string
     metric: ChartMetric
     selectedWeekId?: string | null
     weeks: Array<{
@@ -78,52 +82,29 @@
     const type = String(blockType || '').toUpperCase()
     const even = index % 2 === 0
 
-    if (type.includes('BUILD')) {
-      return even ? 'rgba(16, 185, 129, 0.08)' : 'rgba(16, 185, 129, 0.06)'
-    }
+    return chartAlpha(blockColor(type), even ? 0.07 : 0.11)
+  }
 
-    if (type.includes('PEAK')) {
-      return even ? 'rgba(14, 165, 233, 0.08)' : 'rgba(14, 165, 233, 0.06)'
-    }
-
+  function blockColor(type: string): ChartColor {
+    if (type.includes('BUILD')) return 'green'
+    if (type.includes('PEAK')) return 'cyan'
     if (type.includes('RECOVERY') || type.includes('DELOAD') || type.includes('TAPER')) {
-      return even ? 'rgba(245, 158, 11, 0.08)' : 'rgba(245, 158, 11, 0.06)'
+      return 'amber'
     }
-
-    if (type.includes('BASE')) {
-      return even ? 'rgba(34, 197, 94, 0.08)' : 'rgba(34, 197, 94, 0.06)'
-    }
-
-    return even ? 'rgba(148, 163, 184, 0.05)' : 'rgba(148, 163, 184, 0.035)'
+    return type.includes('BASE') ? 'blue' : 'gray'
   }
 
   function blockBorder(blockType: string) {
-    const type = String(blockType || '').toUpperCase()
-
-    if (type.includes('BUILD')) return 'rgba(16, 185, 129, 0.22)'
-    if (type.includes('PEAK')) return 'rgba(14, 165, 233, 0.22)'
-    if (type.includes('RECOVERY') || type.includes('DELOAD') || type.includes('TAPER')) {
-      return 'rgba(245, 158, 11, 0.22)'
-    }
-    if (type.includes('BASE')) return 'rgba(34, 197, 94, 0.22)'
-
-    return 'rgba(148, 163, 184, 0.16)'
+    return chartAlpha(blockColor(String(blockType || '').toUpperCase()), 0.3)
   }
 
-  function activityColor(label: string) {
-    if (label === 'Run') return 'rgba(16, 185, 129, 0.22)'
-    if (label === 'Ride') return 'rgba(14, 165, 233, 0.22)'
-    if (label === 'Gym') return 'rgba(217, 70, 239, 0.22)'
-    if (label === 'Rest/Recovery') return 'rgba(245, 158, 11, 0.22)'
-    return 'rgba(148, 163, 184, 0.22)'
-  }
-
-  function activityBorder(label: string) {
-    if (label === 'Run') return 'rgba(16, 185, 129, 0.5)'
-    if (label === 'Ride') return 'rgba(14, 165, 233, 0.5)'
-    if (label === 'Gym') return 'rgba(217, 70, 239, 0.5)'
-    if (label === 'Rest/Recovery') return 'rgba(245, 158, 11, 0.5)'
-    return 'rgba(148, 163, 184, 0.45)'
+  // The same sport colours as the week table and the sport icons.
+  const activityColors: Record<string, ChartColor> = {
+    Run: 'orange',
+    Ride: 'green',
+    Gym: 'purple',
+    'Rest/Recovery': 'amber',
+    Other: 'gray'
   }
 
   const activityKeys: Record<string, string> = {
@@ -156,11 +137,9 @@
 
         return props.metric === 'tss' ? bucket.tss : bucket.minutes
       }),
-      backgroundColor: activityColor(label),
-      borderColor: props.weeks.map((week) =>
-        props.selectedWeekId === week.weekId ? '#6366f1' : activityBorder(label)
-      ),
-      borderWidth: props.weeks.map((week) => (props.selectedWeekId === week.weekId ? 1 : 0)),
+      backgroundColor: chartColors[activityColors[label]!],
+      borderColor: chartColors.indigo,
+      borderWidth: props.weeks.map((week) => (props.selectedWeekId === week.weekId ? 2 : 0)),
       borderSkipped: false,
       borderRadius: 0,
       barPercentage: 0.78,
@@ -175,12 +154,12 @@
           type: 'line' as const,
           label: targetLabel.value,
           data: targetData,
-          borderColor: '#cbd5e1',
-          backgroundColor: 'rgba(203, 213, 225, 0.18)',
+          borderColor: theme.value.chartText,
+          backgroundColor: theme.value.chartText,
           pointBackgroundColor: props.weeks.map((week) =>
-            props.selectedWeekId === week.weekId ? '#6366f1' : '#cbd5e1'
+            props.selectedWeekId === week.weekId ? chartColors.indigo : theme.value.chartText
           ),
-          pointBorderColor: '#0f172a',
+          pointBorderColor: theme.value.chartTooltip.backgroundColor,
           pointBorderWidth: 1.5,
           pointRadius: props.weeks.map((week) => (props.selectedWeekId === week.weekId ? 5 : 3)),
           pointHoverRadius: 6,
@@ -192,13 +171,7 @@
   })
 
   const chartOptions = computed(() => {
-    const isDark =
-      typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
-    const axisColor = isDark ? '#94a3b8' : '#64748b'
-    const gridColor = isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(100, 116, 139, 0.12)'
-    const tooltipBg = isDark ? '#111827' : '#ffffff'
-    const tooltipText = isDark ? '#e5e7eb' : '#0f172a'
-    const tooltipMuted = isDark ? '#cbd5e1' : '#334155'
+    const axisColor = theme.value.chartText
 
     return {
       responsive: true,
@@ -222,27 +195,11 @@
           align: 'start' as const,
           labels: {
             color: axisColor,
-            usePointStyle: true,
-            pointStyle: 'circle',
             boxWidth: 8,
-            boxHeight: 8,
-            font: {
-              size: 10,
-              weight: 'bold' as const
-            }
+            boxHeight: 8
           }
         },
         tooltip: {
-          backgroundColor: tooltipBg,
-          titleColor: tooltipText,
-          titleFont: { size: 13, weight: 'bold' as const },
-          bodyColor: tooltipMuted,
-          bodyFont: { size: 11 },
-          borderColor: isDark ? '#334155' : '#e2e8f0',
-          borderWidth: 1,
-          padding: 12,
-          displayColors: true,
-          boxPadding: 4,
           callbacks: {
             title: (items: any[]) => {
               const week = props.weeks[items[0]?.dataIndex]
@@ -305,22 +262,19 @@
             acc[`block-label-${block.blockId}`] = {
               type: 'label',
               xValue: (block.startIndex + block.endIndex) / 2,
-              yValue: 0,
-              yAdjust: -16,
-              content: [
-                block.blockName,
-                `${props.weeks[block.startIndex]?.weekNumber ?? ''}-${props.weeks[block.endIndex]?.weekNumber ?? ''}`
-              ],
+              yValue: (ctx: any) => ctx.chart.scales.y.max,
+              yAdjust: 12,
+              content: block.blockName,
               color: axisColor,
               font: {
-                size: 9,
-                weight: 'bold' as const
+                size: 12,
+                weight: 500
               },
-              backgroundColor: 'rgba(15, 23, 42, 0)',
-              textStrokeColor: 'rgba(15, 23, 42, 0)',
+              backgroundColor: 'transparent',
+              textStrokeColor: 'transparent',
               padding: 0,
               textAlign: 'center',
-              drawTime: 'beforeDatasetsDraw'
+              drawTime: 'afterDatasetsDraw'
             }
             if (props.selectedWeekId) {
               const selectedIndex = props.weeks.findIndex(
@@ -333,8 +287,8 @@
                   xMax: selectedIndex + 0.5,
                   yMin: 0,
                   yScaleID: 'y',
-                  backgroundColor: 'rgba(99, 102, 241, 0.08)',
-                  borderColor: 'rgba(99, 102, 241, 0.35)',
+                  backgroundColor: chartAlpha('indigo', 0.08),
+                  borderColor: chartAlpha('indigo', 0.35),
                   borderWidth: 1,
                   drawTime: 'beforeDatasetsDraw'
                 }
@@ -353,8 +307,8 @@
           ticks: {
             color: axisColor,
             font: {
-              size: 10,
-              weight: 'bold' as const
+              size: 12,
+              weight: 500
             }
           },
           border: {
@@ -364,15 +318,16 @@
         y: {
           stacked: true,
           beginAtZero: true,
+          // Room above the bars for the block names.
+          grace: '20%',
           grid: {
-            color: gridColor,
             drawTicks: false
           },
           ticks: {
             color: axisColor,
             font: {
-              size: 10,
-              weight: 'bold' as const
+              size: 12,
+              weight: 500
             },
             callback: (value: string | number) =>
               props.metric === 'tss'

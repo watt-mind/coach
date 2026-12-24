@@ -63,6 +63,7 @@ const {
 } = await import('./turn-executor')
 const { chatTurnService } = await import('../services/chatTurnService')
 const { sendToUser } = await import('../ws-state')
+const { checkQuota } = await import('../quotas/engine')
 
 beforeEach(() => {
   dispatchTaskMock.mockReset()
@@ -990,6 +991,46 @@ describe('executeChatTurn approval continuation', () => {
     expect(streamTextMock).not.toHaveBeenCalled()
   })
 
+  describe('without any chat allowance left', () => {
+    const quotaError = Object.assign(new Error('Quota exceeded'), { statusCode: 429 })
+
+    beforeEach(() => {
+      vi.mocked(checkQuota).mockRejectedValue(quotaError)
+      vi.spyOn(chatTurnService, 'updateStatus').mockResolvedValue({} as any)
+    })
+
+    afterEach(() => {
+      vi.mocked(checkQuota).mockReset()
+    })
+
+    it('still carries out an approved action', async () => {
+      prismaMock.chatMessage.findFirst.mockResolvedValue(null)
+
+      await expect(executeChatTurn('turn-2', 'run-1')).resolves.toMatchObject({ success: true })
+
+      expect(executeToolMock).toHaveBeenCalledTimes(1)
+      expect(streamTextMock).not.toHaveBeenCalled()
+    })
+
+    it('refuses an approval for a cancelled draft', async () => {
+      prismaMock.chatMessage.findFirst.mockResolvedValue({ id: 'user-2' })
+
+      await expect(executeChatTurn('turn-2', 'run-1')).rejects.toBe(quotaError)
+
+      expect(executeToolMock).not.toHaveBeenCalled()
+      expect(chatTurnService.tryStartExecution).not.toHaveBeenCalled()
+    })
+
+    it('refuses a normal message', async () => {
+      const turn = await prismaMock.chatTurn.findUnique()
+      turn.metadata.request.messages.length = 1
+
+      await expect(executeChatTurn('turn-2', 'run-1')).rejects.toBe(quotaError)
+
+      expect(streamTextMock).not.toHaveBeenCalled()
+    })
+  })
+
   it('runs a queued turn with the answer the previous turn finished in the meantime', async () => {
     const turnA = { id: 'turn-a', userMessageId: 'user-a', status: 'COMPLETED', metadata: {} }
     const turnB = { id: 'turn-b', userMessageId: 'user-b', status: 'RECEIVED', metadata: {} }
@@ -1077,6 +1118,27 @@ describe('executeChatTurn approval continuation', () => {
     expect(prismaMock.chatTurn.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ status: 'FAILED' }) })
     )
+  })
+
+  it('records the tokens of an answered turn once', async () => {
+    prismaMock.chatMessage.findFirst.mockResolvedValue({ id: 'user-2' })
+    streamTextMock.mockImplementation((options) => ({
+      consumeStream: async () => {
+        await options.onEnd({
+          text: 'Done.',
+          usage: { inputTokens: 40, outputTokens: 10 },
+          toolCalls: [],
+          toolResults: []
+        })
+      }
+    }))
+
+    await executeChatTurn('turn-2', 'run-1')
+
+    const billed = prismaMock.llmUsage.create.mock.calls
+      .map(([call]) => call.data)
+      .filter((data) => data.totalTokens)
+    expect(billed).toEqual([expect.objectContaining({ operation: 'chat', totalTokens: 50 })])
   })
 
   it('does not execute an approval for a draft the user cancelled with a text reply', async () => {

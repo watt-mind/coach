@@ -33,7 +33,7 @@
             <UInput
               v-model="filters.keyword"
               :placeholder="t('bulk_delete_keyword_placeholder')"
-              icon="i-heroicons-magnifying-glass"
+              icon="i-ph-magnifying-glass-bold"
               class="w-full"
             />
           </UFormField>
@@ -41,7 +41,7 @@
 
         <div v-else-if="step === 'confirm'" class="space-y-4">
           <UAlert
-            icon="i-heroicons-exclamation-triangle"
+            icon="i-ph-warning-bold"
             color="warning"
             variant="soft"
             :title="t('bulk_delete_confirm_title')"
@@ -63,7 +63,7 @@
             </div>
             <div class="pt-2 border-t border-default flex justify-between items-center">
               <span class="font-semibold">{{ t('bulk_delete_total') }}</span>
-              <span class="font-semibold text-red-500">{{ previewCounts?.total || 0 }}</span>
+              <span class="font-semibold text-error">{{ previewCounts?.total || 0 }}</span>
             </div>
           </div>
         </div>
@@ -74,7 +74,7 @@
       <div class="flex justify-between w-full">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               void closeModal()

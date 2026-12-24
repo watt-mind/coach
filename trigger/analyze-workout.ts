@@ -223,7 +223,6 @@ export const analyzeWorkoutTask = task({
 
       logger.log('Workout data fetched', {
         workoutId,
-        title: workout.title,
         date: workout.date,
         plannedWorkoutId: workout.plannedWorkoutId
       })
@@ -271,6 +270,8 @@ export const analyzeWorkoutTask = task({
         aiSettings.aiPersona,
         sportSettings,
         {
+          name: aiSettings.name,
+          nickname: aiSettings.nickname,
           age: userAge,
           sex: user?.sex || null,
           weight: user?.weight || null,
@@ -310,8 +311,7 @@ export const analyzeWorkoutTask = task({
 
       logger.log('Analysis generated successfully', {
         sections: structuredAnalysis.sections?.length || 0,
-        recommendations: structuredAnalysis.recommendations?.length || 0,
-        scores: structuredAnalysis.scores
+        recommendations: structuredAnalysis.recommendations?.length || 0
       })
 
       // Clamp 1-10 (and normalize 0-100 style values) so DB check constraints hold.
@@ -360,7 +360,7 @@ export const analyzeWorkoutTask = task({
           await createUserNotification(workout.userId, {
             title: 'Workout Analysis Ready',
             message: `Your workout "${workout.title || 'Untitled workout'}" has a new AI analysis.`,
-            icon: 'i-heroicons-chart-bar-square',
+            icon: 'i-lucide-chart-column',
             link: `/activities/${workoutId}`
           })
         } catch (notificationError) {

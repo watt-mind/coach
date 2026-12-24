@@ -4,15 +4,16 @@
       <div class="space-y-6">
         <!-- Common Settings -->
         <div class="space-y-4">
-          <h4 class="text-sm font-semibold text-highlighted">
+          <h3 class="text-sm font-semibold text-highlighted">
             {{ t('chart_modal_visuals') }}
-          </h4>
+          </h3>
           <div class="flex items-center justify-between">
             <div class="text-sm font-medium text-highlighted">
               {{ t('chart_modal_chart_type') }}
             </div>
             <USelect
               v-model="settings.type"
+              :aria-label="t('chart_modal_chart_type')"
               :items="chartTypeOptions"
               size="sm"
               class="w-32"
@@ -25,14 +26,14 @@
             <div class="text-sm font-medium text-highlighted">
               {{ t('chart_modal_smoothing') }}
             </div>
-            <USwitch v-model="settings.smooth" />
+            <USwitch v-model="settings.smooth" :aria-label="t('chart_modal_smoothing')" />
           </div>
 
           <div class="flex items-center justify-between">
             <div class="text-sm font-medium text-highlighted">
               {{ t('chart_modal_show_points') }}
             </div>
-            <USwitch v-model="settings.showPoints" />
+            <USwitch v-model="settings.showPoints" :aria-label="t('chart_modal_show_points')" />
           </div>
 
           <div class="flex items-center justify-between">
@@ -42,7 +43,7 @@
               </div>
               <div class="text-xs text-muted">{{ t('chart_modal_show_labels_help') }}</div>
             </div>
-            <USwitch v-model="settings.showLabels" />
+            <USwitch v-model="settings.showLabels" :aria-label="t('chart_modal_show_labels')" />
           </div>
 
           <div class="space-y-2">
@@ -55,6 +56,7 @@
               >
             </div>
             <USlider
+              :aria-label="t('chart_modal_fill_opacity')"
               :model-value="(settings.opacity || 0) * 100"
               :min="0"
               :max="100"
@@ -72,15 +74,16 @@
 
         <!-- Scaling Settings -->
         <div class="border-t border-default pt-6 space-y-4">
-          <h4 class="text-sm font-semibold text-highlighted">
+          <h3 class="text-sm font-semibold text-highlighted">
             {{ t('chart_modal_scaling') }}
-          </h4>
+          </h3>
           <div class="flex items-center justify-between">
             <div class="text-sm font-medium text-highlighted">
               {{ t('chart_modal_y_scaling') }}
             </div>
             <USelect
               v-model="settings.yScale"
+              :aria-label="t('chart_modal_y_scaling')"
               :items="[
                 { label: t('chart_modal_scale_dynamic'), value: 'dynamic' },
                 { label: t('chart_modal_scale_fixed'), value: 'fixed' }
@@ -97,12 +100,13 @@
               <div class="text-sm font-medium text-highlighted">
                 {{ t('chart_modal_axis_min') }}
               </div>
-              <span class="text-xs font-semibold text-primary-500"
+              <span class="text-xs font-semibold text-primary"
                 >{{ settings.yMin || 0 }}{{ unitLabel }}</span
               >
             </div>
             <USlider
               v-model="settings.yMin"
+              :aria-label="t('chart_modal_axis_min')"
               :min="0"
               :max="maxSliderValue"
               :step="sliderStep"
@@ -116,20 +120,21 @@
           v-if="['weight', 'bp', 'hrv', 'restingHr'].includes(metricKey)"
           class="border-t border-default pt-6 space-y-4"
         >
-          <h4 class="text-sm font-semibold text-highlighted">
+          <h3 class="text-sm font-semibold text-highlighted">
             {{ t('chart_modal_goals') }}
-          </h4>
+          </h3>
           <div class="space-y-3">
             <div class="flex items-center justify-between">
               <div class="text-sm font-medium text-highlighted">
                 {{ t('chart_modal_show_target') }}
               </div>
-              <USwitch v-model="settings.showTarget" />
+              <USwitch v-model="settings.showTarget" :aria-label="t('chart_modal_show_target')" />
             </div>
             <div v-if="settings.showTarget" class="space-y-2">
               <div class="flex items-center gap-3">
                 <UInput
                   v-model.number="settings.targetValue"
+                  :aria-label="t('chart_modal_target_placeholder')"
                   type="number"
                   size="sm"
                   :placeholder="
@@ -144,7 +149,7 @@
               </div>
               <p
                 v-if="metricKey === 'weight' && displayedWeightGoal && !settings.targetValue"
-                class="text-xs text-primary-500 font-semibold"
+                class="text-xs text-primary font-semibold"
               >
                 {{
                   t('chart_modal_using_goal', {
@@ -158,9 +163,9 @@
 
         <!-- Analysis Overlays -->
         <div class="border-t border-default pt-6 space-y-4">
-          <h4 class="text-sm font-semibold text-highlighted">
+          <h3 class="text-sm font-semibold text-highlighted">
             {{ t('chart_modal_overlays') }}
-          </h4>
+          </h3>
 
           <div
             v-if="
@@ -174,7 +179,10 @@
               </div>
               <div class="text-xs text-muted">{{ t('chart_modal_wellness_events_help') }}</div>
             </div>
-            <USwitch v-model="settings.showWellnessEvents" />
+            <USwitch
+              v-model="settings.showWellnessEvents"
+              :aria-label="t('chart_modal_wellness_events')"
+            />
           </div>
 
           <!-- Wellness Event Filters -->
@@ -183,7 +191,11 @@
               <div class="text-xs font-medium text-default">
                 {{ t('chart_modal_daily_checkins') }}
               </div>
-              <USwitch v-model="settings.showDailyCheckins" size="xs" />
+              <USwitch
+                v-model="settings.showDailyCheckins"
+                :aria-label="t('chart_modal_daily_checkins')"
+                size="xs"
+              />
             </div>
           </div>
 
@@ -194,7 +206,7 @@
               </div>
               <div class="text-xs text-muted">{{ t('chart_modal_avg_7d_help') }}</div>
             </div>
-            <USwitch v-model="settings.show7dAvg" />
+            <USwitch v-model="settings.show7dAvg" :aria-label="t('chart_modal_avg_7d')" />
           </div>
 
           <div class="flex items-center justify-between">
@@ -204,7 +216,7 @@
               </div>
               <div class="text-xs text-muted">{{ t('chart_modal_baseline_30d_help') }}</div>
             </div>
-            <USwitch v-model="settings.show30dAvg" />
+            <USwitch v-model="settings.show30dAvg" :aria-label="t('chart_modal_baseline_30d')" />
           </div>
 
           <div class="flex items-center justify-between">
@@ -214,7 +226,7 @@
               </div>
               <div class="text-xs text-muted">{{ t('chart_modal_std_dev_help') }}</div>
             </div>
-            <USwitch v-model="settings.showStdDev" />
+            <USwitch v-model="settings.showStdDev" :aria-label="t('chart_modal_std_dev')" />
           </div>
 
           <div class="flex items-center justify-between">
@@ -224,7 +236,7 @@
               </div>
               <div class="text-xs text-muted">{{ t('chart_modal_median_help') }}</div>
             </div>
-            <USwitch v-model="settings.showMedian" />
+            <USwitch v-model="settings.showMedian" :aria-label="t('chart_modal_median')" />
           </div>
         </div>
       </div>
@@ -276,7 +288,7 @@
     smooth: true,
     showPoints: false,
     showLabels: false,
-    opacity: 0.5,
+    opacity: 0.08,
     yScale: 'dynamic',
     yMin: 0,
     showWellnessEvents: true,

@@ -4,7 +4,7 @@
       <template #header>
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <UIcon name="i-heroicons-cpu-chip" class="w-5 h-5 text-highlighted" />
+            <UIcon name="i-ph-queue-bold" class="w-5 h-5 text-highlighted" />
             <div class="flex items-center gap-1.5">
               <h3 class="text-base font-semibold text-highlighted">
                 {{ t('trigger_monitor_header') }}
@@ -16,9 +16,7 @@
               >
                 <div
                   class="w-2 h-2 rounded-full shrink-0 cursor-help"
-                  :class="
-                    isConnected ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.6)]' : 'bg-red-500'
-                  "
+                  :class="isConnected ? 'bg-success' : 'bg-error'"
                 />
               </UTooltip>
             </div>
@@ -32,7 +30,7 @@
               color="neutral"
               variant="ghost"
               size="xs"
-              icon="i-heroicons-arrow-path"
+              icon="i-ph-arrows-clockwise-bold"
               :loading="isLoading"
               @click="
                 () => {
@@ -45,7 +43,7 @@
               color="neutral"
               variant="ghost"
               size="xs"
-              icon="i-heroicons-x-mark"
+              icon="i-ph-x-bold"
               @click="
                 () => {
                   void close()
@@ -65,26 +63,26 @@
           <div
             v-for="run in displayedRuns"
             :key="run.id"
-            class="p-3 hover:bg-muted/50 transition-colors group relative"
+            class="p-3 hover:bg-muted transition-colors group relative"
           >
             <div class="flex items-start justify-between mb-1">
               <div class="flex items-center gap-2 min-w-0">
                 <UIcon
                   v-if="isRunning(run.status)"
-                  name="i-heroicons-arrow-path"
-                  class="w-4 h-4 animate-spin text-blue-500 shrink-0"
+                  name="i-ph-circle-notch-bold"
+                  class="w-4 h-4 animate-spin text-muted shrink-0"
                 />
                 <UIcon
                   v-else-if="run.status === 'COMPLETED'"
-                  name="i-heroicons-check-circle"
-                  class="w-4 h-4 text-green-500 shrink-0"
+                  name="i-ph-check-circle-bold"
+                  class="w-4 h-4 text-success shrink-0"
                 />
                 <UIcon
                   v-else-if="run.status === 'FAILED'"
-                  name="i-heroicons-x-circle"
-                  class="w-4 h-4 text-red-500 shrink-0"
+                  name="i-ph-x-circle-bold"
+                  class="w-4 h-4 text-error shrink-0"
                 />
-                <UIcon v-else name="i-heroicons-clock" class="w-4 h-4 text-dimmed shrink-0" />
+                <UIcon v-else name="i-ph-clock-bold" class="w-4 h-4 text-dimmed shrink-0" />
                 <span class="font-medium text-sm truncate" :title="run.taskIdentifier">
                   {{ formatTaskName(run.taskIdentifier) }}
                 </span>
@@ -115,7 +113,7 @@
                     color="error"
                     variant="soft"
                     size="xs"
-                    icon="i-heroicons-stop"
+                    icon="i-ph-square-bold"
                     :loading="cancellingId === run.id"
                     @click="
                       () => {
@@ -138,7 +136,7 @@
             <!-- Error Message -->
             <div
               v-if="run.error"
-              class="mt-2 text-xs text-red-600 bg-red-50 dark:bg-red-900/10 p-2 rounded break-words"
+              class="mt-2 text-xs text-error bg-error/10 p-2 rounded break-words"
             >
               {{ run.error.message || t('trigger_monitor_unknown_error') }}
             </div>

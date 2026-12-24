@@ -42,6 +42,24 @@ REDIS_DB="$(ticket_redis_db "$TICKET_BASE")"
 # W-3: never let a mistyped ticket turn into a DROP of the main database.
 assert_safe_db "$DB"
 
+delete_branch() {
+  info "deleting branch $1"
+  with_git_lock git -C "$REPO" branch -d "$1" \
+    || warn "branch $1 was not deleted; if it is not merged, delete it with: git -C $REPO branch -D $1"
+}
+
+# The branch of a worktree whose directory is gone, from git's entry for it.
+# Nothing once that entry has been pruned.
+registered_branch() {
+  local path
+  path="$(cd "$WT_ROOT" 2>/dev/null && pwd -P)/$TICKET" || return 0
+  with_git_lock git -C "$REPO" worktree list --porcelain \
+    | WORKTREE_LINE="worktree $path" awk '
+      $0 == ENVIRON["WORKTREE_LINE"] { found = 1 }
+      /^$/ { found = 0 }
+      found && sub(/^branch refs\/heads\//, "")'
+}
+
 if [[ -d "$WT" ]]; then
   BRANCH="$(git -C "$WT" rev-parse --abbrev-ref HEAD)"
 
@@ -68,14 +86,17 @@ if [[ -d "$WT" ]]; then
   git -C "$REPO" worktree remove ${REMOVE_ARGS[@]+"${REMOVE_ARGS[@]}"} "$WT" \
     || die "could not remove $WT — close anything running in it, then re-run"
 
-  if [[ "$DELETE_BRANCH" -eq 1 ]]; then
-    info "deleting branch $BRANCH"
-    with_git_lock git -C "$REPO" branch -d "$BRANCH" \
-      || warn "branch $BRANCH was not deleted; if it is not merged, delete it with: git -C $REPO branch -D $BRANCH"
-  fi
+  if [[ "$DELETE_BRANCH" -eq 1 ]]; then delete_branch "$BRANCH"; fi
 else
   info "no worktree at $WT (already removed?)"
-  git -C "$REPO" worktree prune
+  BRANCH=""
+  if [[ "$DELETE_BRANCH" -eq 1 ]]; then BRANCH="$(registered_branch)"; fi
+  with_git_lock git -C "$REPO" worktree prune
+  if [[ -n "$BRANCH" ]]; then
+    delete_branch "$BRANCH"
+  elif [[ "$DELETE_BRANCH" -eq 1 ]]; then
+    warn "--delete-branch ignored: git no longer records which branch $TICKET used — find it with: git -C $REPO branch --list '*$TICKET*', then: git -C $REPO branch -d <branch>"
+  fi
 fi
 
 if [ -n "$(docker ps -q --filter "name=^${DB_CONTAINER}\$" 2>/dev/null)" ] && db_exists "$DB"; then

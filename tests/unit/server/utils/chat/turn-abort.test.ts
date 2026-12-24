@@ -341,6 +341,29 @@ describe('a chat turn that stops after a tool step (CW-1173)', () => {
     expect(chatUsage()).toEqual([])
   })
 
+  it.each([
+    ['length', 1],
+    ['content-filter', 0]
+  ])('keeps the text but fails an answer cut off by %s', async (reason, counted) => {
+    h.model = scriptedModel([
+      ...say('Try doing three sets of'),
+      { type: 'text-end', id: '1' },
+      finish(reason)
+    ])
+
+    await expect(executeChatTurn('turn-1', 'run-1')).rejects.toThrow('cut off')
+
+    expect(h.statuses.at(-1)).toMatchObject({
+      status: 'FAILED',
+      extra: { failureReason: expect.stringContaining('cut off') }
+    })
+    expect(h.drafts.at(-1)!.content).toBe('Try doing three sets of')
+    // Only the answer that ran to the length limit counts against the allowance.
+    expect(chatUsage().filter(({ success }) => success)).toHaveLength(counted)
+    // Its tokens are recorded once, like those of a complete answer (CW-1224).
+    expect(h.usage).toHaveLength(1)
+  })
+
   it('completes when the model goes on and answers after a step with an error', async () => {
     h.model = scriptedModel([failure, ...callTool('get_planned_workouts')], answer('Rest today.'))
 

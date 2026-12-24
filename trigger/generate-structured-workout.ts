@@ -1,3 +1,4 @@
+import { getPreferredAthleteName } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis, buildConciseWorkoutSummary } from '../server/utils/gemini'
@@ -815,6 +816,7 @@ export async function runGenerateStructuredWorkout(
               lthr: true,
               aiPersona: true,
               name: true,
+              nickname: true,
               maxHr: true,
               isAdmin: true,
               aiContext: true,
@@ -849,6 +851,7 @@ export async function runGenerateStructuredWorkout(
               lthr: true,
               aiPersona: true,
               name: true,
+              nickname: true,
               maxHr: true,
               isAdmin: true,
               aiContext: true,
@@ -1099,7 +1102,7 @@ For Zone 2 workouts, target the user's defined Z2 range for this sport before ge
 
     const draftPrompt =
       generatorMode === 'draft_json_v1'
-        ? `Design a structured ${workout.type} workout plan for ${workout.user.name || 'Athlete'} using a compact planning format.
+        ? `Design a structured ${workout.type} workout plan for ${getPreferredAthleteName(workout.user)} using a compact planning format.
 
 ${sharedWorkoutHeader}
 
@@ -1121,7 +1124,7 @@ OUTPUT JSON matching the compact draft schema.`
 
     const legacyPrompt =
       generatorMode === 'legacy_json'
-        ? `Design a structured ${workout.type} workout for ${workout.user.name || 'Athlete'}.
+        ? `Design a structured ${workout.type} workout for ${getPreferredAthleteName(workout.user)}.
 
 ${sharedWorkoutHeader}
 
@@ -1589,10 +1592,9 @@ OUTPUT JSON matching the schema.`
           duration += stepDuration * reps
           tss += stepTSS * reps
         } else {
-          console.warn(
-            `[GenerateStructure] Skipping invalid step with no duration/distance: ${step.name}`,
-            step
-          )
+          console.warn('[GenerateStructure] Skipping invalid step with no duration/distance', {
+            type: step.type
+          })
         }
       })
       return { distance, duration, tss }

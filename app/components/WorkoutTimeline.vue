@@ -1,11 +1,11 @@
 <template>
-  <div
-    class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-default"
-  >
+  <div :class="executionMetric ? '' : 'bg-default rounded-xl p-6 border border-default'">
     <!-- Loading State -->
-    <div v-if="loading" class="flex flex-col items-center justify-center py-12">
+    <USkeleton v-if="loading && executionMetric" class="h-64 w-full sm:h-80" />
+    <div v-else-if="loading" class="flex flex-col items-center justify-center py-12">
       <div
-        class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500 mb-4"
+        aria-hidden="true"
+        class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary mb-4"
       />
       <p class="text-xs font-medium text-muted">
         {{ t('timeline_loading') }}
@@ -14,8 +14,8 @@
 
     <!-- Error State -->
     <div v-else-if="error" class="text-center py-12">
-      <UIcon name="i-heroicons-exclamation-triangle" class="w-12 h-12 text-red-500 mx-auto mb-4" />
-      <p class="text-sm font-semibold text-red-600 dark:text-red-400">
+      <UIcon name="i-ph-warning-bold" class="w-12 h-12 text-error mx-auto mb-4" />
+      <p class="text-sm font-semibold text-error">
         {{ error }}
       </p>
     </div>
@@ -25,10 +25,7 @@
       v-else-if="!hasStreamData"
       class="text-center py-12 bg-muted rounded-xl border border-default"
     >
-      <UIcon
-        name="i-heroicons-chart-bar"
-        class="w-12 h-12 text-gray-300 dark:text-gray-700 mx-auto mb-4"
-      />
+      <UIcon name="i-ph-chart-bar-bold" class="w-12 h-12 text-dimmed mx-auto mb-4" />
       <p class="text-sm font-semibold text-muted">
         {{ t('timeline_pending') }}
       </p>
@@ -38,16 +35,30 @@
     </div>
 
     <!-- Timeline Charts -->
-    <div v-else class="space-y-10">
+    <div v-else :class="executionMetric ? 'space-y-4' : 'space-y-10'">
+      <ExecutionChart
+        v-if="executionMetric"
+        :streams="streamData"
+        :metric="executionMetric"
+        :planned-blocks="plannedBlocks"
+        :format-value="formatValue"
+      />
+
       <!-- Metric Selection Buttons -->
-      <div class="flex flex-wrap gap-2">
+      <div
+        class="flex gap-2"
+        :class="executionMetric ? '-mx-1 overflow-x-auto px-1 sm:flex-wrap' : 'flex-wrap'"
+      >
         <UButton
-          v-for="metric in availableMetrics"
+          v-for="metric in selectableMetrics"
           :key="metric.key"
           :color="selectedMetrics.includes(metric.key) ? 'primary' : 'neutral'"
-          :variant="selectedMetrics.includes(metric.key) ? 'solid' : 'ghost'"
+          :variant="
+            selectedMetrics.includes(metric.key) ? (executionMetric ? 'soft' : 'solid') : 'ghost'
+          "
           size="xs"
-          class="font-semibold text-xs px-3"
+          class="shrink-0 font-semibold text-xs px-3"
+          :aria-pressed="selectedMetrics.includes(metric.key)"
           @click="
             () => {
               void toggleMetric(metric.key)
@@ -59,15 +70,13 @@
       </div>
 
       <!-- Compact Stacked Charts -->
-      <div class="space-y-4">
+      <div v-if="selectedMetrics.length" class="divide-y divide-default">
         <div
           v-for="(metric, index) in selectedMetrics"
           :key="metric"
-          class="bg-muted rounded-xl border border-default overflow-hidden"
+          class="overflow-hidden py-3 first:pt-0 last:pb-0"
         >
-          <div
-            class="px-5 py-3 border-b border-default flex justify-between items-center bg-muted/30"
-          >
+          <div class="px-5 py-3 border-b border-default flex justify-between items-center bg-muted">
             <span class="text-xs font-semibold text-highlighted">
               {{ getMetricLabel(metric) }}
             </span>
@@ -76,7 +85,7 @@
               class="text-2xs font-semibold tabular-nums"
             >
               <span class="text-muted">{{ formatTime(streamData.time[hoverIndex]) }} •</span>
-              <span class="text-primary-500 ml-1">{{
+              <span class="text-primary ml-1">{{
                 formatMetricValue(metric, getMetricStreamValues(metric)[hoverIndex])
               }}</span>
               <span class="text-2xs text-muted ml-0.5">{{
@@ -101,7 +110,11 @@
 </template>
 
 <script setup lang="ts">
+  import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
+  import type { ChartMetric } from '#shared/workout-render-model'
+  import type { PlannedBlock } from '~/utils/workout-execution'
+  import ExecutionChart from '~/components/workouts/detail/ExecutionChart.vue'
   import { Line } from 'vue-chartjs'
   import {
     Chart as ChartJS,
@@ -116,6 +129,8 @@
   } from 'chart.js'
   import { convertElevation, getElevationUnitLabel, usesImperialDistance } from '~/utils/metrics'
   import { ensureChartJsAnnotationDefaults, safeChartUpdate } from '~/utils/chartjs-annotation'
+
+  const { serverError } = useServerMessage()
 
   const { t } = useTranslate('workout')
 
@@ -136,9 +151,18 @@
   interface Props {
     workoutId: string
     publicToken?: string
+    /** Leads with one large chart of this metric against the plan; the other streams are optional. */
+    executionMetric?: ChartMetric
+    plannedBlocks?: PlannedBlock[]
+    formatValue?: (value: number, metric: ChartMetric) => string
   }
 
-  const props = defineProps<Props>()
+  const props = withDefaults(defineProps<Props>(), {
+    publicToken: undefined,
+    executionMetric: undefined,
+    plannedBlocks: () => [],
+    formatValue: (value: number) => String(Math.round(value))
+  })
   const userStore = useUserStore()
 
   const loading = ref(true)
@@ -174,7 +198,7 @@
       metrics.push({
         key: 'heartrate',
         label: t.value('timeline_heartrate'),
-        color: 'rgb(239, 68, 68)',
+        color: chartColors.red,
         unit: 'bpm'
       })
     }
@@ -182,7 +206,7 @@
       metrics.push({
         key: 'altitude',
         label: t.value('timeline_altitude'),
-        color: 'rgb(34, 197, 94)',
+        color: chartColors.green,
         unit: getElevationUnitLabel(userStore.profile?.distanceUnits)
       })
     }
@@ -190,7 +214,7 @@
       metrics.push({
         key: 'velocity',
         label: t.value('timeline_velocity'),
-        color: 'rgb(59, 130, 246)',
+        color: chartColors.blue,
         unit: 'm/s'
       })
     }
@@ -198,7 +222,7 @@
       metrics.push({
         key: 'watts',
         label: t.value('timeline_watts'),
-        color: 'rgb(168, 85, 247)',
+        color: chartColors.purple,
         unit: 'W'
       })
     }
@@ -206,7 +230,7 @@
       metrics.push({
         key: 'cadence',
         label: t.value('timeline_cadence'),
-        color: 'rgb(245, 158, 11)',
+        color: chartColors.amber,
         unit: 'rpm'
       })
     }
@@ -214,7 +238,7 @@
       metrics.push({
         key: 'grade',
         label: t.value('timeline_grade'),
-        color: 'rgb(107, 114, 128)',
+        color: chartColors.gray,
         unit: '%'
       })
     }
@@ -222,7 +246,7 @@
       metrics.push({
         key: 'distance',
         label: t.value('timeline_distance'),
-        color: 'rgb(75, 85, 99)',
+        color: chartColors.gray,
         unit: userStore.distanceUnitLabel
       })
     }
@@ -230,7 +254,7 @@
       metrics.push({
         key: 'moving',
         label: t.value('timeline_moving'),
-        color: 'rgb(148, 163, 184)',
+        color: chartColors.gray,
         unit: ''
       })
     }
@@ -238,7 +262,7 @@
       metrics.push({
         key: 'torque',
         label: t.value('timeline_torque'),
-        color: 'rgb(249, 115, 22)',
+        color: chartColors.orange,
         unit: 'N-m'
       })
     }
@@ -246,7 +270,7 @@
       metrics.push({
         key: 'temp',
         label: t.value('timeline_temp'),
-        color: 'rgb(6, 182, 212)',
+        color: chartColors.cyan,
         unit: 'deg'
       })
     }
@@ -254,18 +278,18 @@
       metrics.push({
         key: 'respiration',
         label: t.value('timeline_respiration'),
-        color: 'rgb(236, 72, 153)',
+        color: chartColors.pink,
         unit: 'brpm'
       })
     }
     if (streamData.value.hrv && streamData.value.hrv.length > 0) {
-      metrics.push({ key: 'hrv', label: 'HRV', color: 'rgb(132, 204, 22)', unit: 'ms' })
+      metrics.push({ key: 'hrv', label: 'HRV', color: chartColors.green, unit: 'ms' })
     }
     if (streamData.value.leftRightBalance && streamData.value.leftRightBalance.length > 0) {
       metrics.push({
         key: 'leftRightBalance',
         label: t.value('timeline_lr'),
-        color: 'rgb(217, 70, 239)',
+        color: chartColors.purple,
         unit: '%'
       })
     }
@@ -276,7 +300,7 @@
       metrics.push({
         key: 'targetPower',
         label: t.value('timeline_target_power'),
-        color: 'rgb(16, 185, 129)',
+        color: chartColors.green,
         unit: 'W'
       })
     }
@@ -286,6 +310,18 @@
 
   const hasStreamData = computed(() => {
     return streamData.value && availableMetrics.value.length > 0
+  })
+
+  const EXECUTION_STREAM: Record<ChartMetric, string> = {
+    power: 'watts',
+    hr: 'heartrate',
+    pace: 'velocity'
+  }
+  const selectableMetrics = computed(() => {
+    const { executionMetric } = props
+    if (!executionMetric) return availableMetrics.value
+    const drawn = [EXECUTION_STREAM[executionMetric], 'heartrate']
+    return availableMetrics.value.filter(({ key }) => !drawn.includes(key))
   })
 
   // Fetch stream data
@@ -304,7 +340,7 @@
       // Auto-select appropriate metrics:
       // 1. If HR exists, select it (most important for most workouts)
       // 2. Otherwise, select the first 2 available metrics for variety
-      if (availableMetrics.value.length > 0) {
+      if (availableMetrics.value.length > 0 && !props.executionMetric) {
         const hrMetric = availableMetrics.value.find((m) => m.key === 'heartrate')
         if (hrMetric) {
           selectedMetrics.value = ['heartrate']
@@ -317,7 +353,7 @@
       }
     } catch (e: any) {
       console.error('Error fetching stream data:', e)
-      error.value = e.data?.message || t.value('timeline_load_failed')
+      error.value = serverError(e) || t.value('timeline_load_failed')
     } finally {
       loading.value = false
     }
@@ -326,8 +362,8 @@
   function toggleMetric(metricKey: string) {
     const index = selectedMetrics.value.indexOf(metricKey)
     if (index > -1) {
-      // Remove if already selected (but keep at least one)
-      if (selectedMetrics.value.length > 1) {
+      // Without the large chart, at least one stream stays
+      if (selectedMetrics.value.length > 1 || props.executionMetric) {
         selectedMetrics.value.splice(index, 1)
       }
     } else {
@@ -402,7 +438,7 @@
           label: metric.label,
           data: values,
           borderColor: metric.color,
-          backgroundColor: metric.color.replace('rgb', 'rgba').replace(')', ', 0.1)'),
+          backgroundColor: `${metric.color}1a`,
           borderWidth: 1.5,
           pointRadius: 0,
           pointHoverRadius: 0, // Handled by custom plugin
@@ -434,7 +470,7 @@
       ctx.moveTo(x, yAxis.top)
       ctx.lineTo(x, yAxis.bottom)
       ctx.lineWidth = 1
-      ctx.strokeStyle = 'rgba(156, 163, 175, 0.5)' // gray-400 with opacity
+      ctx.strokeStyle = chartAlpha('gray', 0.6)
       ctx.stroke()
       ctx.restore()
     }
@@ -442,9 +478,6 @@
 
   function getChartOptions(metricKey: string, isLastChart: boolean = false) {
     const metric = availableMetrics.value.find((m) => m.key === metricKey)
-    const isDark =
-      typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
-
     return {
       responsive: true,
       maintainAspectRatio: false,
@@ -501,11 +534,10 @@
         x: {
           display: isLastChart,
           ticks: {
-            color: isDark ? '#9CA3AF' : '#6B7280',
             maxRotation: 0,
             autoSkipPadding: 50,
             font: {
-              size: 11
+              size: 12
             }
           },
           grid: {
@@ -516,9 +548,8 @@
           display: true,
           position: 'right' as const,
           ticks: {
-            color: isDark ? '#9CA3AF' : '#6B7280',
             font: {
-              size: 11
+              size: 12
             },
             callback: function (value: any) {
               if (metricKey === 'distance') {
@@ -528,7 +559,6 @@
             }
           },
           grid: {
-            color: isDark ? 'rgba(55, 65, 81, 0.3)' : 'rgba(229, 231, 235, 0.5)',
             drawBorder: false
           }
         }

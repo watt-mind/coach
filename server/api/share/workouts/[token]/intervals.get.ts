@@ -3,6 +3,7 @@ import { prisma } from '../../../../utils/db'
 import { attachStreamToWorkout } from '../../../../utils/repositories/workoutStreamRepository'
 import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
 import {
+  type Interval,
   detectIntervals,
   findPeakEfforts,
   calculateHeartRateRecovery,
@@ -17,7 +18,8 @@ import {
   calculateEfficiencyFactorDecay,
   calculateQuadrantAnalysis,
   calculateFatigueSensitivity,
-  calculateStabilityMetrics
+  calculateStabilityMetrics,
+  MOVING_SPEED
 } from '../../../../utils/performance-metrics'
 
 defineRouteMeta({
@@ -161,7 +163,7 @@ export default defineEventHandler(async (event) => {
 
   // 1. Detect Intervals
   // Priority: Power > Pace (Velocity) > HR
-  let detectedIntervals: any[] = []
+  let detectedIntervals: Interval[] = []
   let detectionMetric = ''
 
   if (hasWatts) {
@@ -296,7 +298,7 @@ export default defineEventHandler(async (event) => {
 
   const paceStability =
     velocityStream && velocityStream.length > 0
-      ? calculateStabilityMetrics(velocityStream!, detectedIntervals)
+      ? calculateStabilityMetrics(velocityStream!, detectedIntervals, { activeAbove: MOVING_SPEED })
       : null
 
   const recoveryTrend = hasHr ? calculateRecoveryRateTrend(time, hrStream!, detectedIntervals) : []

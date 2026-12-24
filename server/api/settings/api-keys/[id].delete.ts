@@ -31,6 +31,7 @@ defineRouteMeta({
         }
       },
       401: { description: 'Unauthorized' },
+      403: { description: 'Not available while acting as an athlete' },
       404: { description: 'Key not found' }
     }
   }

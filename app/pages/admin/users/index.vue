@@ -91,7 +91,7 @@
             <div class="flex items-center gap-3 w-full sm:w-auto">
               <UInput
                 v-model="search"
-                icon="i-lucide-search"
+                icon="i-ph-magnifying-glass-bold"
                 placeholder="Search users..."
                 class="w-full sm:w-64"
               >
@@ -100,7 +100,7 @@
                     aria-label="Close"
                     color="neutral"
                     variant="link"
-                    icon="i-lucide-x"
+                    icon="i-ph-x-bold"
                     :padded="false"
                     @click="
                       () => {
@@ -112,7 +112,7 @@
               </UInput>
               <UButton
                 aria-label="Refresh"
-                icon="i-lucide-rotate-cw"
+                icon="i-ph-arrow-clockwise-bold"
                 color="neutral"
                 variant="ghost"
                 :loading="pending"
@@ -122,7 +122,7 @@
           </div>
 
           <div v-if="pending" class="p-8 text-center text-gray-600 dark:text-gray-400">
-            <UIcon name="i-lucide-loader-2" class="animate-spin h-8 w-8 mx-auto mb-2" />
+            <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 mx-auto mb-2" />
             Loading users...
           </div>
 
@@ -267,14 +267,14 @@
                           :to="`/admin/users/${user.id}`"
                           color="neutral"
                           variant="ghost"
-                          icon="i-lucide-eye"
+                          icon="i-ph-eye-bold"
                           size="xs"
                           aria-label="View Details"
                         />
                         <UButton
                           color="neutral"
                           variant="ghost"
-                          icon="i-lucide-user-cog"
+                          icon="i-ph-user-gear-bold"
                           label="Impersonate"
                           size="xs"
                           :loading="impersonating === user.id"

@@ -1,13 +1,17 @@
 <template>
   <USlideover
     :open="open"
+    :title="t('pp_edit_start_page')"
     side="right"
-    :ui="{ content: 'w-full max-w-[88rem]' }"
+    :modal="false"
+    :overlay="false"
+    :dismissible="false"
+    :ui="{ content: 'w-full sm:max-w-160' }"
     @update:open="emit('close')"
   >
     <template #content>
-      <div class="flex h-full flex-col">
-        <div class="border-b border-default/70 px-5 py-4">
+      <div class="flex h-full min-h-0 flex-col">
+        <div class="border-b border-default px-5 py-4">
           <div class="flex items-center justify-between gap-3">
             <div>
               <h3 class="text-lg font-semibold text-highlighted">{{ t('pp_edit_start_page') }}</h3>
@@ -19,7 +23,7 @@
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
               color="neutral"
               variant="ghost"
-              icon="i-heroicons-x-mark"
+              icon="i-ph-x-bold"
               @click="
                 () => {
                   void emit('close')
@@ -30,110 +34,89 @@
         </div>
 
         <div class="flex-1 overflow-y-auto px-5 py-5">
-          <div class="grid gap-6 xl:grid-cols-[320px_minmax(0,1fr)]">
-            <aside class="space-y-4">
-              <section class="rounded-3xl border border-default/70 bg-default p-4">
-                <div class="flex items-center justify-between gap-3">
-                  <div>
-                    <div class="text-[10px] font-black uppercase tracking-[0.2em] text-primary">
-                      {{ t('pp_sections') }}
-                    </div>
-                    <p class="mt-1 text-sm text-muted">
-                      {{ t('pp_start_sections_hint') }}
-                    </p>
-                  </div>
-                  <UBadge color="neutral" variant="soft">{{
-                    t('pp_visible_count', { count: enabledSectionCount })
-                  }}</UBadge>
-                </div>
+          <div class="grid gap-8 sm:grid-cols-[210px_minmax(0,1fr)] sm:gap-6">
+            <aside class="min-w-0">
+              <div class="flex items-baseline justify-between gap-3">
+                <h4 class="text-sm font-semibold text-highlighted">{{ t('pp_sections') }}</h4>
+                <span class="text-xs text-muted">{{
+                  t('pp_visible_count', { count: enabledSectionCount })
+                }}</span>
+              </div>
+              <p class="mt-1 text-sm text-muted">
+                {{ t('pp_start_sections_hint') }}
+              </p>
 
-                <div class="mt-4 space-y-2">
-                  <button
-                    type="button"
-                    class="flex w-full items-center gap-3 rounded-2xl border px-3 py-3 text-left transition"
-                    :class="sectionButtonClass(heroSection?.id)"
-                    @click="
-                      () => {
-                        void selectSection(heroSection?.id)
-                      }
-                    "
+              <button
+                type="button"
+                class="mt-4 flex min-h-11 w-full items-center gap-2 rounded-lg border px-3 py-2 text-left"
+                :class="sectionButtonClass(heroSection?.id)"
+                :aria-pressed="heroSection?.id === selectedSection?.id"
+                @click="
+                  () => {
+                    void selectSection(heroSection?.id)
+                  }
+                "
+              >
+                <span class="min-w-0 flex-1">
+                  <span class="block text-sm font-medium text-highlighted">
+                    {{ t('pp_sec_hero') }}
+                  </span>
+                  <span class="block text-xs text-muted">{{ t('pp_required_section') }}</span>
+                </span>
+                <UIcon name="i-ph-lock-simple-bold" class="size-4 shrink-0 text-muted" />
+              </button>
+
+              <draggable
+                v-model="reorderableSections"
+                item-key="id"
+                handle=".drag-handle"
+                class="mt-2 space-y-2"
+              >
+                <template #item="{ element }">
+                  <div
+                    class="flex min-h-11 items-center gap-2 rounded-lg border ps-2 pe-3"
+                    :class="sectionButtonClass(element.id)"
                   >
-                    <UIcon name="i-heroicons-sparkles" class="h-5 w-5 shrink-0 text-primary" />
-                    <div class="min-w-0 flex-1">
-                      <div class="text-sm font-semibold text-highlighted">
-                        {{ t('pp_sec_hero') }}
-                      </div>
-                      <div class="text-xs text-muted">{{ t('pp_required_section') }}</div>
-                    </div>
-                    <UBadge color="primary" variant="soft">{{ t('pp_locked') }}</UBadge>
-                  </button>
-                </div>
-
-                <draggable
-                  v-model="reorderableSections"
-                  item-key="id"
-                  handle=".drag-handle"
-                  class="mt-3 space-y-2"
-                >
-                  <template #item="{ element }">
+                    <UIcon
+                      name="i-ph-dots-six-vertical-bold"
+                      class="drag-handle size-5 shrink-0 cursor-move text-muted"
+                    />
                     <button
                       type="button"
-                      class="flex w-full items-center gap-3 rounded-2xl border px-3 py-3 text-left transition"
-                      :class="sectionButtonClass(element.id)"
+                      class="min-w-0 flex-1 self-stretch py-2 text-left text-sm font-medium text-highlighted"
+                      :aria-pressed="element.id === selectedSection?.id"
                       @click="
                         () => {
                           void selectSection(element.id)
                         }
                       "
                     >
-                      <UIcon
-                        name="i-heroicons-bars-3"
-                        class="drag-handle h-5 w-5 shrink-0 cursor-move text-muted"
-                      />
-                      <div class="min-w-0 flex-1">
-                        <div class="text-sm font-semibold text-highlighted">
-                          {{ formatSectionLabel(element.type) }}
-                        </div>
-                        <div class="text-xs text-muted">
-                          {{ element.enabled ? t('pp_visible_on_page') : t('pp_hidden_on_page') }}
-                        </div>
-                      </div>
-                      <USwitch v-model="element.enabled" @click.stop />
+                      {{ formatSectionLabel(element.type) }}
                     </button>
-                  </template>
-                </draggable>
-              </section>
+                    <USwitch
+                      v-model="element.enabled"
+                      :aria-label="`${formatSectionLabel(element.type)}: ${t('pp_visible_on_page')}`"
+                    />
+                  </div>
+                </template>
+              </draggable>
             </aside>
 
-            <section class="space-y-4">
-              <div class="rounded-3xl border border-default/70 bg-default p-5">
-                <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                  <div>
-                    <div class="text-[10px] font-black uppercase tracking-[0.2em] text-primary">
-                      {{ formatSectionLabel(selectedSection?.type || 'hero') }}
-                    </div>
-                    <h4 class="mt-1 text-xl font-semibold text-highlighted">
-                      {{ selectedSectionTitle }}
-                    </h4>
-                    <p class="mt-2 max-w-2xl text-sm leading-6 text-muted">
-                      {{ selectedSectionHelp }}
-                    </p>
-                  </div>
-                  <UBadge
-                    :color="selectedSection?.enabled === false ? 'warning' : 'primary'"
-                    variant="soft"
-                  >
-                    {{
-                      selectedSection?.enabled === false
-                        ? t('section_hidden')
-                        : t('section_visible')
-                    }}
+            <section class="@container min-w-0">
+              <div>
+                <div class="flex items-start justify-between gap-3">
+                  <h4 class="min-w-0 text-lg font-semibold break-words text-highlighted">
+                    {{ selectedSectionTitle }}
+                  </h4>
+                  <UBadge v-if="selectedSection?.enabled === false" color="warning" variant="soft">
+                    {{ t('section_hidden') }}
                   </UBadge>
                 </div>
+                <p class="mt-1 text-sm text-muted">{{ selectedSectionHelp }}</p>
 
                 <div
                   v-if="selectedSection && selectedSection.type !== 'hero'"
-                  class="mt-5 grid gap-4 lg:grid-cols-2"
+                  class="mt-5 grid gap-4 @md:grid-cols-2"
                 >
                   <UFormField :label="t('pp_section_headline')">
                     <UInput
@@ -153,7 +136,7 @@
 
                 <div class="mt-6 space-y-6">
                   <template v-if="selectedSection?.type === 'hero'">
-                    <div class="grid gap-4 lg:grid-cols-2">
+                    <div class="grid gap-4 @md:grid-cols-2">
                       <UFormField :label="t('pp_enable_start_page')">
                         <USwitch v-model="startPage.enabled" />
                       </UFormField>
@@ -172,7 +155,7 @@
                       <div class="space-y-4">
                         <div
                           v-if="startHeroImageUrl"
-                          class="overflow-hidden rounded-3xl border border-default/70"
+                          class="overflow-hidden rounded-lg border border-default"
                         >
                           <img
                             :src="startHeroImageUrl"
@@ -182,11 +165,11 @@
                         </div>
                         <div
                           v-else
-                          class="rounded-3xl border border-dashed border-default/70 bg-muted/15 px-5 py-8 text-sm text-muted"
+                          class="rounded-lg border border-dashed border-default bg-muted px-5 py-8 text-sm text-muted"
                         >
                           {{ t('pp_start_hero_empty') }}
                         </div>
-                        <div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
+                        <div class="grid gap-3 @md:grid-cols-[minmax(0,1fr)_auto]">
                           <UInput
                             v-model="startHeroImageUrlInput"
                             placeholder="https://example.com/start-hero.jpg"
@@ -203,17 +186,24 @@
                               "
                               >{{ t('pp_use_url') }}</UButton
                             >
-                            <label class="inline-flex">
+                            <label class="relative inline-flex">
                               <input
-                                class="hidden"
+                                class="peer sr-only"
                                 type="file"
                                 accept="image/*"
                                 @change="onStartHeroUpload"
                               />
-                              <span class="inline-flex">
-                                <UButton color="neutral" variant="outline" :loading="uploading">{{
-                                  t('pp_upload_hero')
-                                }}</UButton>
+                              <span
+                                class="inline-flex rounded-md peer-focus-visible:ring-2 peer-focus-visible:ring-primary"
+                              >
+                                <UButton
+                                  as="span"
+                                  class="cursor-pointer"
+                                  color="neutral"
+                                  variant="outline"
+                                  :loading="uploading"
+                                  >{{ t('pp_upload_hero') }}</UButton
+                                >
                               </span>
                             </label>
                             <UButton
@@ -241,6 +231,7 @@
                     <UFormField :label="t('pp_welcome_intro_copy')">
                       <PublicRichTextEditor
                         v-model="startPage.introBody"
+                        :label="t('pp_welcome_intro_copy')"
                         :placeholder="t('pp_welcome_intro_placeholder')"
                       />
                     </UFormField>
@@ -261,18 +252,20 @@
                       <div
                         v-for="(step, index) in startPage.steps"
                         :key="step.id"
-                        class="space-y-3 rounded-2xl border border-default/70 p-4"
+                        class="space-y-3 rounded-lg border border-default p-4"
                       >
-                        <div class="text-xs font-black uppercase tracking-[0.18em] text-primary">
+                        <div class="text-sm font-semibold text-highlighted">
                           {{ t('step_number', { number: Number(index) + 1 }) }}
                         </div>
                         <UInput
                           v-model="step.title"
+                          :aria-label="t('pp_step_title')"
                           :placeholder="t('pp_step_title')"
                           class="w-full"
                         />
                         <UTextarea
                           v-model="step.description"
+                          :aria-label="t('pp_step_description')"
                           :rows="2"
                           :placeholder="t('pp_step_description')"
                           class="w-full"
@@ -282,7 +275,7 @@
                   </template>
 
                   <template v-else-if="selectedSection?.type === 'proof'">
-                    <div class="grid gap-4 lg:grid-cols-2">
+                    <div class="grid gap-4 @md:grid-cols-2">
                       <UFormField :label="t('pp_section_label')">
                         <UInput
                           v-model="proofContent.eyebrow"
@@ -294,6 +287,7 @@
                     <UFormField :label="t('pp_trust_message')">
                       <PublicRichTextEditor
                         v-model="proofContent.body"
+                        :label="t('pp_trust_message')"
                         :placeholder="t('pp_trust_message_placeholder')"
                       />
                     </UFormField>
@@ -332,17 +326,24 @@
                         <div
                           v-for="offer in pricingContent.offers"
                           :key="offer.id"
-                          class="space-y-3 rounded-2xl border border-default/70 p-4"
+                          class="space-y-3 rounded-lg border border-default p-4"
                         >
-                          <div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_140px_140px_auto]">
+                          <div class="grid gap-3 @md:grid-cols-[minmax(0,1fr)_140px_140px_auto]">
                             <UInput
                               v-model="offer.name"
+                              :aria-label="t('pp_offer_name')"
                               :placeholder="t('pp_offer_name')"
                               class="w-full"
                             />
-                            <UInput v-model="offer.priceLabel" placeholder="$180" class="w-full" />
+                            <UInput
+                              v-model="offer.priceLabel"
+                              :aria-label="$t({ key: 'editor_price', ns: 'a11y' })"
+                              placeholder="$180"
+                              class="w-full"
+                            />
                             <UInput
                               v-model="offer.billingLabel"
+                              :aria-label="$t({ key: 'editor_billing_period', ns: 'a11y' })"
                               :placeholder="t('offer_placeholder_billing')"
                               class="w-full"
                             />
@@ -356,6 +357,7 @@
                           </div>
                           <UTextarea
                             v-model="offer.summary"
+                            :aria-label="t('pp_offer_summary_placeholder')"
                             :rows="2"
                             class="w-full"
                             :placeholder="t('pp_offer_summary_placeholder')"
@@ -369,9 +371,10 @@
                               @update:model-value="syncOfferFeatures(offer)"
                             />
                           </UFormField>
-                          <div class="grid gap-3 lg:grid-cols-2">
+                          <div class="grid gap-3 @md:grid-cols-2">
                             <UInput
                               v-model="offer.ctaLabel"
+                              :aria-label="t('pp_offer_cta_label_placeholder')"
                               :placeholder="t('pp_offer_cta_label_placeholder')"
                               class="w-full"
                             />
@@ -384,6 +387,7 @@
                             >
                               <UInput
                                 v-model="offer.ctaUrl"
+                                :aria-label="t('pp_offer_cta_url_placeholder')"
                                 :placeholder="t('pp_offer_cta_url_placeholder')"
                                 class="w-full"
                               />
@@ -408,7 +412,7 @@
 
                       <div
                         v-if="!pricingContent.offers.length"
-                        class="rounded-2xl border border-dashed border-default/70 bg-muted/15 px-4 py-8 text-center text-sm text-muted"
+                        class="rounded-lg border border-dashed border-default bg-muted px-4 py-8 text-center text-sm text-muted"
                       >
                         {{ t('pp_offers_empty') }}
                       </div>
@@ -420,6 +424,7 @@
                       <UFormField :label="t('pp_reassurance_copy')">
                         <PublicRichTextEditor
                           v-model="noCommitmentContent.body"
+                          :label="t('pp_reassurance_copy')"
                           :placeholder="t('pp_reassurance_placeholder')"
                         />
                       </UFormField>
@@ -455,10 +460,11 @@
                       <div
                         v-for="item in startPage.faq"
                         :key="item.id"
-                        class="space-y-3 rounded-2xl border border-default/70 p-4"
+                        class="space-y-3 rounded-lg border border-default p-4"
                       >
                         <UInput
                           v-model="item.question"
+                          :aria-label="t('pp_question')"
                           :placeholder="t('pp_question')"
                           class="w-full"
                         />
@@ -484,7 +490,7 @@
                   </template>
 
                   <template v-else-if="selectedSection?.type === 'intakeForm'">
-                    <div class="grid gap-4 lg:grid-cols-2">
+                    <div class="grid gap-4 @md:grid-cols-2">
                       <UFormField :label="t('pp_form_title')">
                         <UInput v-model="startPage.form.title" class="w-full" />
                       </UFormField>
@@ -497,10 +503,10 @@
                       <UFormField :label="t('pp_success_title')">
                         <UInput v-model="startPage.settings.successTitle" class="w-full" />
                       </UFormField>
-                      <UFormField :label="t('pp_form_intro')" class="lg:col-span-2">
+                      <UFormField :label="t('pp_form_intro')" class="@md:col-span-2">
                         <UTextarea v-model="startPage.form.intro" :rows="3" class="w-full" />
                       </UFormField>
-                      <UFormField :label="t('pp_success_message_label')" class="lg:col-span-2">
+                      <UFormField :label="t('pp_success_message_label')" class="@md:col-span-2">
                         <UTextarea
                           v-model="startPage.settings.successMessage"
                           :rows="3"
@@ -531,12 +537,18 @@
                       <div
                         v-for="field in startPage.form.fields"
                         :key="field.id"
-                        class="space-y-3 rounded-2xl border border-default/70 p-4"
+                        class="space-y-3 rounded-lg border border-default p-4"
                       >
-                        <div class="grid gap-3 lg:grid-cols-[180px_minmax(0,1fr)_auto]">
-                          <USelect v-model="field.type" :items="fieldTypeOptions" class="w-full" />
+                        <div class="grid gap-3 @md:grid-cols-[180px_minmax(0,1fr)_auto]">
+                          <USelect
+                            v-model="field.type"
+                            :aria-label="$t({ key: 'editor_type', ns: 'a11y' })"
+                            :items="fieldTypeOptions"
+                            class="w-full"
+                          />
                           <UInput
                             v-model="field.label"
+                            :aria-label="t('pp_question_label')"
                             :placeholder="t('pp_question_label')"
                             class="w-full"
                           />
@@ -545,14 +557,16 @@
                             {{ t('pp_required') }}
                           </label>
                         </div>
-                        <div class="grid gap-3 lg:grid-cols-2">
+                        <div class="grid gap-3 @md:grid-cols-2">
                           <UInput
                             v-model="field.placeholder"
+                            :aria-label="t('pp_placeholder_optional')"
                             :placeholder="t('pp_placeholder_optional')"
                             class="w-full"
                           />
                           <UInput
                             v-model="field.helpText"
+                            :aria-label="t('pp_help_text_optional')"
                             :placeholder="t('pp_help_text_optional')"
                             class="w-full"
                           />
@@ -575,15 +589,17 @@
                           <div
                             v-for="option in field.options"
                             :key="option.id"
-                            class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+                            class="grid gap-3 @md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
                           >
                             <UInput
                               v-model="option.label"
+                              :aria-label="t('pp_label')"
                               :placeholder="t('pp_label')"
                               class="w-full"
                             />
                             <UInput
                               v-model="option.value"
+                              :aria-label="t('pp_value')"
                               :placeholder="t('pp_value')"
                               class="w-full"
                             />
@@ -591,7 +607,7 @@
                               :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
                               color="error"
                               variant="ghost"
-                              icon="i-heroicons-trash"
+                              icon="i-ph-trash-bold"
                               @click="
                                 () => {
                                   void removeFieldOption(field, option.id)
@@ -602,7 +618,7 @@
                         </div>
                         <div
                           v-else-if="field.type === 'yesNo'"
-                          class="rounded-2xl border border-default/70 bg-muted/15 px-4 py-3 text-sm text-muted"
+                          class="rounded-lg border border-default bg-muted px-4 py-3 text-sm text-muted"
                         >
                           {{ t('pp_yes_no_hint') }}
                         </div>
@@ -640,7 +656,7 @@
           </div>
         </div>
 
-        <div class="border-t border-default/70 px-5 py-4">
+        <div class="border-t border-default px-5 py-4">
           <div class="flex justify-end gap-2">
             <UButton
               color="neutral"
@@ -865,8 +881,8 @@
 
   function sectionButtonClass(sectionId?: string | null) {
     return sectionId === selectedSection.value?.id
-      ? 'border-primary/50 bg-primary/10'
-      : 'border-default/70 bg-default hover:border-primary/30 hover:bg-primary/5'
+      ? 'border-primary bg-muted'
+      : 'border-default hover:border-accented'
   }
 
   function selectSection(sectionId?: string | null) {

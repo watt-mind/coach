@@ -3,7 +3,7 @@
     <article
       v-for="block in sortedBlocks"
       :key="block.id"
-      class="overflow-hidden rounded-none border-y bg-default shadow-sm transition-colors sm:rounded-xl sm:border"
+      class="overflow-hidden rounded-none border bg-default transition-colors sm:rounded-xl"
       :class="blockChrome(block).card"
     >
       <div class="border-b px-4 py-5 sm:p-6" :class="blockChrome(block).header">
@@ -33,7 +33,7 @@
               color="neutral"
               variant="ghost"
               size="xs"
-              :icon="isCollapsed(block.id) ? 'i-heroicons-chevron-down' : 'i-heroicons-chevron-up'"
+              :icon="isCollapsed(block.id) ? 'i-ph-caret-down-bold' : 'i-ph-caret-up-bold'"
               @click="
                 () => {
                   void $emit('toggle-collapsed', block.id)
@@ -51,7 +51,7 @@
               color="neutral"
               variant="ghost"
               size="xs"
-              icon="i-heroicons-pencil-square"
+              icon="i-ph-note-pencil-bold"
               @click="
                 () => {
                   void $emit('edit-block', block)
@@ -65,7 +65,7 @@
               color="neutral"
               variant="ghost"
               size="xs"
-              icon="i-heroicons-trash"
+              icon="i-ph-trash-bold"
               @click="
                 () => {
                   void $emit('remove-block', block.id)
@@ -80,12 +80,12 @@
       </div>
 
       <div v-if="!isCollapsed(block.id)" class="p-0 sm:p-6">
-        <div class="space-y-0 lg:hidden sm:space-y-4">
+        <div class="lg:hidden divide-y divide-default">
           <article
             v-for="week in orderedWeeks(block)"
             :id="`architect-week-${week.id}`"
             :key="`${block.id}-${week.id}-mobile`"
-            class="relative overflow-hidden rounded-none border-y border-default/80 bg-default sm:rounded-xl sm:border"
+            class="relative overflow-hidden border-y border-default py-3 first:pt-0 last:pb-0"
             :class="getWeekRowSurface(week)"
           >
             <div
@@ -94,7 +94,8 @@
             />
 
             <div
-              class="border-b border-default/70 px-4 py-4"
+              data-mouse-shortcut
+              class="border-b border-default px-4 py-4"
               @click="
                 () => {
                   void $emit('select-week', week.id)
@@ -106,9 +107,13 @@
                   <div class="text-xs font-medium text-muted">
                     {{ t('dashboard_week_number', { number: week.weekNumber }) }}
                   </div>
-                  <div class="mt-2 text-lg font-semibold leading-tight text-highlighted">
+                  <button
+                    type="button"
+                    class="block w-full text-left mt-2 text-lg font-semibold leading-tight text-highlighted"
+                    :aria-pressed="activeWeekId === week.id"
+                  >
                     {{ week.focus || t('architect_untitled_week') }}
-                  </div>
+                  </button>
                 </div>
 
                 <div class="flex shrink-0 gap-1">
@@ -117,7 +122,7 @@
                     size="xs"
                     color="neutral"
                     variant="ghost"
-                    icon="i-heroicons-document-duplicate"
+                    icon="i-ph-copy-bold"
                     @click.stop="$emit('duplicate-week', block.id, week.id)"
                   />
                   <UButton
@@ -125,14 +130,14 @@
                     size="xs"
                     color="neutral"
                     variant="ghost"
-                    icon="i-heroicons-pencil-square"
+                    icon="i-ph-note-pencil-bold"
                     @click.stop="$emit('edit-week', block.id, week)"
                   />
                 </div>
               </div>
 
               <div class="mt-4 grid grid-cols-2 gap-2">
-                <div class="rounded-xl border border-default/70 bg-default px-3 py-2">
+                <div class="">
                   <div class="text-xs font-medium text-muted">
                     {{ t('architect_minutes') }}
                   </div>
@@ -140,7 +145,7 @@
                     {{ formatMinutes(getWeekSummary(week).scheduledMinutes) }}
                   </div>
                 </div>
-                <div class="rounded-xl border border-default/70 bg-default px-3 py-2">
+                <div class="">
                   <div class="text-xs font-medium text-muted">TSS</div>
                   <div class="mt-1 text-sm font-semibold text-highlighted">
                     {{ getWeekSummary(week).scheduledTss }}
@@ -153,7 +158,7 @@
               <div
                 v-for="dayIndex in 7"
                 :key="`${week.id}-${dayIndex - 1}-mobile`"
-                class="group/day rounded-xl border border-default/70 bg-default/80 p-3"
+                class="group/day rounded-xl border border-default bg-default p-3"
                 :class="
                   dragOverKey === `${week.id}:${dayIndex - 1}`
                     ? 'ring-2 ring-primary ring-inset'
@@ -165,7 +170,7 @@
               >
                 <div class="flex items-center justify-between gap-2">
                   <span class="text-xs font-medium text-muted">
-                    {{ days[dayIndex - 1] }}
+                    {{ dayLabels[dayIndex - 1] }}
                   </span>
                   <UBadge
                     v-if="getWorkouts(week, dayIndex - 1).length"
@@ -190,7 +195,7 @@
                   />
                   <div
                     v-if="!getWorkouts(week, dayIndex - 1).length"
-                    class="rounded-xl border border-dashed border-default/80 px-3 py-3 text-center text-2xs text-muted/60"
+                    class="text-center text-2xs text-muted"
                   >
                     {{ t('architect_empty') }}
                   </div>
@@ -204,7 +209,7 @@
                     color="neutral"
                     variant="ghost"
                     size="xs"
-                    icon="i-heroicons-plus-circle"
+                    icon="i-ph-plus-circle-bold"
                     class="mt-3 w-full justify-center"
                   >
                     {{ t('architect_add') }}
@@ -217,22 +222,22 @@
 
         <div class="hidden overflow-x-auto lg:block">
           <div
-            class="min-w-[1540px] overflow-hidden rounded-xl border border-default/80 bg-default lg:grid"
-            style="grid-template-columns: 190px repeat(7, minmax(148px, 1fr)) 200px"
+            class="min-w-[1000px] overflow-hidden lg:grid"
+            style="grid-template-columns: 136px repeat(7, minmax(0, 1fr)) 120px"
           >
             <div
-              class="border-b border-r border-default bg-muted/40 p-3 text-xs font-medium text-muted"
+              class="border-b border-r border-default bg-muted p-3 text-xs font-medium text-muted"
             >
               {{ t('architect_week') }}
             </div>
             <div
-              v-for="dayName in days"
+              v-for="(dayName, dayIdx) in days"
               :key="`${block.id}-${dayName}`"
-              class="border-b border-r border-default bg-muted/40 p-3 text-center text-xs font-medium text-muted last:border-r-0"
+              class="border-b border-r border-default bg-muted p-3 text-center text-xs font-medium text-muted last:border-r-0"
             >
-              {{ dayName }}
+              {{ dayLabels[dayIdx] }}
             </div>
-            <div class="border-b border-default bg-muted/40 p-3 text-xs font-medium text-muted">
+            <div class="border-b border-default bg-muted p-3 text-xs font-medium text-muted">
               {{ t('architect_summary') }}
             </div>
 
@@ -240,7 +245,8 @@
               <!-- Week Rail -->
               <div
                 :id="`architect-week-${week.id}`"
-                class="group/rail relative flex min-h-[188px] flex-col justify-between border-r border-default p-3.5 cursor-pointer"
+                data-mouse-shortcut
+                class="group/rail relative flex min-h-[188px] flex-col justify-between border-r border-default p-3 cursor-pointer"
                 :class="getWeekRowSurface(week)"
                 @click="
                   () => {
@@ -256,21 +262,36 @@
                   <div class="text-xs font-medium text-muted">
                     {{ t('dashboard_week_number', { number: week.weekNumber }) }}
                   </div>
-                  <div class="text-lg font-semibold leading-[1.05] text-highlighted">
+                  <button
+                    type="button"
+                    class="block w-full text-left break-words text-sm font-semibold leading-snug text-highlighted"
+                    :aria-pressed="activeWeekId === week.id"
+                  >
                     {{ week.focus || t('architect_untitled_week') }}
-                  </div>
+                  </button>
                   <!-- Zone Distributions -->
                   <div class="mt-4 space-y-4">
                     <div v-for="type in ['power', 'hr'] as const" :key="type">
                       <div v-if="getZoneBars(week, type).some((b) => b.duration > 0)">
-                        <div class="text-xs font-semibold text-muted/80">
+                        <div class="text-xs font-semibold text-muted">
                           {{
                             type === 'power'
                               ? t('architect_power_distribution')
                               : t('architect_hr_distribution')
                           }}
                         </div>
-                        <div class="mt-1.5 flex h-8 items-end gap-1">
+                        <div
+                          class="mt-1.5 flex h-8 items-end gap-1"
+                          role="img"
+                          :aria-label="
+                            getZoneBars(week, type)
+                              .map(
+                                (bar) =>
+                                  `Z${bar.zoneIndex}: ${formatMinutes(Math.round(bar.duration / 60))}`
+                              )
+                              .join(', ')
+                          "
+                        >
                           <UTooltip
                             v-for="bar in getZoneBars(week, type)"
                             :key="`${type}-${week.id}-${bar.zoneIndex}`"
@@ -295,7 +316,7 @@
                     size="xs"
                     color="neutral"
                     variant="ghost"
-                    icon="i-heroicons-document-duplicate"
+                    icon="i-ph-copy-bold"
                     @click.stop="$emit('duplicate-week', block.id, week.id)"
                   />
                   <UButton
@@ -303,7 +324,7 @@
                     size="xs"
                     color="neutral"
                     variant="ghost"
-                    icon="i-heroicons-pencil-square"
+                    icon="i-ph-note-pencil-bold"
                     @click.stop="$emit('edit-week', block.id, week)"
                   />
                 </div>
@@ -313,7 +334,7 @@
               <div
                 v-for="dayIndex in 7"
                 :key="`${week.id}-${dayIndex - 1}`"
-                class="group/day flex min-h-[188px] flex-col border-r border-default p-2.5 last:border-r-0"
+                class="group/day flex min-h-[188px] min-w-0 flex-col border-r border-default p-1.5 last:border-r-0"
                 :class="[
                   getWeekRowSurface(week),
                   dragOverKey === `${week.id}:${dayIndex - 1}`
@@ -325,7 +346,7 @@
                 @drop.prevent="$emit('drop', week.id, dayIndex - 1, $event)"
               >
                 <div class="flex items-center justify-between gap-2">
-                  <span class="text-xs font-medium text-muted">{{ days[dayIndex - 1] }}</span>
+                  <span class="text-xs font-medium text-muted">{{ dayLabels[dayIndex - 1] }}</span>
                   <UBadge
                     v-if="getWorkouts(week, dayIndex - 1).length"
                     size="xs"
@@ -348,7 +369,7 @@
                   />
                   <div
                     v-if="!getWorkouts(week, dayIndex - 1).length"
-                    class="rounded-xl border border-dashed border-default/80 bg-transparent px-3 py-3 text-2xs text-muted/60 text-center"
+                    class="text-2xs text-muted text-center"
                   >
                     {{ t('architect_empty') }}
                   </div>
@@ -361,8 +382,8 @@
                     color="neutral"
                     variant="ghost"
                     size="xs"
-                    icon="i-heroicons-plus-circle"
-                    class="mt-3 opacity-0 transition-opacity lg:group-hover/day:opacity-100"
+                    icon="i-ph-plus-circle-bold"
+                    class="mt-2 justify-center opacity-0 transition-opacity focus-visible:opacity-100 lg:group-hover/day:opacity-100"
                   >
                     {{ t('architect_add') }}
                   </UButton>
@@ -371,17 +392,17 @@
 
               <!-- Week Summary -->
               <div
-                class="min-h-[188px] border-l border-default p-3.5"
+                class="min-h-[188px] border-l border-default p-3"
                 :class="getWeekRowSurface(week)"
               >
                 <div class="text-xs font-medium text-muted">
                   {{ t('architect_summary') }}
                 </div>
-                <div class="mt-3 space-y-3">
+                <div class="mt-3 divide-y divide-default">
                   <div
                     v-for="metric in ['minutes', 'tss'] as const"
                     :key="metric"
-                    class="rounded-xl border border-default/70 bg-default px-3 py-2"
+                    class="py-3 first:pt-0 last:pb-0"
                   >
                     <div class="flex items-center justify-between gap-2">
                       <div class="text-xs font-medium text-muted">
@@ -396,6 +417,7 @@
                       </div>
                     </div>
                     <UProgress
+                      :aria-label="`${t('dashboard_week_number', { number: week.weekNumber })}: ${metric === 'minutes' ? t('architect_minutes') : 'TSS'}`"
                       class="mt-1.5"
                       size="xs"
                       :color="metric === 'minutes' ? 'primary' : 'neutral'"
@@ -414,11 +436,22 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { useLocalizedDate } from '~/composables/useLocalizedDate'
   import PlanArchitectWorkoutCard from './PlanArchitectWorkoutCard.vue'
   import { calculateWeekZoneDistribution } from '~/utils/workout-analytics'
   import { ZONE_COLORS } from '~/utils/zone-colors'
 
   const { t } = useTranslate('plans')
+  const { formatLocalizedDate } = useLocalizedDate()
+  // `days` starts on Monday; 1 January 2024 was one.
+  const dayLabels = computed(() =>
+    props.days.map((_, index) =>
+      formatLocalizedDate(new Date(Date.UTC(2024, 0, 1 + index)), {
+        weekday: 'short',
+        timeZone: 'UTC'
+      })
+    )
+  )
 
   const props = defineProps<{
     sortedBlocks: any[]
@@ -470,7 +503,7 @@
   }
 
   function getWeekRowSurface(week: any) {
-    const tone = week.weekNumber % 2 === 0 ? 'bg-muted/10' : 'bg-default'
+    const tone = week.weekNumber % 2 === 0 ? 'bg-muted' : 'bg-default'
     return props.activeWeekId === week.id ? `${tone} bg-primary/5` : tone
   }
 
@@ -518,12 +551,12 @@
       [
         {
           label: t.value('architect_new_workout'),
-          icon: 'i-tabler-bike',
+          icon: 'i-ph-person-simple-bike-bold',
           onSelect: () => emit('add-workout', weekId, dayIndex)
         },
         {
           label: t.value('architect_new_note'),
-          icon: 'i-heroicons-document-text',
+          icon: 'i-ph-file-text-bold',
           onSelect: () => emit('add-note', weekId, dayIndex)
         }
       ]
@@ -540,26 +573,25 @@
     const type = String(block.type || '').toUpperCase()
     if (type.includes('BUILD'))
       return {
-        card: 'border-emerald-200/80 dark:border-emerald-900/60',
-        header:
-          'border-emerald-200/80 bg-emerald-50/60 dark:border-emerald-900/60 dark:bg-emerald-950/20',
+        card: 'border-success/25',
+        header: 'border-success/25 bg-success/10',
         badgeColor: 'success' as const
       }
     if (type.includes('PEAK'))
       return {
-        card: 'border-sky-200/80 dark:border-sky-900/60',
-        header: 'border-sky-200/80 bg-sky-50/60 dark:border-sky-900/60 dark:bg-sky-950/20',
+        card: 'border-default',
+        header: 'border-default bg-elevated',
         badgeColor: 'info' as const
       }
     if (type.includes('RECOVERY') || type.includes('DELOAD') || type.includes('TAPER'))
       return {
-        card: 'border-amber-200/80 dark:border-amber-900/60',
-        header: 'border-amber-200/80 bg-amber-50/60 dark:border-amber-900/60 dark:bg-amber-950/20',
+        card: 'border-warning/25',
+        header: 'border-warning/25 bg-warning/10',
         badgeColor: 'warning' as const
       }
     return {
-      card: 'border-default/80',
-      header: 'border-default/80 bg-muted/20',
+      card: 'border-default',
+      header: 'border-default bg-muted',
       badgeColor: 'neutral' as const
     }
   }

@@ -13,7 +13,7 @@
             </h3>
             <UButton
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-              icon="i-heroicons-x-mark"
+              icon="i-ph-x-bold"
               color="neutral"
               variant="ghost"
               @click="
@@ -39,7 +39,10 @@
                   {{ t('performance_scores_settings_show_trends_help') }}
                 </div>
               </div>
-              <USwitch v-model="settings.showTrends" />
+              <USwitch
+                v-model="settings.showTrends"
+                :aria-label="t('performance_scores_settings_show_trends')"
+              />
             </div>
           </div>
 
@@ -58,7 +61,7 @@
               <div class="text-sm font-medium text-highlighted">
                 {{ option.label }}
               </div>
-              <USwitch v-model="settings.visibleScores[option.key]" />
+              <USwitch v-model="settings.visibleScores[option.key]" :aria-label="option.label" />
             </div>
           </div>
         </div>

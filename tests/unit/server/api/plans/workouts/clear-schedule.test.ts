@@ -3,9 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   timezone: 'UTC',
   findMany: vi.fn(),
+  findWeeks: vi.fn(),
+  findByTarget: vi.fn(),
   deleteMany: vi.fn(),
   findIntegration: vi.fn(),
-  fetchRemote: vi.fn()
+  fetchRemote: vi.fn(),
+  deleteRemote: vi.fn(),
+  queueRemoval: vi.fn()
 }))
 
 vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
@@ -18,14 +22,23 @@ vi.mock('../../../../../../server/utils/session', () => ({
 vi.mock('../../../../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: vi.fn(async () => ({ timezone: mocks.timezone })) },
-    trainingWeek: { findMany: vi.fn().mockResolvedValue([]) },
+    trainingWeek: { findMany: mocks.findWeeks },
     integration: { findUnique: mocks.findIntegration },
-    plannedWorkout: { findMany: mocks.findMany, deleteMany: mocks.deleteMany }
+    plannedWorkout: {
+      findMany: mocks.findMany,
+      findUnique: vi.fn(async () => null),
+      findFirst: mocks.findByTarget,
+      deleteMany: mocks.deleteMany
+    }
   }
 }))
 vi.mock('../../../../../../server/utils/intervals', () => ({
-  deleteIntervalsPlannedWorkout: vi.fn(),
+  isIntervalsEventId: (id: unknown) => typeof id === 'string' && /^\d+$/.test(id),
+  deleteIntervalsPlannedWorkout: mocks.deleteRemote,
   fetchIntervalsPlannedWorkouts: mocks.fetchRemote
+}))
+vi.mock('../../../../../../server/utils/intervals-sync', () => ({
+  queuePlannedWorkoutRemoval: mocks.queueRemoval
 }))
 
 const past = async () =>
@@ -42,6 +55,8 @@ describe('clear schedule endpoints', () => {
     mocks.deleteMany.mockReset().mockResolvedValue({ count: 1 })
     mocks.findIntegration.mockReset().mockResolvedValue(null)
     mocks.fetchRemote.mockReset().mockResolvedValue([])
+    mocks.findWeeks.mockReset().mockResolvedValue([])
+    mocks.findByTarget.mockReset().mockResolvedValue(null)
   })
   afterEach(() => {
     vi.useRealTimers()
@@ -71,6 +86,85 @@ describe('clear schedule endpoints', () => {
     expect(mocks.deleteMany.mock.calls[0]![0].where.date).toEqual({ gt: today })
     expect(mocks.fetchRemote.mock.calls[0]![1]).toEqual(new Date('2026-06-12T00:00:00Z'))
     expect(result.count).toBe(1)
+  })
+
+  it.each([
+    ['past', past, 'w1'],
+    ['future', future, 'w1'],
+    ['orphaned', orphaned, '123']
+  ])('queues a failed removal from Intervals.icu when clearing %s workouts', async (...args) => {
+    const [name, handler, workoutId] = args
+    const error = new Error('Intervals API error: 503')
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    mocks.queueRemoval.mockReset()
+    mocks.deleteRemote.mockReset().mockRejectedValue(error)
+    // The removal does not depend on the setting for planned workouts.
+    mocks.findIntegration.mockResolvedValue({
+      id: 'int-1',
+      settings: { importPlannedWorkouts: false }
+    })
+    mocks.findMany.mockResolvedValue([{ id: 'w1', externalId: '123', managedBy: 'COACH_WATTS' }])
+    if (name === 'orphaned') {
+      mocks.fetchRemote.mockResolvedValue([
+        { id: 123, description: '[CoachWatts]', start_date_local: '2020-01-01T00:00:00' }
+      ])
+    }
+
+    const result: any = await (await handler())({} as any)
+
+    expect(result.pendingCount).toBe(1)
+    expect(mocks.queueRemoval).toHaveBeenCalledExactlyOnceWith('user-1', workoutId, '123', error)
+  })
+
+  it.each([
+    ['past', past],
+    ['future', future]
+  ])('removes the published event when clearing %s workouts', async (_name, handler) => {
+    mocks.deleteRemote.mockReset().mockResolvedValue(undefined)
+    mocks.findIntegration.mockResolvedValue({ id: 'int-1' })
+    const workout = (id: string, externalId: string, eventId?: string) => ({
+      id,
+      externalId,
+      managedBy: 'COACH_WATTS',
+      publishTargets: eventId ? [{ externalId: eventId, createdByCoachWatts: true }] : []
+    })
+    mocks.findMany.mockResolvedValue([
+      workout('w1', 'ai_gen_1', '111'),
+      workout('w2', '222', '333'),
+      workout('w3', 'ai_gen_3')
+    ])
+
+    await (
+      await handler()
+    )({} as any)
+
+    expect(mocks.findMany.mock.calls[0]![0].include.publishTargets).toBeDefined()
+    expect(mocks.deleteRemote.mock.calls.map((call) => call[1])).toEqual(['111', '333'])
+  })
+
+  it('keeps an event of the active plan that only the publish target knows', async () => {
+    mocks.deleteRemote.mockReset().mockResolvedValue(undefined)
+    mocks.findIntegration.mockResolvedValue({ id: 'int-1' })
+    mocks.findMany.mockResolvedValue([])
+    mocks.findWeeks.mockResolvedValue([{ id: 'week-1' }])
+    mocks.findByTarget.mockImplementation(async ({ where }: any) =>
+      where.publishTargets.some.externalId === '111'
+        ? { id: 'w1', trainingWeekId: 'week-1', date: new Date('2020-01-02T00:00:00Z') }
+        : null
+    )
+    mocks.fetchRemote.mockResolvedValue(
+      [111, 222].map((id) => ({
+        id,
+        description: '[CoachWatts]',
+        start_date_local: '2020-01-02T00:00:00'
+      }))
+    )
+
+    await (
+      await orphaned()
+    )({} as any)
+
+    expect(mocks.deleteRemote.mock.calls.map((call) => call[1])).toEqual(['222'])
   })
 
   it('never selects the workouts of saved plan templates', async () => {

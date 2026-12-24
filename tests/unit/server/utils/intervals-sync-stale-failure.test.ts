@@ -13,6 +13,7 @@ vi.mock('../../../../server/utils/db', () => ({
 
 vi.mock('../../../../server/utils/intervals', () => ({
   updateIntervalsPlannedWorkout: vi.fn(),
+  cleanIntervalsDescription: (value: string) => value,
   isIntervalsEventId: () => true
 }))
 

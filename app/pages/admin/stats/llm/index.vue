@@ -569,7 +569,7 @@
           <UButton
             aria-label="Back"
             to="/admin/stats"
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             color="neutral"
             variant="ghost"
           />
@@ -578,7 +578,7 @@
           <UButton
             to="/admin/stats/llm/quotas"
             label="Quota Monitoring"
-            icon="i-lucide-gauge"
+            icon="i-ph-gauge-bold"
             variant="ghost"
             color="neutral"
           />
@@ -589,7 +589,7 @@
     <template #body>
       <div class="p-6 space-y-6">
         <div v-if="pending" class="flex items-center justify-center p-12">
-          <UIcon name="i-lucide-loader-2" class="animate-spin h-8 w-8 text-gray-400" />
+          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-gray-400" />
         </div>
 
         <template v-else>
@@ -635,7 +635,7 @@
                 <div
                   class="text-xs font-bold text-emerald-500 uppercase tracking-widest mb-1 flex items-center justify-center gap-1"
                 >
-                  Cached Tokens <UIcon name="i-lucide-external-link" class="w-3 h-3" />
+                  Cached Tokens <UIcon name="i-ph-arrow-square-out-bold" class="w-3 h-3" />
                 </div>
                 <div class="text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
                   {{ stats?.totals?.tokens?.cached?.toLocaleString() || '0' }}
@@ -729,7 +729,7 @@
           <!-- NEW: Hourly Trends (Past 48 Hours) -->
           <div class="space-y-6">
             <div class="flex items-center gap-2 mt-4">
-              <UIcon name="i-lucide-clock" class="w-5 h-5 text-gray-400" />
+              <UIcon name="i-ph-clock-bold" class="w-5 h-5 text-gray-400" />
               <h2 class="text-lg font-semibold">Hourly Trends (Past 48 Hours)</h2>
             </div>
 
@@ -849,13 +849,13 @@
               </template>
               <div class="flex flex-col items-center justify-center h-48 gap-6">
                 <div class="flex items-center gap-3">
-                  <UIcon name="i-lucide-thumbs-up" class="w-8 h-8 text-green-500" />
+                  <UIcon name="i-ph-thumbs-up-bold" class="w-8 h-8 text-green-500" />
                   <span class="text-2xl font-bold">{{
                     stats?.feedback.summary.find((f) => f.type === 'THUMBS_UP')?.count || 0
                   }}</span>
                 </div>
                 <div class="flex items-center gap-3">
-                  <UIcon name="i-lucide-thumbs-down" class="w-8 h-8 text-red-500" />
+                  <UIcon name="i-ph-thumbs-down-bold" class="w-8 h-8 text-red-500" />
                   <span class="text-2xl font-bold">{{
                     stats?.feedback.summary.find((f) => f.type === 'THUMBS_DOWN')?.count || 0
                   }}</span>
@@ -896,7 +896,7 @@
                     variant="ghost"
                     color="neutral"
                     size="xs"
-                    icon="i-lucide-external-link"
+                    icon="i-ph-arrow-square-out-bold"
                   />
                 </div>
               </template>
@@ -1082,7 +1082,7 @@
                     </td>
                     <td class="py-2 px-4 text-center">
                       <UIcon
-                        :name="log.success ? 'i-lucide-check-circle' : 'i-lucide-x-circle'"
+                        :name="log.success ? 'i-ph-check-circle-bold' : 'i-ph-x-circle-bold'"
                         :class="log.success ? 'text-green-500' : 'text-red-500'"
                         class="w-4 h-4"
                       />
@@ -1093,7 +1093,7 @@
                         :to="`/admin/llm/logs/${log.id}`"
                         color="neutral"
                         variant="ghost"
-                        icon="i-lucide-eye"
+                        icon="i-ph-eye-bold"
                         size="xs"
                       />
                     </td>

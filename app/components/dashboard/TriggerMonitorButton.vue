@@ -2,18 +2,18 @@
   <UTooltip :text="t('navbar_tasks_tooltip')" :content="{ side: 'bottom' }">
     <UButton
       color="neutral"
-      variant="outline"
+      variant="ghost"
       size="sm"
-      class="font-semibold"
-      icon="i-heroicons-cpu-chip"
-      :aria-label="t('navbar_tasks')"
+      icon="i-ph-queue-bold"
+      :aria-label="
+        activeRunCount > 0 ? `${t('navbar_tasks')}, ${activeRunCount}` : t('navbar_tasks')
+      "
       @click="
         () => {
           void toggle()
         }
       "
     >
-      <span class="hidden md:inline">{{ t('navbar_tasks') }}</span>
       <template v-if="activeRunCount > 0" #trailing>
         <UBadge color="primary" size="xs" :ui="{ base: 'rounded-full' }" class="-ml-1">
           {{ activeRunCount }}

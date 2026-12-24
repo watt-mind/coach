@@ -43,6 +43,16 @@ describe('workout image template selection', () => {
     expect(template).toBe('activity-modern')
   })
 
+  it('credits Garmin next to the activity type', () => {
+    const data = imageGenerator.prepareImageData({
+      ...baseWorkout,
+      source: 'strava',
+      deviceName: 'Garmin Edge 840'
+    })
+    expect(data.subtitle).toBe('Ride · Garmin Edge 840')
+    expect(imageGenerator.prepareImageData(baseWorkout).subtitle).toBe('Ride')
+  })
+
   it('normalizes unsupported image variants to default', () => {
     expect(normalizeWorkoutImageVariant('transparent')).toBe('transparent')
     expect(normalizeWorkoutImageVariant('flat')).toBe('flat')

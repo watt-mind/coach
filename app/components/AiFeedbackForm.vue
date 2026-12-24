@@ -5,6 +5,7 @@
       <UTextarea
         v-model="feedbackText"
         :placeholder="t('feedback_form_placeholder')"
+        :aria-label="t('feedback_form_placeholder')"
         autofocus
         class="w-full"
       />
@@ -13,7 +14,7 @@
     <div class="flex justify-end gap-2 w-full">
       <UButton
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             void $emit('cancel')

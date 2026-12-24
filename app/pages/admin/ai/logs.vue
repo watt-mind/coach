@@ -118,7 +118,7 @@
         <template #right>
           <UButton
             aria-label="Refresh"
-            icon="i-lucide-refresh-cw"
+            icon="i-ph-arrows-clockwise-bold"
             color="neutral"
             variant="ghost"
             :loading="pending"
@@ -135,7 +135,7 @@
             <div class="flex flex-wrap gap-4">
               <UInput
                 v-model="search"
-                icon="i-lucide-search"
+                icon="i-ph-magnifying-glass-bold"
                 placeholder="Search logs..."
                 class="w-64"
               />
@@ -171,7 +171,7 @@
                   model?.value ||
                   status?.value
                 "
-                icon="i-lucide-x"
+                icon="i-ph-x-bold"
                 color="neutral"
                 variant="ghost"
                 size="xs"
@@ -255,8 +255,8 @@
                         <UIcon
                           :name="
                             log.feedback === 'THUMBS_UP'
-                              ? 'i-lucide-thumbs-up'
-                              : 'i-lucide-thumbs-down'
+                              ? 'i-ph-thumbs-up-bold'
+                              : 'i-ph-thumbs-down-bold'
                           "
                           :class="log.feedback === 'THUMBS_UP' ? 'text-green-500' : 'text-red-500'"
                           class="w-4 h-4"
@@ -272,7 +272,7 @@
                     </td>
                     <td class="px-6 py-4 whitespace-nowrap text-center">
                       <UIcon
-                        :name="log.success ? 'i-lucide-check-circle' : 'i-lucide-x-circle'"
+                        :name="log.success ? 'i-ph-check-circle-bold' : 'i-ph-x-circle-bold'"
                         :class="log.success ? 'text-green-500' : 'text-red-500'"
                         class="w-5 h-5"
                       />
@@ -291,7 +291,7 @@
                       <UButton
                         aria-label="Show or hide details"
                         :icon="
-                          expandedRows.has(log.id) ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'
+                          expandedRows.has(log.id) ? 'i-ph-caret-up-bold' : 'i-ph-caret-down-bold'
                         "
                         color="neutral"
                         variant="ghost"
@@ -339,8 +339,8 @@
                                 v-if="log.feedback"
                                 :name="
                                   log.feedback === 'THUMBS_UP'
-                                    ? 'i-lucide-thumbs-up'
-                                    : 'i-lucide-thumbs-down'
+                                    ? 'i-ph-thumbs-up-bold'
+                                    : 'i-ph-thumbs-down-bold'
                                 "
                                 :class="
                                   log.feedback === 'THUMBS_UP' ? 'text-green-500' : 'text-red-500'
@@ -364,7 +364,7 @@
                           color="primary"
                           variant="soft"
                           size="xs"
-                          icon="i-lucide-external-link"
+                          icon="i-ph-arrow-square-out-bold"
                         />
                       </div>
                     </td>
@@ -373,7 +373,10 @@
 
                 <tr v-if="!data?.logs.length && !pending">
                   <td colspan="8" class="p-8 text-center text-gray-500">
-                    <UIcon name="i-lucide-search" class="w-8 h-8 mx-auto mb-2 text-gray-400" />
+                    <UIcon
+                      name="i-ph-magnifying-glass-bold"
+                      class="w-8 h-8 mx-auto mb-2 text-gray-400"
+                    />
                     No logs found matching your filters.
                   </td>
                 </tr>

@@ -39,7 +39,7 @@ describe('PlanDashboard generation results', () => {
   it('reports a failed recalculation as failed, with its reason', async () => {
     await failed.get('adapt-training-plan')!({ error: { message: 'Workouts were kept.' } })
     expect(toastAdd).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ title: 'Adaptation Failed', description: 'Workouts were kept.' })
+      expect.objectContaining({ title: 'Adaptation failed', description: 'Workouts were kept.' })
     )
   })
 
@@ -48,7 +48,7 @@ describe('PlanDashboard generation results', () => {
       output: { success: false, reason: 'QUOTA_EXCEEDED' }
     })
     expect(toastAdd).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ title: 'Plan Not Updated', color: 'error' })
+      expect.objectContaining({ title: 'Plan not updated', color: 'error' })
     )
   })
 
@@ -57,7 +57,7 @@ describe('PlanDashboard generation results', () => {
     async (task) => {
       await completed.get(task)!({ output: { success: true, skipped: true } })
       expect(toastAdd).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({ title: 'No Workouts Generated', color: 'neutral' })
+        expect.objectContaining({ title: 'No workouts generated', color: 'neutral' })
       )
     }
   )
@@ -65,14 +65,14 @@ describe('PlanDashboard generation results', () => {
   it('reports a generated block', async () => {
     await completed.get('generate-training-block')!({ output: { success: true } })
     expect(toastAdd).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ title: 'Block Generated' })
+      expect.objectContaining({ title: 'Block generated' })
     )
   })
 
   it('reports an updated plan when weekly generation succeeded', async () => {
     await completed.get('generate-weekly-plan')!({ output: { success: true } })
     expect(toastAdd).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ title: 'Plan Updated' })
+      expect.objectContaining({ title: 'Plan updated' })
     )
   })
 })

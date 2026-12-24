@@ -1,6 +1,13 @@
 import pkg from './package.json'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
+import { WORKOUT_ICONS } from './app/utils/activity-types'
+import { isLocalizedPublicPath, PREFIXED_LOCALES } from './shared/public-locale'
+import { activeNavIcon, getAppNavigation } from './app/utils/app-navigation'
+
+const NAV_ICONS = getAppNavigation({ nutritionEnabled: true, isCoach: true }).flatMap(
+  ({ icon, pages }) => [icon, activeNavIcon(icon), ...pages.map((page) => page.icon)]
+)
 
 const TERMS = [
   'negative-split',
@@ -110,8 +117,35 @@ const authBypassUser =
     : ''
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
+// The visitor agrees to usage statistics, not to advertising.
+const GTAG_INIT_COMMANDS: ['consent', 'default', Record<string, 'granted' | 'denied'>][] = [
+  [
+    'consent',
+    'default',
+    {
+      analytics_storage: 'granted',
+      ad_storage: 'denied',
+      ad_user_data: 'denied',
+      ad_personalization: 'denied'
+    }
+  ]
+]
+
 export default defineNuxtConfig({
   hooks: {
+    // The same page under each language prefix: /de/pricing next to /pricing.
+    'pages:extend': (pages) => {
+      const prefix = `/:locale(${PREFIXED_LOCALES.join('|')})`
+      pages.push(
+        ...pages
+          .filter((page) => isLocalizedPublicPath(page.path))
+          .map((page) => ({
+            ...page,
+            name: `localized-${String(page.name)}`,
+            path: page.path === '/' ? prefix : prefix + page.path
+          }))
+      )
+    },
     // Only the visitor's language is needed, so browsers must not fetch the others ahead.
     'build:manifest': (manifest) => {
       for (const [key, file] of Object.entries(manifest)) {
@@ -123,6 +157,15 @@ export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
 
+  icon: {
+    clientBundle: {
+      // The menu and the sport tiles would otherwise stand empty until their figures arrive.
+      icons: [...new Set([...Object.values(WORKOUT_ICONS), ...NAV_ICONS])].map((name) =>
+        name.replace(/^i-(material-symbols|ph)-/, '$1:')
+      )
+    }
+  },
+
   app: {
     head: {
       title: 'Coach Watts',
@@ -131,7 +174,7 @@ export default defineNuxtConfig({
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
         {
           name: 'description',
-          content: 'AI-powered endurance coaching platform that adapts to your training.'
+          content: 'An AI endurance coach that weighs your training, sleep, HRV and meals.'
         },
         { name: 'apple-mobile-web-app-title', content: 'Coach Watts' },
         { name: 'application-name', content: 'Coach Watts' },
@@ -192,16 +235,24 @@ export default defineNuxtConfig({
     '@vue-email/nuxt'
   ],
 
+  // Filled from the build at the first request. The production container runs without root, and
+  // `/tmp` is a folder it can write to; the default is the app folder, which it can't.
+  content: { database: { type: 'sqlite', filename: '/tmp/coach-watts-content.sqlite' } },
+
   // Always ship the real nuxt-gtag client plugin. Docker/CI builds do not have
   // NUXT_PUBLIC_GTAG_ID at build time; Dokploy injects it at runtime. Gating
   // `enabled` on the build-time env installed mocks forever and killed tracking.
   gtag: {
     enabled: true,
+    initCommands: GTAG_INIT_COMMANDS,
+    // Nothing loads before the visitor agrees: app/plugins/cookie-consent.client.ts starts it.
+    initMode: 'manual',
     id: process.env.NUXT_PUBLIC_GTAG_ID || '',
     tags: [
-      ...(process.env.NUXT_PUBLIC_GA_MEASUREMENT_ID
-        ? [process.env.NUXT_PUBLIC_GA_MEASUREMENT_ID]
-        : ['G-M3CJW4RW5S'])
+      {
+        id: process.env.NUXT_PUBLIC_GA_MEASUREMENT_ID || 'G-M3CJW4RW5S',
+        initCommands: GTAG_INIT_COMMANDS
+      }
     ]
   },
 
@@ -220,6 +271,13 @@ export default defineNuxtConfig({
   },
 
   nitro: {
+    // Part of the server bundle: the production image has no `public` folder.
+    serverAssets: [
+      {
+        baseName: 'releases',
+        dir: fileURLToPath(new URL('./public/content/releases', import.meta.url))
+      }
+    ],
     compressPublicAssets: process.env.SOURCEMAP !== 'false',
     // Gzipping every server chunk just to print its size takes ~10s.
     logging: { compressedSizes: process.env.SOURCEMAP !== 'false' },
@@ -292,7 +350,7 @@ export default defineNuxtConfig({
     }
   },
 
-  css: ['~/assets/css/main.css'],
+  css: ['~/assets/css/main.css', '~/assets/css/accessibility.css'],
 
   auth: {
     originEnvKey: 'AUTH_ORIGIN',

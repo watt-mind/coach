@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="dashboard">
     <template #header>
-      <UDashboardNavbar :title="t('dashboard_title')">
+      <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="t('dashboard_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -14,24 +14,22 @@
             <DashboardReleaseNotification />
             <UButton
               to="/workouts/upload"
-              icon="i-heroicons-cloud-arrow-up"
+              icon="i-ph-upload-simple-bold"
               color="neutral"
-              variant="outline"
+              variant="ghost"
               size="sm"
-              class="font-semibold"
               :aria-label="t('header_upload')"
             >
-              <span class="hidden md:inline">{{ t('header_upload') }}</span>
+              <span class="hidden xl:inline">{{ t('header_upload') }}</span>
             </UButton>
             <UButton
               v-if="canUseDashboardActions"
               :loading="integrationStore.syncingData"
               :disabled="integrationStore.syncingData"
               color="neutral"
-              variant="outline"
-              icon="i-heroicons-arrow-path"
+              variant="ghost"
+              icon="i-ph-arrows-clockwise-bold"
               size="sm"
-              class="font-semibold"
               :aria-label="t('header_sync_data')"
               @click="
                 () => {
@@ -39,25 +37,24 @@
                 }
               "
             >
-              <span class="hidden md:inline">{{ t('header_sync_data') }}</span>
+              <span class="hidden xl:inline">{{ t('header_sync_data') }}</span>
             </UButton>
             <UButton
               to="/chat"
-              icon="i-heroicons-chat-bubble-left-right"
+              icon="i-ph-chat-circle-dots-bold"
               color="primary"
               variant="solid"
               size="sm"
-              class="font-semibold"
               :aria-label="t('header_new_chat')"
             >
-              <span class="hidden md:inline">{{ t('header_new_chat') }}</span>
+              <span class="hidden xl:inline">{{ t('header_new_chat') }}</span>
               <span class="md:hidden">{{ t('header_chat') }}</span>
             </UButton>
 
             <template #mobile>
               <LayoutNavbarIconButton
                 v-if="canUseDashboardActions"
-                icon="i-heroicons-arrow-path"
+                icon="i-ph-arrows-clockwise-bold"
                 :label="t('header_sync_data')"
                 :loading="integrationStore.syncingData"
                 :disabled="integrationStore.syncingData"
@@ -67,13 +64,6 @@
                   }
                 "
               />
-              <LayoutNavbarIconButton
-                to="/chat"
-                icon="i-heroicons-chat-bubble-left-right"
-                :label="t('header_new_chat')"
-                color="primary"
-                variant="solid"
-              />
             </template>
           </LayoutPageNavbarActions>
         </template>
@@ -81,14 +71,14 @@
     </template>
 
     <template #body>
-      <div class="quick-capture-inset">
+      <div>
         <ClientOnly>
           <!-- Loading State -->
           <div
             v-if="isLoading || onboardingStatusLoading"
             class="flex justify-center items-center py-24 min-h-[60vh]"
           >
-            <UIcon name="i-heroicons-arrow-path" class="w-10 h-10 animate-spin text-primary-500" />
+            <UIcon name="i-ph-circle-notch-bold" class="w-10 h-10 animate-spin text-muted" />
           </div>
 
           <!-- Onboarding View (New User) -->
@@ -105,7 +95,49 @@
 
           <!-- Dashboard Grid -->
           <template v-else>
-            <div class="p-0 sm:p-6 !pt-0 space-y-4 sm:space-y-8">
+            <div class="mx-auto max-w-7xl space-y-3 sm:space-y-5">
+              <header class="px-4 pt-2 sm:px-0">
+                <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+                  {{ $t({ key: 'navigation_section_today', ns: 'common' }) }}
+                </h1>
+                <p class="text-sm text-muted">{{ todayLabel }}</p>
+                <UiGarminCredit />
+              </header>
+
+              <DashboardSystemMessageCard />
+
+              <div class="grid grid-cols-1 gap-3 sm:gap-5 lg:grid-cols-3 lg:grid-rows-[auto_1fr]">
+                <div class="lg:col-span-2">
+                  <DashboardTrainingRecommendationCard
+                    class="h-full"
+                    @open-details="openRecommendationModal"
+                    @open-checkin="openCheckinModal"
+                    @sync="handleSync"
+                  />
+                </div>
+                <div
+                  class="flex flex-col gap-3 sm:gap-5 lg:col-start-3"
+                  :class="{ 'lg:row-span-2': nutritionEnabled }"
+                >
+                  <DashboardRecoveryCard />
+                  <DashboardNextUpCard
+                    :workouts="upcomingWorkouts"
+                    :loading="loadingUpcoming"
+                    :error="upcomingWorkoutsError"
+                    @retry="fetchUpcomingWorkouts"
+                  />
+                </div>
+                <DashboardNutritionFuelingCard
+                  v-if="nutritionEnabled"
+                  class="lg:col-span-2"
+                  :nutrition="todayNutrition"
+                  :settings="nutritionSettings"
+                  :weight="userStore.currentWeightKg || 75"
+                  :loading="loadingNutrition"
+                  @refresh="handleNutritionRefresh"
+                />
+              </div>
+
               <DashboardSetupProgressCard
                 v-if="showCompactSetupCard && onboardingStatus"
                 :status="onboardingStatus"
@@ -114,310 +146,98 @@
                 @dismiss="handleCompleteSetup"
               />
 
-              <!-- Garmin Attribution -->
-              <div v-if="isGarminConnected" class="flex justify-end px-4 sm:px-0">
-                <div class="flex items-center gap-1.5">
-                  <span class="text-xs font-medium text-muted">{{ t('attribution_garmin') }}</span>
-                  <img
-                    src="/images/logos/Garmin-Tag-black-high-res.png"
-                    class="h-5 w-auto dark:hidden"
-                    alt="Garmin"
-                  />
-                  <img
-                    src="/images/logos/Garmin-Tag-white-high-res.png"
-                    class="h-5 w-auto hidden dark:block"
-                    alt="Garmin"
-                  />
-                </div>
-              </div>
-
-              <div v-if="userStore.isTrialActive" class="px-4 sm:px-0">
-                <div
-                  class="relative overflow-hidden rounded-xl p-4 sm:p-6 shadow-sm group"
-                  :class="isTrialEndingSoon ? 'bg-amber-600' : 'bg-primary-600'"
-                >
-                  <!-- Decorative Icon -->
-                  <div
-                    class="absolute -right-4 -bottom-4 opacity-10 transform -rotate-12 group-hover:scale-110 transition-transform duration-700"
-                  >
-                    <UIcon name="i-heroicons-sparkles" class="w-32 h-32 text-white" />
-                  </div>
-
-                  <div
-                    class="relative flex flex-col md:flex-row md:items-center justify-between gap-4"
-                  >
-                    <div class="flex items-start gap-4">
-                      <div class="p-3 bg-white/20 rounded-xl backdrop-blur-sm shrink-0">
-                        <UIcon name="i-heroicons-bolt-solid" class="w-6 h-6 text-white" />
-                      </div>
-                      <div>
-                        <div class="flex flex-wrap items-center gap-2">
-                          <h3 class="text-base font-semibold text-white">
-                            {{ trialAccessTitle }}
-                          </h3>
-                          <UBadge
-                            color="neutral"
-                            variant="subtle"
-                            size="xs"
-                            class="bg-white/12 text-white ring-white/20"
-                          >
-                            {{ t('trial_badge') }}
-                          </UBadge>
-                        </div>
-                        <p class="text-white/80 text-sm font-medium leading-relaxed max-w-xl">
-                          {{
-                            isTrialEndingSoon
-                              ? t('trial_ending_soon_desc', {
-                                  date: trialEndsAtLabel
-                                })
-                              : t('trial_unlock_improvement')
-                          }}
-                        </p>
-                      </div>
-                    </div>
-                    <div
-                      class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0"
-                    >
-                      <UButton
-                        to="/settings/ai"
-                        color="neutral"
-                        variant="subtle"
-                        size="sm"
-                        class="justify-center bg-white/10 hover:bg-white/20 text-white font-semibold border-none"
-                      >
-                        {{ t('trial_view_usage') }}
-                      </UButton>
-                      <UButton
-                        to="/settings/billing"
-                        color="neutral"
-                        variant="solid"
-                        size="sm"
-                        class="justify-center bg-white text-primary-600 hover:bg-gray-100 font-semibold border-none"
-                      >
-                        {{ t('trial_keep_access') }}
-                      </UButton>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <DashboardSystemMessageCard />
-
-              <DashboardThresholdPaceNotice />
-
+              <!-- One notice at a time: missing details can wait for the setup. -->
               <DashboardMissingDataBanner
-                v-if="missingFields.length > 0"
+                v-else-if="missingFields.length > 0"
                 :missing-fields="missingFields"
               />
 
-              <!-- Row 1: Athlete Profile / Today's Training / Performance Overview & Comparison -->
-              <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-8 items-stretch">
-                <!-- Athlete Profile Card - shown when connected -->
-                <DashboardAthleteProfileCard
-                  @open-wellness="openWellnessModal"
-                  @open-training-load="openTrainingLoadModal"
-                />
+              <DashboardThresholdPaceNotice />
 
-                <!-- Today's Recommendation Card -->
-                <DashboardTrainingRecommendationCard
-                  @open-details="openRecommendationModal"
-                  @open-checkin="openCheckinModal"
-                />
+              <UCard
+                v-if="userStore.isTrialActive"
+                :ui="{ root: 'rounded-xl', body: 'p-4 sm:px-5 sm:py-4' }"
+              >
+                <div class="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+                  <div class="flex items-start gap-3">
+                    <UIcon
+                      name="i-ph-gift-bold"
+                      class="mt-0.5 size-5 shrink-0"
+                      :class="isTrialEndingSoon ? 'text-warning' : 'text-primary'"
+                    />
+                    <div>
+                      <div class="flex flex-wrap items-center gap-2">
+                        <h3 class="text-sm font-semibold text-highlighted">
+                          {{ trialAccessTitle }}
+                        </h3>
+                        <UBadge
+                          :color="isTrialEndingSoon ? 'warning' : 'neutral'"
+                          variant="subtle"
+                          size="sm"
+                        >
+                          {{ t('trial_badge') }}
+                        </UBadge>
+                      </div>
+                      <p class="max-w-xl text-sm text-muted">
+                        {{
+                          isTrialEndingSoon
+                            ? t('trial_ending_soon_desc', { date: trialEndsAtLabel })
+                            : t('trial_unlock_improvement')
+                        }}
+                      </p>
+                    </div>
+                  </div>
+                  <div class="flex shrink-0 items-center gap-2">
+                    <UButton to="/settings/ai" color="neutral" variant="ghost" size="sm">
+                      {{ t('trial_view_usage') }}
+                    </UButton>
+                    <UButton
+                      to="/settings/billing"
+                      :color="isTrialEndingSoon ? 'primary' : 'neutral'"
+                      :variant="isTrialEndingSoon ? 'solid' : 'outline'"
+                      size="sm"
+                    >
+                      {{ t('trial_keep_access') }}
+                    </UButton>
+                  </div>
+                </div>
+              </UCard>
 
-                <div class="space-y-4 sm:space-y-8 flex flex-col">
-                  <!-- Monthly Progress Comparison -->
+              <DashboardDataSyncStatusCard v-if="integrationStore.syncingData" />
+
+              <UButton
+                v-if="!showMore"
+                color="neutral"
+                variant="outline"
+                size="lg"
+                block
+                trailing-icon="i-ph-caret-down-bold"
+                class="md:hidden"
+                @click="showMore = true"
+              >
+                {{ t('today_more') }}
+              </UButton>
+
+              <!-- The background to today's answer: on phones only on request. -->
+              <div
+                class="grid grid-cols-1 gap-3 sm:gap-5 lg:grid-cols-3"
+                :class="{ 'max-md:hidden': !showMore }"
+              >
+                <div class="flex flex-col gap-3 sm:gap-5 lg:col-span-2">
+                  <DashboardRecentActivityCard />
                   <DashboardMonthlyComparisonCard v-if="canUseDashboardActions" />
-
-                  <!-- Performance Overview Card -->
+                </div>
+                <div class="flex flex-col gap-3 sm:gap-5">
+                  <DashboardAthleteProfileCard
+                    @open-wellness="openWellnessModal"
+                    @open-training-load="openTrainingLoadModal"
+                  />
                   <DashboardPerformanceScoresCard
                     ref="performanceScoresCard"
                     @open-score-modal="openScoreModal"
                     @open-training-load="openTrainingLoadModal"
                   />
                 </div>
-              </div>
-
-              <!-- Row 2: Fueling & Hydration -->
-              <div v-if="nutritionEnabled">
-                <DashboardNutritionFuelingCard
-                  :nutrition="todayNutrition"
-                  :workouts="todayWorkouts"
-                  :settings="nutritionSettings"
-                  :weight="userStore.currentWeightKg || 75"
-                  :loading="loadingNutrition"
-                  @refresh="handleNutritionRefresh"
-                />
-              </div>
-
-              <!-- Row 3: Recent Activity / Next Steps / Connection Status -->
-              <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-8">
-                <!-- Recent Activity Card -->
-                <DashboardRecentActivityCard />
-
-                <div class="space-y-4 sm:space-y-8">
-                  <!-- Upcoming Workouts Card -->
-                  <UCard
-                    :ui="{
-                      root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
-                      body: 'p-4 sm:p-6'
-                    }"
-                    class="flex flex-col"
-                  >
-                    <template #header>
-                      <div class="flex items-center justify-between">
-                        <h3
-                          class="text-base font-semibold text-highlighted flex items-center gap-2"
-                        >
-                          <UIcon name="i-heroicons-calendar-days" class="w-4 h-4" />
-                          {{ t('upcoming_workouts_header') }}
-                        </h3>
-                        <UButton
-                          :aria-label="$t({ key: 'a11y_view_all', ns: 'common' })"
-                          to="/plan"
-                          variant="ghost"
-                          color="neutral"
-                          size="xs"
-                          icon="i-heroicons-arrow-right"
-                          trailing
-                        />
-                      </div>
-                    </template>
-
-                    <div class="flex-1 space-y-4">
-                      <div v-if="loadingUpcoming" class="space-y-3">
-                        <div v-for="i in 3" :key="i" class="flex items-center gap-3">
-                          <USkeleton class="w-10 h-10 rounded-lg" />
-                          <div class="flex-1 space-y-2">
-                            <USkeleton class="h-3 w-3/4" />
-                            <USkeleton class="h-2 w-1/2" />
-                          </div>
-                        </div>
-                      </div>
-
-                      <div v-else-if="upcomingWorkoutsError" class="text-center py-8">
-                        <UIcon
-                          name="i-heroicons-exclamation-triangle"
-                          class="w-8 h-8 text-amber-500 mx-auto mb-2"
-                        />
-                        <p class="text-sm text-muted mb-3">
-                          {{ upcomingWorkoutsError }}
-                        </p>
-                        <UButton
-                          variant="soft"
-                          color="neutral"
-                          size="xs"
-                          icon="i-heroicons-arrow-path"
-                          @click="
-                            () => {
-                              void fetchUpcomingWorkouts()
-                            }
-                          "
-                        >
-                          {{ t('upcoming_workouts_retry') }}
-                        </UButton>
-                      </div>
-
-                      <div v-else-if="upcomingWorkouts.length === 0" class="text-center py-8">
-                        <UIcon
-                          name="i-heroicons-calendar"
-                          class="w-8 h-8 text-dimmed mx-auto mb-2"
-                        />
-                        <p class="text-sm text-muted">{{ t('upcoming_workouts_empty') }}</p>
-                        <UButton
-                          to="/plans"
-                          variant="link"
-                          color="primary"
-                          size="xs"
-                          class="mt-2"
-                          >{{ t('upcoming_workouts_view_plans') }}</UButton
-                        >
-                      </div>
-
-                      <div v-else class="divide-y divide-default -mx-4 px-4">
-                        <div
-                          v-for="workout in upcomingWorkouts"
-                          :key="workout.id"
-                          class="py-3 flex items-center gap-3 hover:bg-muted/50 cursor-pointer -mx-4 px-4 rounded-lg transition-colors group relative"
-                          @click="
-                            () => {
-                              void handleUpcomingWorkoutClick(workout.id)
-                            }
-                          "
-                        >
-                          <!-- Date Box (Standardized) -->
-                          <div
-                            class="flex flex-col items-center justify-center w-10 h-10 rounded-lg bg-muted border border-default text-toned shrink-0 shadow-sm"
-                          >
-                            <span class="text-xs font-semibold leading-none">{{
-                              formatDayShort(workout.date)
-                            }}</span>
-                            <span class="text-sm font-semibold">{{
-                              formatDateDay(workout.date)
-                            }}</span>
-                          </div>
-
-                          <!-- Workout Icon -->
-                          <UTooltip :text="workout.type" class="shrink-0">
-                            <div class="flex items-center justify-center w-8 h-8">
-                              <UIcon
-                                :name="getWorkoutIcon(workout.type)"
-                                class="w-5 h-5"
-                                :class="getWorkoutColorClass(workout.type)"
-                              />
-                            </div>
-                          </UTooltip>
-
-                          <!-- Workout Details -->
-                          <div class="flex-1 min-w-0">
-                            <div class="flex items-center gap-2">
-                              <div class="text-sm font-semibold text-highlighted truncate">
-                                {{ workout.title }}
-                              </div>
-                              <UTooltip
-                                v-if="workout.planName"
-                                :text="
-                                  t('upcoming_workouts_plan_part_of', { name: workout.planName })
-                                "
-                              >
-                                <UIcon
-                                  name="i-heroicons-trophy"
-                                  class="w-3.5 h-3.5 text-primary shrink-0"
-                                />
-                              </UTooltip>
-                            </div>
-                            <div class="text-xs text-muted flex items-center gap-3 mt-0.5">
-                              <div v-if="workout.durationSec" class="flex items-center gap-1">
-                                <UIcon
-                                  name="i-tabler-clock"
-                                  class="w-3 h-3 opacity-80"
-                                  :class="getWorkoutColorClass(workout.type)"
-                                />
-                                <span class="font-medium"
-                                  >{{ Math.round(workout.durationSec / 60) }}m</span
-                                >
-                              </div>
-                              <div v-if="workout.tss" class="flex items-center gap-1">
-                                <UIcon
-                                  name="i-tabler-bolt"
-                                  class="w-3 h-3 opacity-80"
-                                  :class="getWorkoutColorClass(workout.type)"
-                                />
-                                <span class="font-medium">{{ Math.round(workout.tss) }} TSS</span>
-                              </div>
-                            </div>
-                          </div>
-                          <UIcon
-                            name="i-heroicons-chevron-right"
-                            class="w-4 h-4 text-dimmed group-hover:text-primary transition-colors"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  </UCard>
-                </div>
-
-                <!-- Connection Status Card - only shown if syncing is in progress or issues -->
-                <DashboardDataSyncStatusCard v-if="integrationStore.syncingData" />
               </div>
 
               <DashboardShareFooterCard />
@@ -477,12 +297,6 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { useLocalStorage } from '@vueuse/core'
-  import {
-    getWorkoutIcon,
-    getWorkoutColorClass,
-    getWorkoutBorderColorClass
-  } from '~/utils/activity-types'
-  import { getCalendarActivities } from '~/utils/calendar'
   import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
   import DashboardTrialEndedModal from '~/components/dashboard/TrialEndedModal.vue'
 
@@ -495,19 +309,17 @@
     middleware: 'auth'
   })
 
-  useHead({
-    title: 'Dashboard',
-    meta: [
-      {
-        name: 'description',
-        content:
-          "Your daily athlete dashboard. Monitor your recovery, check today's training recommendation, and review your performance trends."
-      }
-    ]
-  })
-
   const config = useRuntimeConfig()
   const route = useRoute()
+  const { formatLocalizedDate } = useLocalizedDate()
+  const todayLabel = computed(() =>
+    formatLocalizedDate(getUserLocalDate(), {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      timeZone: 'UTC'
+    })
+  )
   const buildVersionDisplay = computed(
     () =>
       (config.public.buildVersion as string) ||
@@ -528,13 +340,6 @@
   } = useOnboardingStatus()
   const userStore = useUserStore()
   const { missingFields } = storeToRefs(userStore)
-
-  const isGarminConnected = computed(() => {
-    return (
-      integrationStore.integrationStatus?.integrations?.some((i: any) => i.provider === 'garmin') ??
-      false
-    )
-  })
 
   const recommendationStore = useRecommendationStore()
 
@@ -580,6 +385,7 @@
       // cache so the athlete card reflects post-sync values (CW-852).
       userStore.fetchProfile(true),
       recommendationStore.fetchTodayRecommendation(),
+      recommendationStore.fetchTodayWorkout(),
       activityStore.fetchRecentActivity(),
       fetchUpcomingWorkouts(),
       checkinStore.fetchToday(),
@@ -607,7 +413,7 @@
               count: failedCount > 0 ? failedCount : 1
             }),
         color: fullySuccessful ? 'success' : 'warning',
-        icon: fullySuccessful ? 'i-heroicons-check-circle' : 'i-heroicons-exclamation-triangle',
+        icon: fullySuccessful ? 'i-ph-check-circle-bold' : 'i-ph-warning-bold',
         duration: 2500
       },
       'dashboard.sync.complete'
@@ -623,7 +429,7 @@
       description:
         run.error?.message || t.value('sync_toast_failed_description') || 'Data sync failed',
       color: 'error',
-      icon: 'i-heroicons-exclamation-circle'
+      icon: 'i-ph-warning-circle-bold'
     })
   }
 
@@ -640,8 +446,8 @@
 
   const upcomingWorkouts = ref<any[]>([])
   const upcomingWorkoutsError = ref<string | null>(null)
-  const todayWorkouts = ref<any[]>([])
   const loadingUpcoming = ref(false)
+  const showMore = ref(false)
   const isLoading = ref(true)
   const canUseDashboardActions = computed(
     () =>
@@ -682,22 +488,12 @@
     loadingNutrition.value = true
     try {
       const dateStr = formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
-      const [nData, calendarData, sData] = await Promise.all([
+      const [nData, sData] = await Promise.all([
         ($fetch as any)(`/api/nutrition/${dateStr}`),
-        ($fetch as any)('/api/calendar', {
-          query: { startDate: dateStr, endDate: dateStr }
-        }),
         ($fetch as any)('/api/profile/nutrition')
       ])
       todayNutrition.value = nData
 
-      // Filter out non-training items like wellness/nutrition placeholders and notes
-      todayWorkouts.value = getCalendarActivities(calendarData).filter(
-        (a: any) =>
-          (a.source === 'completed' || a.source === 'planned') &&
-          a.type !== 'Rest' &&
-          a.type !== 'Note'
-      )
       nutritionSettings.value = sData.settings
     } catch (error: any) {
       if (error.statusCode !== 404) {
@@ -730,19 +526,6 @@
     } finally {
       loadingUpcoming.value = false
     }
-  }
-
-  function formatDayShort(d: string) {
-    return formatDateUTC(d, 'EEE')
-  }
-
-  function formatDateDay(d: string) {
-    return formatDateUTC(d, 'd')
-  }
-
-  function handleUpcomingWorkoutClick(workoutId: string) {
-    trackWidgetClick('upcoming_workouts', 'open_workout')
-    return navigateTo(`/workouts/planned/${workoutId}`)
   }
 
   async function handleConnectLater() {
@@ -884,33 +667,33 @@
     }> = [
       {
         label: t.value('share_footer_button'),
-        icon: 'i-lucide-heart',
+        icon: 'i-ph-heart-bold',
         onSelect: () => {
           showShareCoachWattsModal.value = true
         }
       },
       {
         label: t.value('navbar_tasks'),
-        icon: 'i-heroicons-cpu-chip',
+        icon: 'i-ph-queue-bold',
         onSelect: () => {
           toggleTriggerMonitor()
         }
       },
       {
         label: t.value('navbar_notifications'),
-        icon: 'i-heroicons-bell',
+        icon: 'i-ph-bell-bold',
         to: '/notifications'
       },
       {
         label: t.value('navbar_whats_new'),
-        icon: 'i-heroicons-gift',
+        icon: 'i-ph-megaphone-bold',
         onSelect: () => {
           void openReleaseModal()
         }
       },
       {
         label: t.value('header_upload'),
-        icon: 'i-heroicons-cloud-arrow-up',
+        icon: 'i-ph-upload-simple-bold',
         to: '/workouts/upload'
       }
     ]
@@ -919,7 +702,7 @@
   })
 
   useHead({
-    title: 'Dashboard',
+    title: computed(() => t.value('dashboard_title')),
     meta: [
       {
         name: 'description',

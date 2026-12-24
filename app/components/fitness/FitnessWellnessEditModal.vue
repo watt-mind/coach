@@ -10,10 +10,10 @@
         <div class="p-6 space-y-8 max-h-[75vh] overflow-y-auto">
           <section class="space-y-4">
             <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-              <UIcon name="i-heroicons-calendar-days" class="w-4 h-4 text-primary" />
-              <h4 class="text-sm font-semibold text-highlighted">
+              <UIcon name="i-ph-calendar-dots-bold" class="w-4 h-4 text-primary" />
+              <h3 class="text-sm font-semibold text-highlighted">
                 {{ t('wellness_edit_section_metadata') }}
-              </h4>
+              </h3>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -54,10 +54,10 @@
 
           <section class="space-y-4">
             <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-              <UIcon name="i-heroicons-moon" class="w-4 h-4 text-primary" />
-              <h4 class="text-sm font-semibold text-highlighted">
+              <UIcon name="i-ph-moon-bold" class="w-4 h-4 text-primary" />
+              <h3 class="text-sm font-semibold text-highlighted">
                 {{ t('wellness_edit_section_recovery') }}
-              </h4>
+              </h3>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
@@ -138,10 +138,10 @@
 
           <section class="space-y-4">
             <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-              <UIcon name="i-heroicons-heart" class="w-4 h-4 text-primary" />
-              <h4 class="text-sm font-semibold text-highlighted">
+              <UIcon name="i-ph-heart-bold" class="w-4 h-4 text-primary" />
+              <h3 class="text-sm font-semibold text-highlighted">
                 {{ t('wellness_edit_section_cardio') }}
-              </h4>
+              </h3>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
@@ -230,10 +230,10 @@
 
           <section class="space-y-4">
             <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-              <UIcon name="i-heroicons-face-smile" class="w-4 h-4 text-primary" />
-              <h4 class="text-sm font-semibold text-highlighted">
+              <UIcon name="i-ph-smiley-bold" class="w-4 h-4 text-primary" />
+              <h3 class="text-sm font-semibold text-highlighted">
                 {{ t('wellness_edit_section_subjective') }}
-              </h4>
+              </h3>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4">
@@ -297,10 +297,10 @@
 
           <section class="space-y-4">
             <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-              <UIcon name="i-heroicons-beaker" class="w-4 h-4 text-primary" />
-              <h4 class="text-sm font-semibold text-highlighted">
+              <UIcon name="i-ph-flask-bold" class="w-4 h-4 text-primary" />
+              <h3 class="text-sm font-semibold text-highlighted">
                 {{ t('wellness_edit_section_body') }}
-              </h4>
+              </h3>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
@@ -460,11 +460,11 @@
           </section>
         </div>
 
-        <div class="flex items-center justify-end gap-3 p-6 border-t border-default bg-muted/50">
+        <div class="flex items-center justify-end gap-3 p-6 border-t border-default bg-muted">
           <UButton
             :label="t('wellness_edit_cancel')"
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isOpen = false
@@ -487,6 +487,8 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { z } from 'zod'
+
+  const { errorText } = useServerMessage()
 
   const props = defineProps<{
     wellness: Record<string, any> | null
@@ -678,10 +680,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('wellness_edit_toast_failed_title'),
-        description:
-          error?.data?.message ||
-          error?.message ||
-          t.value('wellness_edit_toast_failed_description'),
+        description: errorText(error) || t.value('wellness_edit_toast_failed_description'),
         color: 'error'
       })
     } finally {

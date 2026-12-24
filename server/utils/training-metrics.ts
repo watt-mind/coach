@@ -1,5 +1,7 @@
+import { getStressScore } from '../../shared/training-load'
 import { prisma } from './db'
-import { formatUserDate, formatDateUTC, getUserLocalDate } from './date'
+import { formatUserDate, formatDateUTC } from './date'
+import { getCurrentFitnessSummary } from './training-stress'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
 
@@ -108,7 +110,7 @@ interface TrainingContext {
  * Calculate Training Stress Score using the same fallback logic as the frontend
  */
 export function calculateTSS(workout: any): number {
-  return workout.tss ?? workout.trimp ?? workout.plannedTss ?? 0
+  return workout.tss ?? (getStressScore(workout) || (workout.plannedTss ?? 0))
 }
 
 /**
@@ -363,6 +365,8 @@ export async function calculateActivityBreakdown(
       durationSec: true,
       distanceMeters: true,
       tss: true,
+      trainingLoad: true,
+      hrLoad: true,
       trimp: true
     }
   })
@@ -525,6 +529,8 @@ export async function generateTrainingContext(
       durationSec: true,
       distanceMeters: true,
       tss: true,
+      trainingLoad: true,
+      hrLoad: true,
       trimp: true,
       ctl: true,
       atl: true,
@@ -544,140 +550,13 @@ export async function generateTrainingContext(
   }
   summary.avgTSS = summary.totalWorkouts > 0 ? summary.totalTSS / summary.totalWorkouts : 0
 
-  // Fetch latest wellness for current load metrics (often more up to date than workouts)
-  const latestWellness = await prismaClient.wellness.findFirst({
-    where: {
-      userId,
-      ctl: { not: null },
-      atl: { not: null }
-    },
-    orderBy: { date: 'desc' },
-    select: {
-      date: true,
-      ctl: true,
-      atl: true
-    }
+  // The same values as the dashboard summary; without any stored loads they are unknown, not zero.
+  const fitness = await getCurrentFitnessSummary(userId, prismaClient, {
+    adjustForTodayUncompletedPlannedTSS,
+    timezone
   })
-
-  // Get latest load values (comparing workout and wellness)
-  const latestWorkout = workouts.find((w) => w.ctl !== null && w.atl !== null) || null
-
-  let currentCTL: number | null = null
-  let currentATL: number | null = null
-  let currentLoadSource: 'workout' | 'wellness' | null = null
-  let currentLoadDate: Date | null = null
-
-  // Keep selection logic consistent with dashboard summary:
-  // Prefer wellness if it's from the same day or newer.
-  const toDay = (d: Date | null | undefined) => {
-    if (!d) return ''
-    const parts = new Date(d).toISOString().split('T')
-    return parts[0] || ''
-  }
-
-  const workoutDay = toDay(latestWorkout?.date)
-  const wellnessDay = toDay(latestWellness?.date)
-
-  if (latestWellness && (wellnessDay >= workoutDay || !latestWorkout)) {
-    currentCTL = latestWellness.ctl
-    currentATL = latestWellness.atl
-    currentLoadSource = 'wellness'
-    currentLoadDate = latestWellness.date
-  } else if (latestWorkout) {
-    currentCTL = latestWorkout.ctl
-    currentATL = latestWorkout.atl
-    currentLoadSource = 'workout'
-    currentLoadDate = latestWorkout.date
-  }
-
-  if (
-    adjustForTodayUncompletedPlannedTSS &&
-    currentCTL !== null &&
-    currentATL !== null &&
-    currentLoadSource &&
-    currentLoadDate
-  ) {
-    const todayDate = getUserLocalDate(timezone)
-    const todayKey = formatDateUTC(todayDate)
-    const sourceDayKey =
-      currentLoadSource === 'wellness'
-        ? formatDateUTC(currentLoadDate)
-        : formatUserDate(currentLoadDate, timezone)
-
-    if (sourceDayKey === todayKey) {
-      const [previousWorkout, previousWellness, completedTodayWorkouts] = await Promise.all([
-        prismaClient.workout.findFirst({
-          where: {
-            userId,
-            isDuplicate: false,
-            ctl: { not: null },
-            atl: { not: null },
-            date: { lt: todayDate }
-          },
-          orderBy: { date: 'desc' },
-          select: {
-            date: true,
-            ctl: true,
-            atl: true
-          }
-        }),
-        prismaClient.wellness.findFirst({
-          where: {
-            userId,
-            ctl: { not: null },
-            atl: { not: null },
-            date: { lt: todayDate }
-          },
-          orderBy: { date: 'desc' },
-          select: {
-            date: true,
-            ctl: true,
-            atl: true
-          }
-        }),
-        prismaClient.workout.findMany({
-          where: {
-            userId,
-            isDuplicate: false,
-            date: {
-              gte: todayDate,
-              lt: new Date(todayDate.getTime() + 24 * 60 * 60 * 1000)
-            }
-          },
-          select: {
-            tss: true,
-            trimp: true
-          }
-        })
-      ])
-
-      const previousWorkoutDay = previousWorkout?.date
-        ? formatUserDate(previousWorkout.date, timezone)
-        : ''
-      const previousWellnessDay = previousWellness?.date ? formatDateUTC(previousWellness.date) : ''
-
-      const baseline =
-        previousWellness &&
-        previousWellness.ctl !== null &&
-        previousWellness.atl !== null &&
-        (previousWellnessDay >= previousWorkoutDay || !previousWorkout)
-          ? { ctl: previousWellness.ctl, atl: previousWellness.atl }
-          : previousWorkout && previousWorkout.ctl !== null && previousWorkout.atl !== null
-            ? { ctl: previousWorkout.ctl, atl: previousWorkout.atl }
-            : null
-
-      if (baseline) {
-        const completedTodayTSS = completedTodayWorkouts.reduce(
-          (sum, workout) => sum + calculateTSS(workout),
-          0
-        )
-
-        currentCTL = baseline.ctl + (completedTodayTSS - baseline.ctl) / 42
-        currentATL = baseline.atl + (completedTodayTSS - baseline.atl) / 7
-      }
-    }
-  }
-
+  const currentCTL = fitness.day ? fitness.ctl : null
+  const currentATL = fitness.day ? fitness.atl : null
   const currentTSB = calculateTSB(currentCTL, currentATL)
 
   // Calculate weekly TSS average

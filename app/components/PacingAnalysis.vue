@@ -1,17 +1,13 @@
 <template>
-  <div
-    class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-default"
-  >
+  <div class="bg-default rounded-xl p-6 border border-default">
     <div v-if="loading" class="flex flex-col items-center justify-center py-12 text-toned">
-      <div
-        class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500 mb-4"
-      />
+      <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary mb-4" />
       <p class="text-xs font-semibold">{{ t('pacing_loading') }}</p>
     </div>
 
     <div v-else-if="error" class="py-12 text-center">
-      <UIcon name="i-heroicons-exclamation-triangle" class="w-12 h-12 text-red-500 mx-auto mb-4" />
-      <p class="text-sm font-semibold text-red-600 dark:text-red-400">
+      <UIcon name="i-ph-warning-bold" class="w-12 h-12 text-error mx-auto mb-4" />
+      <p class="text-sm font-semibold text-error">
         {{ error }}
       </p>
       <p class="mt-2 text-xs font-medium text-muted">
@@ -23,7 +19,8 @@
       <!-- Summary Metrics -->
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         <div
-          class="p-5 bg-blue-50 dark:bg-blue-900/20 rounded-xl border border-blue-100 dark:border-blue-800/50 group transition-all cursor-pointer hover:border-blue-500/50 active:scale-[0.98]"
+          v-press
+          class="p-3 rounded-lg group cursor-pointer hover:bg-muted transition-colors"
           @click="
             () => {
               void emit('open-metric', {
@@ -36,21 +33,20 @@
           "
         >
           <div class="flex items-center justify-between mb-4">
-            <span class="block text-xs font-semibold text-blue-600 dark:text-blue-400">{{
-              primaryMetricLabel
-            }}</span>
+            <span class="block text-xs font-semibold text-info">{{ primaryMetricLabel }}</span>
             <UIcon
-              name="i-heroicons-magnifying-glass-circle"
-              class="w-4 h-4 text-blue-400 opacity-0 group-hover:opacity-100 transition-opacity"
+              name="i-ph-magnifying-glass-bold"
+              class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
             />
           </div>
-          <span class="text-3xl font-bold text-blue-900 dark:text-blue-100 tracking-tight">{{
+          <span class="text-3xl font-semibold text-highlighted tracking-tight">{{
             formattedPrimaryMetric
           }}</span>
         </div>
 
         <div
-          class="p-5 bg-indigo-50 dark:bg-indigo-900/20 rounded-xl border border-indigo-100 dark:border-indigo-800/50 group transition-all cursor-pointer hover:border-indigo-500/50 active:scale-[0.98]"
+          v-press
+          class="p-3 rounded-lg group cursor-pointer hover:bg-muted transition-colors"
           @click="
             () => {
               void emit('open-metric', {
@@ -63,19 +59,17 @@
           "
         >
           <div class="flex items-center justify-between mb-4">
-            <span class="block text-xs font-semibold text-indigo-600 dark:text-indigo-400">{{
-              t('pacing_variance')
-            }}</span>
+            <span class="block text-xs font-semibold text-info">{{ t('pacing_variance') }}</span>
             <UIcon
-              name="i-heroicons-magnifying-glass-circle"
-              class="w-4 h-4 text-indigo-400 opacity-0 group-hover:opacity-100 transition-opacity"
+              name="i-ph-magnifying-glass-bold"
+              class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
             />
           </div>
-          <span class="text-3xl font-bold text-indigo-900 dark:text-indigo-100 tracking-tight">
+          <span class="text-3xl font-semibold text-highlighted tracking-tight">
             {{ formattedVariabilityValue }}
             <span
               v-if="formattedVariabilityValue !== 'N/A'"
-              class="text-xs font-semibold text-indigo-400 ml-1"
+              class="text-xs font-semibold text-info ml-1"
             >
               {{ variabilityUnit }}
             </span>
@@ -84,7 +78,8 @@
 
         <div
           v-if="streams.pacingStrategy && splitVerdictApplicable"
-          class="p-5 bg-emerald-50 dark:bg-emerald-900/20 rounded-xl border border-emerald-100 dark:border-emerald-800/50 md:col-span-2 lg:col-span-1 group transition-all cursor-pointer hover:border-emerald-500/50 active:scale-[0.98]"
+          v-press
+          class="p-3 rounded-lg md:col-span-2 lg:col-span-1 group cursor-pointer hover:bg-muted transition-colors"
           @click="
             () => {
               emit('open-metric', {
@@ -96,19 +91,16 @@
           "
         >
           <div class="flex items-center justify-between mb-4">
-            <span class="block text-xs font-semibold text-emerald-600 dark:text-emerald-400">{{
-              t('pacing_strategy')
-            }}</span>
+            <span class="block text-xs font-semibold text-success">{{ t('pacing_strategy') }}</span>
             <UIcon
-              name="i-heroicons-magnifying-glass-circle"
-              class="w-4 h-4 text-emerald-400 opacity-0 group-hover:opacity-100 transition-opacity"
+              name="i-ph-magnifying-glass-bold"
+              class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
             />
           </div>
-          <span
-            class="block text-2xl font-bold text-emerald-900 dark:text-emerald-100 tracking-tight"
-            >{{ formatStrategy(streams.pacingStrategy.strategy) }}</span
-          >
-          <span class="block text-2xs text-emerald-700 dark:text-emerald-300 font-medium mt-2">{{
+          <span class="block text-2xl font-semibold text-success tracking-tight">{{
+            formatStrategy(streams.pacingStrategy.strategy)
+          }}</span>
+          <span class="block text-2xs text-success font-medium mt-2">{{
             streams.pacingStrategy.description
           }}</span>
         </div>
@@ -117,10 +109,7 @@
           Session shapes whose distance splits are not comparable get an
           explanation in place of the verdict, never a missing tile (CW-436).
         -->
-        <div
-          v-else-if="streams.pacingStrategy"
-          class="p-5 bg-muted/40 rounded-xl border border-default md:col-span-2 lg:col-span-1"
-        >
+        <div v-else-if="streams.pacingStrategy" class="md:col-span-2 lg:col-span-1">
           <!--
             No magnifying-glass affordance here: every other tile opens a metric
             modal on click, so borrowing the icon on a tile that cannot would read
@@ -129,7 +118,7 @@
           <div class="flex items-center justify-between mb-4">
             <span class="block text-xs font-medium text-muted">{{ t('pacing_strategy') }}</span>
           </div>
-          <span class="block text-2xl font-bold text-default tracking-tight">{{
+          <span class="block text-2xl font-semibold text-default tracking-tight">{{
             t('pacing_not_graded')
           }}</span>
           <span class="block text-2xs text-muted font-medium mt-2">{{
@@ -141,6 +130,7 @@
       <!-- Lap Splits Table -->
       <div v-if="streams.lapSplits && streams.lapSplits.length > 0">
         <div
+          data-mouse-shortcut
           class="flex items-center justify-between mb-4 group cursor-pointer"
           @click="
             () => {
@@ -150,11 +140,13 @@
         >
           <div class="flex items-center gap-2">
             <h3 class="text-base font-semibold text-highlighted">
-              {{ t('pacing_distance_splits') }}
+              <button type="button" class="text-left" :aria-expanded="showSplits">
+                {{ t('pacing_distance_splits') }}
+              </button>
             </h3>
             <UIcon
-              :name="showSplits ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'"
-              class="w-4 h-4 text-dimmed group-hover:text-primary-500 transition-colors"
+              :name="showSplits ? 'i-ph-caret-up-bold' : 'i-ph-caret-down-bold'"
+              class="w-4 h-4 text-dimmed group-hover:text-primary transition-colors"
             />
           </div>
         </div>
@@ -165,7 +157,7 @@
 
         <div v-if="showSplits" class="overflow-hidden">
           <table class="min-w-full divide-y divide-default">
-            <thead class="bg-muted/50">
+            <thead class="bg-muted">
               <tr>
                 <th class="px-5 py-3 text-left text-xs font-medium text-muted">
                   {{ t('pacing_split') }}
@@ -214,19 +206,19 @@
           {{ t('pacing_split_strategy') }}
         </h3>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div class="p-4 bg-muted rounded-xl">
+          <div>
             <span class="text-xs font-medium text-muted mb-2 block">{{
               t('pacing_first_half')
             }}</span>
-            <span class="text-xl font-bold text-highlighted tabular-nums">{{
+            <span class="text-xl font-semibold text-highlighted tabular-nums">{{
               formatHalfMetric(streams.pacingStrategy.firstHalfPace)
             }}</span>
           </div>
-          <div class="p-4 bg-muted rounded-xl">
+          <div>
             <span class="text-xs font-medium text-muted mb-2 block">{{
               t('pacing_second_half')
             }}</span>
-            <span class="text-xl font-bold text-highlighted tabular-nums">{{
+            <span class="text-xl font-semibold text-highlighted tabular-nums">{{
               formatHalfMetric(streams.pacingStrategy.secondHalfPace)
             }}</span>
           </div>
@@ -234,8 +226,8 @@
             class="p-4 rounded-xl tabular-nums"
             :class="getDifferenceBgClass(streams.pacingStrategy.paceDifference)"
           >
-            <span class="text-xs font-semibold mb-2 block opacity-70">{{ differenceLabel }}</span>
-            <span class="text-xl font-bold">{{
+            <span class="text-xs font-semibold mb-2 block">{{ differenceLabel }}</span>
+            <span class="text-xl font-semibold">{{
               formatDifference(streams.pacingStrategy.paceDifference)
             }}</span>
           </div>
@@ -247,7 +239,7 @@
               >{{ streams.pacingStrategy.evenness ?? 0 }}/100</span
             >
           </div>
-          <div class="h-2 bg-elevated rounded-full overflow-hidden shadow-inner">
+          <div class="h-2 bg-elevated rounded-full overflow-hidden">
             <div
               class="h-full transition-all duration-1000 ease-out"
               :style="{ width: (streams.pacingStrategy.evenness ?? 0) + '%' }"
@@ -267,12 +259,9 @@
         <h3 class="text-base font-semibold text-highlighted mb-4">
           {{ t('pacing_split_strategy') }}
         </h3>
-        <div class="p-5 bg-muted rounded-xl border border-default">
+        <div>
           <div class="flex items-start gap-3">
-            <UIcon
-              name="i-heroicons-information-circle"
-              class="w-5 h-5 text-dimmed shrink-0 mt-0.5"
-            />
+            <UIcon name="i-ph-info-bold" class="w-5 h-5 text-dimmed shrink-0 mt-0.5" />
             <div>
               <p class="text-xs font-semibold text-default mb-2">
                 {{ t('pacing_not_graded_session') }}
@@ -297,12 +286,16 @@
         </div>
 
         <!-- Visual Timeline -->
-        <div class="relative h-12 bg-elevated rounded-xl mb-6 overflow-hidden shadow-inner">
+        <div
+          class="relative h-12 bg-elevated rounded-xl mb-6 overflow-hidden"
+          role="img"
+          :aria-label="t('pacing_surges_detected', { count: streams.surges.length })"
+        >
           <!-- Surge markers -->
           <div
             v-for="(surge, index) in validSurges"
             :key="surge.time ?? index"
-            class="absolute top-0 bottom-0 w-0.5 bg-amber-500/40 hover:bg-amber-500 transition-all cursor-crosshair"
+            class="absolute top-0 bottom-0 w-0.5 bg-data-amber/60 hover:bg-data-amber transition-all cursor-crosshair"
             :style="{ left: getSurgePosition(surge.time) + '%' }"
             :title="`${formatTime(surge.time)} - +${formatSurgeIncrease(surge.increase)}`"
           />
@@ -315,12 +308,12 @@
               .filter((s) => s && s.time !== undefined)
               .slice(0, 12)"
             :key="index"
-            class="p-3 bg-muted rounded-xl group"
+            class="group"
           >
             <div class="text-xs font-medium text-muted mb-1 tabular-nums">
               {{ formatTime(surge.time) }}
             </div>
-            <div class="text-sm font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
+            <div class="text-sm font-semibold text-warning tabular-nums">
               +{{ formatSurgeIncrease(surge.increase) }}
             </div>
           </div>
@@ -350,12 +343,11 @@
               .filter((s) => s && s.time !== undefined)
               .slice(12)"
             :key="index + 12"
-            class="p-3 bg-muted rounded-xl"
           >
             <div class="text-xs font-medium text-muted mb-1 tabular-nums">
               {{ formatTime(surge.time) }}
             </div>
-            <div class="text-sm font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
+            <div class="text-sm font-semibold text-warning tabular-nums">
               +{{ formatSurgeIncrease(surge.increase) }}
             </div>
           </div>
@@ -614,24 +606,22 @@
       allSplits.reduce((sum: number, s: any) => sum + s.paceSeconds, 0) / allSplits.length
     const deviation = ((split.paceSeconds - avgPace) / avgPace) * 100
 
-    if (Math.abs(deviation) < 3) return 'bg-blue-50/50 dark:bg-blue-900/10'
-    if (deviation > 0) return 'bg-red-50/50 dark:bg-red-900/10'
-    return 'bg-green-50/50 dark:bg-green-900/10'
+    if (Math.abs(deviation) < 3) return 'bg-elevated'
+    if (deviation > 0) return 'bg-error/10'
+    return 'bg-success/10'
   }
 
   function getDifferenceBgClass(difference: number | null | undefined): string {
-    if (Math.abs(difference ?? 0) < 5)
-      return 'bg-green-50 dark:bg-green-900/20 border-green-100 dark:border-green-800/50 text-green-700 dark:text-green-300'
-    if ((difference ?? 0) > 0)
-      return 'bg-orange-50 dark:bg-orange-900/20 border-orange-100 dark:border-orange-800/50 text-orange-700 dark:text-orange-300'
-    return 'bg-blue-50 dark:bg-blue-900/20 border-blue-100 dark:border-blue-800/50 text-blue-700 dark:text-blue-300'
+    if (Math.abs(difference ?? 0) < 5) return 'bg-success/10 border-success/25 text-success'
+    if ((difference ?? 0) > 0) return 'bg-warning/10 border-warning/25 text-warning'
+    return 'bg-elevated border-default text-default'
   }
 
   function getEvennessClass(score: number): string {
-    if (score >= 80) return 'bg-emerald-500'
-    if (score >= 60) return 'bg-blue-500'
-    if (score >= 40) return 'bg-amber-500'
-    return 'bg-red-500'
+    if (score >= 80) return 'bg-success'
+    if (score >= 60) return 'bg-info'
+    if (score >= 40) return 'bg-warning'
+    return 'bg-error'
   }
 </script>
 

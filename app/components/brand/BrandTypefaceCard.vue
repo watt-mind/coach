@@ -26,7 +26,7 @@
         <div
           class="w-12 h-12 rounded-2xl bg-primary-500/10 flex items-center justify-center text-primary-500 border border-primary-500/20 mb-8 transition-transform group-hover:scale-110"
         >
-          <UIcon name="i-heroicons-language-solid" class="w-6 h-6" />
+          <UIcon name="i-ph-translate-bold" class="w-6 h-6" />
         </div>
         <h3
           class="text-3xl font-black text-white italic font-athletic uppercase tracking-tight mb-6 group-hover:text-primary-500 transition-colors"

@@ -5,9 +5,6 @@
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
-        <template #title>
-          <CoachingNavbarLinks />
-        </template>
         <template #right>
           <div class="flex items-center gap-2">
             <ClientOnly>
@@ -19,24 +16,21 @@
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 space-y-8">
+      <div class="space-y-8">
         <!-- 1. Header & Utility Bar -->
-        <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 px-4 sm:px-0">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 px-1 sm:px-0">
           <div>
-            <h1 class="text-2xl font-bold tracking-tight text-highlighted">
-              {{ tr('index_title', 'Strategic Overview') }}
+            <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+              {{ $t({ key: 'navigation_coaching', ns: 'common' }) }}
             </h1>
-            <p class="mt-1 text-sm text-muted">
-              {{ tr('index_subtitle', 'Performance Roster & Compliance Control') }}
-            </p>
           </div>
 
           <!-- Quick Actions Utility Bar -->
-          <div class="flex items-center gap-2 overflow-x-auto pb-2 md:pb-0 scrollbar-hide">
+          <div class="flex flex-wrap items-center gap-2">
             <UButton
               color="primary"
               variant="solid"
-              icon="i-lucide-user-plus"
+              icon="i-ph-user-plus-bold"
               :label="tr('index_add_athlete', 'Add Athlete')"
               size="sm"
               class="font-semibold whitespace-nowrap"
@@ -44,8 +38,8 @@
             />
             <UButton
               color="neutral"
-              variant="subtle"
-              icon="i-lucide-library"
+              variant="outline"
+              icon="i-ph-books-bold"
               :label="tr('index_workouts', 'Workouts')"
               size="sm"
               class="font-semibold whitespace-nowrap"
@@ -53,8 +47,8 @@
             />
             <UButton
               color="neutral"
-              variant="subtle"
-              icon="i-lucide-dumbbell"
+              variant="outline"
+              icon="i-ph-barbell-bold"
               :label="tr('index_exercises', 'Exercises')"
               size="sm"
               class="font-semibold whitespace-nowrap"
@@ -62,8 +56,8 @@
             />
             <UButton
               color="neutral"
-              variant="subtle"
-              icon="i-lucide-scroll-text"
+              variant="outline"
+              icon="i-ph-scroll-bold"
               :label="tr('index_plans', 'Plans')"
               size="sm"
               class="font-semibold whitespace-nowrap"
@@ -75,62 +69,45 @@
         <!-- CoachingBanner is mounted once in app/app.vue (CW-541) -->
 
         <!-- Loading State -->
-        <div v-if="loading" class="grid grid-cols-1 lg:grid-cols-3 gap-0 lg:gap-8 px-0">
-          <USkeleton class="lg:col-span-2 h-[400px] rounded-none sm:rounded-xl" />
-          <USkeleton class="h-[400px] rounded-none sm:rounded-xl" />
+        <div v-if="loading" class="grid grid-cols-1 lg:grid-cols-3 gap-3 lg:gap-8 px-0">
+          <USkeleton class="lg:col-span-2 h-[400px] rounded-xl" />
+          <USkeleton class="h-[400px] rounded-xl" />
         </div>
 
         <!-- Empty State -->
-        <div
+        <UiEmptyState
           v-else-if="overviewData.athletes.length === 0"
-          class="py-24 text-center border-y sm:border-2 border-dashed border-default rounded-none sm:rounded-xl px-4"
-        >
-          <div class="bg-elevated p-6 rounded-full inline-block mb-4">
-            <UIcon name="i-heroicons-users" class="w-12 h-12 text-dimmed" />
-          </div>
-          <template v-if="pendingRequestCount > 0">
-            <h3 class="text-base font-semibold text-highlighted">
-              {{ tr('index_empty_pending_title', 'Pending coaching requests') }}
-            </h3>
-            <p class="text-muted max-w-sm mx-auto mb-6">
-              {{
-                tr(
+          icon="i-ph-users-bold"
+          :title="
+            pendingRequestCount > 0
+              ? tr('index_empty_pending_title', 'Pending coaching requests')
+              : tr('index_empty_title', 'Connect your first athlete')
+          "
+          :description="
+            pendingRequestCount > 0
+              ? tr(
                   'index_empty_pending_desc',
                   'You have athletes waiting for approval. Review them to start coaching.'
                 )
-              }}
-            </p>
-            <UButton
-              color="primary"
-              size="lg"
-              to="/coaching/athletes"
-              :label="tr('index_empty_pending_cta', 'Review pending requests')"
-            />
-          </template>
-          <template v-else>
-            <h3 class="text-base font-semibold text-highlighted">
-              {{ tr('index_empty_title', 'Connect Your First Athlete') }}
-            </h3>
-            <p class="text-muted max-w-sm mx-auto mb-6">
-              {{
-                tr(
+              : tr(
                   'index_empty_desc',
                   'Connecting athletes allows you to track their weekly compliance and live activity feed.'
                 )
-              }}
-            </p>
-            <UButton
-              color="primary"
-              size="lg"
-              to="/coaching/athletes"
-              :label="tr('index_empty_cta', 'Go to Athletes')"
-            />
-          </template>
-        </div>
+          "
+        >
+          <UButton
+            to="/coaching/athletes"
+            :label="
+              pendingRequestCount > 0
+                ? tr('index_empty_pending_cta', 'Review pending requests')
+                : tr('index_empty_cta', 'Go to athletes')
+            "
+          />
+        </UiEmptyState>
 
         <!-- 2. Main Strategic Grid -->
         <div v-else class="space-y-8">
-          <div class="grid grid-cols-1 lg:grid-cols-3 gap-0 lg:gap-8 items-start">
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 lg:gap-8 items-start">
             <!-- Weekly Compliance (2/3) -->
             <div class="lg:col-span-2">
               <CoachingWeeklyCompliance
@@ -147,7 +124,7 @@
 
           <!-- 3. Full Roster Grid (Original Element) -->
           <div class="space-y-4">
-            <div class="flex items-center justify-between px-4 sm:px-0">
+            <div class="flex items-center justify-between px-1 sm:px-0">
               <h2 class="text-lg font-semibold text-highlighted">
                 {{ tr('index_roster_title', 'Your Roster') }}
               </h2>
@@ -156,16 +133,19 @@
                 color="primary"
                 to="/coaching/athletes"
                 :label="tr('index_manage_roster', 'Manage Roster')"
-                icon="i-heroicons-arrow-right"
+                icon="i-ph-arrow-right-bold"
                 trailing
               />
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-0 sm:gap-4">
+            <div
+              class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3 2xl:grid-cols-4"
+            >
               <UCard
                 v-for="athlete in overviewData.athletes.slice(0, 8)"
                 :key="athlete.id"
-                class="hover:ring-2 hover:ring-primary-500 transition-all cursor-pointer group"
+                v-press
+                class="hover:ring-2 hover:ring-primary transition-all cursor-pointer group"
                 :ui="mobileStatCardUi"
                 @click="
                   () => {
@@ -177,11 +157,15 @@
                   <UAvatar :src="athlete.image" :alt="athlete.name" size="md" />
                   <div class="flex-1 min-w-0">
                     <p
-                      class="font-semibold text-sm truncate group-hover:text-primary-600 transition-colors"
+                      class="line-clamp-2 break-words text-sm font-semibold transition-colors group-hover:text-primary"
                     >
                       {{ athlete.name }}
                     </p>
-                    <div class="flex gap-1 mt-1">
+                    <div
+                      class="flex gap-1 mt-1"
+                      role="img"
+                      :aria-label="athlete.compliance.slice(-5).map(getStatusText).join(', ')"
+                    >
                       <div
                         v-for="(day, idx) in athlete.compliance.slice(-5)"
                         :key="idx"
@@ -190,7 +174,7 @@
                       />
                     </div>
                   </div>
-                  <UIcon name="i-heroicons-chevron-right" class="w-4 h-4 text-dimmed" />
+                  <UIcon name="i-ph-caret-right-bold" class="w-4 h-4 text-dimmed" />
                 </div>
               </UCard>
             </div>
@@ -285,11 +269,20 @@
     }
   }
 
+  function getStatusText(day: { status: string }) {
+    if (day.status === 'completed') return t.value('compliance_completed_as_planned')
+    if (day.status === 'partially_completed') return t.value('compliance_partially_completed')
+    if (day.status === 'unscheduled_completed') return t.value('compliance_unscheduled')
+    if (day.status === 'missed') return t.value('compliance_missed_workout')
+    if (day.status === 'planned') return t.value('compliance_planned_workout')
+    return t.value('compliance_no_activity')
+  }
+
   function getMiniStatusClass(status: string) {
-    if (status === 'completed' || status === 'unscheduled_completed') return 'bg-green-500'
-    if (status === 'partially_completed') return 'bg-yellow-500'
-    if (status === 'missed') return 'bg-orange-500'
-    if (status === 'planned') return 'bg-blue-500'
+    if (status === 'completed' || status === 'unscheduled_completed') return 'bg-success'
+    if (status === 'partially_completed') return 'bg-data-amber'
+    if (status === 'missed') return 'bg-data-orange'
+    if (status === 'planned') return 'bg-data-blue'
     return 'bg-accented'
   }
 

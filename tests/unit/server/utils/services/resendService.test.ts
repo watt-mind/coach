@@ -8,6 +8,7 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     emailDelivery: {
       findUnique: vi.fn(),
+      findFirst: vi.fn(),
       update: vi.fn(),
       updateMany: vi.fn()
     },
@@ -140,18 +141,58 @@ describe('ResendService', () => {
       })
     })
 
-    it('should throw an error if delivery record is not found (for BullMQ retry)', async () => {
+    it('retries while a send to the recipient has not stored its message id', async () => {
       vi.mocked(prisma.emailDelivery.findUnique).mockResolvedValue(null)
+      vi.mocked(prisma.emailDelivery.findFirst).mockResolvedValue({ id: 'delivery-1' } as any)
 
       const error = await ResendService.processWebhookEvent(
         'email.opened',
-        { email_id: 'unknown' },
+        { email_id: 'unknown', to: ['athlete@example.com'] },
         mockCreatedAt
       ).catch((error: unknown) => error)
 
       expect(error).toBeInstanceOf(DeliveryNotYetRecordedError)
       expect((error as Error).message).toContain('unknown')
       expect(prisma.emailDelivery.update).not.toHaveBeenCalled()
+    })
+
+    it('skips events of emails sent without a delivery record (CW-1211)', async () => {
+      vi.mocked(prisma.emailDelivery.findUnique).mockResolvedValue(null)
+      vi.mocked(prisma.emailDelivery.findFirst).mockResolvedValue(null)
+
+      const result = await ResendService.processWebhookEvent(
+        'email.delivered',
+        { email_id: 'support-mail', to: ['support@example.com'] },
+        mockCreatedAt
+      )
+
+      expect(result).toEqual({ handled: false, message: 'Email has no delivery record' })
+      expect(prisma.emailDelivery.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            providerMessageId: null,
+            status: { in: ['QUEUED', 'SENDING', 'FAILED'] },
+            toEmail: { in: ['support@example.com'], mode: 'insensitive' }
+          })
+        })
+      )
+      expect(prisma.emailDelivery.update).not.toHaveBeenCalled()
+    })
+
+    it('applies an event whose message id is stored during the lookup', async () => {
+      vi.mocked(prisma.emailDelivery.findUnique)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(mockDelivery as any)
+      vi.mocked(prisma.emailDelivery.findFirst).mockResolvedValue(null)
+
+      const result = await ResendService.processWebhookEvent(
+        'email.bounced',
+        { email_id: mockEmailId, to: ['athlete@example.com'] },
+        mockCreatedAt
+      )
+
+      expect(result.handled).toBe(true)
+      expect(prisma.emailSuppression.upsert).toHaveBeenCalled()
     })
 
     it('should return handled: false for unknown event types', async () => {

@@ -9,7 +9,8 @@
       <div v-if="loading" class="flex items-center justify-center py-12">
         <div class="text-center">
           <div
-            class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500"
+            aria-hidden="true"
+            class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary"
           />
           <p class="mt-4 text-sm text-toned">{{ t('overview_loading') }}</p>
         </div>
@@ -17,18 +18,18 @@
 
       <div v-else-if="plan" class="space-y-6">
         <!-- Header Info -->
-        <div class="bg-muted/50 rounded-lg p-4">
+        <div class="bg-muted rounded-lg p-4">
           <div class="flex flex-wrap gap-3 text-sm text-toned">
             <div v-if="plan.goal?.title" class="flex items-center gap-1">
-              <UIcon name="i-heroicons-trophy" class="w-4 h-4 text-amber-500" />
+              <UIcon name="i-ph-trophy-bold" class="w-4 h-4 text-warning" />
               {{ t('overview_goal', { title: plan.goal.title }) }}
             </div>
             <div v-if="plan.startDate" class="flex items-center gap-1">
-              <UIcon name="i-heroicons-calendar" class="w-4 h-4" />
+              <UIcon name="i-ph-calendar-blank-bold" class="w-4 h-4" />
               {{ t('overview_starts', { date: formatDate(plan.startDate) }) }}
             </div>
             <div v-if="plan.blocks?.length" class="flex items-center gap-1">
-              <UIcon name="i-heroicons-squares-2x2" class="w-4 h-4" />
+              <UIcon name="i-ph-squares-four-bold" class="w-4 h-4" />
               {{ t('overview_blocks', { count: plan.blocks.length }) }}
             </div>
           </div>
@@ -41,7 +42,7 @@
         <div v-for="block in plan.blocks" :key="block.id" class="space-y-4">
           <div class="flex items-center justify-between">
             <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
-              <UIcon name="i-heroicons-cube-transparent" class="w-6 h-6 text-primary-500" />
+              <UIcon name="i-ph-package-bold" class="w-6 h-6 text-primary" />
               {{ block.name }}
             </h2>
             <UBadge color="neutral" variant="soft">{{
@@ -53,10 +54,10 @@
             <div
               v-for="week in block.weeks"
               :key="week.id"
-              class="bg-default rounded-lg shadow-sm border border-default overflow-hidden flex flex-col"
+              class="bg-default rounded-lg border border-default overflow-hidden flex flex-col"
             >
               <div
-                class="px-4 py-3 bg-muted/50 border-b border-default flex justify-between items-center"
+                class="px-4 py-3 bg-muted border-b border-default flex justify-between items-center"
               >
                 <h3 class="text-base font-semibold text-highlighted">
                   {{ t('dashboard_week_number', { number: week.weekNumber }) }}
@@ -66,7 +67,7 @@
                 </span>
               </div>
 
-              <div class="p-4 flex-1 space-y-3">
+              <div class="p-4 flex-1 divide-y divide-default">
                 <div v-if="week.focus" class="text-sm text-toned mb-2">
                   {{ t('wizard_block_focus', { focus: formatFocus(week.focus) }) }}
                 </div>
@@ -78,7 +79,7 @@
                 <div
                   v-for="workout in week.workouts"
                   :key="workout.id"
-                  class="block p-3 rounded-md border border-default bg-muted"
+                  class="block py-3 first:pt-0 last:pb-0"
                 >
                   <div class="flex items-center justify-between gap-4">
                     <div class="flex-1 min-w-0">
@@ -95,7 +96,7 @@
                             :text="t('overview_completed')"
                           >
                             <UIcon
-                              name="i-heroicons-check-circle"
+                              name="i-ph-check-circle-bold"
                               class="w-4 h-4 text-success shrink-0"
                             />
                           </UTooltip>
@@ -103,27 +104,33 @@
                             v-else-if="workout.completionStatus === 'MISSED'"
                             :text="t('overview_missed')"
                           >
-                            <UIcon
-                              name="i-heroicons-x-circle"
-                              class="w-4 h-4 text-error shrink-0"
-                            />
+                            <UIcon name="i-ph-x-circle-bold" class="w-4 h-4 text-error shrink-0" />
                           </UTooltip>
+                          <span
+                            v-if="
+                              workout.completionStatus === 'COMPLETED' ||
+                              (workout.completedWorkouts && workout.completedWorkouts.length > 0)
+                            "
+                            class="sr-only"
+                          >
+                            {{ t('overview_completed') }}
+                          </span>
+                          <span v-else-if="workout.completionStatus === 'MISSED'" class="sr-only">
+                            {{ t('overview_missed') }}
+                          </span>
                         </div>
                       </div>
                       <div class="flex items-center gap-3 text-xs text-muted">
                         <span class="flex items-center gap-1">
-                          <UIcon name="i-heroicons-calendar" class="w-3 h-3" />
+                          <UIcon name="i-ph-calendar-blank-bold" class="w-3 h-3" />
                           {{ formatDay(workout.date) }}
                         </span>
                         <span v-if="workout.durationSec" class="flex items-center gap-1">
-                          <UIcon name="i-heroicons-clock" class="w-3 h-3" />
+                          <UIcon name="i-ph-clock-bold" class="w-3 h-3" />
                           {{ formatDuration(workout.durationSec) }}
                         </span>
-                        <span
-                          v-if="workout.tss"
-                          class="flex items-center gap-1 text-amber-600 dark:text-amber-500"
-                        >
-                          <UIcon name="i-heroicons-bolt" class="w-3 h-3" />
+                        <span v-if="workout.tss" class="flex items-center gap-1 text-warning">
+                          <UIcon name="i-ph-gauge-bold" class="w-3 h-3" />
                           {{ Math.round(workout.tss) }} TSS
                         </span>
                       </div>
@@ -147,7 +154,7 @@
           <UButton
             :label="t('page_close')"
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 open = false

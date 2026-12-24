@@ -80,9 +80,6 @@ export default defineEventHandler(async (event) => {
 
   const userId = (session.user as any).id
 
-  // 0. Quota Check
-  await assertQuotaAllowed(userId, 'unified_report_generation', undefined, event)
-
   const body = await readBody(event)
   const reportType = body.type || 'WEEKLY_ANALYSIS'
   const customConfig = body.config // Custom configuration from the form
@@ -111,6 +108,15 @@ export default defineEventHandler(async (event) => {
       message: `Invalid report type. Must be one of: ${validTypes.join(', ')}`
     })
   }
+
+  // A custom report without a template logs its usage under its own operation.
+  const isCustomReport = !resolvedTemplateId && reportType === 'CUSTOM'
+  await assertQuotaAllowed(
+    userId,
+    isCustomReport ? 'custom_report_generation' : 'unified_report_generation',
+    'Report quota exceeded. Please wait or upgrade your plan.',
+    event
+  )
 
   // If it's a CUSTOM report without a templateId, we still use the legacy custom flow for now
   // OR we can create a system template for CUSTOM if it doesn't exist.
@@ -188,7 +194,7 @@ export default defineEventHandler(async (event) => {
           tags: [`user:${userId}`, `template:${resolvedTemplateId}`]
         }
       )
-    } else if (reportType === 'CUSTOM') {
+    } else if (isCustomReport) {
       // Legacy Custom flow (to be refactored later if needed)
       handle = await dispatchTask(
         'generate-custom-report',

@@ -1,64 +1,62 @@
 <template>
-  <UCard
-    :ui="{
-      root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
-      body: 'p-4 sm:p-6'
-    }"
-  >
-    <template #header>
-      <div class="flex items-center justify-between">
-        <h2 class="text-lg font-semibold text-highlighted">Aerobic Efficiency Trend</h2>
-        <div class="flex gap-2">
-          <USelectMenu
-            v-model="scope"
-            :items="scopeOptions"
-            value-key="value"
-            label-key="label"
-            class="w-40 sm:w-52"
-            size="xs"
-            color="neutral"
-            variant="outline"
-          />
-          <USelect
-            v-model="period"
-            :items="periodOptions"
-            class="w-32 sm:w-36"
-            size="xs"
-            color="neutral"
-            variant="outline"
-          />
-          <UButton
-            :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
-            icon="i-heroicons-cog-6-tooth"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            @click="
-              () => {
-                void $emit('settings')
-              }
-            "
-          />
-        </div>
-      </div>
-    </template>
-    <EfficiencyTrendChart :days="period" :sport="sport" :tags="tags" :settings="settings" />
-  </UCard>
+  <UiFold :title="t('settings_modal_efficiency')" :summary="summary" section-id="efficiency">
+    <div class="flex justify-end">
+      <UButton
+        :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
+        icon="i-ph-gear-six-bold"
+        color="neutral"
+        variant="ghost"
+        size="xs"
+        @click="$emit('settings')"
+      />
+    </div>
+    <EfficiencyTrendChart :trends="trends" :loading="pending" :settings="settings" />
+  </UiFold>
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import EfficiencyTrendChart from '~/components/EfficiencyTrendChart.vue'
+  import { useEnumLabel } from '~/composables/useEnumLabel'
 
-  defineProps<{
+  const props = defineProps<{
     settings: any
-    scopeOptions: any[]
-    periodOptions: any[]
+    period: number | string
+    periodLabel: string
     sport?: string
     tags?: string[]
   }>()
 
-  const scope = defineModel<string>('scope')
-  const period = defineModel<number | string>('period')
-
   defineEmits(['settings'])
+
+  const { t } = useTranslate('performance')
+  const { enumLabel } = useEnumLabel()
+
+  const { data, pending } = (useFetch as any)('/api/scores/efficiency-trends', {
+    server: false,
+    lazy: true,
+    query: computed(() => ({
+      days: props.period,
+      sport: props.sport,
+      tags: props.tags?.join(',')
+    }))
+  }) as { data: Ref<any>; pending: Ref<boolean> }
+
+  const trends = computed<any[]>(() => data.value?.trends ?? [])
+
+  // The average of the last few efforts against the first few.
+  const direction = computed(() => {
+    const size = Math.min(3, Math.floor(trends.value.length / 3))
+    if (!size) return null
+    const average = (values: any[]) =>
+      values.reduce((sum, item) => sum + item.efficiencyFactor, 0) / values.length
+    const start = average(trends.value.slice(0, size))
+    const change = (average(trends.value.slice(-size)) - start) / start
+    if (change > 0.02) return 'IMPROVING'
+    return change < -0.02 ? 'DECLINING' : 'STABLE'
+  })
+
+  const summary = computed(() =>
+    direction.value ? `${enumLabel(direction.value)} · ${props.periodLabel}` : props.periodLabel
+  )
 </script>

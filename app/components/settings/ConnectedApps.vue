@@ -1,8 +1,8 @@
 <template>
   <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
     <!-- Intervals.icu -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <div
           class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
@@ -13,13 +13,13 @@
           />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">Intervals.icu</h3>
+          <h2 class="text-base font-semibold text-highlighted">Intervals.icu</h2>
           <p class="text-sm text-muted">{{ t('apps_card_intervals_desc') }}</p>
         </div>
       </div>
 
-      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
-        <div v-if="!intervalsConnected" class="flex flex-col items-end gap-2">
+      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
+        <div v-if="!intervalsConnected" class="flex flex-col items-end gap-1">
           <UButton
             color="neutral"
             variant="outline"
@@ -52,11 +52,11 @@
         </div>
         <div v-else class="flex items-center gap-2">
           <UButton
-            color="success"
+            color="primary"
             variant="solid"
             size="sm"
             class="font-semibold"
-            icon="i-heroicons-arrow-path"
+            icon="i-ph-arrows-clockwise-bold"
             :loading="syncingProviders.has('intervals')"
             @click="
               () => {
@@ -73,7 +73,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-ph-dots-three-bold"
             />
           </UDropdownMenu>
         </div>
@@ -81,8 +81,8 @@
     </UCard>
 
     <!-- WHOOP -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <div
           class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
@@ -93,12 +93,12 @@
           />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">WHOOP</h3>
+          <h2 class="text-base font-semibold text-highlighted">WHOOP</h2>
           <p class="text-sm text-muted">{{ t('apps_card_whoop_desc') }}</p>
         </div>
       </div>
 
-      <div class="flex flex-col gap-2 pt-4 border-t border-default mt-auto">
+      <div class="ml-auto flex shrink-0 flex-col gap-2">
         <div class="flex items-center justify-end gap-2">
           <div v-if="!whoopConnected">
             <UTooltip
@@ -125,11 +125,11 @@
           </div>
           <div v-else class="flex items-center gap-2">
             <UButton
-              color="success"
+              color="primary"
               variant="solid"
               size="sm"
               class="font-semibold"
-              icon="i-heroicons-arrow-path"
+              icon="i-ph-arrows-clockwise-bold"
               :loading="syncingProviders.has('whoop')"
               @click="
                 () => {
@@ -145,7 +145,7 @@
                 color="neutral"
                 variant="outline"
                 size="sm"
-                icon="i-heroicons-ellipsis-vertical"
+                icon="i-ph-dots-three-bold"
               />
             </UDropdownMenu>
           </div>
@@ -154,8 +154,8 @@
     </UCard>
 
     <!-- Oura -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <div
           class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
@@ -166,12 +166,12 @@
           />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">Oura</h3>
+          <h2 class="text-base font-semibold text-highlighted">Oura</h2>
           <p class="text-sm text-muted">{{ t('apps_card_oura_desc') }}</p>
         </div>
       </div>
 
-      <div class="flex flex-col gap-2 pt-4 border-t border-default mt-auto">
+      <div class="ml-auto flex shrink-0 flex-col gap-2">
         <div class="flex items-center justify-end gap-2">
           <div v-if="!ouraConnected">
             <UButton
@@ -189,11 +189,11 @@
           </div>
           <div v-else class="flex items-center gap-2">
             <UButton
-              color="success"
+              color="primary"
               variant="solid"
               size="sm"
               class="font-semibold"
-              icon="i-heroicons-arrow-path"
+              icon="i-ph-arrows-clockwise-bold"
               :loading="syncingProviders.has('oura')"
               @click="
                 () => {
@@ -209,7 +209,7 @@
                 color="neutral"
                 variant="outline"
                 size="sm"
-                icon="i-heroicons-ellipsis-vertical"
+                icon="i-ph-dots-three-bold"
               />
             </UDropdownMenu>
           </div>
@@ -218,8 +218,8 @@
     </UCard>
 
     <!-- Withings -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <div
           class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
@@ -230,12 +230,12 @@
           />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">Withings</h3>
+          <h2 class="text-base font-semibold text-highlighted">Withings</h2>
           <p class="text-sm text-muted">{{ t('apps_card_withings_desc') }}</p>
         </div>
       </div>
 
-      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
+      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
         <div v-if="!withingsConnected">
           <UButton
             color="neutral"
@@ -252,11 +252,11 @@
         </div>
         <div v-else class="flex items-center gap-2">
           <UButton
-            color="success"
+            color="primary"
             variant="solid"
             size="sm"
             class="font-semibold"
-            icon="i-heroicons-arrow-path"
+            icon="i-ph-arrows-clockwise-bold"
             :loading="syncingProviders.has('withings')"
             @click="
               () => {
@@ -272,7 +272,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-ph-dots-three-bold"
             />
           </UDropdownMenu>
         </div>
@@ -280,8 +280,8 @@
     </UCard>
 
     <!-- Yazio -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <div
           class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
@@ -292,12 +292,12 @@
           />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">Yazio</h3>
+          <h2 class="text-base font-semibold text-highlighted">Yazio</h2>
           <p class="text-sm text-muted">{{ t('apps_card_yazio_desc') }}</p>
         </div>
       </div>
 
-      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
+      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
         <div v-if="!yazioConnected">
           <UButton
             color="neutral"
@@ -314,11 +314,11 @@
         </div>
         <div v-else class="flex items-center gap-2">
           <UButton
-            color="success"
+            color="primary"
             variant="solid"
             size="sm"
             class="font-semibold"
-            icon="i-heroicons-arrow-path"
+            icon="i-ph-arrows-clockwise-bold"
             :loading="syncingProviders.has('yazio')"
             @click="
               () => {
@@ -334,7 +334,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-ph-dots-three-bold"
             />
           </UDropdownMenu>
         </div>
@@ -342,8 +342,8 @@
     </UCard>
 
     <!-- Fitbit -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <div
           class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
@@ -354,12 +354,12 @@
           />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">Fitbit</h3>
+          <h2 class="text-base font-semibold text-highlighted">Fitbit</h2>
           <p class="text-sm text-muted">{{ t('apps_card_fitbit_desc') }}</p>
         </div>
       </div>
 
-      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
+      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
         <div v-if="!fitbitConnected">
           <UButton
             color="neutral"
@@ -376,11 +376,11 @@
         </div>
         <div v-else class="flex items-center gap-2">
           <UButton
-            color="success"
+            color="primary"
             variant="solid"
             size="sm"
             class="font-semibold"
-            icon="i-heroicons-arrow-path"
+            icon="i-ph-arrows-clockwise-bold"
             :loading="syncingProviders.has('fitbit')"
             @click="
               () => {
@@ -396,7 +396,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-ph-dots-three-bold"
             />
           </UDropdownMenu>
         </div>
@@ -404,8 +404,8 @@
     </UCard>
 
     <!-- Hevy -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <div
           class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
@@ -416,12 +416,12 @@
           />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">Hevy</h3>
+          <h2 class="text-base font-semibold text-highlighted">Hevy</h2>
           <p class="text-sm text-muted">{{ t('apps_card_hevy_desc') }}</p>
         </div>
       </div>
 
-      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
+      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
         <div v-if="!hevyConnected">
           <UButton
             color="neutral"
@@ -438,11 +438,11 @@
         </div>
         <div v-else class="flex items-center gap-2">
           <UButton
-            color="success"
+            color="primary"
             variant="solid"
             size="sm"
             class="font-semibold"
-            icon="i-heroicons-arrow-path"
+            icon="i-ph-arrows-clockwise-bold"
             :loading="syncingProviders.has('hevy')"
             @click="
               () => {
@@ -458,7 +458,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-ph-dots-three-bold"
             />
           </UDropdownMenu>
         </div>
@@ -466,8 +466,8 @@
     </UCard>
 
     <!-- Liftosaur -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <div class="w-12 h-12 flex items-center justify-center shrink-0 overflow-hidden rounded-lg">
           <img
             src="/images/logos/liftosaur.svg"
@@ -476,12 +476,12 @@
           />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">Liftosaur</h3>
+          <h2 class="text-base font-semibold text-highlighted">Liftosaur</h2>
           <p class="text-sm text-muted">{{ t('apps_card_liftosaur_desc') }}</p>
         </div>
       </div>
 
-      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
+      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
         <div v-if="!liftosaurConnected">
           <UButton
             color="neutral"
@@ -498,11 +498,11 @@
         </div>
         <div v-else class="flex items-center gap-2">
           <UButton
-            color="success"
+            color="primary"
             variant="solid"
             size="sm"
             class="font-semibold"
-            icon="i-heroicons-arrow-path"
+            icon="i-ph-arrows-clockwise-bold"
             :loading="syncingProviders.has('liftosaur')"
             @click="
               () => {
@@ -518,7 +518,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-ph-dots-three-bold"
             />
           </UDropdownMenu>
         </div>
@@ -526,8 +526,8 @@
     </UCard>
 
     <!-- Garmin -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <div class="w-12 h-12 flex items-center justify-center shrink-0 overflow-hidden">
           <img
             src="/images/logos/Garmin_Connect_app_1024x1024.png"
@@ -536,7 +536,7 @@
           />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">Garmin</h3>
+          <h2 class="text-base font-semibold text-highlighted">Garmin</h2>
           <p class="text-sm text-muted">
             {{ t('apps_card_garmin_desc') }}
           </p>
@@ -547,11 +547,11 @@
         v-if="garminConnected && garminErrorMessage === GARMIN_HISTORY_NOT_SHARED_MESSAGE"
         color="warning"
         variant="subtle"
-        icon="i-heroicons-exclamation-triangle"
+        icon="i-ph-warning-bold"
         :description="garminErrorMessage"
       />
 
-      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
+      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
         <div v-if="!garminConnected">
           <UButton
             color="neutral"
@@ -568,11 +568,11 @@
         </div>
         <div v-else class="flex items-center gap-2">
           <UButton
-            color="success"
+            color="primary"
             variant="solid"
             size="sm"
             class="font-semibold"
-            icon="i-heroicons-arrow-path"
+            icon="i-ph-arrows-clockwise-bold"
             :loading="syncingProviders.has('garmin')"
             @click="
               () => {
@@ -588,7 +588,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-ph-dots-three-bold"
             />
           </UDropdownMenu>
         </div>
@@ -596,8 +596,8 @@
     </UCard>
 
     <!-- Wahoo -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <div
           class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
@@ -608,12 +608,12 @@
           />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">Wahoo</h3>
+          <h2 class="text-base font-semibold text-highlighted">Wahoo</h2>
           <p class="text-sm text-muted">{{ t('apps_card_wahoo_desc') }}</p>
         </div>
       </div>
 
-      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
+      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
         <div v-if="!wahooConnected">
           <UButton
             color="neutral"
@@ -630,11 +630,11 @@
         </div>
         <div v-else class="flex items-center gap-2">
           <UButton
-            color="success"
+            color="primary"
             variant="solid"
             size="sm"
             class="font-semibold"
-            icon="i-heroicons-arrow-path"
+            icon="i-ph-arrows-clockwise-bold"
             :loading="syncingProviders.has('wahoo')"
             @click="
               () => {
@@ -650,7 +650,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-ph-dots-three-bold"
             />
           </UDropdownMenu>
         </div>
@@ -658,8 +658,8 @@
     </UCard>
 
     <!-- Polar -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <div
           class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
@@ -670,12 +670,12 @@
           />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">Polar</h3>
+          <h2 class="text-base font-semibold text-highlighted">Polar</h2>
           <p class="text-sm text-muted">{{ t('apps_card_polar_desc') }}</p>
         </div>
       </div>
 
-      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
+      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
         <div v-if="!polarConnected">
           <UButton
             color="neutral"
@@ -692,11 +692,11 @@
         </div>
         <div v-else class="flex items-center gap-2">
           <UButton
-            color="success"
+            color="primary"
             variant="solid"
             size="sm"
             class="font-semibold"
-            icon="i-heroicons-arrow-path"
+            icon="i-ph-arrows-clockwise-bold"
             :loading="syncingProviders.has('polar')"
             @click="
               () => {
@@ -712,7 +712,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-ph-dots-three-bold"
             />
           </UDropdownMenu>
         </div>
@@ -720,8 +720,8 @@
     </UCard>
 
     <!-- Strava -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <div
           class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
@@ -732,12 +732,12 @@
           />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">Strava</h3>
+          <h2 class="text-base font-semibold text-highlighted">Strava</h2>
           <p class="text-sm text-muted">{{ t('apps_card_strava_desc') }}</p>
         </div>
       </div>
 
-      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
+      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
         <div v-if="!stravaConnected">
           <UTooltip
             :text="
@@ -763,11 +763,11 @@
         </div>
         <div v-else class="flex items-center gap-2">
           <UButton
-            color="success"
+            color="primary"
             variant="solid"
             size="sm"
             class="font-semibold"
-            icon="i-heroicons-arrow-path"
+            icon="i-ph-arrows-clockwise-bold"
             :loading="syncingProviders.has('strava')"
             @click="
               () => {
@@ -783,7 +783,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-ph-dots-three-bold"
             />
           </UDropdownMenu>
         </div>
@@ -791,8 +791,8 @@
     </UCard>
 
     <!-- ROUVY -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <div class="w-12 h-12 flex items-center justify-center shrink-0 overflow-hidden">
           <img
             src="/images/logos/rouvy-symbol-rgb.svg"
@@ -801,12 +801,12 @@
           />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">ROUVY</h3>
+          <h2 class="text-base font-semibold text-highlighted">ROUVY</h2>
           <p class="text-sm text-muted">{{ t('apps_card_rouvy_desc') }}</p>
         </div>
       </div>
 
-      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
+      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
         <div v-if="!rouvyConnected">
           <UButton
             color="neutral"
@@ -823,11 +823,11 @@
         </div>
         <div v-else class="flex items-center gap-2">
           <UButton
-            color="success"
+            color="primary"
             variant="solid"
             size="sm"
             class="font-semibold"
-            icon="i-heroicons-arrow-path"
+            icon="i-ph-arrows-clockwise-bold"
             :loading="syncingProviders.has('rouvy')"
             @click="
               () => {
@@ -843,7 +843,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-ph-dots-three-bold"
             />
           </UDropdownMenu>
         </div>
@@ -851,9 +851,11 @@
     </UCard>
 
     <!-- Ultrahuman -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
-        <div class="w-12 h-12 flex items-center justify-center shrink-0 overflow-hidden">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
+        <div
+          class="w-12 h-12 flex items-center justify-center shrink-0 overflow-hidden rounded-lg bg-black p-1.5"
+        >
           <img
             src="/images/logos/ultrahuman_logo.png"
             :alt="t('apps_logo_alt', { provider: 'Ultrahuman' })"
@@ -861,12 +863,12 @@
           />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">Ultrahuman</h3>
+          <h2 class="text-base font-semibold text-highlighted">Ultrahuman</h2>
           <p class="text-sm text-muted">{{ t('apps_card_ultrahuman_desc') }}</p>
         </div>
       </div>
 
-      <div class="flex flex-col gap-2 pt-4 border-t border-default mt-auto">
+      <div class="ml-auto flex shrink-0 flex-col gap-2">
         <div class="flex items-center justify-end gap-2">
           <div v-if="!ultrahumanConnected">
             <UButton
@@ -884,11 +886,11 @@
           </div>
           <div v-else class="flex items-center gap-2">
             <UButton
-              color="success"
+              color="primary"
               variant="solid"
               size="sm"
               class="font-semibold"
-              icon="i-heroicons-arrow-path"
+              icon="i-ph-arrows-clockwise-bold"
               :loading="syncingProviders.has('ultrahuman')"
               @click="
                 () => {
@@ -904,7 +906,7 @@
                 color="neutral"
                 variant="outline"
                 size="sm"
-                icon="i-heroicons-ellipsis-vertical"
+                icon="i-ph-dots-three-bold"
               />
             </UDropdownMenu>
           </div>
@@ -913,25 +915,25 @@
     </UCard>
 
     <!-- Telegram -->
-    <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
-      <div class="flex items-start gap-4">
+    <UCard :ui="{ body: 'flex flex-wrap items-center gap-x-4 gap-y-3 h-full p-4 sm:p-4' }">
+      <div class="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <div
           class="w-12 h-12 bg-white rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-default"
         >
           <UIcon name="i-simple-icons-telegram" class="w-8 h-8 text-[#26A5E4]" />
         </div>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">Telegram</h3>
+          <h2 class="text-base font-semibold text-highlighted">Telegram</h2>
           <p class="text-sm text-muted">{{ t('apps_card_telegram_desc') }}</p>
         </div>
       </div>
 
-      <div class="flex items-center justify-end gap-2 pt-4 border-t border-default mt-auto">
+      <div class="flex ml-auto shrink-0 items-center justify-end gap-2">
         <div v-if="!telegramConnected">
           <UButton
             color="neutral"
             variant="outline"
-            icon="i-heroicons-paper-airplane"
+            icon="i-ph-paper-plane-tilt-bold"
             @click="
               () => {
                 trackIntegrationConnectStart('telegram')
@@ -944,11 +946,11 @@
         </div>
         <div v-else class="flex items-center gap-2">
           <UButton
-            color="success"
+            color="primary"
             variant="solid"
             size="sm"
             class="font-semibold"
-            icon="i-heroicons-check-circle"
+            icon="i-ph-check-circle-bold"
           >
             {{ t('apps_status_connected') }}
           </UButton>
@@ -959,7 +961,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-ph-dots-three-bold"
             />
           </UDropdownMenu>
         </div>
@@ -978,6 +980,7 @@
           </p>
           <USelectMenu
             v-model="selectedDays"
+            :aria-label="t('apps_sync_select_duration')"
             :items="[
               { label: t('apps_sync_last_days', { days: 30 }), value: 30 },
               { label: t('apps_sync_last_days', { days: 90 }), value: 90 },
@@ -1031,6 +1034,7 @@
           <p>{{ t('apps_advanced_sync_body', { provider: 'Ultrahuman' }) }}</p>
           <USelectMenu
             v-model="selectedDays"
+            :aria-label="t('apps_sync_select_duration')"
             :items="[
               { label: t('apps_sync_last_days', { days: 30 }), value: 30 },
               { label: t('apps_sync_last_days', { days: 90 }), value: 90 },
@@ -1216,7 +1220,7 @@
         <div class="flex justify-end">
           <UButton
             color="neutral"
-            variant="soft"
+            variant="outline"
             @click="
               () => {
                 intervalsSettingsModalOpen = false
@@ -1284,7 +1288,7 @@
         <div class="flex justify-end">
           <UButton
             color="neutral"
-            variant="soft"
+            variant="outline"
             @click="
               () => {
                 providerSettingsModalOpen = false
@@ -1697,7 +1701,7 @@
     [
       {
         label: t.value('apps_action_sync_profile'),
-        icon: 'i-heroicons-user',
+        icon: 'i-ph-user-bold',
         onSelect: () => emit('sync-profile', 'intervals')
       },
       // Only offered after a sport profile was deleted, which syncs otherwise leave deleted.
@@ -1705,14 +1709,14 @@
         ? [
             {
               label: t.value('apps_action_restore_profiles'),
-              icon: 'i-heroicons-arrow-uturn-left',
+              icon: 'i-ph-arrow-u-up-left-bold',
               onSelect: () => emit('sync-profile', 'intervals', true)
             }
           ]
         : []),
       {
         label: t.value('apps_action_advanced_sync'),
-        icon: 'i-heroicons-arrow-path-rounded-square',
+        icon: 'i-ph-repeat-bold',
         onSelect: () => {
           advancedSyncProvider.value = 'intervals'
           advancedSyncModalOpen.value = true
@@ -1720,7 +1724,7 @@
       },
       {
         label: t.value('apps_action_settings'),
-        icon: 'i-heroicons-cog-6-tooth',
+        icon: 'i-ph-gear-six-bold',
         onSelect: () => {
           intervalsSettingsModalOpen.value = true
         }
@@ -1729,7 +1733,7 @@
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-ph-trash-bold',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'intervals')
       }
@@ -1749,7 +1753,7 @@
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-ph-trash-bold',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'wahoo')
       }
@@ -1760,14 +1764,14 @@
     [
       {
         label: t.value('apps_action_settings'),
-        icon: 'i-heroicons-cog-6-tooth',
+        icon: 'i-ph-gear-six-bold',
         onSelect: () => openProviderSettings('whoop')
       }
     ],
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-ph-trash-bold',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'whoop')
       }
@@ -1778,14 +1782,14 @@
     [
       {
         label: t.value('apps_action_settings'),
-        icon: 'i-heroicons-cog-6-tooth',
+        icon: 'i-ph-gear-six-bold',
         onSelect: () => openProviderSettings('oura')
       }
     ],
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-ph-trash-bold',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'oura')
       }
@@ -1796,14 +1800,14 @@
     [
       {
         label: t.value('apps_action_settings'),
-        icon: 'i-heroicons-cog-6-tooth',
+        icon: 'i-ph-gear-six-bold',
         onSelect: () => openProviderSettings('withings')
       }
     ],
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-ph-trash-bold',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'withings')
       }
@@ -1814,14 +1818,14 @@
     [
       {
         label: t.value('apps_action_settings'),
-        icon: 'i-heroicons-cog-6-tooth',
+        icon: 'i-ph-gear-six-bold',
         onSelect: () => openProviderSettings('yazio')
       }
     ],
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-ph-trash-bold',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'yazio')
       }
@@ -1832,14 +1836,14 @@
     [
       {
         label: t.value('apps_action_settings'),
-        icon: 'i-heroicons-cog-6-tooth',
+        icon: 'i-ph-gear-six-bold',
         onSelect: () => openProviderSettings('fitbit')
       }
     ],
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-ph-trash-bold',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'fitbit')
       }
@@ -1850,14 +1854,14 @@
     [
       {
         label: t.value('apps_action_settings'),
-        icon: 'i-heroicons-cog-6-tooth',
+        icon: 'i-ph-gear-six-bold',
         onSelect: () => openProviderSettings('hevy')
       }
     ],
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-ph-trash-bold',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'hevy')
       }
@@ -1868,7 +1872,7 @@
     [
       {
         label: t.value('apps_action_advanced_sync'),
-        icon: 'i-heroicons-arrow-path-rounded-square',
+        icon: 'i-ph-repeat-bold',
         onSelect: () => {
           advancedSyncProvider.value = 'liftosaur'
           advancedSyncModalOpen.value = true
@@ -1876,14 +1880,14 @@
       },
       {
         label: t.value('apps_action_settings'),
-        icon: 'i-heroicons-cog-6-tooth',
+        icon: 'i-ph-gear-six-bold',
         onSelect: () => openProviderSettings('liftosaur')
       }
     ],
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-ph-trash-bold',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'liftosaur')
       }
@@ -1894,14 +1898,14 @@
     [
       {
         label: t.value('apps_action_settings'),
-        icon: 'i-heroicons-cog-6-tooth',
+        icon: 'i-ph-gear-six-bold',
         onSelect: () => openProviderSettings('strava')
       }
     ],
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-ph-trash-bold',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'strava')
       }
@@ -1912,7 +1916,7 @@
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-ph-trash-bold',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'rouvy')
       }
@@ -1923,14 +1927,14 @@
     [
       {
         label: t.value('apps_action_settings'),
-        icon: 'i-heroicons-cog-6-tooth',
+        icon: 'i-ph-gear-six-bold',
         onSelect: () => openProviderSettings('polar')
       }
     ],
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-ph-trash-bold',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'polar')
       }
@@ -1941,14 +1945,14 @@
     [
       {
         label: t.value('apps_action_settings'),
-        icon: 'i-heroicons-cog-6-tooth',
+        icon: 'i-ph-gear-six-bold',
         onSelect: () => openProviderSettings('garmin')
       }
     ],
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-ph-trash-bold',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'garmin')
       }
@@ -1959,21 +1963,21 @@
     [
       {
         label: t.value('apps_action_advanced_sync'),
-        icon: 'i-heroicons-arrow-path-rounded-square',
+        icon: 'i-ph-repeat-bold',
         onSelect: () => {
           ultrahumanAdvancedSyncModalOpen.value = true
         }
       },
       {
         label: t.value('apps_action_settings'),
-        icon: 'i-heroicons-cog-6-tooth',
+        icon: 'i-ph-gear-six-bold',
         onSelect: () => openProviderSettings('ultrahuman')
       }
     ],
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-ph-trash-bold',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'ultrahuman')
       }
@@ -1984,7 +1988,7 @@
     [
       {
         label: t.value('apps_disconnect'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-ph-trash-bold',
         color: 'error' as const,
         onSelect: () => emit('disconnect', 'telegram')
       }

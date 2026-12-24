@@ -19,7 +19,8 @@ function makeTranslateStub() {
 }
 
 vi.mock('@tolgee/vue', () => ({
-  useTranslate: () => ({ t: makeTranslateStub() })
+  useTranslate: () => ({ t: makeTranslateStub() }),
+  useTolgee: () => ({ value: { getLanguage: () => 'en' } })
 }))
 
 // Captures the callbacks that both `app/stores/integrations.ts` and
@@ -49,6 +50,7 @@ async function fireCompleted(taskIdentifier: string, run: any) {
 const toastAdd = vi.fn()
 const toastUpdate = vi.fn()
 
+mockNuxtImport('useAppTranslate', () => () => ({ t: (key: string) => key }))
 mockNuxtImport('useToast', () => () => ({
   add: toastAdd,
   update: toastUpdate,

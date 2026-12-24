@@ -12,7 +12,7 @@
         <!-- Maintenance Message -->
         <div v-if="!subscriptionsEnabled">
           <UAlert
-            icon="i-heroicons-information-circle"
+            icon="i-ph-info-bold"
             color="info"
             variant="soft"
             :title="tp('upgrade_modal.maintenance_title')"
@@ -21,22 +21,13 @@
         </div>
 
         <!-- Momentum Header -->
-        <div
-          v-if="shownFeature || shownDescription"
-          class="bg-primary-50 dark:bg-primary-950/20 border border-primary-100 dark:border-primary-900/50 rounded-xl p-4 sm:p-6"
-        >
+        <div v-if="shownFeature || shownDescription" class="bg-muted rounded-xl p-4 sm:p-6">
           <div>
-            <h4 class="text-sm font-semibold text-highlighted">
+            <h3 class="text-sm font-semibold text-highlighted">
               {{ shownFeature }}
-            </h4>
+            </h3>
             <p class="text-xs sm:text-sm text-toned mt-1 font-medium leading-relaxed">
               {{ shownDescription }}
-            </p>
-            <p
-              v-if="quotaResetLabel"
-              class="text-xs text-primary-700 dark:text-primary-300 mt-2 font-semibold"
-            >
-              {{ quotaResetLabel }}
             </p>
           </div>
 
@@ -45,9 +36,9 @@
             <div
               v-for="bullet in shownBullets"
               :key="bullet"
-              class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-primary-100/50 dark:bg-primary-900/30 text-xs font-semibold text-primary-700 dark:text-primary-300"
+              class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-primary/10 text-xs font-semibold text-primary"
             >
-              <UIcon name="i-heroicons-check" class="w-3 h-3 shrink-0" />
+              <UIcon name="i-ph-check-bold" class="w-3 h-3 shrink-0" />
               {{ bullet }}
             </div>
           </div>
@@ -66,10 +57,11 @@
               <button
                 v-for="interval in ['monthly', 'annual'] as const"
                 :key="interval"
+                :aria-pressed="billingInterval === interval"
                 class="px-3 py-1.5 rounded-md text-xs font-semibold capitalize transition-all"
                 :class="
                   billingInterval === interval
-                    ? 'bg-default shadow-sm text-primary-600 dark:text-primary-400'
+                    ? 'bg-default shadow-sm text-primary'
                     : 'text-muted hover:text-highlighted'
                 "
                 @click="
@@ -79,7 +71,7 @@
                 "
               >
                 {{ tp(`billing.${interval}`) }}
-                <span v-if="interval === 'annual' && toggleSavings" class="ml-1 text-green-500">
+                <span v-if="interval === 'annual' && toggleSavings" class="ml-1 text-success">
                   -{{ toggleSavings }}%
                 </span>
               </button>
@@ -89,10 +81,11 @@
               <button
                 v-for="curr in ['usd', 'eur'] as const"
                 :key="curr"
+                :aria-pressed="currency === curr"
                 class="px-3 py-1.5 rounded-md text-xs font-semibold transition-all"
                 :class="
                   currency === curr
-                    ? 'bg-default shadow-sm text-primary-600 dark:text-primary-400'
+                    ? 'bg-default shadow-sm text-primary'
                     : 'text-muted hover:text-highlighted'
                 "
                 @click="
@@ -124,7 +117,7 @@
     <template #footer>
       <div class="flex justify-between items-center w-full">
         <UButton
-          variant="ghost"
+          variant="outline"
           color="neutral"
           @click="
             () => {
@@ -147,7 +140,7 @@
             "
           >
             {{ tp('upgrade_modal.compare_plans') }}
-            <UIcon name="i-heroicons-arrow-right" class="w-4 h-4 ml-1" />
+            <UIcon name="i-ph-arrow-right-bold" class="w-4 h-4 ml-1" />
           </UButton>
           <UButton
             variant="link"
@@ -185,7 +178,6 @@
     featureDescription?: string
     recommendedTier?: PricingTier
     bullets?: string[]
-    quotaResetLabel?: string
     operation?: QuotaPaywallOperation
     quota?: QuotaPaywallQuota | null
   }
@@ -204,7 +196,6 @@
     featureDescription: undefined,
     recommendedTier: undefined,
     bullets: undefined,
-    quotaResetLabel: undefined,
     operation: undefined,
     quota: undefined
   })

@@ -145,6 +145,14 @@ export const useCoachingStore = defineStore('coaching', () => {
     hardResetForIdentityChange()
   }
 
+  /** The athlete in the cookie now, which another tab may have changed. */
+  function readStoredActingAs(): string | null {
+    const entry = document.cookie
+      .split('; ')
+      .find((cookie) => cookie.startsWith(`${ACT_AS_COOKIE_NAME}=`))
+    return entry ? decodeURIComponent(entry.slice(ACT_AS_COOKIE_NAME.length + 1)) || null : null
+  }
+
   return {
     actingAsUserId,
     actingAsUserName,
@@ -155,6 +163,7 @@ export const useCoachingStore = defineStore('coaching', () => {
     confirmActingAs,
     cancelActingAs,
     clearActingAs,
-    stopActingAs
+    stopActingAs,
+    readStoredActingAs
   }
 })

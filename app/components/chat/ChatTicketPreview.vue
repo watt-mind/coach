@@ -64,12 +64,10 @@
 </script>
 
 <template>
-  <div
-    class="rounded-lg border border-primary-200 dark:border-primary-800/70 bg-primary-50/50 dark:bg-primary-950/20 p-3"
-  >
+  <div class="rounded-lg bg-muted p-3">
     <div class="flex items-start justify-between gap-2">
       <div class="min-w-0">
-        <p class="text-xs font-semibold text-primary-700 dark:text-primary-300">
+        <p class="text-xs font-semibold text-primary">
           {{ ticketLabel }}
         </p>
         <h5 class="text-sm font-semibold text-highlighted break-words">
@@ -96,9 +94,7 @@
 
     <div class="mt-2 flex flex-wrap items-center gap-2 text-2xs text-muted">
       <span v-if="ticketId" class="font-mono">ID: {{ ticketId }}</span>
-      <span v-if="response?.success" class="text-green-600 dark:text-green-400">{{
-        t('ticket_ready')
-      }}</span>
+      <span v-if="response?.success" class="text-success">{{ t('ticket_ready') }}</span>
     </div>
   </div>
 </template>

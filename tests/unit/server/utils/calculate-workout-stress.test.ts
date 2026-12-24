@@ -52,6 +52,7 @@ vi.mock('../../../../server/utils/db', () => {
       )
     },
     wellness: { findMany: vi.fn(async () => []) },
+    user: { findUnique: vi.fn(async () => ({ timezone: 'UTC' })) },
     $queryRaw: vi.fn(async (_sql: TemplateStringsArray, ids: string[]) =>
       db.workouts
         .filter((row) => ids.includes(row.id))
@@ -143,6 +144,45 @@ describe('calculate-workout-stress', () => {
     vi.mocked(userRepository.findFtpForDate).mockResolvedValueOnce(200)
     await calculateWorkoutStress('x', 'user-1')
     expect(db.workouts[0]).toMatchObject({ tss: 100, ftp: 200 })
+  })
+
+  describe('load from power', () => {
+    const derive = async (streams: { watts: number[]; time?: number[] }, workout = {}) => {
+      vi.mocked(workoutStreamRepository.findByWorkoutId).mockResolvedValueOnce(streams as any)
+      vi.mocked(userRepository.findFtpForDate).mockResolvedValueOnce(200)
+      add('x', '2026-03-10', null, workout)
+      await calculateWorkoutStress('x', 'user-1')
+      return db.workouts[0].tss
+    }
+    const hour = { durationSec: 3600 }
+    // One hour at FTP is 100 TSS by definition.
+    const everyFiveSeconds = {
+      watts: Array(720).fill(200),
+      time: Array.from({ length: 720 }, (_, i) => i * 5)
+    }
+
+    it('does not depend on how often the device records', async () => {
+      expect(await derive(everyFiveSeconds, hour)).toBe(100)
+    })
+
+    it('takes the duration from the samples when the workout has none', async () => {
+      // The last sample counts for one second: 3596 s / 3600 s
+      expect(await derive(everyFiveSeconds)).toBe(99.9)
+    })
+
+    it('uses the normalized power of the device', async () => {
+      // (220 / 200)^2 = 1.21
+      expect(await derive(everyFiveSeconds, { ...hour, normalizedPower: 220 })).toBe(121)
+    })
+
+    it('weights irregular samples by their time', async () => {
+      // 30 min at 100 W, one sample a second, then 30 min at 300 W, one every ten seconds
+      const watts = [...Array(1800).fill(100), ...Array(180).fill(300)]
+      const time = watts.map((_, i) => (i < 1800 ? i : 1800 + (i - 1800) * 10))
+
+      // NP = ((100^4 + 300^4) / 2)^(1/4) = 253 W, so (253 / 200)^2 = 1.60
+      expect(Math.round(await derive({ watts, time }, hour))).toBe(160)
+    })
   })
 
   describe.each(['single', 'bulk'] as const)('%s path', (path) => {

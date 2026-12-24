@@ -1,8 +1,11 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
 
+  const { errorText } = useServerMessage()
+
   const { t } = useTranslate('settings')
   const toast = useToast()
+  const { showQuotaPaywall } = useQuotaPaywall()
   const open = defineModel<boolean>('open', { default: false })
   const geminiVoiceName = defineModel<string>('geminiVoiceName', { default: 'Kore' })
   const voiceStyle = defineModel<'coach' | 'calm' | 'direct' | 'energetic'>('voiceStyle', {
@@ -17,25 +20,25 @@
     {
       key: 'coach',
       label: t.value('voice_preset_coach'),
-      icon: 'i-heroicons-speaker-wave',
+      icon: 'i-ph-speaker-high-bold',
       description: t.value('voice_preset_coach_desc')
     },
     {
       key: 'calm',
       label: t.value('voice_preset_calm'),
-      icon: 'i-heroicons-heart',
+      icon: 'i-ph-heart-bold',
       description: t.value('voice_preset_calm_desc')
     },
     {
       key: 'direct',
       label: t.value('voice_preset_direct'),
-      icon: 'i-heroicons-bolt',
+      icon: 'i-ph-target-bold',
       description: t.value('voice_preset_direct_desc')
     },
     {
       key: 'energetic',
       label: t.value('voice_preset_energetic'),
-      icon: 'i-heroicons-fire',
+      icon: 'i-ph-fire-bold',
       description: t.value('voice_preset_energetic_desc')
     }
   ])
@@ -205,10 +208,13 @@
       if (abortController.signal.aborted) return
 
       stopPreview()
+      if ((error?.statusCode ?? error?.status) === 429) {
+        await showQuotaPaywall({ operation: 'chat_tts', reason: 'quota_exceeded' })
+        return
+      }
       toast.add({
         title: t.value('voice_toast_preview_failed'),
-        description:
-          error?.data?.message || error?.message || t.value('voice_toast_generate_failed'),
+        description: errorText(error) || t.value('voice_toast_generate_failed'),
         color: 'error'
       })
     } finally {
@@ -247,6 +253,7 @@
           <div class="space-y-2">
             <USelectMenu
               v-model="geminiVoiceName as any"
+              :aria-label="t('voice_gemini_title')"
               :items="geminiVoiceItems"
               value-key="name"
               class="w-full"
@@ -276,6 +283,7 @@
           <div class="space-y-2">
             <USelectMenu
               v-model="voiceStyle"
+              :aria-label="t('voice_style_title')"
               :items="styleItems"
               value-key="key"
               class="w-full"
@@ -306,6 +314,7 @@
             <button
               v-for="option in speedOptions"
               :key="option.key"
+              :aria-pressed="voiceSpeed === option.key"
               type="button"
               class="rounded-xl border px-4 py-3 text-left transition"
               :class="
@@ -336,7 +345,7 @@
               {{ t('voice_auto_read_desc') }}
             </div>
           </div>
-          <USwitch v-model="autoReadMessages" />
+          <USwitch v-model="autoReadMessages" :aria-label="t('voice_auto_read')" />
         </div>
 
         <div
@@ -353,7 +362,7 @@
           <UButton
             color="neutral"
             :variant="isPreviewPlaying ? 'solid' : 'soft'"
-            :icon="isPreviewPlaying ? 'i-heroicons-stop' : 'i-heroicons-speaker-wave'"
+            :icon="isPreviewPlaying ? 'i-ph-square-bold' : 'i-ph-speaker-high-bold'"
             :loading="isPreviewLoading"
             :label="isPreviewPlaying ? t('voice_preview_stop') : t('voice_preview_play')"
             @click="
@@ -378,7 +387,7 @@
           }}
         </div>
         <UButton
-          color="neutral"
+          color="primary"
           :label="t('voice_done')"
           @click="
             () => {

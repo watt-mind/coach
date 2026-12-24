@@ -140,9 +140,9 @@ async function checkUser(user: any, prisma: any, verbose: boolean) {
     prisma
   )
 
-  if (summary.lastUpdated) {
-    // Find the metric corresponding to the summary lastUpdated date
-    const summaryDateStr = summary.lastUpdated.toISOString().split('T')[0]
+  if (summary.day) {
+    // Find the metric corresponding to the summary's day
+    const summaryDateStr = summary.day.toISOString().split('T')[0]
     const matchingMetric = metrics.find(
       (m) => m.date.toISOString().split('T')[0] === summaryDateStr
     )

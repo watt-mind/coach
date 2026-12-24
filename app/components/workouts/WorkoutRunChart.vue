@@ -11,7 +11,7 @@
       <!-- Legend -->
       <div class="flex items-center gap-4 text-xs">
         <div class="flex items-center gap-1.5">
-          <div class="w-3 h-3 rounded-xs bg-blue-500" />
+          <div class="w-3 h-3 rounded-xs bg-data-blue" />
           <span class="text-muted">{{
             t('chart_intensity', {
               unit:
@@ -129,13 +129,13 @@
       <!-- Step breakdown -->
       <div class="space-y-2">
         <div class="flex items-center justify-between border-b border-default pb-2 mb-4">
-          <h4 class="text-sm font-semibold text-highlighted">{{ t('chart_steps_title') }}</h4>
+          <h3 class="text-sm font-semibold text-highlighted">{{ t('chart_steps_title') }}</h3>
           <UTabs
             v-if="allowEdit"
             v-model="activeStepsTab"
             :items="[
-              { label: t('chart_view'), value: 'view', icon: 'i-heroicons-list-bullet' },
-              { label: t('chart_edit'), value: 'edit', icon: 'i-heroicons-pencil-square' }
+              { label: t('chart_view'), value: 'view', icon: 'i-ph-list-bullets-bold' },
+              { label: t('chart_edit'), value: 'edit', icon: 'i-ph-note-pencil-bold' }
             ]"
             size="xs"
             :ui="{ list: 'w-auto' }"
@@ -186,7 +186,7 @@
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2 text-xs pl-5">
-                  <span class="text-muted">{{ step.type }}</span>
+                  <span class="text-muted">{{ enumLabel(step.type) }}</span>
                   <span
                     v-if="showDistanceColumn && getStepDistanceLabel(step)"
                     class="px-1.5 py-0.5 rounded bg-elevated"
@@ -213,7 +213,7 @@
                   </span>
                   <span
                     v-if="showCadenceColumn && step.cadence"
-                    class="px-1.5 py-0.5 rounded bg-elevated text-blue-500"
+                    class="px-1.5 py-0.5 rounded bg-elevated text-info"
                   >
                     {{ step.cadence }} SPM
                   </span>
@@ -237,7 +237,7 @@
                 />
                 <div class="min-w-0">
                   <div class="text-sm font-medium truncate">{{ step.name }}</div>
-                  <div class="text-xs text-muted">{{ step.type }}</div>
+                  <div class="text-xs text-muted">{{ enumLabel(step.type) }}</div>
                 </div>
                 <div class="text-center">
                   <div class="text-sm font-semibold text-highlighted whitespace-nowrap">
@@ -255,19 +255,19 @@
                   class="text-center text-sm text-muted whitespace-nowrap"
                 >
                   <span v-if="getStepDistanceLabel(step)">{{ getStepDistanceLabel(step) }}</span>
-                  <span v-else class="text-gray-300 dark:text-gray-700">-</span>
+                  <span v-else class="text-dimmed">-</span>
                 </div>
                 <div
                   v-if="showPowerColumn"
                   class="text-center text-sm font-semibold whitespace-nowrap"
                 >
                   <span v-if="hasMetricTarget(step.power)">{{ getPowerLabel(step) }}</span>
-                  <span v-else class="text-gray-300 dark:text-gray-700">-</span>
+                  <span v-else class="text-dimmed">-</span>
                 </div>
                 <div v-if="showHrColumn" class="text-center">
                   <div class="text-sm font-semibold whitespace-nowrap">
                     <span v-if="hasMetricTarget(step.heartRate)">{{ getHrZoneLabel(step) }}</span>
-                    <span v-else class="text-gray-300 dark:text-gray-700">-</span>
+                    <span v-else class="text-dimmed">-</span>
                   </div>
                   <div
                     v-if="hasMetricTarget(step.heartRate) && getStepBpmLabel(step)"
@@ -281,14 +281,14 @@
                   class="text-center text-sm font-semibold whitespace-nowrap"
                 >
                   <span v-if="hasMetricTarget(step.pace)">{{ getPaceLabel(step) }}</span>
-                  <span v-else class="text-gray-300 dark:text-gray-700">-</span>
+                  <span v-else class="text-dimmed">-</span>
                 </div>
                 <div
                   v-if="showCadenceColumn"
-                  class="text-sm text-blue-500 font-semibold text-center whitespace-nowrap"
+                  class="text-sm text-info font-semibold text-center whitespace-nowrap"
                 >
                   <span v-if="step.cadence">{{ step.cadence }} SPM</span>
-                  <span v-else class="text-gray-300 dark:text-gray-700">-</span>
+                  <span v-else class="text-dimmed">-</span>
                 </div>
               </div>
             </div>
@@ -335,7 +335,7 @@
           <div
             v-for="zone in zoneDistribution"
             :key="zone.name"
-            class="flex flex-col p-1.5 bg-muted rounded border border-default"
+            class="flex flex-col p-1.5 bg-muted rounded-lg"
           >
             <div class="flex items-center gap-1.5 mb-1">
               <div
@@ -356,6 +356,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { formatCompactDuration } from '~/utils/duration'
   import { ZONE_COLORS } from '~/utils/zone-colors'
@@ -366,6 +368,8 @@
   } from '~/utils/workoutChartContext'
   import WorkoutStepsEditor from './planned/WorkoutStepsEditor.vue'
   import { convertDistance, formatPace, usesImperialDistance } from '~/utils/metrics'
+
+  const { enumLabel } = useEnumLabel()
 
   const { t } = useTranslate('workout')
 
@@ -868,7 +872,7 @@
         min: z.min / lthr,
         max: z.max / lthr,
         duration: 0,
-        color: ZONE_COLORS[i] || '#9ca3af'
+        color: ZONE_COLORS[i] || chartColors.gray
       }))
     } else if (
       chartPreference.value === 'pace' &&
@@ -882,7 +886,7 @@
         min: z.min / thresholdPace,
         max: z.max / thresholdPace,
         duration: 0,
-        color: ZONE_COLORS[i] || '#9ca3af'
+        color: ZONE_COLORS[i] || chartColors.gray
       }))
     }
 
@@ -1444,7 +1448,7 @@
     const zone =
       zoneDistribution.value.find((z) => intensity <= z.max) ||
       zoneDistribution.value[zoneDistribution.value.length - 1]
-    return zone ? zone.color : '#9ca3af'
+    return zone ? zone.color : chartColors.gray
   }
 
   function getStepIntensityLabel(step: any): string {

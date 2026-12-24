@@ -9,7 +9,7 @@
     <UAlert
       v-else-if="error"
       color="error"
-      icon="i-heroicons-exclamation-triangle"
+      icon="i-ph-warning-bold"
       :title="t('nutrition_error_title')"
       :description="error.message || t('nutrition_error_desc')"
     />
@@ -18,22 +18,22 @@
       <div class="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-4 gap-4">
         <UCard :ui="mobileListCardUi">
           <template #header>
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('nutrition_goal_profile') }}
-            </h3>
+            </h2>
           </template>
-          <p class="text-2xl font-bold capitalize">
+          <p class="text-2xl font-semibold capitalize">
             {{ formatGoalProfile(nutrition.targets.goalProfile) }}
           </p>
         </UCard>
 
         <UCard :ui="mobileListCardUi">
           <template #header>
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('nutrition_carb_target') }}
-            </h3>
+            </h2>
           </template>
-          <p class="text-2xl font-bold">
+          <p class="text-2xl font-semibold">
             {{ nutrition.targets.currentCarbMaxPerHour ?? '--' }}
             <span class="text-sm font-normal text-muted">
               {{
@@ -47,11 +47,11 @@
 
         <UCard :ui="mobileListCardUi">
           <template #header>
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('nutrition_sodium_target') }}
-            </h3>
+            </h2>
           </template>
-          <p class="text-2xl font-bold">
+          <p class="text-2xl font-semibold">
             {{ nutrition.targets.sodiumTargetMgPerHour ?? '--' }}
             <span class="text-sm font-normal text-muted">mg/hr</span>
           </p>
@@ -59,11 +59,11 @@
 
         <UCard :ui="mobileListCardUi">
           <template #header>
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('nutrition_protein_fat') }}
-            </h3>
+            </h2>
           </template>
-          <p class="text-2xl font-bold">
+          <p class="text-2xl font-semibold">
             {{ nutrition.targets.proteinPerKg ?? '--' }}g
             <span class="text-sm font-normal text-muted">
               / {{ nutrition.targets.fatPerKg ?? '--' }}g
@@ -75,9 +75,9 @@
       <UCard :ui="mobileListCardUi">
         <template #header>
           <div>
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('nutrition_plan_title') }}
-            </h3>
+            </h2>
             <p class="text-xs text-muted">
               {{ t('nutrition_plan_desc', { count: nutrition.upcomingFuelingPlan.length }) }}
             </p>
@@ -88,11 +88,7 @@
           v-if="nutrition.upcomingFuelingPlan?.length"
           class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3"
         >
-          <div
-            v-for="day in nutrition.upcomingFuelingPlan"
-            :key="day.date"
-            class="rounded-lg border border-default p-3 text-center"
-          >
+          <div v-for="day in nutrition.upcomingFuelingPlan" :key="day.date" class="text-center">
             <p class="text-xs font-medium text-muted">
               {{ formatDayShort(day.date) }}
             </p>

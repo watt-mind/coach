@@ -12,13 +12,15 @@
     "monthly": "Monatlich",
     "per_month": "/ Monat",
     "per_year": "/ Jahr",
-    "save_pct": "{pct}% sparen",
-    "price_per_mo": "{price}/Monat"
+    "save_pct": "{pct} % sparen",
+    "price_per_mo": "{price}/Monat",
+    "a_month": "pro Monat",
+    "or_a_year": "oder {price} pro Jahr"
   },
   "btn": {
     "choose_supporter": "Supporter auswählen",
     "current_plan": "Aktueller Tarif",
-    "downgrade_free": "Auf Kostenlos herabstufen",
+    "downgrade_free": "Auf Free herabstufen",
     "get_pro": "Pro holen",
     "get_supporter": "Supporter werden",
     "sign_up": "Registrieren",
@@ -29,11 +31,10 @@
     "unavailable": "Vorübergehend nicht verfügbar",
     "upgrade_pro": "Auf Pro upgraden"
   },
-  "cancel_anytime": "Jederzeit kündbar. Sofortige Herabstufung auf Kostenlos.",
-  "description": "Starte kostenlos mit 14 Tagen Vollzugriff zum Testen. Upgrade, wenn du mehr brauchst.",
+  "cancel_anytime": "Jederzeit kündbar. Sofortige Herabstufung auf Free.",
+  "description": "Nach 14 Tagen wechselt dein Konto zu Free. Du kannst jederzeit upgraden. Fragst du am selben Tag noch einmal, etwa nach deiner Tagesangabe, zählt das als weitere Empfehlung.",
   "guarantee": "Bezahlte Tarife mit 14 Tagen Geld-zurück-Garantie. Für den kostenlosen Start ist keine Kreditkarte nötig.",
-  "headline": "Tarife für jeden Athleten",
-  "label": "PREISE",
+  "headline": "Die tägliche Empfehlung ist in jedem Tarif dabei",
   "modal": {
     "cancel": "Abbrechen",
     "confirm_change": "Änderung bestätigen",
@@ -52,29 +53,28 @@
   },
   "plan": {
     "free": {
-      "description": "Das intelligenteste Logbuch, das du je benutzt hast.",
-      "feature_1": "Unbegrenzter Datenverlauf",
-      "feature_2": "Manueller Synchronisationsmodus",
-      "feature_3": "On-Demand-Analyse",
-      "feature_4": "Schnelle KI-Analyse",
-      "name": "Kostenlos"
+      "name": "Free",
+      "description": "Auf Abruf",
+      "feature_1": "Bis zu 2 Empfehlungen pro Tag",
+      "feature_2": "Manuelle Synchronisierung",
+      "feature_3": "Trainingsanalyse auf Abruf",
+      "feature_4": "Gesamter Trainingsverlauf"
     },
     "pro": {
-      "description": "Dein digitaler Zwilling und Coach mit Rundum-Service.",
-      "feature_1": "Adaptive Rennstrategie und periodisierte Planung",
-      "feature_2": "Durchdachtes KI-Coaching mit Szenarioanalyse",
-      "feature_3": "Proaktive Warnungen zu Bereitschaft und Überlastungsrisiko",
-      "feature_4": "Erweiterte Trendanalysen mit langfristigen Prognosen",
-      "feature_5": "Priorisierte Bearbeitung und Antwort (Fast-Lane)",
-      "name": "Pro"
+      "name": "Pro",
+      "description": "Warnungen und Rennpläne",
+      "feature_1": "Bis zu 20 Empfehlungen pro Tag",
+      "feature_2": "Alles aus Supporter",
+      "feature_3": "Warnungen bei Überlastung",
+      "feature_4": "Genauere Trainingsanalyse"
     },
     "supporter": {
-      "description": "Automatisierte Erkenntnisse für den selbst trainierenden Athleten.",
-      "feature_1": "Automatische Synchronisierung von Workouts und Gesundheitsdaten",
-      "feature_2": "Permanente KI-Analyse nach neuen Aktivitäten",
-      "feature_3": "Priorisierte Verarbeitung bei hoher Auslastung",
-      "feature_4": "Zuverlässige Trendverfolgung und wöchentliche Zusammenfassungen",
-      "name": "Supporter"
+      "name": "Supporter",
+      "description": "Automatisch synchronisiert und ausgewertet",
+      "feature_1": "Bis zu 5 Empfehlungen pro Tag",
+      "feature_2": "Automatische Synchronisierung",
+      "feature_3": "Auswertung jeder Einheit",
+      "feature_4": "Wochenübersichten"
     }
   },
   "upgrade_modal": {
@@ -82,7 +82,7 @@
     "close": "Schließen",
     "compare_plans": "Alle Tarife vergleichen",
     "default_title": "Tarif upgraden",
-    "eyebrow": "Lösung für Spitzenleistung",
+    "eyebrow": "Hol mehr aus Coach Watts heraus",
     "maintenance_body": "Wir warten gerade unser Abo-System. Bitte schau später wieder vorbei!",
     "maintenance_title": "Abos vorübergehend nicht verfügbar",
     "maybe_later": "Vielleicht später",
@@ -94,5 +94,14 @@
   "plan_card_current_plan": "Aktueller Tarif",
   "plan_card_upgrade": "Upgrade",
   "page_meta_title": "Preise",
-  "page_meta_description": "Wähle den passenden Tarif für dein Ausdauertraining – vom kostenlosen Tracking bis zum professionellen KI-Coaching."
+  "page_meta_description": "Vergleiche die Tarife Free, Supporter und Pro von Coach Watts: Empfehlungen pro Tag, Synchronisierung, Workout-Analysen und Preise.",
+  "limits": {
+    "title": "Grenzen der Tarife",
+    "activity_recommendation": "Empfehlungen pro Tag",
+    "chat": "Chatnachrichten pro 4 Stunden",
+    "workout_analysis": "Trainingsanalysen pro Woche",
+    "generate_structured_workout": "Erstellte Einheiten pro Woche",
+    "weekly_plan_generation": "Erstellte Wochenpläne pro Woche",
+    "nutrition_analysis": "Ernährungsanalysen pro Woche"
+  }
 }

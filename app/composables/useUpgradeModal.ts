@@ -11,7 +11,6 @@ interface UpgradeModalOptions {
   bullets?: string[]
   recommendedTier?: PricingTier
   reason?: string
-  quotaResetLabel?: string
   operation?: QuotaPaywallOperation
   quota?: QuotaPaywallQuota | null
 }

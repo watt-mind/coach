@@ -456,6 +456,24 @@ describe('buildWorkoutAnalysisPrompt', () => {
     expect(prompt).toMatchSnapshot()
   })
 
+  it('names the athlete, so that a place in the title is not taken for the name (CW-764)', () => {
+    const prompt = buildWorkoutAnalysisPrompt(
+      buildWorkoutAnalysisData({
+        id: 'w',
+        date: new Date(),
+        title: 'Szentendre Ride',
+        type: 'Ride'
+      }),
+      'UTC',
+      'Supportive',
+      null,
+      { ...USER_PROFILE, name: 'Alex Example', nickname: null }
+    )
+
+    expect(prompt).toContain('- Name: Alex Example')
+    expect(prompt).toContain('use only "Alex"')
+  })
+
   it('reports an average speed that agrees with the derived average pace (CW-382)', () => {
     // The two lines in the "Pace & Speed" block are derived independently: the pace from
     // distance_m / duration_s, the speed from the stored `averageSpeed` column. They only

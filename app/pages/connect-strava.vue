@@ -4,7 +4,7 @@
       <UDashboardNavbar :title="p('title', 'Connect Strava')">
         <template #leading>
           <UButton
-            icon="i-heroicons-arrow-left"
+            icon="i-ph-arrow-left-bold"
             variant="ghost"
             color="neutral"
             @click="
@@ -20,7 +20,7 @@
     </template>
 
     <template #body>
-      <div class="p-6 max-w-2xl mx-auto">
+      <div class="w-full max-w-2xl mx-auto">
         <UCard>
           <template #header>
             <div class="flex items-center gap-4">
@@ -49,7 +49,7 @@
               v-if="isStravaDisabled"
               color="warning"
               variant="soft"
-              icon="i-heroicons-exclamation-triangle"
+              icon="i-ph-warning-bold"
               :title="p('disabled_title', 'Temporarily Unavailable')"
               :description="
                 p(
@@ -59,7 +59,7 @@
               "
               class="mb-4"
             />
-            <div class="bg-muted/50 p-4 rounded-lg">
+            <div>
               <h3 class="text-base font-semibold text-highlighted mb-2">
                 {{ p('import_title', 'What will be imported?') }}
               </h3>
@@ -75,13 +75,10 @@
               </ul>
             </div>
 
-            <div class="bg-blue-50 dark:bg-blue-950/30 p-4 rounded-lg">
+            <div>
               <div class="flex items-start gap-3">
-                <UIcon
-                  name="i-heroicons-information-circle"
-                  class="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5"
-                />
-                <div class="text-sm text-blue-900 dark:text-blue-200">
+                <UIcon name="i-ph-info-bold" class="w-5 h-5 text-muted flex-shrink-0 mt-0.5" />
+                <div class="text-sm text-default">
                   <p class="font-medium mb-1">{{ oauthTitle() }}</p>
                   <p>
                     {{
@@ -109,7 +106,7 @@
               >
                 <UButton
                   :loading="connecting"
-                  icon="i-heroicons-bolt"
+                  icon="i-ph-lightning-bold"
                   :disabled="isStravaDisabled"
                   @click="
                     () => {

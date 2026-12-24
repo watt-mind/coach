@@ -1,6 +1,7 @@
 <template>
   <div
-    class="relative overflow-hidden rounded-xl bg-gradient-to-br from-primary-50 to-white dark:from-primary-950/30 dark:to-gray-900 border border-primary-100 dark:border-primary-900/50 p-4 cursor-pointer transition-all group"
+    v-press
+    class="group cursor-pointer pb-4"
     @click="
       () => {
         void $emit('click')
@@ -10,49 +11,42 @@
     <div class="flex justify-between items-start">
       <div class="flex flex-col gap-1">
         <div class="flex items-center gap-2">
-          <div
-            class="p-1.5 rounded-full bg-primary-100 dark:bg-primary-900/50 text-primary-600 dark:text-primary-400"
+          <UIcon name="i-ph-heart-bold" class="size-5 shrink-0 text-primary" />
+          <h3
+            class="text-sm font-medium text-highlighted transition-colors group-hover:text-primary"
           >
-            <UIcon name="i-heroicons-heart" class="w-4 h-4" />
-          </div>
-          <h3 class="text-base font-semibold text-highlighted">
-            {{ item.title }}
+            {{ item.type === 'wellness' ? t('activity_wellness_check') : item.title }}
           </h3>
           <UiDataAttribution
             v-if="item.source === 'garmin'"
             provider="garmin"
             :device-name="item.deviceName"
             mode="minimal"
-            class="opacity-60 grayscale hover:grayscale-0 transition-all ml-1"
           />
         </div>
-        <span class="text-xs font-medium text-muted ml-9">{{ dateLabel }}</span>
+        <span class="text-xs font-medium text-muted ml-7">{{ dateLabel }}</span>
       </div>
 
       <!-- Primary Metric: Recovery -->
       <div v-if="recoveryMetric" class="text-right">
-        <div class="text-3xl font-bold text-primary-500 leading-none tracking-tight">
+        <div class="text-xl font-semibold leading-none tabular-nums text-highlighted">
           {{ recoveryMetric.value }}
         </div>
-        <div class="text-xs font-semibold text-primary-400 mt-1">
+        <div class="text-xs mt-1 text-muted">
           {{ t('activity_card_recovery') }}
         </div>
       </div>
     </div>
 
     <!-- Secondary Metrics -->
-    <div class="flex items-center gap-4 sm:gap-6 mt-4 pt-3 border-t border-default ml-1">
+    <div class="flex items-center gap-4 sm:gap-6 ml-7 mt-3 flex-wrap">
       <div v-for="metric in secondaryMetrics" :key="metric.label" class="flex flex-col gap-0.5">
         <div class="flex items-center gap-1.5">
-          <UIcon
-            v-if="metric.icon"
-            :name="metric.icon"
-            class="w-3.5 h-3.5"
-            :class="getIconColorClass(item)"
-          />
-          <span class="text-xs font-medium text-muted leading-none">{{ metric.label }}</span>
+          <span class="text-xs font-medium text-muted leading-none">{{
+            metricLabel(metric.label)
+          }}</span>
         </div>
-        <span class="text-xs font-medium text-toned pl-5">{{ metric.value }}</span>
+        <span class="text-xs font-medium text-highlighted">{{ metric.value }}</span>
       </div>
     </div>
   </div>
@@ -68,6 +62,15 @@
   }>()
 
   const { t } = useTranslate('dashboard')
+
+  // The API names metrics in English; these are the ones it sends for a wellness entry.
+  const METRIC_KEYS: Record<string, string> = {
+    Sleep: 'activity_metric_sleep',
+    Stress: 'activity_metric_stress',
+    Fatigue: 'activity_metric_fatigue',
+    Mood: 'activity_metric_mood'
+  }
+  const metricLabel = (label: string) => (METRIC_KEYS[label] ? t.value(METRIC_KEYS[label]!) : label)
 
   defineEmits(['click'])
 
@@ -88,17 +91,4 @@
       })
       .slice(0, 4)
   })
-
-  function getIconColorClass(item: any) {
-    switch (item.type) {
-      case 'workout':
-        return 'text-amber-500'
-      case 'wellness':
-        return 'text-blue-500'
-      case 'nutrition':
-        return 'text-emerald-500'
-      default:
-        return 'text-muted'
-    }
-  }
 </script>

@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="workouts">
     <template #header>
-      <UDashboardNavbar :title="t('index_title')">
+      <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="t('index_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -16,6 +16,7 @@
               :items="periodOptions"
               size="sm"
               class="hidden w-32 md:block"
+              :aria-label="$t({ key: 'period', ns: 'a11y' })"
               color="neutral"
               variant="outline"
             />
@@ -26,7 +27,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-cpu-chip"
+              icon="i-ph-sparkle-bold"
               class="font-semibold"
               @click="
                 () => {
@@ -41,7 +42,7 @@
               :loading="generatingExplanations"
               color="primary"
               variant="solid"
-              icon="i-heroicons-sparkles"
+              icon="i-ph-sparkle-bold"
               size="sm"
               class="font-semibold"
               @click="
@@ -56,7 +57,7 @@
 
             <template #mobile>
               <LayoutNavbarIconButton
-                icon="i-heroicons-sparkles"
+                icon="i-ph-sparkle-bold"
                 :label="t('index_generate_insights')"
                 color="primary"
                 variant="solid"
@@ -74,42 +75,22 @@
     </template>
 
     <template #body>
-      <div class="relative p-0 sm:p-6 space-y-4 sm:space-y-6">
-        <div
-          v-if="isGarminConnected"
-          class="px-4 pt-1 sm:px-0 sm:pt-0 sm:absolute sm:right-6 sm:top-6 sm:z-10"
-        >
-          <div class="flex items-center gap-1.5">
-            <span class="text-xs font-medium text-muted">
-              {{ t('index_garmin_notice') }}
-            </span>
-            <img
-              src="/images/logos/Garmin-Tag-black-high-res.png"
-              class="h-5 w-auto dark:hidden"
-              alt="Garmin"
-            />
-            <img
-              src="/images/logos/Garmin-Tag-white-high-res.png"
-              class="hidden h-5 w-auto dark:block"
-              alt="Garmin"
-            />
-          </div>
-        </div>
-
+      <div class="relative space-y-4 sm:space-y-6">
         <!-- Dashboard Branding -->
-        <div class="px-4 sm:px-0">
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+        <div class="px-1 sm:px-0">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('index_title') }}
           </h1>
-          <p class="mt-1 text-sm text-muted">
-            {{ t('index_subtitle') }}
-          </p>
+          <UiGarminCredit />
         </div>
 
         <!-- Main 2:1 Grid -->
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6">
           <!-- MAIN COLUMN (Left 2/3) -->
-          <div class="lg:col-span-2 space-y-4 sm:space-y-6">
+          <div
+            class="lg:col-span-2 space-y-4 sm:space-y-6"
+            :class="{ 'max-lg:hidden': !showStatistics }"
+          >
             <!-- Summary Stats (Mini) -->
             <WorkoutSummary
               :total-workouts="totalWorkouts"
@@ -197,24 +178,24 @@
           </div>
 
           <!-- SIDEBAR (Right 1/3) -->
-          <div class="space-y-4 sm:space-y-6">
+          <div class="space-y-4 sm:space-y-6" :class="{ 'max-lg:hidden': !showStatistics }">
             <!-- Biometric Integrity Radar -->
             <UCard
               :ui="{
-                root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
+                root: 'rounded-xl ',
                 body: 'p-4 sm:p-6'
               }"
             >
               <template #header>
                 <div class="flex items-center gap-2">
-                  <UIcon name="i-heroicons-swatch" class="size-4 text-blue-500" />
-                  <h3 class="text-base font-semibold text-highlighted">
+                  <UIcon name="i-ph-swatches-bold" class="size-4 text-primary" />
+                  <h2 class="text-base font-semibold text-highlighted">
                     {{ t('index_execution_balance') }}
-                  </h3>
+                  </h2>
                 </div>
               </template>
               <div v-if="workoutTrendsLoading" class="h-[320px] flex items-center justify-center">
-                <UIcon name="i-heroicons-arrow-path" class="size-6 animate-spin text-dimmed" />
+                <UIcon name="i-ph-circle-notch-bold" class="size-6 animate-spin text-dimmed" />
               </div>
               <div v-else class="flex justify-center h-[320px]">
                 <ClientOnly>
@@ -236,15 +217,15 @@
             <!-- Scoreboard (Stacked) -->
             <div class="grid grid-cols-1 gap-3">
               <div class="flex items-center gap-2 px-1">
-                <UIcon name="i-heroicons-presentation-chart-line" class="size-4 text-amber-500" />
-                <h3 class="text-base font-semibold text-highlighted">
+                <UIcon name="i-ph-chart-line-up-bold" class="size-4 text-primary" />
+                <h2 class="text-base font-semibold text-highlighted">
                   {{ t('index_scoreboard') }}
-                </h3>
+                </h2>
               </div>
               <ScoreCard
                 :title="t('index_overall_quality')"
                 :score="workoutTrendsData?.summary?.avgOverall ?? null"
-                icon="i-heroicons-star"
+                icon="i-ph-star-bold"
                 color="yellow"
                 compact
                 :explanation="t('index_cross_metric_average')"
@@ -261,7 +242,7 @@
               <ScoreCard
                 :title="t('index_technical_precision')"
                 :score="workoutTrendsData?.summary?.avgTechnical ?? null"
-                icon="i-heroicons-cog"
+                icon="i-ph-gear-six-bold"
                 color="blue"
                 compact
                 :explanation="t('index_efficiency_form')"
@@ -278,7 +259,7 @@
               <ScoreCard
                 :title="t('index_effort_discipline')"
                 :score="workoutTrendsData?.summary?.avgEffort ?? null"
-                icon="i-heroicons-fire"
+                icon="i-ph-fire-bold"
                 color="red"
                 compact
                 :explanation="t('index_intensity_vs_plan')"
@@ -295,7 +276,7 @@
               <ScoreCard
                 :title="t('index_execution_accuracy')"
                 :score="workoutTrendsData?.summary?.avgExecution ?? null"
-                icon="i-heroicons-check-circle"
+                icon="i-ph-check-circle-bold"
                 color="purple"
                 compact
                 :explanation="t('index_target_adherence')"
@@ -326,56 +307,52 @@
             />
           </div>
 
-          <!-- Workout History Table Area (Moved to last for mobile, full width on desktop) -->
-          <div class="lg:col-span-3 space-y-4">
-            <UCard
-              :ui="{
-                root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
-                body: 'p-3'
-              }"
-              class="bg-muted/50 border-dashed border-default"
-            >
-              <div class="grid grid-cols-1 md:grid-cols-4 gap-2">
-                <USelect
-                  v-model="filterType"
-                  :items="activityTypeOptions"
-                  :placeholder="t('index_filter_sport')"
-                  size="sm"
-                  color="neutral"
-                  variant="outline"
-                />
-                <USelect
-                  v-model="filterAnalysis"
-                  :items="analysisStatusOptions"
-                  :placeholder="t('index_filter_status')"
-                  size="sm"
-                  color="neutral"
-                  variant="outline"
-                />
-                <USelect
-                  v-model="filterSource"
-                  :items="sourceOptions"
-                  :placeholder="t('index_filter_source')"
-                  size="sm"
-                  color="neutral"
-                  variant="outline"
-                />
-                <USelectMenu
-                  v-if="tagOptions.length > 0"
-                  v-model="selectedWorkoutTags"
-                  :items="tagOptions"
-                  value-key="value"
-                  label-key="label"
-                  multiple
-                  searchable
-                  clear
-                  :placeholder="t('index_filter_tags')"
-                  size="sm"
-                  color="neutral"
-                  variant="outline"
-                />
-              </div>
-            </UCard>
+          <!-- The list comes first on small screens, the statistics follow on request -->
+          <div class="space-y-4 max-lg:order-first lg:col-span-3">
+            <div class="grid grid-cols-3 gap-2 md:grid-cols-4">
+              <USelect
+                v-model="filterType"
+                :aria-label="t('index_filter_sport')"
+                :items="activityTypeOptions"
+                :placeholder="t('index_filter_sport')"
+                size="sm"
+                color="neutral"
+                variant="outline"
+              />
+              <USelect
+                v-model="filterAnalysis"
+                :aria-label="t('index_filter_status')"
+                :items="analysisStatusOptions"
+                :placeholder="t('index_filter_status')"
+                size="sm"
+                color="neutral"
+                variant="outline"
+              />
+              <USelect
+                v-model="filterSource"
+                :aria-label="t('index_filter_source')"
+                :items="sourceOptions"
+                :placeholder="t('index_filter_source')"
+                size="sm"
+                color="neutral"
+                variant="outline"
+              />
+              <USelectMenu
+                v-if="tagOptions.length > 0"
+                v-model="selectedWorkoutTags"
+                :aria-label="t('index_filter_tags')"
+                :items="tagOptions"
+                value-key="value"
+                label-key="label"
+                multiple
+                searchable
+                clear
+                :placeholder="t('index_filter_tags')"
+                size="sm"
+                color="neutral"
+                variant="outline"
+              />
+            </div>
 
             <WorkoutTable
               v-model:current-page="currentPage"
@@ -384,6 +361,19 @@
               :total-workouts="filteredWorkouts.length"
               @navigate="navigateToWorkout"
             />
+            <UButton
+              class="lg:hidden"
+              color="neutral"
+              variant="outline"
+              size="lg"
+              block
+              icon="i-ph-chart-bar-bold"
+              :trailing-icon="showStatistics ? 'i-ph-caret-up-bold' : 'i-ph-caret-down-bold'"
+              :aria-expanded="showStatistics"
+              @click="showStatistics = !showStatistics"
+            >
+              {{ t('index_show_statistics') }}
+            </UButton>
           </div>
         </div>
 
@@ -421,9 +411,9 @@
           <template #content>
             <div class="p-5 space-y-4">
               <div>
-                <h3 class="text-base font-semibold text-highlighted">
+                <h2 class="text-base font-semibold text-highlighted">
                   {{ relativeEffortExplainTitle }}
-                </h3>
+                </h2>
                 <p class="text-sm text-toned mt-2">
                   {{ relativeEffortExplainSummary }}
                 </p>
@@ -451,7 +441,7 @@
               <div class="flex justify-end">
                 <UButton
                   color="neutral"
-                  variant="soft"
+                  variant="outline"
                   @click="
                     () => {
                       showRelativeEffortExplain = false
@@ -474,9 +464,9 @@
           <template #content>
             <div class="p-5 space-y-4">
               <div>
-                <h3 class="text-base font-semibold text-highlighted">
+                <h2 class="text-base font-semibold text-highlighted">
                   {{ selectedSummaryMetricConfig.title }}
-                </h3>
+                </h2>
                 <p class="text-sm text-toned mt-2">
                   {{ selectedSummaryMetricConfig.description }}
                 </p>
@@ -531,7 +521,7 @@
               <div class="flex justify-end">
                 <UButton
                   color="neutral"
-                  variant="soft"
+                  variant="outline"
                   @click="
                     () => {
                       showSummaryMetricModal = false
@@ -550,6 +540,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
+  import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
 
   import { Bar, Doughnut, Line } from 'vue-chartjs'
@@ -566,6 +558,7 @@
     Legend,
     Filler
   } from 'chart.js'
+  import { analyzeAllIdleToast } from '~/utils/analyze-all-toast'
   import WorkoutSummary from '~/components/workouts/WorkoutSummary.vue'
   import WorkoutTable from '~/components/workouts/WorkoutTable.vue'
   import TrendChart from '~/components/TrendChart.vue'
@@ -579,6 +572,9 @@
   import WorkoutDistributionCard from '~/components/workouts/WorkoutDistributionCard.vue'
   import ChartDataLabels from 'chartjs-plugin-datalabels'
   import { fetchAllPages } from '~/utils/fetch-all-pages'
+
+  const { activityTypeLabel } = useEnumLabel()
+  const { errorText } = useServerMessage()
 
   // Register Chart.js components
   ChartJS.register(
@@ -607,7 +603,7 @@
 
         const ctx = chart.ctx
         ctx.save()
-        ctx.strokeStyle = pluginOptions?.color || '#a855f7'
+        ctx.strokeStyle = pluginOptions?.color || chartColors.purple
         ctx.lineWidth = pluginOptions?.width || 2
         ctx.beginPath()
         ctx.moveTo(x, yScale.top)
@@ -640,18 +636,11 @@
   const colorMode = useColorMode()
   const theme = useTheme()
   const userStore = useUserStore()
-  const integrationStore = useIntegrationStore()
   const loading = ref(true)
   const analyzingWorkouts = ref(false)
   const allWorkouts = ref<any[]>([])
   const currentPage = ref(1)
   const itemsPerPage = 20
-  const isGarminConnected = computed(() => {
-    return (
-      integrationStore.integrationStatus?.integrations?.some((i: any) => i.provider === 'garmin') ??
-      false
-    )
-  })
 
   const activeMetricSettings = ref<{
     key: string
@@ -676,6 +665,8 @@
     },
     distribution: { showLabels: false }
   }
+
+  const showStatistics = ref(false)
 
   const chartSettings = computed(() => {
     const userSettings = userStore.user?.dashboardSettings?.workoutCharts || {}
@@ -705,7 +696,7 @@
       title: t.value('index_analysis_complete'),
       description: t.value('index_analysis_updated'),
       color: 'success',
-      icon: 'i-heroicons-check-circle'
+      icon: 'i-ph-check-circle-bold'
     })
   })
 
@@ -716,7 +707,7 @@
       title: t.value('index_insights_ready'),
       description: t.value('index_insights_generated'),
       color: 'success',
-      icon: 'i-heroicons-sparkles'
+      icon: 'i-ph-sparkle-bold'
     })
   })
 
@@ -726,7 +717,7 @@
       title: t.value('analyzing_failed_title'),
       description: run.error?.message || t.value('index_analysis_failed_desc'),
       color: 'error',
-      icon: 'i-heroicons-exclamation-circle'
+      icon: 'i-ph-warning-circle-bold'
     })
   })
 
@@ -736,7 +727,7 @@
       title: t.value('index_insights_failed'),
       description: run.error?.message || t.value('index_insights_failed_desc'),
       color: 'error',
-      icon: 'i-heroicons-exclamation-circle'
+      icon: 'i-ph-warning-circle-bold'
     })
   })
 
@@ -1095,21 +1086,28 @@
       const response: any = await $fetch<any, string & {}>('/api/workouts/analyze-all', {
         method: 'POST'
       })
+      // No job means no completion event to end the spinner.
+      if (!response.triggered) {
+        analyzingWorkouts.value = false
+        const { key, color, icon } = analyzeAllIdleToast(response)
+        toast.add({ title: t.value(key), color, icon })
+        return
+      }
       refreshRuns()
 
       toast.add({
         title: t.value('analyzing_started_title'),
         description: response.message,
         color: 'success',
-        icon: 'i-heroicons-check-circle'
+        icon: 'i-ph-check-circle-bold'
       })
     } catch (error: any) {
       analyzingWorkouts.value = false
       toast.add({
         title: t.value('analyzing_failed_title'),
-        description: error.data?.message || error.message || t.value('index_start_failed'),
+        description: errorText(error) || t.value('index_start_failed'),
         color: 'error',
-        icon: 'i-heroicons-exclamation-circle'
+        icon: 'i-ph-warning-circle-bold'
       })
     }
   }
@@ -1165,15 +1163,15 @@
         title: t.value('index_generating'),
         description: response.message || t.value('index_generating_desc'),
         color: 'success',
-        icon: 'i-heroicons-sparkles'
+        icon: 'i-ph-sparkle-bold'
       })
     } catch (error: any) {
       generatingExplanations.value = false
       toast.add({
         title: t.value('index_generation_failed'),
-        description: error.data?.message || error.message || t.value('index_generate_failed_desc'),
+        description: errorText(error) || t.value('index_generate_failed_desc'),
         color: 'error',
-        icon: 'i-heroicons-exclamation-circle'
+        icon: 'i-ph-warning-circle-bold'
       })
     }
   }
@@ -1257,7 +1255,7 @@
     const typeCounts: Record<string, number> = {}
     allWorkouts.value.forEach((w) => {
       const type = w.type
-        ? formatActivityType(getCanonicalActivityType(w.type))
+        ? activityTypeLabel(getCanonicalActivityType(w.type))
         : t.value('index_other')
       typeCounts[type] = (typeCounts[type] || 0) + 1
     })
@@ -1271,20 +1269,20 @@
         {
           data,
           backgroundColor: [
-            'rgba(59, 130, 246, 0.8)', // blue for Run
-            'rgba(34, 197, 94, 0.8)', // green for Ride
-            'rgba(234, 179, 8, 0.8)', // yellow for Swim
-            'rgba(168, 85, 247, 0.8)', // purple for Other
-            'rgba(239, 68, 68, 0.8)', // red
-            'rgba(6, 182, 212, 0.8)' // cyan
+            chartAlpha('blue', 0.8), // blue for Run
+            chartAlpha('green', 0.8), // green for Ride
+            chartAlpha('amber', 0.8), // yellow for Swim
+            chartAlpha('purple', 0.8), // purple for Other
+            chartAlpha('red', 0.8), // red
+            chartAlpha('cyan', 0.8) // cyan
           ],
           borderColor: [
-            'rgb(59, 130, 246)',
-            'rgb(34, 197, 94)',
-            'rgb(234, 179, 8)',
-            'rgb(168, 85, 247)',
-            'rgb(239, 68, 68)',
-            'rgb(6, 182, 212)'
+            chartColors.blue,
+            chartColors.green,
+            chartColors.amber,
+            chartColors.purple,
+            chartColors.red,
+            chartColors.cyan
           ],
           borderWidth: 2
         }
@@ -1438,8 +1436,8 @@
         type: 'bar',
         label: t.value('index_daily_load'),
         data: dailyLoadSeries.value.values,
-        backgroundColor: 'rgba(34, 197, 94, 0.65)',
-        borderColor: 'rgba(34, 197, 94, 1)',
+        backgroundColor: chartAlpha('green', 0.65),
+        borderColor: chartAlpha('green', 1),
         borderWidth: 1.5,
         borderRadius: 4
       },
@@ -1447,8 +1445,8 @@
         type: 'line',
         label: t.value('index_7d_average'),
         data: dailyLoadSeries.value.average,
-        borderColor: 'rgba(16, 185, 129, 1)',
-        backgroundColor: 'rgba(16, 185, 129, 0.2)',
+        borderColor: chartAlpha('green', 1),
+        backgroundColor: chartAlpha('green', 0.2),
         borderWidth: 2,
         pointRadius: 0,
         pointHoverRadius: 4,
@@ -1469,8 +1467,8 @@
           type: 'bar',
           label: t.value('index_weekly_hours'),
           data: hours,
-          backgroundColor: 'rgba(99, 102, 241, 0.65)',
-          borderColor: 'rgba(99, 102, 241, 1)',
+          backgroundColor: chartAlpha('indigo', 0.65),
+          borderColor: chartAlpha('indigo', 1),
           borderWidth: 1.5,
           borderRadius: 4
         },
@@ -1478,11 +1476,11 @@
           type: 'line',
           label: t.value('index_4w_average'),
           data: avg,
-          borderColor: 'rgba(79, 70, 229, 1)',
+          borderColor: chartAlpha('indigo', 1),
           borderWidth: 2,
           pointRadius: 3,
-          pointBackgroundColor: '#ffffff',
-          pointBorderColor: 'rgba(79, 70, 229, 1)',
+          pointBackgroundColor: theme.colors.value.chartTooltip.backgroundColor,
+          pointBorderColor: chartAlpha('indigo', 1),
           tension: 0.3
         }
       ]
@@ -1565,9 +1563,9 @@
 
   const relativeEffortStatusClass = computed(() => {
     if (!hasRelativeEffortRange.value) return 'text-muted'
-    if (relativeEffortStatus.value === 'below') return 'text-amber-500'
-    if (relativeEffortStatus.value === 'above') return 'text-red-500'
-    return 'text-emerald-500'
+    if (relativeEffortStatus.value === 'below') return 'text-warning'
+    if (relativeEffortStatus.value === 'above') return 'text-error'
+    return 'text-success'
   })
 
   const relativeEffortExplainTitle = computed(() =>
@@ -1629,22 +1627,22 @@
           borderWidth: 0,
           pointRadius: 0,
           fill: '-1',
-          backgroundColor: theme.isDark.value
-            ? 'rgba(148, 163, 184, 0.18)'
-            : 'rgba(148, 163, 184, 0.2)'
+          backgroundColor: chartAlpha('gray', 0.18)
         },
         {
           type: 'line',
           label: t.value('index_weekly_score'),
           data: scores,
-          borderColor: 'rgba(75, 85, 99, 0.45)',
+          borderColor: chartAlpha('gray', 0.8),
           borderWidth: 1.5,
           pointRadius: (context: any) => (context.dataIndex === currentIndex ? 7 : 5),
           pointBorderWidth: 2,
           pointBorderColor: (context: any) =>
-            context.dataIndex === currentIndex ? 'rgba(168, 85, 247, 1)' : 'rgba(17, 24, 39, 0.85)',
+            context.dataIndex === currentIndex ? chartAlpha('purple', 1) : chartColors.gray,
           pointBackgroundColor: (context: any) =>
-            context.dataIndex === currentIndex ? 'rgba(168, 85, 247, 0.65)' : '#ffffff',
+            context.dataIndex === currentIndex
+              ? chartAlpha('purple', 0.65)
+              : theme.colors.value.chartTooltip.backgroundColor,
           tension: 0.2
         }
       ]
@@ -1679,10 +1677,9 @@
       legend: {
         position: 'bottom' as const,
         labels: {
-          color: '#94a3b8',
           padding: 15,
           font: {
-            size: 10,
+            size: 12,
             weight: 'bold' as const
           },
           usePointStyle: true,
@@ -1690,14 +1687,11 @@
         }
       },
       tooltip: {
-        backgroundColor: theme.isDark.value ? '#111827' : '#ffffff',
-        titleColor: theme.isDark.value ? '#f3f4f6' : '#111827',
-        bodyColor: theme.isDark.value ? '#d1d5db' : '#374151',
-        borderColor: theme.isDark.value ? '#374151' : '#e5e7eb',
+        ...theme.colors.value.chartTooltip,
         borderWidth: 1,
         padding: 12,
         titleFont: { size: 12, weight: 'bold' as const },
-        bodyFont: { size: 11 }
+        bodyFont: { size: 12 }
       }
     }
   }))
@@ -1708,9 +1702,8 @@
     plugins: {
       legend: {
         labels: {
-          color: '#94a3b8',
           font: {
-            size: 10,
+            size: 12,
             weight: 'bold' as const
           },
           usePointStyle: true,
@@ -1719,14 +1712,11 @@
         }
       },
       tooltip: {
-        backgroundColor: theme.isDark.value ? '#111827' : '#ffffff',
-        titleColor: theme.isDark.value ? '#f3f4f6' : '#111827',
-        bodyColor: theme.isDark.value ? '#d1d5db' : '#374151',
-        borderColor: theme.isDark.value ? '#374151' : '#e5e7eb',
+        ...theme.colors.value.chartTooltip,
         borderWidth: 1,
         padding: 12,
         titleFont: { size: 12, weight: 'bold' as const },
-        bodyFont: { size: 11 }
+        bodyFont: { size: 12 }
       }
     },
     scales: {
@@ -1735,9 +1725,8 @@
           display: false
         },
         ticks: {
-          color: '#94a3b8',
           font: {
-            size: 10,
+            size: 12,
             weight: 'bold' as const
           },
           maxRotation: 0,
@@ -1751,15 +1740,13 @@
         beginAtZero: true,
         position: 'right' as const,
         ticks: {
-          color: '#94a3b8',
           font: {
-            size: 10,
+            size: 12,
             weight: 'bold' as const
           },
           maxTicksLimit: 5
         },
         grid: {
-          color: theme.isDark.value ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)',
           drawTicks: false
         },
         border: {
@@ -1780,11 +1767,11 @@
       display: (context: any) => {
         return settings.showLabels && context.datasetIndex === 0
       },
-      color: theme.isDark.value ? '#94a3b8' : '#64748b',
+      color: theme.colors.value.chartText,
       align: 'top' as const,
       anchor: 'end' as const,
       offset: 4,
-      font: { size: 9, weight: 'bold' as const },
+      font: { size: 12, weight: 'bold' as const },
       formatter: (value: any) => Math.round(value)
     }
 
@@ -1814,11 +1801,11 @@
       display: (context: any) => {
         return settings.showLabels && context.datasetIndex === 0
       },
-      color: theme.isDark.value ? '#94a3b8' : '#64748b',
+      color: theme.colors.value.chartText,
       align: 'top' as const,
       anchor: 'end' as const,
       offset: 4,
-      font: { size: 9, weight: 'bold' as const },
+      font: { size: 12, weight: 'bold' as const },
       formatter: (value: any) => value.toFixed(1)
     }
 
@@ -1847,18 +1834,15 @@
       },
       datalabels: {
         display: (context: any) => context.dataset.label === t.value('index_weekly_score'),
-        color: theme.isDark.value ? '#94a3b8' : '#64748b',
+        color: theme.colors.value.chartText,
         align: 'top' as const,
         anchor: 'end' as const,
         offset: 4,
-        font: { size: 9, weight: 'bold' as const },
+        font: { size: 12, weight: 'bold' as const },
         formatter: (value: any) => Math.round(value)
       },
       tooltip: {
-        backgroundColor: theme.isDark.value ? '#111827' : '#ffffff',
-        titleColor: theme.isDark.value ? '#f3f4f6' : '#111827',
-        bodyColor: theme.isDark.value ? '#d1d5db' : '#374151',
-        borderColor: theme.isDark.value ? '#374151' : '#e5e7eb',
+        ...theme.colors.value.chartTooltip,
         borderWidth: 1,
         callbacks: {
           label: (context: any) => {
@@ -1873,19 +1857,15 @@
       },
       currentWeekMarker: {
         index: weeklySeries.value.length - 1,
-        color: 'rgba(168, 85, 247, 0.9)',
+        color: chartAlpha('purple', 0.9),
         width: 2
       }
     },
     scales: {
       x: {
-        grid: {
-          color: theme.isDark.value ? 'rgba(255, 255, 255, 0.03)' : 'rgba(0, 0, 0, 0.03)'
-        },
         ticks: {
-          color: '#6b7280',
           font: {
-            size: 11,
+            size: 12,
             weight: 'bold' as const
           }
         },
@@ -1897,15 +1877,13 @@
         beginAtZero: true,
         position: 'right' as const,
         ticks: {
-          color: '#94a3b8',
           font: {
-            size: 10,
+            size: 12,
             weight: 'bold' as const
           },
           maxTicksLimit: 5
         },
         grid: {
-          color: theme.isDark.value ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.06)',
           drawTicks: false
         },
         border: {
@@ -1930,19 +1908,19 @@
     [
       {
         label: t.value('index_tasks'),
-        icon: 'i-heroicons-cpu-chip',
+        icon: 'i-ph-queue-bold',
         onSelect: () => toggleTriggerMonitor()
       },
       {
         label: t.value('index_analyze_last_10'),
-        icon: 'i-heroicons-cpu-chip',
+        icon: 'i-ph-sparkle-bold',
         onSelect: () => {
           void analyzeAllWorkouts()
         }
       },
       ...periodOptions.value.map((option) => ({
         label: option.label,
-        icon: 'i-heroicons-calendar-days',
+        icon: 'i-ph-calendar-dots-bold',
         onSelect: () => {
           selectedPeriod.value = option.value
         }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { chartUnitForField } from '~/utils/display-units'
   import { useAnalyticsOverlays } from '~/composables/useAnalyticsOverlays'
@@ -8,6 +9,8 @@
   import HeatmapGrid from './HeatmapGrid.vue'
   import MapRenderer from './MapRenderer.vue'
   import DensityHeatmap from './DensityHeatmap.vue'
+
+  const { errorText } = useServerMessage()
 
   interface WidgetDataset {
     label: string
@@ -74,19 +77,29 @@
   const loading = ref(false)
   const error = ref<string | null>(null)
   const chartData = ref<any>(null)
+  // Axes without a single value look broken, so say what is missing instead.
+  const hasNoPoints = computed(() => {
+    const datasets = chartData.value?.datasets
+    if (loading.value || !Array.isArray(datasets)) return false
+    const hasValue = (point: any) =>
+      point !== null &&
+      point !== undefined &&
+      (typeof point !== 'object' || Array.isArray(point) || (point.y ?? null) !== null)
+    return !datasets.some((dataset: any) => dataset.data?.some(hasValue))
+  })
   const lastFetchedConfig = ref<string | null>(null)
   const wellnessEvents = ref<WellnessOverlayEvent[]>([])
   const activeRequestId = ref(0)
 
-  const chartColors = [
-    '#3b82f6',
-    '#ef4444',
-    '#10b981',
-    '#f59e0b',
-    '#8b5cf6',
-    '#ec4899',
-    '#06b6d4',
-    '#f97316'
+  const seriesColors = [
+    chartColors.blue,
+    chartColors.red,
+    chartColors.green,
+    chartColors.amber,
+    chartColors.purple,
+    chartColors.pink,
+    chartColors.cyan,
+    chartColors.orange
   ]
 
   const metricUnits: Record<string, string> = {
@@ -288,14 +301,14 @@
           type: 'line',
           scaleID: annotation.scaleID,
           value: annotation.value,
-          borderColor: annotation.borderColor || '#94a3b8',
+          borderColor: annotation.borderColor || theme.colors.value.chartMuted,
           borderDash: annotation.borderDash || [6, 6],
           borderWidth: 1.5,
           label: {
             display: true,
             content: seriesText(annotation.label),
-            color: '#cbd5e1',
-            backgroundColor: 'rgba(15, 23, 42, 0.85)',
+            color: theme.colors.value.chartTooltip.titleColor,
+            backgroundColor: theme.colors.value.chartTooltip.backgroundColor,
             position: 'end'
           }
         }
@@ -308,14 +321,14 @@
         type: 'line',
         scaleID: overlay.axis || 'y',
         value: overlay.value,
-        borderColor: overlay.color || '#10b981',
+        borderColor: overlay.color || chartColors.green,
         borderDash: [6, 6],
         borderWidth: 1.5,
         label: {
           display: true,
           content: presetText(overlay.label),
-          color: '#cbd5e1',
-          backgroundColor: 'rgba(15, 23, 42, 0.85)',
+          color: theme.colors.value.chartTooltip.titleColor,
+          backgroundColor: theme.colors.value.chartTooltip.backgroundColor,
           position: 'end'
         }
       }
@@ -341,7 +354,7 @@
               ? 'bar'
               : 'line'
             : props.config.type || 'line')
-    const color = ds.color || ds.borderColor || chartColors[index % chartColors.length]
+    const color = ds.color || ds.borderColor || seriesColors[index % seriesColors.length]
     const isBarDataset = datasetType === 'bar'
     const settings = props.config.settings || {}
     const baseOpacity = Math.round(Math.max(0, Math.min(1, settings.opacity ?? 0.5)) * 255)
@@ -400,10 +413,8 @@
           {
             label: t.value('chart_range_upper', { series: primaryDatasets[0].label }),
             data: band.upper,
-            color: 'rgba(148, 163, 184, 0)',
-            backgroundColor: theme.isDark.value
-              ? 'rgba(148, 163, 184, 0.06)'
-              : 'rgba(15, 23, 42, 0.05)',
+            color: 'transparent',
+            backgroundColor: chartAlpha('gray', 0.08),
             pointRadius: 0,
             overlayMeta: {
               hiddenFromLegend: true,
@@ -419,10 +430,8 @@
           {
             label: t.value('chart_baseline_band'),
             data: band.lower,
-            color: 'rgba(148, 163, 184, 0)',
-            backgroundColor: theme.isDark.value
-              ? 'rgba(148, 163, 184, 0.06)'
-              : 'rgba(15, 23, 42, 0.05)',
+            color: 'transparent',
+            backgroundColor: chartAlpha('gray', 0.08),
             pointRadius: 0,
             overlayMeta: {
               hiddenFromLegend: true,
@@ -450,7 +459,7 @@
             {
               label: `${dataset.label} · ${presetText(overlay.label)}`,
               data: averaged,
-              color: chartColors[(overlayIndex + datasetIndex + 4) % chartColors.length],
+              color: seriesColors[(overlayIndex + datasetIndex + 4) % seriesColors.length],
               type: 'line',
               pointRadius: 0,
               overlayMeta: { unit: dataset.unit }
@@ -471,8 +480,8 @@
               label: t.value('chart_prior', { series: seriesText(dataset.label) }),
               type: 'line',
               pointRadius: 0,
-              color: '#94a3b8',
-              borderColor: '#94a3b8',
+              color: theme.colors.value.chartMuted,
+              borderColor: theme.colors.value.chartMuted,
               borderDash: [6, 6],
               backgroundColor: 'transparent',
               overlayMeta: { unit: resolveDatasetUnit(index) }
@@ -502,8 +511,8 @@
               data: average,
               type: 'line',
               pointRadius: 0,
-              color: '#f59e0b',
-              borderColor: '#f59e0b',
+              color: chartColors.amber,
+              borderColor: chartColors.amber,
               backgroundColor: 'transparent',
               overlayMeta: { unit: primaryDatasets[0]?.unit }
             } as any,
@@ -525,8 +534,8 @@
             label: t.value('chart_difference'),
             data: delta,
             type: 'bar',
-            backgroundColor: 'rgba(148, 163, 184, 0.4)',
-            borderColor: '#94a3b8',
+            backgroundColor: chartAlpha('gray', 0.4),
+            borderColor: chartColors.gray,
             borderWidth: 1,
             overlayMeta: { isDelta: true, unit: primaryDatasets[0]?.unit }
           } as any,
@@ -557,8 +566,8 @@
                 type: 'line',
                 pointRadius: 0,
                 showLine: true,
-                color: dataset.borderColor || dataset.color || '#94a3b8',
-                borderColor: dataset.borderColor || dataset.color || '#94a3b8',
+                color: dataset.borderColor || dataset.color || theme.colors.value.chartMuted,
+                borderColor: dataset.borderColor || dataset.color || theme.colors.value.chartMuted,
                 borderDash: [6, 6],
                 backgroundColor: 'transparent',
                 overlayMeta: { isRegression: true }
@@ -747,10 +756,10 @@
           requestId,
           name: props.config?.name,
           endpoint: props.config?.endpoint || '/api/analytics/query',
-          message: e?.data?.statusMessage || e?.message || e
+          message: errorText(e) || e
         })
       }
-      error.value = e.data?.statusMessage || e.message || t.value('chart_load_failed')
+      error.value = errorText(e) || t.value('chart_load_failed')
       wellnessEvents.value = []
     } finally {
       if (requestId === activeRequestId.value) {
@@ -775,15 +784,15 @@
   <div class="base-widget relative h-full w-full min-h-[250px]">
     <div
       v-if="loading"
-      class="absolute inset-0 z-[10] flex items-center justify-center rounded-xl bg-default/10 backdrop-blur-[1px] transition-opacity duration-300"
-      :class="chartData ? 'opacity-100' : 'opacity-100 bg-default/40'"
+      class="absolute inset-0 z-[10] flex items-center justify-center rounded-xl bg-default backdrop-blur-[1px] transition-opacity duration-300"
+      :class="chartData ? 'opacity-100' : 'opacity-100 bg-default'"
     >
-      <UIcon name="i-heroicons-arrow-path" class="h-8 w-8 animate-spin text-primary" />
+      <UIcon name="i-ph-circle-notch-bold" class="h-8 w-8 animate-spin text-primary" />
     </div>
 
     <div v-if="error" class="flex h-full flex-col items-center justify-center p-4 text-center">
-      <UIcon name="i-heroicons-exclamation-triangle" class="mb-2 h-8 w-8 text-error-500" />
-      <p class="text-sm font-semibold text-error-600 dark:text-error-400">{{ error }}</p>
+      <UIcon name="i-ph-warning-bold" class="mb-2 h-8 w-8 text-error" />
+      <p class="text-sm font-semibold text-error">{{ error }}</p>
       <UButton
         color="neutral"
         variant="link"
@@ -795,6 +804,15 @@
         "
         >{{ tc('retry') }}</UButton
       >
+    </div>
+
+    <div v-else-if="hasNoPoints" class="flex h-full items-center justify-center">
+      <UiEmptyState
+        flat
+        icon="i-ph-chart-line-bold"
+        :title="t('chart_no_data_title')"
+        :description="config.analysis || config.comparison ? undefined : t('chart_no_data_hint')"
+      />
     </div>
 
     <template v-else-if="chartData">

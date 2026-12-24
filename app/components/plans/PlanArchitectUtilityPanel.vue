@@ -1,11 +1,11 @@
 <template>
   <aside
-    class="flex min-h-full flex-col overflow-hidden rounded-none border-y border-default/80 bg-default/90 shadow-sm backdrop-blur sm:rounded-xl sm:border"
+    class="flex min-h-full flex-col overflow-hidden rounded-none border border-default bg-default backdrop-blur sm:rounded-xl"
   >
-    <div class="border-b border-default/80 px-4 py-4 sm:px-5">
+    <div class="border-b border-default px-4 py-4 sm:px-5">
       <div class="flex items-start justify-between gap-3">
         <div>
-          <div class="text-xs font-semibold text-primary/80">
+          <div class="text-xs font-semibold text-primary">
             {{ t('architect_utility_panel') }}
           </div>
           <h3 class="text-base font-semibold text-highlighted mt-2">
@@ -27,11 +27,7 @@
           </div>
 
           <div class="grid grid-cols-2 gap-3">
-            <div
-              v-for="stat in enhancedStats"
-              :key="stat.label"
-              class="rounded-xl border border-default/70 bg-muted/25 px-4 py-3"
-            >
+            <div v-for="stat in enhancedStats" :key="stat.label" class="">
               <div class="text-xs font-medium text-muted">
                 {{ stat.label }}
               </div>
@@ -54,7 +50,12 @@
                 <span class="text-highlighted">{{ activityLabel(item.label) }}</span>
                 <span class="text-muted">{{ item.percentage }}%</span>
               </div>
-              <UProgress :model-value="item.percentage" :color="item.color" size="xs" />
+              <UProgress
+                :aria-label="activityLabel(item.label)"
+                :model-value="item.percentage"
+                :color="item.color"
+                size="xs"
+              />
             </div>
           </div>
         </section>
@@ -69,10 +70,11 @@
           </div>
           <UTextarea
             v-model="coachNotesModel"
+            :aria-label="t('architect_coach_notes')"
             :placeholder="t('architect_coach_placeholder')"
             :rows="6"
             variant="soft"
-            class="w-full bg-muted/10"
+            class="w-full bg-muted"
             @blur="$emit('update:coachNotes', coachNotesModel)"
           />
         </section>
@@ -87,10 +89,11 @@
           </div>
           <UTextarea
             v-model="athleteNotesModel"
+            :aria-label="t('architect_athlete_notes')"
             :placeholder="t('architect_athlete_placeholder')"
             :rows="6"
             variant="soft"
-            class="w-full bg-muted/10"
+            class="w-full bg-muted"
             @blur="$emit('update:athleteNotes', athleteNotesModel)"
           />
         </section>

@@ -1,0 +1,13 @@
+{
+  "accept": "Elfogadás",
+  "change": "Módosítás",
+  "close": "Bezárás",
+  "current_accepted": "Elfogadtad a használati statisztikát és a felvételeket.",
+  "current_rejected": "Elutasítottad a használati statisztikát és a felvételeket.",
+  "policy_link": "Sütikre vonatkozó tájékoztató",
+  "reject": "Elutasítás",
+  "settings": "Sütibeállítások",
+  "settings_description": "Döntsd el, hogy a Coach Watts gyűjthet-e használati statisztikát és rögzíthet-e munkameneteket ebben a böngészőben.",
+  "text": "Mérhetjük a látogatásokat a Google Analytics segítségével, és rögzíthetünk néhány munkamenetet a hibák kereséséhez? Az oldal enélkül is ugyanúgy működik. A működéshez szükséges sütik mindig aktívak.",
+  "title": "Sütik"
+}

@@ -2,24 +2,24 @@
   <UCard :ui="{ ...mobileListCardUi, body: 'p-0 sm:p-0' }" class="overflow-hidden">
     <template #header>
       <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h3 class="text-base font-semibold text-highlighted">
+        <h2 class="text-base font-semibold text-highlighted">
           {{ t('compliance_title') }}
-        </h3>
+        </h2>
         <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold">
           <div class="flex items-center gap-1">
-            <div class="w-2 h-2 rounded-full bg-green-500" />
+            <div class="w-2 h-2 rounded-full bg-success" />
             <span>{{ t('compliance_completed') }}</span>
           </div>
           <div class="flex items-center gap-1">
-            <div class="w-2 h-2 rounded-full bg-orange-500" />
+            <div class="w-2 h-2 rounded-full bg-data-orange" />
             <span>{{ t('compliance_missed') }}</span>
           </div>
           <div class="flex items-center gap-1">
-            <div class="w-2 h-2 rounded-full bg-yellow-500" />
+            <div class="w-2 h-2 rounded-full bg-data-amber" />
             <span>{{ t('compliance_partial') }}</span>
           </div>
           <div class="flex items-center gap-1">
-            <div class="w-2 h-2 rounded-full bg-blue-500" />
+            <div class="w-2 h-2 rounded-full bg-data-blue" />
             <span>{{ t('compliance_planned') }}</span>
           </div>
         </div>
@@ -27,21 +27,21 @@
     </template>
 
     <div class="overflow-x-auto">
-      <table class="w-full text-left border-collapse">
+      <table class="w-full min-w-[34rem] table-fixed border-collapse text-left">
         <thead>
-          <tr class="border-b border-default bg-muted/50">
+          <tr class="border-b border-default bg-muted">
             <th
-              class="py-3 px-4 text-xs font-medium text-muted min-w-[132px] sm:min-w-[160px] sticky left-0 bg-default z-10 shadow-[2px_0_5px_rgba(0,0,0,0.05)]"
+              class="w-32 py-3 px-3 text-xs font-medium text-muted sm:w-44 sticky left-0 bg-default z-10 border-r border-default"
             >
               {{ t('team_role_athlete') }}
             </th>
             <th
               v-for="day in weekDays"
               :key="day.date"
-              class="py-3 px-2 text-center text-xs font-medium text-muted min-w-[80px]"
+              class="py-3 text-center text-xs font-medium text-muted"
             >
               <div>{{ weekdayLabel(day.label) }}</div>
-              <div class="text-2xs opacity-50">
+              <div class="text-2xs text-dimmed">
                 {{
                   formatLocalizedDate(day.date, {
                     month: 'short',
@@ -51,8 +51,8 @@
                 }}
               </div>
             </th>
-            <th class="py-3 px-4 text-right text-xs font-medium text-muted">
-              {{ t('compliance_actions') }}
+            <th class="w-10">
+              <span class="sr-only">{{ t('compliance_actions') }}</span>
             </th>
           </tr>
         </thead>
@@ -60,9 +60,10 @@
           <template v-for="athlete in athletes" :key="athlete.id">
             <!-- Main Row -->
             <tr
-              class="border-b border-default hover:bg-muted/30 transition-colors cursor-pointer"
+              data-mouse-shortcut
+              class="border-b border-default hover:bg-muted transition-colors cursor-pointer"
               :class="{
-                'bg-primary-50/30 dark:bg-primary-950/10': expandedAthleteId === athlete.id
+                'bg-primary/10': expandedAthleteId === athlete.id
               }"
               @click="
                 () => {
@@ -71,25 +72,39 @@
               "
             >
               <td
-                class="max-w-[132px] py-3 pl-3 pr-2 sm:max-w-none sm:px-4 sticky left-0 bg-default z-10 shadow-[2px_0_5px_rgba(0,0,0,0.05)]"
+                class="py-3 pl-2 pr-2 sm:px-3 sticky left-0 bg-default z-10 border-r border-default"
               >
-                <div class="flex items-center gap-2">
+                <div class="flex min-w-0 items-center gap-1.5">
                   <UIcon
                     :name="
                       expandedAthleteId === athlete.id
-                        ? 'i-heroicons-chevron-down'
-                        : 'i-heroicons-chevron-right'
+                        ? 'i-ph-caret-down-bold'
+                        : 'i-ph-caret-right-bold'
                     "
-                    class="w-3.5 h-3.5 text-dimmed transition-transform"
+                    class="w-3.5 h-3.5 shrink-0 text-dimmed transition-transform"
                   />
-                  <UAvatar :src="athlete.image" :alt="athlete.name" size="xs" />
-                  <span class="text-sm font-semibold truncate">{{ athlete.name }}</span>
+                  <UAvatar
+                    :src="athlete.image"
+                    :alt="athlete.name"
+                    size="xs"
+                    class="max-sm:hidden"
+                  />
+                  <button
+                    type="button"
+                    class="line-clamp-2 min-w-0 break-words text-left text-sm font-semibold leading-tight"
+                    :title="athlete.name"
+                    :aria-expanded="expandedAthleteId === athlete.id"
+                  >
+                    {{ athlete.name }}
+                  </button>
                 </div>
               </td>
-              <td v-for="(day, idx) in athlete.compliance" :key="idx" class="py-3 px-2">
+              <td v-for="(day, idx) in athlete.compliance" :key="idx" class="py-3">
                 <div class="flex items-center justify-center">
                   <UTooltip :text="getStatusTooltip(day)">
                     <div
+                      role="img"
+                      :aria-label="getStatusTooltip(day)"
                       class="w-8 h-8 rounded-lg flex items-center justify-center transition-all"
                       :class="getStatusClasses(day.status)"
                     >
@@ -98,14 +113,14 @@
                   </UTooltip>
                 </div>
               </td>
-              <td class="py-3 px-4 text-right">
+              <td class="py-3 pr-2 text-right">
                 <UButton
                   color="neutral"
-                  variant="outline"
-                  icon="i-heroicons-user-circle"
-                  size="xs"
-                  :label="t('compliance_profile')"
-                  class="font-semibold"
+                  variant="ghost"
+                  icon="i-ph-user-circle-bold"
+                  size="sm"
+                  :aria-label="`${t('compliance_profile')}: ${athlete.name}`"
+                  :title="t('compliance_profile')"
                   @click.stop="goToProfile(athlete.id)"
                 />
               </td>
@@ -113,7 +128,7 @@
 
             <!-- Expanded Detail Row -->
             <tr v-if="expandedAthleteId === athlete.id">
-              <td :colspan="weekDays.length + 2" class="p-6 bg-muted/50 border-b border-default">
+              <td :colspan="weekDays.length + 2" class="p-6 bg-muted border-b border-default">
                 <div class="max-w-4xl">
                   <CoachingAthleteCard :athlete="athlete.fullData || athlete" />
                 </div>
@@ -172,34 +187,34 @@
   function getStatusIcon(status: string) {
     switch (status) {
       case 'completed':
-        return 'i-heroicons-check-circle-solid'
+        return 'i-ph-check-circle-bold'
       case 'partially_completed':
-        return 'i-heroicons-minus-circle-solid'
+        return 'i-ph-minus-circle-bold'
       case 'unscheduled_completed':
-        return 'i-heroicons-bolt-solid'
+        return 'i-ph-plus-circle-bold'
       case 'missed':
-        return 'i-heroicons-x-circle-solid'
+        return 'i-ph-x-circle-bold'
       case 'planned':
-        return 'i-heroicons-calendar-days'
+        return 'i-ph-calendar-dots-bold'
       default:
-        return 'i-heroicons-minus'
+        return 'i-ph-minus-bold'
     }
   }
 
   function getStatusClasses(status: string) {
     switch (status) {
       case 'completed':
-        return 'bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400 ring-1 ring-green-200 dark:ring-green-800'
+        return 'bg-success/10 text-success ring-1 ring-success/25'
       case 'partially_completed':
-        return 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400 ring-1 ring-yellow-200 dark:ring-yellow-800'
+        return 'bg-warning/10 text-warning ring-1 ring-warning/25'
       case 'unscheduled_completed':
-        return 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/20 dark:text-emerald-400 ring-1 ring-emerald-100 dark:ring-emerald-800/50'
+        return 'bg-success/10 text-success ring-1 ring-success/25'
       case 'missed':
-        return 'bg-orange-100 text-orange-600 dark:bg-orange-900/30 dark:text-orange-400 ring-1 ring-orange-200 dark:ring-orange-800'
+        return 'bg-warning/10 text-warning ring-1 ring-warning/25'
       case 'planned':
-        return 'bg-blue-50 text-blue-500 dark:bg-blue-900/20 dark:text-blue-400 border border-dashed border-blue-200 dark:border-blue-800'
+        return 'bg-elevated text-info border border-dashed border-default'
       default:
-        return 'bg-muted/20 text-neutral-300 dark:text-neutral-700'
+        return 'bg-muted text-dimmed'
     }
   }
 

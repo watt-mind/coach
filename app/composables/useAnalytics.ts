@@ -1,3 +1,4 @@
+import { splitLocalePath } from '#shared/public-locale'
 import {
   ANALYTICS_EVENTS,
   type AcquisitionContext,
@@ -12,6 +13,8 @@ type TrackOptions = {
 
 function isAnalyticsEnabled() {
   if (import.meta.server) return false
+  // An event from before the consent must not be sent after it either.
+  if (useState('cookie-consent').value !== 'all') return false
 
   const config = useRuntimeConfig()
   return Boolean(config.public.gtag?.enabled || config.public.gtag?.id)
@@ -496,6 +499,6 @@ function inferAppSection(path: string): string {
   if (path.startsWith('/analytics')) return 'analytics'
   if (path.startsWith('/coaching')) return 'coaching'
   if (path.startsWith('/profile')) return 'profile'
-  if (path === '/') return 'home'
+  if (splitLocalePath(path).path === '/') return 'home'
   return 'other'
 }

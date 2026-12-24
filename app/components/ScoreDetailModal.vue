@@ -11,11 +11,9 @@
     <template #body>
       <div class="space-y-8">
         <!-- Score Display Section -->
-        <div
-          class="flex items-center gap-6 p-4 rounded-xl bg-muted/50 ring-1 ring-inset ring-default"
-        >
+        <div class="flex items-center gap-6 p-4 rounded-xl bg-muted ring-1 ring-inset ring-default">
           <div class="flex-shrink-0 text-center">
-            <div :class="['text-3xl font-bold font-sans tracking-tight', scoreColorClass]">
+            <div :class="['text-3xl font-semibold font-sans tracking-tight', scoreColorClass]">
               {{ displayScore }}
             </div>
             <div class="text-xs font-medium text-muted mt-1">
@@ -30,6 +28,7 @@
               </p>
             </div>
             <UProgress
+              :aria-label="t('score_value_label', { value: displayScore, label: scoreLabel })"
               :model-value="score ? Math.min(100, Math.max(0, score * 10)) : 0"
               size="lg"
               :color="progressColor"
@@ -41,9 +40,9 @@
         <div v-if="analysisData" class="space-y-8">
           <!-- Executive Summary -->
           <div v-if="analysisData.executive_summary" class="space-y-3">
-            <h4 class="text-sm font-semibold text-highlighted">
+            <h3 class="text-sm font-semibold text-highlighted">
               {{ t('score_executive_summary') }}
-            </h4>
+            </h3>
             <p class="text-sm text-default leading-relaxed font-medium">
               {{ analysisData.executive_summary }}
             </p>
@@ -51,9 +50,9 @@
 
           <!-- Analysis Sections -->
           <div v-if="analysisData.sections && analysisData.sections.length > 0" class="space-y-4">
-            <h4 class="text-sm font-semibold text-highlighted">
+            <h3 class="text-sm font-semibold text-highlighted">
               {{ t('score_detailed_analysis') }}
-            </h4>
+            </h3>
             <div class="grid gap-4">
               <div
                 v-for="(section, idx) in analysisData.sections"
@@ -79,7 +78,7 @@
                     class="text-sm text-toned flex items-start gap-2 leading-snug"
                   >
                     <UIcon
-                      name="i-heroicons-chevron-right"
+                      name="i-ph-caret-right-bold"
                       class="w-4 h-4 text-dimmed mt-0.5 flex-shrink-0"
                     />
                     <span>{{ point }}</span>
@@ -94,16 +93,16 @@
             v-if="analysisData.recommendations && analysisData.recommendations.length > 0"
             class="space-y-4"
           >
-            <h4 class="text-sm font-semibold text-highlighted">
+            <h3 class="text-sm font-semibold text-highlighted">
               {{ t('score_recommendations') }}
-            </h4>
+            </h3>
             <div class="grid gap-3">
               <div
                 v-for="(rec, idx) in analysisData.recommendations"
                 :key="idx"
-                class="flex items-start gap-4 p-4 rounded-xl bg-muted/50 ring-1 ring-inset ring-default"
+                class="flex items-start gap-4 p-4 rounded-xl bg-muted ring-1 ring-inset ring-default"
               >
-                <div class="p-2 rounded-lg bg-default shadow-sm ring-1 ring-default">
+                <div>
                   <UIcon
                     :name="getPriorityIcon(rec.priority)"
                     :class="['w-6 h-6 flex-shrink-0', getPriorityColor(rec.priority)]"
@@ -122,9 +121,9 @@
 
         <!-- Fallback: Plain text explanation -->
         <div v-else-if="explanation" class="space-y-4">
-          <h4 class="text-sm font-semibold text-highlighted">
+          <h3 class="text-sm font-semibold text-highlighted">
             {{ t('score_analysis_details') }}
-          </h4>
+          </h3>
           <div class="prose prose-sm dark:prose-invert max-w-none">
             <p class="text-default leading-relaxed whitespace-pre-line font-medium">
               {{ explanation }}
@@ -134,19 +133,16 @@
 
         <!-- Improvement Actions (parsed from plain text explanation) -->
         <div v-if="!analysisData && improvementActions.length > 0" class="space-y-4">
-          <h4 class="text-sm font-semibold text-highlighted">
+          <h3 class="text-sm font-semibold text-highlighted">
             {{ t('score_key_takeaways') }}
-          </h4>
+          </h3>
           <div class="grid gap-2">
             <div
               v-for="(action, index) in improvementActions"
               :key="index"
-              class="flex items-start gap-3 p-3 rounded-lg bg-primary-50/50 dark:bg-primary-900/10 border border-primary-100 dark:border-primary-900/20"
+              class="flex items-start gap-3 p-3 rounded-lg bg-muted"
             >
-              <UIcon
-                name="i-heroicons-check-badge"
-                class="w-5 h-5 text-primary-600 dark:text-primary-400 flex-shrink-0"
-              />
+              <UIcon name="i-ph-seal-check-bold" class="w-5 h-5 text-primary flex-shrink-0" />
               <span class="text-sm text-default font-medium leading-tight">{{ action }}</span>
             </div>
           </div>
@@ -214,11 +210,11 @@
 
   const scoreColorClass = computed(() => {
     if (!props.score) return 'text-muted'
-    if (props.score >= 9) return 'text-green-600 dark:text-green-400'
-    if (props.score >= 7) return 'text-blue-600 dark:text-blue-400'
-    if (props.score >= 5) return 'text-yellow-600 dark:text-yellow-400'
-    if (props.score >= 3) return 'text-orange-600 dark:text-orange-400'
-    return 'text-red-600 dark:text-red-400'
+    if (props.score >= 9) return 'text-success'
+    if (props.score >= 7) return 'text-info'
+    if (props.score >= 5) return 'text-warning'
+    if (props.score >= 3) return 'text-warning'
+    return 'text-error'
   })
 
   const progressColor = computed(() => {
@@ -251,18 +247,18 @@
   // Priority helpers
   const getPriorityIcon = (priority: string) => {
     const map: Record<string, string> = {
-      high: 'i-heroicons-exclamation-circle',
-      medium: 'i-heroicons-information-circle',
-      low: 'i-heroicons-light-bulb'
+      high: 'i-ph-warning-circle-bold',
+      medium: 'i-ph-info-bold',
+      low: 'i-ph-lightbulb-bold'
     }
-    return map[priority] || 'i-heroicons-information-circle'
+    return map[priority] || 'i-ph-info-bold'
   }
 
   const getPriorityColor = (priority: string) => {
     const map: Record<string, string> = {
-      high: 'text-red-600 dark:text-red-400',
-      medium: 'text-amber-600 dark:text-amber-400',
-      low: 'text-blue-600 dark:text-blue-400'
+      high: 'text-error',
+      medium: 'text-warning',
+      low: 'text-info'
     }
     return map[priority] || 'text-muted'
   }

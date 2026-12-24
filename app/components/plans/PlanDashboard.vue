@@ -1,100 +1,25 @@
 <template>
   <div class="space-y-3 sm:space-y-6">
-    <!-- Header / Overview -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-      <div>
-        <h2 class="text-lg font-semibold text-highlighted">
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+          {{ t('page_title') }}
+        </h1>
+        <p class="text-sm text-muted">
           {{ plan.goal?.title || plan.name || t('dashboard_untitled') }}
-        </h2>
-        <div class="flex items-center gap-2 text-muted mt-1">
-          <UIcon name="i-heroicons-calendar" class="w-4 h-4" />
-          <span>{{ t('dashboard_target', { date: formatTargetDate(plan.targetDate) }) }}</span>
-          <span class="text-xs px-2 py-0.5 bg-primary/10 text-primary rounded-full">{{
-            enumLabel(plan.strategy)
-          }}</span>
-        </div>
+          <template v-if="plan.targetDate">
+            · {{ t('dashboard_target', { date: formatTargetDate(plan.targetDate) }) }}
+          </template>
+        </p>
       </div>
-      <div
-        class="flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-end w-full sm:w-auto border-t sm:border-t-0 border-default pt-3 sm:pt-0"
-      >
-        <div class="flex flex-col items-start sm:items-end">
-          <div class="text-sm text-muted">{{ t('dashboard_current_phase') }}</div>
-          <div class="font-semibold text-lg text-primary">
-            {{ currentBlock?.name || t('dashboard_prep') }}
-          </div>
-        </div>
-        <div class="flex gap-2 justify-end mt-0 sm:mt-1">
-          <UButton
-            :aria-label="t('dashboard_overview')"
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            icon="i-heroicons-list-bullet"
-            @click="
-              () => {
-                showOverview = true
-              }
-            "
-          >
-            <span class="hidden sm:inline">{{ t('dashboard_overview') }}</span>
-          </UButton>
-          <UButton
-            :aria-label="t('dashboard_edit_structure')"
-            size="xs"
-            color="primary"
-            variant="ghost"
-            icon="i-heroicons-squares-plus"
-            @click="
-              () => {
-                showTimelineEditor = true
-              }
-            "
-          >
-            <span class="hidden sm:inline">{{ t('dashboard_edit_structure') }}</span>
-          </UButton>
-          <UButton
-            :aria-label="t('dashboard_adapt')"
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            icon="i-heroicons-adjustments-horizontal"
-            @click="
-              () => {
-                showAdaptModal = true
-              }
-            "
-          >
-            <span class="hidden sm:inline">{{ t('dashboard_adapt') }}</span>
-          </UButton>
-          <UButton
-            v-if="!plan.isTemplate && !plan.hasBeenSavedAsTemplate"
-            :aria-label="t('dashboard_save')"
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            icon="i-heroicons-bookmark"
-            @click="
-              () => {
-                showSaveTemplateModal = true
-              }
-            "
-          >
-            <span class="hidden sm:inline">{{ t('dashboard_save') }}</span>
-          </UButton>
-          <UButton
-            :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
-            size="xs"
-            color="error"
-            variant="ghost"
-            icon="i-heroicons-trash"
-            @click="
-              () => {
-                showAbandonModal = true
-              }
-            "
-          />
-        </div>
-      </div>
+      <UDropdownMenu :items="planMenu" :content="{ align: 'end' }">
+        <UButton
+          color="neutral"
+          variant="ghost"
+          icon="i-ph-dots-three-bold"
+          :aria-label="t('dashboard_plan_actions')"
+        />
+      </UDropdownMenu>
     </div>
 
     <!-- Abandon Plan Modal -->
@@ -104,11 +29,9 @@
       :description="t('dashboard_abandon_description')"
     >
       <template #body>
-        <div class="p-6 space-y-4">
-          <div
-            class="bg-red-50 dark:bg-red-900/20 p-4 rounded-lg text-sm text-red-800 dark:text-red-200 flex gap-3"
-          >
-            <UIcon name="i-heroicons-exclamation-triangle" class="w-5 h-5 flex-shrink-0" />
+        <div class="space-y-4">
+          <div class="bg-error/5 p-4 rounded-lg text-sm text-error flex gap-3">
+            <UIcon name="i-ph-warning-bold" class="w-5 h-5 flex-shrink-0" />
             <div>
               <p class="font-semibold">{{ t('dashboard_cannot_undo') }}</p>
               <p class="mt-1">
@@ -120,7 +43,7 @@
           <div class="flex justify-end gap-2 mt-4">
             <UButton
               color="neutral"
-              variant="ghost"
+              variant="outline"
               @click="
                 () => {
                   showAbandonModal = false
@@ -150,7 +73,7 @@
       :description="t('dashboard_save_template_description')"
     >
       <template #body>
-        <div class="p-6 space-y-4">
+        <div class="space-y-4">
           <p class="text-sm text-muted">{{ t('dashboard_save_template_hint') }}</p>
           <UFormField :label="t('dashboard_template_name')" required>
             <UInput
@@ -170,7 +93,7 @@
           <div class="flex justify-end gap-2 mt-4">
             <UButton
               color="neutral"
-              variant="ghost"
+              variant="outline"
               @click="
                 () => {
                   showSaveTemplateModal = false
@@ -201,7 +124,7 @@
       :description="t('dashboard_edit_structure_description')"
     >
       <template #body>
-        <div class="p-4 sm:p-6">
+        <div>
           <PlanTimelineEditor
             :plan-id="plan.id"
             :blocks="plan.blocks"
@@ -220,7 +143,7 @@
       :ui="{ content: 'max-w-3xl' }"
     >
       <template #body>
-        <div class="p-6 space-y-4">
+        <div class="space-y-4">
           <p class="text-sm text-muted">
             {{ t('dashboard_adapt_intro') }}
           </p>
@@ -229,8 +152,8 @@
             <UButton
               block
               variant="outline"
-              color="primary"
-              icon="i-heroicons-forward"
+              color="neutral"
+              icon="i-ph-fast-forward-bold"
               :loading="adapting === 'RECALCULATE_WEEK'"
               @click="
                 () => {
@@ -247,8 +170,8 @@
             <UButton
               block
               variant="outline"
-              color="primary"
-              icon="i-heroicons-arrow-right-circle"
+              color="neutral"
+              icon="i-ph-arrow-circle-right-bold"
               :loading="adapting === 'PUSH_FORWARD'"
               @click="
                 () => {
@@ -294,849 +217,174 @@
     <!-- Plan Overview Modal -->
     <PlanOverviewModal v-model:open="showOverview" :plan="plan" />
 
-    <!-- Plan Timeline (Proportional) -->
-    <div class="space-y-2">
-      <div class="flex justify-between items-end px-1">
-        <h3 class="text-base font-semibold text-highlighted">
-          {{ t('dashboard_season_timeline') }}
-        </h3>
-        <div class="text-xs text-muted">
-          {{ t('dashboard_weeks_total', { count: totalWeeksInPlan }) }}
-        </div>
-      </div>
-
-      <div
-        class="relative w-full h-14 bg-elevated/50 rounded-xl overflow-hidden flex shadow-inner border border-default group/timeline"
-      >
-        <div
-          v-for="block in plan.blocks"
-          :key="block.id"
-          class="h-full relative border-r last:border-r-0 border-default/50 transition-all cursor-pointer group bg-default/40 hover:bg-default/60"
-          :style="{ flex: block.durationWeeks }"
-          :class="[selectedBlockId === block.id ? 'z-10' : '']"
-          @click="
-            () => {
-              selectedBlockId = block.id
-            }
-          "
-        >
-          <!-- Content Container (Side-by-side) -->
-          <div class="absolute inset-0 flex items-center justify-between px-2 pb-2">
-            <!-- Text Info -->
-            <div class="flex flex-col min-w-0 justify-center">
-              <span
-                class="text-xs font-semibold truncate"
-                :class="
-                  selectedBlockId === block.id
-                    ? 'text-primary-600 dark:text-primary-400'
-                    : 'text-toned'
-                "
-              >
-                {{ block.name.split(' ')[0] }}
-              </span>
-              <span class="text-2xs font-semibold text-muted tabular-nums">
-                {{ t('dashboard_weeks_short', { count: block.durationWeeks }) }}
-              </span>
-            </div>
-
-            <!-- Sparkline Rhythm -->
-            <div
-              class="flex items-end gap-0.5 h-6 self-center opacity-60 group-hover:opacity-100 transition-opacity"
-            >
-              <div
-                v-for="w in block.durationWeeks"
-                :key="w"
-                class="w-1 rounded-t-sm"
-                :style="{
-                  height:
-                    w % (block.recoveryWeekIndex || 4) === 0
-                      ? '4px'
-                      : 6 + (w % (block.recoveryWeekIndex || 4)) * 2 + 'px',
-                  backgroundColor:
-                    w % (block.recoveryWeekIndex || 4) === 0
-                      ? 'rgba(16, 185, 129, 0.6)'
-                      : 'rgba(59, 130, 246, 0.5)'
-                }"
+    <!-- The week: what it is about and what to do -->
+    <section v-if="selectedBlock" class="rounded-xl border border-default bg-default">
+      <div class="space-y-2 px-4 pt-4 sm:px-5">
+        <template v-if="selectedWeek">
+          <div class="flex items-start justify-between gap-2">
+            <h2 class="text-2xl font-semibold text-highlighted">{{ weekHeadline }}</h2>
+            <UDropdownMenu :items="weekMenu" :content="{ align: 'end' }">
+              <UButton
+                color="neutral"
+                variant="ghost"
+                icon="i-ph-dots-three-bold"
+                :loading="generatingWorkouts || generatingAllStructures || fetchingIndependent"
+                :aria-label="t('dashboard_week_actions')"
               />
-            </div>
+            </UDropdownMenu>
           </div>
-
-          <!-- Bottom Accent Bar -->
+          <p class="max-w-prose text-base">
+            {{ selectedWeek.focusLabel || selectedWeek.focus || selectedBlock.primaryFocus }}
+          </p>
+          <p class="text-sm tabular-nums text-muted">{{ weekLoad }}</p>
           <div
-            class="absolute bottom-0 left-0 right-0 transition-all duration-300"
-            :style="{
-              backgroundColor: getBlockTypeColor(block.type),
-              height: selectedBlockId === block.id ? '6px' : '4px'
-            }"
-            :class="
-              selectedBlockId === block.id ? 'opacity-100' : 'opacity-60 group-hover:opacity-100'
-            "
-          />
-
-          <!-- Selection Glow -->
-          <div
-            v-if="selectedBlockId === block.id"
-            class="absolute inset-0 ring-2 ring-inset ring-primary-500/20 pointer-events-none"
-          />
-        </div>
-
-        <!-- Event Markers -->
-        <template v-for="event in eventMarkers" :key="event.id">
-          <div
-            class="absolute bottom-1 w-px z-20 pointer-events-auto shadow-sm group/event transition-all duration-300"
-            :style="{
-              left: `${event.position}%`,
-              top: '30px',
-              backgroundColor:
-                event.priority === 'A' ? '#fbbf24' : event.priority === 'B' ? '#94a3b8' : '#cd7f32'
-            }"
+            v-if="weekExcess"
+            class="flex flex-wrap items-center gap-x-4 gap-y-2 border-l-2 border-warning py-1 pl-3"
           >
-            <div
-              class="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full border border-white dark:border-gray-900 shadow-sm transition-transform group-hover/timeline:scale-110"
-              :style="{
-                backgroundColor:
-                  event.priority === 'A'
-                    ? '#fbbf24'
-                    : event.priority === 'B'
-                      ? '#94a3b8'
-                      : '#cd7f32'
-              }"
-            />
-            <!-- Hover Label -->
-            <div
-              class="absolute -top-6 left-1/2 -translate-x-1/2 opacity-0 group-hover/timeline:opacity-100 transition-all duration-300 pointer-events-none"
-            >
-              <div
-                class="text-2xs text-white px-1.5 py-0.5 rounded shadow-sm font-semibold whitespace-nowrap"
-                :style="{
-                  backgroundColor:
-                    event.priority === 'A'
-                      ? '#fbbf24'
-                      : event.priority === 'B'
-                        ? '#94a3b8'
-                        : '#cd7f32'
-                }"
-              >
-                {{ event.priority || t('dashboard_event') }}: {{ event.title }}
-              </div>
+            <div class="min-w-0">
+              <p class="flex items-center gap-2 text-base font-semibold text-highlighted">
+                <UIcon name="i-ph-warning-bold" class="size-5 shrink-0 text-warning" />
+                {{ weekExcess.title }}
+              </p>
+              <p class="text-sm tabular-nums text-muted">{{ weekExcess.detail }}</p>
             </div>
+            <UButton
+              :to="{ path: '/chat', query: { initialMessage: weekExcess.message } }"
+              color="neutral"
+              variant="outline"
+              icon="i-ph-chat-circle-dots-bold"
+            >
+              {{ t('dashboard_review_week') }}
+            </UButton>
           </div>
         </template>
-
-        <!-- "Now" indicator overlay -->
-        <div
-          v-if="currentBlockPosition !== null"
-          class="absolute bottom-1 w-[1.5px] bg-blue-600 dark:bg-blue-500 z-30 transition-all duration-300"
-          :style="{
-            left: `${currentBlockPosition}%`,
-            top: '30px'
-          }"
-        >
-          <div
-            class="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-blue-600 dark:bg-blue-500 rounded-full border border-white dark:border-gray-900"
-          />
-          <!-- Hover Label -->
-          <div
-            class="absolute -top-6 left-1/2 -translate-x-1/2 opacity-0 group-hover/timeline:opacity-100 transition-opacity duration-200 pointer-events-none"
-          >
-            <div
-              class="bg-blue-600 text-2xs text-white px-1.5 py-0.5 rounded shadow-sm font-semibold whitespace-nowrap"
-            >
-              {{ t('dashboard_today') }}
-            </div>
-          </div>
-        </div>
+        <h2 v-else class="text-2xl font-semibold text-highlighted">{{ selectedBlock.name }}</h2>
+        <UTabs
+          v-if="selectedBlock.weeks?.length > 1"
+          :model-value="selectedWeekId ?? undefined"
+          :items="weekItems"
+          :content="false"
+          size="xs"
+          class="w-full sm:w-96"
+          @update:model-value="selectedWeekId = String($event)"
+        />
       </div>
-    </div>
 
-    <!-- Active Week View -->
-    <div v-if="selectedBlock" class="bg-default rounded-lg shadow border border-default">
-      <!-- Header -->
+      <!-- A phase without weeks -->
       <div
-        class="p-3 sm:p-4 border-b border-default flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-4"
+        v-if="!selectedBlock.weeks || selectedBlock.weeks.length === 0"
+        class="space-y-3 px-4 py-8 text-center"
       >
-        <h3 class="text-base font-semibold text-highlighted">
-          {{ t('dashboard_block_overview', { name: selectedBlock.name }) }}
-        </h3>
-
-        <div
-          v-if="selectedBlock.weeks?.length > 0"
-          class="flex flex-wrap gap-2 w-full sm:w-auto items-center"
+        <h3 class="text-base font-semibold text-highlighted">{{ t('dashboard_empty_phase') }}</h3>
+        <p class="mx-auto max-w-xs text-sm text-muted">
+          {{ t('dashboard_empty_phase_description') }}
+        </p>
+        <UButton
+          icon="i-ph-sparkle-bold"
+          :loading="generatingWorkouts"
+          @click="generateWorkoutsForBlock"
         >
-          <UTooltip :text="t('dashboard_independent_tooltip')">
-            <UButton
-              :color="showIndependentWorkouts ? 'primary' : 'neutral'"
-              variant="ghost"
-              size="xs"
-              class="sm:flex-none justify-center"
-              :loading="fetchingIndependent"
-              @click="
-                () => {
-                  showIndependentWorkouts = !showIndependentWorkouts
-                }
-              "
-            >
-              <template #leading>
-                <UIcon
-                  :name="showIndependentWorkouts ? 'i-heroicons-eye' : 'i-heroicons-eye-slash'"
-                  class="w-4 h-4"
-                />
-              </template>
-              <span class="hidden sm:inline ml-1">{{ t('dashboard_independent') }}</span>
-            </UButton>
-          </UTooltip>
-          <UButton
-            size="xs"
-            color="primary"
-            variant="soft"
-            class="sm:flex-none justify-center"
-            @click="
-              () => {
-                showAIPlanModal = true
-              }
-            "
-          >
-            <template #leading>
-              <UIcon name="i-heroicons-sparkles" class="w-4 h-4" />
-            </template>
-            <span class="hidden sm:inline ml-1">{{ t('dashboard_plan_with_ai') }}</span>
-          </UButton>
-          <div class="flex overflow-x-auto pb-1 sm:pb-0 gap-1 flex-1 sm:flex-none">
-            <UButton
-              v-for="week in selectedBlock.weeks"
-              :key="week.id"
-              size="xs"
-              :variant="selectedWeekId === week.id ? 'solid' : 'ghost'"
-              class="whitespace-nowrap"
-              @click="
-                () => {
-                  selectedWeekId = week.id
-                }
-              "
-            >
-              {{ t('dashboard_week_number', { number: week.weekNumber }) }}
-            </UButton>
-          </div>
-        </div>
+          {{ t('dashboard_initialize_phase') }}
+        </UButton>
       </div>
 
-      <div class="p-3 sm:p-4">
-        <!-- 1. Case: Block has NO weeks (Failure or corrupted state) -->
-        <div
-          v-if="!selectedBlock.weeks || selectedBlock.weeks.length === 0"
-          class="py-12 text-center space-y-4"
+      <template v-else-if="selectedWeek">
+        <ul
+          v-if="visibleWorkouts.length"
+          class="mt-3 divide-y divide-default border-t border-default"
         >
-          <div
-            class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-amber-50 dark:bg-amber-900/20 text-amber-500 mb-2"
-          >
-            <UIcon name="i-heroicons-exclamation-circle" class="w-10 h-10" />
+          <PlanWorkoutRow
+            v-for="(workout, index) in visibleWorkouts"
+            :key="workout.id"
+            :workout="workout"
+            :today="isToday(workout.date)"
+            :local="isLocalWorkout(workout)"
+            :busy="publishingId === workout.id || generatingStructureForWorkoutId === workout.id"
+            :first="index === 0"
+            :last="index === visibleWorkouts.length - 1"
+            :class="draggingId === workout.id && 'opacity-50'"
+            draggable="true"
+            @dragstart="onDragStart($event, workout)"
+            @dragover.prevent
+            @drop="onDrop($event, workout)"
+            @link="linkWorkout(workout)"
+            @unlink="unlinkWorkout(workout)"
+            @generate="generateStructureForWorkout(workout.id)"
+            @publish="publishWorkout(workout)"
+            @move="moveByStep(Number(index), $event)"
+          />
+        </ul>
+
+        <div
+          v-if="selectedWeek.workouts.length === 0"
+          aria-live="polite"
+          class="border-t border-default px-4 py-8 text-center text-muted"
+        >
+          <div v-if="isGenerating" class="flex flex-col items-center gap-2">
+            <UIcon name="i-ph-circle-notch-bold" class="size-8 animate-spin" />
+            <span class="font-medium text-default">{{ t('dashboard_generating_workouts') }}</span>
+            <span class="text-sm">{{ t('dashboard_generating_hint') }}</span>
           </div>
-          <div>
-            <h4 class="text-sm font-semibold text-highlighted">
-              {{ t('dashboard_empty_phase') }}
-            </h4>
-            <p class="text-sm text-muted max-w-xs mx-auto mt-1">
-              {{ t('dashboard_empty_phase_description') }}
-            </p>
-          </div>
-          <UButton
-            size="lg"
-            color="primary"
-            icon="i-heroicons-sparkles"
-            :loading="generatingWorkouts"
-            @click="
-              () => {
-                void generateWorkoutsForBlock()
-              }
-            "
-          >
-            {{ t('dashboard_initialize_phase') }}
-          </UButton>
+          <template v-else>
+            <p>{{ t('dashboard_no_workouts') }}</p>
+            <UButton class="mt-3" :loading="generatingWorkouts" @click="generateWorkoutsForBlock">
+              {{ t('dashboard_generate_workouts') }}
+            </UButton>
+          </template>
         </div>
 
-        <!-- 2. Case: Block has weeks, show Active Week -->
-        <div v-else-if="selectedWeek" class="space-y-3 sm:space-y-4">
-          <!-- Week Stats (Interactive Tuning) -->
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-4 mb-3 sm:mb-4">
-            <!-- 1. Focus Tuning -->
-            <UPopover :ui="{ content: 'w-64 p-4' }">
-              <div
-                class="p-3 bg-muted rounded-lg cursor-pointer hover:ring-1 hover:ring-primary-500/50 transition-all group"
-              >
-                <div class="flex justify-between items-center mb-0.5">
-                  <div class="text-xs font-medium text-muted">
-                    {{ t('dashboard_focus') }}
-                  </div>
-                  <UIcon
-                    name="i-heroicons-pencil"
-                    class="w-3 h-3 text-primary-500 opacity-0 group-hover:opacity-100"
-                  />
-                </div>
-                <div class="font-semibold text-sm sm:text-base truncate">
-                  {{ selectedWeek.focusLabel || selectedWeek.focus || selectedBlock.primaryFocus }}
-                </div>
-              </div>
-
-              <template #content>
-                <div class="space-y-3">
-                  <div class="font-medium text-xs text-muted">
-                    {{ t('dashboard_change_week_focus') }}
-                  </div>
-                  <USelect
-                    :model-value="selectedWeek.focusKey || selectedWeek.focus"
-                    :items="focusOptions"
-                    value-key="value"
-                    size="sm"
-                    class="w-full"
-                    @update:model-value="updateWeekFocus"
-                  />
-                  <p class="text-2xs text-muted leading-tight">
-                    {{ t('dashboard_focus_hint') }}
-                  </p>
-                </div>
-              </template>
-            </UPopover>
-
-            <!-- 2. Volume Tuning -->
-            <UPopover :ui="{ content: 'w-48 p-4' }">
-              <div
-                class="p-3 bg-muted rounded-lg cursor-pointer hover:ring-1 hover:ring-primary-500/50 transition-all group"
-              >
-                <div class="flex justify-between items-center mb-0.5">
-                  <div class="text-xs font-medium text-muted">
-                    {{ t('dashboard_volume') }}
-                  </div>
-                  <UIcon
-                    name="i-heroicons-pencil"
-                    class="w-3 h-3 text-primary-500 opacity-0 group-hover:opacity-100"
-                  />
-                </div>
-                <div class="font-semibold text-sm sm:text-base tabular-nums">
-                  {{ Math.round((selectedWeek.volumeTargetMinutes / 60) * 10) / 10 }}h
-                </div>
-              </div>
-
-              <template #content>
-                <div class="space-y-3">
-                  <div class="font-medium text-xs text-muted">
-                    {{ t('dashboard_target_hours') }}
-                  </div>
-                  <div class="flex items-center gap-2">
-                    <UInput
-                      :model-value="Math.round((selectedWeek.volumeTargetMinutes / 60) * 10) / 10"
-                      type="number"
-                      step="0.5"
-                      min="0"
-                      size="sm"
-                      class="flex-1"
-                      :model-modifiers="{ lazy: true }"
-                      @update:model-value="updateWeekVolume"
-                    />
-                    <span class="text-xs font-semibold text-muted">{{
-                      t('dashboard_hours_unit')
-                    }}</span>
-                  </div>
-                </div>
-              </template>
-            </UPopover>
-
-            <!-- 3. TSS Tuning -->
-            <UPopover :ui="{ content: 'w-48 p-4' }">
-              <div
-                class="p-3 bg-muted rounded-lg cursor-pointer hover:ring-1 hover:ring-primary-500/50 transition-all group"
-              >
-                <div class="flex justify-between items-center mb-0.5">
-                  <div class="text-xs font-medium text-muted">TSS</div>
-                  <UIcon
-                    name="i-heroicons-pencil"
-                    class="w-3 h-3 text-primary-500 opacity-0 group-hover:opacity-100"
-                  />
-                </div>
-                <div class="font-semibold text-sm sm:text-base tabular-nums">
-                  {{ selectedWeek.tssTarget }}
-                </div>
-              </div>
-
-              <template #content>
-                <div class="space-y-3">
-                  <div class="font-medium text-xs text-muted">
-                    {{ t('dashboard_target_tss') }}
-                  </div>
-                  <UInput
-                    :model-value="selectedWeek.tssTarget"
-                    type="number"
-                    min="0"
-                    size="sm"
-                    class="w-full"
-                    :model-modifiers="{ lazy: true }"
-                    @update:model-value="updateWeekTss"
-                  />
-                </div>
-              </template>
-            </UPopover>
-
-            <!-- 4. Type Tuning -->
-            <div
-              class="p-3 bg-muted rounded-lg cursor-pointer hover:ring-1 hover:ring-primary-500/50 transition-all group select-none"
-              @click="
-                () => {
-                  void toggleWeekRecovery()
-                }
-              "
-            >
-              <div class="flex justify-between items-center mb-0.5">
-                <div class="text-xs font-medium text-muted">
-                  {{ t('dashboard_type') }}
-                </div>
-                <UIcon
-                  name="i-heroicons-arrows-right-left"
-                  class="w-3 h-3 text-primary-500 opacity-0 group-hover:opacity-100"
-                />
-              </div>
-              <div
-                class="font-semibold text-sm sm:text-base"
-                :class="
-                  selectedWeek.isRecovery
-                    ? 'text-green-500'
-                    : 'text-primary-600 dark:text-primary-400'
-                "
-              >
-                {{ selectedWeek.isRecovery ? t('dashboard_recovery') : t('dashboard_training') }}
-              </div>
-            </div>
-          </div>
-
-          <div class="flex items-center gap-2 text-xs text-muted mb-2 px-1">
-            <UIcon name="i-heroicons-information-circle" class="w-4 h-4" />
-            <span>{{ t('dashboard_drag_tip') }}</span>
-          </div>
-
-          <!-- Workouts Table (Desktop) -->
-          <div class="hidden sm:block overflow-x-auto">
-            <table class="w-full text-sm">
-              <thead class="bg-muted text-muted">
-                <tr>
-                  <th class="w-8" />
-                  <th class="px-4 py-2 text-left w-10" />
-                  <th class="px-4 py-2 text-left">{{ t('dashboard_day') }}</th>
-                  <th class="px-4 py-2 text-left">{{ t('dashboard_workout') }}</th>
-                  <th class="px-4 py-2 text-left">{{ t('dashboard_targets') }}</th>
-                  <th class="px-4 py-2 text-center">
-                    <div class="flex items-center justify-center gap-1">
-                      <UIcon
-                        name="i-heroicons-chart-bar"
-                        class="w-4 h-4 inline"
-                        :title="t('dashboard_structured_workout')"
-                      />
-                      <UButton
-                        v-if="visibleWorkouts.some((w: any) => !w.structuredWorkout)"
-                        size="xs"
-                        color="primary"
-                        variant="ghost"
-                        icon="i-heroicons-sparkles"
-                        :title="t('dashboard_generate_all_structure')"
-                        :loading="generatingAllStructures"
-                        @click="
-                          () => {
-                            void generateAllStructureForWeek()
-                          }
-                        "
-                      />
-                    </div>
-                  </th>
-                  <th class="px-4 py-2 text-right">{{ t('dashboard_status') }}</th>
-                  <th class="w-10 px-2 py-2" />
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-default">
-                <tr
-                  v-for="workout in visibleWorkouts"
-                  :key="workout.id"
-                  class="hover:bg-muted/50 cursor-pointer transition-colors group"
-                  draggable="true"
-                  :class="{
-                    'opacity-50': draggingId === workout.id,
-                    'bg-independent-stripes': workout.isIndependent,
-                    'opacity-60 text-muted': workout.type === 'Rest'
-                  }"
-                  @dragstart="onDragStart($event, workout)"
-                  @dragover.prevent
-                  @drop="onDrop($event, workout)"
-                  @click="
-                    () => {
-                      void navigateToWorkout(workout.id)
-                    }
-                  "
-                >
-                  <td class="pl-2 text-center cursor-move text-dimmed group-hover:text-muted">
-                    <UTooltip v-if="workout.isIndependent" :text="t('dashboard_link_to_plan')">
-                      <UButton
-                        :aria-label="t('dashboard_link_to_plan')"
-                        :icon="
-                          hoveredLinkId === workout.id
-                            ? 'i-heroicons-link'
-                            : 'i-heroicons-link-slash'
-                        "
-                        color="neutral"
-                        variant="ghost"
-                        size="xs"
-                        @mouseenter="hoveredLinkId = workout.id"
-                        @mouseleave="hoveredLinkId = null"
-                        @click.stop="linkWorkout(workout)"
-                      />
-                    </UTooltip>
-                    <UTooltip v-else :text="t('dashboard_unlink_from_plan')">
-                      <UButton
-                        :aria-label="t('dashboard_unlink_from_plan')"
-                        :icon="
-                          hoveredLinkId === workout.id
-                            ? 'i-heroicons-link-slash'
-                            : 'i-heroicons-link'
-                        "
-                        color="neutral"
-                        variant="ghost"
-                        size="xs"
-                        @mouseenter="hoveredLinkId = workout.id"
-                        @mouseleave="hoveredLinkId = null"
-                        @click.stop="unlinkWorkout(workout)"
-                      />
-                    </UTooltip>
-                  </td>
-                  <td
-                    class="px-4 py-3 text-center border-l-4"
-                    :class="getSportColorClass(workout.type)"
-                  >
-                    <UIcon
-                      :name="getWorkoutIcon(workout.type)"
-                      class="w-5 h-5"
-                      :class="getIconColorClass(workout.type)"
-                    />
-                  </td>
-                  <td class="px-4 py-3 font-medium hidden sm:table-cell">
-                    {{ formatDay(workout.date) }}
-                  </td>
-                  <td class="px-4 py-3">
-                    <div class="font-semibold">{{ workout.title }}</div>
-                    <div class="text-xs text-muted">{{ formatActivityType(workout.type) }}</div>
-                  </td>
-                  <td class="px-4 py-3">
-                    <div v-if="workout.type === 'Rest'" class="text-xs">
-                      {{ t('dashboard_rest_day') }}
-                    </div>
-                    <div v-else-if="workout.type === 'Ride' || workout.type === 'VirtualRide'">
-                      {{ formatDuration(workout.durationSec) }}
-                    </div>
-                    <div v-else-if="workout.type === 'Run'">
-                      {{ formatDuration(workout.durationSec) }}
-                      <span v-if="workout.distanceMeters"
-                        >/ {{ distanceText(workout.distanceMeters) }}</span
-                      >
-                    </div>
-                    <div v-else-if="workout.type === 'Swim'">
-                      {{ Math.round(workout.distanceMeters || 0) }}m
-                    </div>
-                    <div v-else-if="workout.type === 'Gym' || workout.type === 'WeightTraining'">
-                      {{ formatDuration(workout.durationSec) }}
-                      <div v-if="workout.targetArea" class="text-xs text-muted mt-0.5">
-                        {{ t('dashboard_focus_area', { area: workout.targetArea }) }}
-                      </div>
-                    </div>
-                    <div v-else>-</div>
-                  </td>
-                  <td class="px-4 py-3 text-center">
-                    <div class="flex justify-center">
-                      <MiniWorkoutChart
-                        v-if="workout.structuredWorkout && workout.type !== 'Rest'"
-                        :workout="workout"
-                      />
-                      <UButton
-                        v-else-if="workout.type !== 'Rest'"
-                        size="xs"
-                        color="neutral"
-                        variant="ghost"
-                        icon="i-heroicons-sparkles"
-                        :loading="generatingStructureForWorkoutId === workout.id"
-                        :title="t('dashboard_generate_structured')"
-                        @click.stop="generateStructureForWorkout(workout.id)"
-                      />
-                    </div>
-                  </td>
-                  <td class="px-4 py-3 text-right whitespace-nowrap">
-                    <UBadge
-                      :color="workout.completed ? 'success' : 'neutral'"
-                      size="xs"
-                      variant="subtle"
-                    >
-                      {{ workout.completed ? t('dashboard_done') : t('dashboard_planned') }}
-                    </UBadge>
-                  </td>
-                  <td class="px-2 py-3 text-center w-10">
-                    <UTooltip
-                      :text="
-                        isLocalWorkout(workout)
-                          ? t('dashboard_publish_intervals')
-                          : t('dashboard_update_intervals')
-                      "
-                    >
-                      <UButton
-                        v-if="workout.type !== 'Rest' && workout.type !== 'Active Recovery'"
-                        :aria-label="
-                          isLocalWorkout(workout)
-                            ? t('dashboard_publish_intervals')
-                            : t('dashboard_update_intervals')
-                        "
-                        size="xs"
-                        color="neutral"
-                        variant="ghost"
-                        :icon="
-                          isLocalWorkout(workout)
-                            ? 'i-heroicons-cloud-arrow-up'
-                            : 'i-heroicons-arrow-path'
-                        "
-                        :loading="publishingId === workout.id"
-                        @click.stop="publishWorkout(workout)"
-                      />
-                    </UTooltip>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <!-- Workouts List (Mobile) -->
-          <div class="block sm:hidden space-y-2">
-            <div
-              v-for="workout in visibleWorkouts"
-              :key="workout.id"
-              class="bg-default border border-default rounded-lg p-3 cursor-pointer active:bg-muted w-full"
-              :data-mobile-workout-id="workout.id"
-              :class="{
-                'bg-independent-stripes border-dashed': workout.isIndependent,
-                'opacity-60 grayscale text-muted': workout.type === 'Rest',
-                'ring-2 ring-primary-500/40': mobileDropTargetId === workout.id && draggingId,
-                'opacity-50': draggingId === workout.id
-              }"
-              @click="
-                () => {
-                  void navigateToWorkout(workout.id)
-                }
-              "
-            >
-              <div class="flex items-start gap-3">
-                <!-- Sport Icon & Color Strip -->
-                <div
-                  class="w-10 h-10 rounded-full bg-muted border flex-shrink-0 flex items-center justify-center border-l-4"
-                  :class="getSportColorClass(workout.type)"
-                >
-                  <UIcon
-                    :name="getWorkoutIcon(workout.type)"
-                    class="w-5 h-5"
-                    :class="getIconColorClass(workout.type)"
-                  />
-                </div>
-
-                <!-- Info Column -->
-                <div class="flex-1 min-w-0">
-                  <div class="flex justify-between items-start mb-0.5">
-                    <span class="text-xs font-medium text-muted">
-                      {{ formatDay(workout.date) }}
-                    </span>
-                    <div class="flex items-center gap-1.5 ml-2">
-                      <UButton
-                        icon="i-heroicons-bars-3"
-                        color="neutral"
-                        variant="ghost"
-                        size="xs"
-                        :aria-label="t('dashboard_drag_workout')"
-                        class="touch-none"
-                        @click.stop.prevent
-                        @touchstart.stop.prevent="onMobileDragStart($event, workout)"
-                        @touchmove.stop.prevent="onMobileDragMove($event)"
-                        @touchend.stop.prevent="onMobileDragEnd"
-                        @touchcancel.stop.prevent="onMobileDragCancel"
-                      />
-                      <UButton
-                        v-if="workout.isIndependent"
-                        :aria-label="$t({ key: 'a11y_link', ns: 'common' })"
-                        icon="i-heroicons-link-slash"
-                        color="neutral"
-                        variant="ghost"
-                        size="xs"
-                        @click.stop="linkWorkout(workout)"
-                      />
-                      <UButton
-                        v-else
-                        :aria-label="$t({ key: 'a11y_unlink', ns: 'common' })"
-                        icon="i-heroicons-link"
-                        color="neutral"
-                        variant="ghost"
-                        size="xs"
-                        @click.stop="unlinkWorkout(workout)"
-                      />
-                      <UBadge
-                        :color="workout.completed ? 'success' : 'neutral'"
-                        size="xs"
-                        variant="subtle"
-                        class="text-2xs"
-                      >
-                        {{ workout.completed ? t('dashboard_done') : t('dashboard_planned') }}
-                      </UBadge>
-                      <UButton
-                        v-if="workout.type !== 'Rest' && workout.type !== 'Active Recovery'"
-                        :aria-label="
-                          isLocalWorkout(workout)
-                            ? $t({ key: 'a11y_publish', ns: 'common' })
-                            : $t({ key: 'a11y_sync', ns: 'common' })
-                        "
-                        size="xs"
-                        color="neutral"
-                        variant="ghost"
-                        :icon="
-                          isLocalWorkout(workout)
-                            ? 'i-heroicons-cloud-arrow-up'
-                            : 'i-heroicons-arrow-path'
-                        "
-                        :loading="publishingId === workout.id"
-                        @click.stop="publishWorkout(workout)"
-                      />
-                    </div>
-                  </div>
-
-                  <div class="font-semibold text-sm text-highlighted leading-snug">
-                    {{ workout.title }}
-                  </div>
-
-                  <div class="text-xs text-muted mt-1 flex flex-wrap items-center gap-x-1.5">
-                    <template v-if="workout.type === 'Rest'">
-                      <span>{{ t('dashboard_rest_day') }}</span>
-                    </template>
-                    <template v-else-if="workout.type === 'Ride' || workout.type === 'VirtualRide'">
-                      <span>{{ formatDuration(workout.durationSec) }}</span>
-                      <span class="text-dimmed">•</span>
-                      <span class="font-medium">{{ formatActivityType(workout.type) }}</span>
-                    </template>
-                    <span v-else-if="workout.type === 'Run'"
-                      >{{ formatDuration(workout.durationSec) }}
-                      <span v-if="workout.distanceMeters"
-                        >/ {{ distanceText(workout.distanceMeters) }}</span
-                      >
-                      <span class="text-dimmed">•</span>
-                      <span class="font-medium">{{ formatActivityType(workout.type) }}</span>
-                    </span>
-                    <template v-else>
-                      <span>{{ formatDuration(workout.durationSec) }}</span>
-                      <span class="text-dimmed">•</span>
-                      <span class="font-medium">{{ formatActivityType(workout.type) }}</span>
-                    </template>
-                  </div>
-
-                  <!-- Mini Chart / Secondary Info Row -->
-                  <div
-                    v-if="workout.structuredWorkout && workout.type !== 'Rest'"
-                    class="mt-2.5"
-                    @click.stop
-                  >
-                    <MiniWorkoutChart :workout="workout" class="h-10 w-full" />
-                  </div>
-                  <div
-                    v-else-if="workout.type !== 'Rest' && workout.type !== 'Active Recovery'"
-                    class="mt-2 text-left"
-                  >
-                    <UButton
-                      size="xs"
-                      color="neutral"
-                      variant="ghost"
-                      :label="t('dashboard_ai_structure')"
-                      icon="i-heroicons-sparkles"
-                      :loading="generatingStructureForWorkoutId === workout.id"
-                      @click.stop="generateStructureForWorkout(workout.id)"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Empty State (Shared) -->
-          <div
-            v-if="selectedWeek.workouts.length === 0"
-            class="px-4 py-8 text-center text-muted border-t sm:border-t-0 border-default"
-          >
-            <div
-              v-if="isGenerating"
-              class="flex flex-col items-center justify-center space-y-2 text-yellow-600 py-8"
-            >
-              <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin" />
-              <span class="font-medium animate-pulse">{{
-                t('dashboard_generating_workouts')
-              }}</span>
-              <span class="text-xs text-muted">{{ t('dashboard_generating_hint') }}</span>
-            </div>
-            <div v-else>
-              {{ t('dashboard_no_workouts') }}
-              <div class="mt-2 flex justify-center">
-                <UButton
-                  size="xs"
-                  color="primary"
-                  variant="soft"
-                  :loading="generatingWorkouts"
-                  @click="
-                    () => {
-                      void generateWorkoutsForBlock()
-                    }
-                  "
-                >
-                  {{ t('dashboard_generate_workouts') }}
-                </UButton>
-              </div>
-            </div>
-          </div>
+        <div v-if="selectedWeek.explanation" class="border-t border-default px-4 py-4 sm:px-5">
+          <h3 class="mb-1 text-base font-semibold text-highlighted">
+            {{ t('dashboard_coach_note') }}
+          </h3>
+          <p class="max-w-prose text-base">{{ selectedWeek.explanation }}</p>
         </div>
-      </div>
+      </template>
+    </section>
 
-      <!-- Zone Distribution Chart -->
+    <PlanSeasonStrip
+      :plan="plan"
+      :selected-id="selectedBlockId"
+      @select="selectedBlockId = $event"
+    />
+
+    <div v-if="selectedWeek" class="rounded-xl border border-default bg-default">
       <WeeklyZoneSummary
-        v-if="selectedWeek"
+        class="border-t-0"
         :workouts="visibleWorkouts"
         :loading="generatingAllStructures"
         @generate="generateAllStructureForWeek"
       />
-
-      <!-- Week Explanation / Coach's Note -->
-      <div
-        v-if="selectedWeek?.explanation"
-        class="mt-4 p-4 bg-primary/5 dark:bg-primary/10 rounded-lg border border-primary/20"
-      >
-        <div class="flex items-center gap-2 mb-2 text-primary font-semibold">
-          <UIcon name="i-heroicons-chat-bubble-left-right" class="w-5 h-5" />
-          <h3 class="text-base font-semibold text-highlighted">{{ t('dashboard_coach_note') }}</h3>
-        </div>
-        <p class="text-sm text-default leading-relaxed">
-          {{ selectedWeek.explanation }}
-        </p>
-      </div>
     </div>
+
+    <PlanWeekTargetsModal
+      v-if="selectedWeek"
+      v-model:open="showWeekTargets"
+      :week="selectedWeek"
+      :focus-options="focusOptions"
+      @focus="updateWeekFocus"
+      @volume="updateWeekVolume"
+      @tss="updateWeekTss"
+      @recovery="toggleWeekRecovery"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
+  import PlanSeasonStrip from '~/components/plans/dashboard/PlanSeasonStrip.vue'
+  import PlanWeekTargetsModal from '~/components/plans/dashboard/PlanWeekTargetsModal.vue'
+  import PlanWorkoutRow from '~/components/plans/dashboard/PlanWorkoutRow.vue'
   import WeeklyZoneSummary from '~/components/ui/WeeklyZoneSummary.vue'
   import PlanAIModal from '~/components/plans/PlanAIModal.vue'
   import PlanOverviewModal from '~/components/plans/PlanOverviewModal.vue'
   import PlanSettingsForm from '~/components/plans/PlanSettingsForm.vue'
   import PlanTimelineEditor from '~/components/plans/PlanTimelineEditor.vue'
   import { TRAINING_BLOCK_FOCUSES } from '~/utils/training-constants'
-  import {
-    getWorkoutIcon,
-    getWorkoutColorClass as getIconColorClass,
-    getWorkoutBorderColorClass as getSportColorClass
-  } from '~/utils/activity-types'
+
+  const { serverError } = useServerMessage()
 
   const { t } = useTranslate('plans')
-
-  const { distanceText } = useDistanceUnits()
 
   const { getUserLocalDate, timezone } = useFormat()
 
@@ -1145,12 +393,20 @@
     userFtp?: number
     isGenerating?: boolean
     shouldAutoGenerate?: boolean
+    /** Actions of the page around the plan, shown in the plan's menu. */
+    pageActions?: { label: string; icon: string; onSelect: () => void }[]
   }>()
 
   const emit = defineEmits(['refresh', 'generation-started'])
 
   const selectedBlockId = ref<string | null>(null)
   const selectedWeekId = ref<string | null>(null)
+  const weekItems = computed(() =>
+    (selectedBlock.value?.weeks ?? []).map((week: any) => ({
+      label: t.value('dashboard_week_number', { number: week.weekNumber }),
+      value: week.id
+    }))
+  )
   const { trackPlanBlockSelect, trackPlanWeekSelect } = useAnalytics()
   const showAdaptModal = ref(false)
   const showSaveTemplateModal = ref(false)
@@ -1169,8 +425,7 @@
   const pendingBatchStructureWorkoutIds = ref<Set<string>>(new Set())
   const adapting = ref<string | null>(null)
   const draggingId = ref<string | null>(null)
-  const mobileDropTargetId = ref<string | null>(null)
-  const hoveredLinkId = ref<string | null>(null)
+  const showWeekTargets = ref(false)
   const publishingId = ref<string | null>(null)
   const toast = useToast()
   const upgradeModal = useUpgradeModal()
@@ -1446,7 +701,7 @@
       title: t.value('dashboard_structure_failed'),
       description: run.error?.message || t.value('dashboard_structure_failed_description'),
       color: 'error',
-      icon: 'i-heroicons-exclamation-circle'
+      icon: 'i-ph-warning-circle-bold'
     })
   })
 
@@ -1458,7 +713,7 @@
       title: t.value('dashboard_block_failed'),
       description: t.value('dashboard_block_failed_description'),
       color: 'error',
-      icon: 'i-heroicons-exclamation-circle'
+      icon: 'i-ph-warning-circle-bold'
     })
   })
 
@@ -1469,7 +724,7 @@
       title: t.value('dashboard_adapt_failed'),
       description: run.error?.message || t.value('dashboard_adapt_failed_description'),
       color: 'error',
-      icon: 'i-heroicons-exclamation-circle'
+      icon: 'i-ph-warning-circle-bold'
     })
   })
 
@@ -1480,7 +735,7 @@
       title: t.value('dashboard_plan_failed'),
       description: run.error?.message || t.value('dashboard_plan_failed_description'),
       color: 'error',
-      icon: 'i-heroicons-exclamation-circle'
+      icon: 'i-ph-warning-circle-bold'
     })
   })
 
@@ -1555,75 +810,147 @@
     return selectedBlock.value?.weeks.find((w: any) => w.id === selectedWeekId.value)
   })
 
-  const totalWeeksInPlan = computed(() => {
-    return props.plan.blocks.reduce((acc: number, b: any) => acc + b.durationWeeks, 0)
+  const isToday = (date: string) =>
+    new Date(date).toISOString().slice(0, 10) === getUserLocalDate().toISOString().slice(0, 10)
+
+  const weekHeadline = computed(() => {
+    const week = selectedWeek.value
+    const block = selectedBlock.value
+    return t.value(
+      week.isRecovery ? 'dashboard_headline_recovery' : 'dashboard_headline_training',
+      {
+        block: block.name,
+        week: block.weeks.indexOf(week) + 1,
+        total: block.weeks.length
+      }
+    )
   })
 
-  const currentBlockPosition = computed(() => {
-    if (!props.plan.blocks.length) return null
-
-    // Find how many weeks from start to current block
-    const today = getUserLocalDate()
-    const todayTime = today.getTime()
-
-    let weeksAccumulated = 0
-    let found = false
-
-    for (const b of props.plan.blocks) {
-      const start = new Date(b.startDate).getTime()
-      const end = start + b.durationWeeks * 7 * 24 * 3600 * 1000 - 1
-
-      if (todayTime >= start && todayTime <= end) {
-        // We are in this block. Find exact week within block
-        const diffDays = Math.max(0, Math.floor((todayTime - start) / (1000 * 3600 * 24)))
-        const weekOffset = Math.min(b.durationWeeks - 1, Math.floor(diffDays / 7))
-        weeksAccumulated += weekOffset + 0.5 // Place it in middle of current week
-        found = true
-        break
-      }
-
-      if (todayTime < start) {
-        // We haven't reached this block yet (future)
-        break
-      }
-
-      weeksAccumulated += b.durationWeeks
+  const weekTotals = computed(() => {
+    const week = selectedWeek.value
+    const workouts = (week?.workouts ?? []).filter((w: any) => w.type !== 'Rest')
+    const sum = (key: string) =>
+      workouts.reduce((total: number, w: any) => total + (w[key] || 0), 0)
+    return {
+      tss: Math.round(sum('tss')),
+      seconds: sum('durationSec'),
+      targetTss: week?.tssTarget || 0,
+      targetSeconds: (week?.volumeTargetMinutes || 0) * 60
     }
-
-    return found ? (weeksAccumulated / totalWeeksInPlan.value) * 100 : null
   })
 
-  const eventMarkers = computed(() => {
-    if (!props.plan.goal?.events?.length || !props.plan.startDate) return []
+  /** What is scheduled for the week, next to what the plan asks of it. */
+  const weekLoad = computed(() => {
+    const week = selectedWeek.value
+    const { tss, seconds, targetSeconds } = weekTotals.value
+    const volume = t.value('dashboard_planned_of_target', {
+      planned: formatDuration(seconds),
+      target: formatDuration(targetSeconds)
+    })
+    const load = tss
+      ? t.value('dashboard_tss_of_target', { planned: tss, target: week.tssTarget })
+      : t.value('dashboard_tss_target_only', { target: week.tssTarget })
+    return `${volume} · ${load}`
+  })
 
-    const planStart = new Date(props.plan.startDate).getTime()
-    const planEnd = planStart + totalWeeksInPlan.value * 7 * 24 * 3600 * 1000
-
-    return props.plan.goal.events
-      .map((event: any) => {
-        const eventTime = new Date(event.date).getTime()
-        if (eventTime < planStart || eventTime > planEnd) return null
-
-        const position = ((eventTime - planStart) / (planEnd - planStart)) * 100
-        return {
-          ...event,
-          position
-        }
-      })
+  /** A week that asks for clearly more than its own target, as long as it can still be changed. */
+  const weekExcess = computed(() => {
+    const week = selectedWeek.value
+    if (!week || new Date(week.endDate) < getUserLocalDate()) return null
+    const { tss, seconds, targetTss, targetSeconds } = weekTotals.value
+    const isOver = (planned: number, target: number) => target > 0 && planned > target * 1.15
+    const amount = [
+      isOver(seconds, targetSeconds) && formatDuration(seconds - targetSeconds),
+      isOver(tss, targetTss) && `${Math.round(tss - targetTss)} TSS`
+    ]
       .filter(Boolean)
+      .join(' · ')
+    if (!amount) return null
+    return {
+      title: t.value(week.isRecovery ? 'dashboard_over_recovery_target' : 'dashboard_over_target'),
+      detail: t.value('dashboard_over_by', { amount }),
+      message: t.value('dashboard_review_week_message', {
+        start: formatShortDay(week.startDate),
+        end: formatShortDay(week.endDate),
+        amount
+      })
+    }
+  })
+
+  const planMenu = computed(() => {
+    const item = (key: string, icon: string, onSelect: () => void) => ({
+      label: t.value(key),
+      icon,
+      onSelect
+    })
+    const manage = [
+      item('dashboard_overview', 'i-ph-list-bullets-bold', () => (showOverview.value = true)),
+      item('dashboard_edit_structure', 'i-ph-stack-plus-bold', () => {
+        showTimelineEditor.value = true
+      }),
+      item('dashboard_adapt', 'i-ph-sliders-horizontal-bold', () => (showAdaptModal.value = true))
+    ]
+    if (!props.plan.isTemplate && !props.plan.hasBeenSavedAsTemplate) {
+      manage.push(
+        item('dashboard_save_template_title', 'i-ph-bookmark-simple-bold', () => {
+          showSaveTemplateModal.value = true
+        })
+      )
+    }
+    return [
+      manage,
+      props.pageActions ?? [],
+      [
+        {
+          ...item('dashboard_abandon_plan', 'i-ph-trash-bold', () => {
+            showAbandonModal.value = true
+          }),
+          color: 'error' as const
+        }
+      ]
+    ]
+  })
+
+  const weekMenu = computed(() => {
+    const actions = [
+      {
+        label: t.value('dashboard_plan_with_ai'),
+        icon: 'i-ph-sparkle-bold',
+        onSelect: () => {
+          showAIPlanModal.value = true
+        }
+      },
+      {
+        label: t.value('dashboard_week_targets'),
+        icon: 'i-ph-pencil-simple-bold',
+        onSelect: () => {
+          showWeekTargets.value = true
+        }
+      }
+    ]
+    if (visibleWorkouts.value.some((w: any) => !w.structuredWorkout && w.type !== 'Rest')) {
+      actions.push({
+        label: t.value('dashboard_generate_all_structure'),
+        icon: 'i-ph-chart-bar-bold',
+        onSelect: () => void generateAllStructureForWeek()
+      })
+    }
+    actions.push({
+      label: t.value(
+        showIndependentWorkouts.value
+          ? 'dashboard_hide_independent'
+          : 'dashboard_independent_tooltip'
+      ),
+      icon: showIndependentWorkouts.value ? 'i-ph-eye-slash-bold' : 'i-ph-eye-bold',
+      onSelect: () => {
+        showIndependentWorkouts.value = !showIndependentWorkouts.value
+      }
+    })
+    return [actions]
   })
 
   // Helpers
   const { formatLocalizedDate } = useLocalizedDate()
-
-  function formatDay(d: string) {
-    return formatLocalizedDate(d, {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-      timeZone: 'UTC'
-    })
-  }
 
   function formatShortDay(d: string) {
     return formatLocalizedDate(d, { month: 'short', day: 'numeric', timeZone: 'UTC' })
@@ -1641,28 +968,12 @@
     })
   }
 
-  function getBlockTypeColor(type: string) {
-    const colors: Record<string, string> = {
-      PREP: 'rgb(148, 163, 184)', // Slate 400
-      BASE: 'rgb(59, 130, 246)', // Blue
-      BUILD: 'rgb(245, 158, 11)', // Amber
-      PEAK: 'rgb(239, 68, 68)', // Red
-      RACE: 'rgb(168, 85, 247)', // Purple
-      TRANSITION: 'rgb(16, 185, 129)' // Green
-    }
-    return colors[type] || 'rgb(0, 220, 130)' // Brand Green
-  }
-
   function isLocalWorkout(workout: any) {
     return (
       workout.syncStatus === 'LOCAL_ONLY' ||
       (workout.externalId &&
         (workout.externalId.startsWith('ai_gen_') || workout.externalId.startsWith('ai-gen-')))
     )
-  }
-
-  function navigateToWorkout(workoutId: string) {
-    navigateTo(`/workouts/planned/${workoutId}`)
   }
 
   function onDragStart(event: DragEvent, workout: any) {
@@ -1716,48 +1027,14 @@
   async function onDrop(event: DragEvent, targetWorkout: any) {
     const sourceId = draggingId.value
     draggingId.value = null
-    mobileDropTargetId.value = null
     if (!sourceId) return
     await moveWorkout(sourceId, targetWorkout)
   }
 
-  function onMobileDragStart(event: TouchEvent, workout: any) {
-    if (!event.touches.length) return
-    draggingId.value = workout.id
-    mobileDropTargetId.value = workout.id
-  }
-
-  function onMobileDragMove(event: TouchEvent) {
-    if (!draggingId.value || !event.touches.length) return
-
-    const touch = event.touches[0]
-    if (!touch) return
-
-    const targetElement = document
-      .elementFromPoint(touch.clientX, touch.clientY)
-      ?.closest('[data-mobile-workout-id]') as HTMLElement | null
-
-    mobileDropTargetId.value = targetElement?.dataset.mobileWorkoutId || mobileDropTargetId.value
-  }
-
-  async function onMobileDragEnd() {
-    const sourceId = draggingId.value
-    const targetId = mobileDropTargetId.value
-
-    draggingId.value = null
-    mobileDropTargetId.value = null
-
-    if (!sourceId || !targetId || sourceId === targetId) return
-
-    const targetWorkout = findWorkoutById(targetId)
-    if (!targetWorkout) return
-
-    await moveWorkout(sourceId, targetWorkout)
-  }
-
-  function onMobileDragCancel() {
-    draggingId.value = null
-    mobileDropTargetId.value = null
+  async function moveByStep(index: number, step: -1 | 1) {
+    const source = visibleWorkouts.value[index]
+    const target = visibleWorkouts.value[index + step]
+    if (source && target) await moveWorkout(source.id, target)
   }
 
   async function linkWorkout(workout: any) {
@@ -1843,7 +1120,7 @@
 
       toast.add({
         title: t.value('dashboard_generation_failed'),
-        description: error.data?.message || t.value('dashboard_trigger_generation_failed'),
+        description: serverError(error) || t.value('dashboard_trigger_generation_failed'),
         color: 'error'
       })
     }
@@ -1880,7 +1157,7 @@
 
       toast.add({
         title: t.value('dashboard_generation_failed'),
-        description: error.data?.message || t.value('dashboard_structure_request_failed'),
+        description: serverError(error) || t.value('dashboard_structure_request_failed'),
         color: 'error'
       })
       generatingStructureForWorkoutId.value = null
@@ -1959,7 +1236,7 @@
       ) {
         toast.add({
           title: t.value('dashboard_batch_failed'),
-          description: error.data?.message || t.value('dashboard_check_console'),
+          description: serverError(error) || t.value('dashboard_check_console'),
           color: 'error'
         })
       }
@@ -2020,7 +1297,7 @@
 
       toast.add({
         title: t.value('dashboard_adapt_failed'),
-        description: error.data?.message || t.value('dashboard_trigger_adaptation_failed'),
+        description: serverError(error) || t.value('dashboard_trigger_adaptation_failed'),
         color: 'error'
       })
       adapting.value = null
@@ -2121,7 +1398,7 @@
 
       toast.add({
         title: t.value('dashboard_generation_failed'),
-        description: error.data?.message || t.value('dashboard_ai_planning_failed'),
+        description: serverError(error) || t.value('dashboard_ai_planning_failed'),
         color: 'error'
       })
       generatingWorkouts.value = false
@@ -2155,7 +1432,7 @@
       console.error('[Dashboard] Publish failed', error)
       toast.add({
         title: t.value('dashboard_sync_failed'),
-        description: error.data?.message || t.value('dashboard_sync_failed_description'),
+        description: serverError(error) || t.value('dashboard_sync_failed_description'),
         color: 'error'
       })
     } finally {

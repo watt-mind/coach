@@ -1,40 +1,38 @@
 <template>
   <div class="space-y-6">
     <div v-if="status === 'loading'" class="flex justify-center py-12">
-      <UIcon name="i-heroicons-arrow-path" class="size-8 animate-spin text-primary" />
+      <UIcon name="i-ph-circle-notch-bold" class="size-8 animate-spin text-primary" />
     </div>
 
     <template v-else-if="pending">
       <div class="text-center">
-        <img src="/media/logo.webp" alt="Coach Watts" class="mx-auto size-10 object-contain" />
-        <h1 class="mt-4 text-xl font-bold text-gray-900 dark:text-white">
+        <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
           {{ t('handoff.title') }}
         </h1>
-        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-          {{ t('handoff.description') }}
-        </p>
+        <p class="mt-2 text-sm text-muted">{{ t('handoff.description') }}</p>
       </div>
 
-      <div class="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
-        <p v-if="pending.user.name" class="truncate font-bold text-gray-900 dark:text-white">
+      <div class="rounded-lg bg-muted p-4">
+        <p v-if="pending.user.name" class="truncate font-semibold text-highlighted">
           {{ pending.user.name }}
         </p>
-        <p class="truncate text-sm text-gray-500 dark:text-gray-400">{{ pending.user.email }}</p>
+        <p class="truncate text-sm text-muted">{{ pending.user.email }}</p>
       </div>
 
       <UAlert
         v-if="pending.replaces"
         color="warning"
         variant="subtle"
-        icon="i-heroicons-exclamation-triangle"
+        icon="i-ph-warning-bold"
         :description="t('handoff.replaces', { email: pending.replaces.email || '' })"
       />
 
       <div class="space-y-3">
         <UButton
           block
-          size="lg"
+          size="xl"
           color="primary"
+          class="min-h-11"
           :label="t('handoff.continue')"
           :loading="busy"
           @click="
@@ -45,9 +43,10 @@
         />
         <UButton
           block
-          size="lg"
+          size="xl"
           color="neutral"
-          variant="ghost"
+          variant="outline"
+          class="min-h-11"
           :label="t('handoff.cancel')"
           :disabled="busy"
           @click="
@@ -59,12 +58,13 @@
       </div>
     </template>
 
-    <div v-else class="space-y-4 text-center">
-      <p role="alert" class="text-sm text-gray-700 dark:text-gray-300">
-        {{ t('handoff.expired') }}
-      </p>
+    <div v-else class="space-y-6 text-center">
+      <h1 class="sr-only">{{ t('handoff.sign_in') }}</h1>
+      <p role="alert" class="text-sm text-default">{{ t('handoff.expired') }}</p>
       <UButton
         color="primary"
+        size="xl"
+        class="min-h-11"
         :label="t('handoff.sign_in')"
         :to="`/login?callbackUrl=${encodeURIComponent(returnTo)}`"
       />

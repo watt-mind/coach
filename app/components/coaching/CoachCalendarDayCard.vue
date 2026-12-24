@@ -1,6 +1,6 @@
 <template>
   <div
-    class="min-h-[132px] rounded-xl border border-default/70 bg-default p-3 transition"
+    class="min-h-[132px] rounded-xl border border-default bg-default p-3 transition"
     :class="[
       compact ? 'min-h-[100px] p-2.5' : '',
       isToday ? 'ring-2 ring-primary/50' : '',
@@ -45,10 +45,11 @@
     </div>
 
     <div class="mt-3 space-y-2">
-      <button
+      <div
         v-for="activity in visibleActivities"
         :key="activity.id"
-        class="group relative w-full rounded-xl border px-2 py-1.5 text-left text-xs transition hover:bg-default/80"
+        data-mouse-shortcut
+        class="group relative w-full cursor-pointer rounded-xl border px-2 py-1.5 text-left text-xs transition hover:bg-default"
         :class="activityClass(activity)"
         :draggable="activity.source === 'planned'"
         @click="
@@ -60,13 +61,14 @@
       >
         <div
           v-if="activity.source === 'completed' && activity.id"
+          data-mouse-extra
           class="absolute right-1.5 top-1.5 z-10 opacity-0 transition-opacity group-hover:opacity-100"
         >
           <UButton
             size="xs"
             color="neutral"
             variant="ghost"
-            icon="i-lucide-git-compare-arrows"
+            icon="i-ph-git-diff-bold"
             class="h-6 w-6 p-0"
             :title="t('calendar_day_compare')"
             @click.stop="$emit('compare-activity', activity)"
@@ -74,11 +76,19 @@
         </div>
 
         <div class="flex items-start gap-2">
-          <div class="mt-1 h-2 w-2 shrink-0 rounded-full" :class="activityDotClass(activity)" />
+          <div
+            class="mt-1 h-2 w-2 shrink-0 rounded-full"
+            :class="activityDotClass(activity)"
+            role="img"
+            :aria-label="activityStatusText(activity)"
+          />
           <div class="min-w-0 flex-1">
-            <div class="truncate font-semibold">{{ activity.title }}</div>
+            <!-- Not a <button>: Firefox doesn't start a drag on one. -->
+            <div v-press class="max-w-full truncate font-semibold">
+              {{ activity.title }}
+            </div>
             <div class="mt-0.5 flex items-center gap-1 text-2xs text-muted">
-              <span>{{ activity.type || t('preview_workout_fallback') }}</span>
+              <span>{{ activityTypeLabel(activity.type) || t('preview_workout_fallback') }}</span>
               <span v-if="activity.tss || activity.plannedTss" class="opacity-50">•</span>
               <span v-if="activity.tss || activity.plannedTss"
                 >{{ Math.round(activity.tss || activity.plannedTss || 0) }} TSS</span
@@ -89,7 +99,7 @@
               v-if="activity.source === 'completed' && activity.plannedWorkoutId"
               class="mt-1 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary"
             >
-              <UIcon name="i-heroicons-calendar" class="h-3 w-3" />
+              <UIcon name="i-ph-calendar-blank-bold" class="h-3 w-3" />
               {{ t('calendar_day_matched') }}
             </div>
 
@@ -97,30 +107,30 @@
               v-else-if="activity.source === 'planned' && activity.status === 'completed_plan'"
               class="mt-1 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary"
             >
-              <UIcon name="i-heroicons-check-circle" class="h-3 w-3" />
+              <UIcon name="i-ph-check-circle-bold" class="h-3 w-3" />
               {{ t('compliance_completed') }}
             </div>
 
             <div
               v-if="activity.linkedPlannedWorkout"
-              class="mt-1 text-2xs font-medium text-primary/80"
+              class="mt-1 text-2xs font-medium text-primary"
             >
               {{ activity.linkedPlannedWorkout.title }}
             </div>
           </div>
         </div>
-      </button>
+      </div>
 
       <div
         v-if="hiddenCount > 0"
-        class="rounded-xl border border-dashed border-default/80 px-2 py-1 text-xs font-medium text-muted"
+        class="rounded-xl border border-dashed border-default px-2 py-1 text-xs font-medium text-muted"
       >
         {{ t('calendar_day_more', { count: hiddenCount }) }}
       </div>
 
       <div
         v-if="!visibleActivities.length"
-        class="rounded-xl border border-dashed border-default/70 px-2 py-3 text-center text-xs font-semibold text-muted/60"
+        class="rounded-xl border border-dashed border-default px-2 py-3 text-center text-xs font-semibold text-dimmed"
       >
         {{ t('calendar_day_empty') }}
       </div>
@@ -129,8 +139,12 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
+
   import { useTranslate } from '@tolgee/vue'
   import type { CalendarActivity } from '~/types/calendar'
+
+  const { activityTypeLabel } = useEnumLabel()
 
   const props = defineProps<{
     athleteId: string
@@ -171,17 +185,32 @@
       (activity.source === 'completed' && activity.plannedWorkoutId) ||
       (activity.source === 'planned' && activity.status === 'completed_plan')
     ) {
-      return 'border-blue-200 bg-blue-50 dark:border-blue-900/30 dark:bg-blue-950/20'
+      return 'border-default bg-elevated'
     }
     if (activity.source === 'planned') {
       return activity.status === 'missed'
-        ? 'border-red-200 bg-red-50 dark:border-red-900/30 dark:bg-red-950/20'
-        : 'border-amber-200 bg-amber-50 dark:border-amber-900/30 dark:bg-amber-950/20'
+        ? 'border-error/25 bg-error/10'
+        : 'border-warning/25 bg-warning/10'
     }
     if (activity.source === 'completed') {
-      return 'border-emerald-200 bg-emerald-50 dark:border-emerald-900/30 dark:bg-emerald-950/20'
+      return 'border-success/25 bg-success/10'
     }
-    return 'border-default bg-muted/70'
+    return 'border-default bg-muted'
+  }
+
+  function activityStatusText(activity: CalendarActivity) {
+    if (
+      (activity.source === 'completed' && activity.plannedWorkoutId) ||
+      (activity.source === 'planned' && activity.status === 'completed_plan')
+    ) {
+      return t.value('compliance_completed_as_planned')
+    }
+    if (activity.source === 'planned') {
+      return activity.status === 'missed'
+        ? t.value('compliance_missed_workout')
+        : t.value('compliance_planned_workout')
+    }
+    return t.value('compliance_completed')
   }
 
   function activityDotClass(activity: CalendarActivity) {
@@ -189,15 +218,15 @@
       (activity.source === 'completed' && activity.plannedWorkoutId) ||
       (activity.source === 'planned' && activity.status === 'completed_plan')
     ) {
-      return 'bg-blue-500'
+      return 'bg-data-blue'
     }
     if (activity.source === 'planned') {
-      return activity.status === 'missed' ? 'bg-red-500' : 'bg-amber-500'
+      return activity.status === 'missed' ? 'bg-error' : 'bg-warning'
     }
     if (activity.source === 'completed') {
-      return 'bg-emerald-500'
+      return 'bg-success'
     }
-    return 'bg-gray-400'
+    return 'bg-accented'
   }
 
   function onActivityDragStart(event: DragEvent, activity: CalendarActivity) {

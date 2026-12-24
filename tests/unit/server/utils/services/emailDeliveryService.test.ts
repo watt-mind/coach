@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../../server/utils/db'
 import { getResend } from '../../../../../server/utils/email'
+import { EmailNotSendableError } from '../../../../../server/utils/integration-errors'
 import { EmailDeliveryService } from '../../../../../server/utils/services/emailDeliveryService'
 
 vi.mock('../../../../../server/utils/db', () => ({
@@ -147,6 +148,31 @@ describe('dispatch consent revalidation', () => {
     vi.mocked(prisma.emailDelivery.updateMany).mockResolvedValue({ count: 0 })
     await expect(EmailDeliveryService.dispatch(row.id)).rejects.toThrow('already being sent')
     expect(prisma.emailDelivery.update).not.toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('leaves a duplicate job of an email in flight to its next attempt (CW-1215)', async () => {
+    vi.stubEnv('DISABLE_EMAILS', 'false')
+    row.status = 'SENDING'
+    vi.mocked(prisma.emailDelivery.create).mockRejectedValue({
+      code: 'P2002',
+      meta: { target: ['idempotencyKey'] }
+    })
+    const attempt = () =>
+      EmailDeliveryService.runSendEmail({
+        userId: user.id,
+        templateKey: row.templateKey,
+        audience: row.audience,
+        eventKey: 'test',
+        subject: row.subject,
+        props: { workoutTitle: 'Ride', workoutId: 'workout-1' },
+        idempotencyKey: 'workout-1'
+      })
+
+    await expect(attempt()).rejects.toBeInstanceOf(EmailNotSendableError)
+
+    row.status = 'SENT'
+    await expect(attempt()).resolves.toMatchObject({ skipped: true, reason: 'Duplicate' })
     expect(send).not.toHaveBeenCalled()
   })
 

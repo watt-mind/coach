@@ -41,7 +41,8 @@ function buildRec(overrides: Record<string, any> = {}) {
     isPinned: false,
     implementationGuide: null,
     llmUsageId: null,
-    history: null,
+    history: [],
+    thresholdChange: null,
     ...overrides
   }
 }
@@ -97,26 +98,6 @@ describe('Recommendation detail history rendering (CW-648)', () => {
     vi.unstubAllGlobals()
   })
 
-  it('renders the history-unavailable empty state for object-shaped threshold history without throwing', async () => {
-    routeId.value = 'rec-object'
-    recResponse.value = buildRec({
-      history: {
-        oldValue: 250,
-        newValue: 262,
-        workoutId: 'workout-1',
-        sportName: 'Ride',
-        workoutDate: '2026-08-09'
-      }
-    })
-
-    const wrapper = await mountPage()
-
-    expect(wrapper.text()).toContain('Raise FTP with sweet-spot block')
-    expect(wrapper.text()).toContain('Evolution History')
-    expect(wrapper.text()).toContain('History unavailable for this recommendation.')
-    expect(wrapper.text()).not.toContain('Previous Version')
-  })
-
   it('renders array history newest first', async () => {
     routeId.value = 'rec-array'
     recResponse.value = buildRec({
@@ -139,23 +120,73 @@ describe('Recommendation detail history rendering (CW-648)', () => {
     const wrapper = await mountPage()
 
     const text = wrapper.text()
-    expect(text).toContain('Evolution History')
-    expect(text).toContain('Previous Version')
+    expect(text).toContain('Evolution history')
+    expect(text).toContain('Previous version')
     expect(text).toContain('Older title')
     expect(text).toContain('Newer title')
     // Newest first: the stored array is reversed for display.
     expect(text.indexOf('Newer title')).toBeLessThan(text.indexOf('Older title'))
-    expect(text).not.toContain('History unavailable for this recommendation.')
   })
 
-  it('renders no timeline section for null history', async () => {
-    routeId.value = 'rec-null'
-    recResponse.value = buildRec({ history: null })
+  it('renders no timeline section without earlier versions', async () => {
+    routeId.value = 'rec-empty'
+    recResponse.value = buildRec()
 
     const wrapper = await mountPage()
 
     expect(wrapper.text()).toContain('Raise FTP with sweet-spot block')
-    expect(wrapper.text()).not.toContain('Evolution History')
-    expect(wrapper.text()).not.toContain('History unavailable for this recommendation.')
+    expect(wrapper.text()).not.toContain('Evolution history')
+  })
+})
+
+describe('Recommendation guide polling (CW-1245)', () => {
+  const fetchMock: any = vi.fn()
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    fetchMock.mockReset()
+    fetchMock.mockImplementation(async () => recResponse.value)
+    fetchMock.raw = vi.fn().mockResolvedValue({ _data: null })
+    vi.stubGlobal('$fetch', fetchMock)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  const open = async (id: string) => {
+    routeId.value = id
+    recResponse.value = buildRec()
+    const wrapper = await mountPage()
+    vi.useFakeTimers()
+    fetchMock.mockClear()
+    return wrapper
+  }
+  const polls = () => fetchMock.mock.calls.filter(([url]: [string]) => !url.endsWith('/guide'))
+
+  it('keeps one timer and clears it when the page is left', async () => {
+    const wrapper = await open('rec-poll')
+    const { generateGuide } = wrapper.vm as any
+
+    await generateGuide()
+    await generateGuide()
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(polls()).toHaveLength(1)
+
+    wrapper.unmount()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(polls()).toHaveLength(1)
+  })
+
+  it('does not start polling when the page is left before the request ends', async () => {
+    const wrapper = await open('rec-left')
+
+    const started = (wrapper.vm as any).generateGuide()
+    wrapper.unmount()
+    await started
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(polls()).toHaveLength(0)
   })
 })

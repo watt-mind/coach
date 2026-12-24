@@ -15,6 +15,9 @@ export type IntervalsStreamJobData = {
  * written its power summary, so BullMQ then starts one more job when it ends. This uses
  * a deduplication id instead of a job id: BullMQ ignores a new job while a finished one
  * with the same job id is still kept.
+ *
+ * A failed read is tried again, because nothing else reads the streams until the next
+ * update or sync, and the workout has no charts or intervals until then.
  */
 export async function enqueueIntervalsStreamSync(input: {
   userId: string
@@ -30,6 +33,8 @@ export async function enqueueIntervalsStreamSync(input: {
       activityId: input.activityId
     } satisfies IntervalsStreamJobData,
     {
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 60_000 },
       deduplication: { id: `intervals-stream-${input.activityId}`, keepLastIfActive: true }
     }
   )

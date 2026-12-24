@@ -64,7 +64,6 @@
   "confidence": "置信度：{value}%",
   "model": "模型：{version}",
   "print_pdf": "打印 / 另存为 PDF",
-  "share_coming_soon": "分享（即将推出）",
   "type_weekly_analysis": "每周训练分析",
   "type_last_3_workouts": "最近 3 次训练分析",
   "type_last_3_nutrition": "最近 3 天营养分析",
@@ -77,7 +76,6 @@
   "action_reduce_intensity": "📉 降低强度",
   "action_rest": "🛌 建议休息",
   "list_title": "报告",
-  "list_subtitle": "AI 洞察与表现总结",
   "list_meta_description": "生成并查看 AI 教练报告，包括每周分析、训练洞察和营养回顾。",
   "list_og_title": "报告 | Coach Watts",
   "list_new_report": "新建报告",
@@ -103,7 +101,7 @@
   "config_timeframe_days": "最近 N 天",
   "config_timeframe_count": "最近 N 条",
   "config_timeframe_range": "日期范围",
-  "config_timeframe_ytd": "年初至今",
+  "config_timeframe_ytd": "今年至今",
   "config_to": "结束",
   "config_description": "按指定的筛选条件和时间范围创建分析报告",
   "config_data_workouts": "仅训练",
@@ -165,5 +163,12 @@
   "config_focus_nutrition_desc": "深入分析饮食模式",
   "config_generate": "生成报告",
   "config_workout_types": "训练类型（可选）",
-  "config_workout_types_help": "留空则包含所有类型"
+  "config_workout_types_help": "留空则包含所有类型",
+  "store_ready": "报告已就绪",
+  "store_ready_desc": "你的报告已生成。",
+  "store_failed": "报告生成失败",
+  "store_failed_desc": "无法生成报告。",
+  "store_started": "正在生成报告",
+  "store_started_desc": "正在生成你的报告，可能需要一分钟。",
+  "store_start_failed_desc": "无法开始生成报告，请重试。"
 }

@@ -1,16 +1,16 @@
 <template>
-  <div class="overflow-hidden rounded-2xl border border-default/70 bg-default shadow-sm">
-    <div
-      v-if="editor"
-      class="flex flex-wrap gap-1 border-b border-default/70 bg-muted/30 px-3 py-2"
-    >
+  <div class="overflow-hidden rounded-lg border border-default bg-default">
+    <div v-if="editor" class="flex flex-wrap gap-1 border-b border-default bg-muted px-2 py-2">
       <UButton
         :aria-label="$t({ key: 'a11y_paragraph', ns: 'common' })"
-        icon="i-lucide-type"
+        icon="i-ph-text-t-bold"
         size="xs"
         color="neutral"
         variant="ghost"
-        :class="{ 'bg-primary/10 text-primary': editor?.isActive('paragraph') }"
+        :aria-pressed="!!editor?.isActive('paragraph')"
+        :active="editor?.isActive('paragraph')"
+        active-color="primary"
+        active-variant="soft"
         @click="
           () => {
             editor?.chain().focus().setParagraph().run()
@@ -19,25 +19,31 @@
       />
       <UButton
         :aria-label="$t({ key: 'a11y_heading', ns: 'common' })"
-        icon="i-lucide-heading-2"
+        icon="i-ph-text-h-two-bold"
         size="xs"
         color="neutral"
         variant="ghost"
-        :class="{ 'bg-primary/10 text-primary': editor?.isActive('heading', { level: 2 }) }"
+        :aria-pressed="!!editor?.isActive('heading', { level: 2 })"
+        :active="editor?.isActive('heading', { level: 2 })"
+        active-color="primary"
+        active-variant="soft"
         @click="
           () => {
             editor?.chain().focus().toggleHeading({ level: 2 }).run()
           }
         "
       />
-      <div class="mx-1 h-5 w-px bg-default/70" />
+      <div class="mx-1 h-5 w-px bg-accented" />
       <UButton
         :aria-label="$t({ key: 'a11y_bold', ns: 'common' })"
-        icon="i-lucide-bold"
+        icon="i-ph-text-b-bold"
         size="xs"
         color="neutral"
         variant="ghost"
-        :class="{ 'bg-primary/10 text-primary': editor?.isActive('bold') }"
+        :aria-pressed="!!editor?.isActive('bold')"
+        :active="editor?.isActive('bold')"
+        active-color="primary"
+        active-variant="soft"
         @click="
           () => {
             editor?.chain().focus().toggleBold().run()
@@ -46,25 +52,31 @@
       />
       <UButton
         :aria-label="$t({ key: 'a11y_italic', ns: 'common' })"
-        icon="i-lucide-italic"
+        icon="i-ph-text-italic-bold"
         size="xs"
         color="neutral"
         variant="ghost"
-        :class="{ 'bg-primary/10 text-primary': editor?.isActive('italic') }"
+        :aria-pressed="!!editor?.isActive('italic')"
+        :active="editor?.isActive('italic')"
+        active-color="primary"
+        active-variant="soft"
         @click="
           () => {
             editor?.chain().focus().toggleItalic().run()
           }
         "
       />
-      <div class="mx-1 h-5 w-px bg-default/70" />
+      <div class="mx-1 h-5 w-px bg-accented" />
       <UButton
         :aria-label="$t({ key: 'a11y_bullet_list', ns: 'common' })"
-        icon="i-lucide-list"
+        icon="i-ph-list-bullets-bold"
         size="xs"
         color="neutral"
         variant="ghost"
-        :class="{ 'bg-primary/10 text-primary': editor?.isActive('bulletList') }"
+        :aria-pressed="!!editor?.isActive('bulletList')"
+        :active="editor?.isActive('bulletList')"
+        active-color="primary"
+        active-variant="soft"
         @click="
           () => {
             editor?.chain().focus().toggleBulletList().run()
@@ -73,21 +85,24 @@
       />
       <UButton
         :aria-label="$t({ key: 'a11y_numbered_list', ns: 'common' })"
-        icon="i-lucide-list-ordered"
+        icon="i-ph-list-numbers-bold"
         size="xs"
         color="neutral"
         variant="ghost"
-        :class="{ 'bg-primary/10 text-primary': editor?.isActive('orderedList') }"
+        :aria-pressed="!!editor?.isActive('orderedList')"
+        :active="editor?.isActive('orderedList')"
+        active-color="primary"
+        active-variant="soft"
         @click="
           () => {
             editor?.chain().focus().toggleOrderedList().run()
           }
         "
       />
-      <div class="mx-1 h-5 w-px bg-default/70" />
+      <div class="mx-1 h-5 w-px bg-accented" />
       <UButton
         :aria-label="$t({ key: 'a11y_undo', ns: 'common' })"
-        icon="i-lucide-undo"
+        icon="i-ph-arrow-counter-clockwise-bold"
         size="xs"
         color="neutral"
         variant="ghost"
@@ -98,7 +113,7 @@
           }
         "
       />
-      <div class="mx-1 h-5 w-px bg-default/70" />
+      <div class="mx-1 h-5 w-px bg-accented" />
       <label class="inline-flex">
         <input
           ref="imageInputRef"
@@ -110,7 +125,7 @@
         <span class="inline-flex">
           <UButton
             :aria-label="$t({ key: 'a11y_insert_image', ns: 'common' })"
-            icon="i-lucide-image-plus"
+            icon="i-ph-image-bold"
             size="xs"
             color="neutral"
             variant="ghost"
@@ -125,7 +140,7 @@
       </label>
     </div>
 
-    <EditorContent :editor="editor" class="min-h-[220px] px-4 py-4" />
+    <EditorContent :editor="editor" class="min-h-40 px-4 py-4" />
   </div>
 </template>
 
@@ -138,16 +153,21 @@
   import { marked } from 'marked'
   import TurndownService from 'turndown'
 
+  const { errorText } = useServerMessage()
+
   const { t } = useTranslate('public-coach')
 
   const props = withDefaults(
     defineProps<{
       modelValue?: string | null
       placeholder?: string
+      /** What the text is for, read by screen readers. */
+      label?: string
     }>(),
     {
       modelValue: null,
-      placeholder: undefined
+      placeholder: undefined,
+      label: undefined
     }
   )
 
@@ -178,10 +198,12 @@
     content: '',
     editable: true,
     editorProps: {
-      attributes: {
+      attributes: () => ({
+        'aria-label': props.label || props.placeholder || t.value('pp_editor_placeholder'),
+        'aria-multiline': 'true',
         class:
-          'prose prose-sm max-w-none focus:outline-none min-h-[220px] text-highlighted dark:prose-invert prose-img:rounded-2xl prose-img:border prose-img:border-default/70 prose-img:shadow-sm'
-      }
+          'prose prose-sm max-w-none focus:outline-none min-h-40 text-highlighted dark:prose-invert prose-img:rounded-lg'
+      })
     },
     onUpdate: ({ editor }) => {
       let content: string | null = null
@@ -193,9 +215,10 @@
     }
   })
 
+  // The editor exists only once mounted, so saved text has to wait for it too.
   watch(
-    () => props.modelValue,
-    (value) => {
+    [() => props.modelValue, editor] as const,
+    ([value]) => {
       if (!editor.value) return
       if ((value || null) === lastSyncedValue.value) return
       const htmlContent = value ? (marked.parse(value) as string) : ''
@@ -231,7 +254,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('pp_image_upload_failed'),
-        description: error?.data?.message || error?.message || t.value('toast_upload_failed_desc'),
+        description: errorText(error) || t.value('toast_upload_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -253,7 +276,7 @@
   :deep(.ProseMirror p.is-editor-empty:first-child::before) {
     content: attr(data-placeholder);
     float: left;
-    color: rgb(148 163 184);
+    color: var(--ui-text-muted);
     pointer-events: none;
     height: 0;
   }

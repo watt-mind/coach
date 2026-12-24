@@ -80,7 +80,9 @@ ensure_db_container
 assert_safe_db "$DB_TEMPLATE"
 
 # The warm worktree needs a .env for prisma/tsx; port 3199 sits just below the
-# ticket band so the warm cache can never answer on a ticket's port.
+# ticket band so the warm cache can never answer on a ticket's port. Redis has
+# no spare index (0 is the main checkout's, 1-15 are tickets'), so it shares 15,
+# which is harmless: nothing runs a server or a worker in the warm worktree.
 generate_env "$WARM_DIR/.env" "the warm cache" "$((PORT_BASE - 1))" "$DB_TEMPLATE" "$((REDIS_DBS - 1))"
 
 # Build beside the live template and swap at the end, so ticket worktrees can

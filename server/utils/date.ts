@@ -327,8 +327,10 @@ export function resolveRelativeDateReference(
   else if (normalized === 'yesterday' || normalized === 'last night') {
     resolvedDate = shiftUtcCalendarDate(baseDate, -1)
     if (normalized === 'last night') assumedTimeOfDay = 'evening'
-  } else if (normalized === 'day before yesterday') {
+  } else if (/^(the )?day before yesterday$/.test(normalized)) {
     resolvedDate = shiftUtcCalendarDate(baseDate, -2)
+  } else if (/^(the )?day after tomorrow$/.test(normalized)) {
+    resolvedDate = shiftUtcCalendarDate(baseDate, 2)
   } else if (normalized === 'tonight') {
     resolvedDate = baseDate
     assumedTimeOfDay = 'evening'
@@ -457,7 +459,12 @@ export function parseWorkoutInstant(value: string, timezone: string): Date {
  */
 export function getStartOfLocalDateUTC(timezone: string, dateStr: string): Date {
   try {
-    return fromZonedTime(`${dateStr}T00:00:00`, timezone)
+    const result = fromZonedTime(`${dateStr}T00:00:00`, timezone)
+    // date-fns-tz returns Invalid Date for an unknown zone instead of throwing
+    if (Number.isNaN(result.getTime()) && parseCalendarDate(dateStr)) {
+      throw new RangeError('Invalid time value')
+    }
+    return result
   } catch (e) {
     return new Date(`${dateStr}T00:00:00Z`)
   }
@@ -469,7 +476,12 @@ export function getStartOfLocalDateUTC(timezone: string, dateStr: string): Date 
  */
 export function getEndOfLocalDateUTC(timezone: string, dateStr: string): Date {
   try {
-    return fromZonedTime(`${dateStr}T23:59:59.999`, timezone)
+    const result = fromZonedTime(`${dateStr}T23:59:59.999`, timezone)
+    // date-fns-tz returns Invalid Date for an unknown zone instead of throwing
+    if (Number.isNaN(result.getTime()) && parseCalendarDate(dateStr)) {
+      throw new RangeError('Invalid time value')
+    }
+    return result
   } catch (e) {
     return new Date(`${dateStr}T23:59:59.999Z`)
   }

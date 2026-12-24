@@ -7,6 +7,14 @@
   } from '~/utils/analytics-presets'
 
   const { t } = useTranslate('analytics')
+  const railTabs = computed(() => [
+    { label: t.value('roster'), value: 'roster' },
+    { label: t.value('library'), value: 'library' }
+  ])
+  const rosterModes = computed(() => [
+    { label: t.value('single'), value: 'single', icon: 'i-ph-user-bold' },
+    { label: t.value('compare'), value: 'compare', icon: 'i-ph-users-bold' }
+  ])
   const { presetText, categoryText } = usePresetText()
   const props = defineProps<{
     leftRailTab: 'roster' | 'library'
@@ -15,6 +23,7 @@
     activeCategory: 'all' | AnalyticsPresetCategory
     rosterMode: 'single' | 'compare'
     loadingAthletes: boolean
+    hasAthletes: boolean
     filteredAthletes: any[]
     selectedAthleteIds: string[]
     groupedSystemWidgets: any[]
@@ -43,17 +52,17 @@
   function widgetIcon(widget: { visualType?: string; type?: string }) {
     switch (widget.visualType || widget.type) {
       case 'scatter':
-        return 'i-lucide-chart-scatter'
+        return 'i-ph-chart-scatter-bold'
       case 'heatmap':
-        return 'i-lucide-grid-2x2'
+        return 'i-ph-squares-four-bold'
       case 'combo':
-        return 'i-lucide-chart-column-increasing'
+        return 'i-ph-chart-bar-bold'
       case 'stackedBar':
       case 'horizontalBar':
       case 'bar':
-        return 'i-lucide-bar-chart-3'
+        return 'i-ph-chart-bar-bold'
       default:
-        return 'i-lucide-line-chart'
+        return 'i-ph-chart-line-up-bold'
     }
   }
 
@@ -67,80 +76,38 @@
 
 <template>
   <div class="space-y-3 p-3">
-    <div class="inline-flex w-full items-center rounded-xl border border-default bg-muted/20 p-1">
-      <UButton
-        size="sm"
-        :color="leftRailTab === 'roster' ? 'primary' : 'neutral'"
-        :variant="leftRailTab === 'roster' ? 'soft' : 'ghost'"
-        class="flex-1"
-        @click="
-          () => {
-            void emit('update:leftRailTab', 'roster')
-          }
-        "
-      >
-        {{ t('roster') }}
-      </UButton>
-      <UButton
-        size="sm"
-        :color="leftRailTab === 'library' ? 'primary' : 'neutral'"
-        :variant="leftRailTab === 'library' ? 'soft' : 'ghost'"
-        class="flex-1"
-        @click="
-          () => {
-            void emit('update:leftRailTab', 'library')
-          }
-        "
-      >
-        {{ t('library') }}
-      </UButton>
-    </div>
+    <UTabs
+      v-if="hasAthletes"
+      :model-value="leftRailTab"
+      :items="railTabs"
+      :content="false"
+      size="sm"
+      class="w-full"
+      @update:model-value="emit('update:leftRailTab', $event as 'roster' | 'library')"
+    />
 
     <div v-if="leftRailTab === 'roster'" class="space-y-2">
       <div class="text-xs font-medium text-muted">
         {{ t('athlete_roster') }}
       </div>
-      <div class="flex items-center gap-2">
+      <div class="space-y-2">
         <UInput
           :model-value="athleteSearch"
-          icon="i-heroicons-magnifying-glass"
+          icon="i-ph-magnifying-glass-bold"
           :placeholder="t('search_athletes')"
+          :aria-label="t('search_athletes')"
           size="sm"
-          class="flex-1"
+          class="w-full"
           @update:model-value="emit('update:athleteSearch', $event)"
         />
-        <div
-          class="inline-flex items-center gap-1 rounded-full border border-default bg-muted/15 p-1"
-        >
-          <UButton
-            size="xs"
-            color="neutral"
-            :variant="rosterMode === 'single' ? 'soft' : 'ghost'"
-            class="rounded-full px-3"
-            icon="i-lucide-user"
-            @click="
-              () => {
-                void emit('update:rosterMode', 'single')
-              }
-            "
-          >
-            {{ t('single') }}
-          </UButton>
-          <UButton
-            size="xs"
-            color="neutral"
-            :variant="rosterMode === 'compare' ? 'soft' : 'ghost'"
-            class="rounded-full px-3"
-            icon="i-lucide-users"
-            @click="
-              () => {
-                void emit('update:rosterMode', 'compare')
-              }
-            "
-          >
-            {{ t('compare') }}
-          </UButton>
-        </div>
+        <UTabs
+          :model-value="rosterMode"
+          :items="rosterModes"
+          :content="false"
+          size="sm"
+          class="w-full"
+          @update:model-value="emit('update:rosterMode', $event as 'single' | 'compare')"
+        />
       </div>
     </div>
 
@@ -149,12 +116,9 @@
       class="max-h-[calc(100vh-220px)] space-y-2 overflow-y-auto pr-1"
     >
       <button
-        class="w-full rounded-xl border p-3 text-left transition hover:border-primary/50"
-        :class="
-          selectedAthleteIds.length === 0
-            ? 'border-primary/60 bg-primary/5'
-            : 'border-default/70 bg-default'
-        "
+        class="w-full rounded-lg p-3 text-left transition-colors"
+        :class="selectedAthleteIds.length === 0 ? 'bg-primary/10' : 'hover:bg-muted'"
+        :aria-pressed="selectedAthleteIds.length === 0"
         @click="
           () => {
             void emit('selectSingleAthlete', null)
@@ -162,7 +126,7 @@
         "
       >
         <div class="flex items-center gap-3">
-          <UAvatar icon="i-lucide-user" size="md" />
+          <UAvatar icon="i-ph-user-bold" size="md" />
           <div class="min-w-0 flex-1">
             <div class="truncate font-semibold text-highlighted">{{ t('my_personal_data') }}</div>
             <div class="text-xs text-muted">{{ t('selector_self_hint') }}</div>
@@ -176,7 +140,7 @@
 
       <div
         v-else-if="filteredAthletes.length === 0"
-        class="rounded-xl border border-dashed border-default/70 bg-default p-4 text-sm text-muted"
+        class="rounded-xl border border-dashed border-default bg-default p-4 text-sm text-muted"
       >
         {{ t('selector_no_athletes') }}
       </div>
@@ -184,12 +148,9 @@
       <button
         v-for="rel in filteredAthletes"
         :key="rel.athleteId"
-        class="w-full rounded-xl border p-3 text-left transition hover:border-primary/50"
-        :class="
-          selectedAthleteIds.includes(rel.athleteId)
-            ? 'border-primary/60 bg-primary/5'
-            : 'border-default/70 bg-default'
-        "
+        class="w-full rounded-lg p-3 text-left transition-colors"
+        :class="selectedAthleteIds.includes(rel.athleteId) ? 'bg-primary/10' : 'hover:bg-muted'"
+        :aria-pressed="selectedAthleteIds.includes(rel.athleteId)"
         @click="
           () => {
             rosterMode === 'compare'
@@ -206,7 +167,7 @@
           </div>
           <UIcon
             v-if="rosterMode === 'compare' && selectedAthleteIds.includes(rel.athleteId)"
-            name="i-lucide-check"
+            name="i-ph-check-bold"
             class="h-4 w-4 text-primary"
           />
         </div>
@@ -220,8 +181,9 @@
         </div>
         <UInput
           :model-value="widgetSearch"
-          icon="i-heroicons-magnifying-glass"
+          icon="i-ph-magnifying-glass-bold"
           :placeholder="t('search_charts')"
+          :aria-label="t('search_charts')"
           size="sm"
           @update:model-value="emit('update:widgetSearch', $event)"
         />
@@ -232,6 +194,7 @@
           size="xs"
           :color="activeCategory === 'all' ? 'primary' : 'neutral'"
           :variant="activeCategory === 'all' ? 'soft' : 'outline'"
+          :aria-pressed="activeCategory === 'all'"
           class="rounded-full"
           @click="
             () => {
@@ -247,6 +210,7 @@
           size="xs"
           :color="activeCategory === category.value ? 'primary' : 'neutral'"
           :variant="activeCategory === category.value ? 'soft' : 'outline'"
+          :aria-pressed="activeCategory === category.value"
           class="rounded-full"
           @click="
             () => {
@@ -276,12 +240,9 @@
         <button
           v-for="widget in group.widgets"
           :key="widget.id"
-          class="w-full rounded-xl border p-3 text-left transition hover:border-primary/50"
-          :class="
-            selectedWidgetId === widget.id
-              ? 'border-primary/60 bg-primary/5'
-              : 'border-default/70 bg-default'
-          "
+          class="w-full rounded-lg p-3 text-left transition-colors"
+          :class="selectedWidgetId === widget.id ? 'bg-primary/10' : 'hover:bg-muted'"
+          :aria-pressed="selectedWidgetId === widget.id"
           @click="
             () => {
               void emit('selectWidget', widget)
@@ -289,11 +250,7 @@
           "
         >
           <div class="flex items-start gap-3">
-            <div
-              class="flex h-10 w-10 items-center justify-center rounded-xl border border-default/60 bg-muted/30"
-            >
-              <UIcon :name="widgetIcon(widget)" class="h-4 w-4 text-primary-500" />
-            </div>
+            <UIcon :name="widgetIcon(widget)" class="size-5 shrink-0 text-muted" />
             <div class="min-w-0 flex-1 space-y-1">
               <div class="truncate font-semibold text-highlighted">
                 {{ presetText(widget.name) }}
@@ -329,12 +286,9 @@
         <button
           v-for="widget in filteredCustomWidgets"
           :key="widget.id"
-          class="w-full rounded-xl border p-3 text-left transition hover:border-primary/50"
-          :class="
-            selectedWidgetId === widget.id
-              ? 'border-primary/60 bg-primary/5'
-              : 'border-default/70 bg-default'
-          "
+          class="w-full rounded-lg p-3 text-left transition-colors"
+          :class="selectedWidgetId === widget.id ? 'bg-primary/10' : 'hover:bg-muted'"
+          :aria-pressed="selectedWidgetId === widget.id"
           @click="
             () => {
               void emit('selectWidget', widget)
@@ -342,11 +296,7 @@
           "
         >
           <div class="flex items-start gap-3">
-            <div
-              class="flex h-10 w-10 items-center justify-center rounded-xl border border-default/60 bg-muted/30"
-            >
-              <UIcon :name="widgetIcon(widget)" class="h-4 w-4 text-primary-500" />
-            </div>
+            <UIcon :name="widgetIcon(widget)" class="size-5 shrink-0 text-muted" />
             <div class="min-w-0 flex-1 space-y-1">
               <div class="truncate font-semibold text-highlighted">
                 {{ presetText(widget.name) }}
@@ -364,7 +314,7 @@
 
       <div
         v-if="groupedSystemWidgets.length === 0 && filteredCustomWidgets.length === 0"
-        class="rounded-xl border border-dashed border-default/70 bg-default p-4 text-sm text-muted"
+        class="rounded-xl border border-dashed border-default bg-default p-4 text-sm text-muted"
       >
         {{ t('selector_no_charts') }}
       </div>

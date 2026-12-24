@@ -1,3 +1,4 @@
+import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { NoObjectGeneratedError } from 'ai'
@@ -781,7 +782,7 @@ Plan Summary: ${planData.weekSummary || 'N/A'}
       : 'No recent check-ins'
 
     if (checkinHistory) {
-      logger.log('Check-ins Summary for Profile Prompt', { checkinHistory })
+      logger.log('Check-ins Summary for Profile Prompt', { checkinChars: checkinHistory.length })
     }
 
     // Calculate training stats
@@ -821,6 +822,7 @@ Analyze all available data to create a complete picture of this athlete.
 Adapt your analysis tone and insights to match your **${aiSettings.aiPersona}** persona.
 
 USER PROFILE:
+${formatAthleteIdentity(aiSettings)}
 - Age: ${userAge || 'Unknown'}
 - Sex: ${user?.sex || 'Unknown'}
 - Height: ${formatPromptHeight(user?.height, user?.heightUnits)}
@@ -926,9 +928,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
       return generateProfile()
     })
 
-    logger.log('Athlete profile generated successfully', {
-      scores: profileJson.athlete_scores
-    })
+    logger.log('Athlete profile generated successfully', { reportId })
 
     // Save profile as a report and update user scores
     await prisma.$transaction(async (tx) => {

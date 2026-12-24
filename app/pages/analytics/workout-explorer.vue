@@ -1,4 +1,6 @@
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
+
   import { useTranslate } from '@tolgee/vue'
   import {
     WORKOUT_EXPLORER_CATEGORIES,
@@ -12,7 +14,14 @@
   import { formatElevation } from '~/utils/metrics'
   import { workoutExplorerMetricUnits } from '#shared/workout-explorer-metrics'
 
+  const { activityTypeLabel } = useEnumLabel()
+  const { errorText } = useServerMessage()
+
   const { t } = useTranslate('analytics')
+  const railTabs = computed(() => [
+    { label: t.value('workout'), value: 'workout' },
+    { label: t.value('library'), value: 'library' }
+  ])
   const { presetText, categoryText } = usePresetText()
   const { distanceText } = useDistanceUnits()
 
@@ -330,7 +339,7 @@
         console.error('[WorkoutExplorer] workout:fetch:error', {
           requestId,
           workoutId: selectedWorkoutId.value,
-          message: error?.data?.statusMessage || error?.message || error
+          message: errorText(error) || error
         })
       }
     } finally {
@@ -512,7 +521,7 @@
           isRange && rangeMap['Duration'] !== undefined
             ? formatDuration(rangeMap['Duration'])
             : formatDuration(workout.elapsedTimeSec || workout.durationSec),
-        icon: 'i-lucide-clock-3'
+        icon: 'i-ph-clock-bold'
       },
       {
         label: isRange ? t.value('explorer_stat_segment_gain') : t.value('elevation'),
@@ -521,27 +530,27 @@
             ? (rangeMap['Elevation Gain'] ?? (workout as any).elevationGain)
             : workout.elevationGain
         ),
-        icon: 'i-lucide-mountain'
+        icon: 'i-ph-mountains-bold'
       },
       {
         label: isRange ? t.value('explorer_stat_segment_avg') : t.value('explorer_stat_avg_power'),
         value: getVal('averageWatts', 'Average Power', 'W'),
-        icon: 'i-lucide-zap'
+        icon: 'i-ph-lightning-bold'
       },
       {
         label: isRange ? t.value('explorer_stat_segment_np') : 'NP',
         value: getVal('normalizedPower', 'Normalized Power', 'W'),
-        icon: 'i-lucide-rocket'
+        icon: 'i-ph-rocket-launch-bold'
       },
       {
         label: isRange ? t.value('explorer_stat_segment_hr') : t.value('explorer_stat_avg_hr'),
         value: getVal('averageHr', 'Average HR', 'bpm'),
-        icon: 'i-lucide-heart-pulse'
+        icon: 'i-ph-heartbeat-bold'
       },
       {
         label: isRange ? t.value('explorer_stat_segment_cadence') : t.value('cadence'),
         value: getVal('averageCadence', 'Average Cadence', 'rpm'),
-        icon: 'i-lucide-gauge'
+        icon: 'i-ph-gauge-bold'
       }
     ].filter((item) => item.value !== '—')
   })
@@ -782,28 +791,28 @@
       normalized.includes('bike') ||
       normalized.includes('cycling')
     ) {
-      return 'i-lucide-bike'
+      return 'i-ph-person-simple-bike-bold'
     }
 
-    if (normalized.includes('run')) return 'i-lucide-person-standing'
-    if (normalized.includes('swim')) return 'i-lucide-waves'
+    if (normalized.includes('run')) return 'i-ph-person-bold'
+    if (normalized.includes('swim')) return 'i-ph-waves-bold'
     if (
       normalized.includes('strength') ||
       normalized.includes('gym') ||
       normalized.includes('lift')
     ) {
-      return 'i-lucide-dumbbell'
+      return 'i-ph-barbell-bold'
     }
 
-    if (normalized.includes('walk') || normalized.includes('hike')) return 'i-lucide-footprints'
+    if (normalized.includes('walk') || normalized.includes('hike')) return 'i-ph-footprints-bold'
 
-    return 'i-lucide-activity'
+    return 'i-ph-pulse-bold'
   }
 
   function presetIcon(preset: WorkoutExplorerPreset) {
-    if (preset.mode === 'stream') return 'i-lucide-activity'
-    if (preset.mode === 'interval') return 'i-lucide-split'
-    return preset.visualType === 'bar' ? 'i-lucide-bar-chart-3' : 'i-lucide-line-chart'
+    if (preset.mode === 'stream') return 'i-ph-pulse-bold'
+    if (preset.mode === 'interval') return 'i-ph-arrows-split-bold'
+    return preset.visualType === 'bar' ? 'i-ph-chart-bar-bold' : 'i-ph-chart-line-up-bold'
   }
 
   function selectWorkout(workout: any) {
@@ -904,7 +913,7 @@
         dashboard = await $fetch<any, string & {}>('/api/analytics/dashboards', {
           method: 'POST',
           body: {
-            name: 'Main Dashboard',
+            name: t.value('default_dashboard_name'),
             layout: [],
             scope: { target: 'self' }
           }
@@ -941,21 +950,19 @@
 </script>
 
 <template>
-  <UDashboardPanel id="analytics-workout-explorer">
+  <UDashboardPanel id="analytics-workout-explorer" :ui="{ body: 'p-0 sm:p-0 lg:p-0' }">
     <template #header>
       <UDashboardNavbar>
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
-        <template #title>
-          <CoachingNavbarLinks />
-        </template>
+        <template #title>{{ t('workout_explorer') }}</template>
         <template #right>
           <div class="flex items-center gap-2">
             <UButton
               color="neutral"
               variant="outline"
-              icon="i-lucide-arrow-left"
+              icon="i-ph-arrow-left-bold"
               size="sm"
               class="font-semibold"
               to="/analytics"
@@ -967,7 +974,7 @@
             <UButton
               color="neutral"
               variant="outline"
-              icon="i-lucide-git-compare-arrows"
+              icon="i-ph-git-diff-bold"
               size="sm"
               class="font-semibold"
               to="/analytics/workout-comparison"
@@ -979,7 +986,7 @@
             <UButton
               color="primary"
               variant="solid"
-              icon="i-lucide-pin"
+              icon="i-ph-push-pin-bold"
               size="sm"
               class="font-semibold"
               :loading="saving"
@@ -1002,39 +1009,16 @@
     <template #body>
       <div class="flex h-full min-h-0 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
         <aside
-          class="h-[60dvh] w-full shrink-0 border-b border-default bg-default/80 lg:h-auto lg:w-[25rem] lg:border-r lg:border-b-0"
+          class="h-[60dvh] w-full shrink-0 border-b border-default bg-default lg:h-auto lg:w-[25rem] lg:border-r lg:border-b-0"
         >
           <div class="flex h-full flex-col gap-4 p-4">
-            <div
-              class="inline-flex w-full items-center rounded-xl border border-default bg-muted/20 p-1"
-            >
-              <UButton
-                size="sm"
-                :color="leftRailTab === 'workout' ? 'primary' : 'neutral'"
-                :variant="leftRailTab === 'workout' ? 'soft' : 'ghost'"
-                class="flex-1"
-                @click="
-                  () => {
-                    leftRailTab = 'workout'
-                  }
-                "
-              >
-                {{ t('workout') }}
-              </UButton>
-              <UButton
-                size="sm"
-                :color="leftRailTab === 'library' ? 'primary' : 'neutral'"
-                :variant="leftRailTab === 'library' ? 'soft' : 'ghost'"
-                class="flex-1"
-                @click="
-                  () => {
-                    leftRailTab = 'library'
-                  }
-                "
-              >
-                {{ t('library') }}
-              </UButton>
-            </div>
+            <UTabs
+              v-model="leftRailTab"
+              :items="railTabs"
+              :content="false"
+              size="sm"
+              class="w-full"
+            />
 
             <template v-if="leftRailTab === 'workout'">
               <div class="space-y-3">
@@ -1045,20 +1029,46 @@
                 <UInput
                   v-model="workoutSearch"
                   class="w-full"
-                  icon="i-heroicons-magnifying-glass"
+                  icon="i-ph-magnifying-glass-bold"
                   :placeholder="t('explorer_search_workouts')"
+                  :aria-label="t('explorer_search_workouts')"
                   size="sm"
                 />
 
                 <div class="grid grid-cols-2 gap-2">
-                  <USelect v-model="athleteFilter" :items="athleteOptions" size="sm" />
-                  <USelect v-model="workoutTypeFilter" :items="workoutTypeOptions" size="sm" />
+                  <USelect
+                    v-model="athleteFilter"
+                    :aria-label="t('athlete')"
+                    :items="athleteOptions"
+                    size="sm"
+                  />
+                  <USelect
+                    v-model="workoutTypeFilter"
+                    :aria-label="$t({ key: 'workout_type', ns: 'a11y' })"
+                    :items="workoutTypeOptions"
+                    size="sm"
+                  />
                 </div>
 
                 <div v-if="showAdvanced" class="grid grid-cols-2 gap-2">
-                  <USelect v-model="workoutSourceFilter" :items="workoutSourceOptions" size="sm" />
-                  <UInput v-model="startDateFilter" type="date" size="sm" />
-                  <UInput v-model="endDateFilter" type="date" size="sm" />
+                  <USelect
+                    v-model="workoutSourceFilter"
+                    :aria-label="$t({ key: 'data_source', ns: 'a11y' })"
+                    :items="workoutSourceOptions"
+                    size="sm"
+                  />
+                  <UInput
+                    v-model="startDateFilter"
+                    :aria-label="$t({ key: 'start_date', ns: 'a11y' })"
+                    type="date"
+                    size="sm"
+                  />
+                  <UInput
+                    v-model="endDateFilter"
+                    :aria-label="$t({ key: 'end_date', ns: 'a11y' })"
+                    type="date"
+                    size="sm"
+                  />
                 </div>
 
                 <div class="flex items-center justify-between">
@@ -1092,12 +1102,9 @@
               <div class="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
                 <div v-for="workout in browserWorkouts" :key="workout.id" class="relative group">
                   <button
-                    class="w-full rounded-xl border p-3 text-left transition hover:border-primary/50"
-                    :class="
-                      selectedWorkoutId === workout.id
-                        ? 'border-primary/60 bg-primary/5'
-                        : 'border-default/70 bg-default'
-                    "
+                    class="w-full rounded-lg p-3 text-left transition-colors"
+                    :aria-pressed="selectedWorkoutId === workout.id"
+                    :class="selectedWorkoutId === workout.id ? 'bg-primary/10' : 'hover:bg-muted'"
                     @click="
                       () => {
                         void selectWorkout(workout)
@@ -1105,7 +1112,7 @@
                     "
                   >
                     <div class="flex items-center gap-3">
-                      <UAvatar :icon="workoutTypeIcon(workout.type)" size="md" />
+                      <UiSportIcon :type="workout.type" />
                       <div class="min-w-0 flex-1">
                         <div class="truncate font-semibold text-highlighted pr-8">
                           {{ workout.title }}
@@ -1117,7 +1124,7 @@
                         <div
                           class="mt-1 flex flex-wrap items-center gap-2 text-xs font-medium text-muted"
                         >
-                          <span>{{ formatActivityType(workout.type) || t('workout') }}</span>
+                          <span>{{ activityTypeLabel(workout.type) || t('workout') }}</span>
                           <span>{{ formatDuration(workout.durationSec) }}</span>
                           <span>{{ formatDistance(workout.distanceMeters) }}</span>
                           <span>{{ formatLoad(workout.trainingLoad || workout.tss) }}</span>
@@ -1130,7 +1137,7 @@
                     :color="comparisonStore.isSelected(workout.id) ? 'primary' : 'neutral'"
                     :variant="comparisonStore.isSelected(workout.id) ? 'solid' : 'ghost'"
                     size="xs"
-                    icon="i-lucide-git-compare-arrows"
+                    icon="i-ph-git-diff-bold"
                     class="absolute right-3 top-3 opacity-0 group-hover:opacity-100 transition-opacity"
                     :class="{ 'opacity-100': comparisonStore.isSelected(workout.id) }"
                     @click.stop="toggleComparison(workout)"
@@ -1143,7 +1150,7 @@
 
                 <div
                   v-else-if="browserWorkouts.length === 0"
-                  class="rounded-xl border border-dashed border-default/70 bg-default p-4 text-sm text-muted"
+                  class="rounded-xl border border-dashed border-default bg-default p-4 text-sm text-muted"
                 >
                   {{ t('explorer_no_workouts') }}
                 </div>
@@ -1159,8 +1166,9 @@
                 <UInput
                   v-model="librarySearch"
                   class="w-full"
-                  icon="i-heroicons-magnifying-glass"
+                  icon="i-ph-magnifying-glass-bold"
                   :placeholder="t('explorer_search_charts')"
+                  :aria-label="t('explorer_search_charts')"
                   size="sm"
                 />
 
@@ -1169,6 +1177,7 @@
                     size="xs"
                     :color="activeCategory === 'all' ? 'primary' : 'neutral'"
                     :variant="activeCategory === 'all' ? 'soft' : 'outline'"
+                    :aria-pressed="activeCategory === 'all'"
                     class="rounded-full"
                     @click="
                       () => {
@@ -1184,6 +1193,7 @@
                     size="xs"
                     :color="activeCategory === category.value ? 'primary' : 'neutral'"
                     :variant="activeCategory === category.value ? 'soft' : 'outline'"
+                    :aria-pressed="activeCategory === category.value"
                     class="rounded-full"
                     @click="
                       () => {
@@ -1205,12 +1215,9 @@
                   <button
                     v-for="preset in category.presets"
                     :key="preset.id"
-                    class="w-full rounded-xl border p-3 text-left transition hover:border-primary/50"
-                    :class="
-                      selectedPreset.id === preset.id
-                        ? 'border-primary/60 bg-primary/5'
-                        : 'border-default/70 bg-default'
-                    "
+                    class="w-full rounded-lg p-3 text-left transition-colors"
+                    :aria-pressed="selectedPreset.id === preset.id"
+                    :class="selectedPreset.id === preset.id ? 'bg-primary/10' : 'hover:bg-muted'"
                     @click="
                       () => {
                         void applyPreset(preset)
@@ -1218,9 +1225,7 @@
                     "
                   >
                     <div class="flex items-start gap-3">
-                      <div class="rounded-xl border border-default/70 bg-muted/20 p-2">
-                        <UIcon :name="presetIcon(preset)" class="h-4 w-4 text-primary-500" />
-                      </div>
+                      <UIcon :name="presetIcon(preset)" class="size-5 shrink-0 text-muted" />
                       <div class="min-w-0 flex-1">
                         <div class="flex items-center gap-2">
                           <div class="truncate font-semibold text-highlighted">
@@ -1238,7 +1243,7 @@
 
                 <div
                   v-if="groupedPresets.length === 0"
-                  class="rounded-xl border border-dashed border-default/70 bg-default p-4 text-sm text-muted"
+                  class="rounded-xl border border-dashed border-default bg-default p-4 text-sm text-muted"
                 >
                   {{ t('explorer_no_presets') }}
                 </div>
@@ -1247,9 +1252,9 @@
           </div>
         </aside>
 
-        <main class="min-w-0 flex-1 overflow-y-auto bg-muted/10">
+        <div class="min-w-0 flex-1 overflow-y-auto bg-canvas">
           <div class="mx-auto flex w-full max-w-7xl flex-col gap-6 p-6">
-            <div class="rounded-xl border border-default bg-default/90 p-6 shadow-sm">
+            <div class="rounded-xl border border-default bg-default p-6">
               <div class="flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between">
                 <div class="space-y-3">
                   <div class="flex items-center gap-2">
@@ -1270,7 +1275,7 @@
                       "
                       variant="subtle"
                       size="xs"
-                      icon="i-lucide-git-compare-arrows"
+                      icon="i-ph-git-diff-bold"
                       class="ml-auto font-semibold"
                       @click="
                         () => {
@@ -1287,9 +1292,9 @@
                   </div>
 
                   <div v-if="selectedWorkout" class="space-y-2">
-                    <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+                    <h2 class="text-2xl font-semibold tracking-tight text-highlighted">
                       {{ selectedWorkout.title }}
-                    </h1>
+                    </h2>
                     <p class="text-sm text-muted">
                       {{ selectedWorkout.athleteName }} ·
                       {{ formatDateLabel(selectedWorkout.date) }}
@@ -1305,14 +1310,14 @@
                         </span>
                       </div>
                       <div class="flex items-center gap-1.5">
-                        <UIcon name="i-lucide-database" class="h-3.5 w-3.5" />
+                        <UIcon name="i-ph-database-bold" class="h-3.5 w-3.5" />
                         {{ t('source') }}
                         <span class="text-toned">
                           {{ selectedWorkout.source || t('unknown') }}
                         </span>
                       </div>
                       <div class="flex items-center gap-1.5">
-                        <UIcon name="i-lucide-timer" class="h-3.5 w-3.5" />
+                        <UIcon name="i-ph-timer-bold" class="h-3.5 w-3.5" />
                         {{ t('duration_label') }}
                         <span class="text-toned">
                           {{
@@ -1323,7 +1328,7 @@
                         </span>
                       </div>
                       <div class="flex items-center gap-1.5">
-                        <UIcon name="i-lucide-route" class="h-3.5 w-3.5" />
+                        <UIcon name="i-ph-path-bold" class="h-3.5 w-3.5" />
                         {{ t('distance_label') }}
                         <span class="text-toned">
                           {{ formatDistance(selectedWorkout.distanceMeters) }}
@@ -1336,21 +1341,21 @@
                         "
                         class="flex items-center gap-1.5"
                       >
-                        <UIcon name="i-lucide-mountain" class="h-3.5 w-3.5" />
+                        <UIcon name="i-ph-mountains-bold" class="h-3.5 w-3.5" />
                         {{ t('elevation_label') }}
                         <span class="text-toned">
                           {{ formatMeters(selectedWorkout.elevationGain) }}
                         </span>
                       </div>
                       <div class="flex items-center gap-1.5">
-                        <UIcon name="i-lucide-flame" class="h-3.5 w-3.5" />
+                        <UIcon name="i-ph-fire-bold" class="h-3.5 w-3.5" />
                         {{ t('load_label') }}
                         <span class="text-toned">
                           {{ formatLoad(selectedWorkout.trainingLoad || selectedWorkout.tss) }}
                         </span>
                       </div>
                       <div class="flex items-center gap-1.5">
-                        <UIcon name="i-lucide-chart-column" class="h-3.5 w-3.5" />
+                        <UIcon name="i-ph-chart-bar-bold" class="h-3.5 w-3.5" />
                         {{ t('view') }}
                         <span class="text-toned">
                           {{ selectedWorkoutSourceLabel }}
@@ -1361,11 +1366,7 @@
                       v-if="workoutHeadlineStats.length"
                       class="grid gap-3 pt-2 sm:grid-cols-2 xl:grid-cols-3"
                     >
-                      <div
-                        v-for="stat in workoutHeadlineStats"
-                        :key="stat.label"
-                        class="rounded-xl border border-default/70 bg-muted/20 p-3"
-                      >
+                      <div v-for="stat in workoutHeadlineStats" :key="stat.label" class="">
                         <div class="flex items-center gap-2 text-xs font-medium text-muted">
                           <UIcon :name="stat.icon" class="h-3.5 w-3.5" />
                           {{ stat.label }}
@@ -1378,25 +1379,25 @@
                   </div>
 
                   <div v-else-if="selectedWorkoutUnavailable" class="space-y-2">
-                    <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+                    <h2 class="text-2xl font-semibold tracking-tight text-highlighted">
                       {{ t('explorer_unavailable_title') }}
-                    </h1>
+                    </h2>
                     <p class="max-w-2xl text-sm text-muted">
                       {{ t('explorer_unavailable_description') }}
                     </p>
                   </div>
 
                   <div v-else class="space-y-2">
-                    <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+                    <h2 class="text-2xl font-semibold tracking-tight text-highlighted">
                       {{ t('explorer_choose_title') }}
-                    </h1>
+                    </h2>
                     <p class="max-w-2xl text-sm text-muted">
                       {{ t('explorer_choose_description') }}
                     </p>
                   </div>
                 </div>
 
-                <div class="max-w-sm rounded-xl border border-default/70 bg-muted/20 p-4">
+                <div class="max-w-sm">
                   <div class="text-xs font-medium text-muted">
                     {{ t('explorer_current_preset') }}
                   </div>
@@ -1406,7 +1407,9 @@
                   <p class="mt-1 text-sm text-muted">
                     {{ presetText(selectedPreset.description) }}
                   </p>
-                  <p class="mt-3 text-xs text-muted">{{ selectedPreset.insightCopy }}</p>
+                  <p class="mt-3 text-xs text-muted">
+                    {{ presetText(selectedPreset.insightCopy) }}
+                  </p>
                 </div>
               </div>
             </div>
@@ -1419,6 +1422,7 @@
                 size="xs"
                 :color="summaryChartType === 'bar' ? 'primary' : 'neutral'"
                 :variant="summaryChartType === 'bar' ? 'soft' : 'outline'"
+                :aria-pressed="summaryChartType === 'bar'"
                 @click="
                   () => {
                     summaryChartType = 'bar'
@@ -1431,6 +1435,7 @@
                 size="xs"
                 :color="summaryChartType === 'line' ? 'primary' : 'neutral'"
                 :variant="summaryChartType === 'line' ? 'soft' : 'outline'"
+                :aria-pressed="summaryChartType === 'line'"
                 @click="
                   () => {
                     summaryChartType = 'line'
@@ -1448,6 +1453,7 @@
               <USelect
                 v-if="supportsStreamFieldSelection"
                 v-model="streamField"
+                :aria-label="$t({ key: 'stream_field', ns: 'a11y' })"
                 :items="streamFieldOptions"
                 size="sm"
                 class="w-44"
@@ -1465,6 +1471,7 @@
               </div>
               <USelect
                 v-model="streamAlignment"
+                :aria-label="$t({ key: 'alignment', ns: 'a11y' })"
                 :items="[
                   { label: t('elapsed_time'), value: 'elapsed_time' },
                   { label: t('distance'), value: 'distance' },
@@ -1483,8 +1490,8 @@
                 v-if="activeRange"
                 size="xs"
                 color="neutral"
-                variant="soft"
-                icon="i-lucide-x"
+                variant="outline"
+                icon="i-ph-x-bold"
                 @click="
                   () => {
                     activeRange = null
@@ -1501,6 +1508,7 @@
             >
               <USelect
                 v-model="intervalField"
+                :aria-label="$t({ key: 'interval_metric', ns: 'a11y' })"
                 :items="[
                   { label: t('average_power'), value: 'avgPower' },
                   { label: t('average_heart_rate'), value: 'avgHr' },
@@ -1525,9 +1533,9 @@
                   </div>
                   <UButton
                     size="sm"
-                    color="primary"
-                    variant="soft"
-                    icon="i-lucide-plus"
+                    color="neutral"
+                    variant="outline"
+                    icon="i-ph-plus-bold"
                     :disabled="!selectedWorkoutId"
                     @click="
                       () => {
@@ -1615,7 +1623,7 @@
                           size="xs"
                           color="neutral"
                           variant="outline"
-                          icon="i-lucide-arrow-up"
+                          icon="i-ph-arrow-up-bold"
                           :disabled="index === 0"
                           @click="
                             () => {
@@ -1629,7 +1637,7 @@
                           size="xs"
                           color="neutral"
                           variant="outline"
-                          icon="i-lucide-arrow-down"
+                          icon="i-ph-arrow-down-bold"
                           :disabled="index === pinnedChartConfigs.length - 1"
                           @click="
                             () => {
@@ -1643,7 +1651,7 @@
                           size="xs"
                           color="error"
                           variant="ghost"
-                          icon="i-lucide-trash-2"
+                          icon="i-ph-trash-bold"
                           @click="
                             () => {
                               void removePinnedChart(entry.chart.id)
@@ -1665,15 +1673,12 @@
                 </UCard>
               </div>
 
-              <div
-                v-else
-                class="rounded-xl border border-dashed border-default/70 bg-muted/10 p-6 text-sm text-muted"
-              >
+              <div v-else class="text-sm text-muted">
                 {{ t('explorer_pinned_empty') }}
               </div>
             </UCard>
           </div>
-        </main>
+        </div>
       </div>
     </template>
   </UDashboardPanel>

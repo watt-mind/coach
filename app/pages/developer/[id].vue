@@ -5,7 +5,7 @@
         <template #leading>
           <UButton
             :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            icon="i-heroicons-arrow-left"
+            icon="i-ph-arrow-left-bold"
             color="neutral"
             variant="ghost"
             @click="
@@ -18,7 +18,7 @@
         <template #right>
           <UButton
             :label="t('delete_app')"
-            icon="i-heroicons-trash"
+            icon="i-ph-trash-bold"
             color="error"
             variant="ghost"
             @click="
@@ -32,7 +32,7 @@
     </template>
 
     <template #body>
-      <div v-if="pending" class="p-6 space-y-8">
+      <div v-if="pending" class="space-y-8">
         <USkeleton class="h-64 w-full" />
         <USkeleton class="h-64 w-full" />
       </div>
@@ -41,9 +41,9 @@
         <!-- App Info & Logo -->
         <UCard>
           <template #header>
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('details_heading') }}
-            </h3>
+            </h2>
           </template>
 
           <div class="flex flex-col md:flex-row gap-8">
@@ -52,12 +52,13 @@
                 :src="app.logoUrl || undefined"
                 :alt="app.name"
                 size="3xl"
-                icon="i-heroicons-cube"
+                icon="i-ph-package-bold"
               />
               <div class="text-center">
                 <UButton
+                  color="neutral"
                   :label="t('change_logo')"
-                  icon="i-heroicons-camera"
+                  icon="i-ph-camera-bold"
                   size="xs"
                   variant="outline"
                   @click="
@@ -110,9 +111,7 @@
                 name="isPublic"
                 :help="isAdmin ? t('visibility_admin_help') : t('visibility_locked_help')"
               >
-                <div
-                  class="flex items-center justify-between gap-4 rounded-xl border border-default px-4 py-3"
-                >
+                <div class="flex items-center justify-between gap-4">
                   <div>
                     <p class="text-sm font-medium text-highlighted">
                       {{ t('show_publicly') }}
@@ -145,9 +144,9 @@
         <!-- OAuth Credentials -->
         <UCard>
           <template #header>
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('credentials_heading') }}
-            </h3>
+            </h2>
           </template>
 
           <div class="space-y-6">
@@ -155,7 +154,7 @@
               <UInput
                 :model-value="app.clientId"
                 readonly
-                icon="i-heroicons-clipboard"
+                icon="i-ph-clipboard-bold"
                 class="w-full font-mono"
                 @click="
                   () => {
@@ -176,7 +175,7 @@
                 <UButton
                   v-if="generatedSecret"
                   :aria-label="$t({ key: 'a11y_copy', ns: 'common' })"
-                  icon="i-heroicons-clipboard"
+                  icon="i-ph-clipboard-bold"
                   color="neutral"
                   variant="ghost"
                   @click="
@@ -187,8 +186,8 @@
                 />
                 <UButton
                   :label="t('regenerate')"
-                  icon="i-heroicons-arrow-path"
-                  color="warning"
+                  icon="i-ph-arrows-clockwise-bold"
+                  color="neutral"
                   variant="outline"
                   @click="
                     () => {
@@ -197,10 +196,7 @@
                   "
                 />
               </div>
-              <div
-                v-if="generatedSecret"
-                class="mt-2 text-xs font-semibold text-yellow-600 dark:text-yellow-400"
-              >
+              <div v-if="generatedSecret" class="mt-2 text-xs font-semibold text-warning">
                 {{ t('copy_now') }}
               </div>
             </UFormField>
@@ -213,9 +209,10 @@
               />
               <div class="flex justify-end mt-2">
                 <UButton
+                  color="neutral"
                   :label="t('update_redirects')"
                   size="xs"
-                  variant="soft"
+                  variant="outline"
                   :loading="updating"
                   @click="
                     () => {
@@ -232,28 +229,26 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
           <UCard>
             <div class="flex items-center gap-4">
-              <div class="p-3 bg-primary-50 dark:bg-primary-900/20 rounded-xl">
-                <UIcon name="i-heroicons-users" class="w-6 h-6 text-primary" />
-              </div>
+              <UIcon name="i-ph-users-bold" class="size-5 shrink-0 text-muted" />
               <div>
                 <p class="text-xs text-muted font-medium">
                   {{ t('authorized_users') }}
                 </p>
-                <p class="text-2xl font-bold">{{ app._count?.consents || 0 }}</p>
+                <p class="text-2xl font-semibold">{{ app._count?.consents || 0 }}</p>
               </div>
             </div>
           </UCard>
 
           <UCard>
             <div class="flex items-center gap-4">
-              <div class="p-3 bg-elevated rounded-xl">
-                <UIcon name="i-heroicons-key" class="w-6 h-6 text-muted" />
+              <div>
+                <UIcon name="i-ph-key-bold" class="w-6 h-6 text-muted" />
               </div>
               <div>
                 <p class="text-xs text-muted font-medium">
                   {{ t('active_tokens') }}
                 </p>
-                <p class="text-2xl font-bold">{{ app._count?.tokens || 0 }}</p>
+                <p class="text-2xl font-semibold">{{ app._count?.tokens || 0 }}</p>
               </div>
             </div>
           </UCard>
@@ -262,9 +257,9 @@
         <!-- Incoming Webhook -->
         <UCard>
           <template #header>
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('webhook_heading') }}
-            </h3>
+            </h2>
           </template>
 
           <div class="space-y-6">
@@ -276,7 +271,7 @@
               <UInput
                 :model-value="webhookUrl"
                 readonly
-                icon="i-heroicons-link"
+                icon="i-ph-link-bold"
                 class="w-full font-mono"
                 @click="
                   () => {
@@ -301,7 +296,7 @@
                 <UButton
                   v-if="generatedWebhookSecret"
                   :aria-label="$t({ key: 'a11y_copy', ns: 'common' })"
-                  icon="i-heroicons-clipboard"
+                  icon="i-ph-clipboard-bold"
                   color="neutral"
                   variant="ghost"
                   @click="
@@ -312,7 +307,7 @@
                 />
                 <UButton
                   :label="app.hasWebhookSecret ? t('regenerate') : t('generate_secret')"
-                  :icon="app.hasWebhookSecret ? 'i-heroicons-arrow-path' : 'i-heroicons-plus'"
+                  :icon="app.hasWebhookSecret ? 'i-ph-arrows-clockwise-bold' : 'i-ph-plus-bold'"
                   color="neutral"
                   variant="outline"
                   @click="
@@ -322,10 +317,7 @@
                   "
                 />
               </div>
-              <div
-                v-if="generatedWebhookSecret"
-                class="mt-2 text-xs font-semibold text-yellow-600 dark:text-yellow-400"
-              >
+              <div v-if="generatedWebhookSecret" class="mt-2 text-xs font-semibold text-warning">
                 {{ t('copy_now') }}
               </div>
             </UFormField>
@@ -333,9 +325,9 @@
             <div class="flex justify-end pt-4">
               <UButton
                 :label="t('view_logs')"
-                icon="i-heroicons-list-bullet"
-                color="primary"
-                variant="soft"
+                icon="i-ph-list-bullets-bold"
+                color="neutral"
+                variant="outline"
                 @click="
                   () => {
                     isLogsModalOpen = true
@@ -359,7 +351,7 @@
     <template #body>
       <div class="space-y-4">
         <div v-if="loadingLogs" class="flex justify-center py-12">
-          <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
+          <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
         </div>
         <div v-else-if="!logs?.length" class="text-center py-12 text-muted">
           {{ t('logs_empty') }}
@@ -413,7 +405,7 @@
                   </td>
                 </tr>
                 <tr v-if="selectedLog?.id === log.id">
-                  <td colspan="4" class="p-4 bg-muted/50 rounded-lg">
+                  <td colspan="4" class="p-4 bg-muted rounded-lg">
                     <div class="space-y-4">
                       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div class="space-y-1">
@@ -472,7 +464,7 @@
         <UButton
           :label="t('close')"
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isLogsModalOpen = false
@@ -492,7 +484,7 @@
     <template #body>
       <p class="text-sm text-toned font-medium">
         {{ t('regen_client_question') }}
-        <strong class="text-red-500">{{ t('old_secret_stops') }}</strong>
+        <strong class="text-error">{{ t('old_secret_stops') }}</strong>
         {{ t('update_with_new_secret') }}
       </p>
     </template>
@@ -501,7 +493,7 @@
         <UButton
           :label="t('cancel')"
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isRegenerateModalOpen = false
@@ -531,7 +523,7 @@
     <template #body>
       <p class="text-sm text-toned font-medium">
         {{ app?.hasWebhookSecret ? t('regen_webhook_question') : t('generate_webhook_question') }}
-        <span v-if="app?.hasWebhookSecret" class="text-red-500 font-semibold">{{
+        <span v-if="app?.hasWebhookSecret" class="text-error font-semibold">{{
           t('old_secret_stops')
         }}</span>
       </p>
@@ -541,7 +533,7 @@
         <UButton
           :label="t('cancel')"
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isRegenerateWebhookModalOpen = false
@@ -579,7 +571,7 @@
         <UButton
           :label="t('cancel')"
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isDeleteModalOpen = false
@@ -606,6 +598,8 @@
   import VueJsonPretty from 'vue-json-pretty'
   import { useTranslate } from '@tolgee/vue'
   import 'vue-json-pretty/lib/styles.css'
+
+  const { serverError } = useServerMessage()
 
   definePageMeta({
     middleware: 'auth'
@@ -723,7 +717,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('error'),
-        description: error.data?.message || t.value('fetch_logs_failed'),
+        description: serverError(error) || t.value('fetch_logs_failed'),
         color: 'error'
       })
     } finally {
@@ -748,7 +742,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('error'),
-        description: error.data?.message || t.value('update_failed'),
+        description: serverError(error) || t.value('update_failed'),
         color: 'error'
       })
     } finally {
@@ -772,7 +766,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('error'),
-        description: error.data?.message || t.value('secret_failed'),
+        description: serverError(error) || t.value('secret_failed'),
         color: 'error'
       })
     } finally {
@@ -800,7 +794,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('error'),
-        description: error.data?.message || t.value('webhook_failed'),
+        description: serverError(error) || t.value('webhook_failed'),
         color: 'error'
       })
     } finally {
@@ -819,7 +813,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('error'),
-        description: error.data?.message || t.value('delete_failed'),
+        description: serverError(error) || t.value('delete_failed'),
         color: 'error'
       })
     } finally {
@@ -857,7 +851,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('error'),
-        description: error.data?.message || t.value('logo_failed'),
+        description: serverError(error) || t.value('logo_failed'),
         color: 'error'
       })
     }

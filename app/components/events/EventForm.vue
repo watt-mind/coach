@@ -92,9 +92,9 @@
 
     <!-- Course Profile -->
     <div class="space-y-4">
-      <h4 class="text-sm font-semibold text-highlighted">
+      <h3 class="text-sm font-semibold text-highlighted">
         {{ t('form_course_profile') }}
-      </h4>
+      </h3>
       <div class="grid grid-cols-2 md:grid-cols-4 gap-6">
         <UFormField :label="t('form_distance', { unit: distanceUnit })" name="distance">
           <UInputNumber
@@ -143,7 +143,7 @@
       <UButton
         :label="t('form_cancel')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             void $emit('cancel')
@@ -171,6 +171,8 @@
   } from '~/utils/display-units'
   import { eventTypeLabel } from '~/utils/event-labels'
   import { eventDayCount, eventLastDay } from '#shared/event-dates'
+
+  const { serverError } = useServerMessage()
 
   const props = defineProps<{
     initialData?: any
@@ -400,7 +402,7 @@
       console.error('Error saving event:', error)
       toast.add({
         title: t.value('form_error'),
-        description: error.data?.message || t.value('form_save_failed'),
+        description: serverError(error) || t.value('form_save_failed'),
         color: 'error'
       })
     } finally {

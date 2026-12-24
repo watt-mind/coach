@@ -1,3 +1,4 @@
+import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
@@ -267,6 +268,9 @@ ${activeGoals
 Adapt your tone and style to match your persona.
 Preferred Language: ${user?.language || 'English'} (ALL analysis and text responses MUST be in this language)
 
+ATHLETE IDENTITY:
+${formatAthleteIdentity(aiSettings)}
+
 ${athleteContext}
 
 ${aiSettings.aiContext ? `USER PROVIDED CONTEXT / ABOUT ME / SPECIAL INSTRUCTIONS:\n${aiSettings.aiContext}\n` : ''}
@@ -341,7 +345,10 @@ CRITICAL INSTRUCTIONS:
       }
     )
 
-    logger.log('Suggestion generated', { suggestion })
+    logger.log('Suggestion generated', {
+      action: suggestion.action,
+      reasonChars: suggestion.reason?.length ?? 0
+    })
 
     // Save suggestion as report
     const report = await prisma.report.create({

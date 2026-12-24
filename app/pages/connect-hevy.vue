@@ -4,7 +4,7 @@
       <UDashboardNavbar :title="p('title', 'Connect Hevy')">
         <template #leading>
           <UButton
-            icon="i-heroicons-arrow-left"
+            icon="i-ph-arrow-left-bold"
             variant="ghost"
             color="neutral"
             @click="
@@ -20,7 +20,7 @@
     </template>
 
     <template #body>
-      <div class="p-6 max-w-2xl mx-auto">
+      <div class="w-full max-w-2xl mx-auto">
         <UCard>
           <template #header>
             <div class="flex items-center gap-4">
@@ -45,7 +45,7 @@
           </template>
 
           <div class="space-y-6">
-            <div class="bg-muted/50 p-4 rounded-lg">
+            <div>
               <h3 class="text-base font-semibold text-highlighted mb-2">
                 {{ tr('connect_instructions', 'Instructions') }}
               </h3>
@@ -55,7 +55,7 @@
                   }}<a
                     href="https://hevy.com/settings?developer"
                     target="_blank"
-                    class="text-primary hover:underline"
+                    class="text-primary underline"
                     >hevy.com/settings</a
                   >{{ goToStep[1] }}
                 </li>
@@ -104,6 +104,7 @@
 </template>
 
 <script setup lang="ts">
+  const { serverError } = useServerMessage()
   const toast = useToast()
   const router = useRouter()
   const { p, tr, back, cancel, failedTitle } = useConnectI18n('hevy')
@@ -171,7 +172,7 @@
     } catch (error: any) {
       toast.add({
         title: failedTitle(),
-        description: error.data?.message || p('failed_desc', 'Failed to connect to Hevy'),
+        description: serverError(error) || p('failed_desc', 'Failed to connect to Hevy'),
         color: 'error'
       })
     } finally {

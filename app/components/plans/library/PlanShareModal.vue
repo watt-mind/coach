@@ -5,7 +5,7 @@
     :description="t('library_share_description')"
   >
     <template #body>
-      <div class="space-y-6 p-4">
+      <div class="space-y-6">
         <UFormField :label="t('library_visibility')">
           <USelectMenu v-model="visibility" value-key="value" :items="visibilityOptions" />
         </UFormField>
@@ -28,7 +28,7 @@
           v-if="visibility === 'PUBLIC'"
           color="info"
           variant="soft"
-          icon="i-heroicons-globe-alt"
+          icon="i-ph-globe-bold"
           :title="t('library_public_store')"
           :description="t('library_public_description')"
         />
@@ -37,7 +37,7 @@
           v-if="visibility === 'PRIVATE'"
           color="neutral"
           variant="soft"
-          icon="i-heroicons-lock-closed"
+          icon="i-ph-lock-simple-bold"
           :title="t('library_private')"
           :description="t('library_private_description')"
         />
@@ -48,7 +48,7 @@
       <div class="flex w-full justify-end gap-3">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isOpen = false
@@ -75,6 +75,8 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+
+  const { serverError } = useServerMessage()
 
   const { t } = useTranslate('plans')
   const props = defineProps<{
@@ -129,7 +131,7 @@
     } catch (error: any) {
       useToast().add({
         title: t.value('library_save_failed'),
-        description: error.data?.message || t.value('library_visibility_failed'),
+        description: serverError(error) || t.value('library_visibility_failed'),
         color: 'error'
       })
     } finally {

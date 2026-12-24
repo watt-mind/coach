@@ -161,8 +161,8 @@ describe('ConnectedApps Intervals.icu connection (CW-1195)', () => {
       props: { ...BASE_PROPS, intervalsConnected: false },
       global: { renderStubDefaultSlot: true, stubs: STUBS }
     })
-    const card = wrapper.findAll('h3').find((h) => h.text() === 'Intervals.icu')!
-    return card.element.closest('.flex.items-start')!.parentElement!.querySelectorAll('button')
+    const card = wrapper.findAll('h2').find((h) => h.text() === 'Intervals.icu')!
+    return card.element.closest('.flex.items-center')!.parentElement!.querySelectorAll('button')
   }
 
   it('offers sign-in and the API key, or only the API key without an OAuth app', async () => {

@@ -1,9 +1,10 @@
+import { execFileSync } from 'node:child_process'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { getStressScore } from '../../../../shared/training-load'
 import {
   calculateCTL,
   calculateATL,
   calculateTSB,
-  getStressScore,
   getFormStatus,
   getTSBColorClass,
   calculatePMCForDateRange,
@@ -38,7 +39,37 @@ vi.mock('../../../../server/utils/db', () => ({
 describe('Training Stress Utils', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([])
+    vi.mocked(prisma.wellness.findMany).mockResolvedValue([])
   })
+
+  // Test workers cannot change their own timezone, so the loops run in a separate process.
+  it('moves forward one day at a time on a server west of UTC', () => {
+    const script = `
+      import { calculatePMCForDateRange, calculateProjectedPMC } from './server/utils/training-stress'
+      const none = { findMany: async () => [] }
+      const range = [new Date('2026-02-27'), new Date('2026-03-10')] as const
+      const zone = { timezone: 'America/New_York' }
+      calculatePMCForDateRange(...range, 'user1', 42, 70, { workout: none, wellness: none }, zone)
+        .then((chart) => {
+          const projected = calculateProjectedPMC(...range, 42, 70, [])
+          console.log(JSON.stringify({ offset: range[0].getTimezoneOffset(), chart, projected }))
+          process.exit(0)
+        })
+    `
+    const output = execFileSync(
+      process.execPath,
+      ['--max-old-space-size=512', '--import', 'tsx', '--input-type=module-typescript'],
+      { input: script, env: { ...process.env, TZ: 'America/New_York' }, timeout: 40_000 }
+    )
+    const { offset, chart, projected } = JSON.parse(output.toString().trim().split('\n').at(-1)!)
+    const days = Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(2026, 1, 27 + i)).toJSON())
+
+    expect(offset).toBe(300)
+    expect(chart.map((d: any) => d.date)).toEqual(days)
+    expect(projected.map((d: any) => d.date)).toEqual(days)
+    expect(chart[1].atl).toBeCloseTo(51.43, 2) // 70 * (6/7)^2
+  }, 60_000)
 
   describe('Pure Functions', () => {
     it('calculateCTL should calculate correct CTL based on time constant of 42', () => {
@@ -68,9 +99,13 @@ describe('Training Stress Utils', () => {
       expect(calculateTSB(80, 100)).toBe(-20)
     })
 
-    it('getStressScore should prioritize tss > hrss > trimp', () => {
-      expect(getStressScore({ tss: 100, hrss: 50, trimp: 20 })).toBe(100)
-      expect(getStressScore({ hrss: 50, trimp: 20 })).toBe(50)
+    it('getStressScore should prioritize tss > training load > heart rate load > trimp', () => {
+      expect(getStressScore({ tss: 100, trainingLoad: 80, hrLoad: 50, trimp: 20 })).toBe(100)
+      expect(getStressScore({ tss: 0, trainingLoad: 80, hrLoad: 50, trimp: 20 })).toBe(0)
+      expect(getStressScore({ tss: null, trainingLoad: 80, hrLoad: 50, trimp: 20 })).toBe(80)
+      expect(getStressScore({ hrLoad: 50, trimp: 20 })).toBe(50)
+      // Stored for a sensor that sent no usable data
+      expect(getStressScore({ hrLoad: 0, trimp: 20 })).toBe(20)
       expect(getStressScore({ trimp: 20 })).toBe(20)
       expect(getStressScore({})).toBe(0)
     })
@@ -223,7 +258,8 @@ describe('Training Stress Utils', () => {
         atl: 60
       } as any)
 
-      const result = await getCurrentFitnessSummary('user1')
+      vi.useFakeTimers({ now: today })
+      const result = await getCurrentFitnessSummary('user1').finally(() => vi.useRealTimers())
       expect(result).toMatchObject({ ctl: 60, atl: 60 })
     })
 
@@ -253,7 +289,9 @@ describe('Training Stress Utils', () => {
           ctl: 60,
           atl: 70
         } as any)
-      vi.mocked(prisma.workout.findMany).mockResolvedValue([{ tss: 30 }] as any)
+      vi.mocked(prisma.workout.findMany).mockResolvedValue([
+        { date: today, tss: 30, ctl: 75, atl: 95 }
+      ] as any)
 
       const result = await getCurrentFitnessSummary('user1', undefined, {
         adjustForTodayUncompletedPlannedTSS: true,

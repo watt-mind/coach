@@ -5,7 +5,7 @@
         <template #leading>
           <UButton
             :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            icon="i-heroicons-arrow-left"
+            icon="i-ph-arrow-left-bold"
             color="neutral"
             variant="ghost"
             to="/recommendations"
@@ -14,7 +14,7 @@
         <template #right>
           <div v-if="rec" class="flex items-center gap-2">
             <UButton
-              icon="i-heroicons-chat-bubble-left-right"
+              icon="i-ph-chat-circle-dots-bold"
               color="primary"
               variant="solid"
               size="sm"
@@ -34,7 +34,7 @@
                   ? $t({ key: 'a11y_unpin', ns: 'common' })
                   : $t({ key: 'a11y_pin', ns: 'common' })
               "
-              :icon="rec.isPinned ? 'i-heroicons-paper-clip-solid' : 'i-heroicons-paper-clip'"
+              :icon="rec.isPinned ? 'i-ph-push-pin-fill' : 'i-ph-push-pin-bold'"
               :color="rec.isPinned ? 'primary' : 'neutral'"
               variant="ghost"
               @click="
@@ -49,29 +49,31 @@
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 space-y-6 sm:space-y-10 pb-24">
+      <div class="mx-auto w-full max-w-4xl">
         <div v-if="pending" class="flex justify-center py-12">
-          <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
+          <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
         </div>
 
         <div v-else-if="rec" class="space-y-6 sm:space-y-8">
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted px-4 sm:px-0">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted px-1 sm:px-0">
             {{ rec.title }}
           </h1>
 
           <!-- Main Content Section -->
-          <div class="grid grid-cols-1 lg:grid-cols-3 gap-0 lg:gap-6">
-            <!-- Left: Main Detail (2/3) -->
-            <div class="lg:col-span-2 space-y-0 sm:space-y-6">
+          <div>
+            <div class="space-y-4 sm:space-y-6">
               <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }">
                 <template #header>
-                  <div class="flex items-center justify-between">
-                    <div class="flex items-center gap-2">
+                  <div class="flex items-start justify-between gap-3">
+                    <div class="flex flex-wrap items-center gap-2">
                       <UBadge :color="priorityColor" variant="subtle">
-                        {{ upperFirst(formatPriority(rec.priority)) }}
+                        {{ formatPriority(rec.priority) }}
                       </UBadge>
                       <UBadge color="neutral" variant="soft">
                         {{ enumLabel(rec.sourceType) }} / {{ metricLabel(rec.metric) }}
+                      </UBadge>
+                      <UBadge v-if="rec.period" color="neutral" variant="soft">
+                        {{ t('detail_days', { count: rec.period }) }}
                       </UBadge>
                     </div>
                     <div class="text-xs text-muted">
@@ -88,30 +90,20 @@
                 </div>
 
                 <template #footer>
-                  <div class="flex flex-wrap items-center justify-between w-full gap-3">
-                    <div
-                      class="flex flex-wrap items-center gap-3 w-full sm:w-auto justify-center sm:justify-start"
-                    >
+                  <div class="flex flex-wrap items-center gap-2">
+                    <template v-if="rec.status === 'ACTIVE'">
                       <UButton
-                        v-if="!rec.implementationGuide"
-                        icon="i-heroicons-sparkles"
                         color="primary"
-                        variant="soft"
-                        :loading="generatingGuide"
+                        icon="i-ph-check-bold"
                         @click="
                           () => {
-                            void generateGuide()
+                            void updateStatus('COMPLETED')
                           }
                         "
                       >
-                        {{ t('detail_generate_plan') }}
+                        {{ t('detail_mark_complete') }}
                       </UButton>
-                      <AiFeedback v-if="rec.llmUsageId" :llm-usage-id="rec.llmUsageId" />
-                    </div>
-
-                    <div class="flex items-center justify-end gap-3 w-full sm:w-auto">
                       <UButton
-                        v-if="rec.status === 'ACTIVE'"
                         color="neutral"
                         variant="ghost"
                         @click="
@@ -122,80 +114,82 @@
                       >
                         {{ t('detail_dismiss') }}
                       </UButton>
-                      <UButton
-                        v-if="rec.status === 'ACTIVE'"
-                        color="success"
-                        variant="soft"
-                        icon="i-heroicons-check"
-                        class="font-semibold"
-                        @click="
-                          () => {
-                            void updateStatus('COMPLETED')
-                          }
-                        "
-                      >
-                        {{ t('detail_mark_complete') }}
-                      </UButton>
-                      <UBadge v-else color="neutral" variant="solid" class="font-semibold">
-                        {{ formatStatus(rec.status) }}
-                      </UBadge>
-                    </div>
+                    </template>
+                    <UBadge v-else color="neutral" variant="soft">
+                      {{ formatStatus(rec.status) }}
+                    </UBadge>
+                    <UButton
+                      v-if="!rec.implementationGuide"
+                      icon="i-ph-sparkle-bold"
+                      color="neutral"
+                      variant="outline"
+                      :loading="generatingGuide"
+                      @click="
+                        () => {
+                          void generateGuide()
+                        }
+                      "
+                    >
+                      {{ t('detail_generate_plan') }}
+                    </UButton>
+                    <AiFeedback
+                      v-if="rec.llmUsageId"
+                      :llm-usage-id="rec.llmUsageId"
+                      class="ml-auto"
+                    />
                   </div>
                 </template>
               </UCard>
 
               <!-- Action Plan / Implementation Guide -->
               <div v-if="rec.implementationGuide" class="space-y-4">
-                <h3
-                  class="text-base font-semibold text-highlighted px-4 sm:px-0 flex items-center gap-2"
+                <h2
+                  class="text-base font-semibold text-highlighted px-1 sm:px-0 flex items-center gap-2"
                 >
-                  <UIcon
-                    name="i-heroicons-clipboard-document-list"
-                    class="w-6 h-6 text-primary-500"
-                  />
+                  <UIcon name="i-ph-clipboard-text-bold" class="w-6 h-6 text-primary" />
                   {{ t('detail_action_plan') }}
-                </h3>
+                </h2>
 
-                <div class="grid gap-0 sm:gap-6">
+                <div class="grid gap-3 sm:gap-6">
                   <!-- Strategy Summary -->
                   <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }">
-                    <h4 class="text-sm font-semibold text-highlighted mb-2 flex items-center gap-2">
-                      <UIcon name="i-heroicons-light-bulb" class="w-5 h-5 text-yellow-500" />
+                    <h3 class="text-sm font-semibold text-highlighted mb-2 flex items-center gap-2">
+                      <UIcon name="i-ph-lightbulb-bold" class="w-5 h-5 text-primary" />
                       {{ t('detail_strategy') }}
-                    </h4>
+                    </h3>
                     <p class="text-default leading-relaxed">
                       <GlossaryText :text="rec.implementationGuide.strategy_summary" />
                     </p>
                   </UCard>
 
                   <!-- Key Actions -->
-                  <div class="grid grid-cols-1 md:grid-cols-2 gap-0 md:gap-4">
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
                     <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }" class="h-full">
-                      <h4
+                      <h3
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
-                        <UIcon name="i-heroicons-play-circle" class="w-5 h-5 text-green-500" />
+                        <UIcon name="i-ph-play-circle-bold" class="w-5 h-5 text-primary" />
                         {{ t('detail_key_actions') }}
-                      </h4>
+                      </h3>
                       <ul class="space-y-2">
                         <li
                           v-for="(action, i) in rec.implementationGuide.key_actions"
                           :key="i"
                           class="flex items-start gap-2 text-sm text-default"
                         >
-                          <span class="font-semibold text-primary-500">{{ Number(i) + 1 }}.</span>
+                          <span class="font-semibold text-primary">{{ Number(i) + 1 }}.</span>
                           <GlossaryText :text="action" />
                         </li>
                       </ul>
                     </UCard>
 
                     <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }" class="h-full">
-                      <h4
+                      <h3
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
-                        <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-purple-500" />
+                        <UIcon name="i-ph-sparkle-bold" class="w-5 h-5 text-primary" />
                         {{ t('detail_pro_tips') }}
-                      </h4>
+                      </h3>
                       <ul class="space-y-2">
                         <li
                           v-for="(tip, i) in rec.implementationGuide.tips_and_tricks"
@@ -203,8 +197,8 @@
                           class="flex items-start gap-2 text-sm text-default"
                         >
                           <UIcon
-                            name="i-heroicons-check-circle"
-                            class="w-4 h-4 text-purple-400 mt-0.5 shrink-0"
+                            name="i-ph-check-circle-bold"
+                            class="w-4 h-4 text-muted mt-0.5 shrink-0"
                           />
                           <GlossaryText :text="tip" />
                         </li>
@@ -213,45 +207,33 @@
                   </div>
 
                   <!-- Pitfalls & Metrics -->
-                  <div class="grid grid-cols-1 md:grid-cols-2 gap-0 md:gap-4">
-                    <UCard
-                      :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }"
-                      class="bg-red-50/50 dark:bg-red-900/10 border-red-100 dark:border-red-900/30"
-                    >
-                      <h4
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
+                    <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }">
+                      <h3
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
-                        <UIcon
-                          name="i-heroicons-exclamation-triangle"
-                          class="w-5 h-5 text-red-500"
-                        />
+                        <UIcon name="i-ph-warning-bold" class="w-5 h-5 text-error" />
                         {{ t('detail_watch_out') }}
-                      </h4>
+                      </h3>
                       <ul class="space-y-2">
                         <li
                           v-for="(pitfall, i) in rec.implementationGuide.common_pitfalls"
                           :key="i"
                           class="flex items-start gap-2 text-sm text-default"
                         >
-                          <UIcon
-                            name="i-heroicons-x-mark"
-                            class="w-4 h-4 text-red-400 mt-0.5 shrink-0"
-                          />
+                          <UIcon name="i-ph-x-bold" class="w-4 h-4 text-muted mt-0.5 shrink-0" />
                           <GlossaryText :text="pitfall" />
                         </li>
                       </ul>
                     </UCard>
 
-                    <UCard
-                      :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }"
-                      class="bg-green-50/50 dark:bg-green-900/10 border-green-100 dark:border-green-900/30"
-                    >
-                      <h4
+                    <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }">
+                      <h3
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
-                        <UIcon name="i-heroicons-chart-bar" class="w-5 h-5 text-green-600" />
+                        <UIcon name="i-ph-chart-bar-bold" class="w-5 h-5 text-primary" />
                         {{ t('detail_success_indicators') }}
-                      </h4>
+                      </h3>
                       <ul class="space-y-2">
                         <li
                           v-for="(metric, i) in rec.implementationGuide.success_metrics"
@@ -259,8 +241,8 @@
                           class="flex items-start gap-2 text-sm text-default"
                         >
                           <UIcon
-                            name="i-heroicons-arrow-trending-up"
-                            class="w-4 h-4 text-green-500 mt-0.5 shrink-0"
+                            name="i-ph-trend-up-bold"
+                            class="w-4 h-4 text-success mt-0.5 shrink-0"
                           />
                           <GlossaryText :text="metric" />
                         </li>
@@ -279,17 +261,17 @@
               </div>
 
               <!-- Evolution History -->
-              <div v-if="hasHistoryTimeline" class="space-y-4">
-                <h3 class="text-base font-semibold text-highlighted px-4 sm:px-0">
+              <div v-if="sortedHistory.length > 0" class="space-y-4">
+                <h2 class="text-base font-semibold text-highlighted px-1 sm:px-0">
                   {{ t('detail_history') }}
-                </h3>
+                </h2>
                 <div class="relative ml-4 pl-6 border-l-2 border-default space-y-8">
                   <div v-for="(item, idx) in sortedHistory" :key="idx" class="relative">
                     <div
-                      class="absolute -left-[29px] top-1.5 w-3.5 h-3.5 rounded-full border-2 border-white dark:border-gray-900 bg-gray-400"
+                      class="absolute -left-[29px] top-1.5 w-3.5 h-3.5 rounded-full border-2 border-(--ui-bg) bg-accented"
                     ></div>
 
-                    <div class="bg-muted/50 rounded-xl p-5 shadow-sm space-y-3">
+                    <div class="bg-muted rounded-xl p-5 space-y-3">
                       <div class="flex items-center justify-between">
                         <span class="text-xs font-mono text-muted">
                           {{ formatDate(item.date) }}
@@ -301,9 +283,9 @@
 
                       <div
                         v-if="item.reason"
-                        class="text-sm font-semibold text-primary-600 dark:text-primary-400 flex items-center gap-1.5"
+                        class="text-sm font-semibold text-primary flex items-center gap-1.5"
                       >
-                        <UIcon name="i-heroicons-sparkles" class="w-4 h-4" />
+                        <UIcon name="i-ph-sparkle-bold" class="w-4 h-4" />
                         {{ t('detail_update_reason') }} <GlossaryText :text="item.reason" />
                       </div>
 
@@ -319,61 +301,12 @@
                   </div>
                 </div>
               </div>
-              <div v-else-if="hasUnsupportedHistory" class="space-y-4">
-                <h3 class="text-base font-semibold text-highlighted px-4 sm:px-0">
-                  {{ t('detail_history') }}
-                </h3>
-                <p class="text-sm text-muted px-4 sm:px-0">
-                  {{ t('detail_history_unavailable') }}
-                </p>
-              </div>
-            </div>
-
-            <!-- Right: Meta Info (1/3) -->
-            <div class="space-y-0 sm:space-y-6">
-              <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }">
-                <template #header>
-                  <h3 class="text-base font-semibold text-highlighted">
-                    {{ t('detail_meta_details') }}
-                  </h3>
-                </template>
-                <div class="space-y-4">
-                  <div>
-                    <div class="text-xs font-medium text-muted mb-1">
-                      {{ t('detail_priority') }}
-                    </div>
-                    <UBadge :color="priorityColor" variant="subtle" class="font-semibold">
-                      {{ upperFirst(formatPriority(rec.priority)) }}
-                    </UBadge>
-                  </div>
-                  <div>
-                    <div class="text-xs font-medium text-muted mb-1">
-                      {{ t('detail_metric') }}
-                    </div>
-                    <div class="font-medium text-sm">{{ metricLabel(rec.metric) }}</div>
-                  </div>
-                  <div>
-                    <div class="text-xs font-medium text-muted mb-1">
-                      {{ t('detail_source') }}
-                    </div>
-                    <div class="font-medium text-sm">{{ enumLabel(rec.sourceType) }}</div>
-                  </div>
-                  <div v-if="rec.period">
-                    <div class="text-xs font-medium text-muted mb-1">
-                      {{ t('detail_period') }}
-                    </div>
-                    <div class="font-medium text-sm">
-                      {{ t('detail_days', { count: rec.period }) }}
-                    </div>
-                  </div>
-                </div>
-              </UCard>
             </div>
           </div>
         </div>
 
         <div v-else class="text-center py-20">
-          <UIcon name="i-heroicons-exclamation-circle" class="w-12 h-12 mx-auto text-muted mb-4" />
+          <UIcon name="i-ph-warning-circle-bold" class="w-12 h-12 mx-auto text-muted mb-4" />
           <h2 class="text-lg font-semibold text-highlighted mb-2">
             {{ t('detail_not_found_title') }}
           </h2>
@@ -389,6 +322,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
   const { t } = useTranslate('recommendations')
+  const { t: tGoals } = useTranslate('goals')
   const route = useRoute()
   const recId = route.params.id as string
   const toast = useToast()
@@ -407,7 +341,9 @@
   useHead({ title: () => rec.value?.title || t.value('detail_page_title') })
 
   const formatPriority = (priority: string) =>
-    ['high', 'medium', 'low'].includes(priority) ? t.value(`detail_priority_${priority}`) : priority
+    ['high', 'medium', 'low'].includes(priority)
+      ? tGoals.value(`card_priority_${priority}`)
+      : priority
 
   const formatStatus = (status: string) =>
     ['ACTIVE', 'COMPLETED', 'DISMISSED'].includes(status)
@@ -427,21 +363,8 @@
     }
   })
 
-  // `history` is a Prisma Json column carrying two schemas: an append-only
-  // array of history items, or a single threshold-detection object
-  // ({ oldValue, newValue, ... }). Only the array renders as a timeline.
-  const hasHistoryTimeline = computed(
-    () => Array.isArray(rec.value?.history) && rec.value.history.length > 0
-  )
-  const hasUnsupportedHistory = computed(
-    () => rec.value?.history != null && !Array.isArray(rec.value?.history)
-  )
-
-  const sortedHistory = computed(() => {
-    if (!hasHistoryTimeline.value) return []
-    // Sort descending by date (newest first)
-    return [...rec.value.history].reverse()
-  })
+  // Sort descending by date (newest first)
+  const sortedHistory = computed(() => [...(rec.value?.history ?? [])].reverse())
 
   const formatDate = (d: string) => format(d)
   const formatShortDate = (d: string) => formatShort(d)
@@ -449,47 +372,57 @@
   // Implementation Guide Logic
   const generatingGuide = ref(false)
 
+  const guidePoll = useComponentInterval()
+
   async function generateGuide() {
+    guidePoll.stop()
     generatingGuide.value = true
     try {
       await $fetch<any, string & {}>(`/api/recommendations/${recId}/guide`, {
         method: 'POST'
       })
+      // The page may have been left while the request was running
+      if (guidePoll.isDisposed()) return
 
       toast.add({
         title: t.value('detail_toast_generating_title'),
         description: t.value('detail_toast_generating_description'),
         color: 'info',
-        icon: 'i-heroicons-sparkles'
+        icon: 'i-ph-sparkle-bold'
       })
 
       // Poll for result
       let attempts = 0
       const maxAttempts = 30 // 60s
-      const poll = setInterval(async () => {
+      const giveUp = () => {
+        guidePoll.stop()
+        generatingGuide.value = false
+        toast.add({
+          title: t.value('detail_toast_timeout_title'),
+          description: t.value('detail_toast_timeout_description'),
+          color: 'warning'
+        })
+      }
+      guidePoll.start(async () => {
         attempts++
         try {
           // Silent background refresh
           const updatedRec = await ($fetch as any)(`/api/recommendations/${recId}`)
+          if (guidePoll.isDisposed()) return
           if (rec.value) {
             rec.value = updatedRec
           }
 
           if (updatedRec?.implementationGuide) {
-            clearInterval(poll)
+            guidePoll.stop()
             generatingGuide.value = false
             toast.add({ title: t.value('detail_toast_ready'), color: 'success' })
           } else if (attempts >= maxAttempts) {
-            clearInterval(poll)
-            generatingGuide.value = false
-            toast.add({
-              title: t.value('detail_toast_timeout_title'),
-              description: t.value('detail_toast_timeout_description'),
-              color: 'warning'
-            })
+            giveUp()
           }
         } catch (e) {
           console.error('Polling error', e)
+          if (!guidePoll.isDisposed() && attempts >= maxAttempts) giveUp()
         }
       }, 2000)
     } catch (e) {

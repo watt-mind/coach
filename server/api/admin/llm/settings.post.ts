@@ -90,6 +90,7 @@ export default defineEventHandler(async (event) => {
 
     return { success: true }
   } catch (error: any) {
+    if (error?.statusCode) throw error
     console.error('[Admin] Failed to update LLM settings:', error)
     throw createError({ statusCode: 500, statusMessage: 'Internal Server Error' })
   }

@@ -2,14 +2,15 @@
   <div class="space-y-6 animate-fade-in">
     <div class="flex items-center justify-between">
       <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
-        <UIcon name="i-heroicons-trophy" class="w-5 h-5 text-primary" />
+        <UIcon name="i-ph-trophy-bold" class="w-5 h-5 text-primary" />
         {{ t('goals_settings_title') }}
       </h2>
       <UButton
         v-if="!showWizard"
-        variant="soft"
+        color="neutral"
+        variant="outline"
         size="sm"
-        icon="i-heroicons-plus"
+        icon="i-ph-plus-bold"
         @click="
           () => {
             showWizard = true
@@ -29,7 +30,7 @@
             </h3>
             <UButton
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-              icon="i-heroicons-x-mark"
+              icon="i-ph-x-bold"
               variant="ghost"
               size="sm"
               @click="
@@ -53,21 +54,13 @@
       <USkeleton v-for="i in 2" :key="i" class="h-32 w-full" />
     </div>
 
-    <div
+    <UiEmptyState
       v-else-if="goals.length === 0 && !showWizard"
-      class="text-center py-12 border-2 border-dashed border-default rounded-lg"
+      icon="i-ph-trophy-bold"
+      :title="t('goals_settings_empty_title')"
+      :description="t('goals_settings_empty_description')"
     >
-      <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-elevated mb-4">
-        <UIcon name="i-heroicons-trophy" class="w-6 h-6 text-dimmed" />
-      </div>
-      <h3 class="text-base font-semibold text-highlighted">
-        {{ t('goals_settings_empty_title') }}
-      </h3>
-      <p class="text-muted mt-1 mb-6">
-        {{ t('goals_settings_empty_description') }}
-      </p>
       <UButton
-        color="primary"
         @click="
           () => {
             showWizard = true
@@ -75,9 +68,9 @@
         "
         >{{ t('goals_settings_create_first') }}</UButton
       >
-    </div>
+    </UiEmptyState>
 
-    <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <div v-else class="grid grid-cols-1 items-start md:grid-cols-2 gap-4">
       <GoalCard
         v-for="goal in goals"
         :key="goal.id"

@@ -17,7 +17,7 @@
           :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
           color="neutral"
           variant="ghost"
-          icon="i-heroicons-x-mark"
+          icon="i-ph-x-bold"
           @click="
             () => {
               isOpen = false
@@ -39,8 +39,8 @@
           </UFormField>
           <UButton
             color="neutral"
-            variant="soft"
-            icon="i-heroicons-magnifying-glass"
+            variant="outline"
+            icon="i-ph-magnifying-glass-bold"
             class="mb-[2px]"
             @click="
               () => {
@@ -97,7 +97,7 @@
           v-if="isEditing"
           color="error"
           variant="soft"
-          icon="i-heroicons-trash"
+          icon="i-ph-trash-bold"
           @click="
             () => {
               void onDelete()
@@ -109,7 +109,7 @@
         <div class="flex gap-2 ml-auto">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isOpen = false
@@ -145,6 +145,8 @@
   import { z } from 'zod'
   import { ABSORPTION_PROFILES, normalizeAbsorptionType } from '~/utils/nutrition-absorption'
   import type { FoodItemPayload } from './FoodSearchModal.vue'
+
+  const { serverError } = useServerMessage()
 
   const { t } = useTranslate('nutrition')
 
@@ -297,8 +299,7 @@
       }
       toast.add({
         title: t.value('save_failed'),
-        description:
-          (e as any)?.data?.message || (e as any)?.message || t.value('save_failed_desc'),
+        description: serverError(e as any) || (e as any)?.message || t.value('save_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -328,8 +329,7 @@
       console.error('Delete error:', e)
       toast.add({
         title: t.value('delete_failed'),
-        description:
-          (e as any)?.data?.message || (e as any)?.message || t.value('delete_failed_desc'),
+        description: serverError(e as any) || (e as any)?.message || t.value('delete_failed_desc'),
         color: 'error'
       })
       // The entry is gone or was moved elsewhere, so reload the list behind the dialog

@@ -13,7 +13,9 @@
     "per_month": "/ hó",
     "per_year": "/ év",
     "save_pct": "Spórolj {pct}%",
-    "price_per_mo": "{price}/hó"
+    "price_per_mo": "{price}/hó",
+    "a_month": "havonta",
+    "or_a_year": "vagy {price} évente"
   },
   "btn": {
     "choose_supporter": "Supporter választása",
@@ -30,10 +32,9 @@
     "upgrade_pro": "Váltás Pro csomagra"
   },
   "cancel_anytime": "Bármikor lemondható. Azonnali visszaváltás az ingyenes csomagra.",
-  "description": "Kezdd ingyen, 14 napos teljes hozzáféréssel, és csak akkor válts magasabb csomagra, ha többre van szükséged.",
+  "description": "14 nap után a fiókod a Free csomagra vált. Bármikor válthatsz feljebb. Ha aznap újra kérdezel, például a napi bejelentkezésed után, az még egy javaslatnak számít.",
   "guarantee": "A fizetős csomagokra 14 napos pénz-visszafizetési garancia jár. Az ingyenes kezdéshez nem kell bankkártya.",
-  "headline": "Csomagok minden sportolónak",
-  "label": "ÁRAZÁS",
+  "headline": "A napi javaslat minden csomagban benne van",
   "modal": {
     "cancel": "Mégse",
     "confirm_change": "Módosítás megerősítése",
@@ -52,29 +53,28 @@
   },
   "plan": {
     "free": {
-      "description": "A legokosabb edzésnapló, amit valaha használtál.",
-      "feature_1": "Korlátlan adatelőzmény",
+      "name": "Free",
+      "description": "Kérésre",
+      "feature_1": "Naponta legfeljebb 2 javaslat",
       "feature_2": "Kézi szinkronizálás",
-      "feature_3": "Igény szerinti elemzés",
-      "feature_4": "Gyors AI-elemzés",
-      "name": "Ingyenes"
+      "feature_3": "Edzéselemzés kérésre",
+      "feature_4": "Teljes edzésnapló"
     },
     "pro": {
-      "description": "A digitális ikertestvéred és edződ, teljes körű szolgáltatással.",
-      "feature_1": "Adaptív versenystratégia és periodizált tervezés",
-      "feature_2": "Átgondolt AI-edzői javaslatok forgatókönyv-elemzéssel",
-      "feature_3": "Proaktív figyelmeztetések a készenlétről és a túlterhelés veszélyéről",
-      "feature_4": "Fejlett trendelemzés hosszú távú előrejelzésekkel",
-      "feature_5": "Elsőbbségi feldolgozás és gyorsabb válaszidő",
-      "name": "Pro"
+      "name": "Pro",
+      "description": "Figyelmeztetések és versenyterv",
+      "feature_1": "Naponta legfeljebb 20 javaslat",
+      "feature_2": "Minden, ami a Supporterben van",
+      "feature_3": "Jelez túlterhelésnél",
+      "feature_4": "Részletes edzéselemzés"
     },
     "supporter": {
-      "description": "Automatikus elemzések az edző nélkül készülő sportolóknak.",
-      "feature_1": "Az edzések és egészségügyi mutatók automatikus szinkronizálása",
-      "feature_2": "Automatikus AI-elemzés minden új tevékenység után",
-      "feature_3": "Elsőbbségi feldolgozás csúcsidőben",
-      "feature_4": "Megbízható trendkövetés és heti összefoglalók",
-      "name": "Supporter"
+      "name": "Supporter",
+      "description": "Magától szinkronizál és értékel",
+      "feature_1": "Naponta legfeljebb 5 javaslat",
+      "feature_2": "Automatikus szinkronizálás",
+      "feature_3": "Minden edzésedet értékeli",
+      "feature_4": "Heti összefoglaló"
     }
   },
   "upgrade_modal": {
@@ -82,7 +82,7 @@
     "close": "Bezárás",
     "compare_plans": "Összes csomag összehasonlítása",
     "default_title": "Váltás magasabb csomagra",
-    "eyebrow": "Megoldás a csúcsteljesítményhez",
+    "eyebrow": "Hozz ki többet a Coach Wattsból",
     "maintenance_body": "Az előfizetési rendszerünkön jelenleg karbantartást végzünk. Nézz vissza később!",
     "maintenance_title": "Az előfizetés átmenetileg nem érhető el",
     "maybe_later": "Talán később",
@@ -94,5 +94,14 @@
   "plan_card_current_plan": "Jelenlegi csomag",
   "plan_card_upgrade": "Váltás magasabb csomagra",
   "page_meta_title": "Árak",
-  "page_meta_description": "Válaszd ki az állóképességi edzésedhez illő csomagot, az ingyenes követéstől a profi AI-edzésig."
+  "page_meta_description": "Hasonlítsd össze a Coach Watts Free, Supporter és Pro csomagját: napi javaslatok, szinkronizálás, edzéselemzések és árak.",
+  "limits": {
+    "title": "A csomagok korlátai",
+    "activity_recommendation": "Napi javaslatok",
+    "chat": "Chatüzenetek 4 óránként",
+    "workout_analysis": "Edzéselemzések hetente",
+    "generate_structured_workout": "Létrehozott edzések hetente",
+    "weekly_plan_generation": "Létrehozott heti tervek hetente",
+    "nutrition_analysis": "Étkezéselemzések hetente"
+  }
 }

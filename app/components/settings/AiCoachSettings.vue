@@ -2,8 +2,8 @@
   <UCard>
     <template #header>
       <div class="flex items-center gap-2">
-        <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary" />
-        <h2 class="text-lg font-semibold text-highlighted">{{ t('ai_coach_header') }}</h2>
+        <UIcon name="i-ph-sparkle-bold" class="w-5 h-5 text-primary" />
+        <h2 class="text-lg font-semibold text-highlighted">{{ t('coach_card_title') }}</h2>
       </div>
     </template>
 
@@ -14,18 +14,19 @@
         <p class="text-sm text-muted mb-3">
           {{ t('coach_section_personality_desc') }}
         </p>
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div class="flex flex-wrap items-center gap-3">
           <USelect
             v-model="localSettings.aiPersona"
+            :aria-label="t('coach_section_personality')"
             :items="personaOptions"
             size="lg"
-            class="min-w-0 flex-1"
+            class="min-w-44 flex-1"
             @update:model-value="handleChange"
           />
           <UButton
             color="neutral"
-            variant="soft"
-            icon="i-heroicons-speaker-wave"
+            variant="outline"
+            icon="i-ph-speaker-high-bold"
             :label="t('coach_voice_button')"
             @click="
               () => {
@@ -44,6 +45,8 @@
           <div
             v-for="model in modelOptions"
             :key="model.value"
+            v-press="!isModelAvailable(model)"
+            data-mouse-shortcut
             class="flex items-start gap-3 p-4 border rounded-lg cursor-pointer hover:border-primary transition-colors relative"
             :class="{
               'border-primary bg-primary/5': localSettings.aiModelPreference === model.value,
@@ -56,10 +59,11 @@
             "
           >
             <input
+              :aria-label="model.label"
               type="radio"
               :checked="localSettings.aiModelPreference === model.value"
               :disabled="!isModelAvailable(model)"
-              class="mt-1"
+              class="mt-1 accent-primary"
             />
             <div class="flex-1">
               <div class="flex items-center gap-2">
@@ -68,7 +72,7 @@
                   <UBadge color="primary" variant="subtle" size="sm">{{
                     t('billing_tier_pro')
                   }}</UBadge>
-                  <UIcon name="i-heroicons-lock-closed" class="w-4 h-4 text-muted" />
+                  <UIcon name="i-ph-lock-simple-bold" class="w-4 h-4 text-muted" />
                 </div>
               </div>
               <div class="text-sm text-muted mt-1">{{ model.description }}</div>

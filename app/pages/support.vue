@@ -1,163 +1,97 @@
 <template>
-  <div class="py-24 sm:py-32">
-    <UContainer>
-      <div class="mx-auto max-w-2xl text-center mb-16">
-        <h1 class="text-3xl font-bold tracking-tight text-gray-900 dark:text-white sm:text-4xl">
-          {{ t('title') }}
-        </h1>
-        <p class="mt-4 text-lg text-gray-600 dark:text-gray-300">
-          {{ t('subtitle') }}
-        </p>
+  <div>
+    <section class="brand-surface bg-default">
+      <div class="public-wrap py-10 lg:py-16">
+        <h1 class="public-title">{{ t('title') }}</h1>
+        <p class="public-lead mt-4">{{ t('subtitle') }}</p>
       </div>
+    </section>
 
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 max-w-6xl mx-auto">
-        <!-- Community Support -->
-        <UCard>
-          <template #header>
-            <div class="flex items-center gap-3">
-              <UIcon name="i-simple-icons-discord" class="w-8 h-8 text-[#5865F2]" />
-              <h2 class="text-xl font-semibold">{{ t('community.title') }}</h2>
-            </div>
-          </template>
-
-          <p class="text-gray-600 dark:text-gray-300 mb-6">{{ t('community.desc') }}</p>
-
-          <template #footer>
+    <section class="public-section">
+      <div class="public-wrap">
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <div
+            v-for="channel in channels"
+            :key="channel.id"
+            class="flex flex-col items-start rounded-xl border border-default bg-default p-6"
+          >
+            <h2 class="text-lg font-semibold text-highlighted">{{ t(`${channel.id}.title`) }}</h2>
+            <p class="mt-2 mb-6 text-muted">{{ t(`${channel.id}.desc`) }}</p>
             <UButton
-              to="https://discord.gg/dPYkzg49T9"
-              target="_blank"
-              color="primary"
-              variant="solid"
-              block
-              icon="i-simple-icons-discord"
-            >
-              {{ t('community.btn') }}
-            </UButton>
-          </template>
-        </UCard>
-
-        <!-- GitHub Issues -->
-        <UCard>
-          <template #header>
-            <div class="flex items-center gap-3">
-              <UIcon name="i-simple-icons-github" class="w-8 h-8 text-gray-900 dark:text-white" />
-              <h2 class="text-xl font-semibold">{{ t('github.title') }}</h2>
-            </div>
-          </template>
-
-          <p class="text-gray-600 dark:text-gray-300 mb-6">{{ t('github.desc') }}</p>
-
-          <template #footer>
-            <UButton
-              to="https://github.com/newpush/coach/issues"
-              target="_blank"
+              :to="channel.to"
+              :target="channel.external ? '_blank' : undefined"
+              :icon="channel.icon"
               color="neutral"
-              variant="solid"
-              block
-              icon="i-simple-icons-github"
+              variant="outline"
+              size="xl"
+              class="mt-auto"
             >
-              {{ t('github.btn') }}
+              {{ t(`${channel.id}.btn`) }}
             </UButton>
-          </template>
-        </UCard>
+          </div>
+        </div>
 
-        <!-- Email Support -->
-        <UCard>
-          <template #header>
-            <div class="flex items-center gap-3">
-              <UIcon name="i-heroicons-envelope" class="w-8 h-8 text-primary-500" />
-              <h2 class="text-xl font-semibold">{{ t('email.title') }}</h2>
-            </div>
-          </template>
+        <div class="mt-4 rounded-xl border border-default bg-default p-6 lg:p-10">
+          <h2 class="text-lg font-semibold text-highlighted">{{ t('form.title') }}</h2>
 
-          <p class="text-gray-600 dark:text-gray-300 mb-6">{{ t('email.desc') }}</p>
-
-          <template #footer>
-            <UButton
-              to="mailto:support@coachwatts.com"
-              color="neutral"
-              variant="solid"
-              block
-              icon="i-heroicons-envelope"
-            >
-              {{ t('email.btn') }}
-            </UButton>
-          </template>
-        </UCard>
-      </div>
-
-      <!-- Contact Form -->
-      <div class="mt-16 max-w-6xl mx-auto">
-        <UCard>
-          <template #header>
-            <div class="flex items-center gap-3">
-              <UIcon name="i-heroicons-chat-bubble-left-right" class="w-8 h-8 text-primary-500" />
-              <h2 class="text-xl font-semibold">{{ t('form.title') }}</h2>
-            </div>
-          </template>
-
-          <UForm :state="form" class="grid grid-cols-1 md:grid-cols-2 gap-6" @submit="sendMessage">
+          <UForm
+            :state="form"
+            :validate="validate"
+            :validate-on="['input']"
+            novalidate
+            class="mt-6 grid max-w-3xl grid-cols-1 gap-6 md:grid-cols-2"
+            @submit="sendMessage"
+            @error="focusFirstError"
+          >
             <template v-if="!isAuthenticated">
-              <UFormField :label="t('form.name')" name="name" required class="col-span-1">
+              <UFormField :label="t('form.name')" name="name" required>
                 <UInput
                   v-model="form.name"
                   :placeholder="t('form.name_placeholder')"
+                  size="xl"
                   class="w-full"
                 />
               </UFormField>
-              <UFormField :label="t('form.email')" name="email" required class="col-span-1">
+              <UFormField :label="t('form.email')" name="email" required>
                 <UInput
                   v-model="form.email"
                   type="email"
                   :placeholder="translate('form.email_placeholder', 'your@email.com')"
+                  size="xl"
                   class="w-full"
                 />
               </UFormField>
             </template>
-            <template v-else>
-              <div class="col-span-1 md:col-span-2">
-                <p class="text-sm text-gray-500">
-                  {{ t('form.sending_as') }} <strong>{{ user?.name || user?.email }}</strong>
-                </p>
-              </div>
-            </template>
+            <p v-else class="text-muted md:col-span-2">
+              {{ t('form.sending_as') }} <strong>{{ user?.name || user?.email }}</strong>
+            </p>
 
-            <UFormField
-              :label="t('form.subject')"
-              name="subject"
-              required
-              class="col-span-1 md:col-span-2"
-            >
+            <UFormField :label="t('form.subject')" name="subject" required class="md:col-span-2">
               <UInput
                 v-model="form.subject"
                 :placeholder="t('form.subject_placeholder')"
+                size="xl"
                 class="w-full"
               />
             </UFormField>
 
-            <UFormField
-              :label="t('form.message')"
-              name="message"
-              required
-              class="col-span-1 md:col-span-2"
-            >
+            <UFormField :label="t('form.message')" name="message" required class="md:col-span-2">
               <UTextarea
                 v-model="form.message"
                 :rows="5"
                 :placeholder="t('form.message_placeholder')"
+                size="xl"
                 class="w-full"
               />
             </UFormField>
 
-            <div class="col-span-1 md:col-span-2 flex justify-end">
-              <UButton type="submit" :loading="loading" color="primary" size="lg">
-                {{ t('form.submit') }}
-              </UButton>
+            <div class="md:col-span-2">
+              <UButton type="submit" :loading="loading" size="xl">{{ t('form.submit') }}</UButton>
             </div>
           </UForm>
-        </UCard>
+        </div>
       </div>
-    </UContainer>
+    </section>
   </div>
 </template>
 
@@ -175,6 +109,27 @@
   const user = computed(() => session.value?.user)
   const toast = useToast()
 
+  const channels = [
+    {
+      id: 'community',
+      to: 'https://discord.gg/dPYkzg49T9',
+      external: true,
+      icon: 'i-simple-icons-discord'
+    },
+    {
+      id: 'github',
+      to: 'https://github.com/watt-mind/coach/issues',
+      external: true,
+      icon: 'i-simple-icons-github'
+    },
+    {
+      id: 'email',
+      to: 'mailto:support@coachwatts.com',
+      external: false,
+      icon: 'i-ph-envelope-simple-bold'
+    }
+  ]
+
   const loading = ref(false)
   const form = reactive({
     name: '',
@@ -183,16 +138,15 @@
     message: ''
   })
 
-  async function sendMessage() {
-    if (!isAuthenticated.value && (!form.name || !form.email)) {
-      toast.add({ title: translate('toast.missing_fields'), color: 'error' })
-      return
-    }
-    if (!form.subject || !form.message) {
-      toast.add({ title: translate('toast.missing_content'), color: 'error' })
-      return
-    }
+  const { t: tCommon } = useTranslate('common')
+  const validate = () =>
+    requiredFieldErrors(
+      form,
+      isAuthenticated.value ? ['subject', 'message'] : ['name', 'email', 'subject', 'message'],
+      { required: tCommon.value('validation_required'), email: tCommon.value('validation_email') }
+    )
 
+  async function sendMessage() {
     loading.value = true
     try {
       await $fetch<any, string & {}>('/api/support/send', {
@@ -218,13 +172,12 @@
   }
 
   definePageMeta({
-    layout: 'home',
-    colorMode: 'dark',
+    layout: 'public',
     auth: false
   })
 
   useHead({
-    title: () => translate('meta_title', 'Support | Coach Watts'),
+    title: () => translate('meta_title', 'Support'),
     meta: [
       {
         name: 'description',

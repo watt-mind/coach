@@ -3,6 +3,8 @@
   import { z } from 'zod'
   import type { FormSubmitEvent } from '#ui/types'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('common')
 
   const props = defineProps<{
@@ -76,7 +78,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('issues_form_error'),
-        description: error.data?.message || t.value('issues_form_something_wrong'),
+        description: serverError(error) || t.value('issues_form_something_wrong'),
         color: 'error'
       })
     } finally {
@@ -103,7 +105,7 @@
                 :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
                 color="neutral"
                 variant="ghost"
-                icon="i-heroicons-x-mark-20-solid"
+                icon="i-ph-x-bold"
                 class="-my-1"
                 @click="
                   () => {
@@ -149,7 +151,7 @@
               <UButton
                 :label="t('issues_form_cancel')"
                 color="neutral"
-                variant="ghost"
+                variant="outline"
                 @click="
                   () => {
                     isOpen = false

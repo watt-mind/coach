@@ -1,15 +1,29 @@
+<script setup lang="ts">
+  import '~/assets/css/public.css'
+</script>
+
+<!-- One task on one card: consent, sign-in for apps, unsubscribe. -->
 <template>
-  <div
-    class="min-h-screen flex flex-col justify-center py-12 sm:px-6 lg:px-8 bg-gradient-to-br from-gray-50 to-gray-100 dark:from-gray-900 dark:via-gray-950 dark:to-gray-900"
-  >
-    <div class="sm:mx-auto sm:w-full sm:max-w-[480px]">
+  <div class="public-site flex min-h-screen flex-col bg-canvas text-default">
+    <header class="brand-surface bg-default">
+      <div class="public-wrap flex h-16 items-center">
+        <NuxtLink to="/" class="py-3">
+          <img
+            src="/media/logo-lettering-dark.svg"
+            alt="Coach Watts"
+            width="688"
+            height="55"
+            class="h-[18px] w-auto"
+          />
+        </NuxtLink>
+      </div>
+    </header>
+    <main class="flex flex-1 flex-col justify-center px-4 py-10 sm:px-6">
       <div
-        class="bg-white dark:bg-gray-900 py-8 px-4 shadow sm:rounded-lg sm:px-10 border border-gray-200 dark:border-gray-800"
+        class="mx-auto w-full max-w-[480px] rounded-xl border border-default bg-default px-5 py-8 sm:px-10"
       >
         <slot />
       </div>
-    </div>
+    </main>
   </div>
 </template>
-
-<style scoped></style>

@@ -1,12 +1,12 @@
 {
   "community": {
     "btn": "Únete a nuestro Discord",
-    "desc": "Únete a nuestro servidor de Discord para hacer preguntas, compartir comentarios y conectar con otros usuarios. Es la forma más rápida de obtener ayuda.",
+    "desc": "Haz preguntas, comparte comentarios y habla con otros usuarios. Es la forma más rápida de obtener ayuda.",
     "title": "Soporte de la comunidad"
   },
   "email": {
     "btn": "Contactar con soporte técnico",
-    "desc": "¿Tienes un problema concreto o necesitas ayuda en privado? Envíanos un correo y te responderemos lo antes posible.",
+    "desc": "Escríbenos si se trata de tu cuenta o de algo privado. Respondemos lo antes posible.",
     "title": "Soporte por correo electrónico"
   },
   "form": {
@@ -24,18 +24,16 @@
   },
   "github": {
     "btn": "Abrir una incidencia",
-    "desc": "¿Has encontrado un error o quieres pedir una función? Abre una incidencia en nuestro repositorio de GitHub para seguir su progreso y contribuir.",
+    "desc": "Informa de un error o pide una función y sigue su evolución.",
     "title": "GitHub Issues"
   },
-  "subtitle": "Estamos aquí para ayudarte. Elige el canal que mejor se adapte a ti.",
+  "subtitle": "Pregunta en Discord, envíanos un mensaje o abre una incidencia en GitHub.",
   "title": "Soporte",
-  "meta_title": "Soporte | Coach Watts",
+  "meta_title": "Soporte",
   "meta_description": "Obtén ayuda con Coach Watts. Únete a nuestra comunidad de Discord o contacta con nuestro equipo de soporte.",
   "toast": {
     "error": "No se pudo enviar el mensaje",
-    "missing_content": "El asunto y el mensaje son obligatorios",
-    "missing_fields": "Se requieren nombre y correo electrónico",
-    "success": "¡Mensaje enviado correctamente!",
+    "success": "Mensaje enviado",
     "unknown_error": "Error desconocido"
   }
 }

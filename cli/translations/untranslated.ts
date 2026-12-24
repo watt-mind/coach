@@ -22,13 +22,16 @@ function readMessages(path: string): Map<string, unknown> {
   return existsSync(path) ? flatten(JSON.parse(readFileSync(path, 'utf8'))) : new Map()
 }
 
+// Admin pages stay in English (docs/04-guides/localization.md).
+const ENGLISH_ONLY = ['admin-stats']
+
 /** English keys without a text in the given language, per namespace. */
 export function findUntranslated(root: string, lang: string, onlyNamespace?: string) {
   const missing = new Map<string, string[]>()
   const namespaces = readdirSync(join(root, 'en'))
     .filter((file) => file.endsWith('.json') && file !== '.json')
     .map((file) => basename(file, '.json'))
-    .filter((ns) => !onlyNamespace || ns === onlyNamespace)
+    .filter((ns) => (onlyNamespace ? ns === onlyNamespace : !ENGLISH_ONLY.includes(ns)))
 
   for (const ns of namespaces) {
     const translated = readMessages(join(root, lang, `${ns}.json`))
@@ -60,7 +63,7 @@ const untranslatedCommand = new Command('untranslated')
 
       console.log(chalk.bold(`  ${lang}`) + chalk.red(`  ${total} untranslated`))
       for (const [ns, keys] of missing) {
-        console.log(chalk.gray(`    ${ns}:`))
+        console.log(chalk.gray(`    ${ns} (${keys.length}):`))
         for (const key of keys.slice(0, 20)) console.log(`      ${key}`)
         if (keys.length > 20) console.log(chalk.gray(`      ... and ${keys.length - 20} more`))
       }

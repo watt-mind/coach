@@ -5,6 +5,7 @@
       <UButton
         :aria-label="t('ai_feedback_helpful')"
         :color="feedback === 'THUMBS_UP' ? 'success' : 'neutral'"
+        :aria-pressed="feedback === 'THUMBS_UP'"
         variant="ghost"
         size="xs"
         class="group/up"
@@ -18,14 +19,14 @@
         <template #leading>
           <UIcon
             v-if="feedback === 'THUMBS_UP'"
-            name="i-heroicons-hand-thumb-up-solid"
-            class="w-4 h-4 text-green-600"
+            name="i-ph-thumbs-up-bold"
+            class="w-4 h-4 text-muted"
           />
           <template v-else>
-            <UIcon name="i-heroicons-hand-thumb-up" class="w-4 h-4 group-hover/up:hidden" />
+            <UIcon name="i-ph-thumbs-up-bold" class="w-4 h-4 group-hover/up:hidden" />
             <UIcon
-              name="i-heroicons-hand-thumb-up-solid"
-              class="w-4 h-4 hidden group-hover/up:block text-green-600"
+              name="i-ph-thumbs-up-bold"
+              class="w-4 h-4 hidden group-hover/up:block text-success"
             />
           </template>
         </template>
@@ -37,6 +38,7 @@
       <UButton
         :aria-label="t('ai_feedback_not_helpful')"
         :color="feedback === 'THUMBS_DOWN' ? 'error' : 'neutral'"
+        :aria-pressed="feedback === 'THUMBS_DOWN'"
         variant="ghost"
         size="xs"
         class="group/down"
@@ -50,14 +52,14 @@
         <template #leading>
           <UIcon
             v-if="feedback === 'THUMBS_DOWN'"
-            name="i-heroicons-hand-thumb-down-solid"
-            class="w-4 h-4 text-red-600"
+            name="i-ph-thumbs-down-bold"
+            class="w-4 h-4 text-muted"
           />
           <template v-else>
-            <UIcon name="i-heroicons-hand-thumb-down" class="w-4 h-4 group-hover/down:hidden" />
+            <UIcon name="i-ph-thumbs-down-bold" class="w-4 h-4 group-hover/down:hidden" />
             <UIcon
-              name="i-heroicons-hand-thumb-down-solid"
-              class="w-4 h-4 hidden group-hover/down:block text-red-600"
+              name="i-ph-thumbs-down-bold"
+              class="w-4 h-4 hidden group-hover/down:block text-error"
             />
           </template>
         </template>
@@ -81,10 +83,10 @@
         "
       >
         <template #leading>
-          <UIcon name="i-heroicons-document-text" class="w-4 h-4 group-hover/log:hidden" />
+          <UIcon name="i-ph-file-text-bold" class="w-4 h-4 group-hover/log:hidden" />
           <UIcon
-            name="i-heroicons-document-text-solid"
-            class="w-4 h-4 hidden group-hover/log:block text-primary-500"
+            name="i-ph-file-text-bold"
+            class="w-4 h-4 hidden group-hover/log:block text-primary"
           />
         </template>
       </UButton>
@@ -125,7 +127,6 @@
   const isModalOpen = ref(false)
   const loading = ref<string | null>(null)
   const { trackAiFeedback, trackAiLogView } = useAnalytics()
-  const { gtag } = useGtag()
 
   async function submitFeedback(type: 'THUMBS_UP' | 'THUMBS_DOWN', text?: string) {
     if (!props.llmUsageId) return

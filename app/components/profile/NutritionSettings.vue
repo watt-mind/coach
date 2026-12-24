@@ -4,9 +4,9 @@
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-3">
           <div>
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('nutrition_header_enable') }}
-            </h3>
+            </h2>
             <p class="text-sm text-muted">
               {{ t('nutrition_desc_enable') }}
             </p>
@@ -14,6 +14,7 @@
         </div>
         <USwitch
           v-model="localSettings.nutritionTrackingEnabled"
+          :aria-label="t('nutrition_header_enable')"
           size="lg"
           @update:model-value="saveSettings"
         />
@@ -22,7 +23,7 @@
 
     <UAlert
       v-if="isProfileDataMissing"
-      icon="i-heroicons-exclamation-triangle"
+      icon="i-ph-warning-bold"
       color="warning"
       variant="soft"
       :title="t('nutrition_alert_missing_data_title')"
@@ -41,9 +42,9 @@
       <template #header>
         <div class="flex items-center justify-between">
           <div>
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('nutrition_header_metabolic') }}
-            </h3>
+            </h2>
             <p class="mt-1 text-sm text-muted">
               {{ t('nutrition_desc_metabolic') }}
             </p>
@@ -81,9 +82,9 @@
               </template>
             </UInput>
             <UButton
-              icon="i-heroicons-calculator"
+              icon="i-ph-calculator-bold"
               color="neutral"
-              variant="subtle"
+              variant="outline"
               @click="
                 () => {
                   void calculateBMR()
@@ -203,10 +204,7 @@
             />
           </UFormField>
 
-          <div
-            v-if="localSettings.goalProfile !== 'MAINTAIN'"
-            class="bg-muted/50 p-4 rounded-lg border border-default"
-          >
+          <div v-if="localSettings.goalProfile !== 'MAINTAIN'">
             <div class="flex justify-between mb-2">
               <label class="text-sm font-medium text-default">
                 {{
@@ -225,6 +223,11 @@
             </div>
             <USlider
               v-model.number="localSettings.targetAdjustmentPercent"
+              :aria-label="
+                t('nutrition_label_aggressiveness', {
+                  pct: `${localSettings.targetAdjustmentPercent > 0 ? '+' : ''}${localSettings.targetAdjustmentPercent}`
+                })
+              "
               :min="adjustmentRange.min"
               :max="adjustmentRange.max"
               :step="adjustmentRange.step"
@@ -250,7 +253,7 @@
             type="number"
             disabled
             class="w-full"
-            :ui="{ base: 'font-semibold text-primary-600 dark:text-primary-400' }"
+            :ui="{ base: 'font-semibold text-primary' }"
           >
             <template #trailing>
               <span class="text-muted text-xs">{{ t('nutrition_unit_kcal_day') }}</span>
@@ -264,18 +267,18 @@
       <template #header>
         <div class="flex items-center justify-between">
           <div>
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('nutrition_header_meal_schedule') }}
-            </h3>
+            </h2>
             <p class="mt-1 text-sm text-muted">
               {{ t('nutrition_desc_meal_schedule') }}
             </p>
           </div>
           <UButton
-            icon="i-heroicons-plus"
+            icon="i-ph-plus-bold"
             size="xs"
-            color="primary"
-            variant="soft"
+            color="neutral"
+            variant="outline"
             :label="t('nutrition_button_add_meal')"
             @click="
               () => {
@@ -294,13 +297,21 @@
         >
           <UInput
             v-model="meal.name"
+            :aria-label="`${Number(index) + 1}. ${t('nutrition_placeholder_meal_name')}`"
             :placeholder="t('nutrition_placeholder_meal_name')"
             class="flex-1"
           />
-          <UInput v-model="meal.time" type="time" class="w-32" />
+          <UInput
+            v-model="meal.time"
+            :aria-label="
+              $t({ key: 'meal_time', ns: 'a11y', params: { name: meal.name || Number(index) + 1 } })
+            "
+            type="time"
+            class="w-32"
+          />
           <UButton
             :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
-            icon="i-heroicons-trash"
+            icon="i-ph-trash-bold"
             color="error"
             variant="ghost"
             size="sm"
@@ -319,9 +330,9 @@
 
     <UCard :ui="profileSettingsCardUi">
       <template #header>
-        <h3 class="text-base font-semibold text-highlighted">
+        <h2 class="text-base font-semibold text-highlighted">
           {{ t('nutrition_header_constraints') }}
-        </h3>
+        </h2>
         <p class="mt-1 text-sm text-muted">
           {{ t('nutrition_desc_constraints') }}
         </p>
@@ -346,7 +357,7 @@
             size="lg"
           >
             <template #leading>
-              <UIcon name="i-heroicons-user-circle" class="w-4 h-4 text-primary-500" />
+              <UIcon name="i-ph-user-circle-bold" class="w-4 h-4 text-muted" />
             </template>
           </USelectMenu>
         </UFormField>
@@ -366,7 +377,7 @@
             size="lg"
           >
             <template #leading>
-              <UIcon name="i-heroicons-exclamation-circle" class="w-4 h-4 text-error-500" />
+              <UIcon name="i-ph-warning-circle-bold" class="w-4 h-4 text-error" />
             </template>
           </USelectMenu>
         </UFormField>
@@ -386,7 +397,7 @@
             size="lg"
           >
             <template #leading>
-              <UIcon name="i-heroicons-no-symbol" class="w-4 h-4 text-warning-500" />
+              <UIcon name="i-ph-prohibit-bold" class="w-4 h-4 text-muted" />
             </template>
           </USelectMenu>
         </UFormField>
@@ -406,23 +417,23 @@
             size="lg"
           >
             <template #leading>
-              <UIcon name="i-heroicons-shield-exclamation" class="w-4 h-4 text-muted" />
+              <UIcon name="i-ph-shield-warning-bold" class="w-4 h-4 text-muted" />
             </template>
           </USelectMenu>
         </UFormField>
       </div>
     </UCard>
 
-    <UCard class="border-primary-200 dark:border-primary-800 border-2" :ui="profileSettingsCardUi">
+    <UCard class="border-primary/25 border-2" :ui="profileSettingsCardUi">
       <template #header>
         <div class="flex items-center justify-between">
           <div>
-            <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
+            <h2 class="text-base font-semibold text-highlighted flex items-center gap-2">
               {{ t('nutrition_header_fuel_calibration') }}
               <UBadge size="xs" color="primary" variant="subtle">{{
                 t('nutrition_badge_pro')
               }}</UBadge>
-            </h3>
+            </h2>
             <p class="mt-1 text-sm text-muted">
               {{ t('nutrition_desc_fuel_calibration') }}
             </p>
@@ -431,18 +442,16 @@
       </template>
 
       <div class="space-y-8">
-        <div
-          class="bg-primary-50 dark:bg-primary-950/20 p-4 rounded-lg border border-primary-100 dark:border-primary-900/30"
-        >
+        <div class="bg-muted p-4 rounded-lg">
           <div class="flex justify-between items-center mb-2">
-            <label class="text-sm font-semibold text-primary-900 dark:text-primary-100">
+            <label class="text-sm font-semibold text-primary">
               {{
                 t('nutrition_label_fueling_sensitivity', {
                   pct: Math.round(localSettings.fuelingSensitivity * 100)
                 })
               }}
             </label>
-            <span class="text-xs text-primary-700 dark:text-primary-300 font-medium">
+            <span class="text-xs text-primary font-medium">
               {{
                 localSettings.fuelingSensitivity < 1
                   ? t('nutrition_badge_fat_adapted')
@@ -454,6 +463,11 @@
           </div>
           <USlider
             v-model="localSettings.fuelingSensitivity"
+            :aria-label="
+              t('nutrition_label_fueling_sensitivity', {
+                pct: Math.round(localSettings.fuelingSensitivity * 100)
+              })
+            "
             :min="0.8"
             :max="1.2"
             :step="0.05"
@@ -466,17 +480,17 @@
 
         <div class="grid grid-cols-1 gap-6">
           <!-- State 1 -->
-          <div class="p-4 bg-muted/50 rounded-lg border border-default">
+          <div>
             <div class="flex items-center gap-2 mb-4">
               <div
-                class="w-8 h-8 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center text-green-700 dark:text-green-400 font-semibold text-sm"
+                class="w-8 h-8 rounded-full bg-success/10 flex items-center justify-center text-success font-semibold text-sm"
               >
                 1
               </div>
               <div>
-                <h4 class="text-sm font-semibold text-highlighted">
+                <h3 class="text-sm font-semibold text-highlighted">
                   {{ t('nutrition_state1_title') }}
-                </h4>
+                </h3>
                 <p class="text-xs text-muted">{{ t('nutrition_state1_desc') }}</p>
               </div>
             </div>
@@ -509,17 +523,17 @@
           </div>
 
           <!-- State 2 -->
-          <div class="p-4 bg-muted/50 rounded-lg border border-default">
+          <div>
             <div class="flex items-center gap-2 mb-4">
               <div
-                class="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center text-blue-700 dark:text-blue-400 font-semibold text-sm"
+                class="w-8 h-8 rounded-full bg-elevated flex items-center justify-center text-default font-semibold text-sm"
               >
                 2
               </div>
               <div>
-                <h4 class="text-sm font-semibold text-highlighted">
+                <h3 class="text-sm font-semibold text-highlighted">
                   {{ t('nutrition_state2_title') }}
-                </h4>
+                </h3>
                 <p class="text-xs text-muted">{{ t('nutrition_state2_desc') }}</p>
               </div>
             </div>
@@ -552,17 +566,17 @@
           </div>
 
           <!-- State 3 -->
-          <div class="p-4 bg-muted/50 rounded-lg border border-default">
+          <div>
             <div class="flex items-center gap-2 mb-4">
               <div
-                class="w-8 h-8 rounded-full bg-orange-100 dark:bg-orange-900/30 flex items-center justify-center text-orange-700 dark:text-orange-400 font-semibold text-sm"
+                class="w-8 h-8 rounded-full bg-warning/10 flex items-center justify-center text-warning font-semibold text-sm"
               >
                 3
               </div>
               <div>
-                <h4 class="text-sm font-semibold text-highlighted">
+                <h3 class="text-sm font-semibold text-highlighted">
                   {{ t('nutrition_state3_title') }}
-                </h4>
+                </h3>
                 <p class="text-xs text-muted">{{ t('nutrition_state3_desc') }}</p>
               </div>
             </div>
@@ -600,16 +614,16 @@
       </div>
     </UCard>
 
-    <UCard class="border-primary-200 dark:border-primary-800 border-2" :ui="profileSettingsCardUi">
+    <UCard class="border-primary/25 border-2" :ui="profileSettingsCardUi">
       <template #header>
         <div class="flex items-center justify-between">
           <div>
-            <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
+            <h2 class="text-base font-semibold text-highlighted flex items-center gap-2">
               {{ t('nutrition_header_adaptive_engine') }}
               <UBadge size="xs" color="primary" variant="subtle">{{
                 t('nutrition_badge_pro')
               }}</UBadge>
-            </h3>
+            </h2>
             <p class="mt-1 text-sm text-muted">
               {{ t('nutrition_desc_adaptive_engine') }}
             </p>
@@ -617,7 +631,7 @@
         </div>
       </template>
 
-      <div class="mb-8 p-4 bg-muted/50 rounded-lg border border-default">
+      <div class="mb-8">
         <UFormField
           :label="t('nutrition_form_training_phase')"
           name="trainingPhase"
@@ -634,12 +648,12 @@
               <UIcon
                 :name="
                   selectedPhase === 'RACE'
-                    ? 'i-heroicons-trophy'
+                    ? 'i-ph-trophy-bold'
                     : selectedPhase === 'BUILD'
-                      ? 'i-heroicons-bolt'
-                      : 'i-heroicons-calendar'
+                      ? 'i-ph-trend-up-bold'
+                      : 'i-ph-calendar-blank-bold'
                 "
-                class="w-4 h-4 text-primary-500"
+                class="w-4 h-4 text-primary"
               />
             </template>
           </USelectMenu>
@@ -718,7 +732,7 @@
               size="lg"
             >
               <template #leading>
-                <UIcon name="i-heroicons-beaker" class="w-4 h-4 text-primary-500" />
+                <UIcon name="i-ph-flask-bold" class="w-4 h-4 text-muted" />
               </template>
             </USelectMenu>
           </UFormField>
@@ -808,9 +822,9 @@
 
     <UCard :ui="profileSettingsCardUi">
       <template #header>
-        <h3 class="text-base font-semibold text-highlighted">
+        <h2 class="text-base font-semibold text-highlighted">
           {{ t('nutrition_header_hydration') }}
-        </h3>
+        </h2>
         <p class="mt-1 text-sm text-muted">
           {{ t('nutrition_desc_hydration') }}
         </p>
@@ -898,6 +912,9 @@
   import { useTranslate } from '@tolgee/vue'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
   import { ftInToCm, cmToFtIn, LBS_TO_KG } from '~/utils/metrics'
+
+  const { errorText } = useServerMessage()
+  const { t: tCommon } = useTranslate('common')
 
   const { t } = useTranslate('profile')
 
@@ -1388,7 +1405,7 @@
       localSettings.value.nutritionTrackingEnabled = previousNutritionTrackingEnabled
       toast.add({
         title: t.value('nutrition_toast_save_failed_title'),
-        description: err.data?.message || err.message,
+        description: errorText(err) || tCommon.value('please_try_again'),
         color: 'error'
       })
     } finally {

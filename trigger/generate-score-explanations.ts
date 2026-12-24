@@ -1,3 +1,4 @@
+import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
@@ -130,7 +131,10 @@ async function generateUnifiedNutritionAnalysis(
         waterMl: true
       }
     }),
-    prisma.user.findUnique({ where: { id: userId }, select: { language: true } })
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { language: true, name: true, nickname: true }
+    })
   ])
 
   const prompt = `Analyze these nutrition trends for an endurance athlete over the last ${period} days.
@@ -142,6 +146,7 @@ SUMMARY STATS:
 - Quality: ${summary.avgQuality?.toFixed(1)}/10
 - Adherence: ${summary.avgAdherence?.toFixed(1)}/10
 - Hydration: ${summary.avgHydration?.toFixed(1)}/10
+${formatAthleteIdentity(user)}
 - Preferred Language: ${user?.language || 'English'} (CRITICAL: ALL analysis and text responses MUST be in this language)
 
 RECENT LOGS:
@@ -213,7 +218,10 @@ async function generateUnifiedWorkoutAnalysis(
         executionScore: true
       }
     }),
-    prisma.user.findUnique({ where: { id: userId }, select: { language: true } })
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { language: true, name: true, nickname: true }
+    })
   ])
 
   const prompt = `Analyze these workout trends for an endurance athlete over the last ${period} days.
@@ -225,6 +233,7 @@ SUMMARY STATS:
 - Effort: ${summary.avgEffort?.toFixed(1)}/10
 - Pacing: ${summary.avgPacing?.toFixed(1)}/10
 - Execution: ${summary.avgExecution?.toFixed(1)}/10
+${formatAthleteIdentity(user)}
 - Preferred Language: ${user?.language || 'English'} (CRITICAL: ALL analysis and text responses MUST be in this language)
 
 RECENT WORKOUTS:
@@ -490,7 +499,7 @@ export async function runGenerateScoreExplanations(
   logger.log('\n🚀 Triggering Recommendation Generation...')
   await dispatchTask(
     'generate-recommendations',
-    { userId },
+    { userId, isFollowUp: true },
     {
       // A retry of this run must not start the recommendations again.
       ...(context?.runId && { id: `score-explanations:${context.runId}` }),

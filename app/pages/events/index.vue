@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="events">
     <template #header>
-      <UDashboardNavbar :title="t('page_title')">
+      <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="t('page_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -10,7 +10,7 @@
             <UButton
               color="primary"
               variant="solid"
-              icon="i-heroicons-plus"
+              icon="i-ph-plus-bold"
               size="sm"
               class="font-semibold text-xs"
               @click="
@@ -28,15 +28,12 @@
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 space-y-4 sm:space-y-6">
+      <div class="space-y-4 sm:space-y-6">
         <!-- Page Header -->
-        <div class="px-4 sm:px-0">
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+        <div class="px-1 sm:px-0">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('page_title') }}
           </h1>
-          <p class="mt-1 text-sm text-muted">
-            {{ t('page_subtitle') }}
-          </p>
         </div>
 
         <!-- Events List -->
@@ -82,7 +79,7 @@
             <div class="flex justify-end gap-2">
               <UButton
                 color="neutral"
-                variant="ghost"
+                variant="outline"
                 @click="
                   () => {
                     isDeleteModalOpen = false

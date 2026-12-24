@@ -132,7 +132,7 @@ Every release runs it. It only reads, and it uses no account, so it does **not**
 
 The last two need a site that the runner may open, so they are skipped if `checkMiddlewares` is set. A rollback runs the same checks, but only warns.
 
-Checks that Cloudflare stops are listed as a warning and never make a release go back. If it even hides whether visitors have moved, the run fails and both versions keep running. Look at the site yourself and do what the message of the run says: a rollback is right after an unconfirmed switch, but not after an unconfirmed way back.
+Checks that Cloudflare stops are listed as a warning and never make a release go back. If it even hides whether visitors have moved, the run fails and both versions keep running. One or two bad answers after a long block don't make a release go back either: it takes three in a row at the end of the check. Look at the site yourself and do what the message of the run says: a rollback is right after an unconfirmed switch, but not after an unconfirmed way back. A rollback that Cloudflare stops before the switch can be run again once the block ends, and it leaves a copy running that already was.
 
 - **Now, without a release:** run the workflow with the action `status`.
 - **From your own computer**, which also works for a private site if you are on its network:
@@ -147,7 +147,7 @@ The answers about Redis, storage and the worker come from `/api/health?deep=1`. 
 
 After a release of `master` that passed all checks, the job **GitHub release** publishes it under [Releases](https://github.com/watt-mind/coach/releases). Going back to an earlier version changes nothing there.
 
-In the pull request to `master`, raise `version` in `package.json` and describe the changes for users in `public/content/releases/v<version>.md`. The notes are public: no user data, and nothing about a security problem that is still open.
+In the pull request to `master`, raise `version` in `package.json` and describe the changes for users in `public/content/releases/v<version>.md`. They also appear on the public page `/changelog`. How to write them: [release-notes.md](./release-notes.md).
 
 Without a new version, the job takes the next patch number, and without that file GitHub lists the merged pull requests. If the job fails, the deployment is not affected: run that job again. It publishes nothing once `master` has a newer commit.
 

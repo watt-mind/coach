@@ -1,6 +1,8 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('analytics')
   const toast = useToast()
   const isCreateModalOpen = ref(false)
@@ -61,7 +63,7 @@
     } catch (e: any) {
       toast.add({
         title: t.value('fields_toast_define_failed'),
-        description: e.data?.statusMessage,
+        description: serverError(e),
         color: 'error'
       })
     } finally {
@@ -96,7 +98,7 @@
       <UButton
         color="neutral"
         variant="outline"
-        icon="i-lucide-plus"
+        icon="i-ph-plus-bold"
         size="xs"
         :label="t('fields_define_new')"
         class="font-semibold"
@@ -141,7 +143,7 @@
           :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
           color="error"
           variant="ghost"
-          icon="i-lucide-trash"
+          icon="i-ph-trash-bold"
           size="xs"
           class="hidden group-hover:flex"
           :loading="deleting === field.id"
@@ -196,7 +198,7 @@
         <UButton
           :label="t('cancel')"
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isCreateModalOpen = false

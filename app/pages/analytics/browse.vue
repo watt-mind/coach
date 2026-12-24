@@ -9,7 +9,7 @@
   import WidgetSettingsModal from '~/components/analytics/WidgetSettingsModal.vue'
 
   const { t } = useTranslate('analytics')
-  const { presetText, categoryText } = usePresetText()
+  const { presetText, categoryText, chartTypeText } = usePresetText()
   definePageMeta({
     middleware: 'auth'
   })
@@ -57,6 +57,8 @@
     key: 'analytics-browse-roster'
   })
   athletes.value = roster.value || []
+  // Without athletes of their own there is nobody to choose, so the charts come first.
+  if (athletes.value.length === 0) leftRailTab.value = 'library'
   loadingAthletes.value = false
 
   onMounted(() => {
@@ -301,7 +303,7 @@
         dashboard = await $fetch<any, string & {}>('/api/analytics/dashboards', {
           method: 'POST',
           body: {
-            name: 'Main Dashboard',
+            name: t.value('default_dashboard_name'),
             layout: [],
             scope: previewConfig.value?.scope || { target: 'self' }
           }
@@ -424,14 +426,14 @@
 </script>
 
 <template>
-  <UDashboardPanel id="analytics-browse">
+  <UDashboardPanel id="analytics-browse" :ui="{ body: 'p-0 sm:p-0 lg:p-0' }">
     <template #header>
       <UDashboardNavbar>
         <template #leading>
           <UDashboardSidebarCollapse />
           <UButton
             :aria-label="$t({ key: 'a11y_open_library', ns: 'common' })"
-            icon="i-lucide-library"
+            icon="i-ph-books-bold"
             color="neutral"
             variant="ghost"
             class="lg:hidden"
@@ -442,17 +444,24 @@
             "
           />
         </template>
-        <template #title>
-          <CoachingNavbarLinks />
-        </template>
+        <template #title>{{ $t({ key: 'navigation_charts', ns: 'common' }) }}</template>
         <template #right>
           <ClientOnly>
             <div class="flex items-center gap-2">
               <UButton
+                to="/analytics"
+                color="neutral"
+                variant="ghost"
+                icon="i-ph-chart-bar-bold"
+                :label="$t({ key: 'navigation_analytics', ns: 'common' })"
+                size="sm"
+                class="hidden font-semibold sm:flex"
+              />
+              <UButton
                 v-if="selectedWidget"
                 color="neutral"
                 variant="outline"
-                icon="i-lucide-edit"
+                icon="i-ph-pencil-simple-bold"
                 :label="t('browse_edit_source')"
                 size="sm"
                 class="hidden font-semibold md:flex"
@@ -467,8 +476,8 @@
                 v-if="selectedWidget"
                 color="primary"
                 variant="solid"
-                icon="i-lucide-pin"
-                :label="t('pin_to_dashboard')"
+                icon="i-ph-push-pin-bold"
+                :aria-label="t('pin_to_dashboard')"
                 size="sm"
                 class="font-semibold"
                 :loading="saving"
@@ -477,7 +486,9 @@
                     void pinToDashboard()
                   }
                 "
-              />
+              >
+                <span class="hidden sm:inline">{{ t('pin_to_dashboard') }}</span>
+              </UButton>
             </div>
           </ClientOnly>
         </template>
@@ -487,7 +498,7 @@
     <template #body>
       <div class="flex h-full min-h-0 overflow-hidden">
         <!-- Desktop Sidebar -->
-        <aside class="hidden w-80 border-r border-default bg-default/80 lg:block">
+        <aside class="hidden w-80 border-r border-default bg-default lg:block">
           <AnalyticsBrowseSelector
             v-model:left-rail-tab="leftRailTab"
             v-model:athlete-search="athleteSearch"
@@ -495,6 +506,7 @@
             v-model:active-category="activeCategory"
             v-model:roster-mode="rosterMode"
             :loading-athletes="loadingAthletes"
+            :has-athletes="athletes.length > 0"
             :filtered-athletes="filteredAthletes"
             :selected-athlete-ids="selectedAthleteIds"
             :grouped-system-widgets="groupedSystemWidgets"
@@ -516,6 +528,7 @@
               v-model:active-category="activeCategory"
               v-model:roster-mode="rosterMode"
               :loading-athletes="loadingAthletes"
+              :has-athletes="athletes.length > 0"
               :filtered-athletes="filteredAthletes"
               :selected-athlete-ids="selectedAthleteIds"
               :grouped-system-widgets="groupedSystemWidgets"
@@ -538,13 +551,9 @@
           </template>
         </USlideover>
 
-        <main
-          class="min-w-0 flex-1 overflow-y-auto bg-default/30 px-0 pb-8 pt-0 sm:px-6 sm:pt-3 lg:px-8"
-        >
+        <div class="min-w-0 flex-1 overflow-y-auto bg-canvas px-4 pb-8 pt-3 sm:px-6 lg:px-8">
           <div v-if="selectedWidget" class="mx-auto flex h-full max-w-5xl flex-col">
-            <div
-              class="mb-4 border-y border-default bg-default p-4 shadow-sm sm:mb-6 sm:rounded-xl sm:border sm:p-6"
-            >
+            <div class="mb-4 border border-default bg-default p-4 sm:mb-6 rounded-xl sm:p-6">
               <div class="space-y-3">
                 <div class="flex flex-wrap items-center gap-2">
                   <h2 class="text-lg font-semibold text-highlighted">
@@ -558,7 +567,7 @@
                       selectedCategoryLabel
                     }}</UBadge>
                     <UBadge color="neutral" variant="outline" size="xs">{{
-                      chartTypeLabel(selectedWidget.visualType)
+                      chartTypeText(selectedWidget.visualType)
                     }}</UBadge>
                   </div>
                 </div>
@@ -567,7 +576,7 @@
                 </p>
                 <div
                   v-if="compareContextCopy"
-                  class="max-w-3xl rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs text-muted sm:p-4 sm:text-sm"
+                  class="max-w-3xl rounded-xl bg-muted p-3 text-xs text-muted sm:p-4 sm:text-sm"
                 >
                   {{ compareContextCopy }}
                 </div>
@@ -576,13 +585,13 @@
                   class="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 text-xs font-medium text-muted"
                 >
                   <div class="flex items-center gap-1.5">
-                    <UIcon name="i-lucide-user" class="h-3.5 w-3.5" />
+                    <UIcon name="i-ph-user-bold" class="h-3.5 w-3.5" />
                     {{ t('viewing') }}
-                    <span class="text-primary-500">{{ selectedAudienceLabel }}</span>
+                    <span class="text-primary">{{ selectedAudienceLabel }}</span>
                   </div>
 
                   <div class="flex items-center gap-1.5">
-                    <UIcon name="i-lucide-database" class="h-3.5 w-3.5" />
+                    <UIcon name="i-ph-database-bold" class="h-3.5 w-3.5" />
                     {{ t('source') }}
                     <span class="text-toned">{{ enumLabel(selectedWidget.source) }}</span>
                   </div>
@@ -593,7 +602,7 @@
                         <UButton
                           color="neutral"
                           variant="ghost"
-                          icon="i-lucide-calendar-range"
+                          icon="i-ph-calendar-dots-bold"
                           size="xs"
                           class="h-auto px-0 py-0 font-semibold text-muted hover:bg-transparent hover:text-toned"
                         >
@@ -616,6 +625,7 @@
                               <UButton
                                 size="xs"
                                 :variant="selectedRangeKey === '14d' ? 'soft' : 'outline'"
+                                :aria-pressed="selectedRangeKey === '14d'"
                                 color="neutral"
                                 @click="
                                   () => {
@@ -627,6 +637,7 @@
                               <UButton
                                 size="xs"
                                 :variant="selectedRangeKey === '30d' ? 'soft' : 'outline'"
+                                :aria-pressed="selectedRangeKey === '30d'"
                                 color="neutral"
                                 @click="
                                   () => {
@@ -638,6 +649,7 @@
                               <UButton
                                 size="xs"
                                 :variant="selectedRangeKey === '90d' ? 'soft' : 'outline'"
+                                :aria-pressed="selectedRangeKey === '90d'"
                                 color="neutral"
                                 @click="
                                   () => {
@@ -649,6 +661,7 @@
                               <UButton
                                 size="xs"
                                 :variant="selectedRangeKey === '180d' ? 'soft' : 'outline'"
+                                :aria-pressed="selectedRangeKey === '180d'"
                                 color="neutral"
                                 @click="
                                   () => {
@@ -660,6 +673,7 @@
                               <UButton
                                 size="xs"
                                 :variant="selectedRangeKey === 'ytd' ? 'soft' : 'outline'"
+                                :aria-pressed="selectedRangeKey === 'ytd'"
                                 color="neutral"
                                 @click="
                                   () => {
@@ -671,6 +685,7 @@
                               <UButton
                                 size="xs"
                                 :variant="selectedRangeKey === 'custom' ? 'soft' : 'outline'"
+                                :aria-pressed="selectedRangeKey === 'custom'"
                                 color="neutral"
                                 @click="
                                   () => {
@@ -710,8 +725,8 @@
                               </UButton>
                               <UButton
                                 size="xs"
-                                color="primary"
-                                variant="soft"
+                                color="neutral"
+                                variant="outline"
                                 @click="
                                   () => {
                                     datePickerOpen = false
@@ -729,7 +744,7 @@
                         <UButton
                           color="neutral"
                           variant="ghost"
-                          icon="i-lucide-sliders-horizontal"
+                          icon="i-ph-sliders-horizontal-bold"
                           size="xs"
                           class="h-auto px-0 py-0 font-semibold text-muted hover:bg-transparent hover:text-toned"
                         >
@@ -752,11 +767,12 @@
                               <button
                                 v-for="overlay in overlayOptions"
                                 :key="overlay.id"
-                                class="flex w-full items-start gap-3 rounded-xl border p-3 text-left transition hover:border-primary/50"
+                                class="flex w-full items-start gap-3 rounded-lg p-3 text-left transition-colors"
+                                :aria-pressed="selectedOverlayIds.includes(overlay.id)"
                                 :class="
                                   selectedOverlayIds.includes(overlay.id)
-                                    ? 'border-primary/60 bg-primary/5'
-                                    : 'border-default/70 bg-default'
+                                    ? 'bg-primary/10'
+                                    : 'hover:bg-muted'
                                 "
                                 @click="
                                   () => {
@@ -765,14 +781,14 @@
                                 "
                               >
                                 <div
-                                  class="mt-0.5 flex h-5 w-5 items-center justify-center rounded-full border border-default/70"
+                                  class="mt-0.5 flex h-5 w-5 items-center justify-center rounded-full border border-default"
                                   :class="
                                     selectedOverlayIds.includes(overlay.id)
                                       ? 'bg-primary text-primary-foreground'
                                       : 'bg-default text-transparent'
                                   "
                                 >
-                                  <UIcon name="i-lucide-check" class="h-3.5 w-3.5" />
+                                  <UIcon name="i-ph-check-bold" class="h-3.5 w-3.5" />
                                 </div>
                                 <div class="min-w-0 flex-1">
                                   <div class="text-sm font-semibold text-highlighted">
@@ -802,8 +818,8 @@
                               </UButton>
                               <UButton
                                 size="xs"
-                                color="primary"
-                                variant="soft"
+                                color="neutral"
+                                variant="outline"
                                 @click="
                                   () => {
                                     overlayPickerOpen = false
@@ -821,7 +837,7 @@
                         v-if="selectedWidget"
                         color="neutral"
                         variant="ghost"
-                        icon="i-lucide-settings-2"
+                        icon="i-ph-sliders-horizontal-bold"
                         size="xs"
                         class="h-auto px-0 py-0 font-semibold text-muted hover:bg-transparent hover:text-toned"
                         @click="
@@ -840,9 +856,9 @@
             </div>
 
             <UCard
-              class="min-h-[350px] flex-1 border-x-0 border-y-2 border-primary-500/10 bg-muted/30 shadow-sm sm:min-h-[450px] sm:rounded-xl sm:border-2"
+              class="min-h-[350px] flex-1 sm:min-h-[450px]"
               :ui="{
-                root: 'rounded-none sm:rounded-xl',
+                root: 'rounded-xl',
                 body: 'p-0 sm:p-4 h-full min-h-[350px] sm:min-h-[450px]'
               }"
             >
@@ -850,7 +866,7 @@
                 v-if="requiresAthleteSelection"
                 class="flex h-full flex-col items-center justify-center gap-3 p-8 text-center"
               >
-                <UIcon name="i-lucide-users" class="h-10 w-10 text-primary-500" />
+                <UIcon name="i-ph-users-bold" class="h-10 w-10 text-muted" />
                 <div class="max-w-md space-y-1">
                   <p class="text-sm font-semibold text-highlighted">
                     {{ t('browse_select_preview') }}
@@ -863,14 +879,12 @@
               <AnalyticsBaseWidget v-else :config="previewConfig" />
             </UCard>
 
-            <div
-              class="mt-4 border-y border-default/60 bg-default/90 p-4 sm:mt-6 sm:max-w-3xl sm:rounded-xl sm:border"
-            >
+            <div class="mt-4 rounded-xl border border-default bg-default p-4 sm:mt-6">
               <div class="text-xs font-medium text-muted">
                 {{ t('why_use') }}
               </div>
-              <p class="mt-2 text-xs text-highlighted sm:text-sm">
-                {{ selectedWidget.insightCopy || widgetDescription(selectedWidget) }}
+              <p class="mt-2 max-w-prose text-sm text-highlighted sm:text-base">
+                {{ presetText(selectedWidget.insightCopy) || widgetDescription(selectedWidget) }}
               </p>
             </div>
           </div>
@@ -878,17 +892,17 @@
           <div v-else class="flex h-full items-center justify-center p-8 text-center">
             <div class="max-w-xs space-y-4">
               <UIcon
-                name="i-lucide-bar-chart-3"
-                class="mx-auto h-12 w-12 text-neutral-200 sm:h-16 sm:w-16"
+                name="i-ph-chart-bar-bold"
+                class="mx-auto h-12 w-12 text-dimmed sm:h-16 sm:w-16"
               />
               <p class="text-sm text-muted sm:text-base">
                 {{ t('browse_empty') }}
               </p>
               <UButton
                 :label="t('browse_open_explorer')"
-                icon="i-lucide-library"
-                color="primary"
-                variant="soft"
+                icon="i-ph-books-bold"
+                color="neutral"
+                variant="outline"
                 class="lg:hidden"
                 @click="
                   () => {
@@ -898,7 +912,7 @@
               />
             </div>
           </div>
-        </main>
+        </div>
       </div>
     </template>
   </UDashboardPanel>

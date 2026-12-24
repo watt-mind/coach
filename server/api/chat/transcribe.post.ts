@@ -30,6 +30,14 @@ export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['chat:write'])
   const userId = user.id
 
+  // The transcript is sent as a chat message, which takes the chat unit. The voice note itself has
+  // its own allowance.
+  await assertQuotaAllowed(
+    userId,
+    'chat_transcription',
+    'Voice note quota exceeded. Voice transcription is unavailable until your limit resets.',
+    event
+  )
   await assertQuotaAllowed(
     userId,
     'chat',

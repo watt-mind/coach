@@ -1,25 +1,86 @@
 # Frontend Patterns
 
-## Text, Cards and Colours in the Member Area
+## Design of the Member Area
 
-Every page behind the sign-in uses the same few styles. `tests/unit/app/member-area-styles.test.ts` fails when a template leaves them.
+Every page behind the sign-in uses this one set. `tests/unit/app/member-area-styles.test.ts` fails when a template leaves it. Public, sign-in and admin pages have their own look.
 
-| Role                   | Classes                                                 |
-| ---------------------- | ------------------------------------------------------- |
-| Page title (`h1`)      | `text-2xl font-bold tracking-tight text-highlighted`    |
-| Line under the title   | `text-sm text-muted`                                    |
-| Section title (`h2`)   | `text-lg font-semibold text-highlighted`                |
-| Card title (`h3`)      | `text-base font-semibold text-highlighted`              |
-| Title in a card (`h4`) | `text-sm font-semibold text-highlighted`                |
-| Label above a value    | `text-xs font-medium text-muted`                        |
-| Number in a card       | `text-2xl font-bold tracking-tight`, at most `text-3xl` |
-| Dense tables, calendar | `text-2xs` (11px), the smallest size                    |
+### Where the values live
 
-- Write labels in sentence or title case in the translation file. Do not use `uppercase`, wide `tracking-*`, `italic` or `font-black`: they are hard to read when small and need more room in other languages.
+| What                                                       | File                                                                                |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Colours, font, corners, shadows, the deep green menu       | `app/assets/css/main.css`                                                           |
+| Look of cards, buttons, badges, notices, page padding      | `app/app.config.ts`                                                                 |
+| Colours of data in scripts (`chartColors`, `chartAlpha()`) | `app/utils/chart-colors.ts`                                                         |
+| Grid, axis and tooltip colours of charts                   | `useTheme().colors`; `app/plugins/chartjs.client.ts` sets them as Chart.js defaults |
+| Menu entries                                               | `app/utils/app-navigation.ts`                                                       |
+
+Change a value there, not in a page.
+
+### Text
+
+| Role                   | Classes                                                   |
+| ---------------------- | --------------------------------------------------------- |
+| Page title (`h1`)      | `text-2xl font-semibold tracking-tight text-highlighted`  |
+| Section title (`h2`)   | `text-lg font-semibold text-highlighted`                  |
+| Card title (`h3`)      | `text-base font-semibold text-highlighted`                |
+| Title in a card (`h4`) | `text-sm font-semibold text-highlighted`                  |
+| Label above a value    | `text-xs font-medium text-muted`                          |
+| Number in a card       | `text-2xl font-semibold tabular-nums`, at most `text-3xl` |
+| Dense tables, calendar | `text-2xs` (12px), the smallest size                      |
+
+- Three weights: 400, `font-medium`, `font-semibold`. No `uppercase`, wide `tracking-*`, `italic`.
+- A page has one title. Add a line under it only when it tells the reader something, such as a date.
 - Stored values without a translation go through `enumLabel()`: `IN_PROGRESS` becomes `In progress`.
-- Use the theme colours, which switch with dark mode: `text-highlighted`, `text-default`, `text-toned`, `text-muted`, `text-dimmed` (icons), `bg-default`, `bg-muted`, `bg-elevated`, `border-default`. Do not write `text-gray-500 dark:text-gray-400`.
-- Cards are `rounded-xl` with a `border-default` border and at most `shadow-sm`. Boxes inside a card are `rounded-lg`. No glows.
-- Summary numbers at the top of a page use `<UiStatCard>`. Colour belongs to its icon and its trend, not to the card.
+- Dates go through `useFormat()`, which follows the interface language.
+
+### Order of a page
+
+- The answer comes first: what to do today, how the workout went, how recovered the athlete is. State it in words with its number ("Fitness 51, down 2 in 90 days"), then show the evidence.
+- Everything after that goes into `<UiFold title summary>`. The summary holds the result, so that it can be read without opening. `open="desktop"` opens it where there is room; the content is built on first opening.
+- A number that appears twice on a page, such as a headline and the end of its chart, comes from one source.
+- Plain words and sentence case. Explain a method or a formula behind an info button, not in the page.
+- Phones have a tab bar (`LayoutBottomNav`) with the five main entries. Pages that need the whole height, such as the chat, hide it through `hasBottomNav` in `app/layouts/default.vue`.
+
+### Surfaces
+
+- The page is tinted (`bg-canvas`), cards on it are `bg-default` with `rounded-xl border border-default`. No shadow, no gradient, no see-through surface such as `bg-default/80`: the tint would show.
+- One level of cards. Group content inside a card with space, a heading or a `border-default` line. A quiet area inside a card is `bg-muted` with `rounded-lg` and no border. Only things you can pick or drag are boxes of their own.
+- The same card on phones and on large screens. `UDashboardPanel` brings the page padding; pages add none.
+- Summary numbers use `<UiStatCard>`, with `flat` inside a card.
+
+### Colour
+
+- Green (`primary`) is for the main action, the selected item and links. One solid button per area; other buttons are `color="neutral" variant="outline"` or `ghost`.
+- `success`, `warning` and `error` say good, watch out and bad. Numbers and icons without such a meaning stay `text-highlighted` and `text-muted`.
+- Data (charts, zones, sports) uses `data-*` classes such as `bg-data-blue`, or `chartColors.blue` in scripts. Fills under lines use `chartAlpha('blue', 0.22)`.
+- Zones have one set of colours, `ZONE_COLORS` in `app/utils/zone-colors.ts`.
+- Dark mode uses dark green surfaces, one step lighter per level: `canvas`, `default`, `muted`, `elevated`.
+- Never write a fixed palette step (`text-gray-500`, `bg-blue-100`) or a hex or rgba value in a page or component.
+
+## Public Pages
+
+Signed-out pages follow the same text, surface, colour and icon rules, in light and dark mode. They use the `public` layout (or `share`, `docs`, `simple`) and the classes in `app/assets/css/public.css`:
+
+- `.public-wrap` sets the width and the side margins, `.public-section` the space above and below.
+- `.public-title` is the one `h1`, `.public-heading` an `h2`, `.public-lead` the paragraph under either.
+- A page opens with a dark green band (`<section class="brand-surface bg-default">`) that joins the header. `.brand-surface` redefines the theme tokens, so ordinary classes work inside it.
+- A page with its own "Start free" at the top sets `startInPage: true` in `definePageMeta`, and the header leaves out its button.
+- Say only what the code backs. The limits on `/pricing` are tested against the server's quotas.
+
+## Accessibility
+
+The goal is WCAG 2.2 AA. `tests/unit/app/accessibility.test.ts` checks the templates, `e2e/tests/accessibility.spec.ts` runs axe on the main pages.
+
+- **Page frame.** The layout brings `<main id="main-content">` and the skip link. A page has one visible `h1`: the title in the body when the bar at the top hides its own (`:ui="{ title: 'hidden!' }"`), otherwise the title in the bar. Sections follow with `h2`, cards in them with `h3`; no level is skipped. The level says how the page is built, the classes how it looks, so change the tag and keep the classes.
+- **Clickable things** are a `UButton`, `<button>` or `NuxtLink`. A box that can't be one, for example because it holds headings, gets `v-press` next to `@click` (`app/plugins/press.ts`): Tab, Enter and Space work and a screen reader calls it a button. A folding section adds `:aria-expanded`, a choice `:aria-pressed`.
+- **A row or card that holds other buttons** must not be a button itself. Put a `NuxtLink` or `<button>` with the same target on its title. The click on the whole box may stay as a shortcut for the mouse; mark the box with `data-mouse-shortcut`, and stop the click of the inner link (`@click.stop`) when both would act.
+- **Names.** Icon-only buttons, and fields without a visible `<label>` or `UFormField` label, get an `aria-label`. A placeholder is not a label. Use the text that is already next to the field when there is one, or a text of the `a11y` namespace.
+- **Dialogs** (`UModal`, `USlideover`, `UDrawer`) always have a `title`. When the content draws its own heading, pass the title anyway.
+- **Charts** describe themselves: `app/plugins/chartjs.client.ts` writes type, range, latest, lowest and highest value of each line into the canvas' `aria-label`. Give the chart component an `aria-label` only to say more. A drawing made of divs gets `role="img"` and an `aria-label`.
+- **Colour** never carries a meaning alone: add a word, a sign or an icon with a name.
+- **Contrast.** Text needs 4.5:1. Use the text colours of the theme as they are, never `opacity-*` or `text-*/70` on text.
+- **Hints.** What a `UTooltip` says must be reachable without a mouse: wrap a button or link, or give the wrapped element `tabindex="0"`. In a dense list, say it in an `sr-only` text instead.
+- **Changes on the page** that nobody asked for with a click, such as a finished analysis or an answer in the chat, go in an element with `aria-live="polite"`. Toasts do this already.
 
 ## Nuxt UI Modals
 
@@ -122,6 +183,15 @@ To maximize usable space and provide a premium "app-like" feel on mobile, follow
 
 ---
 
+## Icons
+
+- **One set:** Phosphor in its bold weight, `i-ph-<name>-bold`. The filled weight (`-fill`) means "active", as in the menu, or a rating star that is set. Don't add icons from Lucide, Tabler or Heroicons. Those packages stay installed only because stored notifications can still name them.
+- **Sports:** use `<UiSportIcon :type="workout.type" />`, sizes `xs` to `lg`. It draws the figure, the color and the indoor or trail badge. Where a component needs a plain icon name, call `getWorkoutIcon(type)` from `~/utils/activity-types`. Don't write another sport-to-icon function and don't put a colored stripe next to the tile.
+- **One meaning each:** `sparkle` only for AI, `lightning` only for power in watts, `circle-notch` (spinning) for loading, `arrows-clockwise` for reload and sync, `fork-knife` for meals.
+- **Leave it out** when the label already says it. An icon has to help somebody find or recognize something.
+
+---
+
 ## Forms & Inputs
 
 Follow these standards to create consistent, high-density, and user-friendly forms across the application.
@@ -135,7 +205,7 @@ Follow these standards to create consistent, high-density, and user-friendly for
     ```vue
     <section class="space-y-4">
       <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-        <UIcon name="i-heroicons-bolt" class="w-4 h-4 text-primary" />
+        <UIcon name="i-ph-sliders-horizontal-bold" class="w-4 h-4 text-primary" />
         <h4 class="text-sm font-semibold text-highlighted">
           Section Title
         </h4>

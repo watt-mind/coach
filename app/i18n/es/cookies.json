@@ -1,0 +1,13 @@
+{
+  "accept": "Aceptar",
+  "change": "Cambiar",
+  "close": "Cerrar",
+  "current_accepted": "Has aceptado las estadísticas de uso y las grabaciones.",
+  "current_rejected": "Has rechazado las estadísticas de uso y las grabaciones.",
+  "policy_link": "Política de cookies",
+  "reject": "Rechazar",
+  "settings": "Ajustes de cookies",
+  "settings_description": "Elige si Coach Watts puede recopilar estadísticas de uso y grabar sesiones en este navegador.",
+  "text": "¿Podemos contar las visitas con Google Analytics y grabar algunas sesiones para encontrar errores? El sitio funciona igual sin ello. Las cookies necesarias están siempre activas.",
+  "title": "Cookies"
+}

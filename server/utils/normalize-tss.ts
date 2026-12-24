@@ -6,7 +6,7 @@
  * 1. Pre-calculated TSS from source (Intervals.icu, TrainingPeaks, etc.)
  * 2. Strava Suffer Score (proprietary but good proxy)
  * 3. Calculate from power stream data (most accurate for power-based activities)
- * 4. Calculate from heart rate stream data (HRSS)
+ * 4. Calculate from heart rate stream data (HRSS), or use the heart rate load of the source
  * 5. Use TRIMP if already calculated
  * 6. Estimate from duration/intensity if HR data available
  */
@@ -15,6 +15,7 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from './db'
 import { attachStreamToWorkout } from './repositories/workoutStreamRepository'
 import { userRepository } from './repositories/userRepository'
+import { calculateNormalizedPower, resampleToSeconds } from './power-metrics'
 
 export interface TSSNormalizationResult {
   tss: number | null
@@ -23,33 +24,12 @@ export interface TSSNormalizationResult {
     | 'strava_suffer'
     | 'calculated_power'
     | 'calculated_hr'
+    | 'hr_load'
     | 'trimp'
     | 'estimated'
     | 'none'
   confidence: 'high' | 'medium' | 'low'
   method?: string
-}
-
-/**
- * Calculate Normalized Power (NP) from power array
- * Uses 30-second rolling average, then 4th power, then 4th root
- */
-function calculateNormalizedPower(wattsArray: number[]): number {
-  if (wattsArray.length < 30) {
-    // Not enough data for proper NP calculation, use average
-    return wattsArray.reduce((a, b) => a + b, 0) / wattsArray.length
-  }
-
-  // 30-second rolling average
-  const rolling: number[] = []
-  for (let i = 0; i <= wattsArray.length - 30; i++) {
-    const sum = wattsArray.slice(i, i + 30).reduce((a, b) => a + b, 0)
-    rolling.push(sum / 30)
-  }
-
-  // 4th power average, then 4th root
-  const fourthPower = rolling.reduce((sum, p) => sum + Math.pow(p, 4), 0) / rolling.length
-  return Math.pow(fourthPower, 0.25)
 }
 
 /**
@@ -232,6 +212,8 @@ export async function normalizeTSS(
     select: { ftp: true, maxHr: true, restingHr: true }
   })
 
+  let hrLoad = workout.hrLoad
+
   // DUAL RECORDING: Always try to calculate HR Load (HRSS) if HR data exists
   // This allows us to have both Power TSS and HR Load for comparison/fallback
   if (workout.streams && user?.maxHr && user?.restingHr) {
@@ -254,6 +236,7 @@ export async function normalizeTSS(
           where: { id: workoutId },
           data: { hrLoad: calculatedHrLoad }
         })
+        hrLoad = calculatedHrLoad
         console.log(`[normalizeTSS] Calculated and saved HR Load: ${calculatedHrLoad}`)
       }
     }
@@ -292,10 +275,14 @@ export async function normalizeTSS(
         const dropPercent = Math.max(0, (altitude - 1500) / 100)
         effectiveFtp = Math.round(ftp * (1 - dropPercent / 100))
 
-        console.log(`[normalizeTSS] Altitude ${altitude}m: Adjusted FTP ${ftp} -> ${effectiveFtp}W`)
+        console.log(`[normalizeTSS] Altitude ${altitude}m: Adjusted FTP for altitude`)
       }
 
-      const tss = await calculateTSSFromPowerStream(wattsData, workout.durationSec, effectiveFtp)
+      const tss = await calculateTSSFromPowerStream(
+        resampleToSeconds(wattsData, parseStreamData((workout.streams as any).time)),
+        workout.durationSec,
+        effectiveFtp
+      )
       // Only zeros mean that the sensor sent nothing.
       if (tss > 0) {
         await prisma.workout.update({
@@ -334,6 +321,20 @@ export async function normalizeTSS(
           method: 'Calculated from HR stream (HRSS)'
         }
       }
+    }
+  }
+
+  // 4b. Use the heart rate load of the source, e.g. when the streams are not there yet
+  if (hrLoad !== null && hrLoad > 0) {
+    await prisma.workout.update({
+      where: { id: workoutId },
+      data: { tss: hrLoad }
+    })
+    return {
+      tss: hrLoad,
+      source: 'hr_load',
+      confidence: 'medium',
+      method: 'Heart rate load of the source (HRSS)'
     }
   }
 
@@ -413,14 +414,14 @@ export async function backfillTSSForWorkouts(
       processed++
       if (result.tss !== null) {
         normalized++
-        console.log(`✓ ${workout.title}: TSS=${result.tss} (${result.source})`)
+        console.log(`✓ ${workout.id}: TSS=${result.tss} (${result.source})`)
       } else {
         failed++
-        console.log(`✗ ${workout.title}: No TSS available`)
+        console.log(`✗ ${workout.id}: No TSS available`)
       }
     } catch (error) {
       failed++
-      console.error(`✗ ${workout.title}: ${error}`)
+      console.error(`✗ ${workout.id}: ${error}`)
     }
   }
 

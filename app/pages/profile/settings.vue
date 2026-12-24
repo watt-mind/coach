@@ -18,8 +18,17 @@
     </template>
 
     <template #body>
-      <div class="flex-1 overflow-y-auto p-0 sm:p-6">
-        <div class="max-w-4xl mx-auto space-y-8 px-4 sm:px-0">
+      <div class="flex-1 overflow-y-auto">
+        <div class="mx-auto max-w-4xl space-y-6 px-1 pt-3 sm:px-0">
+          <UAlert
+            v-if="route.query.error === 'OAuthAccountNotLinked'"
+            role="alert"
+            color="error"
+            variant="subtle"
+            icon="i-ph-warning-circle-bold"
+            :description="authT('login.error_login_in_use')"
+          />
+
           <ProfileMissingProfileFieldsGuide
             v-if="showMissingFieldsGuide"
             :missing-fields="missingFields"
@@ -44,9 +53,9 @@
           <div v-show="activeTab === 'availability'" class="space-y-4">
             <UCard :ui="{ ...profileSettingsCardUi, body: 'p-0 sm:p-0' }">
               <template #header>
-                <h3 class="text-base font-semibold text-highlighted">
+                <h2 class="text-base font-semibold text-highlighted">
                   {{ t('availability_header_title') }}
-                </h3>
+                </h2>
                 <p class="mt-1 text-sm text-muted">
                   {{ t('availability_header_desc') }}
                 </p>
@@ -62,7 +71,7 @@
                 <div
                   v-for="i in 7"
                   :key="i"
-                  class="h-48 w-full bg-muted/50 rounded-xl border border-default animate-pulse"
+                  class="h-48 w-full bg-muted rounded-xl border border-default animate-pulse"
                 />
               </div>
             </UCard>
@@ -74,7 +83,7 @@
                 v-if="showSportOverlapAlert"
                 color="warning"
                 variant="soft"
-                icon="i-heroicons-exclamation-triangle"
+                icon="i-ph-warning-bold"
                 :title="t('settings_page_overlap_title')"
                 :close="{ color: 'warning', variant: 'link' }"
                 @update:open="dismissSportOverlapAlert"
@@ -115,6 +124,18 @@
           />
 
           <ProfileCommunicationSettings v-if="activeTab === 'communication'" />
+
+          <UCard v-if="activeTab === 'communication'" :ui="profileSettingsCardUi">
+            <div class="flex flex-wrap items-center justify-between gap-4">
+              <div class="min-w-0 flex-1 basis-60">
+                <h2 class="text-base font-semibold text-highlighted">{{ tCookies('settings') }}</h2>
+                <p class="mt-1 text-sm text-muted">{{ tCookies('settings_description') }}</p>
+              </div>
+              <UButton color="neutral" variant="outline" @click="reopenCookieSettings">
+                {{ tCookies('change') }}
+              </UButton>
+            </div>
+          </UCard>
         </div>
       </div>
     </template>
@@ -126,11 +147,11 @@
     :description="t('settings_page_warning_description')"
   >
     <template #body>
-      <div class="p-6 space-y-4">
+      <div class="space-y-4">
         <UAlert
           color="warning"
           variant="soft"
-          icon="i-heroicons-exclamation-triangle"
+          icon="i-ph-warning-bold"
           :title="t('settings_page_warning_alert_title')"
           :description="t('settings_page_warning_alert_description')"
         />
@@ -139,7 +160,7 @@
           <div
             v-for="warning in sportSettingsSaveWarnings"
             :key="warning.id"
-            class="rounded-xl border border-warning/30 bg-warning/5 p-4"
+            class="rounded-xl bg-warning/5 p-4"
           >
             <div class="text-sm font-semibold text-highlighted">
               {{ warning.name }}
@@ -205,7 +226,12 @@
     type MissingProfileSectionId
   } from '~/utils/missing-profile-fields'
 
+  const { serverError, errorText } = useServerMessage()
+
   const { t } = useTranslate('profile')
+  const { t: tCookies } = useTranslate('cookies')
+  const { reopen: reopenCookieSettings } = useCookieConsent()
+  const { t: authT } = useTranslate('auth')
   const { data } = useAuth()
   const user = computed(() => data.value?.user)
   const toast = useToast()
@@ -228,37 +254,37 @@
     {
       id: 'basic',
       label: tr('settings_tabs_basic', 'Basic Settings'),
-      icon: 'i-heroicons-user-circle'
+      icon: 'i-ph-user-circle-bold'
     },
     {
       id: 'sports',
       label: tr('settings_tabs_sports', 'Sport Settings'),
-      icon: 'i-heroicons-bolt'
+      icon: 'i-ph-person-simple-bike-bold'
     },
     {
       id: 'measurements',
       label: tr('settings_tabs_measurements', 'Measurements'),
-      icon: 'i-heroicons-scale'
+      icon: 'i-ph-scales-bold'
     },
     {
       id: 'availability',
       label: tr('settings_tabs_availability', 'Availability'),
-      icon: 'i-lucide-calendar-clock'
+      icon: 'i-ph-clock-countdown-bold'
     },
     {
       id: 'nutrition',
       label: tr('settings_tabs_nutrition', 'Nutrition'),
-      icon: 'i-heroicons-fire'
+      icon: 'i-ph-fire-bold'
     },
     {
       id: 'public-author',
       label: tr('settings_tabs_public_author', 'Public Presence'),
-      icon: 'i-heroicons-megaphone'
+      icon: 'i-ph-megaphone-bold'
     },
     {
       id: 'communication',
       label: tr('settings_tabs_communication', 'Communication'),
-      icon: 'i-heroicons-envelope'
+      icon: 'i-ph-envelope-simple-bold'
     }
   ])
 
@@ -444,7 +470,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('settings_page_toast_error'),
-        description: error.data?.message || t.value('settings_page_toast_availability_failed'),
+        description: serverError(error) || t.value('settings_page_toast_availability_failed'),
         color: 'error'
       })
     } finally {
@@ -515,11 +541,12 @@
         payload
       })
 
-      const errorMessage =
-        error.data?.statusMessage || error.message || t.value('settings_page_toast_profile_failed')
-      const validationErrors = error.data?.data
-        ?.map((e: any) => `${e.path.join('.')}: ${e.message}`)
-        .join(', ')
+      const errorMessage = errorText(error) || t.value('settings_page_toast_profile_failed')
+      // An array holds validation issues, an object the code of the message.
+      const issues = error.data?.data
+      const validationErrors = Array.isArray(issues)
+        ? issues.map((e: any) => `${e.path.join('.')}: ${e.message}`).join(', ')
+        : ''
 
       toast.add({
         title: t.value('settings_page_toast_update_failed'),

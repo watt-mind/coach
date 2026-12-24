@@ -75,6 +75,7 @@ export default defineEventHandler(async (event) => {
       message: 'Oura disconnected successfully'
     }
   } catch (error: any) {
+    if (error?.statusCode) throw error
     console.error('Failed to disconnect Oura:', error)
     throw createError({
       statusCode: 500,

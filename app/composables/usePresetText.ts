@@ -1,5 +1,6 @@
 import { useTranslate } from '@tolgee/vue'
-import { PRESET_TEXT_KEYS } from '~/utils/preset-text'
+import { chartTypeLabel } from '~/utils/enum-label'
+import { presetTextKey } from '~/utils/preset-text'
 
 export function usePresetText() {
   const { t } = useTranslate('analytics')
@@ -12,7 +13,7 @@ export function usePresetText() {
   /** Shown text of a preset name, description or overlay label. Other texts are returned as is. */
   const presetText = (english?: string) => {
     if (!english) return english || ''
-    const key = PRESET_TEXT_KEYS.get(english)
+    const key = presetTextKey(english)
     return key ? translate(key, english) : english
   }
 
@@ -20,5 +21,9 @@ export function usePresetText() {
   const categoryText = (category: { value: string; label: string }) =>
     translate(`preset_category_${category.value}`, category.label)
 
-  return { presetText, categoryText }
+  /** Shown name of a chart type such as `stackedBar`. */
+  const chartTypeText = (type?: string | null) =>
+    type ? translate(`chart_type_${type}`, chartTypeLabel(type)) : ''
+
+  return { presetText, categoryText, chartTypeText }
 }

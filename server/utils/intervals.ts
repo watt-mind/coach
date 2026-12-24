@@ -17,6 +17,7 @@ import {
   shouldReparseSwimDescription
 } from './swim-structure'
 import { IntegrationAuthError } from './integration-errors'
+import { excerptUpstreamBody } from './upstream-error'
 
 function getIntervalsHeaders(integration: Integration): Record<string, string> {
   // If we have a scope or refresh token, it's an OAuth integration
@@ -432,8 +433,8 @@ export async function upsertIntervalsEvent(
     const errorText = await response.text()
     console.error(`[upsertIntervalsEvent] ❌ Intervals.icu API error (${operation}):`, {
       status: response.status,
-      errorText,
-      eventData
+      errorText: excerptUpstreamBody(errorText),
+      eventType: eventData.type
     })
     throw new Error(`Intervals API error: ${response.status} ${errorText}`)
   }
@@ -594,7 +595,7 @@ export async function fetchIntervalsWorkouts(
 
   if (!response.ok) {
     const errorText = await response.text()
-    console.error(`[Intervals Sync] ❌ Error ${response.status}: ${errorText}`)
+    console.error(`[Intervals Sync] ❌ Error ${response.status}: ${excerptUpstreamBody(errorText)}`)
     throwIfIntervalsAuthFailure(response.status, integration.id)
     throw new Error(`Intervals API error: ${response.status} ${response.statusText}`)
   }
@@ -613,7 +614,9 @@ export async function fetchIntervalsActivity(
 
   if (!response.ok) {
     const errorText = await response.text()
-    console.error(`[Intervals Sync] ❌ Error fetching activity ${activityId}: ${errorText}`)
+    console.error(
+      `[Intervals Sync] ❌ Error fetching activity ${activityId}: ${excerptUpstreamBody(errorText)}`
+    )
     throw new Error(`Intervals API error: ${response.status} ${response.statusText}`)
   }
 
@@ -666,7 +669,7 @@ export async function updateIntervalsActivityDescription(
     console.error('[updateIntervalsActivityDescription] ❌ Intervals.icu update failed:', {
       status: response.status,
       activityId,
-      errorText
+      errorText: excerptUpstreamBody(errorText)
     })
     throw new Error(`Intervals API error: ${response.status} ${errorText}`)
   }
@@ -695,7 +698,7 @@ export async function fetchIntervalsAthlete(
 
   if (!response.ok) {
     const errorText = await response.text()
-    console.error('Intervals.icu API error:', response.status, errorText)
+    console.error('Intervals.icu API error:', response.status, excerptUpstreamBody(errorText))
     throw new Error(`Intervals API error: ${response.status} ${response.statusText}`)
   }
 
@@ -733,7 +736,7 @@ export async function fetchIntervalsAthleteProfile(integration: Integration) {
   for (let i = 0; i < 7; i++) {
     // Use the user's timezone to calculate "7 days ago" correctly relative to their day
     const date = new Date(today)
-    date.setUTCDate(date.getDate() - i)
+    date.setUTCDate(date.getUTCDate() - i)
     // Format in user's timezone to ensure we ask for the correct calendar day
     const dateStr = formatUserDate(date, timezone, 'yyyy-MM-dd')
 
@@ -942,7 +945,9 @@ export async function fetchIntervalsWellness(
 
   if (!response.ok) {
     const errorText = await response.text()
-    console.error(`[Intervals Sync] ❌ Wellness API error ${response.status}: ${errorText}`)
+    console.error(
+      `[Intervals Sync] ❌ Wellness API error ${response.status}: ${excerptUpstreamBody(errorText)}`
+    )
     throwIfIntervalsAuthFailure(response.status, integration.id)
     throw new Error(`Intervals API error: ${response.status} ${response.statusText}`)
   }
@@ -1139,6 +1144,74 @@ export function normalizeIntervalsWorkout(activity: IntervalsActivity, userId: s
 
     // Store raw data
     rawJson: activity
+  }
+}
+
+/** The fields of an activity that each value of `normalizeIntervalsWorkout` is read from. */
+const WORKOUT_VALUE_SOURCES: Record<string, string[]> = {
+  title: ['name'],
+  description: ['description'],
+  type: ['type'],
+  durationSec: ['moving_time', 'elapsed_time', 'duration'],
+  distanceMeters: ['distance'],
+  elevationGain: ['total_elevation_gain'],
+  averageWatts: ['icu_average_watts', 'average_watts'],
+  maxWatts: ['max_watts', 'icu_pm_p_max', 'icu_rolling_p_max', 'p_max'],
+  normalizedPower: ['normalized_power'],
+  weightedAvgWatts: ['icu_weighted_avg_watts'],
+  averageHr: ['average_heartrate'],
+  maxHr: ['max_heartrate'],
+  averageCadence: ['average_cadence'],
+  maxCadence: ['max_cadence'],
+  averageSpeed: ['average_speed'],
+  // A new load clears the stored TSS, which is then calculated from that load.
+  tss: ['tss', 'icu_training_load'],
+  trainingLoad: ['icu_training_load'],
+  hrLoad: ['icu_hrss'],
+  intensity: ['icu_intensity', 'intensity'],
+  kilojoules: ['icu_joules'],
+  trimp: ['trimp'],
+  ftp: ['icu_ftp'],
+  variabilityIndex: ['icu_variability_index'],
+  powerHrRatio: ['icu_power_hr'],
+  efficiencyFactor: ['icu_efficiency_factor'],
+  decoupling: ['decoupling'],
+  polarizationIndex: ['polarization_index'],
+  ctl: ['icu_ctl'],
+  atl: ['icu_atl'],
+  rpe: ['perceived_exertion', 'icu_rpe'],
+  sessionRpe: ['session_rpe'],
+  feel: ['feel'],
+  avgTemp: ['average_temp'],
+  trainer: ['trainer'],
+  lrBalance: ['avg_lr_balance'],
+  calories: ['calories'],
+  elapsedTimeSec: ['elapsed_time'],
+  deviceName: ['device_name', 'deviceName']
+}
+
+/** Athletes can also enter these in Coach Watts, so an empty value does not clear them. */
+const SUBJECTIVE_WORKOUT_VALUES = new Set(['rpe', 'sessionRpe', 'feel'])
+
+/** The changes an activity makes to a stored workout: only what Intervals.icu sent. */
+export function buildIntervalsWorkoutUpdate(
+  activity: IntervalsActivity,
+  userId: string,
+  existing: { tags?: string[] | null; rawJson?: unknown }
+) {
+  // A partial update is read together with the stored fields, so that the better source wins.
+  const rawJson = { ...((existing.rawJson as object | null) ?? {}), ...activity }
+  const normalized = normalizeIntervalsWorkout(rawJson, userId)
+  const values = Object.entries(normalized).filter(([key]) =>
+    WORKOUT_VALUE_SOURCES[key]?.some((field) =>
+      SUBJECTIVE_WORKOUT_VALUES.has(key) ? activity[field] != null : activity[field] !== undefined
+    )
+  )
+  return {
+    ...(Object.fromEntries(values) as Partial<typeof normalized>),
+    date: normalized.date,
+    tags: mergeWorkoutTags(existing.tags, { incomingIntervalsTags: activity.tags }),
+    rawJson
   }
 }
 

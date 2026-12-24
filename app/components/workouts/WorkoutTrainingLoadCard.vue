@@ -1,15 +1,15 @@
 <template>
   <UCard
     :ui="{
-      root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
+      root: 'rounded-xl ',
       body: 'p-4 sm:p-6'
     }"
   >
     <template #header>
-      <div class="flex items-start justify-between gap-3">
-        <h3 class="text-base font-semibold text-highlighted">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-base font-semibold text-highlighted">
           {{ t('card_training_load_30d') }}
-        </h3>
+        </h2>
         <div class="flex items-center gap-2">
           <div
             class="rounded border border-default px-2 py-1 text-2xs font-semibold whitespace-nowrap text-toned"
@@ -23,7 +23,7 @@
           </div>
           <UButton
             :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
-            icon="i-heroicons-cog-6-tooth"
+            icon="i-ph-gear-six-bold"
             color="neutral"
             variant="ghost"
             size="xs"

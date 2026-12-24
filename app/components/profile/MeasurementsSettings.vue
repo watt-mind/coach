@@ -3,9 +3,9 @@
     <UCard :ui="profileSettingsCardUi">
       <template #header>
         <div>
-          <h3 class="text-base font-semibold text-highlighted">
+          <h2 class="text-base font-semibold text-highlighted">
             {{ t('measurements_title') }}
-          </h3>
+          </h2>
           <p class="mt-1 text-sm text-muted">
             {{ t('measurements_description') }}
           </p>
@@ -116,17 +116,13 @@
 
     <UCard :ui="profileSettingsCardUi">
       <template #header>
-        <h3 class="text-base font-semibold text-highlighted">
+        <h2 class="text-base font-semibold text-highlighted">
           {{ t('measurements_latest_title') }}
-        </h3>
+        </h2>
       </template>
 
       <div v-if="latestEntries.length > 0" class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div
-          v-for="entry in latestEntries"
-          :key="entry.id"
-          class="rounded-xl border border-default p-4"
-        >
+        <div v-for="entry in latestEntries" :key="entry.id">
           <div class="flex items-start justify-between gap-3">
             <div>
               <p class="text-sm font-medium text-highlighted">
@@ -173,9 +169,9 @@
 
     <UCard :ui="profileSettingsCardUi">
       <template #header>
-        <h3 class="text-base font-semibold text-highlighted">
+        <h2 class="text-base font-semibold text-highlighted">
           {{ t('measurements_history_title') }}
-        </h3>
+        </h2>
       </template>
 
       <div v-if="entries.length > 0" class="mb-4 grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -209,7 +205,7 @@
             base: 'w-full table-auto',
             th: 'text-left text-xs font-medium text-muted px-4 py-3',
             td: 'text-sm text-highlighted px-4 py-3 align-top',
-            tbody: 'divide-y divide-gray-200 dark:divide-gray-800'
+            tbody: 'divide-y divide-default'
           }"
         >
           <template #metricKey-cell="{ row }">
@@ -226,7 +222,7 @@
                 color="neutral"
                 variant="ghost"
                 size="xs"
-                icon="i-heroicons-pencil-square"
+                icon="i-ph-note-pencil-bold"
                 class="text-muted opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100"
                 :loading="editingId === row.original.id"
                 @click="
@@ -261,7 +257,7 @@
                 color="neutral"
                 variant="ghost"
                 size="xs"
-                icon="i-heroicons-pencil-square"
+                icon="i-ph-note-pencil-bold"
                 class="text-muted opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100"
                 :loading="editingId === row.original.id"
                 @click="
@@ -279,7 +275,7 @@
                 color="error"
                 variant="ghost"
                 size="xs"
-                icon="i-heroicons-trash"
+                icon="i-ph-trash-bold"
                 class="opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100"
                 :loading="deletingId === row.original.id"
                 @click="
@@ -297,7 +293,7 @@
         <div v-if="hasMoreEntries" class="flex justify-center pt-4">
           <UButton
             color="neutral"
-            variant="soft"
+            variant="outline"
             :loading="loadingMore"
             @click="
               () => {
@@ -378,7 +374,7 @@
         <div class="flex justify-end gap-2">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 showEditModal = false
@@ -406,6 +402,8 @@
   import { useTranslate } from '@tolgee/vue'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
   import { cmToFtIn, ftInToCm, LBS_TO_KG } from '~/utils/metrics'
+
+  const { errorText } = useServerMessage()
 
   const { t } = useTranslate('profile')
   const tr = (key: string, fallback: string, params?: Record<string, any>) => {
@@ -666,8 +664,7 @@
     toast.add({
       title: tr('measurements_toast_load_failed_title', 'Load Failed'),
       description:
-        error.data?.statusMessage ||
-        error.message ||
+        errorText(error) ||
         tr('measurements_toast_load_failed_desc', 'Could not load measurement history.'),
       color: 'error'
     })
@@ -918,10 +915,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('measurements_toast_save_failed_title'),
-        description:
-          error.data?.statusMessage ||
-          error.message ||
-          t.value('measurements_toast_save_failed_desc'),
+        description: errorText(error) || t.value('measurements_toast_save_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -948,10 +942,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('measurements_toast_delete_failed_title'),
-        description:
-          error.data?.statusMessage ||
-          error.message ||
-          t.value('measurements_toast_delete_failed_desc'),
+        description: errorText(error) || t.value('measurements_toast_delete_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -1021,10 +1012,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('measurements_toast_update_failed_title'),
-        description:
-          error.data?.statusMessage ||
-          error.message ||
-          t.value('measurements_toast_update_failed_desc'),
+        description: errorText(error) || t.value('measurements_toast_update_failed_desc'),
         color: 'error'
       })
     } finally {

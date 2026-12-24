@@ -1,13 +1,9 @@
 <template>
   <UDashboardPanel id="recommendations">
     <template #header>
-      <UDashboardNavbar>
+      <UDashboardNavbar :ui="{ title: 'hidden!' }">
         <template #leading>
           <UDashboardSidebarCollapse />
-        </template>
-        <template #title>
-          <span class="hidden sm:inline">{{ t('page_title') }}</span>
-          <span class="sm:hidden">{{ t('page_title_short') }}</span>
         </template>
         <template #right>
           <div class="flex items-center gap-3">
@@ -15,7 +11,8 @@
               <DashboardTriggerMonitorButton />
             </ClientOnly>
             <UButton
-              icon="i-heroicons-trash"
+              v-if="hasRecommendations"
+              icon="i-ph-trash-bold"
               color="neutral"
               variant="outline"
               size="sm"
@@ -31,7 +28,7 @@
               <span class="sm:hidden">{{ t('page_clear') }}</span>
             </UButton>
             <UButton
-              icon="i-heroicons-sparkles"
+              icon="i-ph-sparkle-bold"
               color="primary"
               variant="solid"
               size="sm"
@@ -52,28 +49,26 @@
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 space-y-8">
+      <div class="space-y-8">
         <!-- Dashboard Branding -->
-        <div class="px-4 sm:px-0">
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+        <div class="px-1 sm:px-0">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('page_title_short') }}
           </h1>
-          <p class="mt-1 text-sm text-muted">
-            {{ t('page_subtitle') }}
-          </p>
+          <UiGarminCredit />
         </div>
 
         <!-- Pinned / Focus Section -->
-        <section>
-          <div class="flex items-center gap-2 mb-4 px-4 sm:px-0">
-            <UIcon name="i-heroicons-paper-clip" class="w-5 h-5 text-primary-500" />
+        <section v-if="hasRecommendations">
+          <div class="flex items-center gap-2 mb-4 px-1 sm:px-0">
+            <UIcon name="i-ph-paperclip-bold" class="w-5 h-5 text-primary" />
             <h2 class="text-lg font-semibold text-highlighted">
               {{ t('page_focus_area') }}
             </h2>
           </div>
           <div
             v-if="sortedPinnedRecs && sortedPinnedRecs.length > 0"
-            class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-0 md:gap-4"
+            class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-3 md:gap-4"
           >
             <RecommendationCard
               v-for="rec in sortedPinnedRecs"
@@ -83,18 +78,22 @@
               @update-status="updateStatus"
             />
           </div>
-          <div v-else class="py-8 text-center text-muted px-4 sm:px-0">
+          <p v-else class="px-1 text-sm text-muted sm:px-0">
             {{ t('page_pin_hint') }}
-          </div>
+          </p>
         </section>
 
         <!-- Filter Toolbar -->
-        <div class="flex items-center justify-between pb-4 border-b border-default px-4 sm:px-0">
+        <div
+          v-if="hasRecommendations"
+          class="flex items-center justify-between pb-4 border-b border-default px-1 sm:px-0"
+        >
           <div class="flex items-center gap-2">
             <USelectMenu
               v-model="selectedCategory"
               :items="categories"
               :placeholder="t('page_all_categories')"
+              :aria-label="t('page_all_categories')"
               class="w-48"
               clear
             />
@@ -103,21 +102,21 @@
 
         <!-- Current Advices Section -->
         <section>
-          <div class="flex items-center gap-2 mb-4 px-4 sm:px-0">
-            <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary-500" />
+          <div class="flex items-center gap-2 mb-4 px-1 sm:px-0">
+            <UIcon name="i-ph-sparkle-bold" class="w-5 h-5 text-primary" />
             <h2 class="text-lg font-semibold text-highlighted">{{ t('page_current') }}</h2>
           </div>
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-0 lg:gap-4">
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-4">
             <div v-if="activePending" class="col-span-full py-8 flex justify-center">
-              <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-dimmed" />
+              <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-dimmed" />
             </div>
             <template v-else>
-              <div
+              <UiEmptyState
                 v-if="sortedActiveRecs?.length === 0"
-                class="col-span-full py-8 text-center text-muted px-4 sm:px-0"
-              >
-                {{ t('page_empty') }}
-              </div>
+                class="col-span-full"
+                icon="i-ph-lightbulb-bold"
+                :title="t('page_empty')"
+              />
               <RecommendationCard
                 v-for="rec in sortedActiveRecs"
                 :key="rec.id"
@@ -132,7 +131,8 @@
         <!-- History Section -->
         <section v-if="sortedHistoryRecs?.length > 0 || historyPending">
           <div
-            class="flex items-center justify-between gap-2 mb-4 pt-4 border-t border-default cursor-pointer select-none px-4 sm:px-0"
+            data-mouse-shortcut
+            class="flex items-center justify-between gap-2 mb-4 pt-4 border-t border-default cursor-pointer select-none px-1 sm:px-0"
             @click="
               () => {
                 isHistoryOpen = !isHistoryOpen
@@ -140,9 +140,11 @@
             "
           >
             <div class="flex items-center gap-2">
-              <UIcon name="i-heroicons-clock" class="w-5 h-5 text-dimmed" />
+              <UIcon name="i-ph-clock-bold" class="w-5 h-5 text-primary" />
               <h2 class="text-lg font-semibold text-highlighted">
-                {{ t('page_history') }}
+                <button type="button" class="text-left" :aria-expanded="isHistoryOpen">
+                  {{ t('page_history') }}
+                </button>
               </h2>
               <UBadge
                 v-if="sortedHistoryRecs?.length > 0"
@@ -157,14 +159,14 @@
               :aria-label="$t({ key: 'a11y_toggle', ns: 'common' })"
               color="neutral"
               variant="ghost"
-              :icon="isHistoryOpen ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'"
+              :icon="isHistoryOpen ? 'i-ph-caret-up-bold' : 'i-ph-caret-down-bold'"
               size="sm"
             />
           </div>
 
-          <div v-if="isHistoryOpen" class="grid grid-cols-1 lg:grid-cols-2 gap-0 lg:gap-4">
+          <div v-if="isHistoryOpen" class="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-4">
             <div v-if="historyPending" class="col-span-full py-8 flex justify-center">
-              <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-dimmed" />
+              <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-dimmed" />
             </div>
             <template v-else>
               <RecommendationCard
@@ -185,7 +187,7 @@
           :description="t('page_clear_modal_description')"
         >
           <template #content>
-            <UCard :ui="{ root: 'divide-y divide-gray-100 dark:divide-gray-800' }">
+            <UCard :ui="{ root: 'divide-y divide-default' }">
               <template #header>
                 <div class="flex items-center justify-between">
                   <h3 class="text-base font-semibold text-highlighted">
@@ -195,7 +197,7 @@
                     :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
                     color="neutral"
                     variant="ghost"
-                    icon="i-heroicons-x-mark-20-solid"
+                    icon="i-ph-x-bold"
                     class="-my-1"
                     @click="
                       () => {
@@ -216,7 +218,7 @@
                 <div class="flex justify-end gap-3">
                   <UButton
                     color="neutral"
-                    variant="ghost"
+                    variant="outline"
                     @click="
                       () => {
                         showClearModal = false
@@ -249,6 +251,8 @@
   import { useTranslate } from '@tolgee/vue'
   import RecommendationCard from '~/components/recommendations/RecommendationCard.vue'
 
+  const { serverError } = useServerMessage()
+
   definePageMeta({
     middleware: 'auth',
     layout: 'default'
@@ -267,6 +271,7 @@
   }))
 
   const toast = useToast()
+  const { showQuotaPaywall } = useQuotaPaywall()
 
   // State
   const isHistoryOpen = ref(false)
@@ -280,7 +285,10 @@
 
   // Global listener for ANY recommendation generation completing
   // This works even if the page was refreshed or opened in another tab
-  onTaskCompleted('generate-recommendations', async () => {
+  onTaskCompleted('generate-recommendations', async (run) => {
+    // An automatic run over its daily maximum: there is nothing new to show.
+    if (run.output?.skipped) return
+
     // Add a small delay to ensure DB write consistency
     setTimeout(async () => {
       await refreshAll()
@@ -288,7 +296,7 @@
         title: t.value('page_toast_new_title'),
         description: t.value('page_toast_new_description'),
         color: 'success',
-        icon: 'i-heroicons-check-circle'
+        icon: 'i-ph-check-circle-bold'
       })
       refreshingAdvice.value = false
     }, 1000)
@@ -300,7 +308,7 @@
       title: t.value('page_toast_update_failed'),
       description: run.error?.message || t.value('page_toast_generate_failed'),
       color: 'error',
-      icon: 'i-heroicons-exclamation-circle'
+      icon: 'i-ph-warning-circle-bold'
     })
   })
 
@@ -348,7 +356,7 @@
         title: t.value('page_toast_started_title'),
         description: t.value('page_toast_started_description'),
         color: 'info',
-        icon: 'i-heroicons-arrow-path-rounded-square'
+        icon: 'i-ph-repeat-bold'
       })
 
       // Refresh global monitor list to show the new run immediately
@@ -364,10 +372,16 @@
         // Fallback if no jobId returned, wait a bit and refresh
         setTimeout(refreshAll, 5000)
         refreshingAdvice.value = false
+      } else if ((error.statusCode ?? error.status) === 429) {
+        refreshingAdvice.value = false
+        await showQuotaPaywall({
+          operation: 'generate_recommendations',
+          reason: 'quota_exceeded'
+        })
       } else {
         toast.add({
           title: t.value('page_toast_error'),
-          description: error.data?.message || t.value('page_toast_refresh_failed'),
+          description: serverError(error) || t.value('page_toast_refresh_failed'),
           color: 'error'
         })
         refreshingAdvice.value = false
@@ -434,6 +448,15 @@
 
   const sortedPinnedRecs = computed(() => sortRecommendations(pinnedRecs.value))
   const sortedActiveRecs = computed(() => sortRecommendations(activeRecs.value))
+  // A new account has nothing to pin, filter or clear yet.
+  const hasRecommendations = computed(() =>
+    Boolean(
+      selectedCategory.value ||
+      sortedPinnedRecs.value?.length ||
+      sortedActiveRecs.value?.length ||
+      sortedHistoryRecs.value?.length
+    )
+  )
 
   const sortedHistoryRecs = computed(() => {
     const history = allHistory.value?.filter((r: any) => r.status !== 'ACTIVE') || []

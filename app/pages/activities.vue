@@ -1,5 +1,5 @@
 <template>
-  <UDashboardPanel id="activities">
+  <UDashboardPanel id="activities" :ui="{ body: 'pb-4 sm:pb-6' }">
     <template #header>
       <UDashboardNavbar :title="t('meta_title')">
         <template #leading>
@@ -13,7 +13,7 @@
 
             <UButton
               to="/workouts/upload"
-              icon="i-heroicons-cloud-arrow-up"
+              icon="i-ph-upload-simple-bold"
               color="neutral"
               variant="outline"
               size="sm"
@@ -25,7 +25,7 @@
 
             <UDropdownMenu :items="activityMenuItems">
               <UButton
-                icon="i-heroicons-ellipsis-vertical"
+                icon="i-ph-dots-three-bold"
                 color="neutral"
                 variant="outline"
                 size="sm"
@@ -34,7 +34,7 @@
             </UDropdownMenu>
 
             <UButton
-              icon="i-heroicons-arrow-path"
+              icon="i-ph-arrows-clockwise-bold"
               color="neutral"
               variant="outline"
               size="sm"
@@ -52,7 +52,7 @@
 
             <UButton
               to="/chat"
-              icon="i-heroicons-chat-bubble-left-right"
+              icon="i-ph-chat-circle-dots-bold"
               color="primary"
               variant="solid"
               size="sm"
@@ -65,7 +65,7 @@
 
             <template #mobile>
               <LayoutNavbarIconButton
-                icon="i-heroicons-arrow-path"
+                icon="i-ph-arrows-clockwise-bold"
                 :label="t('header_refresh')"
                 :loading="status === 'pending' || integrationStore.syncingData"
                 @click="
@@ -74,13 +74,6 @@
                   }
                 "
               />
-              <LayoutNavbarIconButton
-                to="/chat"
-                icon="i-heroicons-chat-bubble-left-right"
-                :label="t('header_new_chat')"
-                color="primary"
-                variant="solid"
-              />
             </template>
           </LayoutPageNavbarActions>
         </template>
@@ -88,7 +81,7 @@
     </template>
 
     <template #body>
-      <div class="h-full flex flex-col quick-capture-inset">
+      <div class="h-full flex flex-col">
         <Head>
           <Title>{{ t('meta_title') }}</Title>
           <Meta name="description" :content="t('meta_description')" />
@@ -96,41 +89,30 @@
 
         <!-- Secondary Controls -->
         <div
-          class="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 border-b dark:border-gray-800 bg-muted/30"
+          class="flex flex-col md:flex-row md:items-center justify-between gap-2 px-4 py-2 md:gap-4 md:py-3 border-b border-default"
         >
           <div class="flex min-w-0 items-center gap-4 flex-wrap">
+            <UiGarminCredit class="mt-0!" />
             <!-- Legend (Calendar Only) -->
             <div
               v-if="viewMode === 'calendar'"
               class="hidden md:flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-muted"
             >
               <div class="flex items-center gap-1.5">
-                <div class="w-2 h-2 rounded-full bg-green-500" />
+                <div class="w-2 h-2 rounded-full bg-success" />
                 <span>{{ tl('completed') }}</span>
               </div>
               <div class="flex items-center gap-1.5">
-                <div class="w-2 h-2 rounded-full bg-blue-500" />
+                <div class="w-2 h-2 rounded-full bg-info" />
                 <span>{{ tl('plan') }}</span>
               </div>
               <div class="flex items-center gap-1.5">
-                <div class="w-2 h-2 rounded-full bg-amber-500" />
+                <div class="w-2 h-2 rounded-full bg-warning" />
                 <span>{{ tl('proposed') }}</span>
               </div>
               <div class="flex items-center gap-1.5">
-                <div class="w-2 h-2 rounded-full bg-red-500" />
+                <div class="w-2 h-2 rounded-full bg-error" />
                 <span>{{ tl('missed') }}</span>
-              </div>
-              <div class="flex items-center gap-1.5 border-l border-accented pl-4 ml-1">
-                <div class="w-2 h-2 rounded-full bg-yellow-500" />
-                <span>{{ tl('goal') }}</span>
-              </div>
-              <div class="flex items-center gap-1.5">
-                <div class="w-2 h-2 rounded-full bg-purple-500" />
-                <span>{{ tl('threshold') }}</span>
-              </div>
-              <div class="flex items-center gap-1.5">
-                <div class="w-2 h-2 rounded-full bg-teal-500" />
-                <span>{{ tl('personal_best') }}</span>
               </div>
               <div
                 v-if="nutritionEnabled"
@@ -138,15 +120,15 @@
               >
                 <div class="flex items-center gap-1">
                   <div
-                    class="w-1.5 h-1.5 rounded-full bg-blue-500"
+                    class="w-1.5 h-1.5 rounded-full bg-data-blue"
                     :title="t('page_fuel_state_eco')"
                   />
                   <div
-                    class="w-1.5 h-1.5 rounded-full bg-orange-500"
+                    class="w-1.5 h-1.5 rounded-full bg-data-orange"
                     :title="t('page_fuel_state_steady')"
                   />
                   <div
-                    class="w-1.5 h-1.5 rounded-full bg-red-500"
+                    class="w-1.5 h-1.5 rounded-full bg-data-red"
                     :title="t('page_fuel_state_performance')"
                   />
                 </div>
@@ -162,8 +144,9 @@
             <UInput
               v-if="viewMode === 'list'"
               v-model="tableSearch"
-              icon="i-heroicons-magnifying-glass"
+              icon="i-ph-magnifying-glass-bold"
               :placeholder="t('controls_filter_placeholder')"
+              :aria-label="t('controls_filter_placeholder')"
               size="sm"
               class="w-48"
               :ui="{ base: 'font-semibold text-xs' }"
@@ -179,7 +162,7 @@
                 :label="t('controls_columns')"
                 color="neutral"
                 variant="outline"
-                trailing-icon="i-heroicons-chevron-down"
+                trailing-icon="i-ph-caret-down-bold"
                 size="sm"
                 class="font-semibold text-xs"
                 :aria-label="t('page_toggle_columns')"
@@ -189,11 +172,11 @@
 
             <UButton
               v-if="viewMode === 'calendar'"
-              icon="i-heroicons-rectangle-stack"
+              icon="i-ph-stack-bold"
               :color="isWorkoutDrawerVisible ? 'primary' : 'neutral'"
               variant="ghost"
               size="sm"
-              class="h-11 min-h-11 min-w-11 shrink-0 justify-center"
+              class="hidden h-11 min-h-11 min-w-11 shrink-0 justify-center sm:inline-flex"
               :aria-label="t('controls_workout_library')"
               @click="
                 () => {
@@ -206,11 +189,11 @@
 
             <UButton
               v-if="viewMode === 'calendar'"
-              icon="i-heroicons-cog-6-tooth"
+              icon="i-ph-gear-six-bold"
               color="neutral"
               variant="ghost"
               size="sm"
-              class="size-11 min-h-11 min-w-11"
+              class="hidden size-11 min-h-11 min-w-11 sm:inline-flex"
               :aria-label="t('controls_calendar_settings')"
               @click="
                 () => {
@@ -220,13 +203,11 @@
             />
 
             <!-- View Switcher -->
-            <div
-              class="flex items-center bg-elevated rounded-xl p-1 shadow-inner border border-default/50"
-            >
+            <div class="flex items-center">
               <UButton
-                icon="i-heroicons-calendar"
-                :color="viewMode === 'calendar' ? 'primary' : 'neutral'"
-                variant="ghost"
+                icon="i-ph-calendar-blank-bold"
+                color="neutral"
+                :variant="viewMode === 'calendar' ? 'soft' : 'ghost'"
                 size="sm"
                 class="size-11 min-h-11 min-w-11 rounded-lg"
                 :aria-label="t('controls_view_calendar')"
@@ -237,9 +218,9 @@
                 "
               />
               <UButton
-                icon="i-heroicons-list-bullet"
-                :color="viewMode === 'list' ? 'primary' : 'neutral'"
-                variant="ghost"
+                icon="i-ph-list-bullets-bold"
+                color="neutral"
+                :variant="viewMode === 'list' ? 'soft' : 'ghost'"
                 size="sm"
                 class="size-11 min-h-11 min-w-11 rounded-lg"
                 :aria-label="t('controls_view_list')"
@@ -252,9 +233,7 @@
             </div>
 
             <!-- Month Navigation -->
-            <div
-              class="flex items-center gap-1 bg-elevated rounded-xl p-1 shadow-inner border border-default/50"
-            >
+            <div class="flex items-center gap-1 max-sm:order-first max-sm:-ml-3">
               <UButton
                 v-if="!isCurrentMonth"
                 :label="t('controls_today')"
@@ -269,7 +248,7 @@
                 "
               />
               <UButton
-                icon="i-heroicons-chevron-left"
+                icon="i-ph-caret-left-bold"
                 variant="ghost"
                 size="sm"
                 class="size-11 min-h-11 min-w-11 rounded-lg"
@@ -286,7 +265,7 @@
                 {{ currentMonthLabel }}
               </span>
               <UButton
-                icon="i-heroicons-chevron-right"
+                icon="i-ph-caret-right-bold"
                 variant="ghost"
                 size="sm"
                 class="size-11 min-h-11 min-w-11 rounded-lg"
@@ -306,7 +285,7 @@
           class="flex-1 overflow-hidden p-4"
           :class="viewMode === 'calendar' && isWorkoutDrawerVisible ? 'pb-28 lg:pb-36' : ''"
         >
-          <div v-if="status === 'error'" class="p-4 text-red-500 bg-red-50 rounded-lg">
+          <div v-if="status === 'error'" class="p-4 text-error bg-error/5 rounded-lg">
             {{ t('errors_load_failed') }}
           </div>
 
@@ -319,17 +298,17 @@
               <!-- Loading Overlay -->
               <div
                 v-if="status === 'pending'"
-                class="absolute inset-0 z-50 flex items-center justify-center bg-default/50 backdrop-blur-[1px]"
+                class="absolute inset-0 z-50 flex items-center justify-center bg-default backdrop-blur-[1px]"
               >
                 <div class="flex flex-col items-center gap-2">
-                  <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
+                  <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
                   <span class="text-xs font-medium text-muted">{{ t('header_refresh') }}...</span>
                 </div>
               </div>
 
               <!-- Desktop Grid View (hidden on mobile) -->
               <div
-                class="hidden lg:grid grid-cols-[100px_repeat(7,minmax(130px,1fr))] gap-px bg-accented border border-default rounded-lg overflow-hidden min-w-[1000px]"
+                class="hidden lg:grid grid-cols-[124px_repeat(7,minmax(130px,1fr))] gap-px bg-accented border border-default rounded-lg overflow-hidden min-w-[1000px]"
               >
                 <!-- Header Row -->
                 <div class="bg-muted p-2 text-xs font-medium text-muted border-b border-default">
@@ -350,7 +329,8 @@
                 >
                   <!-- Week Summary Cell -->
                   <div
-                    class="bg-muted/50 p-2 flex flex-col justify-between border-r border-default cursor-pointer hover:bg-elevated transition-colors"
+                    v-press
+                    class="bg-default p-2 flex flex-col justify-between border-r border-default cursor-pointer hover:bg-muted transition-colors"
                     @click="
                       () => {
                         void openWeekZoneDetail(week)
@@ -360,9 +340,7 @@
                     <div
                       class="text-xs font-semibold"
                       :class="
-                        week[0] && isCurrentWeek(week[0].date)
-                          ? 'text-green-600 dark:text-green-400'
-                          : 'text-muted'
+                        week[0] && isCurrentWeek(week[0].date) ? 'text-success' : 'text-muted'
                       "
                     >
                       W{{ week[0] ? getWeekNumber(week[0].date) : '' }}
@@ -370,7 +348,7 @@
                     <div class="mt-2 text-2xs space-y-0.5">
                       <!-- Header -->
                       <div
-                        class="grid grid-cols-[30px_1fr_1fr] gap-x-0.5 font-semibold text-muted text-right mb-1"
+                        class="grid grid-cols-[40px_1fr_1fr] gap-x-0.5 font-semibold text-muted text-right mb-1"
                       >
                         <span />
                         <span>{{ t('page_summary_plan') }}</span>
@@ -378,7 +356,9 @@
                       </div>
 
                       <!-- Time -->
-                      <div class="grid grid-cols-[30px_1fr_1fr] gap-x-0.5 items-center">
+                      <div
+                        class="grid grid-cols-[40px_1fr_1fr] gap-x-0.5 items-center whitespace-nowrap"
+                      >
                         <span class="text-muted">{{ t('page_summary_time') }}</span>
                         <span class="font-semibold text-muted text-right">{{
                           formatDuration(summary.duration + summary.plannedDuration)
@@ -389,10 +369,14 @@
                       </div>
 
                       <!-- Distance -->
-                      <div class="grid grid-cols-[30px_1fr_1fr] gap-x-0.5 items-center">
+                      <div
+                        class="grid grid-cols-[40px_1fr_1fr] gap-x-0.5 items-center whitespace-nowrap"
+                      >
                         <span class="text-muted">{{ t('page_summary_distance') }}</span>
                         <span class="font-semibold text-muted text-right">{{
-                          formatWeekDistance(summary.distance + summary.plannedDistance)
+                          formatWeekDistance(summary.distance + summary.plannedDistance).split(
+                            ' '
+                          )[0]
                         }}</span>
                         <span class="font-semibold text-right">{{
                           formatWeekDistance(summary.distance)
@@ -400,12 +384,14 @@
                       </div>
 
                       <!-- TSS -->
-                      <div class="grid grid-cols-[30px_1fr_1fr] gap-x-0.5 items-center">
+                      <div
+                        class="grid grid-cols-[40px_1fr_1fr] gap-x-0.5 items-center whitespace-nowrap"
+                      >
                         <span class="text-muted">TSS:</span>
                         <span class="font-semibold text-muted text-right">{{
                           Math.round(summary.tss + summary.plannedTss)
                         }}</span>
-                        <span class="font-semibold text-green-600 dark:text-green-400 text-right">{{
+                        <span class="font-semibold text-success text-right">{{
                           Math.round(summary.tss)
                         }}</span>
                       </div>
@@ -414,7 +400,7 @@
                       <div v-if="summary.ctl !== null" class="pt-1 mt-1 border-t border-default">
                         <div class="flex items-center justify-between text-2xs">
                           <span class="text-muted">{{ t('page_summary_fitness') }}</span>
-                          <span class="font-semibold text-blue-600">{{
+                          <span class="font-semibold text-info">{{
                             Math.round(summary.ctl!)
                           }}</span>
                         </div>
@@ -473,10 +459,7 @@
                   </div>
 
                   <!-- Week Spacer -->
-                  <div
-                    v-if="calendarSettings.showWeekSeparator"
-                    class="col-span-8 h-4 bg-transparent"
-                  />
+                  <div v-if="calendarSettings.showWeekSeparator" class="col-span-8 h-2 bg-muted" />
                 </template>
               </div>
 
@@ -488,28 +471,24 @@
                   class="space-y-2"
                 >
                   <div
-                    class="flex items-center justify-between bg-elevated p-2 rounded-lg sticky top-0 z-10"
+                    class="flex items-center justify-between gap-2 bg-canvas py-2 px-1 border-b border-default sticky top-0 z-10"
                   >
                     <span
                       class="text-xs font-semibold"
-                      :class="
-                        week[0] && isCurrentWeek(week[0].date)
-                          ? 'text-green-600 dark:text-green-400'
-                          : ''
-                      "
+                      :class="week[0] && isCurrentWeek(week[0].date) ? 'text-success' : ''"
                     >
                       {{
                         t('page_week_number', { week: week[0] ? getWeekNumber(week[0].date) : '' })
                       }}</span
                     >
-                    <div class="flex items-center gap-3 text-2xs">
+                    <div class="flex items-center gap-3 text-xs text-muted">
                       <span>{{
                         formatDuration(
                           getWeekSummary(week).duration || getWeekSummary(week).plannedDuration
                         )
                       }}</span>
                       <span>{{ formatWeekDistance(getWeekSummary(week).distance) }}</span>
-                      <span class="text-green-600 font-semibold"
+                      <span class="font-semibold text-highlighted"
                         >{{
                           Math.round(getWeekSummary(week).tss || getWeekSummary(week).plannedTss)
                         }}
@@ -531,7 +510,7 @@
                       :data-mobile-day-key="getDateKey(day.date)"
                       class="flex gap-2 rounded-lg"
                       :class="{
-                        'ring-2 ring-primary-500/40 ring-inset':
+                        'ring-2 ring-primary/25 ring-inset':
                           mobileDragTargetDateKey === getDateKey(day.date) && mobileDraggingActivity
                       }"
                     >
@@ -542,60 +521,26 @@
                         <div
                           class="w-8 h-8 mx-auto flex items-center justify-center rounded-full text-sm font-semibold mt-0.5"
                           :class="[
-                            isTodayDate(day.date) ? 'bg-primary-500 text-white' : 'text-default',
-                            day.isOtherMonth ? 'opacity-30' : ''
+                            isTodayDate(day.date)
+                              ? 'bg-primary text-inverted'
+                              : day.isOtherMonth
+                                ? 'text-dimmed'
+                                : 'text-default'
                           ]"
                         >
                           {{ formatDateUTC(day.date, 'd') }}
                         </div>
                       </div>
 
-                      <div class="flex-1 space-y-1 pb-4">
-                        <!-- Wellness/Nutrition summary -->
-                        <div
-                          v-if="day.activities.some((a) => a.wellness || a.nutrition)"
-                          class="flex gap-2 mb-1"
-                        >
-                          <div
-                            v-if="day.activities.find((a) => a.wellness)?.wellness?.recoveryScore"
-                            class="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-2xs font-semibold text-blue-600 dark:text-blue-400 cursor-pointer"
-                            @click="
-                              () => {
-                                void openWellnessModal(day.date)
-                              }
-                            "
-                          >
-                            {{ day.activities.find((a) => a.wellness)?.wellness?.recoveryScore }}%
-                            REC
-                          </div>
-                          <div
-                            v-if="
-                              nutritionEnabled &&
-                              day.activities.find((a) => a.nutrition)?.nutrition?.calories
-                            "
-                            class="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-900/30 text-2xs font-semibold text-amber-600 dark:text-amber-400 cursor-pointer"
-                            @click="
-                              () => {
-                                void openNutrition(day.date)
-                              }
-                            "
-                          >
-                            {{
-                              Math.round(
-                                day.activities.find((a) => a.nutrition)?.nutrition?.calories || 0
-                              )
-                            }}
-                            KCAL
-                          </div>
-                        </div>
-
+                      <div class="min-w-0 flex-1 space-y-1.5 pb-3">
                         <!-- Actual activities -->
                         <div
                           v-for="activity in day.activities.filter(
-                            (a) => a.id && a.type !== 'wellness'
+                            (a) => a.id && a.type !== 'wellness' && !markerIcon(a)
                           )"
                           :key="activity.id"
-                          class="py-1 pl-2 pr-1 min-h-14 rounded-lg border dark:border-gray-800 bg-default shadow-sm flex items-center justify-between gap-2"
+                          data-mouse-shortcut
+                          class="flex min-h-14 items-center justify-between gap-2 rounded-xl border border-default bg-default py-2 pl-3 pr-1"
                           :class="{
                             'opacity-50': mobileDraggingActivity?.id === activity.id
                           }"
@@ -605,27 +550,24 @@
                             }
                           "
                         >
-                          <div class="flex items-start gap-3 min-w-0 flex-1">
-                            <UIcon
-                              :name="getActivityIcon(activity.type || '')"
-                              class="w-5 h-5 mt-0.5 shrink-0"
-                              :class="{
-                                'text-green-500': activity.source === 'completed',
-                                'text-amber-500': activity.source === 'planned',
-                                'text-dimmed': activity.source === 'note'
-                              }"
+                          <div v-press class="flex min-w-0 flex-1 items-center gap-3">
+                            <UiSportIcon
+                              :type="activity.type"
+                              size="sm"
+                              :planned="activity.source === 'planned'"
                             />
                             <div class="min-w-0 flex-1">
-                              <div class="text-xs font-semibold truncate">{{ activity.title }}</div>
+                              <div class="line-clamp-2 text-sm font-medium text-highlighted">
+                                {{ activity.title }}
+                              </div>
 
-                              <div class="mt-1 space-y-2">
-                                <div class="text-2xs text-muted flex flex-wrap items-center gap-1">
+                              <div>
+                                <div class="flex flex-wrap items-center gap-1 text-xs text-muted">
                                   <template
                                     v-for="(item, i) in [
-                                      activity.tss || activity.plannedTss
+                                      getStressScore(activity) || activity.plannedTss
                                         ? {
-                                            label: `${Math.round(activity.tss || activity.plannedTss || 0)} TSS`,
-                                            class: 'text-green-600 font-medium'
+                                            label: `${Math.round(getStressScore(activity) || activity.plannedTss || 0)} TSS`
                                           }
                                         : null,
                                       activity.duration || activity.plannedDuration
@@ -645,7 +587,7 @@
                                     ].filter(Boolean) as { label: string; class?: string }[]"
                                     :key="i"
                                   >
-                                    <span v-if="i > 0">•</span>
+                                    <span v-if="i > 0">·</span>
                                     <span v-if="item" :class="item.class">{{ item.label }}</span>
                                   </template>
                                 </div>
@@ -657,13 +599,13 @@
                               v-if="canCompare(activity)"
                               :icon="
                                 isWorkoutInComparison(activity.id)
-                                  ? 'i-lucide-check'
-                                  : 'i-lucide-git-compare-arrows'
+                                  ? 'i-ph-check-bold'
+                                  : 'i-ph-git-diff-bold'
                               "
                               color="neutral"
                               :variant="isWorkoutInComparison(activity.id) ? 'soft' : 'ghost'"
                               size="sm"
-                              class="size-11 min-h-11 min-w-11"
+                              class="hidden size-11 min-h-11 min-w-11 sm:inline-flex"
                               :aria-label="
                                 isWorkoutInComparison(activity.id)
                                   ? t('controls_remove_comparison')
@@ -680,11 +622,11 @@
                             />
                             <UButton
                               v-if="isMobileDraggableActivity(activity)"
-                              icon="i-heroicons-bars-3"
+                              icon="i-ph-dots-six-vertical-bold"
                               color="neutral"
                               variant="ghost"
                               size="sm"
-                              class="size-11 min-h-11 min-w-11 touch-none"
+                              class="size-11 min-h-11 min-w-11 touch-none text-dimmed"
                               :aria-label="t('controls_drag_reschedule')"
                               @click.stop.prevent
                               @touchstart.stop.prevent="onMobileActivityDragStart($event, activity)"
@@ -695,12 +637,97 @@
                           </div>
                         </div>
 
+                        <!-- Notes, personal bests and thresholds are remarks, not sessions. -->
+                        <button
+                          v-for="marker in dayMarkers(day)"
+                          :key="marker.id"
+                          type="button"
+                          class="flex min-h-8 w-full items-center gap-2 px-1 text-left text-xs text-toned"
+                          @click="
+                            () => {
+                              void openActivity(marker)
+                            }
+                          "
+                        >
+                          <UIcon :name="markerIcon(marker)!" class="size-4 shrink-0 text-muted" />
+                          <span class="truncate">{{ marker.title }}</span>
+                        </button>
+                        <details
+                          v-if="dayBests(day).length > 1"
+                          class="group px-1 text-xs text-toned"
+                        >
+                          <summary class="flex min-h-8 cursor-pointer list-none items-center gap-2">
+                            <UIcon name="i-ph-trophy-bold" class="size-4 shrink-0 text-muted" />
+                            {{ t('page_personal_bests', { count: dayBests(day).length }) }}
+                            <UIcon
+                              name="i-ph-caret-down-bold"
+                              class="size-3 text-muted transition-transform group-open:rotate-180"
+                            />
+                          </summary>
+                          <button
+                            v-for="best in dayBests(day)"
+                            :key="best.id"
+                            type="button"
+                            class="block min-h-8 w-full truncate pl-6 text-left"
+                            @click="
+                              () => {
+                                void openActivity(best)
+                              }
+                            "
+                          >
+                            {{ best.title }}
+                          </button>
+                        </details>
+
+                        <div
+                          v-if="day.activities.some((a) => a.wellness || a.nutrition)"
+                          class="flex gap-4 px-1 text-xs text-muted"
+                        >
+                          <button
+                            v-if="day.activities.find((a) => a.wellness)?.wellness?.recoveryScore"
+                            type="button"
+                            class="min-h-8 tabular-nums"
+                            @click="
+                              () => {
+                                void openWellnessModal(day.date)
+                              }
+                            "
+                          >
+                            {{
+                              t('page_day_recovery', {
+                                value: day.activities.find((a) => a.wellness)?.wellness
+                                  ?.recoveryScore
+                              })
+                            }}
+                          </button>
+                          <button
+                            v-if="
+                              nutritionEnabled &&
+                              day.activities.find((a) => a.nutrition)?.nutrition?.calories
+                            "
+                            type="button"
+                            class="min-h-8 tabular-nums"
+                            @click="
+                              () => {
+                                void openNutrition(day.date)
+                              }
+                            "
+                          >
+                            {{
+                              Math.round(
+                                day.activities.find((a) => a.nutrition)?.nutrition?.calories || 0
+                              )
+                            }}
+                            kcal
+                          </button>
+                        </div>
+
                         <div
                           v-if="
                             mobileDraggingActivity &&
                             day.activities.filter((a) => a.id && a.type !== 'wellness').length === 0
                           "
-                          class="p-2 rounded-lg border border-dashed border-primary-300/70 text-2xs text-primary-600 dark:text-primary-400"
+                          class="p-2 rounded-lg border border-dashed border-primary/25 text-2xs text-primary"
                         >
                           {{ t('page_drop_workout') }}
                         </div>
@@ -714,7 +741,7 @@
             <!-- List View -->
             <div
               v-else
-              class="bg-white dark:bg-[oklch(14%_0.018_155)] rounded-xl border border-default shadow overflow-x-auto h-full flex flex-col"
+              class="bg-default rounded-xl border border-default overflow-x-auto h-full flex flex-col"
             >
               <UTable
                 ref="table"
@@ -727,7 +754,7 @@
                 :ui="{
                   root: 'w-full',
                   base: 'w-full table-auto',
-                  th: 'text-left text-xs font-medium text-muted sticky top-0 bg-gray-50 dark:bg-[oklch(14%_0.018_155)] z-10 px-4 py-3 border-b border-default',
+                  th: 'text-left text-xs font-medium text-muted sticky top-0 bg-muted z-10 px-4 py-3 border-b border-default',
                   td: 'text-sm text-highlighted cursor-pointer px-4 py-3',
                   tbody: 'divide-y divide-default'
                 }"
@@ -736,10 +763,17 @@
                 <template #type-cell="{ row }">
                   <div class="flex items-center gap-2">
                     <UIcon
-                      :name="getActivityIcon(row.original.type || '')"
-                      class="w-4 h-4 flex-shrink-0"
+                      v-if="markerIcon(row.original)"
+                      :name="markerIcon(row.original)!"
+                      class="size-6 shrink-0 text-muted"
                     />
-                    <span class="hidden sm:inline">{{ row.original.type }}</span>
+                    <UiSportIcon
+                      v-else
+                      :type="row.original.type"
+                      size="sm"
+                      :planned="row.original.source === 'planned'"
+                    />
+                    <span class="hidden sm:inline">{{ activityTypeLabel(row.original.type) }}</span>
                   </div>
                 </template>
 
@@ -770,8 +804,8 @@
                       :aria-label="$t({ key: 'a11y_compare', ns: 'common' })"
                       :icon="
                         isWorkoutInComparison(row.original.id)
-                          ? 'i-lucide-check'
-                          : 'i-lucide-git-compare-arrows'
+                          ? 'i-ph-check-bold'
+                          : 'i-ph-git-diff-bold'
                       "
                       color="neutral"
                       :variant="isWorkoutInComparison(row.original.id) ? 'soft' : 'ghost'"
@@ -803,11 +837,8 @@
                 </template>
 
                 <template #averageHr-cell="{ row }">
-                  <span
-                    v-if="row.original.averageHr"
-                    class="flex items-center gap-1 text-red-500 dark:text-red-400"
-                  >
-                    <UIcon name="i-heroicons-heart" class="w-3.5 h-3.5" />
+                  <span v-if="row.original.averageHr" class="flex items-center gap-1 text-error">
+                    <UIcon name="i-ph-heart-bold" class="w-3.5 h-3.5" />
                     <span class="font-medium">{{ Math.round(row.original.averageHr) }}</span>
                   </span>
                   <span v-else class="text-muted">-</span>
@@ -821,8 +852,8 @@
                 </template>
 
                 <template #tss-cell="{ row }">
-                  <span v-if="row.original.tss || row.original.plannedTss">
-                    {{ Math.round(row.original.tss || row.original.plannedTss || 0) }}
+                  <span v-if="getStressScore(row.original) || row.original.plannedTss">
+                    {{ Math.round(getStressScore(row.original) || row.original.plannedTss || 0) }}
                   </span>
                   <span v-else class="text-muted">-</span>
                 </template>
@@ -916,7 +947,7 @@
                 <template #isPrivate-cell="{ row }">
                   <UIcon
                     v-if="row.original.isPrivate"
-                    name="i-heroicons-lock-closed"
+                    name="i-ph-lock-simple-bold"
                     class="text-muted"
                   />
                   <span v-else class="text-muted">-</span>
@@ -1026,7 +1057,7 @@
       <div class="flex justify-end gap-3 w-full">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           :disabled="isMerging"
           @click="
             () => {
@@ -1067,7 +1098,7 @@
       <div class="flex justify-end gap-3 w-full">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           :disabled="isLinking"
           @click="
             () => {
@@ -1138,8 +1169,8 @@
     :description="t('page_schedule_description')"
   >
     <template #body>
-      <div class="space-y-4 p-4">
-        <div v-if="calendarPickerTemplate" class="rounded-xl border border-default/80 px-3 py-2.5">
+      <div class="space-y-4">
+        <div v-if="calendarPickerTemplate" class="rounded-xl border border-default px-3 py-2.5">
           <div class="text-xs font-medium text-muted">
             {{ t('page_library_item') }}
           </div>
@@ -1158,7 +1189,7 @@
       <div class="flex w-full justify-end gap-2">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               showTemplateCalendarPicker = false
@@ -1186,11 +1217,13 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import { nextTick } from 'vue'
   import { useStorage } from '@vueuse/core'
   import { CalendarDate, getLocalTimeZone, type DateValue } from '@internationalized/date'
   import type { CalendarActivity } from '~/types/calendar'
+  import { getStressScore } from '~~/shared/training-load'
   import { getWeekSummary } from '~/composables/useWeekSummary'
   import WorkoutMatcher from '~/components/workouts/WorkoutMatcher.vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
@@ -1214,6 +1247,9 @@
     hasStructuredWorkoutPreviewData
   } from '~/utils/structuredWorkout'
   import { formatDistance as formatDist } from '~/utils/metrics'
+
+  const { activityTypeLabel } = useEnumLabel()
+  const { serverError } = useServerMessage()
 
   const { t } = useTranslate('activities')
   const { t: tl } = useTranslate('legend')
@@ -1244,7 +1280,7 @@
     alignActivitiesByTime: false,
     showWellness: true,
     showNutrition: true,
-    showTrainingStress: true
+    showTrainingStress: false
   }
 
   const calendarSettings = computed(() => {
@@ -1347,7 +1383,7 @@
 
     items.push({
       label: isTReady ? t.value('header_menu_deduplicate') : 'Deduplicate',
-      icon: 'i-heroicons-document-duplicate',
+      icon: 'i-ph-copy-bold',
       onSelect: () => {
         showDeduplicateModal.value = true
       }
@@ -1355,7 +1391,7 @@
 
     items.push({
       label: isTReady ? t.value('header_menu_link_workouts') : 'Link Workouts',
-      icon: 'i-heroicons-link',
+      icon: 'i-ph-link-bold',
       onSelect: () => {
         showMatcherModal.value = true
       }
@@ -1363,7 +1399,7 @@
 
     items.push({
       label: isTReady ? t.value('header_menu_manage') : 'Manage',
-      icon: 'i-heroicons-trash',
+      icon: 'i-ph-trash-bold',
       onSelect: () => {
         showBulkDeleteModal.value = true
       }
@@ -1379,15 +1415,31 @@
     const items = [
       {
         label: isTReady ? t.value('navbar_tasks') : 'Tasks',
-        icon: 'i-heroicons-cpu-chip',
+        icon: 'i-ph-queue-bold',
         onSelect: () => toggleTriggerMonitor()
       },
       {
         label: isTReady ? t.value('header_upload') : 'Upload',
-        icon: 'i-heroicons-cloud-arrow-up',
+        icon: 'i-ph-upload-simple-bold',
         to: '/workouts/upload'
       },
-      ...(activityMenuItems.value[0] || [])
+      ...(activityMenuItems.value[0] || []),
+      ...(viewMode.value === 'calendar'
+        ? [
+            {
+              label: isTReady ? t.value('controls_workout_library') : 'Workout library',
+              icon: 'i-ph-stack-bold',
+              onSelect: () => toggleWorkoutDrawerFromHeader()
+            },
+            {
+              label: isTReady ? t.value('controls_calendar_settings') : 'Calendar settings',
+              icon: 'i-ph-gear-six-bold',
+              onSelect: () => {
+                showCalendarSettingsModal.value = true
+              }
+            }
+          ]
+        : [])
     ]
     return [items]
   })
@@ -1888,11 +1940,11 @@
   }
 
   function getTSBColor(tsb: number | null): string {
-    if (tsb === null) return 'text-gray-400'
-    if (tsb >= 5) return 'text-green-600 dark:text-green-400'
-    if (tsb >= -10) return 'text-yellow-600 dark:text-yellow-400'
-    if (tsb >= -25) return 'text-blue-600 dark:text-blue-400'
-    return 'text-red-600 dark:text-red-400'
+    if (tsb === null) return 'text-muted'
+    if (tsb >= 5) return 'text-success'
+    if (tsb >= -10) return 'text-warning'
+    if (tsb >= -25) return 'text-info'
+    return 'text-error'
   }
 
   function getFormStatusText(tsb: number | null): string {
@@ -2149,7 +2201,7 @@
       const toast = useToast()
       toast.add({
         title: t.value('page_toast_link_failed_title'),
-        description: error.data?.message || t.value('page_toast_link_failed_description'),
+        description: serverError(error) || t.value('page_toast_link_failed_description'),
         color: 'error'
       })
     } finally {
@@ -2188,7 +2240,7 @@
       const toast = useToast()
       toast.add({
         title: t.value('page_toast_merge_failed_title'),
-        description: error.data?.message || t.value('page_toast_merge_failed_description'),
+        description: serverError(error) || t.value('page_toast_merge_failed_description'),
         color: 'error'
       })
     } finally {
@@ -2225,7 +2277,7 @@
       console.error('Reschedule failed:', error)
       toast.add({
         title: t.value('page_toast_reschedule_failed_title'),
-        description: error.data?.message || t.value('page_toast_reschedule_failed_description'),
+        description: serverError(error) || t.value('page_toast_reschedule_failed_description'),
         color: 'error'
       })
     }
@@ -2280,7 +2332,7 @@
       console.error('Save to library failed:', error)
       toast.add({
         title: t.value('page_toast_save_failed_title'),
-        description: error.data?.message || t.value('page_toast_save_failed_description'),
+        description: serverError(error) || t.value('page_toast_save_failed_description'),
         color: 'error'
       })
     } finally {
@@ -2345,7 +2397,7 @@
       console.error('Schedule template failed:', error)
       toast.add({
         title: t.value('page_toast_schedule_failed_title'),
-        description: error.data?.message || t.value('page_toast_schedule_failed_description'),
+        description: serverError(error) || t.value('page_toast_schedule_failed_description'),
         color: 'error'
       })
     }
@@ -2704,18 +2756,25 @@
     return `${m}m`
   }
 
-  function getActivityIcon(type: string) {
-    const t = (type || '').toLowerCase()
-    if (t.includes('ride') || t.includes('cycle')) return 'i-heroicons-bolt'
-    if (t.includes('run')) return 'i-heroicons-fire'
-    if (t.includes('swim')) return 'i-heroicons-beaker'
-    if (t.includes('weight') || t.includes('strength')) return 'i-heroicons-trophy'
-    if (t.includes('note') || t.includes('target') || t.includes('holiday'))
-      return 'i-heroicons-document-text'
-    if (t.includes('goal')) return 'i-heroicons-flag'
-    if (t.includes('threshold')) return 'i-heroicons-arrow-trending-up'
-    if (t.includes('pb')) return 'i-heroicons-trophy'
-    return 'i-heroicons-check-circle'
+  /** Entries that are no workout: a goal, a new threshold, a personal best or a note. */
+  function dayBests(day: { activities: CalendarActivity[] }) {
+    return day.activities.filter((activity) => activity.id && activity.source === 'pb')
+  }
+
+  /** Several personal bests of a day share one line, the other remarks have one each. */
+  function dayMarkers(day: { activities: CalendarActivity[] }) {
+    const isGrouped = dayBests(day).length > 1
+    return day.activities.filter(
+      (activity) => activity.id && markerIcon(activity) && !(isGrouped && activity.source === 'pb')
+    )
+  }
+
+  function markerIcon(activity: { source?: string; type?: string | null }) {
+    if (activity.source === 'goal') return 'i-ph-flag-bold'
+    if (activity.source === 'threshold') return 'i-ph-trend-up-bold'
+    if (activity.source === 'pb') return 'i-ph-trophy-bold'
+    if (activity.source === 'note') return 'i-ph-file-text-bold'
+    return undefined
   }
 
   function formatDurationDetailed(seconds: number): string {
@@ -2801,7 +2860,7 @@
   /* Custom scrollbar for horizontal scrolling on mobile */
   .overflow-x-auto {
     scrollbar-width: thin;
-    scrollbar-color: rgba(156, 163, 175, 0.5) transparent;
+    scrollbar-color: var(--ui-border-accented) transparent;
   }
 
   .overflow-x-auto::-webkit-scrollbar {
@@ -2813,13 +2872,18 @@
   }
 
   .overflow-x-auto::-webkit-scrollbar-thumb {
-    background-color: rgba(156, 163, 175, 0.5);
+    background-color: var(--ui-border-accented);
     border-radius: 20px;
   }
 
   /* Success Shimmer for active week */
   .active-week-indicator {
-    background: linear-gradient(90deg, transparent, rgba(34, 197, 94, 0.05), transparent);
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in oklab, var(--ui-primary) 5%, transparent),
+      transparent
+    );
     background-size: 200% 100%;
     animation: shimmer 3s infinite;
   }

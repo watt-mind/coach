@@ -11,7 +11,7 @@
           <!-- Section: Basic Info -->
           <section class="space-y-4">
             <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-              <UIcon name="i-heroicons-information-circle" class="w-4 h-4 text-primary" />
+              <UIcon name="i-ph-info-bold" class="w-4 h-4 text-primary" />
               <h4 class="text-sm font-semibold text-highlighted">
                 {{ t('editor_section_details') }}
               </h4>
@@ -27,7 +27,7 @@
                 v-model="state.title"
                 :placeholder="t('editor_activity_title_placeholder')"
                 size="lg"
-                icon="i-heroicons-pencil"
+                icon="i-ph-pencil-simple-bold"
                 class="w-full"
               />
             </UFormField>
@@ -90,7 +90,7 @@
           <!-- Section: Time & Distance -->
           <section class="space-y-4">
             <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-              <UIcon name="i-heroicons-clock" class="w-4 h-4 text-primary" />
+              <UIcon name="i-ph-clock-bold" class="w-4 h-4 text-primary" />
               <h4 class="text-sm font-semibold text-highlighted">
                 {{ t('editor_section_time') }}
               </h4>
@@ -107,7 +107,7 @@
                   v-model="state.date"
                   type="date"
                   size="lg"
-                  icon="i-heroicons-calendar"
+                  icon="i-ph-calendar-blank-bold"
                   class="w-full"
                 />
               </UFormField>
@@ -121,7 +121,7 @@
                   v-model="state.startTime"
                   type="time"
                   size="lg"
-                  icon="i-heroicons-clock"
+                  icon="i-ph-clock-bold"
                   class="w-full"
                 />
               </UFormField>
@@ -185,7 +185,7 @@
                   step="0.01"
                   placeholder="0.00"
                   size="lg"
-                  icon="i-heroicons-map"
+                  icon="i-ph-map-trifold-bold"
                   class="w-full"
                 >
                   <template #trailing>
@@ -204,7 +204,7 @@
                   type="number"
                   placeholder="0"
                   size="lg"
-                  icon="i-heroicons-arrow-trending-up"
+                  icon="i-ph-trend-up-bold"
                   class="w-full"
                 >
                   <template #trailing>
@@ -218,7 +218,7 @@
           <!-- Section: Impact & Load -->
           <section class="space-y-4">
             <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-              <UIcon name="i-heroicons-bolt" class="w-4 h-4 text-primary" />
+              <UIcon name="i-ph-gauge-bold" class="w-4 h-4 text-primary" />
               <h4 class="text-sm font-semibold text-highlighted">
                 {{ t('editor_section_impact') }}
               </h4>
@@ -236,7 +236,7 @@
                   step="1"
                   placeholder="0"
                   size="lg"
-                  icon="i-heroicons-fire"
+                  icon="i-ph-fire-bold"
                   class="w-full"
                 >
                   <template #trailing>
@@ -244,7 +244,7 @@
                       color="neutral"
                       variant="link"
                       size="xs"
-                      icon="i-heroicons-sparkles"
+                      icon="i-ph-sparkle-bold"
                       class="font-semibold text-xs"
                       @click="
                         () => {
@@ -268,7 +268,7 @@
                   type="number"
                   placeholder="0"
                   size="lg"
-                  icon="i-heroicons-beaker"
+                  icon="i-ph-flask-bold"
                   class="w-full"
                 >
                   <template #trailing>
@@ -276,7 +276,7 @@
                       color="neutral"
                       variant="link"
                       size="xs"
-                      icon="i-heroicons-sparkles"
+                      icon="i-ph-sparkle-bold"
                       class="font-semibold text-xs"
                       @click="
                         () => {
@@ -295,7 +295,7 @@
           <!-- Section: Custom Metrics -->
           <section v-if="customFieldDefinitions.length > 0" class="space-y-4">
             <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-              <UIcon name="i-heroicons-puzzle-piece" class="w-4 h-4 text-primary" />
+              <UIcon name="i-ph-puzzle-piece-bold" class="w-4 h-4 text-primary" />
               <h4 class="text-sm font-semibold text-highlighted">
                 {{ t('editor_section_custom') }}
               </h4>
@@ -332,10 +332,7 @@
           <!-- Section: Additional Info -->
           <section class="space-y-4">
             <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-              <UIcon
-                name="i-heroicons-chat-bubble-bottom-center-text"
-                class="w-4 h-4 text-primary"
-              />
+              <UIcon name="i-ph-chat-text-bold" class="w-4 h-4 text-primary" />
               <h4 class="text-sm font-semibold text-highlighted">
                 {{ t('editor_section_additional') }}
               </h4>
@@ -357,12 +354,12 @@
           </section>
         </div>
 
-        <div class="flex justify-between items-center p-6 border-t border-default bg-muted/50">
+        <div class="flex justify-between items-center p-6 border-t border-default bg-muted">
           <UButton
             :label="t('editor_delete')"
             color="error"
             variant="ghost"
-            icon="i-heroicons-trash"
+            icon="i-ph-trash-bold"
             class="font-semibold"
             @click="
               () => {
@@ -374,7 +371,7 @@
             <UButton
               :label="t('editor_cancel')"
               color="neutral"
-              variant="ghost"
+              variant="outline"
               @click="
                 () => {
                   isOpen = false
@@ -404,6 +401,8 @@
     elevationInputToMeters,
     elevationInputValue
   } from '~/utils/display-units'
+
+  const { serverError } = useServerMessage()
 
   const { t } = useTranslate('workout')
 
@@ -471,6 +470,8 @@
   const customFieldDefinitions = ref<any[]>([])
 
   const activityOptions = computed(() => [
+    // Only offered for a workout that an older import stored as `Ski`.
+    ...(props.workout?.type === 'Ski' ? [{ label: t.value('editor_type_ski'), value: 'Ski' }] : []),
     { label: t.value('editor_type_ride'), value: 'Ride' },
     { label: t.value('editor_type_virtual_ride'), value: 'VirtualRide' },
     { label: t.value('editor_type_mtb'), value: 'MountainBikeRide' },
@@ -482,6 +483,13 @@
     { label: t.value('editor_type_walk'), value: 'Walk' },
     { label: t.value('editor_type_hike'), value: 'Hike' },
     { label: t.value('editor_type_swim'), value: 'Swim' },
+    { label: t.value('editor_type_nordic_ski'), value: 'NordicSki' },
+    { label: t.value('editor_type_alpine_ski'), value: 'AlpineSki' },
+    { label: t.value('editor_type_backcountry_ski'), value: 'BackcountrySki' },
+    { label: t.value('editor_type_roller_ski'), value: 'RollerSki' },
+    { label: t.value('editor_type_virtual_ski'), value: 'VirtualSki' },
+    { label: t.value('editor_type_snowboard'), value: 'Snowboard' },
+    { label: t.value('editor_type_hyrox'), value: 'Hyrox' },
     { label: t.value('editor_type_strength'), value: 'WeightTraining' },
     { label: t.value('editor_type_yoga'), value: 'Yoga' },
     { label: t.value('editor_type_pilates'), value: 'Pilates' },
@@ -686,7 +694,7 @@
       console.error('Failed to update workout:', e)
       toast.add({
         title: t.value('editor_update_failed'),
-        description: e.data?.message || t.value('editor_update_failed_desc'),
+        description: serverError(e) || t.value('editor_update_failed_desc'),
         color: 'error'
       })
     } finally {

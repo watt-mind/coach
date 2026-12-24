@@ -86,7 +86,12 @@ export default defineEventHandler(async (event) => {
     status: 'PENDING'
   })
 
-  console.log('[Withings Webhook] Received notification:', params)
+  console.log('[Withings Webhook] Received notification:', {
+    userid,
+    appli: params?.appli,
+    startdate,
+    enddate
+  })
 
   if (!userid) {
     if (log) await updateWebhookStatus(log.id, 'FAILED', 'Missing userid')
@@ -152,6 +157,8 @@ export default defineEventHandler(async (event) => {
     console.error('[Withings Webhook] Failed to trigger ingestion:', error)
     if (log)
       await updateWebhookStatus(log.id, 'FAILED', error.message || 'Failed to trigger ingestion')
+    // Nothing processes a failed row again, so Withings has to send the event again
+    throw createError({ statusCode: 503, statusMessage: 'Event not processed' })
   }
 
   return 'OK'

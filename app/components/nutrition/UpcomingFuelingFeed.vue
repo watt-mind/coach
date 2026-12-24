@@ -1,46 +1,31 @@
 <template>
   <div class="space-y-4">
-    <div class="flex items-center justify-between px-4 sm:px-1 pt-4 sm:pt-0">
-      <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-        <UIcon name="i-lucide-calendar-clock" class="size-4 text-primary-500" />
-        {{ t('upcoming_plan') }}
-      </h3>
+    <div class="flex justify-end">
       <UButton
-        size="xs"
-        variant="ghost"
+        size="sm"
+        variant="outline"
         color="neutral"
-        icon="i-lucide-shopping-cart"
-        @click="
-          () => {
-            void $emit('export-grocery')
-          }
-        "
+        icon="i-ph-shopping-cart-bold"
+        @click="$emit('export-grocery')"
       >
-        <span class="hidden sm:inline">{{ t('export_grocery') }}</span>
-        <span class="sm:hidden">{{ t('export_short') }}</span>
+        {{ t('export_grocery') }}
       </UButton>
     </div>
 
     <div v-if="!windows.length" class="py-12 text-center text-muted">
-      <UIcon name="i-lucide-calendar-x" class="size-8 mx-auto mb-2 opacity-20" />
+      <UIcon name="i-ph-calendar-x-bold" class="size-8 mx-auto mb-2 opacity-20" />
       <p class="text-sm">{{ t('upcoming_empty') }}</p>
     </div>
 
     <div v-for="day in groupedDays" :key="day.dateKey" class="space-y-2">
-      <div class="px-4 sm:px-1">
-        <span
-          class="inline-flex w-fit rounded-full bg-primary-50 text-primary-700 dark:bg-primary-900/40 dark:text-primary-300 px-2 py-0.5 text-xs font-semibold"
-        >
-          {{ formatDay(day.dateKey) }}
-        </span>
-      </div>
+      <h3 class="text-sm font-semibold text-highlighted">{{ formatDay(day.dateKey) }}</h3>
 
-      <div class="sm:hidden space-y-2 px-4">
+      <div class="divide-y divide-default sm:hidden">
         <div
           v-for="window in day.windows"
           :id="`window-mobile-${window.dateKey}-${window.type}-${startTimeKey(window.startTime)}`"
           :key="`mobile-${window.dateKey}-${window.type}-${window.startTime}`"
-          class="rounded-xl border border-default bg-default p-3 space-y-2"
+          class="space-y-1 py-3"
         >
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0 space-y-1">
@@ -49,12 +34,12 @@
                   {{ formatTime(window.startTime) }}
                 </span>
                 <span class="text-2xs text-muted">•</span>
-                <span class="text-xs font-semibold" :class="getTypeColor(window.type)">
-                  {{ window.label }}
+                <span class="text-xs font-semibold text-highlighted">
+                  {{ windowName(window, { withWorkout: false }) }}
                 </span>
               </div>
               <div class="flex items-center gap-3 text-xs font-semibold">
-                <span class="text-primary-600 dark:text-primary-400">
+                <span class="text-primary">
                   {{
                     t('grams_carbs', {
                       grams: window.isLocked ? window.lockedMeal.totals.carbs : window.targetCarbs
@@ -72,13 +57,10 @@
                 </span>
               </div>
               <p v-if="window.workoutTitle" class="text-2xs font-medium text-muted truncate">
-                ⚓ {{ window.workoutTitle }}
+                {{ window.workoutTitle }}
               </p>
-              <p
-                v-else-if="window.lockedMeal"
-                class="text-2xs font-semibold text-success-600 dark:text-success-400 truncate"
-              >
-                🍴 {{ window.lockedMeal.title }}
+              <p v-else-if="window.lockedMeal" class="text-2xs font-semibold text-success truncate">
+                {{ window.lockedMeal.title }}
               </p>
               <NutritionExcludedFoodWarning v-if="window.lockedMeal?.namesExcludedFood" />
             </div>
@@ -91,7 +73,7 @@
               size="xs"
               color="neutral"
               variant="ghost"
-              :icon="window.isLocked ? 'i-lucide-pencil' : 'i-lucide-sparkles'"
+              :icon="window.isLocked ? 'i-ph-pencil-simple-bold' : 'i-ph-sparkle-bold'"
               @click="
                 () => {
                   void emitSuggestion(day, window)
@@ -111,12 +93,12 @@
           </p>
         </div>
 
-        <div class="rounded-xl border border-default bg-muted/80 p-3">
+        <div class="py-3">
           <div class="text-xs font-medium text-muted">
             {{ t('daily_total') }}
           </div>
           <div class="mt-1 flex items-center gap-2">
-            <span class="text-xs font-semibold text-primary-700 dark:text-primary-300">{{
+            <span class="text-xs font-semibold text-primary">{{
               t('grams_carbs', { grams: day.totalCarbs })
             }}</span>
             <span class="text-2xs text-muted">•</span>
@@ -132,11 +114,9 @@
         </div>
       </div>
 
-      <div
-        class="hidden sm:block overflow-x-auto border-y sm:border border-default sm:rounded-xl bg-default"
-      >
+      <div class="hidden overflow-x-auto sm:block">
         <table class="min-w-full divide-y divide-default">
-          <thead class="bg-muted/50">
+          <thead class="bg-muted">
             <tr>
               <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-muted">
                 {{ t('col_time') }}
@@ -153,7 +133,9 @@
               <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-muted">
                 {{ t('col_advice') }}
               </th>
-              <th scope="col" class="px-4 py-3 text-right"></th>
+              <th scope="col" class="px-4 py-3 text-right">
+                <span class="sr-only">{{ $t({ key: 'actions', ns: 'a11y' }) }}</span>
+              </th>
             </tr>
           </thead>
           <tbody class="divide-y divide-default">
@@ -161,7 +143,7 @@
               v-for="window in day.windows"
               :id="`window-${window.dateKey}-${window.type}-${startTimeKey(window.startTime)}`"
               :key="`${window.dateKey}-${window.type}-${window.startTime}`"
-              class="group hover:bg-muted/30 transition-colors"
+              class="group hover:bg-muted transition-colors"
             >
               <td class="px-4 py-4 whitespace-nowrap">
                 <span class="text-xs font-semibold text-highlighted">{{
@@ -171,8 +153,8 @@
               <td class="px-4 py-4">
                 <div class="flex flex-col gap-1">
                   <div class="flex items-center gap-1.5">
-                    <span class="text-xs font-semibold" :class="getTypeColor(window.type)">
-                      {{ window.label }}
+                    <span class="text-xs font-semibold text-highlighted">
+                      {{ windowName(window, { withWorkout: false }) }}
                     </span>
                     <UBadge
                       v-if="window.isLocked"
@@ -180,7 +162,7 @@
                       color="success"
                       variant="subtle"
                       class="text-2xs px-1 py-0"
-                      icon="i-lucide-lock"
+                      icon="i-ph-lock-simple-bold"
                       >{{ t('badge_locked') }}</UBadge
                     >
                     <UBadge
@@ -196,13 +178,13 @@
                     v-if="window.workoutTitle"
                     class="text-2xs font-medium text-muted truncate max-w-[120px]"
                   >
-                    ⚓ {{ window.workoutTitle }}
+                    {{ window.workoutTitle }}
                   </span>
                   <span
                     v-else-if="window.lockedMeal"
-                    class="text-2xs font-semibold text-success-600 dark:text-success-400 truncate max-w-[120px]"
+                    class="text-2xs font-semibold text-success truncate max-w-[120px]"
                   >
-                    🍴 {{ window.lockedMeal.title }}
+                    {{ window.lockedMeal.title }}
                   </span>
                   <NutritionExcludedFoodWarning v-if="window.lockedMeal?.namesExcludedFood" />
                 </div>
@@ -212,11 +194,7 @@
                   <div class="flex flex-col items-end">
                     <span
                       class="text-xs font-semibold"
-                      :class="
-                        window.isLocked
-                          ? 'text-success-600 dark:text-success-400'
-                          : 'text-primary-600 dark:text-primary-400'
-                      "
+                      :class="window.isLocked ? 'text-success' : 'text-primary'"
                       >{{
                         window.isLocked ? window.lockedMeal.totals.carbs : window.targetCarbs
                       }}g</span
@@ -257,7 +235,7 @@
                   size="xs"
                   color="neutral"
                   variant="ghost"
-                  :icon="window.isLocked ? 'i-lucide-pencil' : 'i-lucide-sparkles'"
+                  :icon="window.isLocked ? 'i-ph-pencil-simple-bold' : 'i-ph-sparkle-bold'"
                   @click="
                     () => {
                       void emitSuggestion(day, window)
@@ -266,16 +244,15 @@
                 />
               </td>
             </tr>
-            <tr class="bg-muted/80">
+            <tr class="bg-muted">
               <td class="px-4 py-3 text-xs font-medium text-muted" colspan="2">
                 {{ t('daily_total') }}
               </td>
               <td class="px-4 py-3">
                 <div class="mx-auto grid w-[168px] grid-cols-[72px_24px_72px] items-center">
-                  <span
-                    class="text-right text-xs font-semibold text-primary-700 dark:text-primary-300"
-                    >{{ t('grams_carbs', { grams: day.totalCarbs }) }}</span
-                  >
+                  <span class="text-right text-xs font-semibold text-primary">{{
+                    t('grams_carbs', { grams: day.totalCarbs })
+                  }}</span>
                   <span class="text-center text-2xs text-muted">•</span>
                   <span class="text-left text-xs font-semibold text-default">{{
                     t('grams_protein', { grams: day.totalProtein })
@@ -312,18 +289,13 @@
 
   const { t } = useTranslate('nutrition')
   const { formatLocalizedDate } = useLocalizedDate()
+  const { windowName } = useFuelingWindowName()
 
   const props = defineProps<{
     windows: any[]
   }>()
 
   const emit = defineEmits(['export-grocery', 'suggest'])
-
-  const filteredWindows = computed(() => {
-    // We show the next 8 items, or more if a specific day is selected and we want to scroll
-    // Actually, filtering by day might be better if user clicks a day
-    return props.windows
-  })
 
   const groupedDays = computed(() => {
     const groups = new Map<
@@ -338,7 +310,7 @@
       }
     >()
 
-    for (const window of filteredWindows.value) {
+    for (const window of props.windows) {
       const dateKey = window.dateKey || format(parseISO(window.startTime), 'yyyy-MM-dd')
       const existing = groups.get(dateKey)
 
@@ -376,21 +348,6 @@
       month: 'short',
       day: 'numeric'
     })
-  }
-
-  function getTypeColor(type: string) {
-    switch (type) {
-      case 'PRE_WORKOUT':
-        return 'text-orange-500'
-      case 'INTRA_WORKOUT':
-        return 'text-primary-500'
-      case 'POST_WORKOUT':
-        return 'text-success-500'
-      case 'TRANSITION':
-        return 'text-purple-500'
-      default:
-        return 'text-muted'
-    }
   }
 
   function startTimeKey(value: string) {

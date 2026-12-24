@@ -260,6 +260,15 @@ describe('unified recurring report quota (CW-846)', () => {
     expect(status).toMatchObject({ allowed: true, used: 0, limit: 1 })
   })
 
+  it('reads the chat usage for a message over the WebSocket', async () => {
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([{ count: 5 }] as any)
+
+    const { checkQuota } = await import('../../../../server/utils/quotas/engine')
+    await expect(checkQuota('user-1', 'chat_ws')).rejects.toMatchObject({ statusCode: 429 })
+
+    expect(vi.mocked(prisma.$queryRaw).mock.calls[0]![2]).toEqual(['chat'])
+  })
+
   it.each(['generate_structured_workout', 'adjust_structured_workout'])(
     'counts %s rows against the structure allowance',
     async (operation) => {

@@ -1,42 +1,62 @@
 <template>
   <div class="h-full w-full relative">
-    <div v-if="loading" class="flex flex-col justify-center items-center h-[300px]">
+    <div v-if="loading" class="flex h-52 flex-col items-center justify-center sm:h-[300px]">
       <div class="relative w-12 h-12 mb-6">
-        <div class="absolute inset-0 rounded-full border-2 border-primary-500/20 animate-ping" />
-        <div class="absolute inset-0 rounded-full border-t-2 border-primary-500 animate-spin" />
+        <div class="absolute inset-0 rounded-full border-2 border-primary/25 animate-ping" />
+        <div class="absolute inset-0 rounded-full border-t-2 border-primary animate-spin" />
       </div>
       <p class="text-xs font-medium text-muted animate-pulse">
         {{ t('chart_auditing_power') }}
       </p>
     </div>
 
-    <div
-      v-else-if="!powerData || !chartData.datasets.length"
-      class="flex flex-col items-center justify-center h-[300px] bg-white/[0.02] dark:bg-black rounded-xl border border-dashed border-white/10"
-    >
-      <UIcon name="i-heroicons-bolt-slash" class="w-10 h-10 mb-4 text-toned opacity-40" />
-      <p class="text-xs text-muted font-medium leading-relaxed text-center">
-        {{ t('chart_power_unavailable') }}
-      </p>
+    <div v-else-if="!hasPowerData" class="flex h-24 items-center justify-center">
+      <p class="text-sm text-muted text-center">{{ t('chart_empty') }}</p>
     </div>
 
-    <div v-else class="h-[300px] relative">
-      <ClientOnly>
-        <Line
-          v-if="isChartActive"
-          :key="`power-curve-${chartSettings.smooth}-${chartSettings.yScale}`"
-          :data="chartData"
-          :options="chartOptions"
-          :plugins="[freshnessBandsPlugin, ChartDataLabels]"
-          :height="300"
-          :destroy-delay="0"
-        />
-      </ClientOnly>
+    <div v-else>
+      <div class="relative h-52 sm:h-[300px]">
+        <ClientOnly>
+          <Line
+            v-if="isChartActive"
+            :key="`power-curve-${chartSettings.smooth}-${chartSettings.yScale}`"
+            :data="chartData"
+            :options="chartOptions"
+            :plugins="[freshnessBandsPlugin, ChartDataLabels]"
+            :destroy-delay="0"
+          />
+        </ClientOnly>
+      </div>
+
+      <table v-if="comparison.length" class="mt-3 w-full text-right text-sm tabular-nums">
+        <thead>
+          <tr class="text-muted">
+            <td />
+            <th v-for="point in comparison" :key="point.label" scope="col" class="py-1 font-medium">
+              {{ point.label }}
+            </th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-default border-t border-default">
+          <tr v-for="row in comparisonRows" :key="row.key">
+            <th scope="row" class="py-2 text-left font-medium text-muted">{{ row.label }}</th>
+            <td
+              v-for="point in comparison"
+              :key="point.label"
+              class="py-2"
+              :class="row.key === 'current' && 'font-semibold text-highlighted'"
+            >
+              {{ point[row.key] }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+  import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
   import { ChartDataLabels } from '~/utils/chart-data-labels'
@@ -90,7 +110,8 @@
 
   const chartSettings = computed(() => ({
     smooth: true,
-    showLabels: true,
+    // The comparison has its table; a single workout labels the curve itself.
+    showLabels: Boolean(props.workoutId),
     showFreshnessBands: true,
     yScale: 'dynamic',
     yMin: 0,
@@ -114,10 +135,10 @@
       if (!chartArea) return
 
       const colorForState = (state: string) => {
-        if (state === 'fresh') return 'rgba(59, 130, 246, 0.08)'
-        if (state === 'aging') return 'rgba(245, 158, 11, 0.08)'
-        if (state === 'stale') return 'rgba(239, 68, 68, 0.08)'
-        return 'rgba(100, 116, 139, 0.06)'
+        if (state === 'fresh') return chartAlpha('blue', 0.08)
+        if (state === 'aging') return chartAlpha('amber', 0.08)
+        if (state === 'stale') return chartAlpha('red', 0.08)
+        return chartAlpha('gray', 0.06)
       }
 
       ctx.save()
@@ -192,6 +213,35 @@
     }
   )
 
+  const hasPowerData = computed(() =>
+    chartData.value.datasets.some((set: any) => set.data.some((value: any) => value))
+  )
+
+  const comparison = computed(() => {
+    const { current, allTime } = powerData.value ?? {}
+    if (!current || !allTime) return []
+    const wattsAt = (points: any[], duration: number) =>
+      points.find((point) => point.duration === duration)?.watts || null
+    return [5, 60, 300, 1200].map((duration) => {
+      const now = wattsAt(current, duration)
+      const best = wattsAt(allTime, duration)
+      const difference = now && best ? now - best : null
+      return {
+        label: formatDurationLabel(duration),
+        current: now ? `${now} W` : '–',
+        best: best ? `${best} W` : '–',
+        difference:
+          difference === null ? '–' : `${difference > 0 ? '+' : ''}${Math.round(difference)} W`
+      }
+    })
+  })
+
+  const comparisonRows = computed(() => [
+    { key: 'current' as const, label: t.value('chart_current_period') },
+    { key: 'best' as const, label: t.value('chart_all_time_best') },
+    { key: 'difference' as const, label: t.value('power_curve_difference') }
+  ])
+
   // Chart data computed property
   const chartData = computed(() => {
     if (!powerData.value) return { labels: [], datasets: [] }
@@ -230,10 +280,10 @@
         const point = currentByDuration.get(duration)
         const state = point?.freshnessState
 
-        if (state === 'fresh') return '#3b82f6' // blue
-        if (state === 'aging') return '#f59e0b' // amber
-        if (state === 'stale') return '#ef4444' // red
-        return '#64748b' // slate
+        if (state === 'fresh') return chartColors.blue // blue
+        if (state === 'aging') return chartColors.amber // amber
+        if (state === 'stale') return chartColors.red // red
+        return chartColors.gray
       }
 
       const segmentColor = (p0Index: number, p1Index: number) => {
@@ -272,7 +322,7 @@
             pointRadius: 3,
             pointHoverRadius: 6,
             pointBackgroundColor: (ctx: any) => freshnessColorForIndex(ctx.dataIndex),
-            pointBorderColor: theme.isDark.value ? '#111827' : '#ffffff',
+            pointBorderColor: theme.colors.value.chartTooltip.backgroundColor,
             pointBorderWidth: 1.5,
             tension: chartSettings.value.smooth ? 0.4 : 0,
             fill: false,
@@ -284,9 +334,7 @@
           {
             label: t.value('chart_all_time_best'),
             data: mapData(powerData.value.allTime),
-            borderColor: theme.isDark.value
-              ? 'rgba(148, 163, 184, 0.5)'
-              : 'rgba(100, 116, 139, 0.4)',
+            borderColor: theme.colors.value.chartMuted,
             backgroundColor: 'transparent',
             borderWidth: 1.5,
             borderDash: [5, 5],
@@ -339,8 +387,7 @@
         display: true,
         position: 'bottom' as const,
         labels: {
-          color: '#94a3b8',
-          font: { size: 10, weight: 'bold' as const },
+          font: { size: 12, weight: 500 },
           usePointStyle: true,
           boxWidth: 6,
           padding: 20
@@ -352,24 +399,23 @@
           // Only show for certain key durations or peaks to avoid clutter
           const duration = context.chart.data.labels[context.dataIndex]
           const keyDurations = ['1s', '5s', '30s', '1m', '5m', '20m', '1h']
-          return context.datasetIndex === 0 && keyDurations.includes(duration)
+          // 'auto' leaves out a label that would overlap another one.
+          return context.datasetIndex === 0 && keyDurations.includes(duration) ? 'auto' : false
         },
-        color: '#94a3b8',
-        align: 'top' as const,
-        anchor: 'end' as const,
+        // The first and last label point inwards, so the edges don't cut them.
+        align: (context: any) => {
+          if (context.dataIndex === 0) return 'right'
+          return context.dataIndex === context.dataset.data.length - 1 ? 'left' : 'top'
+        },
+        clamp: true,
         offset: 8,
-        font: { size: 10, weight: 'bold' as const },
+        font: { size: 12, weight: 500 },
         formatter: (value: any) => `${value}W`
       },
       tooltip: {
-        backgroundColor: theme.isDark.value ? '#111827' : '#ffffff',
-        titleColor: theme.isDark.value ? '#f3f4f6' : '#111827',
-        bodyColor: theme.isDark.value ? '#d1d5db' : '#374151',
-        borderColor: theme.isDark.value ? '#374151' : '#e5e7eb',
-        borderWidth: 1,
-        padding: 12,
-        titleFont: { size: 12, weight: 'bold' as const },
-        bodyFont: { size: 11 },
+        ...theme.colors.value.chartTooltip,
+        titleFont: { size: 12, weight: 500 },
+        bodyFont: { size: 12 },
         displayColors: true,
         mode: 'index' as const,
         intersect: false,
@@ -399,10 +445,10 @@
     },
     scales: {
       x: {
+        offset: true,
         grid: { display: false },
         ticks: {
-          color: '#94a3b8',
-          font: { size: 10, weight: 'bold' as const },
+          font: { size: 12, weight: 500 },
           maxTicksLimit: 10
         },
         border: { display: false }
@@ -411,12 +457,10 @@
         position: 'right' as const,
         min: chartSettings.value.yScale === 'fixed' ? chartSettings.value.yMin || 0 : undefined,
         grid: {
-          color: theme.isDark.value ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)',
           drawTicks: false
         },
         ticks: {
-          color: '#94a3b8',
-          font: { size: 10, weight: 'bold' as const },
+          font: { size: 12, weight: 500 },
           maxTicksLimit: 6,
           callback: (value: any) => `${value}W`
         },

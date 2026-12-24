@@ -1,122 +1,150 @@
 export const WORKOUT_ICONS: Record<string, string> = {
-  Ride: 'i-tabler-bike',
-  VirtualRide: 'i-tabler-device-laptop',
-  MountainBikeRide: 'i-tabler-bike',
-  GravelRide: 'i-tabler-bike',
-  Run: 'i-tabler-run',
-  VirtualRun: 'i-tabler-device-laptop',
-  TrailRun: 'i-tabler-run',
-  Swim: 'i-tabler-swimming',
-  Gym: 'i-tabler-barbell',
-  WeightTraining: 'i-tabler-barbell',
-  Note: 'i-heroicons-document-text',
-  Rest: 'i-tabler-zzz',
-  'Active Recovery': 'i-tabler-recharging',
-  Walk: 'i-tabler-walk',
-  Hike: 'i-tabler-mountain',
-  Yoga: 'i-tabler-yoga',
-  Rowing: 'i-lucide-waves',
-  AlpineSki: 'i-lucide-snowflake',
-  NordicSki: 'i-lucide-snowflake',
-  Snowboard: 'i-tabler-snowboarding',
-  Elliptical: 'i-tabler-activity',
-  StairStepper: 'i-tabler-stairs',
-  RockClimbing: 'i-tabler-mountain',
-  StandUpPaddling: 'i-lucide-ship',
-  Kayaking: 'i-lucide-ship',
-  Surfing: 'i-lucide-waves',
-  Crossfit: 'i-tabler-barbell',
-  HIIT: 'i-tabler-flame',
-  BoxFitness: 'i-lucide-target',
-  Kickboxing: 'i-lucide-target',
-  MartialArts: 'i-lucide-swords',
-  Golf: 'i-tabler-golf',
-  Tennis: 'i-tabler-ball-tennis',
-  Squash: 'i-tabler-ball-tennis',
-  Badminton: 'i-tabler-ball-tennis',
-  TableTennis: 'i-tabler-ping-pong',
-  Soccer: 'i-tabler-ball-football',
-  Football: 'i-tabler-ball-american-football',
-  Basketball: 'i-tabler-ball-basketball',
-  Baseball: 'i-tabler-ball-baseball',
-  Volleyball: 'i-tabler-ball-volleyball',
-  IceSkate: 'i-tabler-ice-skating',
-  InlineSkate: 'i-tabler-skateboarding',
-  Skateboarding: 'i-tabler-skateboarding',
-  Commute: 'i-tabler-bus',
-  Gardening: 'i-tabler-seeding',
-  Sauna: 'i-tabler-bath',
-  IceBath: 'i-tabler-snowflake',
-  Massage: 'i-tabler-massage',
-  Recovery: 'i-tabler-heartbeat',
-  Meditation: 'i-lucide-leaf',
-  Pilates: 'i-tabler-stretching'
+  Ride: 'i-material-symbols-directions-bike-rounded',
+  VirtualRide: 'i-material-symbols-directions-bike-rounded',
+  MountainBikeRide: 'i-material-symbols-directions-bike-rounded',
+  GravelRide: 'i-material-symbols-directions-bike-rounded',
+  Run: 'i-material-symbols-directions-run-rounded',
+  VirtualRun: 'i-material-symbols-directions-run-rounded',
+  TrailRun: 'i-material-symbols-directions-run-rounded',
+  Swim: 'i-material-symbols-pool-rounded',
+  Gym: 'i-material-symbols-fitness-center-rounded',
+  WeightTraining: 'i-material-symbols-fitness-center-rounded',
+  Note: 'i-material-symbols-sticky-note-2-rounded',
+  Rest: 'i-material-symbols-bed-rounded',
+  'Active Recovery': 'i-material-symbols-directions-walk-rounded',
+  Walk: 'i-material-symbols-directions-walk-rounded',
+  Hike: 'i-material-symbols-hiking-rounded',
+  Yoga: 'i-material-symbols-self-improvement-rounded',
+  Rowing: 'i-material-symbols-rowing-rounded',
+  AlpineSki: 'i-material-symbols-downhill-skiing-rounded',
+  NordicSki: 'i-material-symbols-nordic-walking-rounded',
+  BackcountrySki: 'i-material-symbols-nordic-walking-rounded',
+  RollerSki: 'i-material-symbols-nordic-walking-rounded',
+  VirtualSki: 'i-material-symbols-nordic-walking-rounded',
+  Snowboard: 'i-material-symbols-snowboarding-rounded',
+  Elliptical: 'i-material-symbols-exercise-rounded',
+  StairStepper: 'i-material-symbols-stairs-rounded',
+  RockClimbing: 'i-material-symbols-landscape-rounded',
+  StandUpPaddling: 'i-material-symbols-rowing-rounded',
+  Kayaking: 'i-material-symbols-kayaking-rounded',
+  Surfing: 'i-material-symbols-surfing-rounded',
+  Crossfit: 'i-material-symbols-fitness-center-rounded',
+  HIIT: 'i-material-symbols-sprint-rounded',
+  Hyrox: 'i-material-symbols-fitness-center-rounded',
+  BoxFitness: 'i-material-symbols-sports-mma-rounded',
+  Kickboxing: 'i-material-symbols-sports-mma-rounded',
+  MartialArts: 'i-material-symbols-sports-martial-arts-rounded',
+  Golf: 'i-material-symbols-sports-golf-rounded',
+  Tennis: 'i-material-symbols-sports-tennis-rounded',
+  Squash: 'i-material-symbols-sports-tennis-rounded',
+  Badminton: 'i-material-symbols-sports-tennis-rounded',
+  TableTennis: 'i-material-symbols-sports-tennis-rounded',
+  Soccer: 'i-material-symbols-sports-soccer-rounded',
+  Football: 'i-material-symbols-sports-football-rounded',
+  Basketball: 'i-material-symbols-sports-basketball-rounded',
+  Baseball: 'i-material-symbols-sports-baseball-rounded',
+  Volleyball: 'i-material-symbols-sports-volleyball-rounded',
+  IceSkate: 'i-material-symbols-ice-skating-rounded',
+  InlineSkate: 'i-material-symbols-roller-skating-rounded',
+  Skateboarding: 'i-material-symbols-skateboarding-rounded',
+  Commute: 'i-material-symbols-commute',
+  Gardening: 'i-material-symbols-potted-plant-rounded',
+  Sauna: 'i-material-symbols-sauna-rounded',
+  IceBath: 'i-material-symbols-ac-unit-rounded',
+  Massage: 'i-material-symbols-spa-rounded',
+  Recovery: 'i-material-symbols-ecg-heart-rounded',
+  Meditation: 'i-material-symbols-self-improvement-rounded',
+  Pilates: 'i-material-symbols-sports-gymnastics-rounded'
 }
 
-export const WORKOUT_COLORS: Record<string, string> = {
-  Ride: 'text-green-500',
-  VirtualRide: 'text-green-500',
-  MountainBikeRide: 'text-green-600',
-  GravelRide: 'text-green-600',
-  Run: 'text-orange-500',
-  VirtualRun: 'text-orange-500',
-  TrailRun: 'text-orange-600',
-  Swim: 'text-cyan-500',
-  Gym: 'text-purple-500',
-  WeightTraining: 'text-purple-500',
-  Rest: 'text-gray-400',
-  'Active Recovery': 'text-blue-400',
-  Walk: 'text-teal-500',
-  Hike: 'text-emerald-600',
-  Yoga: 'text-rose-500',
-  Rowing: 'text-cyan-600',
-  AlpineSki: 'text-blue-500',
-  NordicSki: 'text-blue-600',
-  Snowboard: 'text-blue-500',
-  Elliptical: 'text-teal-600',
-  StairStepper: 'text-orange-400',
-  RockClimbing: 'text-stone-500',
-  Crossfit: 'text-red-600',
-  HIIT: 'text-red-500',
-  Soccer: 'text-green-600',
-  Basketball: 'text-orange-600',
-  Tennis: 'text-yellow-500',
-  Golf: 'text-green-700',
-  IceBath: 'text-cyan-300',
-  Sauna: 'text-red-400',
-  Massage: 'text-purple-400',
-  Recovery: 'text-blue-300',
-  Commute: 'text-gray-500'
+const FALLBACK_ICON = 'i-material-symbols-exercise-rounded'
+
+export type WorkoutTone = 'ride' | 'run' | 'water' | 'strength' | 'outdoor' | 'mind' | 'neutral'
+
+const WORKOUT_TONES: Record<Exclude<WorkoutTone, 'neutral'>, string[]> = {
+  ride: ['Ride', 'VirtualRide', 'MountainBikeRide', 'GravelRide'],
+  run: ['Run', 'VirtualRun', 'TrailRun', 'HIIT'],
+  water: ['Swim', 'Rowing', 'StandUpPaddling', 'Kayaking', 'Surfing', 'IceBath'],
+  strength: [
+    'Gym',
+    'WeightTraining',
+    'Crossfit',
+    'Hyrox',
+    'BoxFitness',
+    'Kickboxing',
+    'MartialArts',
+    'Elliptical',
+    'StairStepper'
+  ],
+  outdoor: [
+    'Walk',
+    'Hike',
+    'Active Recovery',
+    'AlpineSki',
+    'NordicSki',
+    'BackcountrySki',
+    'RollerSki',
+    'VirtualSki',
+    'Snowboard',
+    'RockClimbing',
+    'IceSkate',
+    'InlineSkate',
+    'Skateboarding'
+  ],
+  mind: ['Yoga', 'Pilates', 'Meditation', 'Massage', 'Recovery', 'Sauna']
 }
 
-export const WORKOUT_BORDER_COLORS: Record<string, string> = {
-  Ride: 'border-green-500',
-  VirtualRide: 'border-green-500',
-  MountainBikeRide: 'border-green-600',
-  GravelRide: 'border-green-600',
-  Run: 'border-orange-500',
-  VirtualRun: 'border-orange-500',
-  TrailRun: 'border-orange-600',
-  Swim: 'border-cyan-500',
-  Gym: 'border-purple-500',
-  WeightTraining: 'border-purple-500',
-  Rest: 'border-gray-200 dark:border-gray-700',
-  'Active Recovery': 'border-blue-400',
-  Walk: 'border-teal-500',
-  Hike: 'border-emerald-600',
-  Yoga: 'border-rose-500'
+const TONE_BY_TYPE: Record<string, WorkoutTone> = Object.fromEntries(
+  Object.entries(WORKOUT_TONES).flatMap(([tone, types]) =>
+    types.map((type) => [type, tone as WorkoutTone])
+  )
+)
+
+/** Words in a type we don't know by name, such as a plan's sport or a provider's own label. */
+const TYPE_KEYWORDS: [RegExp, string][] = [
+  [/note|holiday/, 'Note'],
+  [/swim/, 'Swim'],
+  [/trail/, 'TrailRun'],
+  [/run|marathon/, 'Run'],
+  [/ride|bike|biking|cycl/, 'Ride'],
+  [/gym|strength|weight/, 'WeightTraining'],
+  [/yoga|flex|mobility/, 'Yoga'],
+  [/hik/, 'Hike'],
+  [/walk/, 'Walk'],
+  [/kayak|canoe/, 'Kayaking'],
+  [/paddl/, 'StandUpPaddling'],
+  [/\brow/, 'Rowing'],
+  [/snowboard/, 'Snowboard'],
+  [/ski\b|skiing|crosscountry/, 'NordicSki'],
+  [/climb|boulder/, 'RockClimbing'],
+  [/recovery/, 'Recovery'],
+  [/\brest\b|\boff\b/, 'Rest']
+]
+
+function knownWorkoutType(type?: string | null): string {
+  const canonical = getCanonicalActivityType(type || '')
+  if (WORKOUT_ICONS[canonical]) return canonical
+  const words = canonical
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .toLowerCase()
+    .replace(/_/g, ' ')
+  return TYPE_KEYWORDS.find(([pattern]) => pattern.test(words))?.[1] ?? ''
 }
 
-export function getWorkoutIcon(type: string): string {
-  return WORKOUT_ICONS[type] || 'i-heroicons-question-mark-circle'
+export function getWorkoutIcon(type?: string | null): string {
+  return WORKOUT_ICONS[knownWorkoutType(type)] || FALLBACK_ICON
 }
 
-export function getWorkoutColorClass(type: string): string {
-  return WORKOUT_COLORS[type] || 'text-gray-400'
+export function getWorkoutTone(type?: string | null): WorkoutTone {
+  return TONE_BY_TYPE[knownWorkoutType(type)] || 'neutral'
 }
 
-export function getWorkoutBorderColorClass(type: string): string {
-  return WORKOUT_BORDER_COLORS[type] || 'border-gray-200'
+/** A small second icon that tells an indoor or trail version from the plain sport. */
+export function getWorkoutBadgeIcon(type?: string | null): string | undefined {
+  const known = knownWorkoutType(type)
+  if (known === 'VirtualRide' || known === 'VirtualRun') return 'i-ph-monitor-fill'
+  if (known === 'TrailRun' || known === 'MountainBikeRide') return 'i-ph-mountains-fill'
+  return undefined
 }
 
 /** Spellings of a type that providers and older imports use, without case and separators. */

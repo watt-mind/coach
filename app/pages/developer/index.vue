@@ -1,14 +1,14 @@
 <template>
   <UDashboardPanel id="developer">
     <template #header>
-      <UDashboardNavbar :title="t('portal_title')">
+      <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="t('portal_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
         <template #right>
           <UButton
             :label="t('create_new_app')"
-            icon="i-heroicons-plus"
+            icon="i-ph-plus-bold"
             color="primary"
             @click="
               () => {
@@ -21,9 +21,9 @@
     </template>
 
     <template #body>
-      <div class="p-4 sm:p-6 space-y-6">
+      <div class="space-y-6">
         <div>
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('apps_heading') }}
           </h1>
           <p class="mt-1 text-sm text-muted">
@@ -35,39 +35,29 @@
           <USkeleton v-for="i in 3" :key="i" class="h-48 w-full" />
         </div>
 
-        <div
+        <UiEmptyState
           v-else-if="apps && apps.length === 0"
-          class="text-center py-20 border-2 border-dashed border-default rounded-xl"
+          icon="i-ph-package-bold"
+          :title="t('apps_empty_title')"
+          :description="t('apps_empty_desc')"
         >
-          <UIcon
-            name="i-heroicons-cube"
-            class="w-12 h-12 text-gray-300 dark:text-gray-700 mx-auto mb-4"
-          />
-          <h3 class="text-base font-semibold text-highlighted">
-            {{ t('apps_empty_title') }}
-          </h3>
-          <p class="text-sm text-muted mt-1">
-            {{ t('apps_empty_desc') }}
-          </p>
           <UButton
             :label="t('create_new_app')"
-            icon="i-heroicons-plus"
-            color="primary"
-            variant="ghost"
-            class="mt-4"
+            icon="i-ph-plus-bold"
             @click="
               () => {
                 isCreateModalOpen = true
               }
             "
           />
-        </div>
+        </UiEmptyState>
 
         <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           <UCard
             v-for="app in apps"
             :key="app.id"
-            class="flex flex-col hover:ring-2 hover:ring-primary-500 transition-shadow cursor-pointer"
+            v-press
+            class="flex flex-col hover:ring-2 hover:ring-primary transition-shadow cursor-pointer"
             @click="
               () => {
                 void navigateTo(`/developer/${app.id}`)
@@ -79,10 +69,10 @@
                 :src="app.logoUrl || undefined"
                 :alt="app.name"
                 size="lg"
-                icon="i-heroicons-cube"
+                icon="i-ph-package-bold"
               />
               <div class="min-w-0">
-                <h3 class="text-base font-semibold text-highlighted truncate">{{ app.name }}</h3>
+                <h2 class="text-base font-semibold text-highlighted truncate">{{ app.name }}</h2>
                 <p class="text-xs text-muted truncate font-mono">{{ app.clientId }}</p>
               </div>
             </div>
@@ -147,7 +137,7 @@
           <UButton
             :label="t('cancel')"
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isCreateModalOpen = false
@@ -170,7 +160,7 @@
       <UAlert
         color="warning"
         variant="subtle"
-        icon="i-heroicons-exclamation-triangle"
+        icon="i-ph-warning-bold"
         :title="t('save_secret_title')"
         :description="t('save_secret_desc')"
         class="mb-6"
@@ -181,7 +171,7 @@
           <UInput
             :model-value="newApp?.clientId"
             readonly
-            icon="i-heroicons-clipboard"
+            icon="i-ph-clipboard-bold"
             @click="
               () => {
                 void copyToClipboard(newApp?.clientId, t('client_id_label'))
@@ -195,7 +185,7 @@
             :model-value="newApp?.clientSecret"
             readonly
             :type="isKeyVisible ? 'text' : 'password'"
-            icon="i-heroicons-clipboard"
+            icon="i-ph-clipboard-bold"
           >
             <template #trailing>
               <UButton
@@ -206,7 +196,7 @@
                 "
                 color="neutral"
                 variant="ghost"
-                :icon="isKeyVisible ? 'i-heroicons-eye-slash' : 'i-heroicons-eye'"
+                :icon="isKeyVisible ? 'i-ph-eye-slash-bold' : 'i-ph-eye-bold'"
                 size="xs"
                 @click="
                   () => {
@@ -221,7 +211,7 @@
           <UButton
             color="neutral"
             variant="outline"
-            icon="i-heroicons-clipboard"
+            icon="i-ph-clipboard-bold"
             size="sm"
             @click="
               () => {
@@ -252,6 +242,8 @@
 <script setup lang="ts">
   import { z } from 'zod'
   import { useTranslate } from '@tolgee/vue'
+
+  const { serverError } = useServerMessage()
 
   const { t } = useTranslate('developer')
 
@@ -335,7 +327,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('error'),
-        description: error.data?.message || t.value('create_failed'),
+        description: serverError(error) || t.value('create_failed'),
         color: 'error'
       })
     } finally {

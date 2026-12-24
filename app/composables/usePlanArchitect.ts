@@ -1,5 +1,6 @@
 import { ref, computed, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useTranslate } from '@tolgee/vue'
 import { useToast } from '#imports'
 
 export type ViewMode = 'board' | 'table'
@@ -8,6 +9,9 @@ export type PlanItemKind = 'workout' | 'note'
 
 export function usePlanArchitect(planId: string) {
   const toast = useToast()
+  const { t } = useTranslate('library')
+  const { serverError } = useServerMessage()
+  const { t: tPlans } = useTranslate('plans')
   const router = useRouter()
   const { source: librarySource } = useLibrarySource(`plan-architect:${planId}`)
 
@@ -54,6 +58,10 @@ export function usePlanArchitect(planId: string) {
   const loading = computed(() => status.value === 'pending' && !draftPlan.value)
   const saving = ref(false)
   const isWorkoutDrawerOpen = ref(true)
+  onMounted(() => {
+    // On phones and tablets the open drawer would cover the plan itself.
+    if (window.matchMedia('(max-width: 1023px)').matches) isWorkoutDrawerOpen.value = false
+  })
   const dragOverDayKey = ref<string | null>(null)
 
   const activeWeekId = ref<string | null>(null)
@@ -222,7 +230,7 @@ export function usePlanArchitect(planId: string) {
           focus: week.focus || null,
           workouts: (week.workouts || []).map((workout: any) => ({
             ...workout,
-            title: workout.title || 'Untitled workout',
+            title: workout.title || tPlans.value('architect_default_untitled'),
             description: workout.description || '',
             type: workout.type || 'Workout',
             durationSec: workout.durationSec || 0,
@@ -363,7 +371,7 @@ export function usePlanArchitect(planId: string) {
     const nextOrder = draftPlan.value.blocks.length + 1
     draftPlan.value.blocks.push({
       id: tempId('block'),
-      name: `New Block ${nextOrder}`,
+      name: tPlans.value('architect_default_block', { number: nextOrder }),
       type: 'BUILD',
       primaryFocus: 'AEROBIC_ENDURANCE',
       durationWeeks: 4,
@@ -378,14 +386,14 @@ export function usePlanArchitect(planId: string) {
       }))
     })
     renumberPlan()
-    toast.add({ title: 'Block added', color: 'success' })
+    toast.add({ title: t.value('architect_draft_block_added'), color: 'success' })
   }
 
   function removeBlock(blockId: string) {
     if (!draftPlan.value) return
     draftPlan.value.blocks = draftPlan.value.blocks.filter((block: any) => block.id !== blockId)
     renumberPlan()
-    toast.add({ title: 'Block removed', color: 'info' })
+    toast.add({ title: t.value('architect_draft_block_removed'), color: 'info' })
   }
 
   function openBlockEditor(block: any) {
@@ -400,7 +408,7 @@ export function usePlanArchitect(planId: string) {
     Object.assign(block, editingBlock.value)
     isBlockEditorOpen.value = false
     editingBlock.value = null
-    toast.add({ title: 'Block updated', color: 'success' })
+    toast.add({ title: t.value('architect_draft_block_updated'), color: 'success' })
   }
 
   function openWeekEditor(blockId: string, week: any) {
@@ -422,7 +430,7 @@ export function usePlanArchitect(planId: string) {
     isWeekEditorOpen.value = false
     editingWeek.value = null
     editingWeekTarget.value = null
-    toast.add({ title: 'Week updated', color: 'success' })
+    toast.add({ title: t.value('architect_draft_week_updated'), color: 'success' })
   }
 
   function addWeekToBlock(blockId: string) {
@@ -441,7 +449,7 @@ export function usePlanArchitect(planId: string) {
       workouts: []
     })
     renumberPlan()
-    toast.add({ title: 'Week added to block', color: 'success' })
+    toast.add({ title: t.value('architect_draft_week_added'), color: 'success' })
   }
 
   function duplicateWeek(blockId: string, weekId: string) {
@@ -452,7 +460,9 @@ export function usePlanArchitect(planId: string) {
     const clone = clonePlain(source)
     clone.id = tempId('week')
     clone.weekNumber = source.weekNumber + 1
-    clone.focus = source.focus ? `${source.focus} Copy` : 'Duplicated week'
+    clone.focus = source.focus
+      ? tPlans.value('architect_default_copy', { name: source.focus })
+      : tPlans.value('architect_default_week_copy')
     clone.workouts = (clone.workouts || []).map((workout: any) => ({
       ...workout,
       id: tempId('workout'),
@@ -463,7 +473,7 @@ export function usePlanArchitect(planId: string) {
     const sourceIndex = block.weeks.findIndex((entry: any) => entry.id === weekId)
     block.weeks.splice(sourceIndex + 1, 0, clone)
     renumberPlan()
-    toast.add({ title: 'Week duplicated', color: 'success' })
+    toast.add({ title: t.value('architect_draft_week_duplicated'), color: 'success' })
   }
 
   function createPlanItem(week: any, dayIndex: number, kind: PlanItemKind, source: any = {}) {
@@ -472,7 +482,9 @@ export function usePlanArchitect(planId: string) {
       id: tempId('workout'),
       dayIndex,
       weekIndex: week.weekNumber,
-      title: source.title || (isNote ? 'New note' : 'New workout'),
+      title:
+        source.title ||
+        tPlans.value(isNote ? 'architect_default_note' : 'architect_default_workout'),
       description: source.description || '',
       type: source.type || (isNote ? 'Note' : 'Workout'),
       durationSec: isNote ? 0 : Number(source.durationSec) || 1800,
@@ -491,7 +503,7 @@ export function usePlanArchitect(planId: string) {
     const week = findWeek(weekId)
     if (!week) return null
     const workout = createPlanItem(week, dayIndex, 'workout')
-    toast.add({ title: 'Workout added', color: 'success' })
+    toast.add({ title: t.value('architect_draft_workout_added'), color: 'success' })
     return workout
   }
 
@@ -503,7 +515,7 @@ export function usePlanArchitect(planId: string) {
     workoutEditorSnapshot.value = null
     editingWorkoutTarget.value = { weekId, dayIndex }
     editingWorkout.value = {
-      title: kind === 'note' ? 'New note' : 'New workout',
+      title: tPlans.value(kind === 'note' ? 'architect_default_note' : 'architect_default_workout'),
       description: '',
       type: kind === 'note' ? 'Note' : 'Workout',
       durationMinutes: kind === 'note' ? 0 : 30,
@@ -517,7 +529,7 @@ export function usePlanArchitect(planId: string) {
     const week = findWeek(weekId)
     if (!week) return null
     const note = createPlanItem(week, dayIndex, 'note')
-    toast.add({ title: 'Note added', color: 'success' })
+    toast.add({ title: t.value('architect_draft_note_added'), color: 'success' })
     return note
   }
 
@@ -528,7 +540,11 @@ export function usePlanArchitect(planId: string) {
       template.category === 'Note' || template.type === 'Note' ? 'note' : 'workout'
     const item = createPlanItem(week, dayIndex, kind, template)
     toast.add({
-      title: kind === 'note' ? 'Note added from library' : 'Workout added from library',
+      title: t.value(
+        kind === 'note'
+          ? 'architect_draft_note_from_library'
+          : 'architect_draft_workout_from_library'
+      ),
       color: 'success'
     })
     return item
@@ -538,7 +554,7 @@ export function usePlanArchitect(planId: string) {
     const week = findWeek(weekId)
     if (!week) return
     week.workouts = week.workouts.filter((workout: any) => workout.id !== workoutId)
-    toast.add({ title: 'Workout removed', color: 'info' })
+    toast.add({ title: t.value('architect_draft_workout_removed'), color: 'info' })
   }
 
   function moveWorkout(
@@ -626,7 +642,10 @@ export function usePlanArchitect(planId: string) {
         tss: isNote ? 0 : Number(editingWorkout.value.tss) || 0
       })
       closeWorkoutEditor()
-      toast.add({ title: isNote ? 'Note added' : 'Workout added', color: 'success' })
+      toast.add({
+        title: t.value(isNote ? 'architect_draft_note_added' : 'architect_draft_workout_added'),
+        color: 'success'
+      })
       return
     }
 
@@ -635,7 +654,7 @@ export function usePlanArchitect(planId: string) {
       (entry: any) => entry.id === editingWorkoutTarget.value?.workoutId
     )
     if (!workout) return
-    workout.title = editingWorkout.value.title || 'Untitled workout'
+    workout.title = editingWorkout.value.title || tPlans.value('architect_default_untitled')
     workout.description = editingWorkout.value.description || ''
     workout.type = editingWorkout.value.type || 'Workout'
     workout.category = editingWorkout.value.category || 'Workout'
@@ -648,7 +667,10 @@ export function usePlanArchitect(planId: string) {
     workout.tss = isNote ? 0 : Number(editingWorkout.value.tss) || 0
     workout.structuredWorkout = isNote ? null : (workout.structuredWorkout ?? null)
     closeWorkoutEditor()
-    toast.add({ title: isNote ? 'Note updated' : 'Workout updated', color: 'success' })
+    toast.add({
+      title: t.value(isNote ? 'architect_draft_note_updated' : 'architect_draft_workout_updated'),
+      color: 'success'
+    })
   }
 
   function findWeek(weekId: string) {
@@ -718,12 +740,12 @@ export function usePlanArchitect(planId: string) {
         body: sent.publication
       })
       lastSavedSnapshot.value = JSON.stringify(sent)
-      toast.add({ title: 'Blueprint saved', color: 'success' })
+      toast.add({ title: t.value('architect_draft_saved'), color: 'success' })
       await refresh()
     } catch (error: any) {
       toast.add({
-        title: 'Save failed',
-        description: error.data?.message || 'Please review the blueprint data and try again.',
+        title: t.value('architect_draft_save_failed'),
+        description: serverError(error) || t.value('architect_draft_save_failed_desc'),
         color: 'error'
       })
     } finally {

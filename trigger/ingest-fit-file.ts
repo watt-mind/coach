@@ -42,7 +42,7 @@ async function rejectFitFile(
       await createUserNotification(userId, {
         title: 'Workout file not imported',
         message,
-        icon: 'i-heroicons-exclamation-triangle',
+        icon: 'i-lucide-triangle-alert',
         link: '/workouts/upload'
       })
     } catch (error) {
@@ -74,7 +74,7 @@ export async function runIngestFitFile(payload: {
   logger.log('Starting FIT file ingestion', {
     userId,
     fitFileId,
-    activityName,
+    hasActivityName: Boolean(activityName),
     oauthAppId,
     providedExternalId
   })
@@ -90,7 +90,7 @@ export async function runIngestFitFile(payload: {
 
   try {
     // Parse file content
-    logger.log(`Parsing FIT file: ${fitFile.filename}`)
+    logger.log(`Parsing FIT file ${fitFile.id}`)
     let fitData: FitData
     try {
       fitData = await parseFitFile(Buffer.from(fitFile.fileData))

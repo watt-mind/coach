@@ -50,14 +50,21 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  const { secret: _, ...payload } = body
+
   // Log receipt - set status to PENDING for the worker to pick up
-  await logWebhookRequest({
+  const logged = await logWebhookRequest({
     provider: 'intervals',
-    eventType: body?.events?.[0]?.type || 'UNKNOWN',
-    payload: body,
+    eventType: payload.events?.[0]?.type || 'UNKNOWN',
+    payload,
     headers,
     status: 'PENDING'
   })
+
+  // Only acknowledge a stored event, so that Intervals.icu sends the others again
+  if (!logged) {
+    throw createError({ statusCode: 503, statusMessage: 'Event not stored' })
+  }
 
   return 'OK'
 })

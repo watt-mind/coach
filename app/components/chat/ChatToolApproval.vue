@@ -141,28 +141,20 @@
 </script>
 
 <template>
-  <div
-    class="my-3 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 overflow-hidden"
-  >
+  <div class="my-3 rounded-lg border border-warning/25 bg-warning/10 overflow-hidden">
     <div class="px-4 py-3 flex items-start gap-3">
-      <UIcon
-        name="i-heroicons-shield-check"
-        class="w-5 h-5 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5"
-      />
+      <UIcon name="i-ph-shield-check-bold" class="w-5 h-5 text-muted flex-shrink-0 mt-0.5" />
       <div class="flex-1 min-w-0">
-        <h4 class="text-sm font-semibold text-amber-900 dark:text-amber-100 mb-1">
+        <h4 class="text-sm font-semibold text-warning mb-1">
           {{ t('approval_title') }}
         </h4>
-        <p class="text-xs text-amber-700 dark:text-amber-300 mb-3">
+        <p class="text-xs text-warning mb-3">
           {{ questionParts[0] }}<strong>{{ formatToolName(toolCall.toolName) }}</strong
           >{{ questionParts[1] }}
         </p>
 
         <!-- Arguments Preview -->
-        <div
-          v-if="toolCall.args && Object.keys(toolCall.args).length > 0"
-          class="bg-default rounded border border-amber-200 dark:border-amber-800/50 p-2 mb-3"
-        >
+        <div v-if="toolCall.args && Object.keys(toolCall.args).length > 0" class="mb-3">
           <ChatTicketPreview
             v-if="isSupportTicketTool"
             :tool-name="toolCall.toolName"
@@ -179,8 +171,8 @@
         <!-- Result State -->
         <div v-if="resultText" class="flex items-center gap-2">
           <UIcon
-            :name="isApprovedResult ? 'i-heroicons-check-circle' : 'i-heroicons-minus-circle'"
-            :class="isApprovedResult ? 'text-green-500' : 'text-amber-500'"
+            :name="isApprovedResult ? 'i-ph-check-circle-bold' : 'i-ph-minus-circle-bold'"
+            :class="isApprovedResult ? 'text-success' : 'text-warning'"
             class="w-5 h-5"
           />
           <span class="text-xs font-medium text-default">
@@ -192,6 +184,11 @@
         <div v-else-if="showDenyEditor" class="space-y-2">
           <UTextarea
             v-model="denyReason"
+            :aria-label="
+              isSupportTicketTool
+                ? t('approval_ticket_placeholder')
+                : t('approval_reason_placeholder')
+            "
             size="xs"
             :rows="3"
             :placeholder="
@@ -206,7 +203,7 @@
               size="xs"
               color="neutral"
               variant="solid"
-              icon="i-heroicons-paper-airplane"
+              icon="i-ph-paper-plane-tilt-bold"
               :loading="submitting"
               @click="
                 () => {
@@ -237,7 +234,7 @@
             size="xs"
             color="primary"
             variant="solid"
-            icon="i-heroicons-check"
+            icon="i-ph-check-bold"
             :loading="submitting"
             :disabled="submitting || Boolean(resultText)"
             @click="
@@ -252,7 +249,7 @@
             size="xs"
             color="neutral"
             variant="ghost"
-            icon="i-heroicons-x-mark"
+            icon="i-ph-x-bold"
             :loading="submitting"
             @click="
               () => {

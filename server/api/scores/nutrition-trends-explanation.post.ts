@@ -1,3 +1,4 @@
+import { formatAthleteIdentity } from '../../utils/athlete-identity'
 import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
@@ -114,6 +115,7 @@ export default defineEventHandler(async (event) => {
 
   const prompt = `You are a **${aiSettings.aiPersona}** expert nutrition coach analyzing trends for an endurance athlete.
 Adapt your analysis tone and insights to match your **${aiSettings.aiPersona}** persona.
+${formatAthleteIdentity(aiSettings)}
 
 SUMMARY (Last ${days} days):
 - Total Days: ${summary.total}

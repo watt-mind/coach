@@ -48,6 +48,14 @@ To add a new language (e.g., French - `fr`):
 2. Add `app/locale-messages/fr.ts` (copy another language) and its line in `app/locale-messages/index.ts`.
 3. In `app/components/LanguageSwitcher.vue`: import the locale from `@nuxt/ui/locale` and add it to the `locales` array.
 
+### Language Addresses of Public Pages
+
+The pages in `LOCALIZED_PUBLIC_PATHS` (`shared/public-locale.ts`) have one address per language, so search engines can list each version: English at the bare path (`/pricing`), the others with a prefix (`/de/pricing`). `nuxt.config.ts` adds the prefixed routes. To give another page its own addresses, add its path to that list; the routes, the canonical and `hreflang` links (`usePublicPageHead`) and the sitemap follow.
+
+- Link to these pages with `useLocalePath()`, for example `localePath('/pricing')`, so that visitors keep their language.
+- The address decides the language, before the cookie and the browser's setting.
+- Only add a page whose content is translated.
+
 ## 4. Translating a Page or Component
 
 Follow these steps every time you add i18n to a new page or component.
@@ -64,7 +72,7 @@ Create `app/i18n/en/{namespace}.json` with all translatable strings as flat keys
 }
 ```
 
-Key naming convention: `section_element` (flat, underscored). No nesting. Match the pattern used in `bento.json`, `goals.json`, etc.
+Key naming convention: `section_element` (flat, underscored). No nesting. Match the pattern used in `pricing.json`, `goals.json`, etc.
 
 ### Step 2 — Update the Vue file
 
@@ -118,6 +126,13 @@ cw:cli translations untranslated   # English keys without a translation
 | `useHead()`            | `useHead(computed(() => ({ title: t.value('key') })))` |
 | Dynamic data arrays    | `computed(() => [{ label: t.value('key') }])`          |
 
+Stores, route middleware and composables that run outside a component's setup use `useAppTranslate` instead. Its `t` is a plain function:
+
+```ts
+const { t } = useAppTranslate('dashboard')
+toast.add({ title: t('store_save_failed') })
+```
+
 ## 6. Missing Translations and the English Fallback
 
 ### The rule
@@ -150,9 +165,21 @@ So, when you encounter them:
 | Editing a line that already has a default | Leave it, or drop the default; both are correct |
 | Tempted to bulk-remove the existing ~240  | Don't — separate ticket, not a drive-by         |
 
+### `tr(key, fallback)` wrappers
+
+Some older code calls `tr('key', 'English text')`, from `useResolvedTranslate` or one of the `use…I18n` composables. It shows the second argument only when the key exists in no language, not even in `en`. `tests/unit/app/i18n-keys.test.ts` rejects such keys, so the argument is not shown in practice: change the text in `en/*.json`. New code writes `t('key')`.
+
 ### Verifying
 
-Typecheck and lint cannot catch a missing translation — the only gate is looking at a page. Load it under `?lang=hu` (or any locale whose JSON is behind `en`) and confirm English words render where the translation is missing, and that no `snake_case` identifiers appear as visible text:
+The English fallback hides a missing translation on the page, and typecheck and lint do not see it. List what each language lacks:
+
+```bash
+pnpm cw:cli translations untranslated
+```
+
+It counts per namespace and also reports empty texts: `""` renders as blank, not as English. `admin-stats` is left out because admin pages stay in English. The command only reports; it does not fail CI.
+
+To check that no raw key shows on a page, load it under `?lang=hu`:
 
 ```bash
 bin/worktree-dev.sh
@@ -162,9 +189,10 @@ curl -sL "http://localhost:<port>/activities?lang=hu" | grep -o 'controls_view_c
 ## 7. Best Practices
 
 1. **One namespace per page/feature** — keep JSON files small and focused. Use `common.json` only for shared elements (nav, footer).
-2. **Flat keys** — use `section_element` format (e.g., `header_title`, `cta_button`). Match the convention in `bento.json` and `goals.json`. Dotted nesting is supported but only used in `common.json` and `support.json` for historical reasons.
+2. **Flat keys** — use `section_element` format (e.g., `header_title`, `cta_button`). Match the convention in `pricing.json` and `goals.json`. Dotted nesting is supported but only used in `common.json` and `support.json` for historical reasons.
 3. **Always register in the plugin** — an English namespace missing in `tolgee.ts` renders as raw keys in every locale, because the English fallback has nothing to resolve against. Files of other languages need no registration.
 4. **Change all languages together** — when you add, rename or delete a key, do it in every language file.
 5. **English is the source of truth** — always provide an English value for every key. Other languages fall back to English if untranslated, via `fallbackLanguage: 'en'` in the plugin ([§6](#6-missing-translations-and-the-english-fallback)). Write plain `t('key')`; a per-call English default is not needed.
 6. **Proper nouns don't need translation** — names like "Sarah Jenkins" can stay as literals in computed arrays.
-7. **Admin pages exclusion** — pages and components under `/admin/` (e.g., `app/pages/admin/**`) are intended for internal use only and **do not need to be translated**. They should remain in English.
+7. **Apostrophes** — messages are ICU messages, where a straight `'` directly before `{`, `}`, `<` or `>` starts a quoted part and drops characters. Write HTML attributes with double quotes (`class=\"...\"`), and use `’` or `''` before a placeholder or tag. `tests/unit/app/i18n-messages.test.ts` checks this, and that all languages have the same keys.
+8. **Admin pages exclusion** — pages and components under `/admin/` (e.g., `app/pages/admin/**`) are intended for internal use only and **do not need to be translated**. They should remain in English.

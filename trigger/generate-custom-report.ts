@@ -1,3 +1,4 @@
+import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
 import {
@@ -111,6 +112,7 @@ function buildCustomPrompt(
 Preferred Language: ${user?.language || 'English'} (ALL analysis and text responses MUST be in this language)
 
 USER PROFILE:
+${formatAthleteIdentity(user)}
 - FTP: ${user?.ftp || 'Unknown'} watts
 - Weight: ${formatPromptWeight(user?.weight, user?.weightUnits)}
 - Height: ${formatPromptHeight(user?.height, user?.heightUnits)}
@@ -164,7 +166,11 @@ export const generateCustomReportTask = task({
   run: async (payload: { userId: string; reportId: string; config: any }, context) => {
     const { userId, reportId, config } = payload
 
-    logger.log('Starting custom report generation', { userId, reportId, config })
+    logger.log('Starting custom report generation', {
+      userId,
+      reportId,
+      configFields: Object.keys(config ?? {})
+    })
 
     // Update report status
     if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT
@@ -181,6 +187,8 @@ export const generateCustomReportTask = task({
           heightUnits: true,
           maxHr: true,
           language: true,
+          name: true,
+          nickname: true,
           distanceUnits: true
         }
       })

@@ -47,7 +47,7 @@
         <UButton
           color="neutral"
           variant="ghost"
-          icon="i-heroicons-plus"
+          icon="i-ph-plus-bold"
           size="xs"
           @click="
             () => {
@@ -69,7 +69,7 @@
         <div
           v-for="(step, index) in localTemplate.structuredWorkout.steps"
           :key="index"
-          class="flex items-center gap-2 bg-default p-3 rounded-lg border border-default shadow-sm group"
+          class="flex items-center gap-2 bg-default p-3 rounded-lg border border-default group"
         >
           <div class="flex-none text-2xs font-semibold text-muted w-4">
             {{ Number(index) + 1 }}
@@ -78,23 +78,41 @@
           <div class="flex-1 grid grid-cols-1 sm:grid-cols-4 gap-2">
             <UInput
               v-model="step.name"
+              :aria-label="`${Number(index) + 1}. ${t('template_step_name')}`"
               :placeholder="t('template_step_name')"
               size="xs"
               class="sm:col-span-1"
             />
 
             <div class="flex items-center gap-1 sm:col-span-1">
-              <UInput v-model.number="step.duration" type="number" size="xs" class="w-16" />
+              <UInput
+                v-model.number="step.duration"
+                :aria-label="`${step.name || Number(index) + 1}: ${$t({ key: 'detail_duration_minutes', ns: 'planned-workout' })}`"
+                type="number"
+                size="xs"
+                class="w-16"
+              />
               <span class="text-xs text-muted font-medium">min</span>
             </div>
 
             <div class="flex items-center gap-1 sm:col-span-1">
-              <UInput v-model.number="step.intensity" type="number" size="xs" class="w-16" />
+              <UInput
+                v-model.number="step.intensity"
+                :aria-label="`${step.name || Number(index) + 1}: ${$t({ key: 'detail_intensity', ns: 'planned-workout' })} (% FTP)`"
+                type="number"
+                size="xs"
+                class="w-16"
+              />
               <span class="text-xs text-muted font-medium">% FTP</span>
             </div>
 
             <div class="flex items-center gap-1 sm:col-span-1">
-              <USelect v-model="step.type" :items="stepTypeOptions" size="xs" />
+              <USelect
+                v-model="step.type"
+                :aria-label="`${step.name || Number(index) + 1}: ${$t({ key: 'step_type', ns: 'a11y' })}`"
+                :items="stepTypeOptions"
+                size="xs"
+              />
             </div>
           </div>
 
@@ -102,7 +120,7 @@
             :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
             color="error"
             variant="ghost"
-            icon="i-heroicons-trash"
+            icon="i-ph-trash-bold"
             size="xs"
             class="opacity-0 group-hover:opacity-100 transition-opacity"
             @click="
@@ -118,7 +136,7 @@
     <div class="flex justify-end gap-3 pt-4 border-t border-default">
       <UButton
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             void $emit('cancel')
@@ -142,6 +160,8 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+
+  const { serverError } = useServerMessage()
 
   const { t } = useTranslate('workout')
   const props = defineProps<{
@@ -256,7 +276,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('template_save_failed'),
-        description: error.data?.message || t.value('template_unknown_error'),
+        description: serverError(error) || t.value('template_unknown_error'),
         color: 'error'
       })
     } finally {

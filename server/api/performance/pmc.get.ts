@@ -112,8 +112,8 @@ export default defineEventHandler(async (event) => {
 
   // If we have data from "tomorrow" (timezone diff), extend the chart to include it
   // But cap it at 48 hours to prevent showing far future dates
-  if (summary.lastUpdated && new Date(summary.lastUpdated) > endDate) {
-    const lastUpdate = new Date(summary.lastUpdated)
+  if (summary.day && summary.day > endDate) {
+    const lastUpdate = new Date(summary.day)
     const maxDate = getUserLocalDate(timezone)
     maxDate.setUTCDate(maxDate.getUTCDate() + 2) // Max 2 days ahead
 
@@ -145,8 +145,16 @@ export default defineEventHandler(async (event) => {
     endDate,
     userId,
     initialValues.ctl,
-    initialValues.atl
+    initialValues.atl,
+    undefined,
+    { timezone }
   )
+
+  // In adjusted mode the summary leaves out what is still planned for today, and so must the chart.
+  const summaryDay = metrics.find((m) => m.date.getTime() === summary.day?.getTime())
+  if (summaryDay) {
+    Object.assign(summaryDay, { ctl: summary.ctl, atl: summary.atl, tsb: summary.tsb })
+  }
 
   // Calculate average TSS (per workout in the period)
   const totalTSS = metrics.reduce((sum, m) => sum + m.tss, 0)

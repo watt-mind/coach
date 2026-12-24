@@ -1,6 +1,8 @@
 import { format, toZonedTime, fromZonedTime } from 'date-fns-tz'
 import { formatDistanceToNow, type Locale } from 'date-fns'
+import { currentDateLocale, localizedPattern } from '~/utils/date-locale'
 import { LBS_TO_KG } from '~/utils/metrics'
+import { formatActivityType } from '~/utils/enum-label'
 
 /**
  * Format a date in UTC without timezone shifting.
@@ -16,7 +18,12 @@ export const formatDateUTC = (
     // Explicitly convert to UTC zone first to ensure format respects it
     // regardless of environment fallback behavior
     const utcDate = toZonedTime(new Date(date), 'UTC')
-    return format(utcDate, formatStr, { ...options, timeZone: 'UTC' })
+    const locale = options?.locale ?? currentDateLocale()
+    return format(utcDate, localizedPattern(formatStr, locale), {
+      ...options,
+      locale,
+      timeZone: 'UTC'
+    })
   } catch (e) {
     return ''
   }
@@ -32,7 +39,8 @@ export const formatUserDate = (
 ) => {
   if (!date) return ''
   try {
-    return format(toZonedTime(new Date(date), tz), formatStr)
+    const locale = currentDateLocale()
+    return format(toZonedTime(new Date(date), tz), localizedPattern(formatStr, locale), { locale })
   } catch (e) {
     return ''
   }
@@ -75,14 +83,12 @@ export const formatDuration = (seconds: number) => {
   const mins = totalMinutes % 60
 
   if (hours > 0) {
-    return `${hours}h ${mins}m`
+    return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`
   }
   return `${mins}m`
 }
 
-/** Turn a stored activity type such as `VirtualRide` into words: `Virtual Ride`. */
-export const formatActivityType = (type?: string | null) =>
-  (type || '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2')
+export { formatActivityType }
 
 export const useFormat = () => {
   const { data } = useAuth()
@@ -110,13 +116,14 @@ export const useFormat = () => {
     try {
       // If formatStr is an object (legacy Intl options), ignore it or map it.
       if (typeof formatStr === 'object') {
-        return new Date(date).toLocaleDateString('en-US', {
+        return new Date(date).toLocaleDateString(currentDateLocale().code, {
           ...(formatStr as any),
           timeZone: timezone.value
         })
       }
 
-      return format(toZoned(date), formatStr, options)
+      const locale = options?.locale ?? currentDateLocale()
+      return format(toZoned(date), localizedPattern(formatStr, locale), { ...options, locale })
     } catch (e) {
       return ''
     }
@@ -150,7 +157,7 @@ export const useFormat = () => {
   const formatRelativeTime = (date: string | Date) => {
     if (!date) return ''
     try {
-      return formatDistanceToNow(new Date(date), { addSuffix: true })
+      return formatDistanceToNow(new Date(date), { addSuffix: true, locale: currentDateLocale() })
     } catch (e) {
       return ''
     }

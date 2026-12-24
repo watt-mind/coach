@@ -119,6 +119,11 @@ jobs:
         if: ${{ !cancelled() && (steps.unit.outcome == 'success' || steps.unit.outcome == 'failure') }}
         run: pnpm test:mcp
 
+      # Here for the same reason: about 20s, most of it applying the migrations.
+      - name: Run database tests
+        if: ${{ !cancelled() && (steps.unit.outcome == 'success' || steps.unit.outcome == 'failure') }}
+        run: pnpm test:db
+
   security-checks:
     name: Security checks
     # Not before a deploy: the merge queue has checked the same commit already.

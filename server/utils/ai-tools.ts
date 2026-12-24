@@ -54,7 +54,7 @@ export const getToolsWithContext = (
   const tools = {
     ...workoutTools(userId, timezone, settings),
     ...planningTools(userId, timezone, settings),
-    ...libraryTools(userId, executionContext?.actorUserId || userId),
+    ...libraryTools(userId, settings, executionContext?.actorUserId || userId),
     ...recommendationTools(userId, timezone),
     ...analysisTools(userId, timezone, settings),
     ...profileTools(userId, timezone, settings),
@@ -63,7 +63,7 @@ export const getToolsWithContext = (
     ...metricTools(userId, timezone),
     ...conditionalNutritionTools,
     ...wellnessTools(userId, timezone),
-    ...journeyTools(userId, timezone),
+    ...journeyTools(userId, timezone, settings),
     ...availabilityTools(userId, settings),
     ...memoryTools(userId, chatRoomId),
     ...timeTools(userId, timezone),

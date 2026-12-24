@@ -5,6 +5,8 @@ export const useReportStore = defineStore('report', () => {
   const status = ref<'idle' | 'pending' | 'success' | 'error'>('idle')
   const generating = ref(false)
   const toast = useToast()
+  const { t } = useAppTranslate('report')
+  const { errorText } = useAppServerMessage()
 
   // Cache for single reports
   const currentReport = ref<any>(null)
@@ -54,20 +56,20 @@ export const useReportStore = defineStore('report', () => {
       await fetchReports()
       generating.value = false
       toast.add({
-        title: 'Report Ready',
-        description: 'Your report has been generated successfully.',
+        title: t('store_ready'),
+        description: t('store_ready_desc'),
         color: 'success',
-        icon: 'i-heroicons-check-circle'
+        icon: 'i-ph-check-circle-bold'
       })
     })
 
     onTaskFailed(taskId, async (run) => {
       generating.value = false
       toast.add({
-        title: 'Report Generation Failed',
-        description: run.error?.message || 'Report generation failed',
+        title: t('store_failed'),
+        description: run.error?.message || t('store_failed_desc'),
         color: 'error',
-        icon: 'i-heroicons-exclamation-circle'
+        icon: 'i-ph-warning-circle-bold'
       })
     })
   })
@@ -96,10 +98,10 @@ export const useReportStore = defineStore('report', () => {
       refreshRuns()
 
       toast.add({
-        title: 'Report Generation Started',
-        description: 'Your report is being generated. This may take a minute.',
+        title: t('store_started'),
+        description: t('store_started_desc'),
         color: 'success',
-        icon: 'i-heroicons-check-circle'
+        icon: 'i-ph-check-circle-bold'
       })
 
       // Refresh list to show new pending report
@@ -112,17 +114,17 @@ export const useReportStore = defineStore('report', () => {
       if (error.statusCode === 429 || error.status === 429) {
         const { showQuotaPaywall } = useQuotaPaywall()
         await showQuotaPaywall({
-          operation: 'custom_report_generation',
+          operation: error.data?.data?.operation ?? 'unified_report_generation',
           reason: 'quota_exceeded'
         })
         throw error
       }
 
       toast.add({
-        title: 'Generation Failed',
-        description: error.data?.message || error.message || 'Failed to start report generation',
+        title: t('store_failed'),
+        description: errorText(error) || t('store_start_failed_desc'),
         color: 'error',
-        icon: 'i-heroicons-exclamation-circle'
+        icon: 'i-ph-warning-circle-bold'
       })
       throw error
     }

@@ -16,10 +16,13 @@
         class="mb-4 hidden items-center justify-start gap-2 overflow-x-auto pb-2 scroll-smooth sm:flex"
       >
         <!-- Step 1 -->
-        <div class="flex items-center flex-shrink-0">
+        <div
+          :aria-current="step === 1 ? 'step' : undefined"
+          class="flex items-center flex-shrink-0"
+        >
           <div
             class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
-            :class="step >= 1 ? 'bg-primary text-white' : 'bg-accented text-muted'"
+            :class="step >= 1 ? 'bg-primary text-inverted' : 'bg-accented text-muted'"
           >
             1
           </div>
@@ -35,10 +38,13 @@
         </div>
 
         <!-- Step 2 -->
-        <div class="flex items-center flex-shrink-0">
+        <div
+          :aria-current="step === 2 ? 'step' : undefined"
+          class="flex items-center flex-shrink-0"
+        >
           <div
             class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
-            :class="step >= 2 ? 'bg-primary text-white' : 'bg-accented text-muted'"
+            :class="step >= 2 ? 'bg-primary text-inverted' : 'bg-accented text-muted'"
           >
             2
           </div>
@@ -54,10 +60,13 @@
         </div>
 
         <!-- Step 3 (NEW) -->
-        <div class="flex items-center flex-shrink-0">
+        <div
+          :aria-current="step === 3 ? 'step' : undefined"
+          class="flex items-center flex-shrink-0"
+        >
           <div
             class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
-            :class="step >= 3 ? 'bg-primary text-white' : 'bg-accented text-muted'"
+            :class="step >= 3 ? 'bg-primary text-inverted' : 'bg-accented text-muted'"
           >
             3
           </div>
@@ -73,10 +82,13 @@
         </div>
 
         <!-- Step 4 -->
-        <div class="flex items-center flex-shrink-0">
+        <div
+          :aria-current="step === 4 ? 'step' : undefined"
+          class="flex items-center flex-shrink-0"
+        >
           <div
             class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
-            :class="step >= 4 ? 'bg-primary text-white' : 'bg-accented text-muted'"
+            :class="step >= 4 ? 'bg-primary text-inverted' : 'bg-accented text-muted'"
           >
             4
           </div>
@@ -92,10 +104,13 @@
         </div>
 
         <!-- Step 5 -->
-        <div class="flex items-center flex-shrink-0">
+        <div
+          :aria-current="step === 5 ? 'step' : undefined"
+          class="flex items-center flex-shrink-0"
+        >
           <div
             class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
-            :class="step >= 5 ? 'bg-primary text-white' : 'bg-accented text-muted'"
+            :class="step >= 5 ? 'bg-primary text-inverted' : 'bg-accented text-muted'"
           >
             5
           </div>
@@ -111,10 +126,13 @@
         </div>
 
         <!-- Step 6 -->
-        <div class="flex items-center flex-shrink-0">
+        <div
+          :aria-current="step === 6 ? 'step' : undefined"
+          class="flex items-center flex-shrink-0"
+        >
           <div
             class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-colors"
-            :class="step >= 6 ? 'bg-primary text-white' : 'bg-accented text-muted'"
+            :class="step >= 6 ? 'bg-primary text-inverted' : 'bg-accented text-muted'"
           >
             6
           </div>
@@ -129,7 +147,7 @@
         <h3 class="text-base font-semibold text-highlighted">{{ t('wizard_title_goal') }}</h3>
 
         <div v-if="loadingGoals" class="text-center py-8">
-          <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
+          <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
         </div>
 
         <div v-else class="space-y-4">
@@ -142,7 +160,7 @@
               }
             "
           >
-            <UIcon name="i-heroicons-plus" class="w-5 h-5" />
+            <UIcon name="i-ph-plus-bold" class="w-5 h-5" />
             <span class="font-medium">{{ t('wizard_create_new_goal') }}</span>
           </button>
 
@@ -162,7 +180,7 @@
               class="w-full rounded-lg border-2 p-4 text-left transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               :class="
                 selectedGoal?.id === goal.id
-                  ? 'border-primary bg-primary/5 dark:bg-primary/10'
+                  ? 'border-primary bg-primary/5'
                   : 'border-default hover:border-primary/50'
               "
               @click="
@@ -179,7 +197,7 @@
                     v-if="goal.eventDate || goal.targetDate"
                     class="text-sm text-primary mt-2 flex items-center gap-1"
                   >
-                    <UIcon name="i-heroicons-calendar" class="w-4 h-4" />
+                    <UIcon name="i-ph-calendar-blank-bold" class="w-4 h-4" />
                     {{
                       t('wizard_target', {
                         date: formatGoalDate(goal.eventDate || goal.targetDate)
@@ -199,9 +217,9 @@
                         class="flex items-center gap-1.5 px-2 py-1 rounded bg-elevated border border-default"
                       >
                         <UIcon
-                          name="i-heroicons-flag"
+                          name="i-ph-flag-bold"
                           class="w-3 h-3"
-                          :class="event.priority === 'A' ? 'text-amber-500' : 'text-dimmed'"
+                          :class="event.priority === 'A' ? 'text-warning' : 'text-dimmed'"
                         />
                         <span class="text-2xs font-medium">{{ event.title }}</span>
                         <span class="text-2xs text-muted">• {{ formatEventDays(event) }}</span>
@@ -232,7 +250,7 @@
         <div class="flex items-center gap-3 mb-2">
           <UButton
             :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            icon="i-heroicons-arrow-left"
+            icon="i-ph-arrow-left-bold"
             variant="ghost"
             size="sm"
             @click="
@@ -251,11 +269,13 @@
             <div
               v-for="type in availableActivityTypes"
               :key="type.value"
+              v-press
+              :aria-pressed="selectedActivityTypes.includes(type.value)"
               class="p-3 rounded-lg border-2 text-center cursor-pointer transition-all select-none"
               :class="
                 selectedActivityTypes.includes(type.value)
-                  ? 'border-primary bg-primary/5 dark:bg-primary/10 ring-1 ring-primary/50'
-                  : 'border-default hover:border-accented opacity-70'
+                  ? 'border-primary bg-primary/5 ring-1 ring-primary/50'
+                  : 'border-default text-muted hover:border-accented'
               "
               @click="
                 () => {
@@ -284,7 +304,7 @@
         <div class="space-y-4">
           <div class="flex justify-between items-end">
             <label class="block text-sm font-medium">{{ t('wizard_weekly_volume') }}</label>
-            <span class="text-2xl font-bold text-primary tabular-nums"
+            <span class="text-2xl font-semibold text-primary tabular-nums"
               >{{ volumeHours }}
               <span class="text-sm font-normal text-muted">{{
                 t('wizard_hours_per_week')
@@ -292,7 +312,14 @@
             >
           </div>
 
-          <USlider v-model="volumeHours" :min="3" :max="20" :step="0.5" color="primary" />
+          <USlider
+            v-model="volumeHours"
+            :aria-label="t('wizard_hours_per_week')"
+            :min="3"
+            :max="20"
+            :step="0.5"
+            color="primary"
+          />
 
           <div class="flex justify-between text-xs text-muted px-1">
             <span>{{ t('wizard_volume_low') }}</span>
@@ -300,8 +327,8 @@
             <span>{{ t('wizard_volume_high') }}</span>
           </div>
 
-          <div class="text-xs text-muted bg-muted/50 p-2 rounded">
-            <UIcon name="i-heroicons-information-circle" class="w-3 h-3 inline mr-1" />
+          <div class="text-xs text-muted bg-muted p-2 rounded">
+            <UIcon name="i-ph-info-bold" class="w-3 h-3 inline mr-1" />
             {{ t('wizard_workouts_estimate', { count: Math.round(volumeHours / 1.5) }) }}
           </div>
         </div>
@@ -329,12 +356,9 @@
             <button
               v-for="strat in strategyOptions"
               :key="strat.value"
+              :aria-pressed="strategy === strat.value"
               class="relative p-4 rounded-lg border-2 text-left transition-all group overflow-hidden"
-              :class="
-                strategy === strat.value
-                  ? 'border-primary bg-primary/5 dark:bg-primary/10'
-                  : 'border-default'
-              "
+              :class="strategy === strat.value ? 'border-primary bg-primary/5' : 'border-default'"
               @click="
                 () => {
                   strategy = strat.value
@@ -343,7 +367,7 @@
             >
               <!-- Selection Indicator -->
               <div v-if="strategy === strat.value" class="absolute top-2 right-2">
-                <UIcon name="i-heroicons-check-circle" class="w-5 h-5 text-primary" />
+                <UIcon name="i-ph-check-circle-bold" class="w-5 h-5 text-primary" />
               </div>
 
               <div class="font-semibold mb-1">{{ strat.label }}</div>
@@ -353,6 +377,7 @@
                 <!-- Simple SVG sparklines -->
                 <svg
                   v-if="strat.value === 'LINEAR'"
+                  aria-hidden="true"
                   viewBox="0 0 100 20"
                   class="w-full h-full stroke-current text-primary"
                   fill="none"
@@ -361,6 +386,7 @@
                 </svg>
                 <svg
                   v-else-if="strat.value === 'POLARIZED'"
+                  aria-hidden="true"
                   viewBox="0 0 100 20"
                   class="w-full h-full stroke-current text-primary"
                   fill="none"
@@ -372,6 +398,7 @@
                 </svg>
                 <svg
                   v-else-if="strat.value === 'BLOCK'"
+                  aria-hidden="true"
                   viewBox="0 0 100 20"
                   class="w-full h-full stroke-current text-primary"
                   fill="none"
@@ -384,6 +411,7 @@
                 </svg>
                 <svg
                   v-else-if="strat.value === 'UNDULATING'"
+                  aria-hidden="true"
                   viewBox="0 0 100 20"
                   class="w-full h-full stroke-current text-primary"
                   fill="none"
@@ -392,6 +420,7 @@
                 </svg>
                 <svg
                   v-else-if="strat.value === 'REVERSE'"
+                  aria-hidden="true"
                   viewBox="0 0 100 20"
                   class="w-full h-full stroke-current text-primary"
                   fill="none"
@@ -400,6 +429,7 @@
                 </svg>
                 <svg
                   v-else-if="strat.value === 'MAINTENANCE'"
+                  aria-hidden="true"
                   viewBox="0 0 100 20"
                   class="w-full h-full stroke-current text-primary"
                   fill="none"
@@ -416,7 +446,7 @@
             v-if="aiRecommendation"
             class="text-xs text-primary bg-primary/5 p-2 rounded flex gap-2 items-start animate-in fade-in slide-in-from-top-1"
           >
-            <UIcon name="i-heroicons-sparkles" class="w-4 h-4 mt-0.5 flex-shrink-0" />
+            <UIcon name="i-ph-sparkle-bold" class="w-4 h-4 mt-0.5 flex-shrink-0" />
             <span>{{ aiRecommendation }}</span>
           </div>
         </div>
@@ -436,9 +466,10 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
               class="p-3 rounded-lg border-2 text-left transition-all flex items-start gap-3"
+              :aria-pressed="recoveryRhythm === 2"
               :class="
                 recoveryRhythm === 2
-                  ? 'border-primary bg-primary/5 dark:bg-primary/10'
+                  ? 'border-primary bg-primary/5'
                   : 'border-default hover:border-accented'
               "
               @click="
@@ -462,9 +493,10 @@
 
             <button
               class="p-3 rounded-lg border-2 text-left transition-all flex items-start gap-3"
+              :aria-pressed="recoveryRhythm === 3"
               :class="
                 recoveryRhythm === 3
-                  ? 'border-primary bg-primary/5 dark:bg-primary/10'
+                  ? 'border-primary bg-primary/5'
                   : 'border-default hover:border-accented'
               "
               @click="
@@ -488,9 +520,10 @@
 
             <button
               class="p-3 rounded-lg border-2 text-left transition-all flex items-start gap-3"
+              :aria-pressed="recoveryRhythm === 4"
               :class="
                 recoveryRhythm === 4
-                  ? 'border-primary bg-primary/5 dark:bg-primary/10'
+                  ? 'border-primary bg-primary/5'
                   : 'border-default hover:border-accented'
               "
               @click="
@@ -514,9 +547,10 @@
 
             <button
               class="p-3 rounded-lg border-2 text-left transition-all flex items-start gap-3"
+              :aria-pressed="recoveryRhythm === 5"
               :class="
                 recoveryRhythm === 5
-                  ? 'border-primary bg-primary/5 dark:bg-primary/10'
+                  ? 'border-primary bg-primary/5'
                   : 'border-default hover:border-accented'
               "
               @click="
@@ -550,9 +584,10 @@
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <button
               class="p-3 rounded-lg border-2 text-left transition-all flex flex-col gap-2"
+              :aria-pressed="startingPhase === 'BASE'"
               :class="
                 startingPhase === 'BASE'
-                  ? 'border-primary bg-primary/5 dark:bg-primary/10'
+                  ? 'border-primary bg-primary/5'
                   : 'border-default hover:border-accented'
               "
               @click="
@@ -562,7 +597,7 @@
               "
             >
               <div class="flex items-center gap-2">
-                <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-green-500" />
+                <UIcon name="i-ph-flag-bold" class="w-5 h-5 text-muted" />
                 <span class="font-semibold text-sm">{{ t('wizard_fresh_start') }}</span>
               </div>
               <div class="text-xs text-muted">
@@ -572,9 +607,10 @@
 
             <button
               class="p-3 rounded-lg border-2 text-left transition-all flex flex-col gap-2"
+              :aria-pressed="startingPhase === 'BUILD'"
               :class="
                 startingPhase === 'BUILD'
-                  ? 'border-primary bg-primary/5 dark:bg-primary/10'
+                  ? 'border-primary bg-primary/5'
                   : 'border-default hover:border-accented'
               "
               @click="
@@ -584,7 +620,7 @@
               "
             >
               <div class="flex items-center gap-2">
-                <UIcon name="i-heroicons-arrow-trending-up" class="w-5 h-5 text-amber-500" />
+                <UIcon name="i-ph-trend-up-bold" class="w-5 h-5 text-warning" />
                 <span class="font-semibold text-sm">{{ t('wizard_development_ready') }}</span>
               </div>
               <div class="text-xs text-muted">
@@ -594,9 +630,10 @@
 
             <button
               class="p-3 rounded-lg border-2 text-left transition-all flex flex-col gap-2"
+              :aria-pressed="startingPhase === 'PEAK'"
               :class="
                 startingPhase === 'PEAK'
-                  ? 'border-primary bg-primary/5 dark:bg-primary/10'
+                  ? 'border-primary bg-primary/5'
                   : 'border-default hover:border-accented'
               "
               @click="
@@ -606,7 +643,7 @@
               "
             >
               <div class="flex items-center gap-2">
-                <UIcon name="i-heroicons-trophy" class="w-5 h-5 text-red-500" />
+                <UIcon name="i-ph-trophy-bold" class="w-5 h-5 text-error" />
                 <span class="font-semibold text-sm">{{ t('wizard_competition_ready') }}</span>
               </div>
               <div class="text-xs text-muted">
@@ -617,7 +654,7 @@
         </div>
 
         <!-- 4. Timeline -->
-        <div class="bg-muted/50 p-4 rounded-lg space-y-4">
+        <div class="bg-muted p-4 rounded-lg space-y-4">
           <div class="flex items-center justify-between">
             <label class="block text-sm font-medium">{{ t('wizard_timeline_mode') }}</label>
             <div class="flex items-center gap-2">
@@ -626,7 +663,7 @@
                 :class="{ 'text-primary font-medium': !isEventBased }"
                 >{{ t('wizard_duration') }}</span
               >
-              <USwitch v-model="isEventBased" size="lg" />
+              <USwitch v-model="isEventBased" :aria-label="t('wizard_event_date')" size="lg" />
               <span
                 class="text-xs text-muted"
                 :class="{ 'text-primary font-medium': isEventBased }"
@@ -652,14 +689,19 @@
               <label class="block text-xs font-medium text-muted mb-1">{{
                 t('wizard_duration')
               }}</label>
-              <USelect v-model="durationWeeks" :items="durationOptions" value-key="value" />
+              <USelect
+                v-model="durationWeeks"
+                :aria-label="t('wizard_duration')"
+                :items="durationOptions"
+                value-key="value"
+              />
             </div>
 
             <div>
               <label class="block text-xs font-medium text-muted mb-1">{{
                 t('wizard_start_date')
               }}</label>
-              <UInput v-model="startDate" type="date" />
+              <UInput v-model="startDate" :aria-label="t('wizard_start_date')" type="date" />
             </div>
           </div>
         </div>
@@ -670,7 +712,7 @@
         <div class="flex items-center gap-3 mb-2">
           <UButton
             :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            icon="i-heroicons-arrow-left"
+            icon="i-ph-arrow-left-bold"
             variant="ghost"
             size="sm"
             @click="
@@ -686,10 +728,10 @@
           <!-- AI Rationale -->
           <div
             v-if="generatedPlan.description"
-            class="bg-primary/5 p-4 rounded-lg flex items-start gap-3 border border-primary/10"
+            class="bg-muted p-4 rounded-lg flex items-start gap-3"
           >
-            <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary mt-0.5 flex-shrink-0" />
-            <div class="text-sm text-primary/90 leading-relaxed">
+            <UIcon name="i-ph-sparkle-bold" class="w-5 h-5 text-primary mt-0.5 flex-shrink-0" />
+            <div class="text-sm text-primary leading-relaxed">
               &ldquo;{{ generatedPlan.description }}&rdquo;
             </div>
           </div>
@@ -732,7 +774,7 @@
                   <!-- Events in this Block -->
                   <div
                     v-if="getEventsInBlock(block).length > 0"
-                    class="mt-3 pt-3 border-t border-default space-y-2"
+                    class="mt-3 pt-3 border-t border-default divide-y divide-default"
                   >
                     <div class="text-xs font-medium text-muted">
                       {{ t('wizard_key_events') }}
@@ -740,7 +782,7 @@
                     <div
                       v-for="event in getEventsInBlock(block)"
                       :key="event.id"
-                      class="flex items-center gap-2 bg-muted/50 p-2 rounded border border-default"
+                      class="flex items-center gap-2 py-3 first:pt-0 last:pb-0"
                     >
                       <UBadge
                         :color="event.priority === 'A' ? 'primary' : 'neutral'"
@@ -770,7 +812,7 @@
         <div class="flex items-center gap-3 mb-2">
           <UButton
             :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            icon="i-heroicons-arrow-left"
+            icon="i-ph-arrow-left-bold"
             variant="ghost"
             size="sm"
             @click="
@@ -787,14 +829,12 @@
             v-if="loadingWorkouts"
             class="flex flex-col items-center justify-center py-8 space-y-3"
           >
-            <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
+            <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
             <p class="text-sm text-muted">{{ t('wizard_checking_workouts') }}</p>
           </div>
 
           <div v-else-if="independentWorkouts.length > 0" class="space-y-4">
-            <div
-              class="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-lg text-sm text-blue-800 dark:text-blue-200"
-            >
+            <div class="bg-elevated p-4 rounded-lg text-sm text-default">
               <p>
                 <template
                   v-for="(part, index) in boldParts(
@@ -818,9 +858,7 @@
             </div>
 
             <div class="border border-default rounded-lg overflow-hidden">
-              <div
-                class="bg-muted/50 p-2 border-b border-default flex justify-between items-center"
-              >
+              <div class="bg-muted p-2 border-b border-default flex justify-between items-center">
                 <span class="text-xs font-medium text-muted ml-2">{{ t('wizard_workouts') }}</span>
                 <UButton
                   size="xs"
@@ -843,6 +881,7 @@
                 <div
                   v-for="workout in independentWorkouts"
                   :key="workout.id"
+                  data-mouse-shortcut
                   class="flex items-center gap-3 p-2 hover:bg-muted rounded cursor-pointer transition-colors"
                   :class="anchorWorkoutIds.includes(workout.id) ? 'bg-primary/5' : ''"
                   @click="
@@ -852,6 +891,7 @@
                   "
                 >
                   <UCheckbox
+                    :aria-label="workout.title"
                     :model-value="anchorWorkoutIds.includes(workout.id)"
                     @update:model-value="toggleAnchor(workout.id)"
                     @click.stop
@@ -870,11 +910,11 @@
                     <div class="flex items-center gap-2 mt-0.5">
                       <UIcon
                         v-if="anchorWorkoutIds.includes(workout.id)"
-                        name="i-heroicons-lock-closed"
+                        name="i-ph-lock-simple-bold"
                         class="w-3 h-3 text-primary"
                       />
                       <span class="text-xs text-muted truncate"
-                        >{{ workout.type }} •
+                        >{{ activityTypeLabel(workout.type) }} •
                         {{ Math.round((workout.durationSec || 0) / 60) }}m</span
                       >
                     </div>
@@ -886,9 +926,9 @@
 
           <div
             v-else
-            class="text-center py-12 bg-muted/50 rounded-lg border border-dashed border-accented"
+            class="text-center py-12 bg-muted rounded-lg border border-dashed border-accented"
           >
-            <UIcon name="i-heroicons-calendar" class="w-12 h-12 text-dimmed mb-3 mx-auto" />
+            <UIcon name="i-ph-calendar-blank-bold" class="w-12 h-12 text-dimmed mb-3 mx-auto" />
             <h4 class="text-sm font-semibold text-highlighted">
               {{ t('wizard_no_conflicts') }}
             </h4>
@@ -902,7 +942,7 @@
         <div class="flex items-center gap-3 mb-2">
           <UButton
             :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            icon="i-heroicons-arrow-left"
+            icon="i-ph-arrow-left-bold"
             variant="ghost"
             size="sm"
             @click="
@@ -928,9 +968,9 @@
             />
           </UFormField>
 
-          <div class="bg-primary/5 p-4 rounded-lg flex items-start gap-3">
-            <UIcon name="i-heroicons-light-bulb" class="w-5 h-5 text-primary mt-0.5" />
-            <div class="text-xs text-primary/80 leading-relaxed">
+          <div class="bg-muted p-4 rounded-lg flex items-start gap-3">
+            <UIcon name="i-ph-lightbulb-bold" class="w-5 h-5 text-primary mt-0.5" />
+            <div class="text-xs text-primary leading-relaxed">
               <strong>{{ t('wizard_tip_label') }}</strong> {{ t('wizard_tip_text') }}
             </div>
           </div>
@@ -942,7 +982,7 @@
         <div class="flex items-center gap-3 mb-2">
           <UButton
             :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            icon="i-heroicons-arrow-left"
+            icon="i-ph-arrow-left-bold"
             variant="ghost"
             size="sm"
             @click="
@@ -958,17 +998,15 @@
           <!-- AI Rationale -->
           <div
             v-if="generatedPlan.description"
-            class="bg-primary/5 p-4 rounded-lg flex items-start gap-3 border border-primary/10"
+            class="bg-muted p-4 rounded-lg flex items-start gap-3"
           >
-            <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary mt-0.5 flex-shrink-0" />
-            <div class="text-sm text-primary/90 leading-relaxed">
+            <UIcon name="i-ph-sparkle-bold" class="w-5 h-5 text-primary mt-0.5 flex-shrink-0" />
+            <div class="text-sm text-primary leading-relaxed">
               &ldquo;{{ generatedPlan.description }}&rdquo;
             </div>
           </div>
 
-          <div
-            class="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-lg text-sm text-blue-800 dark:text-blue-200"
-          >
+          <div class="bg-elevated p-4 rounded-lg text-sm text-default">
             <template
               v-for="(part, index) in boldParts(
                 t('wizard_summary', {
@@ -986,10 +1024,8 @@
           </div>
 
           <!-- Add a note about background generation -->
-          <div
-            class="bg-yellow-50 dark:bg-yellow-900/20 p-4 rounded-lg text-sm text-yellow-800 dark:text-yellow-200 flex items-start gap-2"
-          >
-            <UIcon name="i-heroicons-information-circle" class="w-5 h-5 flex-shrink-0 mt-0.5" />
+          <div class="bg-warning/5 p-4 rounded-lg text-sm text-warning flex items-start gap-2">
+            <UIcon name="i-ph-info-bold" class="w-5 h-5 flex-shrink-0 mt-0.5" />
             <div>
               <strong>{{ t('wizard_note_label') }}</strong> {{ t('wizard_note_text') }}
             </div>
@@ -1003,7 +1039,7 @@
               class="border border-default rounded-lg p-4 flex flex-col sm:flex-row gap-4 items-start sm:items-center"
             >
               <div
-                class="p-3 rounded-lg bg-elevated text-center min-w-[60px] w-full sm:w-auto flex sm:block justify-between sm:justify-center items-center"
+                class="text-center min-w-[60px] w-full sm:w-auto flex sm:block justify-between sm:justify-center items-center"
               >
                 <div class="text-xs text-muted">{{ t('wizard_weeks_heading') }}</div>
                 <div class="font-semibold text-lg">{{ block.durationWeeks }}</div>
@@ -1033,7 +1069,7 @@
                     size="xs"
                     color="info"
                     variant="soft"
-                    icon="i-heroicons-flag"
+                    icon="i-ph-flag-bold"
                   >
                     {{ block.name.match(/\[Race: (.*?)\]/)?.[1] || t('wizard_race') }}
                   </UBadge>
@@ -1063,7 +1099,7 @@
           v-if="selectedGoal"
           size="xl"
           color="primary"
-          icon="i-heroicons-arrow-right"
+          icon="i-ph-arrow-right-bold"
           @click="
             () => {
               step = 2
@@ -1079,7 +1115,7 @@
           size="xl"
           color="primary"
           :loading="initializing"
-          icon="i-heroicons-sparkles"
+          icon="i-ph-sparkle-bold"
           :disabled="selectedActivityTypes.length === 0"
           @click="
             () => {
@@ -1095,7 +1131,7 @@
         <UButton
           size="xl"
           color="primary"
-          icon="i-heroicons-arrow-right"
+          icon="i-ph-arrow-right-bold"
           @click="
             () => {
               step = 4
@@ -1110,7 +1146,7 @@
         <UButton
           size="xl"
           color="primary"
-          icon="i-heroicons-arrow-right"
+          icon="i-ph-arrow-right-bold"
           @click="
             () => {
               step = 5
@@ -1125,7 +1161,7 @@
         <UButton
           size="xl"
           color="primary"
-          icon="i-heroicons-arrow-right"
+          icon="i-ph-arrow-right-bold"
           @click="
             () => {
               step = 6
@@ -1148,9 +1184,9 @@
         >
         <UButton
           size="xl"
-          color="success"
+          color="primary"
           :loading="activating"
-          icon="i-heroicons-check-circle"
+          icon="i-ph-check-circle-bold"
           @click="
             () => {
               void confirmPlan()
@@ -1165,11 +1201,15 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import { eventLastDay } from '#shared/event-dates'
   import EventGoalWizard from '~/components/goals/EventGoalWizard.vue'
   import { useUserStore } from '~/stores/user'
   import { TRAINING_BLOCK_FOCUSES } from '~/utils/training-constants'
+
+  const { activityTypeLabel } = useEnumLabel()
+  const { serverError } = useServerMessage()
 
   const { t } = useTranslate('plans')
 
@@ -1272,14 +1312,14 @@
 
   const selectedActivityTypes = ref<string[]>(['Ride'])
   const availableActivityTypes = computed(() => [
-    { value: 'Ride', label: t.value('wizard_activity_cycling'), icon: 'i-heroicons-bolt' },
-    { value: 'Run', label: t.value('wizard_activity_running'), icon: 'i-heroicons-fire' },
+    { value: 'Ride', label: t.value('wizard_activity_cycling'), icon: getWorkoutIcon('Ride') },
+    { value: 'Run', label: t.value('wizard_activity_running'), icon: getWorkoutIcon('Run') },
     {
       value: 'Swim',
       label: t.value('wizard_activity_swimming'),
-      icon: 'i-material-symbols-water-drop'
+      icon: getWorkoutIcon('Swim')
     },
-    { value: 'Gym', label: t.value('wizard_activity_strength'), icon: 'i-heroicons-trophy' }
+    { value: 'Gym', label: t.value('wizard_activity_strength'), icon: getWorkoutIcon('Gym') }
   ])
 
   // Step 3 State (NEW)
@@ -1592,7 +1632,7 @@
 
       toast.add({
         title: t.value('wizard_generate_failed'),
-        description: error.data?.message || t.value('wizard_unknown_error'),
+        description: serverError(error) || t.value('wizard_unknown_error'),
         color: 'error'
       })
     } finally {

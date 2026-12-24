@@ -7,6 +7,7 @@
       </label>
       <USelect
         v-model="config.dataType"
+        :aria-label="t('config_question')"
         :items="dataTypeOptions"
         :placeholder="t('config_select_data_type')"
         value-key="value"
@@ -23,7 +24,12 @@
       <label class="block text-sm font-medium text-default mb-2">
         {{ t('config_timeframe') }}
       </label>
-      <URadioGroup v-model="config.timeframeType" :items="timeframeTypeOptions" class="mb-3" />
+      <URadioGroup
+        v-model="config.timeframeType"
+        :aria-label="t('config_timeframe')"
+        :items="timeframeTypeOptions"
+        class="mb-3"
+      />
 
       <!-- Days Selection -->
       <div v-if="config.timeframeType === 'days'">
@@ -33,6 +39,7 @@
           min="1"
           max="90"
           :placeholder="t('config_number_of_days')"
+          :aria-label="t('config_number_of_days')"
         >
           <template #trailing>
             <span class="text-muted text-sm">{{ t('config_unit_days') }}</span>
@@ -50,6 +57,11 @@
           type="number"
           min="1"
           max="50"
+          :aria-label="
+            config.dataType === 'workouts'
+              ? t('config_number_of_workouts')
+              : t('config_number_of_nutrition_days')
+          "
           :placeholder="
             config.dataType === 'workouts'
               ? t('config_number_of_workouts')
@@ -78,11 +90,22 @@
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="block text-xs text-toned mb-1">{{ t('config_from') }}</label>
-            <UInput v-model="config.startDate" type="date" :max="config.endDate || todayDate" />
+            <UInput
+              v-model="config.startDate"
+              :aria-label="t('config_from')"
+              type="date"
+              :max="config.endDate || todayDate"
+            />
           </div>
           <div>
             <label class="block text-xs text-toned mb-1">{{ t('config_to') }}</label>
-            <UInput v-model="config.endDate" type="date" :min="config.startDate" :max="todayDate" />
+            <UInput
+              v-model="config.endDate"
+              :aria-label="t('config_to')"
+              type="date"
+              :min="config.startDate"
+              :max="todayDate"
+            />
           </div>
         </div>
       </div>
@@ -95,6 +118,7 @@
       </label>
       <USelect
         v-model="config.workoutTypes"
+        :aria-label="t('config_workout_types')"
         :items="workoutTypeOptions"
         multiple
         :placeholder="t('config_all_workout_types')"
@@ -114,6 +138,7 @@
       </label>
       <USelect
         v-model="config.focusArea"
+        :aria-label="t('config_focus')"
         :items="focusAreaOptions"
         :placeholder="t('config_focus_general')"
         value-key="value"
@@ -129,7 +154,7 @@
     <UAlert
       color="info"
       variant="soft"
-      icon="i-heroicons-information-circle"
+      icon="i-ph-info-bold"
       :title="configSummary"
       class="text-sm"
     />
@@ -138,7 +163,7 @@
     <div class="flex justify-end gap-3 pt-4 border-t border-default">
       <UButton
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             void emit('close')
@@ -156,7 +181,7 @@
           }
         "
       >
-        <UIcon name="i-heroicons-sparkles" class="w-4 h-4 mr-2" />
+        <UIcon name="i-ph-sparkle-bold" class="w-4 h-4 mr-2" />
         {{ t('config_generate') }}
       </UButton>
     </div>
@@ -205,19 +230,19 @@
     {
       value: 'workouts',
       label: t.value('config_data_workouts'),
-      icon: 'i-heroicons-chart-bar',
+      icon: 'i-ph-chart-bar-bold',
       description: t.value('config_data_workouts_desc')
     },
     {
       value: 'nutrition',
       label: t.value('config_data_nutrition'),
-      icon: 'i-heroicons-cake',
+      icon: 'i-ph-fork-knife-bold',
       description: t.value('config_data_nutrition_desc')
     },
     {
       value: 'both',
       label: t.value('config_data_both'),
-      icon: 'i-heroicons-squares-2x2',
+      icon: 'i-ph-squares-four-bold',
       description: t.value('config_data_both_desc')
     }
   ])
@@ -258,31 +283,31 @@
     {
       value: 'general',
       label: t.value('config_focus_general'),
-      icon: 'i-heroicons-document-text',
+      icon: 'i-ph-file-text-bold',
       description: t.value('config_focus_general_desc')
     },
     {
       value: 'performance',
       label: t.value('config_focus_performance'),
-      icon: 'i-heroicons-arrow-trending-up',
+      icon: 'i-ph-trend-up-bold',
       description: t.value('config_focus_performance_desc')
     },
     {
       value: 'recovery',
       label: t.value('config_focus_recovery'),
-      icon: 'i-heroicons-heart',
+      icon: 'i-ph-heart-bold',
       description: t.value('config_focus_recovery_desc')
     },
     {
       value: 'consistency',
       label: t.value('config_focus_consistency'),
-      icon: 'i-heroicons-calendar',
+      icon: 'i-ph-calendar-blank-bold',
       description: t.value('config_focus_consistency_desc')
     },
     {
       value: 'nutrition',
       label: t.value('config_focus_nutrition'),
-      icon: 'i-heroicons-beaker',
+      icon: 'i-ph-flask-bold',
       description: t.value('config_focus_nutrition_desc')
     }
   ])

@@ -13,7 +13,7 @@
             </h3>
             <UButton
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-              icon="i-heroicons-x-mark"
+              icon="i-ph-x-bold"
               color="neutral"
               variant="ghost"
               @click="
@@ -43,7 +43,7 @@
                     t('monthly_comparison_smooth_help')
                   }}</span>
                 </div>
-                <USwitch v-model="settings.smooth" />
+                <USwitch v-model="settings.smooth" :aria-label="t('monthly_comparison_smooth')" />
               </div>
               <div class="flex items-center justify-between p-3">
                 <div class="flex flex-col">
@@ -54,7 +54,10 @@
                     t('monthly_comparison_show_last_month_help')
                   }}</span>
                 </div>
-                <USwitch v-model="settings.showComparison" />
+                <USwitch
+                  v-model="settings.showComparison"
+                  :aria-label="t('monthly_comparison_show_last_month')"
+                />
               </div>
               <div class="flex items-center justify-between p-3">
                 <div class="flex flex-col">
@@ -65,7 +68,10 @@
                     t('monthly_comparison_show_planned_help')
                   }}</span>
                 </div>
-                <USwitch v-model="settings.showPlanned" />
+                <USwitch
+                  v-model="settings.showPlanned"
+                  :aria-label="t('monthly_comparison_show_planned')"
+                />
               </div>
               <div class="flex items-center justify-between p-3">
                 <div class="flex flex-col">
@@ -76,7 +82,10 @@
                     t('monthly_comparison_show_projection_help')
                   }}</span>
                 </div>
-                <USwitch v-model="settings.showProjection" />
+                <USwitch
+                  v-model="settings.showProjection"
+                  :aria-label="t('monthly_comparison_show_projection')"
+                />
               </div>
               <div class="flex items-center justify-between p-3">
                 <div class="flex flex-col">
@@ -85,7 +94,10 @@
                     t('monthly_comparison_show_footer_help')
                   }}</span>
                 </div>
-                <USwitch v-model="settings.showFooter" />
+                <USwitch
+                  v-model="settings.showFooter"
+                  :aria-label="t('monthly_comparison_show_footer')"
+                />
               </div>
             </div>
           </div>
@@ -95,7 +107,7 @@
             <h4 class="text-sm font-semibold text-highlighted">
               {{ t('monthly_comparison_targets') }}
             </h4>
-            <div class="space-y-4 border rounded-lg p-4 bg-muted/20 border-default">
+            <div class="space-y-4">
               <UFormField :label="t('monthly_comparison_target_tss')">
                 <UInput
                   v-model.number="settings.targets.tss"

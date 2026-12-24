@@ -28,7 +28,7 @@
   "nutrition_protein": "{value} г белка",
   "nutrition_pattern": "Характер питания",
   "caloric_balance": "Калорийный баланс",
-  "macro_distribution": "Распределение макронутриентов",
+  "macro_distribution": "Распределение БЖУ",
   "recent_performance": "Недавние результаты",
   "patterns": "Закономерности",
   "notable_workouts": "Заметные тренировки",
@@ -64,7 +64,6 @@
   "confidence": "Уверенность: {value}%",
   "model": "Модель: {version}",
   "print_pdf": "Печать / Сохранить в PDF",
-  "share_coming_soon": "Поделиться (скоро)",
   "type_weekly_analysis": "Недельный анализ тренировок",
   "type_last_3_workouts": "Анализ 3 последних тренировок",
   "type_last_3_nutrition": "Анализ питания за 3 дня",
@@ -77,7 +76,6 @@
   "action_reduce_intensity": "📉 Снизить интенсивность",
   "action_rest": "🛌 Рекомендуется день отдыха",
   "list_title": "Отчёты",
-  "list_subtitle": "ИИ-аналитика и сводки результатов",
   "list_meta_description": "Создавайте и просматривайте отчёты ИИ-тренера: недельный анализ, разбор тренировок и обзоры питания.",
   "list_og_title": "Отчёты | Coach Watts",
   "list_new_report": "Новый отчёт",
@@ -165,5 +163,12 @@
   "config_focus_nutrition_desc": "Подробный разбор рациона",
   "config_generate": "Создать отчёт",
   "config_workout_types": "Виды тренировок (необязательно)",
-  "config_workout_types_help": "Оставьте пустым, чтобы включить все виды"
+  "config_workout_types_help": "Оставьте пустым, чтобы включить все виды",
+  "store_ready": "Отчёт готов",
+  "store_ready_desc": "Ваш отчёт создан.",
+  "store_failed": "Отчёт не создан",
+  "store_failed_desc": "Не удалось создать отчёт.",
+  "store_started": "Отчёт создаётся",
+  "store_started_desc": "Создаём ваш отчёт. Это может занять минуту.",
+  "store_start_failed_desc": "Не удалось начать создание отчёта. Попробуйте ещё раз."
 }

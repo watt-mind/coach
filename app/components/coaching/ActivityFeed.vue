@@ -1,12 +1,12 @@
 <template>
   <UCard
     class="h-full flex flex-col"
-    :ui="{ ...mobileListCardUi, body: 'px-0 py-0 sm:px-0 sm:py-0', header: 'p-0' }"
+    :ui="{ ...mobileListCardUi, body: 'p-0 sm:p-0', header: 'p-4 pb-3 sm:p-5 sm:pb-3' }"
   >
     <template #header>
-      <div class="px-4 py-4 sm:px-6 flex items-center gap-2">
-        <UIcon name="i-heroicons-clock" class="w-5 h-5 text-primary-500" />
-        <h3 class="text-base font-semibold text-highlighted">{{ t('feed_title') }}</h3>
+      <div class="flex items-center gap-2">
+        <UIcon name="i-ph-clock-bold" class="w-5 h-5 text-primary" />
+        <h2 class="text-base font-semibold text-highlighted">{{ t('feed_title') }}</h2>
       </div>
     </template>
 
@@ -21,21 +21,21 @@
     </div>
 
     <div v-else-if="feed.length === 0" class="text-center py-12 px-4">
-      <UIcon name="i-heroicons-calendar" class="w-12 h-12 mx-auto text-dimmed mb-3" />
+      <UIcon name="i-ph-calendar-blank-bold" class="w-12 h-12 mx-auto text-dimmed mb-3" />
       <p class="text-sm text-muted">{{ t('feed_empty') }}</p>
     </div>
 
     <div v-else class="flex-1 overflow-y-auto max-h-[600px] scrollbar-hide">
       <div v-for="group in groupedFeed" :key="group.dateLabel" class="relative">
         <!-- Day Header -->
-        <div class="sticky top-0 z-10 bg-muted/95 backdrop-blur px-4 py-2 border-y border-default">
+        <div class="sticky top-0 z-10 bg-muted px-4 py-2 sm:px-5 border-y border-default">
           <span class="text-xs font-medium text-muted">
             {{ group.dateLabel }}
           </span>
         </div>
 
         <!-- Group Items -->
-        <div class="p-4 space-y-6">
+        <div class="space-y-6 p-4 sm:px-5">
           <div v-for="item in group.items" :key="item.id" class="flex gap-3 relative group">
             <UAvatar
               :src="item.athlete.image"
@@ -54,17 +54,14 @@
                 </span>
               </div>
 
-              <NuxtLink
-                :to="item.link"
-                class="block mt-1 p-2 bg-muted/50 rounded-lg border border-default group-hover:border-primary-500/50 transition-colors"
-              >
+              <NuxtLink :to="item.link" class="block mt-1 hover:underline">
                 <div class="flex items-center gap-2">
-                  <UIcon :name="item.icon" class="w-4 h-4 text-primary-500" />
+                  <UiSportIcon :type="item.activityType" size="xs" />
                   <p class="text-xs font-semibold text-default truncate">
                     {{ item.title }}
                   </p>
                 </div>
-                <p class="text-2xs text-muted mt-0.5 pl-6">
+                <p class="text-xs text-muted mt-0.5 pl-6">
                   {{ item.description }}
                 </p>
               </NuxtLink>

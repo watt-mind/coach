@@ -1072,6 +1072,8 @@ model PlannedWorkoutPublishTarget {
   provider        String
   externalId      String?
   scheduleId      String?
+  // Set only where Coach Watts creates the event. Older rows say nothing about it.
+  createdByCoachWatts Boolean   @default(false)
   status          String        @default("PENDING")
   error           String?
   lastSyncedAt    DateTime?
@@ -2015,6 +2017,7 @@ model LlmUsage {
   @@index([provider, model, createdAt])
   @@index([success, createdAt])
   @@index([createdAt])
+  @@index([entityId, entityType, createdAt])
 }
 
 model PlanAdherence {
@@ -2078,7 +2081,7 @@ model WebhookLog {
 
   @@index([provider, eventType])
   @@index([createdAt])
-  @@index([status])
+  @@index([status, createdAt])
 }
 
 model LlmAnalysisLevelSettings {

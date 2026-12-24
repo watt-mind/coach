@@ -6,10 +6,13 @@ export const useRecommendationStore = defineStore('recommendation', () => {
   const todayWorkouts = ref<any[]>([])
   const loading = ref(false)
   const loadingWorkout = ref(false)
+  const workoutsLoaded = ref(false)
   const generating = ref(false)
   const generatingAdHoc = ref(false)
   const currentRecommendationId = ref<string | null>(null)
   const toast = useToast()
+  const { t } = useAppTranslate('dashboard')
+  const { serverError } = useAppServerMessage()
   const { refresh: refreshRuns } = useUserRuns()
   const { onTaskCompleted, onTaskFailed } = useUserRunsState()
 
@@ -33,6 +36,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
       todayWorkouts.value = []
     } finally {
       loadingWorkout.value = false
+      workoutsLoaded.value = true
     }
   }
 
@@ -66,12 +70,12 @@ export const useRecommendationStore = defineStore('recommendation', () => {
       showDashboardProgressToast(
         toast,
         {
-          title: userFeedback ? 'Regenerating Recommendation' : 'Analysis Started',
+          title: userFeedback ? t('store_rec_regenerating') : t('wellness_modal_analysis_started'),
           description: userFeedback
-            ? 'Updating plan based on your feedback...'
-            : 'Analyzing your recovery and planned workout...',
+            ? t('store_rec_regenerating_desc')
+            : t('store_rec_started_desc'),
           color: 'success',
-          icon: 'i-heroicons-arrow-path'
+          icon: 'i-ph-arrows-clockwise-bold'
         },
         userFeedback ? 'recommendation.regenerate.start' : 'recommendation.analysis.start'
       )
@@ -88,10 +92,10 @@ export const useRecommendationStore = defineStore('recommendation', () => {
       }
 
       toast.add({
-        title: 'Generation Failed',
-        description: error.data?.message || 'Failed to generate recommendation',
+        title: t('daily_checkin_generation_failed'),
+        description: serverError(error) || t('store_rec_failed_desc'),
         color: 'error',
-        icon: 'i-heroicons-exclamation-circle'
+        icon: 'i-ph-warning-circle-bold'
       })
     }
   }
@@ -107,15 +111,15 @@ export const useRecommendationStore = defineStore('recommendation', () => {
       if (success) {
         refreshRuns()
         toast.add({
-          title: 'Generating Workout',
-          description: 'AI is designing your workout...',
+          title: t('store_workout_started'),
+          description: t('store_workout_started_desc'),
           color: 'success'
         })
       } else {
         generatingAdHoc.value = false
         toast.add({
-          title: 'Generation Failed',
-          description: 'Workout generation could not be started.',
+          title: t('daily_checkin_generation_failed'),
+          description: t('store_workout_start_failed_desc'),
           color: 'error'
         })
       }
@@ -131,7 +135,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
         return
       }
 
-      toast.add({ title: 'Generation Failed', color: 'error' })
+      toast.add({ title: t('daily_checkin_generation_failed'), color: 'error' })
     }
   }
 
@@ -144,10 +148,10 @@ export const useRecommendationStore = defineStore('recommendation', () => {
     showDashboardProgressToast(
       toast,
       {
-        title: 'Analysis Complete',
-        description: 'Your training recommendation is ready!',
+        title: t('wellness_modal_analysis_complete'),
+        description: t('store_rec_ready_desc'),
         color: 'success',
-        icon: 'i-heroicons-check-circle',
+        icon: 'i-ph-check-circle-bold',
         duration: 2500
       },
       'recommendation.analysis.complete'
@@ -157,7 +161,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
   onTaskCompleted('generate-ad-hoc-workout', async (run) => {
     await fetchTodayWorkout()
     generatingAdHoc.value = false
-    toast.add({ title: 'Workout Ready', color: 'success' })
+    toast.add({ title: t('store_workout_ready'), color: 'success' })
     // Auto-generate recommendation for the new workout
     await generateTodayRecommendation()
   })
@@ -165,8 +169,8 @@ export const useRecommendationStore = defineStore('recommendation', () => {
   onTaskFailed('generate-ad-hoc-workout', async (run) => {
     generatingAdHoc.value = false
     toast.add({
-      title: 'Workout generation failed',
-      description: run.error?.message || 'Failed to generate workout',
+      title: t('store_workout_failed'),
+      description: run.error?.message || t('store_workout_failed_desc'),
       color: 'error'
     })
   })
@@ -178,10 +182,10 @@ export const useRecommendationStore = defineStore('recommendation', () => {
       await ($fetch as any)(`/api/recommendations/${id}/accept`, { method: 'POST' })
 
       toast.add({
-        title: 'Plan Updated',
-        description: 'The workout has been modified based on the recommendation.',
+        title: t('store_plan_updated'),
+        description: t('store_plan_updated_desc'),
         color: 'success',
-        icon: 'i-heroicons-check-circle'
+        icon: 'i-ph-check-circle-bold'
       })
 
       // Refresh both recommendation and workout
@@ -190,10 +194,10 @@ export const useRecommendationStore = defineStore('recommendation', () => {
       return true
     } catch (error: any) {
       toast.add({
-        title: 'Update Failed',
-        description: error.data?.message || 'Failed to accept recommendation',
+        title: t('store_update_failed'),
+        description: serverError(error) || t('store_accept_failed_desc'),
         color: 'error',
-        icon: 'i-heroicons-exclamation-circle'
+        icon: 'i-ph-warning-circle-bold'
       })
       return false
     }
@@ -204,6 +208,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
     todayWorkouts,
     loading,
     loadingWorkout,
+    workoutsLoaded,
     generating,
     generatingAdHoc,
     fetchTodayRecommendation,

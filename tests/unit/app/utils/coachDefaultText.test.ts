@@ -37,9 +37,23 @@ describe('coach page default texts (CW-1170)', () => {
   })
 
   it('recognises a default bullet wherever it stands', () => {
-    expect(coachDefaultBullet(t, 'The coach reviews fit first')).toBe(
+    expect(coachDefaultBullet(t, 'The coach reviews your request first')).toBe(
       '[default_no_commitment_bullet_4]'
     )
     expect(coachDefaultBullet(t, 'My own bullet')).toBe('My own bullet')
+  })
+
+  it('still recognises an earlier default that a coach has saved', () => {
+    expect(coachDefaultBullet(t, 'The coach reviews fit first')).toBe(
+      '[default_no_commitment_bullet_4]'
+    )
+    expect(
+      coachDefaultText(
+        t,
+        'coach-join-step-connect',
+        'description',
+        'We will connect your athlete account to this coach using their current public join link.'
+      )
+    ).toBe('[default_coach_join_step_connect_description]')
   })
 })

@@ -13,7 +13,9 @@
     "per_month": "/ 月",
     "per_year": "/ 年",
     "save_pct": "{pct}%お得",
-    "price_per_mo": "{price}/月"
+    "price_per_mo": "{price}/月",
+    "a_month": "／月",
+    "or_a_year": "または年額{price}"
   },
   "btn": {
     "choose_supporter": "Supporterを選択",
@@ -30,10 +32,9 @@
     "upgrade_pro": "Proにアップグレード"
   },
   "cancel_anytime": "いつでもキャンセルできます。無料版にすぐにダウングレードできます。",
-  "description": "14日間の全機能トライアル付きで、無料で始められます。もっと必要になったらアップグレードしてください。",
+  "description": "14日後、アカウントはFreeに切り替わります。アップグレードはいつでも可能です。同じ日にもう一度聞くと（たとえば体調の入力後）、提案1回分として数えます。",
   "guarantee": "有料プランには14日間の返金保証が付いています。無料で始める場合、クレジットカードは不要です。",
-  "headline": "すべてのアスリートのためのプラン",
-  "label": "料金",
+  "headline": "毎日の提案は、すべてのプランに",
   "modal": {
     "cancel": "キャンセル",
     "confirm_change": "変更を確認",
@@ -52,29 +53,28 @@
   },
   "plan": {
     "free": {
-      "description": "これまで使った中で最もスマートなログブック。",
-      "feature_1": "無制限のデータ履歴",
-      "feature_2": "手動同期モード",
-      "feature_3": "オンデマンド分析",
-      "feature_4": "クイックAI分析",
-      "name": "無料"
+      "name": "Free",
+      "description": "知りたいときに聞く",
+      "feature_1": "提案は1日2回まで",
+      "feature_2": "手動同期",
+      "feature_3": "必要なときに練習を分析",
+      "feature_4": "すべての練習履歴"
     },
     "pro": {
-      "description": "フルサービスのデジタルツインとコーチ。",
-      "feature_1": "適応型のレース戦略とピリオダイゼーション計画",
-      "feature_2": "シナリオ分析による思慮深いAIコーチング",
-      "feature_3": "レディネスやオーバーリーチのリスクを先回りで通知",
-      "feature_4": "長期予測を備えた高度な傾向分析",
-      "feature_5": "優先レーンでの処理と応答",
-      "name": "Pro"
+      "name": "Pro",
+      "description": "アラートとレースプラン",
+      "feature_1": "提案は1日20回まで",
+      "feature_2": "Supporterの全機能",
+      "feature_3": "過負荷のアラート",
+      "feature_4": "詳しい練習分析"
     },
     "supporter": {
-      "description": "セルフコーチングするアスリート向けの自動インサイト。",
-      "feature_1": "ワークアウトと健康指標の自動同期",
-      "feature_2": "新しいアクティビティ後の常時AI分析",
-      "feature_3": "ピーク時の優先処理",
-      "feature_4": "信頼性の高いトレンド追跡と週次サマリー",
-      "name": "Supporter"
+      "name": "Supporter",
+      "description": "自動で同期、自動で分析",
+      "feature_1": "提案は1日5回まで",
+      "feature_2": "自動同期",
+      "feature_3": "すべての練習を分析",
+      "feature_4": "週間サマリー"
     }
   },
   "upgrade_modal": {
@@ -82,7 +82,7 @@
     "close": "閉じる",
     "compare_plans": "すべてのプランを比較",
     "default_title": "プランをアップグレード",
-    "eyebrow": "エリート向けパフォーマンスソリューション",
+    "eyebrow": "Coach Wattsをもっと活用しよう",
     "maintenance_body": "現在、サブスクリプションシステムのメンテナンス中です。しばらくしてからもう一度ご確認ください。",
     "maintenance_title": "サブスクリプションは一時的に利用できません",
     "maybe_later": "後で",
@@ -94,5 +94,14 @@
   "plan_card_current_plan": "現在のプラン",
   "plan_card_upgrade": "アップグレード",
   "page_meta_title": "料金",
-  "page_meta_description": "無料の記録から本格的なAIコーチングまで、持久系トレーニングに最適なプランを選びましょう。"
+  "page_meta_description": "Coach WattsのFree、Supporter、Proプランを比較。1日の提案回数、同期、ワークアウト分析、料金。",
+  "limits": {
+    "title": "各プランの上限",
+    "activity_recommendation": "毎日の提案（1日）",
+    "chat": "チャットメッセージ（4時間）",
+    "workout_analysis": "ワークアウト分析（1週間）",
+    "generate_structured_workout": "ワークアウト作成（1週間）",
+    "weekly_plan_generation": "週間プラン作成（1週間）",
+    "nutrition_analysis": "栄養分析（1週間）"
+  }
 }

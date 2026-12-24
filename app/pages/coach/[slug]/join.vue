@@ -1,26 +1,15 @@
 <template>
-  <div
-    v-if="pending"
-    class="min-h-screen bg-gray-950 flex items-center justify-center text-neutral-400"
-  >
-    <UIcon name="i-heroicons-arrow-path" class="w-10 h-10 animate-spin text-primary-500" />
+  <div v-if="pending" class="public-wrap flex justify-center py-24">
+    <UIcon name="i-ph-circle-notch-bold" class="size-10 animate-spin text-primary" />
   </div>
 
-  <div
+  <PublicPageMissing
     v-else-if="error || !joinExperience"
-    class="min-h-screen bg-gray-50 dark:bg-gray-950 flex items-center justify-center p-4"
+    :title="t('join_unavailable_title')"
+    :text="(error?.data as { message?: string } | undefined)?.message || t('join_unavailable_desc')"
   >
-    <UCard class="w-full max-w-md">
-      <div class="p-8 text-center space-y-4">
-        <UIcon name="i-heroicons-exclamation-triangle" class="w-12 h-12 text-error-500 mx-auto" />
-        <h1 class="text-lg font-bold">{{ t('join_unavailable_title') }}</h1>
-        <p class="text-sm text-neutral-500">
-          {{ error?.message || t('join_unavailable_desc') }}
-        </p>
-        <UButton to="/join" color="primary" :label="t('join_enter_code')" />
-      </div>
-    </UCard>
-  </div>
+    <UButton to="/join" size="xl" class="min-h-12 px-6" :label="t('join_enter_code')" />
+  </PublicPageMissing>
 
   <CoachJoinPage
     v-else
@@ -39,15 +28,13 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import CoachJoinPage from '~/components/public/CoachJoinPage.vue'
+  import PublicPageMissing from '~/components/public/PublicPageMissing.vue'
+
+  const { serverError } = useServerMessage()
 
   definePageMeta({
-    layout: false
-  })
-
-  useHead({
-    htmlAttrs: {
-      class: 'dark'
-    }
+    layout: 'public',
+    startInPage: true
   })
 
   type CoachJoinExperience = {
@@ -119,6 +106,10 @@
     return join
   })
 
+  useSeoMeta({
+    title: () => (joinExperience.value ? undefined : t.value('join_unavailable_title'))
+  })
+
   const inviteCode = computed(() => joinExperience.value?.activeInviteCode || null)
 
   const callbackPath = computed(() => {
@@ -157,7 +148,7 @@
     } catch (err: any) {
       toast.add({
         title: t.value('join_failed', {
-          message: err.data?.message || t.value('unknown_error')
+          message: serverError(err) || t.value('unknown_error')
         }),
         color: 'error'
       })

@@ -4,15 +4,16 @@
       <div class="space-y-6">
         <!-- Common Settings -->
         <div class="space-y-4">
-          <h4 class="text-sm font-semibold text-highlighted">
+          <h3 class="text-sm font-semibold text-highlighted">
             {{ t('chart_settings_visuals') }}
-          </h4>
+          </h3>
           <div class="flex items-center justify-between">
             <div class="text-sm font-medium text-highlighted">
               {{ t('chart_settings_type') }}
             </div>
             <USelect
               v-model="settings.type"
+              :aria-label="t('chart_settings_type')"
               :items="chartTypeOptions"
               size="sm"
               class="w-32"
@@ -25,14 +26,14 @@
             <div class="text-sm font-medium text-highlighted">
               {{ t('chart_settings_smoothing') }}
             </div>
-            <USwitch v-model="settings.smooth" />
+            <USwitch v-model="settings.smooth" :aria-label="t('chart_settings_smoothing')" />
           </div>
 
           <div class="flex items-center justify-between">
             <div class="text-sm font-medium text-highlighted">
               {{ t('chart_settings_points') }}
             </div>
-            <USwitch v-model="settings.showPoints" />
+            <USwitch v-model="settings.showPoints" :aria-label="t('chart_settings_points')" />
           </div>
 
           <div class="flex items-center justify-between">
@@ -42,7 +43,7 @@
               </div>
               <div class="text-xs text-muted">{{ t('chart_settings_labels_hint') }}</div>
             </div>
-            <USwitch v-model="settings.showLabels" />
+            <USwitch v-model="settings.showLabels" :aria-label="t('chart_settings_labels')" />
           </div>
 
           <div v-if="showFreshnessBandsOption" class="flex items-center justify-between">
@@ -52,7 +53,10 @@
               </div>
               <div class="text-xs text-muted">{{ t('chart_settings_freshness_hint') }}</div>
             </div>
-            <USwitch v-model="settings.showFreshnessBands" />
+            <USwitch
+              v-model="settings.showFreshnessBands"
+              :aria-label="t('chart_settings_freshness')"
+            />
           </div>
 
           <div v-if="showEstimatedFtpOption" class="flex items-center justify-between">
@@ -62,7 +66,7 @@
               </div>
               <div class="text-xs text-muted">{{ t('chart_settings_ftp_hint') }}</div>
             </div>
-            <USwitch v-model="settings.showEstimatedFtp" />
+            <USwitch v-model="settings.showEstimatedFtp" :aria-label="t('chart_settings_ftp')" />
           </div>
 
           <div v-if="showWellnessEventsOption" class="flex items-center justify-between">
@@ -72,7 +76,10 @@
               </div>
               <div class="text-xs text-muted">{{ t('chart_settings_wellness_hint') }}</div>
             </div>
-            <USwitch v-model="settings.showWellnessEvents" />
+            <USwitch
+              v-model="settings.showWellnessEvents"
+              :aria-label="t('chart_settings_wellness')"
+            />
           </div>
 
           <!-- Wellness Event Filters -->
@@ -84,7 +91,11 @@
               <div class="text-xs font-medium text-default">
                 {{ t('chart_settings_checkins') }}
               </div>
-              <USwitch v-model="settings.showDailyCheckins" size="xs" />
+              <USwitch
+                v-model="settings.showDailyCheckins"
+                :aria-label="t('chart_settings_checkins')"
+                size="xs"
+              />
             </div>
           </div>
 
@@ -98,6 +109,7 @@
               >
             </div>
             <USlider
+              :aria-label="t('chart_settings_opacity')"
               :model-value="(settings.opacity || 0) * 100"
               :min="0"
               :max="100"
@@ -115,15 +127,16 @@
 
         <!-- Scaling Settings -->
         <div class="border-t border-default pt-6 space-y-4">
-          <h4 class="text-sm font-semibold text-highlighted">
+          <h3 class="text-sm font-semibold text-highlighted">
             {{ t('chart_settings_scaling') }}
-          </h4>
+          </h3>
           <div class="flex items-center justify-between">
             <div class="text-sm font-medium text-highlighted">
               {{ t('chart_settings_y_scale') }}
             </div>
             <USelect
               v-model="settings.yScale"
+              :aria-label="t('chart_settings_y_scale')"
               :items="[
                 { label: t('chart_settings_dynamic'), value: 'dynamic' },
                 { label: t('chart_settings_fixed'), value: 'fixed' }
@@ -140,29 +153,40 @@
               <div class="text-sm font-medium text-highlighted">
                 {{ t('chart_settings_axis_min') }}
               </div>
-              <span class="text-xs font-semibold text-primary-500"
+              <span class="text-xs font-semibold text-primary"
                 >{{ settings.yMin || 0 }}{{ unit }}</span
               >
             </div>
-            <USlider v-model="settings.yMin" :min="0" :max="max" :step="step" size="sm" />
+            <USlider
+              v-model="settings.yMin"
+              :aria-label="t('chart_settings_axis_min')"
+              :min="0"
+              :max="max"
+              :step="step"
+              size="sm"
+            />
           </div>
         </div>
 
         <!-- Target Line -->
         <div v-if="showTargetOption" class="border-t border-default pt-6 space-y-4">
-          <h4 class="text-sm font-semibold text-highlighted">
+          <h3 class="text-sm font-semibold text-highlighted">
             {{ t('chart_settings_goals') }}
-          </h4>
+          </h3>
           <div class="space-y-3">
             <div class="flex items-center justify-between">
               <div class="text-sm font-medium text-highlighted">
                 {{ t('chart_settings_target_line') }}
               </div>
-              <USwitch v-model="settings.showTarget" />
+              <USwitch
+                v-model="settings.showTarget"
+                :aria-label="t('chart_settings_target_line')"
+              />
             </div>
             <div v-if="settings.showTarget" class="flex items-center gap-3">
               <UInput
                 v-model.number="settings.targetValue"
+                :aria-label="t('chart_settings_target_line')"
                 type="number"
                 size="sm"
                 :placeholder="t('chart_settings_target_placeholder')"
@@ -174,9 +198,9 @@
 
         <!-- Analysis Overlays -->
         <div v-if="showOverlays" class="border-t border-default pt-6 space-y-4">
-          <h4 class="text-sm font-semibold text-highlighted">
+          <h3 class="text-sm font-semibold text-highlighted">
             {{ t('chart_settings_overlays') }}
-          </h4>
+          </h3>
 
           <div class="flex items-center justify-between">
             <div class="space-y-0.5">
@@ -185,7 +209,7 @@
               </div>
               <div class="text-xs text-muted">{{ t('chart_settings_avg7_hint') }}</div>
             </div>
-            <USwitch v-model="settings.show7dAvg" />
+            <USwitch v-model="settings.show7dAvg" :aria-label="t('chart_settings_avg7')" />
           </div>
 
           <div class="flex items-center justify-between">
@@ -195,7 +219,7 @@
               </div>
               <div class="text-xs text-muted">{{ t('chart_settings_avg30_hint') }}</div>
             </div>
-            <USwitch v-model="settings.show30dAvg" />
+            <USwitch v-model="settings.show30dAvg" :aria-label="t('chart_settings_avg30')" />
           </div>
 
           <div class="flex items-center justify-between">
@@ -205,7 +229,7 @@
               </div>
               <div class="text-xs text-muted">{{ t('chart_settings_std_dev_hint') }}</div>
             </div>
-            <USwitch v-model="settings.showStdDev" />
+            <USwitch v-model="settings.showStdDev" :aria-label="t('chart_settings_std_dev')" />
           </div>
 
           <div class="flex items-center justify-between">
@@ -215,7 +239,7 @@
               </div>
               <div class="text-xs text-muted">{{ t('chart_settings_median_hint') }}</div>
             </div>
-            <USwitch v-model="settings.showMedian" />
+            <USwitch v-model="settings.showMedian" :aria-label="t('chart_settings_median')" />
           </div>
         </div>
       </div>

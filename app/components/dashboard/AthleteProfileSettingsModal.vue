@@ -13,7 +13,7 @@
             </h3>
             <UButton
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-              icon="i-heroicons-x-mark"
+              icon="i-ph-x-bold"
               color="neutral"
               variant="ghost"
               @click="
@@ -34,12 +34,10 @@
             <h4 class="text-sm font-semibold text-highlighted">
               {{ t('athlete_profile_sections') }}
             </h4>
-            <div class="border rounded-lg border-default bg-default overflow-hidden">
-              <div
-                class="flex items-center justify-between p-3 hover:bg-muted/30 transition-colors"
-              >
+            <div class="overflow-hidden">
+              <div class="flex items-center justify-between p-3 hover:bg-muted transition-colors">
                 <div class="flex items-center gap-3">
-                  <UIcon name="i-tabler-droplet" class="w-4 h-4 text-blue-500" />
+                  <UIcon name="i-ph-drop-bold" class="w-4 h-4 text-muted" />
                   <div class="flex flex-col">
                     <span class="text-sm font-medium text-highlighted">
                       {{ t('athlete_profile_hydration') }}
@@ -49,13 +47,14 @@
                     </span>
                   </div>
                 </div>
-                <USwitch v-model="settings.hydration.enabled" />
+                <USwitch
+                  v-model="settings.hydration.enabled"
+                  :aria-label="t('athlete_profile_hydration')"
+                />
               </div>
-              <div
-                class="flex items-center justify-between p-3 hover:bg-muted/30 transition-colors"
-              >
+              <div class="flex items-center justify-between p-3 hover:bg-muted transition-colors">
                 <div class="flex items-center gap-3">
-                  <UIcon name="i-heroicons-calendar-days" class="w-4 h-4 text-cyan-500" />
+                  <UIcon name="i-ph-calendar-dots-bold" class="w-4 h-4 text-muted" />
                   <div class="flex flex-col">
                     <span class="text-sm font-medium text-highlighted">
                       {{ t('athlete_profile_upcoming_events') }}
@@ -65,7 +64,10 @@
                     </span>
                   </div>
                 </div>
-                <USwitch v-model="settings.upcomingEvents.enabled" />
+                <USwitch
+                  v-model="settings.upcomingEvents.enabled"
+                  :aria-label="t('athlete_profile_upcoming_events')"
+                />
               </div>
             </div>
           </div>
@@ -77,7 +79,7 @@
               </h4>
             </div>
 
-            <div class="border rounded-lg divide-y border-default bg-default overflow-hidden">
+            <div class="divide-y overflow-hidden">
               <draggable
                 v-model="settings[section.key].metrics"
                 item-key="key"
@@ -87,11 +89,11 @@
               >
                 <template #item="{ element: metric }">
                   <div
-                    class="flex items-center justify-between p-3 hover:bg-muted/30 transition-colors"
+                    class="flex items-center justify-between p-3 hover:bg-muted transition-colors"
                   >
                     <div class="flex items-center gap-3">
                       <UIcon
-                        name="i-lucide-grip-vertical"
+                        name="i-ph-dots-six-vertical-bold"
                         class="drag-handle w-4 h-4 text-dimmed cursor-move"
                       />
                       <UIcon
@@ -113,7 +115,10 @@
                         </span>
                       </div>
                     </div>
-                    <USwitch v-model="metric.visible" />
+                    <USwitch
+                      v-model="metric.visible"
+                      :aria-label="metricLabels[metric.key] || metric.label"
+                    />
                   </div>
                 </template>
               </draggable>
@@ -214,9 +219,9 @@
   const defaultSettings = {
     profileInfo: {
       metrics: [
-        { key: 'maxHr', label: 'Max HR', visible: true },
-        { key: 'restingHr', label: 'Resting HR', visible: true },
-        { key: 'lthr', label: 'LTHR', visible: true },
+        { key: 'maxHr', label: 'Max HR', visible: false },
+        { key: 'restingHr', label: 'Resting HR', visible: false },
+        { key: 'lthr', label: 'LTHR', visible: false },
         { key: 'age', label: 'Age', visible: false },
         { key: 'height', label: 'Height', visible: false }
       ]
@@ -243,10 +248,10 @@
     },
     wellness: {
       metrics: [
-        { key: 'sleep', label: 'Sleep', visible: true },
-        { key: 'hrv', label: 'HRV', visible: true },
-        { key: 'rhr', label: 'RHR', visible: true },
-        { key: 'bodyFat', label: 'Body Fat %', visible: true },
+        { key: 'sleep', label: 'Sleep', visible: false },
+        { key: 'hrv', label: 'HRV', visible: false },
+        { key: 'rhr', label: 'RHR', visible: false },
+        { key: 'bodyFat', label: 'Body Fat %', visible: false },
         { key: 'recovery', label: 'Recovery %', visible: false },
         { key: 'readiness', label: 'Readiness', visible: false },
         { key: 'fatigue', label: 'Fatigue', visible: false },
@@ -260,10 +265,10 @@
       ]
     },
     hydration: {
-      enabled: true
+      enabled: false
     },
     upcomingEvents: {
-      enabled: true
+      enabled: false
     }
   }
 
@@ -282,131 +287,131 @@
   const metricConfigs: Record<string, any> = {
     // Profile Info
     maxHr: {
-      icon: 'i-heroicons-heart-solid',
-      iconColor: 'text-rose-500'
+      icon: 'i-ph-heart-bold',
+      iconColor: 'text-error'
     },
     restingHr: {
-      icon: 'i-heroicons-heart',
-      iconColor: 'text-rose-500'
+      icon: 'i-ph-heart-bold',
+      iconColor: 'text-error'
     },
     lthr: {
-      icon: 'i-heroicons-fire',
-      iconColor: 'text-rose-500'
+      icon: 'i-ph-fire-bold',
+      iconColor: 'text-error'
     },
     age: {
-      icon: 'i-heroicons-calendar',
-      iconColor: 'text-rose-500'
+      icon: 'i-ph-calendar-blank-bold',
+      iconColor: 'text-error'
     },
     height: {
-      icon: 'i-heroicons-arrows-up-down',
-      iconColor: 'text-rose-500'
+      icon: 'i-ph-arrows-down-up-bold',
+      iconColor: 'text-error'
     },
     // Training Load
     ctl: {
-      icon: 'i-heroicons-presentation-chart-line',
-      iconColor: 'text-purple-500'
+      icon: 'i-ph-chart-line-up-bold',
+      iconColor: 'text-muted'
     },
     atl: {
-      icon: 'i-heroicons-bolt',
-      iconColor: 'text-purple-500'
+      icon: 'i-ph-fire-bold',
+      iconColor: 'text-muted'
     },
     tsb: {
-      icon: 'i-heroicons-chart-bar',
-      iconColor: 'text-purple-500'
+      icon: 'i-ph-chart-bar-bold',
+      iconColor: 'text-muted'
     },
     // Core Performance
     ftp: {
-      icon: 'i-heroicons-bolt-solid',
-      iconColor: 'text-amber-500'
+      icon: 'i-ph-lightning-bold',
+      iconColor: 'text-warning'
     },
     rideFtp: {
-      icon: 'i-lucide-bike',
-      iconColor: 'text-amber-500'
+      icon: 'i-ph-person-simple-bike-bold',
+      iconColor: 'text-warning'
     },
     runFtp: {
-      icon: 'i-lucide-person-standing',
-      iconColor: 'text-amber-500'
+      icon: 'i-ph-person-bold',
+      iconColor: 'text-warning'
     },
     swimFtp: {
-      icon: 'i-lucide-waves',
-      iconColor: 'text-amber-500'
+      icon: 'i-ph-waves-bold',
+      iconColor: 'text-warning'
     },
     skiFtp: {
-      icon: 'i-lucide-trees',
-      iconColor: 'text-amber-500'
+      icon: 'i-ph-tree-evergreen-bold',
+      iconColor: 'text-warning'
     },
     weight: {
-      icon: 'i-heroicons-scale',
-      iconColor: 'text-amber-500'
+      icon: 'i-ph-scales-bold',
+      iconColor: 'text-warning'
     },
     wKg: {
-      icon: 'i-heroicons-chart-bar-square',
-      iconColor: 'text-amber-500'
+      icon: 'i-ph-chart-bar-bold',
+      iconColor: 'text-warning'
     },
     wPrime: {
-      icon: 'i-heroicons-battery-100',
-      iconColor: 'text-amber-500'
+      icon: 'i-ph-battery-charging-bold',
+      iconColor: 'text-warning'
     },
     thresholdPace: {
-      icon: 'i-lucide-activity',
-      iconColor: 'text-amber-500'
+      icon: 'i-ph-pulse-bold',
+      iconColor: 'text-warning'
     },
     // Wellness
     sleep: {
-      icon: 'i-heroicons-moon',
-      iconColor: 'text-indigo-500'
+      icon: 'i-ph-moon-bold',
+      iconColor: 'text-info'
     },
     hrv: {
-      icon: 'i-heroicons-heart',
-      iconColor: 'text-indigo-500'
+      icon: 'i-ph-heart-bold',
+      iconColor: 'text-info'
     },
     rhr: {
-      icon: 'i-heroicons-heart',
-      iconColor: 'text-indigo-500'
+      icon: 'i-ph-heart-bold',
+      iconColor: 'text-info'
     },
     bodyFat: {
-      icon: 'i-heroicons-scale',
-      iconColor: 'text-indigo-500'
+      icon: 'i-ph-scales-bold',
+      iconColor: 'text-info'
     },
     recovery: {
-      icon: 'i-heroicons-bolt',
-      iconColor: 'text-indigo-500'
+      icon: 'i-ph-battery-charging-bold',
+      iconColor: 'text-info'
     },
     readiness: {
-      icon: 'i-lucide-activity',
-      iconColor: 'text-indigo-500'
+      icon: 'i-ph-gauge-bold',
+      iconColor: 'text-info'
     },
     fatigue: {
-      icon: 'i-lucide-frown',
-      iconColor: 'text-indigo-500'
+      icon: 'i-ph-smiley-sad-bold',
+      iconColor: 'text-info'
     },
     stress: {
-      icon: 'i-heroicons-cloud',
-      iconColor: 'text-indigo-500'
+      icon: 'i-ph-cloud-bold',
+      iconColor: 'text-info'
     },
     mood: {
-      icon: 'i-lucide-smile',
-      iconColor: 'text-indigo-500'
+      icon: 'i-ph-smiley-bold',
+      iconColor: 'text-info'
     },
     spO2: {
-      icon: 'i-lucide-activity',
-      iconColor: 'text-indigo-500'
+      icon: 'i-ph-pulse-bold',
+      iconColor: 'text-info'
     },
     bloodPressure: {
-      icon: 'i-heroicons-heart-solid',
-      iconColor: 'text-indigo-500'
+      icon: 'i-ph-heart-bold',
+      iconColor: 'text-info'
     },
     respiration: {
-      icon: 'i-lucide-wind',
-      iconColor: 'text-indigo-500'
+      icon: 'i-ph-wind-bold',
+      iconColor: 'text-info'
     },
     skinTemp: {
-      icon: 'i-lucide-thermometer',
-      iconColor: 'text-indigo-500'
+      icon: 'i-ph-thermometer-bold',
+      iconColor: 'text-info'
     },
     vo2max: {
-      icon: 'i-heroicons-chart-pie',
-      iconColor: 'text-indigo-500'
+      icon: 'i-ph-chart-pie-slice-bold',
+      iconColor: 'text-info'
     }
   }
 
@@ -477,12 +482,12 @@
 
     for (const sectionKey of Object.keys(merged)) {
       if (sectionKey === 'hydration') {
-        merged.hydration.enabled = current?.hydration?.enabled ?? true
+        merged.hydration.enabled = current?.hydration?.enabled ?? false
         continue
       }
 
       if (sectionKey === 'upcomingEvents') {
-        merged.upcomingEvents.enabled = current?.upcomingEvents?.enabled ?? true
+        merged.upcomingEvents.enabled = current?.upcomingEvents?.enabled ?? false
         continue
       }
 

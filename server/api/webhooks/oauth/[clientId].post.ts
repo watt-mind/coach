@@ -1,5 +1,9 @@
 import { z } from 'zod'
-import { logWebhookRequest, oauthWebhookEventType } from '../../../utils/webhook-logger'
+import {
+  logWebhookRequest,
+  oauthWebhookEventType,
+  redactWebhookRequest
+} from '../../../utils/webhook-logger'
 import { prisma } from '../../../utils/db'
 import { secretsMatch } from '../../../utils/secret-compare'
 
@@ -78,16 +82,20 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  await logWebhookRequest({
+  const logged = await logWebhookRequest({
     provider: `oauth-generic`,
     // Metadata for the generic worker - must be final at creation time.
     eventType: oauthWebhookEventType(app),
     payload: body,
-    headers,
-    query,
+    ...redactWebhookRequest({ headers, query }),
     status: 'PENDING',
     secretStatus
   })
+
+  // Only acknowledge a stored event, so that the app sends the others again
+  if (!logged) {
+    throw createError({ statusCode: 503, statusMessage: 'Event not stored' })
+  }
 
   return {
     status: 'success',

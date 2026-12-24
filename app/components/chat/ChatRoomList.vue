@@ -109,7 +109,7 @@
       toast.add({
         title: t.value('toast_summarizing_title'),
         description: t.value('toast_summarizing_desc'),
-        icon: 'i-heroicons-arrow-path',
+        icon: 'i-ph-arrows-clockwise-bold',
         color: 'neutral'
       })
 
@@ -120,7 +120,7 @@
       toast.add({
         title: t.value('toast_summarization_started_title'),
         description: t.value('toast_summarization_started_desc'),
-        icon: 'i-heroicons-check-circle',
+        icon: 'i-ph-check-circle-bold',
         color: 'success'
       })
     } catch (error) {
@@ -138,7 +138,7 @@
       toast.add({
         title: t.value('toast_generating_name_title'),
         description: t.value('toast_generating_name_desc'),
-        icon: 'i-heroicons-sparkles',
+        icon: 'i-ph-sparkle-bold',
         color: 'neutral'
       })
 
@@ -150,7 +150,7 @@
       toast.add({
         title: t.value('toast_naming_started_title'),
         description: t.value('toast_naming_started_desc'),
-        icon: 'i-heroicons-check-circle',
+        icon: 'i-ph-check-circle-bold',
         color: 'success'
       })
     } catch (error) {
@@ -168,27 +168,27 @@
       [
         {
           label: t.value('sidebar_rename_chat'),
-          icon: 'i-heroicons-pencil-square',
+          icon: 'i-ph-note-pencil-bold',
           onSelect: () => confirmRename(room)
         },
         {
           label: t.value('sidebar_generate_ai_name'),
-          icon: 'i-heroicons-sparkles',
+          icon: 'i-ph-sparkle-bold',
           onSelect: () => generateRoomNameAi(room.roomId)
         },
         {
           label: t.value('sidebar_summarize_optimize'),
-          icon: 'i-heroicons-adjustments-horizontal',
+          icon: 'i-ph-sliders-horizontal-bold',
           onSelect: () => summarizeRoom(room.roomId)
         },
         {
           label: t.value('sidebar_share_chat'),
-          icon: 'i-heroicons-share',
+          icon: 'i-ph-share-network-bold',
           onSelect: () => createPublicChat(room)
         },
         {
           label: t.value('sidebar_copy_room_id'),
-          icon: 'i-heroicons-clipboard',
+          icon: 'i-ph-clipboard-bold',
           onSelect: () =>
             copyToClipboard(
               room.roomId,
@@ -200,12 +200,12 @@
       [
         {
           label: t.value('sidebar_report_issue'),
-          icon: 'i-heroicons-flag',
+          icon: 'i-ph-flag-bold',
           onSelect: () => confirmReport(room.roomId)
         },
         {
           label: t.value('sidebar_delete_room'),
-          icon: 'i-heroicons-trash',
+          icon: 'i-ph-trash-bold',
           color: 'error' as const,
           onSelect: () => confirmDelete(room.roomId)
         }
@@ -256,7 +256,7 @@
           room.lastMessage?.content,
           currentRoomId === room.roomId
         ]"
-        class="group flex items-center gap-2 rounded-lg px-1.5 py-1.5 text-left transition-colors hover:bg-elevated/60"
+        class="group flex items-center gap-2 rounded-lg px-1.5 py-1.5 text-left transition-colors hover:bg-muted"
         :class="currentRoomId === room.roomId ? 'bg-primary/10' : ''"
       >
         <button
@@ -268,7 +268,7 @@
             }
           "
         >
-          <UAvatar :src="room.avatar" size="sm" />
+          <UAvatar :src="room.avatar" alt="" size="sm" />
           <div class="min-w-0 flex-1">
             <p
               class="truncate text-sm font-medium"
@@ -288,7 +288,7 @@
         >
           <UButton
             :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
-            icon="i-heroicons-ellipsis-vertical"
+            icon="i-ph-dots-three-bold"
             color="neutral"
             variant="ghost"
             size="xs"
@@ -300,6 +300,7 @@
 
       <UButton
         v-if="hasMoreRooms"
+        :aria-expanded="showAllRooms"
         variant="ghost"
         color="neutral"
         class="mt-2 w-full justify-center"
@@ -343,14 +344,14 @@
         <div class="flex justify-end gap-3">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isRenameModalOpen = false
               }
             "
           >
-            {{ t('banner_exit') }}
+            {{ t('action_cancel') }}
           </UButton>
           <UButton
             :disabled="!newRoomName.trim()"
@@ -374,13 +375,18 @@
     >
       <template #body>
         <div v-if="generatingShareLink" class="flex items-center justify-center py-8">
-          <UIcon name="i-heroicons-arrow-path" class="h-8 w-8 animate-spin text-primary" />
+          <UIcon name="i-ph-circle-notch-bold" class="h-8 w-8 animate-spin text-primary" />
         </div>
         <div v-else-if="shareLink" class="space-y-4">
           <div class="flex gap-2">
-            <UInput v-model="shareLink" readonly class="flex-1" />
+            <UInput
+              v-model="shareLink"
+              :aria-label="$t({ key: 'share_link', ns: 'a11y' })"
+              readonly
+              class="flex-1"
+            />
             <UButton
-              icon="i-heroicons-clipboard"
+              icon="i-ph-clipboard-bold"
               color="neutral"
               variant="outline"
               @click="
@@ -400,9 +406,9 @@
       <template #footer>
         <div class="flex justify-end">
           <UButton
-            :label="t('banner_exit')"
+            :label="t('action_cancel')"
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isShareModalOpen = false
@@ -443,14 +449,14 @@
         <div class="flex justify-end gap-3">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isDeleteModalOpen = false
               }
             "
           >
-            {{ t('banner_exit') }}
+            {{ t('action_cancel') }}
           </UButton>
           <UButton
             color="error"

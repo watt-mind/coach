@@ -68,9 +68,9 @@ export default defineEventHandler(async (event) => {
   if (!result.success) {
     console.error(
       '[AnalyticsQuery] Validation Error:',
-      JSON.stringify(result.error.issues, null, 2)
+      JSON.stringify(result.error.issues.map((i) => ({ path: i.path.join('.'), code: i.code })))
     )
-    console.error('[AnalyticsQuery] Payload:', JSON.stringify(body, null, 2))
+    console.error('[AnalyticsQuery] Payload fields:', Object.keys(body ?? {}))
     throw createError({
       statusCode: 400,
       statusMessage: 'Invalid query configuration',

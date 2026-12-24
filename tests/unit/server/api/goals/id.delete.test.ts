@@ -99,12 +99,12 @@ describe('DELETE /api/goals/:id plan protection', () => {
   })
 
   it.each([null, { ...ownedGoal, userId: 'foreign-user', trainingPlans: [active] }])(
-    'preserves nondisclosure and legacy ownership error translation for %j',
+    'answers the same 404 for a missing goal and one of another user (%j)',
     async (goal) => {
       vi.mocked(prisma.goal.findUnique).mockResolvedValue(goal as any)
       await expect((await getHandler())(event)).rejects.toMatchObject({
-        statusCode: 500,
-        statusMessage: 'Failed to delete goal'
+        statusCode: 404,
+        statusMessage: 'Goal not found'
       })
       expectNoWrites()
     }

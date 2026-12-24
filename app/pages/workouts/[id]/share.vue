@@ -4,7 +4,7 @@
       <UDashboardNavbar :title="pageTitle">
         <template #leading>
           <UButton
-            icon="i-heroicons-arrow-left"
+            icon="i-ph-arrow-left-bold"
             :aria-label="t('share_back')"
             color="neutral"
             variant="ghost"
@@ -21,7 +21,7 @@
         <template #right>
           <div class="flex items-center gap-2">
             <UButton
-              icon="i-heroicons-arrow-down-tray"
+              icon="i-ph-download-simple-bold"
               :aria-label="t('share_download_all')"
               color="neutral"
               variant="outline"
@@ -35,7 +35,7 @@
               <span class="hidden lg:inline">{{ t('share_download_all') }}</span>
             </UButton>
             <UButton
-              icon="i-heroicons-eye"
+              icon="i-ph-eye-bold"
               :aria-label="t('share_open_share')"
               color="neutral"
               variant="outline"
@@ -46,7 +46,7 @@
               <span class="hidden lg:inline">{{ t('share_open_share') }}</span>
             </UButton>
             <UButton
-              icon="i-heroicons-arrow-path"
+              icon="i-ph-arrows-clockwise-bold"
               :aria-label="t('share_refresh')"
               color="primary"
               variant="solid"
@@ -65,7 +65,7 @@
     </template>
 
     <template #body>
-      <div class="mx-auto flex w-full max-w-[1440px] flex-col gap-6 p-4 sm:p-6">
+      <div class="mx-auto flex w-full max-w-[1440px] flex-col gap-6">
         <div v-if="loading" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           <UCard v-for="i in 6" :key="i">
             <USkeleton class="aspect-[4/5] w-full rounded-xl" />
@@ -80,7 +80,7 @@
           v-else-if="error"
           color="error"
           variant="soft"
-          icon="i-heroicons-exclamation-triangle"
+          icon="i-ph-warning-bold"
           :title="t('share_load_failed_title')"
           :description="error"
         />
@@ -90,12 +90,12 @@
             <div class="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
               <div class="space-y-3">
                 <div>
-                  <p class="text-xs font-semibold text-primary-500">
+                  <p class="text-xs font-semibold text-primary">
                     {{ t('share_preview') }}
                   </p>
-                  <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+                  <h2 class="text-2xl font-semibold tracking-tight text-highlighted">
                     {{ workout?.title || t('share_variants') }}
-                  </h1>
+                  </h2>
                 </div>
                 <p class="max-w-2xl text-sm text-toned">
                   {{ t('share_pick_layout') }}
@@ -108,6 +108,7 @@
                     {{ t('share_link') }}
                   </p>
                   <UInput
+                    :aria-label="t('share_link')"
                     :model-value="shareLink"
                     readonly
                     class="w-full"
@@ -116,7 +117,7 @@
                   >
                     <template #trailing>
                       <UButton
-                        icon="i-heroicons-clipboard"
+                        icon="i-ph-clipboard-bold"
                         color="neutral"
                         variant="ghost"
                         size="sm"
@@ -141,6 +142,7 @@
                     <UButton
                       v-for="option in ratioOptions"
                       :key="option.value"
+                      :aria-pressed="selectedRatio === option.value"
                       :color="selectedRatio === option.value ? 'primary' : 'neutral'"
                       :variant="selectedRatio === option.value ? 'solid' : 'outline'"
                       size="sm"
@@ -166,7 +168,7 @@
             >
               <div class="group relative space-y-4">
                 <div
-                  class="share-card-container relative overflow-hidden rounded-xl border border-default bg-elevated"
+                  class="share-card-container relative overflow-hidden"
                   :class="item.previewClass"
                 >
                   <img
@@ -179,8 +181,8 @@
                   <div
                     class="pointer-events-none absolute right-4 top-4 hidden rounded-xl border border-white/15 bg-black/70 p-2 shadow-2xl backdrop-blur-sm transition duration-200 group-hover:block"
                   >
-                    <div class="rounded-xl border border-white/10 bg-black p-2">
-                      <div class="overflow-hidden rounded-xl border border-white/10 bg-black">
+                    <div class="border-white/10">
+                      <div class="overflow-hidden border-white/10">
                         <img
                           :src="item.storyPreviewUrl"
                           :alt="t('share_story_preview')"
@@ -188,7 +190,7 @@
                         />
                       </div>
                     </div>
-                    <p class="mt-2 text-center text-xs font-semibold text-white/70">
+                    <p class="mt-2 text-center text-xs font-semibold text-white">
                       {{ t('share_story_frame') }}
                     </p>
                   </div>
@@ -203,9 +205,9 @@
 
                   <div class="flex items-center gap-2">
                     <UButton
-                      icon="i-heroicons-arrow-down-tray"
+                      icon="i-ph-download-simple-bold"
                       color="neutral"
-                      variant="soft"
+                      variant="outline"
                       size="sm"
                       @click="
                         () => {
@@ -216,9 +218,9 @@
                       {{ t('detail_save') }}
                     </UButton>
                     <UButton
-                      icon="i-heroicons-arrow-top-right-on-square"
+                      icon="i-ph-arrow-square-out-bold"
                       color="neutral"
-                      variant="soft"
+                      variant="outline"
                       size="sm"
                       :to="item.url"
                       target="_blank"
@@ -247,6 +249,8 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+
+  const { errorText } = useServerMessage()
   const { t } = useTranslate('workout')
   definePageMeta({
     middleware: 'auth'
@@ -355,7 +359,7 @@
   )
 
   const checkerboardClass =
-    'bg-[linear-gradient(45deg,#f3f4f6_25%,transparent_25%,transparent_75%,#f3f4f6_75%,#f3f4f6),linear-gradient(45deg,#f3f4f6_25%,transparent_25%,transparent_75%,#f3f4f6_75%,#f3f4f6)] bg-[length:24px_24px] bg-[position:0_0,12px_12px] dark:bg-[linear-gradient(45deg,rgba(255,255,255,0.06)_25%,transparent_25%,transparent_75%,rgba(255,255,255,0.06)_75%,rgba(255,255,255,0.06)),linear-gradient(45deg,rgba(255,255,255,0.06)_25%,transparent_25%,transparent_75%,rgba(255,255,255,0.06)_75%,rgba(255,255,255,0.06))] dark:bg-[length:24px_24px] dark:bg-[position:0_0,12px_12px]'
+    'bg-[linear-gradient(45deg,var(--ui-bg-muted)_25%,transparent_25%,transparent_75%,var(--ui-bg-muted)_75%,var(--ui-bg-muted)),linear-gradient(45deg,var(--ui-bg-muted)_25%,transparent_25%,transparent_75%,var(--ui-bg-muted)_75%,var(--ui-bg-muted))] bg-[length:24px_24px] bg-[position:0_0,12px_12px]'
 
   const pageTitle = computed(() =>
     workout.value?.title
@@ -441,7 +445,7 @@
       workout.value = await $fetch<any, string & {}>(`/api/workouts/${workoutId.value}`)
       await generateShareLink({ expiresIn: null, forceNew: false })
     } catch (e: any) {
-      error.value = e.data?.message || e.message || t.value('share_load_failed')
+      error.value = errorText(e) || t.value('share_load_failed')
     } finally {
       loading.value = false
     }

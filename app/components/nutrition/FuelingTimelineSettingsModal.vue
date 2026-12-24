@@ -13,7 +13,7 @@
             </h3>
             <UButton
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-              icon="i-heroicons-x-mark"
+              icon="i-ph-x-bold"
               color="neutral"
               variant="ghost"
               @click="
@@ -40,7 +40,7 @@
                   {{ t('latest_first_desc') }}
                 </div>
               </div>
-              <USwitch v-model="settings.sortLatestFirst" />
+              <USwitch v-model="settings.sortLatestFirst" :aria-label="t('latest_first')" />
             </div>
 
             <div class="flex items-center justify-between">
@@ -50,7 +50,7 @@
                 </div>
                 <div class="text-xs text-muted">{{ t('hide_empty_desc') }}</div>
               </div>
-              <USwitch v-model="settings.hideEmptyWindows" />
+              <USwitch v-model="settings.hideEmptyWindows" :aria-label="t('hide_empty')" />
             </div>
 
             <div class="flex items-center justify-between">
@@ -62,7 +62,7 @@
                   {{ t('hide_hydration_desc') }}
                 </div>
               </div>
-              <USwitch v-model="settings.hideHydration" />
+              <USwitch v-model="settings.hideHydration" :aria-label="t('hide_hydration')" />
             </div>
 
             <div class="flex items-center justify-between">
@@ -74,7 +74,7 @@
                   {{ t('hide_past_desc') }}
                 </div>
               </div>
-              <USwitch v-model="settings.hidePastSuggestions" />
+              <USwitch v-model="settings.hidePastSuggestions" :aria-label="t('hide_past')" />
             </div>
 
             <div class="flex items-center justify-between">
@@ -86,7 +86,7 @@
                   {{ t('simplify_sessions_desc') }}
                 </div>
               </div>
-              <USwitch v-model="settings.mergeWindows" />
+              <USwitch v-model="settings.mergeWindows" :aria-label="t('simplify_sessions')" />
             </div>
 
             <div class="flex items-center justify-between">
@@ -98,7 +98,7 @@
                   {{ t('show_supplements_desc') }}
                 </div>
               </div>
-              <USwitch v-model="settings.showSupplements" />
+              <USwitch v-model="settings.showSupplements" :aria-label="t('show_supplements')" />
             </div>
           </div>
         </div>
@@ -133,7 +133,7 @@
 
   // Default structure for timeline settings
   const defaultSettings = {
-    sortLatestFirst: true,
+    sortLatestFirst: false,
     hideEmptyWindows: false,
     hideHydration: false,
     hidePastSuggestions: true,

@@ -437,9 +437,6 @@ export const thresholdDetectionService = {
             hrArtifactFlag: hrStats.artifactFlag,
             implausibleRatio: hrStats.implausibleRatio,
             jumpRatio: hrStats.jumpRatio,
-            plausiblePeak,
-            nearMaximalFloor,
-            rawWorkoutMaxHr: workout.maxHr,
             reason: !plausiblePeak
               ? 'no_trustworthy_hr'
               : !nearMaximalFloor
@@ -476,7 +473,7 @@ export const thresholdDetectionService = {
               : sportName
                 ? `We detected your ${sportName} profile max heart rate: ${nominatedMaxHr} bpm, based on "${workoutLabel}".`
                 : `We detected your max heart rate: ${nominatedMaxHr} bpm, based on "${workoutLabel}".`,
-            icon: 'i-heroicons-heart',
+            icon: 'i-ph-heart-bold',
             link: `/activities/${workout.id}`
           })
         }
@@ -554,10 +551,7 @@ export const thresholdDetectionService = {
               hrTrustworthy,
               reason: evidence.reason,
               axis: evidence.axis,
-              avgValue: evidence.avgValue,
-              floorValue: evidence.floorValue,
-              minMet,
-              estimatedLthr
+              minMet
             })
           }
         }
@@ -591,7 +585,7 @@ export const thresholdDetectionService = {
                   : sportName
                     ? `We detected your ${sportName} profile threshold heart rate: ${estimatedLthr} bpm, based on "${workout.title}".`
                     : `We detected your threshold heart rate: ${estimatedLthr} bpm, based on "${workout.title}".`,
-                icon: 'i-heroicons-bolt',
+                icon: 'i-ph-heartbeat-bold',
                 link: `/activities/${workout.id}`
               })
             }
@@ -650,10 +644,7 @@ export const thresholdDetectionService = {
           if (!accepted) {
             logger.log('FTP nomination rejected: no threshold-intensity evidence', {
               workoutId: workout.id,
-              reason: evidence.reason,
-              avgHr: evidence.avgHr,
-              floorHr: evidence.floorHr,
-              estimatedFtp
+              reason: evidence.reason
             })
           }
         }
@@ -685,7 +676,7 @@ export const thresholdDetectionService = {
                   : sportName
                     ? `We detected your ${sportName} profile FTP: ${estimatedFtp}W, based on "${workout.title || 'your workout'}".`
                     : `We detected your FTP: ${estimatedFtp}W, based on "${workout.title || 'your workout'}".`,
-                icon: 'i-heroicons-fire',
+                icon: 'i-ph-fire-bold',
                 link: `/activities/${workout.id}`
               })
             }
@@ -794,10 +785,7 @@ export const thresholdDetectionService = {
           if (!accepted) {
             logger.log('Threshold pace nomination rejected: no threshold-intensity evidence', {
               workoutId: workout.id,
-              reason: evidence.reason,
-              avgHr: evidence.avgHr,
-              floorHr: evidence.floorHr,
-              detectedPacePerKm
+              reason: evidence.reason
             })
           }
         }

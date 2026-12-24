@@ -3,10 +3,13 @@
  * This ensures training stress metrics are always up-to-date
  */
 
+import { getStressScore } from '../../shared/training-load'
 import { prisma } from './db'
-import { calculateCTL, calculateATL, getStressScore } from './training-stress'
+import { calculateCTL, calculateATL, getLoadTimezone, startOfLoadDay } from './training-stress'
+import { getUserLocalDate } from './date'
 import { userRepository } from './repositories/userRepository'
 import { normalizeTSS } from './normalize-tss'
+import { calculateNormalizedPower, resampleToSeconds } from './power-metrics'
 import { dispatchTask } from './task-dispatcher'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
 
@@ -28,16 +31,16 @@ function getIntervalsSourceLoad(workout: {
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-/** UTC midnight of the date: the same day key as calculatePMCForDateRange. */
-function utcDayStart(date: Date): number {
-  return Math.floor(date.getTime() / DAY_MS) * DAY_MS
+/** UTC midnight of the athlete's calendar day: the same day key as calculatePMCForDateRange. */
+function loadDay(date: Date, timezone: string): number {
+  return getUserLocalDate(timezone, date).getTime()
 }
 
 /**
  * Recompute the loads of every day from `from` on (or up to and including `through`)
  * and store each day's values on all of its non-duplicate workouts.
  *
- * Loads advance once per UTC day from the summed TSS; days without workouts decay.
+ * Loads advance once per calendar day of the athlete from the summed TSS; days without workouts decay.
  * Raw Intervals loads replace the calculated values of their day.
  */
 async function updateDailyLoads(
@@ -46,8 +49,10 @@ async function updateDailyLoads(
   through?: Date,
   dryRun = false
 ): Promise<{ ctl: number; atl: number; workoutCount: number; changedCount: number }> {
-  const firstDay = utcDayStart(from)
-  const lastDay = through && utcDayStart(through)
+  const timezone = await getLoadTimezone(userId, prisma)
+  const startOf = (day: number) => startOfLoadDay(new Date(day), timezone)
+  const firstDay = loadDay(from, timezone)
+  const lastDay = through && loadDay(through, timezone)
 
   return prisma.$transaction(
     async (tx) => {
@@ -57,7 +62,7 @@ async function updateDailyLoads(
       const baseline = await tx.workout.findFirst({
         where: {
           userId,
-          date: { lt: new Date(firstDay) },
+          date: { lt: startOf(firstDay) },
           isDuplicate: false,
           ctl: { not: null },
           atl: { not: null }
@@ -65,7 +70,7 @@ async function updateDailyLoads(
         orderBy: [{ date: 'desc' }, { id: 'desc' }],
         select: { date: true, ctl: true, atl: true }
       })
-      const baselineDay = baseline && utcDayStart(baseline.date)
+      const baselineDay = baseline && loadDay(baseline.date, timezone)
 
       // Start at the baseline day: workouts after it that have no loads yet still count.
       const workouts = await tx.workout.findMany({
@@ -73,8 +78,8 @@ async function updateDailyLoads(
           userId,
           isDuplicate: false,
           date: {
-            ...(baselineDay !== null && { gte: new Date(baselineDay) }),
-            ...(lastDay !== undefined && { lt: new Date(lastDay + DAY_MS) })
+            ...(baselineDay !== null && { gte: startOf(baselineDay) }),
+            ...(lastDay !== undefined && { lt: startOf(lastDay + DAY_MS) })
           }
         },
         orderBy: [{ date: 'asc' }, { id: 'asc' }],
@@ -82,6 +87,8 @@ async function updateDailyLoads(
           id: true,
           date: true,
           tss: true,
+          trainingLoad: true,
+          hrLoad: true,
           trimp: true,
           ctl: true,
           atl: true,
@@ -106,7 +113,7 @@ async function updateDailyLoads(
 
       const workoutsByDay = new Map<number, typeof workouts>()
       for (const workout of workouts) {
-        const day = utcDayStart(workout.date)
+        const day = loadDay(workout.date, timezone)
         const sameDay = workoutsByDay.get(day)
         if (sameDay) sameDay.push(workout)
         else workoutsByDay.set(day, [workout])
@@ -198,7 +205,9 @@ export async function calculateWorkoutStress(
       atl: true,
       source: true,
       rawJson: true,
-      isDuplicate: true
+      isDuplicate: true,
+      durationSec: true,
+      normalizedPower: true
     }
   })
 
@@ -227,13 +236,21 @@ export async function calculateWorkoutStress(
  * Derive and store a TSS for a workout that has no stress score yet
  */
 async function ensureStressScore(
-  workout: { id: string; date: Date; tss: number | null; trimp: number | null },
+  workout: {
+    id: string
+    date: Date
+    tss: number | null
+    trimp: number | null
+    durationSec: number
+    normalizedPower: number | null
+  },
   userId: string
 ): Promise<void> {
   const workoutId = workout.id
 
   // Calculate stress score
-  let tss = getStressScore(workout)
+  // Not getStressScore: a training or heart rate load must not stop normalizeTSS from storing a TSS.
+  let tss = workout.tss ?? workout.trimp ?? 0
   if (verboseWorkoutStressLogs) {
     console.log(
       `[calculateWorkoutStress] Workout ${workout.id}: Initial TSS=${tss} (from DB=${workout.tss}, TRIMP=${workout.trimp})`
@@ -248,7 +265,7 @@ async function ensureStressScore(
     const ftp = await userRepository.findFtpForDate(userId, workout.date)
     if (verboseWorkoutStressLogs) {
       console.log(
-        `[calculateWorkoutStress] Using FTP ${ftp}W for date ${workout.date.toISOString().split('T')[0]}`
+        `[calculateWorkoutStress] Using the FTP of date ${workout.date.toISOString().split('T')[0]}`
       )
     }
 
@@ -256,23 +273,17 @@ async function ensureStressScore(
       const streams = await workoutStreamRepository.findByWorkoutId(workoutId)
 
       if (streams?.watts && Array.isArray(streams.watts) && streams.watts.length > 0) {
-        // Simple TSS calculation: (sec * NP * IF) / (FTP * 3600) * 100
-        // Need NP first. For now, let's use Average Power as a rough proxy if NP is missing
-        // or re-implement simple NP calculation here
-        const watts = streams.watts as number[]
-        const avgPower = watts.reduce((a, b) => a + b, 0) / watts.length
-
-        // Simple normalized power approximation (often ~5-10% higher than avg for variable rides)
-        // Ideally we'd do the real 30s rolling avg calculation
-        const np = (workout as any).normalizedPower || avgPower
+        // TSS = (sec * NP * IF) / (FTP * 3600) * 100
+        const watts = resampleToSeconds(streams.watts, streams.time)
+        const np = workout.normalizedPower || calculateNormalizedPower(watts)
 
         const intensity = np / ftp
-        const durationSec = watts.length // assuming 1s recording
+        const durationSec = workout.durationSec || watts.length
 
         const calculatedTss = ((durationSec * np * intensity) / (ftp * 3600)) * 100
         if (verboseWorkoutStressLogs) {
           console.log(
-            `[calculateWorkoutStress] Calculated TSS fallback: ${calculatedTss} (FTP=${ftp}, NP=${np}, IF=${intensity}, Duration=${durationSec})`
+            `[calculateWorkoutStress] Calculated TSS fallback: ${calculatedTss} (Duration=${durationSec})`
           )
         }
 
@@ -347,7 +358,8 @@ export async function recalculateStressAfterMove(
   previousDate: Date,
   date: Date
 ): Promise<void> {
-  if (utcDayStart(date) > utcDayStart(previousDate)) {
+  const timezone = await getLoadTimezone(userId, prisma)
+  if (loadDay(date, timezone) > loadDay(previousDate, timezone)) {
     await recalculateStressAfterDate(userId, previousDate)
   }
 }
@@ -361,8 +373,10 @@ const RECENT_CHANGE_MS = 24 * 60 * 60 * 1000
 /** Request a recalculation of the days after a workout, if there are any with workouts. */
 async function scheduleLaterLoads(userId: string, date: Date): Promise<void> {
   try {
+    const timezone = await getLoadTimezone(userId, prisma)
+    const nextDay = startOfLoadDay(new Date(loadDay(date, timezone) + DAY_MS), timezone)
     const laterWorkout = await prisma.workout.findFirst({
-      where: { userId, isDuplicate: false, date: { gte: new Date(utcDayStart(date) + DAY_MS) } },
+      where: { userId, isDuplicate: false, date: { gte: nextDay } },
       select: { id: true }
     })
     if (!laterWorkout) return

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { updateWebhookStatus } from '../../../../server/utils/webhook-logger'
+import { finishQueuedWebhook, updateWebhookStatus } from '../../../../server/utils/webhook-logger'
 import { buildWebhookJob } from '../../../../cli/worker/start'
 
 const { row } = vi.hoisted(() => ({ row: new Map<string, unknown>() }))
@@ -12,6 +12,10 @@ vi.mock('../../../../server/utils/db', () => ({
         for (const [key, value] of Object.entries(data)) {
           if (value !== undefined) row.set(key, value)
         }
+      },
+      updateMany: async ({ where, data }: any) => {
+        if (row.get('status') !== where.status) return
+        for (const [key, value] of Object.entries(data)) row.set(key, value)
       }
     }
   }
@@ -44,5 +48,18 @@ describe('updateWebhookStatus', () => {
 
     await updateWebhookStatus('log-1', 'PROCESSED')
     expect(Object.fromEntries(row)).toMatchObject({ error: null, message: null })
+  })
+})
+
+describe('finishQueuedWebhook', () => {
+  it.each([
+    ['QUEUED', 'FAILED'],
+    ['PROCESSED', 'PROCESSED'],
+    ['PENDING', 'PENDING']
+  ])('turns a %s row into %s', async (before, after) => {
+    row.clear()
+    row.set('status', before)
+    await finishQueuedWebhook('log-1', 'FAILED', 'The job was lost repeatedly')
+    expect(row.get('status')).toBe(after)
   })
 })

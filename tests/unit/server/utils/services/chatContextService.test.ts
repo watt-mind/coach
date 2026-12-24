@@ -74,6 +74,20 @@ describe('chatContextService', () => {
     expect(result.context).toContain('**Nickname**: Johnny')
   })
 
+  it('says that Intervals.icu is not connected, so publishing is not offered', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ name: 'John', timezone: 'UTC' } as any)
+    vi.mocked(prisma.goal.findMany).mockResolvedValue([])
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    vi.mocked(prisma.trainingAvailability.findMany).mockResolvedValue([])
+    const notice = 'Intervals.icu**: not connected'
+
+    vi.mocked(prisma.integration.findUnique).mockResolvedValueOnce(null)
+    expect((await buildAthleteContext(userId)).context).toContain(notice)
+
+    vi.mocked(prisma.integration.findUnique).mockResolvedValueOnce({ settings: {} } as any)
+    expect((await buildAthleteContext(userId)).context).not.toContain(notice)
+  })
+
   it('should use first name in system instruction if nickname is missing', async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({
       name: 'John Doe',

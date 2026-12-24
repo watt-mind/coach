@@ -51,6 +51,8 @@ export const useUserStore = defineStore('user', () => {
   const generating = ref(false)
   const userLoading = ref(false)
   const toast = useToast()
+  const { t } = useAppTranslate('dashboard')
+  const { serverError } = useAppServerMessage()
   const { refresh: refreshRuns } = useUserRuns()
   const { onTaskCompleted, onTaskFailed } = useUserRunsState()
 
@@ -101,8 +103,8 @@ export const useUserStore = defineStore('user', () => {
       user.value.dashboardSettings = previousDashboardSettings
       console.error('Failed to update settings:', error)
       toast.add({
-        title: 'Save Failed',
-        description: 'Could not save dashboard preferences.',
+        title: t('store_save_failed'),
+        description: t('store_preferences_save_failed'),
         color: 'error'
       })
       throw error
@@ -331,10 +333,10 @@ export const useUserStore = defineStore('user', () => {
       showDashboardProgressToast(
         toast,
         {
-          title: 'Profile Generation Started',
-          description: 'Creating your comprehensive athlete profile. This may take a minute...',
+          title: t('store_profile_started'),
+          description: t('store_profile_started_desc'),
           color: 'success',
-          icon: 'i-heroicons-check-circle'
+          icon: 'i-ph-check-circle-bold'
         },
         'user.profile.start'
       )
@@ -351,10 +353,10 @@ export const useUserStore = defineStore('user', () => {
       }
 
       toast.add({
-        title: 'Generation Failed',
-        description: error.data?.message || 'Failed to generate profile',
+        title: t('daily_checkin_generation_failed'),
+        description: serverError(error) || t('store_profile_failed_desc'),
         color: 'error',
-        icon: 'i-heroicons-exclamation-circle'
+        icon: 'i-ph-warning-circle-bold'
       })
     }
   }
@@ -377,16 +379,16 @@ export const useUserStore = defineStore('user', () => {
       })
       await fetchProfile(true)
       toast.add({
-        title: 'Success',
-        description: 'Your thresholds and zones have been updated.',
+        title: t('store_metrics_updated'),
+        description: t('store_metrics_updated_desc'),
         color: 'success',
-        icon: 'i-heroicons-check-circle'
+        icon: 'i-ph-check-circle-bold'
       })
       return true
     } catch (error: any) {
       toast.add({
-        title: 'Update Failed',
-        description: error.data?.message || 'Failed to update metrics',
+        title: t('store_update_failed'),
+        description: serverError(error) || t('store_metrics_failed_desc'),
         color: 'error'
       })
       return false
@@ -411,8 +413,8 @@ export const useUserStore = defineStore('user', () => {
         })
       } else {
         toast.add({
-          title: 'Generation Failed',
-          description: output.error || 'The AI could not generate your athlete profile.',
+          title: t('daily_checkin_generation_failed'),
+          description: output.error || t('store_profile_failed_desc'),
           color: 'error'
         })
       }
@@ -422,10 +424,10 @@ export const useUserStore = defineStore('user', () => {
     showDashboardProgressToast(
       toast,
       {
-        title: 'Profile Ready',
-        description: 'Your athlete profile has been generated',
+        title: t('store_profile_ready'),
+        description: t('store_profile_ready_desc'),
         color: 'success',
-        icon: 'i-heroicons-check-badge',
+        icon: 'i-ph-seal-check-bold',
         duration: 2500
       },
       'user.profile.complete'
@@ -435,10 +437,10 @@ export const useUserStore = defineStore('user', () => {
   onTaskFailed('generate-athlete-profile', async (run) => {
     generating.value = false
     toast.add({
-      title: 'Generation Failed',
-      description: run.error?.message || 'The AI could not generate your athlete profile.',
+      title: t('daily_checkin_generation_failed'),
+      description: run.error?.message || t('store_profile_failed_desc'),
       color: 'error',
-      icon: 'i-heroicons-exclamation-circle'
+      icon: 'i-ph-warning-circle-bold'
     })
   })
 

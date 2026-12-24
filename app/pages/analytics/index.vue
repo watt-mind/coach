@@ -5,6 +5,8 @@
   import { useDebounceFn } from '@vueuse/core'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('analytics')
   const { presetText, categoryText } = usePresetText()
 
@@ -99,6 +101,25 @@
     })
   })
 
+  const toolItems = computed(() => [
+    {
+      label: t.value('chart_explorer'),
+      icon: 'i-ph-monitor-play-bold',
+      to: '/analytics/browse'
+    },
+    {
+      label: t.value('workout_explorer'),
+      icon: 'i-ph-pulse-bold',
+      to: '/analytics/workout-explorer'
+    },
+    {
+      label: t.value('hub_workout_compare'),
+      icon: 'i-ph-git-diff-bold',
+      to: '/analytics/workout-comparison'
+    },
+    { label: t.value('chart_builder'), icon: 'i-ph-gavel-bold', to: '/analytics/builder' }
+  ])
+
   const activeDashboardId = ref<string | null>(null)
   const activeDashboard = computed(() => {
     const availableDashboards = dashboards.value || []
@@ -141,7 +162,7 @@
   const tabs = computed(() => {
     return (dashboards.value || []).map((d: any) => ({
       label: d.name,
-      icon: 'i-lucide-layout-dashboard',
+      icon: 'i-ph-squares-four-bold',
       slot: 'dashboard',
       id: d.id
     }))
@@ -221,7 +242,7 @@
       console.error('Failed to save dashboard:', error)
       toast.add({
         title: t.value('hub_toast_save_failed'),
-        description: (error as any)?.data?.message || t.value('hub_toast_save_failed_description'),
+        description: serverError(error as any) || t.value('hub_toast_save_failed_description'),
         color: 'error'
       })
     }
@@ -624,28 +645,28 @@
     return [
       {
         label: t.value('rename'),
-        icon: 'i-lucide-pencil-line',
+        icon: 'i-ph-pencil-simple-line-bold',
         onSelect: () => openRenameWidget(widget)
       },
       {
         label: t.value('edit'),
-        icon: 'i-lucide-edit',
+        icon: 'i-ph-pencil-simple-bold',
         onSelect: () => editWidget(widget)
       },
       widget.scopeMode === 'override'
         ? {
             label: t.value('hub_use_tab_scope'),
-            icon: 'i-lucide-layers-3',
+            icon: 'i-ph-stack-bold',
             onSelect: () => resetWidgetScope(widget.instanceId)
           }
         : {
             label: t.value('hub_pin_scope'),
-            icon: 'i-lucide-pin',
+            icon: 'i-ph-push-pin-bold',
             onSelect: () => pinCurrentScopeToWidget(widget.instanceId)
           },
       {
         label: t.value('remove'),
-        icon: 'i-lucide-trash',
+        icon: 'i-ph-trash-bold',
         color: 'error' as const,
         onSelect: () => removeWidget(widget.instanceId)
       }
@@ -656,7 +677,7 @@
     return [
       {
         label: t.value('hub_rename_tab'),
-        icon: 'i-lucide-pencil-line',
+        icon: 'i-ph-pencil-simple-line-bold',
         onSelect: () => openRenameDashboard(dashboardId)
       }
     ]
@@ -744,9 +765,6 @@
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
-        <template #title>
-          <CoachingNavbarLinks />
-        </template>
         <template #right>
           <div class="flex items-center gap-2">
             <ClientOnly>
@@ -758,15 +776,15 @@
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 space-y-8">
+      <div class="space-y-8">
         <!-- Dashboard Header -->
-        <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 px-4 sm:px-0">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 px-1 sm:px-0">
           <div>
-            <h1 class="text-2xl font-bold tracking-tight text-highlighted">
-              {{ t('hub_title') }}
+            <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+              {{ $t({ key: 'navigation_analytics', ns: 'common' }) }}
             </h1>
-            <p class="mt-1 text-sm text-muted">
-              {{ activeDashboard?.name || t('hub_subtitle') }}
+            <p v-if="activeDashboard?.name" class="mt-1 text-sm text-muted">
+              {{ activeDashboard.name }}
             </p>
           </div>
 
@@ -777,7 +795,7 @@
               <UButton
                 color="neutral"
                 variant="outline"
-                icon="i-lucide-calendar-range"
+                icon="i-ph-calendar-dots-bold"
                 size="sm"
                 class="size-11 min-h-11 min-w-11 font-semibold md:size-auto md:min-h-0 md:min-w-0"
                 :aria-label="dateRangeLabel"
@@ -800,6 +818,7 @@
                     <UButton
                       size="xs"
                       :variant="selectedRangeKey === '30d' ? 'soft' : 'outline'"
+                      :aria-pressed="selectedRangeKey === '30d'"
                       color="neutral"
                       @click="
                         () => {
@@ -811,6 +830,7 @@
                     <UButton
                       size="xs"
                       :variant="selectedRangeKey === '90d' ? 'soft' : 'outline'"
+                      :aria-pressed="selectedRangeKey === '90d'"
                       color="neutral"
                       @click="
                         () => {
@@ -822,6 +842,7 @@
                     <UButton
                       size="xs"
                       :variant="selectedRangeKey === '180d' ? 'soft' : 'outline'"
+                      :aria-pressed="selectedRangeKey === '180d'"
                       color="neutral"
                       @click="
                         () => {
@@ -833,6 +854,7 @@
                     <UButton
                       size="xs"
                       :variant="selectedRangeKey === 'ytd' ? 'soft' : 'outline'"
+                      :aria-pressed="selectedRangeKey === 'ytd'"
                       color="neutral"
                       @click="
                         () => {
@@ -844,6 +866,7 @@
                     <UButton
                       size="xs"
                       :variant="selectedRangeKey === 'custom' ? 'soft' : 'outline'"
+                      :aria-pressed="selectedRangeKey === 'custom'"
                       color="neutral"
                       @click="
                         () => {
@@ -866,8 +889,8 @@
                   <div class="flex justify-end border-t border-default pt-3">
                     <UButton
                       size="xs"
-                      color="primary"
-                      variant="soft"
+                      color="neutral"
+                      variant="outline"
                       @click="
                         () => {
                           void applyCustomRange()
@@ -885,16 +908,19 @@
               v-if="saving"
               class="flex items-center gap-1.5 rounded-full border border-default bg-default px-3 py-2"
             >
-              <UIcon name="i-heroicons-arrow-path" class="h-3.5 w-3.5 animate-spin text-dimmed" />
+              <UIcon name="i-ph-circle-notch-bold" class="h-3.5 w-3.5 animate-spin text-dimmed" />
               <span class="text-xs font-medium text-muted">{{ t('saving') }}</span>
             </div>
           </div>
         </div>
 
         <div
-          class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-default pb-2 px-4 sm:px-0"
+          class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-default pb-2 px-1 sm:px-0"
         >
-          <div class="flex items-center gap-1 overflow-x-auto no-scrollbar py-1">
+          <div
+            v-if="localTabs.length"
+            class="flex items-center gap-1 overflow-x-auto no-scrollbar py-1"
+          >
             <draggable
               v-model="localTabs"
               item-key="id"
@@ -907,9 +933,10 @@
                   <UButton
                     :color="activeTab === index ? 'primary' : 'neutral'"
                     :variant="activeTab === index ? 'soft' : 'ghost'"
+                    :aria-pressed="activeTab === index"
                     size="sm"
                     class="font-semibold shrink-0 transition-all duration-200"
-                    :class="activeTab === index ? 'px-4' : 'px-3 opacity-60 hover:opacity-100'"
+                    :class="activeTab === index ? 'px-4' : 'px-3 text-muted hover:text-default'"
                     @click="
                       () => {
                         activeTab = index
@@ -926,7 +953,7 @@
                       :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
                       color="neutral"
                       variant="ghost"
-                      icon="i-lucide-more-vertical"
+                      icon="i-ph-dots-three-bold"
                       size="xs"
                       class="shrink-0 opacity-0 transition group-hover:opacity-100"
                       @click.stop
@@ -940,7 +967,7 @@
               :aria-label="$t({ key: 'a11y_add', ns: 'common' })"
               color="neutral"
               variant="ghost"
-              icon="i-lucide-plus"
+              icon="i-ph-plus-bold"
               size="sm"
               class="font-semibold shrink-0 opacity-50 hover:opacity-100"
               @click="
@@ -955,7 +982,7 @@
             <UButton
               color="neutral"
               variant="outline"
-              icon="i-lucide-settings"
+              icon="i-ph-gear-six-bold"
               :label="t('hub_manage_metrics')"
               size="sm"
               class="font-semibold hidden sm:flex"
@@ -969,7 +996,7 @@
             <UButton
               color="neutral"
               variant="outline"
-              icon="i-lucide-plus"
+              icon="i-ph-plus-bold"
               :label="t('hub_add_widget')"
               size="sm"
               class="font-semibold"
@@ -980,59 +1007,30 @@
               "
             />
 
-            <UButton
-              color="neutral"
-              variant="outline"
-              icon="i-lucide-monitor-play"
-              :label="t('chart_explorer')"
-              size="sm"
-              class="font-semibold"
-              to="/analytics/browse"
-            />
-
-            <UButton
-              color="neutral"
-              variant="outline"
-              icon="i-lucide-activity"
-              :label="t('workout_explorer')"
-              size="sm"
-              class="font-semibold"
-              to="/analytics/workout-explorer"
-            />
-
-            <UButton
-              color="neutral"
-              variant="outline"
-              icon="i-lucide-git-compare-arrows"
-              :label="t('hub_workout_compare')"
-              size="sm"
-              class="font-semibold"
-              to="/analytics/workout-comparison"
-            />
-
-            <UButton
-              color="primary"
-              variant="solid"
-              icon="i-lucide-gavel"
-              :label="t('chart_builder')"
-              size="sm"
-              class="font-semibold"
-              to="/analytics/builder"
-            />
+            <UDropdownMenu :items="toolItems" :content="{ align: 'end' }">
+              <UButton
+                color="neutral"
+                variant="outline"
+                size="sm"
+                trailing-icon="i-ph-caret-down-bold"
+              >
+                {{ t('hub_tools') }}
+              </UButton>
+            </UDropdownMenu>
           </div>
         </div>
 
         <div v-if="tabs[activeTab]?.slot === 'dashboard'">
           <!-- Dashboard Grid -->
-          <div v-if="loadingDashboards" class="grid grid-cols-1 lg:grid-cols-2 gap-0 lg:gap-6">
-            <USkeleton v-for="i in 2" :key="i" class="h-[400px] rounded-none sm:rounded-xl" />
+          <div v-if="loadingDashboards" class="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-6">
+            <USkeleton v-for="i in 2" :key="i" class="h-[400px] rounded-xl" />
           </div>
 
           <div v-else-if="dashboardWidgets.length > 0">
             <draggable
               v-model="dashboardWidgets"
               item-key="instanceId"
-              class="grid grid-cols-1 lg:grid-cols-2 gap-0 lg:gap-6"
+              class="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-6"
               handle=".drag-handle"
             >
               <template #item="{ element }">
@@ -1043,10 +1041,10 @@
                   <template #header>
                     <div class="flex items-center justify-between">
                       <div class="flex items-center gap-2 drag-handle cursor-move">
-                        <UIcon name="i-lucide-grip-vertical" class="w-4 h-4 text-dimmed" />
-                        <h3 class="text-base font-semibold text-highlighted truncate max-w-[200px]">
+                        <UIcon name="i-ph-dots-six-vertical-bold" class="w-4 h-4 text-primary" />
+                        <h2 class="text-base font-semibold text-highlighted truncate max-w-[200px]">
                           {{ presetText(element.name) }}
-                        </h3>
+                        </h2>
                         <UBadge
                           v-if="element.scopeMode === 'override'"
                           color="primary"
@@ -1061,7 +1059,7 @@
                           :aria-label="$t({ key: 'a11y_expand', ns: 'common' })"
                           color="neutral"
                           variant="ghost"
-                          icon="i-lucide-maximize-2"
+                          icon="i-ph-arrows-out-bold"
                           size="xs"
                           @click="
                             () => {
@@ -1074,7 +1072,7 @@
                             :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
                             color="neutral"
                             variant="ghost"
-                            icon="i-lucide-more-vertical"
+                            icon="i-ph-dots-three-bold"
                             size="xs"
                           />
                         </UDropdownMenu>
@@ -1097,66 +1095,47 @@
           </div>
 
           <!-- Empty State -->
-          <div v-else class="py-24 text-center border-2 border-dashed border-default rounded-xl">
-            <div class="bg-elevated p-6 rounded-full inline-block mb-4">
-              <UIcon name="i-lucide-bar-chart-3" class="w-12 h-12 text-dimmed" />
-            </div>
-            <h3 class="text-base font-semibold text-highlighted">{{ t('hub_empty_title') }}</h3>
-            <p class="text-muted max-w-sm mx-auto mb-6 text-sm">
-              {{ t('hub_empty_description') }}
-            </p>
-            <div class="flex items-center justify-center gap-3">
-              <UButton
-                color="neutral"
-                variant="outline"
-                size="lg"
-                :label="t('hub_add_system_chart')"
-                icon="i-lucide-plus"
-                @click="
-                  () => {
-                    isWidgetLibraryOpen = true
-                  }
-                "
-              />
-              <UButton
-                color="primary"
-                variant="solid"
-                size="lg"
-                :label="t('hub_create_custom_chart')"
-                icon="i-lucide-gavel"
-                to="/analytics/builder"
-              />
-            </div>
-          </div>
+          <UiEmptyState
+            v-else
+            icon="i-ph-chart-bar-bold"
+            :title="t('hub_empty_title')"
+            :description="t('hub_empty_description')"
+          >
+            <UButton
+              color="neutral"
+              variant="outline"
+              :label="t('hub_add_system_chart')"
+              icon="i-ph-plus-bold"
+              @click="
+                () => {
+                  isWidgetLibraryOpen = true
+                }
+              "
+            />
+            <UButton
+              :label="t('hub_create_custom_chart')"
+              icon="i-ph-gavel-bold"
+              to="/analytics/builder"
+            />
+          </UiEmptyState>
         </div>
 
-        <div
+        <UiEmptyState
           v-else-if="!loadingDashboards && !tabs.length"
-          class="py-24 text-center border-2 border-dashed border-default rounded-xl"
+          icon="i-ph-layout-bold"
+          :title="t('hub_no_dashboards')"
+          :description="t('hub_no_dashboards_description')"
         >
-          <div class="bg-elevated p-8 rounded-full inline-block mb-6">
-            <UIcon name="i-lucide-layout" class="w-16 h-16 text-dimmed" />
-          </div>
-          <h2 class="text-lg font-semibold text-highlighted mb-2">
-            {{ t('hub_no_dashboards') }}
-          </h2>
-          <p class="text-muted max-w-md mx-auto mb-8">
-            {{ t('hub_no_dashboards_description') }}
-          </p>
           <UButton
-            color="primary"
-            variant="solid"
-            size="xl"
-            icon="i-lucide-plus"
+            icon="i-ph-plus-bold"
             :label="t('hub_create_first')"
-            class="font-semibold px-8"
             @click="
               () => {
                 isNewDashboardModalOpen = true
               }
             "
           />
-        </div>
+        </UiEmptyState>
       </div>
     </template>
   </UDashboardPanel>
@@ -1182,7 +1161,7 @@
       <UButton
         :label="t('cancel')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isNewDashboardModalOpen = false
@@ -1223,7 +1202,7 @@
       <UButton
         :label="t('cancel')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isRenameDashboardModalOpen = false
@@ -1263,7 +1242,7 @@
       <UButton
         :label="t('cancel')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isRenameWidgetModalOpen = false
@@ -1297,7 +1276,7 @@
       <UButton
         :label="t('close')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isFieldManagerOpen = false
@@ -1318,9 +1297,9 @@
       <div class="space-y-6">
         <!-- Explorer Shortcut -->
         <UButton
-          color="primary"
-          variant="subtle"
-          class="flex items-start justify-start p-4 gap-4 text-left h-auto w-full group border-2 border-primary-500/20"
+          color="neutral"
+          variant="outline"
+          class="flex items-start justify-start p-4 gap-4 text-left h-auto w-full group"
           to="/analytics/browse"
           @click="
             () => {
@@ -1328,9 +1307,7 @@
             }
           "
         >
-          <div class="p-2 bg-primary-100 dark:bg-primary-900/40 rounded-lg">
-            <UIcon name="i-lucide-monitor-play" class="w-5 h-5 text-primary-600" />
-          </div>
+          <UIcon name="i-ph-monitor-play-bold" class="size-5 shrink-0 text-muted" />
           <div class="flex-1 min-w-0">
             <p class="text-sm font-semibold text-highlighted transition-colors truncate">
               {{ t('hub_go_explorer') }}
@@ -1339,13 +1316,13 @@
               {{ t('hub_go_explorer_hint') }}
             </p>
           </div>
-          <UIcon name="i-lucide-arrow-right" class="w-4 h-4 text-primary-400 self-center" />
+          <UIcon name="i-ph-arrow-right-bold" class="w-4 h-4 text-muted self-center" />
         </UButton>
 
         <UButton
           color="neutral"
-          variant="subtle"
-          class="flex items-start justify-start p-4 gap-4 text-left h-auto w-full group border-2 border-default/60"
+          variant="outline"
+          class="flex items-start justify-start p-4 gap-4 text-left h-auto w-full group border-2 border-default"
           to="/analytics/workout-explorer"
           @click="
             () => {
@@ -1353,9 +1330,7 @@
             }
           "
         >
-          <div class="p-2 bg-elevated rounded-lg">
-            <UIcon name="i-lucide-activity" class="w-5 h-5 text-toned" />
-          </div>
+          <UIcon name="i-ph-pulse-bold" class="size-5 shrink-0 text-muted" />
           <div class="flex-1 min-w-0">
             <p class="text-sm font-semibold text-highlighted transition-colors truncate">
               {{ t('hub_open_workout_explorer') }}
@@ -1364,15 +1339,16 @@
               {{ t('hub_open_workout_explorer_hint') }}
             </p>
           </div>
-          <UIcon name="i-lucide-arrow-right" class="w-4 h-4 text-dimmed self-center" />
+          <UIcon name="i-ph-arrow-right-bold" class="w-4 h-4 text-dimmed self-center" />
         </UButton>
 
         <div class="space-y-3">
           <div class="flex items-center gap-2">
             <UInput
               v-model="widgetSearch"
-              icon="i-heroicons-magnifying-glass"
+              icon="i-ph-magnifying-glass-bold"
               :placeholder="t('search_charts_ellipsis')"
+              :aria-label="t('search_charts_ellipsis')"
               size="sm"
               class="flex-1"
             />
@@ -1383,6 +1359,7 @@
               size="xs"
               :color="activeCategory === 'all' ? 'primary' : 'neutral'"
               :variant="activeCategory === 'all' ? 'soft' : 'outline'"
+              :aria-pressed="activeCategory === 'all'"
               class="rounded-full"
               @click="
                 () => {
@@ -1398,6 +1375,7 @@
               size="xs"
               :color="activeCategory === category.value ? 'primary' : 'neutral'"
               :variant="activeCategory === category.value ? 'soft' : 'outline'"
+              :aria-pressed="activeCategory === category.value"
               class="rounded-full"
               @click="
                 () => {
@@ -1411,6 +1389,7 @@
               size="xs"
               :color="activeCategory === 'custom' ? 'primary' : 'neutral'"
               :variant="activeCategory === 'custom' ? 'soft' : 'outline'"
+              :aria-pressed="activeCategory === 'custom'"
               class="rounded-full"
               @click="
                 () => {
@@ -1426,15 +1405,15 @@
         <div class="space-y-6 max-h-[50vh] overflow-y-auto pr-1">
           <!-- Custom Widgets Section -->
           <div v-if="filteredCustomWidgets?.length" class="space-y-2">
-            <h4 class="text-sm font-semibold text-primary-500">
+            <h3 class="text-sm font-semibold text-primary">
               {{ t('hub_my_visualizations') }}
-            </h4>
+            </h3>
             <div class="grid grid-cols-1 gap-3">
               <UButton
                 v-for="widget in filteredCustomWidgets"
                 :key="widget.id"
                 color="neutral"
-                variant="subtle"
+                variant="outline"
                 class="flex items-start justify-start p-4 gap-4 text-left h-auto w-full group"
                 @click="
                   () => {
@@ -1443,11 +1422,11 @@
                 "
               >
                 <div class="p-2 bg-default rounded-lg">
-                  <UIcon name="i-lucide-gavel" class="w-5 h-5 text-primary-500" />
+                  <UIcon name="i-ph-gavel-bold" class="w-5 h-5 text-muted" />
                 </div>
                 <div class="flex-1 min-w-0">
                   <p
-                    class="text-sm font-semibold text-highlighted group-hover:text-primary-600 transition-colors truncate"
+                    class="text-sm font-semibold text-highlighted group-hover:text-primary transition-colors truncate"
                   >
                     {{ presetText(widget.name) }}
                   </p>
@@ -1455,21 +1434,21 @@
                     {{ widget.config.source }} • {{ widget.config.grouping }}
                   </p>
                 </div>
-                <UIcon name="i-lucide-plus" class="w-4 h-4 text-dimmed self-center" />
+                <UIcon name="i-ph-plus-bold" class="w-4 h-4 text-dimmed self-center" />
               </UButton>
             </div>
           </div>
 
           <div v-if="filteredSystemWidgets?.length" class="space-y-2">
-            <h4 class="text-sm font-semibold text-highlighted">
+            <h3 class="text-sm font-semibold text-highlighted">
               {{ t('hub_system_presets') }}
-            </h4>
+            </h3>
             <div class="grid grid-cols-1 gap-3">
               <UButton
                 v-for="preset in filteredSystemWidgets"
                 :key="preset.id"
                 color="neutral"
-                variant="subtle"
+                variant="outline"
                 class="flex items-start justify-start p-4 gap-4 text-left h-auto w-full group"
                 @click="
                   () => {
@@ -1480,14 +1459,16 @@
                 <div class="p-2 bg-default rounded-lg">
                   <UIcon
                     :name="
-                      preset.visualType === 'line' ? 'i-lucide-line-chart' : 'i-lucide-bar-chart'
+                      preset.visualType === 'line'
+                        ? 'i-ph-chart-line-up-bold'
+                        : 'i-ph-chart-bar-bold'
                     "
-                    class="w-5 h-5 text-primary-500"
+                    class="w-5 h-5 text-primary"
                   />
                 </div>
                 <div class="flex-1 min-w-0">
                   <p
-                    class="text-sm font-semibold text-highlighted group-hover:text-primary-600 transition-colors truncate"
+                    class="text-sm font-semibold text-highlighted group-hover:text-primary transition-colors truncate"
                   >
                     {{ presetText(preset.name) }}
                   </p>
@@ -1495,7 +1476,7 @@
                     {{ presetText(preset.description) }}
                   </p>
                 </div>
-                <UIcon name="i-lucide-plus" class="w-4 h-4 text-dimmed self-center" />
+                <UIcon name="i-ph-plus-bold" class="w-4 h-4 text-dimmed self-center" />
               </UButton>
             </div>
           </div>
@@ -1525,7 +1506,7 @@
       <UButton
         :label="t('close')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isWidgetLibraryOpen = false
@@ -1560,7 +1541,7 @@
       <UButton
         :label="t('close')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isExpandedWidgetOpen = false

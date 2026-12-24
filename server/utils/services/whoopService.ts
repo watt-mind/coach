@@ -14,6 +14,7 @@ import { wellnessRepository } from '../repositories/wellnessRepository'
 import { getUserTimezone, getStartOfDayUTC } from '../date'
 import { triggerReadinessCheckIfNeeded } from './wellness-analysis'
 import { resetPlanWithoutActivities } from '../planned-workout-linking'
+import { promoteBestDuplicate } from '../duplicate-promotion'
 import { pbDetectionService } from './pbDetectionService'
 
 export const WhoopService = {
@@ -84,9 +85,11 @@ export const WhoopService = {
     const where = { userId, source: 'whoop', externalId: workoutId }
     const workout = await prisma.workout.findFirst({
       where,
-      select: { id: true, date: true, isDuplicate: true, plannedWorkoutId: true }
+      select: { id: true, date: true, userId: true, isDuplicate: true, plannedWorkoutId: true }
     })
+    let recalculateFrom: Date | null = null
     const pbTypes = await prisma.$transaction(async (tx) => {
+      if (workout) recalculateFrom = await promoteBestDuplicate(tx, workout)
       const types = workout ? await pbDetectionService.removeForWorkout(userId, workout.id, tx) : []
       await tx.workout.deleteMany({ where })
       await resetPlanWithoutActivities(tx, workout?.plannedWorkoutId)
@@ -95,9 +98,9 @@ export const WhoopService = {
     await pbDetectionService.rebuildPBs(userId, pbTypes)
     console.log(`[WhoopService] Deleted workout ${workoutId}`)
 
-    if (workout && !workout.isDuplicate) {
+    if (recalculateFrom) {
       try {
-        await recalculateStressAfterDate(userId, workout.date)
+        await recalculateStressAfterDate(userId, recalculateFrom)
       } catch (error) {
         console.error('[WhoopService] Failed to recalculate training load after delete:', error)
       }

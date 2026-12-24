@@ -6,14 +6,11 @@
     @update:open="$emit('update:modelValue', $event)"
   >
     <template #body>
-      <div class="p-6 space-y-4">
-        <div
-          v-if="weekLabel"
-          class="flex items-center gap-2 p-3 bg-primary/5 text-primary rounded-lg border border-primary/10"
-        >
-          <UIcon name="i-heroicons-calendar" class="w-5 h-5 flex-shrink-0" />
+      <div class="space-y-4">
+        <div v-if="weekLabel" class="flex items-center gap-2 p-3 bg-muted text-primary rounded-lg">
+          <UIcon name="i-ph-calendar-blank-bold" class="w-5 h-5 flex-shrink-0" />
           <div>
-            <div class="text-xs font-semibold opacity-70">{{ t('ai_planning_for') }}</div>
+            <div class="text-xs font-semibold text-muted">{{ t('ai_planning_for') }}</div>
             <div class="font-medium">{{ weekLabel }}</div>
           </div>
         </div>
@@ -40,6 +37,7 @@
             <div
               v-for="workout in workouts"
               :key="workout.id"
+              data-mouse-shortcut
               class="flex items-center gap-2 p-2 hover:bg-muted rounded cursor-pointer"
               @click="
                 () => {
@@ -48,6 +46,7 @@
               "
             >
               <UCheckbox
+                :aria-label="workout.title"
                 :model-value="selectedIds.includes(workout.id)"
                 @update:model-value="toggleAnchor(workout.id)"
                 @click.stop
@@ -64,7 +63,7 @@
                     })
                   }}</span>
                 </div>
-                <div class="text-muted truncate">{{ workout.type }}</div>
+                <div class="text-muted truncate">{{ activityTypeLabel(workout.type) }}</div>
               </div>
             </div>
           </div>
@@ -73,7 +72,7 @@
         <div class="flex justify-end gap-2 mt-4">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 void $emit('update:modelValue', false)
@@ -84,7 +83,7 @@
           <UButton
             color="primary"
             :loading="loading"
-            icon="i-heroicons-sparkles"
+            icon="i-ph-sparkle-bold"
             @click="
               () => {
                 void generatePlan()
@@ -100,7 +99,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
+
+  const { activityTypeLabel } = useEnumLabel()
 
   const { t } = useTranslate('plans')
   const { formatLocalizedDate } = useLocalizedDate()

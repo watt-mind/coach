@@ -11,7 +11,7 @@
 
         <div class="flex shrink-0 flex-col items-end gap-2">
           <UButton
-            icon="i-heroicons-x-mark"
+            icon="i-ph-x-bold"
             color="neutral"
             variant="ghost"
             size="sm"
@@ -45,7 +45,13 @@
       <div class="space-y-6">
         <div class="flex items-center justify-between">
           <p class="text-sm text-muted">{{ t('training_load_desc_90') }}</p>
-          <USelect v-model="selectedPeriod" :items="periodOptions" size="xs" class="w-32 sm:w-36" />
+          <USelect
+            v-model="selectedPeriod"
+            :aria-label="$t({ key: 'time_period', ns: 'a11y' })"
+            :items="periodOptions"
+            size="xs"
+            class="w-32 sm:w-36"
+          />
         </div>
 
         <!-- PMC Chart -->
@@ -57,7 +63,7 @@
             to="/performance"
             color="primary"
             variant="solid"
-            icon="i-heroicons-chart-bar"
+            icon="i-ph-chart-bar-bold"
             trailing
             >{{ t('training_load_view_full') }}</UButton
           >

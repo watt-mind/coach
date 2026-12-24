@@ -11,14 +11,14 @@
     <template #header>
       <div class="flex items-center justify-between w-full">
         <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-          <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary-500" />
+          <UIcon name="i-ph-sparkle-bold" class="w-5 h-5 text-primary" />
           {{ t('ai_logger_title') }}
         </h3>
         <UButton
           :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
           color="neutral"
           variant="ghost"
-          icon="i-heroicons-x-mark"
+          icon="i-ph-x-bold"
           @click="
             () => {
               isOpen = false
@@ -36,22 +36,28 @@
 
         <UTextarea
           v-model="query"
+          :aria-label="t('ai_logger_placeholder')"
           :placeholder="t('ai_logger_placeholder')"
           :rows="4"
+          :maxlength="2000"
           class="w-full"
           autofocus
         />
 
         <div class="flex items-center gap-2">
           <span class="text-xs font-medium text-muted">{{ t('target_meal') }}</span>
-          <USelect v-model="mealType" :items="mealTypes" size="xs" color="neutral" variant="soft" />
+          <USelect
+            v-model="mealType"
+            :aria-label="t('target_meal')"
+            :items="mealTypes"
+            size="xs"
+            color="neutral"
+            variant="soft"
+          />
         </div>
 
-        <div
-          v-if="error"
-          class="p-3 bg-error-50 dark:bg-error-950/20 rounded-lg border border-error-100 dark:border-error-900/50"
-        >
-          <p class="text-xs text-error-600 dark:text-error-400 font-semibold">{{ error }}</p>
+        <div v-if="error" class="p-3 bg-error/5 rounded-lg">
+          <p class="text-xs text-error font-semibold">{{ error }}</p>
         </div>
       </div>
     </template>
@@ -60,7 +66,7 @@
       <div class="flex justify-end gap-2 w-full">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isOpen = false
@@ -71,7 +77,7 @@
         </UButton>
         <UButton
           color="primary"
-          icon="i-heroicons-sparkles"
+          icon="i-ph-sparkle-bold"
           :loading="loading"
           :disabled="!query.trim()"
           @click="
@@ -91,7 +97,10 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('nutrition')
+  const { showQuotaPaywall } = useQuotaPaywall()
   const props = defineProps<{
     nutritionId?: string
     date: string
@@ -160,7 +169,11 @@
         error.value = res.message || t.value('ai_parse_error')
       }
     } catch (e: any) {
-      error.value = e.data?.message || t.value('ai_coach_error')
+      if ((e?.statusCode ?? e?.status) === 429) {
+        await showQuotaPaywall({ operation: 'nutrition_log', reason: 'quota_exceeded' })
+        return
+      }
+      error.value = serverError(e) || t.value('ai_coach_error')
     } finally {
       loading.value = false
     }

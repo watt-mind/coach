@@ -152,28 +152,43 @@ export const WITHINGS_RATE_LIMIT_MAX_BACKOFF_MS = 60 * 60 * 1000
 export const WITHINGS_RATE_LIMIT_MIN_PROVIDER_BACKOFF_MS = 30 * 1000
 
 /**
- * How many times a single ingest may defer itself before it stops re-enqueueing.
+ * How many times a single ingest defers itself on the escalating backoff.
  *
- * With the escalation below that is roughly 10m + 20m + 40m + 60m + 60m ~= 3h6 of patience.
- * If the quota still has not cleared after that, something is wrong at a level a longer
- * sleep will not fix; the run gives up and the next webhook / scheduled sync picks the
- * window back up (ingestion is idempotent upserts over a date range, so nothing is lost).
+ * With the escalation below that is roughly 10m + 20m + 40m + 60m + 60m ~= 3h10 of patience.
  */
 export const WITHINGS_MAX_RATE_LIMIT_DEFERRALS = 5
 
 /**
- * Minimum gap between two Withings HTTP calls issued by this process.
- *
- * Withings' quota is per *application*, not per user, so every concurrent ingest run
- * competes for the same budget. The worst offender is a single run: fetchWithingsIntraday
- * is called once per workout in a loop, so one ingest can fire dozens of requests back to
- * back. Pacing them in-process removes that burst. Set WITHINGS_MIN_REQUEST_INTERVAL_MS=0
- * to disable (tests do this).
- *
- * Note this is a per-process pacer — it cannot cap concurrency *across* runs. See the
- * CW-334 PR for the follow-up on a Withings-specific queue.
+ * The wait before the one last try after those. Nothing scheduled re-reads Withings and a later
+ * webhook covers other dates, so this delayed run is what recovers the window after a long
+ * outage. If it is rate limited too, the window is abandoned and reported.
  */
-const DEFAULT_WITHINGS_MIN_REQUEST_INTERVAL_MS = 250
+export const WITHINGS_RATE_LIMIT_RECOVERY_DELAY_MS = 6 * 60 * 60 * 1000
+
+/** Shown once no further run is coming for the window. */
+export const WITHINGS_RATE_LIMIT_ABANDONED_MESSAGE =
+  'Rate limited by Withings and the sync was given up. Sync Withings again to fetch this data.'
+
+/**
+ * Request pacing: a token bucket. Withings allows 120 requests per minute for the whole
+ * application ("The standard Withings API enforces a 120 requests-per-minute limit across your
+ * application", developer.withings.com, Notifications overview).
+ *
+ * Up to WITHINGS_REQUEST_BURST requests start at once, so a single-measurement webhook sync does
+ * not wait at all. After that one starts every WITHINGS_MIN_REQUEST_INTERVAL_MS. With the
+ * defaults at most 15 + 100 = 115 requests start in any minute, which leaves room for the few
+ * connect-time calls that do not come through here. Requests in flight do not hold each other
+ * up.
+ *
+ * Concurrent ingest runs (the withings-ingestion queue allows 2) share the bucket in the order
+ * they ask, so sustained throughput is 100 requests per minute between them, about 1500 within
+ * one run's 15-minute maxDuration. Each process has its own bucket: more than one worker process
+ * needs a proportionally longer interval. 0 disables pacing.
+ */
+const DEFAULT_WITHINGS_MIN_REQUEST_INTERVAL_MS = 600
+const WITHINGS_REQUEST_BURST = 15
+/** Applies from the moment a request is sent, not while it waits for the bucket. */
+export const WITHINGS_REQUEST_TIMEOUT_MS = 30_000
 
 function getWithingsMinRequestIntervalMs(): number {
   const raw = process.env.WITHINGS_MIN_REQUEST_INTERVAL_MS
@@ -182,32 +197,25 @@ function getWithingsMinRequestIntervalMs(): number {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_WITHINGS_MIN_REQUEST_INTERVAL_MS
 }
 
-let withingsRequestGate: Promise<unknown> = Promise.resolve()
-let lastWithingsRequestAt = 0
+/** When the bucket is full again, in `performance.now()` time. Every request pushes it one interval further out. */
+let withingsBucketFullAt = 0
 
-/**
- * fetch() for the Withings API, serialised behind the pacer above so callers queue up
- * instead of all firing at once.
- */
+/** fetch() for the Withings API, paced by the bucket above and bounded by a timeout. */
 async function withingsFetch(url: string, init?: RequestInit): Promise<Response> {
   const intervalMs = getWithingsMinRequestIntervalMs()
-  if (intervalMs <= 0) {
-    return await fetch(url, init)
-  }
-
-  const send = withingsRequestGate.then(async () => {
-    const waitMs = lastWithingsRequestAt + intervalMs - Date.now()
+  if (intervalMs > 0) {
+    // Not Date.now(): a clock that is set back would hold up every request until it catches up
+    const now = performance.now()
+    const fullAt = Math.max(withingsBucketFullAt, now)
+    // Reserved before the first await, so concurrent callers never get the same token.
+    withingsBucketFullAt = fullAt + intervalMs
+    const waitMs = fullAt - (WITHINGS_REQUEST_BURST - 1) * intervalMs - now
     if (waitMs > 0) {
       await new Promise((resolve) => setTimeout(resolve, waitMs))
     }
-    lastWithingsRequestAt = Date.now()
-    return await fetch(url, init)
-  })
+  }
 
-  // Keep the chain alive even if this request rejects, otherwise one failure would
-  // permanently poison the gate for every later caller in the process.
-  withingsRequestGate = send.catch(() => undefined)
-  return await send
+  return await fetch(url, { ...init, signal: AbortSignal.timeout(WITHINGS_REQUEST_TIMEOUT_MS) })
 }
 
 /**
@@ -333,7 +341,7 @@ export interface WithingsRateLimitDeferral {
   /** Safe to persist on Integration.errorMessage and show to the user. */
   message: string
   delayMs: number
-  /** False once WITHINGS_MAX_RATE_LIMIT_DEFERRALS has been reached. */
+  /** False once the last try after WITHINGS_MAX_RATE_LIMIT_DEFERRALS was rate limited too. */
   shouldReenqueue: boolean
   nextDeferralCount: number
   syncStatus: 'RATE_LIMITED'
@@ -358,19 +366,26 @@ export function buildWithingsRateLimitDeferral(
   if (!isWithingsRateLimitError(error)) return null
 
   const deferralCount = Math.max(0, Math.floor(context.deferralCount ?? 0))
-  const shouldReenqueue = deferralCount < WITHINGS_MAX_RATE_LIMIT_DEFERRALS
-  const delayMs = resolveWithingsDeferralDelayMs(
-    deferralCount,
-    error.retryAfterSource === 'provider' ? error.retryAfterMs : null,
-    options.random
-  )
+  const shouldReenqueue = deferralCount <= WITHINGS_MAX_RATE_LIMIT_DEFERRALS
+  const delayMs =
+    deferralCount === WITHINGS_MAX_RATE_LIMIT_DEFERRALS
+      ? Math.round(
+          WITHINGS_RATE_LIMIT_RECOVERY_DELAY_MS * (1 + 0.2 * (options.random ?? Math.random)())
+        )
+      : resolveWithingsDeferralDelayMs(
+          deferralCount,
+          error.retryAfterSource === 'provider' ? error.retryAfterMs : null,
+          options.random
+        )
 
   const minutes = Math.max(1, Math.round(delayMs / 60_000))
+  const wait =
+    minutes < 120
+      ? `${minutes} minute${minutes === 1 ? '' : 's'}`
+      : `${Math.round(minutes / 60)} hours`
   const message = shouldReenqueue
-    ? `Rate limited by Withings. Sync is deferred and will resume automatically in ~${minutes} minute${
-        minutes === 1 ? '' : 's'
-      }.`
-    : `Rate limited by Withings. Sync was deferred ${WITHINGS_MAX_RATE_LIMIT_DEFERRALS} times without the quota clearing; it will resume on the next sync.`
+    ? `Rate limited by Withings. Sync is deferred and will resume automatically in ~${wait}.`
+    : WITHINGS_RATE_LIMIT_ABANDONED_MESSAGE
 
   return {
     message,
@@ -461,7 +476,7 @@ export async function refreshWithingsToken(integration: Integration): Promise<In
   const data = await response.json()
 
   if (data.status !== 0) {
-    console.error('Withings token refresh failed:', data)
+    console.error('Withings token refresh failed:', { status: data.status })
 
     // CW-334: 601 used to be bundled in with 401 below, which marked a perfectly healthy
     // integration FAILED and told the user to reconnect Withings — for a rate limit. It is
@@ -910,7 +925,7 @@ export function normalizeWithingsWorkout(workout: WithingsWorkout, userId: strin
     3: 'Hike',
     6: 'Ride', // Cycling
     7: 'Swim',
-    9: 'Ski', // Downhill
+    9: 'AlpineSki', // Downhill
     10: 'Rowing',
     11: 'Elliptical',
     16: 'WeightTraining', // Fitness

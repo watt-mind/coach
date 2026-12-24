@@ -25,7 +25,7 @@ PORT="$(ticket_port "$TICKET")"
   || die "no .env in $CHECKOUT — generate it with: bin/worktree-up.sh $NAME"
 
 if port_in_use "$PORT"; then
-  die "port $PORT is already in use — that is $TICKET's dev server, stop it before starting another"
+  die "port $PORT is already in use — likely $TICKET's dev server, or an unrelated process. See which with: lsof -nP -iTCP:$PORT -sTCP:LISTEN"
 fi
 
 info "starting the dev server for $TICKET on http://localhost:$PORT"

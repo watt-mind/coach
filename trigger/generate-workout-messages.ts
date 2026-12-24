@@ -1,3 +1,4 @@
+import { getPreferredAthleteName } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
@@ -45,7 +46,7 @@ export const generateWorkoutMessagesTask = task({
     const workout = await prisma.plannedWorkout.findUnique({
       where: { id: plannedWorkoutId },
       include: {
-        user: { select: { name: true, aiPersona: true } }
+        user: { select: { name: true, nickname: true, aiPersona: true } }
       }
     })
 
@@ -63,7 +64,7 @@ export const generateWorkoutMessagesTask = task({
     
     PARAMETERS:
     - Tone: ${tone || workout.user.aiPersona || 'Motivational'}
-    - Athlete Name: ${workout.user.name || 'Athlete'}
+    - Athlete Name: ${getPreferredAthleteName(workout.user)}
     - Additional Context: ${context || 'Focus on form and consistency.'}
     
     INSTRUCTIONS:

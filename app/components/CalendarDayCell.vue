@@ -2,14 +2,17 @@
   <div
     ref="dayCell"
     data-testid="calendar-day-cell"
+    role="group"
+    :aria-label="dayLabel"
     :data-date="dayDateKey"
     :data-fuel-state="fuelState ?? ''"
-    class="min-h-[150px] p-2 bg-default transition-colors flex flex-col relative"
+    class="min-h-[150px] p-2 transition-colors flex flex-col relative"
     :class="{
-      'opacity-50': isOtherMonth,
-      'bg-blue-50 dark:bg-blue-900/20 z-10 shadow-md': isToday,
+      'bg-muted': isOtherMonth && !isDayDragOver,
+      'bg-default': !isOtherMonth && !isDayDragOver,
+      'z-10 ring-2 ring-primary ring-inset': isToday,
       'today-cell': isToday,
-      'bg-elevated ring-2 ring-primary-500 ring-inset': isDayDragOver
+      'bg-elevated ring-2 ring-primary ring-inset': isDayDragOver
     }"
     @dragover.prevent="onDayDragOver"
     @dragenter.prevent="onDayDragEnter"
@@ -23,8 +26,7 @@
           <span
             class="text-xs font-semibold flex items-center justify-center w-6 h-6"
             :class="{
-              'bg-blue-500 text-white dark:bg-blue-400 dark:text-gray-900 rounded-full shadow-sm':
-                isToday,
+              'bg-primary text-inverted rounded-full': isToday,
               'text-muted': isOtherMonth,
               'text-highlighted': !isOtherMonth && !isToday
             }"
@@ -35,21 +37,24 @@
           <!-- Fuel State Dot -->
           <div
             v-if="fuelState && settings?.showFuelState !== false"
-            class="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-gray-900"
+            class="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full border-2 border-(--ui-bg)"
             :class="{
-              'bg-blue-500': fuelState === 1,
-              'bg-orange-500': fuelState === 2,
-              'bg-red-500': fuelState === 3
+              'bg-data-blue': fuelState === 1,
+              'bg-data-orange': fuelState === 2,
+              'bg-data-red': fuelState === 3
             }"
+            role="img"
             :title="t('calendar_cell_fuel_state', { state: fuelState })"
+            :aria-label="t('calendar_cell_fuel_state', { state: fuelState })"
           />
         </div>
 
         <!-- Wellness Metrics -->
         <button
           v-if="dayWellness && settings?.showWellness !== false"
-          class="flex flex-wrap items-center gap-1.5 text-2xs text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors cursor-pointer"
+          class="flex items-center gap-2 whitespace-nowrap text-2xs tabular-nums text-muted hover:text-default transition-colors cursor-pointer"
           :title="t('calendar_cell_view_wellness')"
+          :aria-label="wellnessLabel"
           @click="
             () => {
               void $emit('wellness-click', date)
@@ -57,20 +62,12 @@
           "
         >
           <span v-if="dayWellness.hrv != null" class="flex items-center gap-0.5">
-            <UIcon name="i-heroicons-heart" class="w-2.5 h-2.5" />
+            <UIcon name="i-ph-heart-bold" class="w-2.5 h-2.5" />
             <span class="font-medium">{{ Math.round(dayWellness.hrv) }}</span>
           </span>
           <span v-if="dayWellness.hoursSlept != null" class="flex items-center gap-0.5">
-            <UIcon name="i-heroicons-moon" class="w-2.5 h-2.5" />
+            <UIcon name="i-ph-moon-bold" class="w-2.5 h-2.5" />
             <span class="font-medium">{{ dayWellness.hoursSlept.toFixed(1) }}</span>
-          </span>
-          <span v-if="dayWellness.restingHr != null" class="flex items-center gap-0.5">
-            <UIcon name="i-heroicons-heart-20-solid" class="w-2.5 h-2.5" />
-            <span class="font-medium">{{ dayWellness.restingHr }}</span>
-          </span>
-          <span v-if="dayWellness.weight != null" class="flex items-center gap-0.5">
-            <UIcon name="i-heroicons-scale" class="w-2.5 h-2.5" />
-            <span class="font-medium">{{ formatWeight(dayWellness.weight, false) }}</span>
           </span>
         </button>
       </div>
@@ -82,32 +79,154 @@
         <div v-if="group.type === 'spacer'" :class="group.class" aria-hidden="true" />
 
         <div v-else class="flex flex-col gap-1 shrink-0">
-          <button
+          <div
             v-for="activity in group.activities"
             :key="activity.id"
-            class="w-full shrink-0 text-left px-2 py-1 rounded text-xs hover:bg-elevated transition-colors group relative cursor-pointer"
-            :class="{
-              'bg-green-50 dark:bg-green-900/20':
-                activity.source === 'completed' && !activity.plannedWorkoutId,
-              'bg-blue-50 dark:bg-blue-900/20':
-                (activity.source === 'completed' && activity.plannedWorkoutId) ||
-                (activity.source === 'planned' && activity.status === 'completed_plan'),
-              'bg-amber-50 dark:bg-amber-900/20':
-                activity.source === 'planned' && activity.status === 'planned',
-              'bg-red-50 dark:bg-red-900/20': activity.status === 'missed',
-              'bg-muted/50 border-dashed border-accented': activity.source === 'note',
-              'ring-2 ring-primary-500 ring-offset-1': isDragOver === activity.id
-            }"
-            @click="
-              () => {
-                void $emit('activity-click', activity)
-              }
-            "
+            class="group relative shrink-0"
             @dragover.prevent="onDragOver"
             @dragleave="onDragLeave"
             @drop.stop="(e) => onDrop(e, activity)"
           >
+            <button
+              type="button"
+              class="w-full shrink-0 text-left px-2 py-1.5 rounded-lg text-xs hover:bg-elevated transition-colors cursor-pointer"
+              :class="{
+                'bg-muted':
+                  activity.source === 'completed' ||
+                  (activity.source === 'planned' && activity.status === 'completed_plan'),
+                'bg-default ring-1 ring-inset ring-accented':
+                  activity.source === 'planned' && activity.status === 'planned',
+                'bg-default ring-1 ring-inset ring-error/50': activity.status === 'missed',
+                'border border-dashed border-accented': activity.source === 'note',
+                'ring-2 ring-primary ring-offset-1': isDragOver === activity.id
+              }"
+              @click="
+                () => {
+                  void $emit('activity-click', activity)
+                }
+              "
+            >
+              <div>
+                <div class="min-w-0">
+                  <!-- Title -->
+                  <div class="flex min-w-0 items-start gap-1.5 font-medium" :title="activity.title">
+                    <UiSportIcon
+                      v-if="activity.source !== 'note'"
+                      :type="activity.type"
+                      size="xs"
+                      class="shrink-0"
+                    />
+                    <span class="line-clamp-2 min-w-0 break-words leading-4 text-highlighted">{{
+                      activity.title
+                    }}</span>
+                    <UIcon
+                      v-if="activity.isWeeklyNote"
+                      name="i-ph-calendar-dots-bold"
+                      class="w-3 h-3 shrink-0 text-muted"
+                      :title="t('calendar_cell_weekly_note')"
+                    />
+                  </div>
+
+                  <span v-if="statusKey(activity)" class="sr-only">
+                    {{ $t({ key: statusKey(activity)!, ns: 'a11y' }) }}
+                  </span>
+
+                  <!-- Note Category -->
+                  <div
+                    v-if="activity.source === 'note' && activity.category"
+                    class="text-xs capitalize text-muted font-medium"
+                  >
+                    {{ enumLabel(activity.category) }}
+                  </div>
+
+                  <!-- Metrics -->
+                  <div
+                    v-if="activity.source !== 'note' && activityMetrics(activity).length"
+                    class="mt-1 flex flex-wrap items-center gap-x-1.5 text-2xs tabular-nums text-muted"
+                  >
+                    <span
+                      class="size-1.5 shrink-0 rounded-full"
+                      :class="{
+                        'bg-success': activity.source === 'completed' && !activity.plannedWorkoutId,
+                        'bg-info':
+                          (activity.source === 'completed' && activity.plannedWorkoutId) ||
+                          (activity.source === 'planned' && activity.status === 'completed_plan'),
+                        'bg-warning':
+                          activity.source === 'planned' && activity.status === 'planned',
+                        'bg-error': activity.status === 'missed'
+                      }"
+                    />
+                    <span v-for="metric in activityMetrics(activity)" :key="metric">{{
+                      metric
+                    }}</span>
+                  </div>
+
+                  <!-- Training Stress Metrics (CTL/ATL/TSB) for completed workouts -->
+                  <div
+                    v-if="
+                      activity.source === 'completed' &&
+                      (activity.ctl || activity.atl) &&
+                      settings?.showTrainingStress
+                    "
+                    class="flex flex-wrap items-center gap-x-1.5 text-2xs text-muted mt-0.5"
+                  >
+                    <UTooltip v-if="activity.ctl" :text="t('calendar_cell_ctl')">
+                      <span class="flex items-center gap-0.5">
+                        <span class="text-muted font-semibold">CTL</span>
+                        <span>{{ activity.ctl.toFixed(0) }}</span>
+                      </span>
+                    </UTooltip>
+                    <UTooltip v-if="activity.atl" :text="t('calendar_cell_atl')">
+                      <span class="flex items-center gap-0.5">
+                        <span class="text-muted font-semibold">ATL</span>
+                        <span>{{ activity.atl.toFixed(0) }}</span>
+                      </span>
+                    </UTooltip>
+                    <UTooltip
+                      v-if="activity.ctl && activity.atl"
+                      :text="
+                        t('calendar_cell_tsb', {
+                          status: getTSBTooltip(activity.ctl - activity.atl)
+                        })
+                      "
+                    >
+                      <span class="flex items-center gap-0.5">
+                        <span class="font-semibold">TSB</span>
+                        <span :class="getTSBColor(activity.ctl - activity.atl)">
+                          {{ activity.ctl - activity.atl > 0 ? '+' : ''
+                          }}{{ (activity.ctl - activity.atl).toFixed(0) }}
+                        </span>
+                      </span>
+                    </UTooltip>
+                  </div>
+
+                  <!-- Mini Workout Chart (Structured Planned) -->
+                  <div
+                    v-if="activity.source === 'planned' && hasActivityChartPreview(activity)"
+                    class="mt-1.5"
+                  >
+                    <MiniWorkoutChart
+                      :workout="activity"
+                      :sport-settings="getActivityZones(activity)"
+                      :preference="getActivityChartPreference(activity)"
+                      class="w-full h-6"
+                    />
+                  </div>
+
+                  <!-- Mini Zone Chart (Completed Streams) -->
+                  <div v-if="activity.source === 'completed' && activity.hasStreams" class="mt-1.5">
+                    <MiniZoneChart
+                      :workout-id="activity.id"
+                      :auto-load="false"
+                      :stream-data="streams?.[activity.id]"
+                      :user-zones="getActivityZones(activity)"
+                    />
+                  </div>
+                </div>
+              </div>
+            </button>
             <div
+              data-mouse-extra
               class="absolute top-0 right-0 z-10 flex items-center gap-0.5 p-1 opacity-0 transition-opacity group-hover:opacity-100"
             >
               <UButton
@@ -115,7 +234,7 @@
                 size="xs"
                 color="neutral"
                 variant="ghost"
-                icon="i-heroicons-document-plus"
+                icon="i-ph-file-plus-bold"
                 :loading="savingActivityId === activity.id"
                 :disabled="savingActivityId === activity.id"
                 :title="
@@ -136,217 +255,10 @@
                 @dragstart.stop="(e) => onDragStart(e, activity)"
                 @click.stop
               >
-                <UIcon name="i-heroicons-bars-2" class="w-3 h-3 text-dimmed" />
+                <UIcon name="i-ph-dots-six-bold" class="w-3 h-3 text-dimmed" />
               </div>
             </div>
-
-            <!-- Status Dot -->
-            <div class="flex items-start gap-1.5">
-              <div
-                class="w-2 h-2 rounded-full mt-0.5 flex-shrink-0"
-                :class="{
-                  'bg-green-500': activity.source === 'completed' && !activity.plannedWorkoutId,
-                  'bg-blue-500':
-                    (activity.source === 'completed' && activity.plannedWorkoutId) ||
-                    (activity.source === 'planned' && activity.status === 'completed_plan'),
-                  'bg-amber-500': activity.source === 'planned' && activity.status === 'planned',
-                  'bg-red-500': activity.status === 'missed',
-                  'bg-gray-400 dark:bg-gray-600': activity.source === 'note'
-                }"
-              />
-
-              <div class="flex-1 min-w-0">
-                <!-- Title -->
-                <div class="font-medium flex items-center gap-1 min-w-0" :title="activity.title">
-                  <span class="truncate">{{ activity.title }}</span>
-                  <UIcon
-                    v-if="activity.isWeeklyNote"
-                    name="i-heroicons-calendar-days"
-                    class="w-3 h-3 shrink-0 text-primary-500"
-                    :title="t('calendar_cell_weekly_note')"
-                  />
-                </div>
-
-                <!-- Note Category -->
-                <div
-                  v-if="activity.source === 'note' && activity.category"
-                  class="text-xs capitalize text-muted font-medium"
-                >
-                  {{ activity.category }}
-                </div>
-
-                <!-- Metrics -->
-                <div
-                  v-if="
-                    activity.duration ||
-                    activity.plannedDuration ||
-                    activity.distance ||
-                    activity.plannedDistance ||
-                    activity.averageHr ||
-                    activity.tss ||
-                    activity.trimp ||
-                    activity.plannedTss ||
-                    getActivityStartTime(activity)
-                  "
-                  class="flex items-center gap-1 text-2xs text-muted mt-0.5 flex-wrap"
-                >
-                  <span
-                    v-if="getActivityStartTime(activity)"
-                    class="inline-flex items-center gap-0.5 text-primary-600 dark:text-primary-400 font-medium mr-1"
-                  >
-                    <UIcon name="i-heroicons-clock" class="w-2.5 h-2.5" />
-                    <span>{{ getActivityStartTime(activity) }}</span>
-                  </span>
-
-                  <template
-                    v-for="(item, i) in [
-                      activity.duration || activity.plannedDuration
-                        ? {
-                            label: formatDuration(
-                              activity.duration || activity.plannedDuration || 0
-                            )
-                          }
-                        : null,
-                      activity.distance || activity.plannedDistance
-                        ? {
-                            label: formatDistance(
-                              activity.distance || activity.plannedDistance || 0
-                            )
-                          }
-                        : null,
-                      activity.averageHr
-                        ? {
-                            label: Math.round(activity.averageHr).toString(),
-                            icon: 'i-heroicons-heart',
-                            class: 'text-red-500 dark:text-red-400'
-                          }
-                        : null,
-                      activity.tss || activity.trimp || activity.plannedTss
-                        ? {
-                            label: Math.round(
-                              activity.tss ?? activity.trimp ?? activity.plannedTss ?? 0
-                            ).toString(),
-                            dot: true,
-                            dotClass:
-                              activity.source === 'completed' ? 'bg-green-500' : 'bg-amber-500'
-                          }
-                        : null
-                    ].filter(Boolean)"
-                    :key="i"
-                  >
-                    <template v-if="item">
-                      <span v-if="i > 0" class="opacity-50 text-2xs mx-0.5">•</span>
-                      <span class="flex items-center gap-0.5" :class="item.class">
-                        <UIcon v-if="item.icon" :name="item.icon" class="w-2.5 h-2.5" />
-                        <div
-                          v-if="item.dot"
-                          class="w-2.5 h-0.5 rounded-full"
-                          :class="item.dotClass"
-                        />
-                        <span>{{ item.label }}</span>
-                      </span>
-                    </template>
-                  </template>
-                </div>
-
-                <!-- Training Stress Metrics (CTL/ATL/TSB) for completed workouts -->
-                <div
-                  v-if="
-                    activity.source === 'completed' &&
-                    (activity.ctl || activity.atl) &&
-                    settings?.showTrainingStress !== false
-                  "
-                  class="flex flex-wrap items-center gap-x-1.5 text-2xs text-muted mt-0.5"
-                >
-                  <UTooltip v-if="activity.ctl" :text="t('calendar_cell_ctl')">
-                    <span class="flex items-center gap-0.5">
-                      <span class="text-purple-600 dark:text-purple-400 font-semibold">CTL</span>
-                      <span>{{ activity.ctl.toFixed(0) }}</span>
-                    </span>
-                  </UTooltip>
-                  <UTooltip v-if="activity.atl" :text="t('calendar_cell_atl')">
-                    <span class="flex items-center gap-0.5">
-                      <span class="text-yellow-600 dark:text-yellow-400 font-semibold">ATL</span>
-                      <span>{{ activity.atl.toFixed(0) }}</span>
-                    </span>
-                  </UTooltip>
-                  <UTooltip
-                    v-if="activity.ctl && activity.atl"
-                    :text="
-                      t('calendar_cell_tsb', { status: getTSBTooltip(activity.ctl - activity.atl) })
-                    "
-                  >
-                    <span class="flex items-center gap-0.5">
-                      <span class="font-semibold" :class="getTSBColor(activity.ctl - activity.atl)"
-                        >TSB</span
-                      >
-                      <span :class="getTSBColor(activity.ctl - activity.atl)">
-                        {{ activity.ctl - activity.atl > 0 ? '+' : ''
-                        }}{{ (activity.ctl - activity.atl).toFixed(0) }}
-                      </span>
-                    </span>
-                  </UTooltip>
-                </div>
-
-                <!-- Planned Indicator Badge -->
-                <div
-                  v-if="activity.source === 'completed' && activity.plannedWorkoutId"
-                  class="mt-1"
-                >
-                  <UBadge color="primary" variant="subtle" size="xs">
-                    <UIcon name="i-heroicons-calendar" class="w-3 h-3" />
-                    <span class="ml-0.5">{{ t('calendar_cell_planned') }}</span>
-                  </UBadge>
-                </div>
-
-                <!-- Linked Planned Workout Details -->
-                <div
-                  v-if="activity.linkedPlannedWorkout"
-                  class="mt-1.5 ml-2 pl-2 border-l-2 border-primary-200 dark:border-primary-800 space-y-0.5 opacity-80"
-                >
-                  <div class="flex items-center gap-1">
-                    <UIcon name="i-heroicons-link" class="w-2.5 h-2.5 text-primary-500 shrink-0" />
-                    <div
-                      class="text-2xs text-primary-700 dark:text-primary-300 truncate font-medium"
-                    >
-                      {{ activity.linkedPlannedWorkout?.title }}
-                    </div>
-                  </div>
-                  <div class="text-2xs text-muted pl-3.5">
-                    <span v-if="activity.linkedPlannedWorkout?.duration">{{
-                      formatDuration(activity.linkedPlannedWorkout?.duration)
-                    }}</span>
-                    <span v-if="activity.linkedPlannedWorkout?.tss">
-                      • {{ Math.round(activity.linkedPlannedWorkout?.tss || 0) }} TSS</span
-                    >
-                  </div>
-                </div>
-
-                <!-- Mini Workout Chart (Structured Planned) -->
-                <div
-                  v-if="activity.source === 'planned' && hasActivityChartPreview(activity)"
-                  class="mt-1.5"
-                >
-                  <MiniWorkoutChart
-                    :workout="activity"
-                    :sport-settings="getActivityZones(activity)"
-                    :preference="getActivityChartPreference(activity)"
-                    class="w-full h-6 opacity-75"
-                  />
-                </div>
-
-                <!-- Mini Zone Chart (Completed Streams) -->
-                <div v-if="activity.source === 'completed' && activity.hasStreams" class="mt-1.5">
-                  <MiniZoneChart
-                    :workout-id="activity.id"
-                    :auto-load="false"
-                    :stream-data="streams?.[activity.id]"
-                    :user-zones="getActivityZones(activity)"
-                  />
-                </div>
-              </div>
-            </div>
-          </button>
+          </div>
         </div>
       </template>
 
@@ -357,36 +269,33 @@
           :key="m.id"
           class="w-full flex items-center gap-1.5 px-1.5 py-0.5 rounded transition-colors text-left mb-0.5 last:mb-0"
           :class="{
-            'bg-yellow-50 dark:bg-yellow-900/30 hover:bg-yellow-100 dark:hover:bg-yellow-900/50':
-              m.source === 'goal',
-            'bg-purple-50 dark:bg-purple-900/30 hover:bg-purple-100 dark:hover:bg-purple-900/50':
-              m.source === 'threshold',
-            'bg-teal-50 dark:bg-teal-900/30 hover:bg-teal-100 dark:hover:bg-teal-900/50':
-              m.source === 'pb'
+            'bg-warning/10 hover:bg-warning/20': m.source === 'goal',
+            'bg-elevated hover:bg-accented': m.source === 'threshold',
+            'bg-success/10 hover:bg-success/20': m.source === 'pb'
           }"
           @click.stop="$emit('activity-click', m)"
         >
           <UIcon
             v-if="m.source === 'goal'"
-            :name="m.priority === 'HIGH' ? 'i-heroicons-star-solid' : 'i-heroicons-flag-solid'"
-            class="w-3 h-3 text-yellow-600 dark:text-yellow-400 shrink-0"
+            :name="m.priority === 'HIGH' ? 'i-ph-star-bold' : 'i-ph-flag-bold'"
+            class="w-3 h-3 text-warning shrink-0"
           />
           <UIcon
             v-if="m.source === 'threshold'"
-            name="i-heroicons-arrow-trending-up"
-            class="w-3 h-3 text-purple-600 dark:text-purple-400 shrink-0"
+            name="i-ph-trend-up-bold"
+            class="w-3 h-3 text-muted shrink-0"
           />
           <UIcon
             v-if="m.source === 'pb'"
-            name="i-heroicons-trophy-solid"
-            class="w-3 h-3 text-teal-600 dark:text-teal-400 shrink-0"
+            name="i-ph-trophy-bold"
+            class="w-3 h-3 text-success shrink-0"
           />
           <span
             class="text-2xs font-semibold truncate"
             :class="{
-              'text-yellow-700 dark:text-yellow-300': m.source === 'goal',
-              'text-purple-700 dark:text-purple-300': m.source === 'threshold',
-              'text-teal-700 dark:text-teal-300': m.source === 'pb'
+              'text-warning': m.source === 'goal',
+              'text-muted': m.source === 'threshold',
+              'text-success': m.source === 'pb'
             }"
           >
             {{ m.title }}
@@ -407,6 +316,7 @@
     <!-- Nutrition Summary (subtle, at bottom) - mt-auto pushes to bottom -->
     <div
       v-if="dayNutrition && settings?.showNutrition !== false"
+      v-press
       class="mt-auto pt-2 border-t border-default text-2xs text-muted cursor-pointer hover:bg-muted transition-colors rounded-b"
       :title="
         dayNutrition.isEstimate
@@ -415,62 +325,24 @@
       "
       @click.stop="$emit('nutrition-click', date)"
     >
-      <div class="grid grid-cols-2 gap-x-2 gap-y-0.5">
-        <div v-if="dayNutrition.caloriesGoal != null" class="flex items-center gap-1">
-          <UIcon
-            name="i-tabler-flame"
-            class="w-3 h-3 shrink-0"
-            :class="getNutritionClass('calories')"
-          />
-          <span class="font-medium" :class="getNutritionClass('calories')">
+      <div v-if="dayNutrition.caloriesGoal != null" class="space-y-1 tabular-nums">
+        <div class="flex items-center justify-between gap-1">
+          <UIcon name="i-ph-fork-knife-bold" class="size-3 shrink-0" />
+          <span class="truncate">
             {{
               dayNutrition.isEstimate
                 ? dayNutrition.caloriesGoal
-                : `${dayNutrition.calories ?? 0}/${dayNutrition.caloriesGoal}`
+                : `${dayNutrition.calories ?? 0} / ${dayNutrition.caloriesGoal}`
             }}
+            kcal
           </span>
         </div>
-        <div v-if="dayNutrition.proteinGoal != null" class="flex items-center gap-1">
-          <UIcon
-            name="i-tabler-egg"
-            class="w-3 h-3 shrink-0"
-            :class="getNutritionClass('protein')"
+        <div v-if="!dayNutrition.isEstimate" class="h-1 overflow-hidden rounded-full bg-elevated">
+          <div
+            class="h-full rounded-full"
+            :class="caloriesBarClass"
+            :style="{ width: `${caloriesPercent}%` }"
           />
-          <span class="font-medium" :class="getNutritionClass('protein')">
-            {{
-              dayNutrition.isEstimate
-                ? Math.round(dayNutrition.proteinGoal)
-                : `${Math.round(dayNutrition.protein ?? 0)}/${Math.round(dayNutrition.proteinGoal)}`
-            }}g
-          </span>
-        </div>
-        <div v-if="dayNutrition.carbsGoal != null" class="flex items-center gap-1">
-          <UIcon
-            name="i-tabler-bread"
-            class="w-3 h-3 shrink-0"
-            :class="getNutritionClass('carbs')"
-          />
-          <span class="font-medium" :class="getNutritionClass('carbs')">
-            {{
-              dayNutrition.isEstimate
-                ? Math.round(dayNutrition.carbsGoal)
-                : `${Math.round(dayNutrition.carbs ?? 0)}/${Math.round(dayNutrition.carbsGoal)}`
-            }}g
-          </span>
-        </div>
-        <div v-if="dayNutrition.fatGoal != null" class="flex items-center gap-1">
-          <UIcon
-            name="i-tabler-droplet"
-            class="w-3 h-3 shrink-0"
-            :class="getNutritionClass('fat')"
-          />
-          <span class="font-medium" :class="getNutritionClass('fat')">
-            {{
-              dayNutrition.isEstimate
-                ? Math.round(dayNutrition.fatGoal)
-                : `${Math.round(dayNutrition.fat ?? 0)}/${Math.round(dayNutrition.fatGoal)}`
-            }}g
-          </span>
         </div>
       </div>
     </div>
@@ -478,9 +350,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import { isSameMonth } from 'date-fns'
   import type { CalendarActivity } from '~/types/calendar'
+  import { getStressScore } from '~~/shared/training-load'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import MiniZoneChart from '~/components/MiniZoneChart.vue'
   import { getSportSettingsForActivity } from '~/utils/sportSettings'
@@ -490,6 +364,8 @@
     hasStructuredWorkoutPreviewData
   } from '~/utils/structuredWorkout'
   import { formatDistance as formatDist } from '~/utils/metrics'
+
+  const { enumLabel } = useEnumLabel()
 
   const { t } = useTranslate('activities')
 
@@ -579,6 +455,26 @@
   }
 
   const dayNumber = computed(() => formatDateUTC(props.date, 'd'))
+  const dayLabel = computed(() => formatDateUTC(props.date, 'PPPP'))
+
+  const wellnessLabel = computed(() =>
+    [
+      t.value('calendar_cell_view_wellness'),
+      dayWellness.value?.hrv != null ? `HRV ${Math.round(dayWellness.value.hrv)}` : null,
+      dayWellness.value?.hoursSlept != null ? `${dayWellness.value.hoursSlept.toFixed(1)} h` : null
+    ]
+      .filter(Boolean)
+      .join(', ')
+  )
+
+  // Said to screen readers, because the dot and the frame only show it by color.
+  function statusKey(activity: CalendarActivity) {
+    if (activity.status === 'missed') return 'status_missed'
+    if (activity.source === 'completed' || activity.status === 'completed_plan')
+      return 'status_completed'
+    if (activity.source === 'planned') return 'status_planned'
+    return null
+  }
   const isDragOver = ref<string | null>(null)
   const isDayDragOver = ref(false)
 
@@ -824,21 +720,6 @@
 
     return null
   })
-
-  const isNutritionCompliant = computed(() => {
-    const nutrition = dayNutrition.value as any
-    if (!nutrition || nutrition.isEstimate) return false
-    const score = nutrition.overallScore || 0
-    return score >= 85
-  })
-
-  const isNutritionNonCompliant = computed(() => {
-    const nutrition = dayNutrition.value as any
-    if (!nutrition || nutrition.isEstimate) return false
-    const score = nutrition.overallScore
-    return score !== null && score < 70
-  })
-
   function formatDuration(seconds: number | undefined | null): string {
     if (typeof seconds !== 'number' || isNaN(seconds)) return ''
 
@@ -855,16 +736,21 @@
     return formatDist(meters, userStore.profile?.distanceUnits || 'Kilometers')
   }
 
-  function getActivityStartTime(activity: CalendarActivity): string {
-    if (activity.source === 'planned' && activity.startTime) {
-      return formatTime(activity.startTime)
-    }
-
-    if (activity.source === 'completed' && activity.date) {
-      return formatTime(activity.date)
-    }
-
-    return ''
+  function activityMetrics(activity: CalendarActivity): string[] {
+    const duration = activity.duration || activity.plannedDuration
+    const distance = activity.distance || activity.plannedDistance
+    const counted = getStressScore(activity)
+    const stress = counted || activity.plannedTss
+    // A load that comes from TRIMP alone keeps its own unit.
+    const isTrimp =
+      counted > 0 && activity.tss == null && !activity.trainingLoad && !activity.hrLoad
+    const load = stress ? `${Math.round(stress)} ${isTrimp ? 'TRIMP' : 'TSS'}` : ''
+    return [
+      activity.source === 'planned' && activity.startTime ? formatTime(activity.startTime) : '',
+      duration ? formatDuration(duration) : '',
+      distance ? formatDistance(distance) : '',
+      load
+    ].filter(Boolean)
   }
 
   function getActivityStartTimeSortKey(activity: CalendarActivity): string {
@@ -876,11 +762,11 @@
   }
 
   function getTSBColor(tsb: number | null): string {
-    if (tsb === null) return 'text-gray-400'
-    if (tsb >= 5) return 'text-green-600 dark:text-green-400'
-    if (tsb >= -10) return 'text-yellow-600 dark:text-yellow-400'
-    if (tsb >= -25) return 'text-blue-600 dark:text-blue-400'
-    return 'text-red-600 dark:text-red-400'
+    if (tsb === null) return 'text-muted'
+    if (tsb >= 5) return 'text-success'
+    if (tsb >= -10) return 'text-warning'
+    if (tsb >= -25) return 'text-info'
+    return 'text-error'
   }
 
   function getTSBTooltip(tsb: number): string {
@@ -892,40 +778,21 @@
     return t.value('calendar_cell_tsb_severe')
   }
 
-  function getNutritionClass(metric: 'calories' | 'protein' | 'carbs' | 'fat'): string {
+  const caloriesPercent = computed(() => {
     const nutrition = dayNutrition.value as any
-    if (!nutrition) return ''
+    if (!nutrition?.caloriesGoal) return 0
+    return Math.min(100, Math.round(((nutrition.calories ?? 0) / nutrition.caloriesGoal) * 100))
+  })
 
-    // Force gray for all future dates to be subtle
+  const caloriesBarClass = computed(() => {
+    const nutrition = dayNutrition.value as any
+    // A day that isn't over yet has no verdict.
     const todayStr = formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
-    const dateStr = formatDateUTC(props.date, 'yyyy-MM-dd')
-    if (dateStr > todayStr) {
-      return 'text-gray-400 dark:text-gray-500'
-    }
+    if (formatDateUTC(props.date, 'yyyy-MM-dd') >= todayStr) return 'bg-data-gray'
 
-    // For estimates on today or past (unlikely but safe), use primary color
-    if (nutrition.isEstimate) {
-      return 'text-primary-500'
-    }
-
-    const actual = nutrition[metric] ?? 0
-    const goal = nutrition[`${metric}Goal` as keyof typeof nutrition]
-
-    if (goal == null) return ''
-
-    const percentage = actual / (goal as number)
-
-    // Within 90-110% of goal is good (green)
-    if (percentage >= 0.9 && percentage <= 1.1) {
-      return 'text-green-600 dark:text-green-400'
-    }
-    // Within 80-120% is okay (amber)
-    else if (percentage >= 0.8 && percentage <= 1.2) {
-      return 'text-amber-600 dark:text-amber-400'
-    }
-    // Outside range is concerning (red)
-    else {
-      return 'text-red-600 dark:text-red-400'
-    }
-  }
+    const ratio = (nutrition?.calories ?? 0) / (nutrition?.caloriesGoal || 1)
+    if (ratio >= 0.9 && ratio <= 1.1) return 'bg-data-green'
+    if (ratio >= 0.8 && ratio <= 1.2) return 'bg-data-amber'
+    return 'bg-data-red'
+  })
 </script>

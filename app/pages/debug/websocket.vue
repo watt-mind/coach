@@ -107,7 +107,7 @@
         <div class="flex flex-wrap gap-4">
           <UButton
             v-if="status === 'Disconnected' || status === 'Error'"
-            icon="i-heroicons-bolt"
+            icon="i-ph-lightning-bold"
             color="primary"
             @click="
               () => {
@@ -120,7 +120,7 @@
 
           <UButton
             v-else
-            icon="i-heroicons-x-mark"
+            icon="i-ph-x-bold"
             color="neutral"
             @click="
               () => {
@@ -132,7 +132,7 @@
           </UButton>
 
           <UButton
-            icon="i-heroicons-trash"
+            icon="i-ph-trash-bold"
             color="neutral"
             variant="ghost"
             @click="

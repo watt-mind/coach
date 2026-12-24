@@ -50,7 +50,8 @@ export function buildCoachJoinExperience(input: {
   return {
     coach: {
       id: user.id,
-      name: profile?.settings?.displayName || user.name || user.email,
+      name:
+        profile?.settings?.displayName || user.name || profile?.settings?.coachingBrand || 'Coach',
       // Used in default headlines: only a name the coach chose for their public page.
       headlineName: profile?.settings?.displayName || profile?.settings?.coachingBrand || null,
       image: user.image || null,

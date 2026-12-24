@@ -1,5 +1,6 @@
 @import 'tailwindcss' theme(static);
 @import '@nuxt/ui';
+@import '@fontsource-variable/inter';
 
 /*
  * `prose` styles raw HTML (v-html, the TipTap editors). Do not put it around <MDC> or
@@ -8,18 +9,38 @@
 @plugin '@tailwindcss/typography';
 
 /* Hallmark · macrostructure: Workbench · genre: atmospheric · tone: athletic
- * theme: custom green-ink · display: Oswald roman · body: Public Sans
+ * theme: custom green-ink · display: Oswald roman · body: Inter
  * nav: N9 edge-aligned · footer: Ft2 statement · enrichment: none
  */
 @theme static {
-  --font-sans: 'Public Sans', sans-serif;
-  --font-display: 'Oswald', 'Public Sans', sans-serif;
+  /* Inter covers Latin and Cyrillic. Japanese and Chinese use the system's own font. */
+  --font-sans:
+    'Inter Variable', system-ui, 'Hiragino Sans', 'PingFang SC', 'Noto Sans JP', 'Noto Sans SC',
+    'Yu Gothic UI', 'Microsoft YaHei', sans-serif;
+  --font-display: 'Oswald', var(--font-sans);
+
+  /* Three weights only: 400 for text, 500 for labels, 600 for headings and numbers. */
+  --font-weight-bold: 600;
 
   --radius-xs: 0.0625rem;
+  /* Two corner sizes: 8px for controls, 12px for cards. The larger names stay as aliases. */
+  --radius-2xl: var(--radius-xl);
+  --radius-3xl: var(--radius-xl);
 
-  /* Smallest text in the app (11px): dense tables, calendar cells and badges. */
-  --text-2xs: 0.6875rem;
+  /* Cards lie flat on the canvas. Only things that float (menus, dialogs) cast a shadow. */
+  --shadow-2xs: 0 0 #0000;
+  --shadow-xs: 0 0 #0000;
+  --shadow-sm: 0 0 #0000;
+  --shadow: 0 0 #0000;
+  --shadow-md: 0 1px 3px rgb(0 0 0 / 0.06);
+  --inset-shadow-sm: 0 0 #0000;
+
+  /* Smallest text in the app (12px): dense tables, calendar cells and badges. */
+  --text-2xs: 0.75rem;
   --text-2xs--line-height: 1rem;
+  /* Labels and secondary text: 13px instead of Tailwind's 12px. */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
 
   --color-green-50: #effdf5;
   --color-green-100: #d9fbe8;
@@ -28,10 +49,22 @@
   --color-green-400: #00dc82;
   --color-green-500: #00c16a;
   --color-green-600: #00a155;
-  --color-green-700: #007f45;
+  --color-green-700: #006b39;
   --color-green-800: #016538;
   --color-green-900: #0a5331;
   --color-green-950: #052e16;
+
+  /* Colours of data (charts, zones, sports). Keep in step with app/utils/chart-colors.ts. */
+  --color-data-green: #0a9150;
+  --color-data-blue: #1f6feb;
+  --color-data-amber: #f2a20c;
+  --color-data-orange: #f0641e;
+  --color-data-red: #e0362c;
+  --color-data-purple: #7c4ddb;
+  --color-data-pink: #d63a8a;
+  --color-data-cyan: #0c9db0;
+  --color-data-indigo: #4f5fe0;
+  --color-data-gray: #8b938e;
 
   /* Same greys as the Nuxt UI neutral (zinc). Tailwind's own grey is blue and clashed in dark mode. */
   --color-gray-50: oklch(98.5% 0 0);
@@ -47,6 +80,92 @@
   --color-gray-950: oklch(14.1% 0.005 285.823);
 }
 
+/* Page background behind the cards. Text on the primary colour stays readable in both themes. */
+:root {
+  /*
+   * Light mode has to hold up next to dark mode: white cards on a clearly tinted page, visible
+   * hairlines, and secondary text one step darker than Nuxt UI's defaults.
+   */
+  --ui-canvas: #e7efea;
+  --ui-border: #cdd5cf;
+  --ui-border-muted: #dde3de;
+  --ui-border-accented: #aab5ad;
+  --ui-text-dimmed: #64646d;
+  --ui-text-muted: var(--ui-color-neutral-600);
+  --ui-text-toned: var(--ui-color-neutral-700);
+  --ui-text: var(--ui-color-neutral-800);
+  --ui-text-highlighted: var(--ui-color-neutral-950);
+  --ui-bg-muted: #f1f5f2;
+  --ui-bg-elevated: #dfe6e1;
+  --ui-bg-accented: #cbd5ce;
+  --ui-primary: var(--ui-color-primary-700);
+  /* The mid greens are too pale on white, so the shades used for text and fills go darker. */
+  --ui-color-primary-500: var(--color-green-700);
+  --ui-color-primary-600: var(--color-green-700);
+  --ui-success: var(--color-green-700);
+  --ui-warning: #9e3f00;
+  --ui-error: var(--color-red-700);
+  --ui-info: var(--color-blue-700);
+}
+
+/* Same specificity as Nuxt UI's own dark block, which these light values would otherwise beat. */
+.dark {
+  /* The brand's green runs through the dark surfaces too: page, card, raised, each a step up. */
+  --ui-canvas: #0b1210;
+  --ui-bg: #141e1a;
+  --ui-bg-muted: #1a2621;
+  --ui-bg-elevated: #22302a;
+  --ui-bg-accented: #2f4038;
+  --ui-border: #2a3932;
+  --ui-border-muted: #2a3932;
+  --ui-border-accented: #41554b;
+  --ui-text-dimmed: #84978d;
+  --ui-text-muted: #a9bab1;
+  --ui-text-toned: #c6d3cc;
+  --ui-text: #dce6e0;
+  --ui-text-highlighted: #f4f9f6;
+  /* A calmer green than the brand's neon: it marks actions and links all over the page. */
+  --ui-primary: #4fcf94;
+  --ui-color-primary-500: var(--color-green-400);
+  --ui-color-primary-600: var(--color-green-500);
+  --ui-success: var(--color-green-400);
+  --ui-warning: var(--color-amber-400);
+  --ui-error: var(--color-red-400);
+  --ui-info: var(--color-blue-400);
+}
+
+/*
+ * The menu is deep green in light mode. It redefines the theme tokens for everything inside it,
+ * so its content uses the ordinary classes. To go back to a white menu, delete this block.
+ */
+html:not(.dark) .app-sidebar,
+.brand-surface {
+  --ui-bg: #06301d;
+  --ui-bg-muted: #0b3d26;
+  --ui-bg-elevated: #0f4a2f;
+  --ui-bg-accented: #1a5c3d;
+  --ui-border: #1c553a;
+  --ui-border-muted: #1c553a;
+  --ui-border-accented: #2a6a4a;
+  --ui-text: #e4f2ea;
+  --ui-text-toned: #d3e8dc;
+  --ui-text-muted: #a9cbb8;
+  --ui-text-dimmed: #8db59f;
+  --ui-text-highlighted: white;
+  --ui-text-inverted: #04331e;
+  --ui-primary: var(--color-green-400);
+  color: var(--ui-text);
+}
+
+/* The menu keeps its own green in dark mode, one shade away from the page. */
+.dark .app-sidebar {
+  --ui-canvas: #071b13;
+}
+
+@theme inline {
+  --color-canvas: var(--ui-canvas);
+}
+
 @utility no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -56,8 +175,11 @@
   }
 }
 
-@utility quick-capture-inset {
-  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+/* The height of the tab bar on phones, for what floats at the bottom of the screen. */
+@media (max-width: 639px) {
+  :root:has(.app-tab-bar) {
+    --tab-bar: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 @utility navbar-icon-action {
@@ -70,12 +192,6 @@
 
 .navbar-icon-action [data-slot='leadingIcon'] {
   @apply m-0 size-5 shrink-0;
-}
-
-@media (min-width: 640px) {
-  .quick-capture-inset {
-    padding-bottom: 0;
-  }
 }
 
 body {

@@ -14,9 +14,9 @@
         <!-- Header with Refreshing State -->
         <div
           v-if="isPending && localQuestions.length > 0"
-          class="flex items-center justify-center gap-2 text-primary-500 bg-primary-50 dark:bg-primary-900/10 p-2 rounded-md mb-2"
+          class="flex items-center justify-center gap-2 text-primary bg-primary/10 p-2 rounded-md mb-2"
         >
-          <UIcon name="i-heroicons-arrow-path" class="w-4 h-4 animate-spin" />
+          <UIcon name="i-ph-circle-notch-bold" class="w-4 h-4 animate-spin" />
           <span class="text-xs font-medium">{{
             tr('daily_checkin_refreshing', 'Refreshing check-in...')
           }}</span>
@@ -26,7 +26,7 @@
           v-if="loading || (isPending && localQuestions.length === 0)"
           class="flex flex-col items-center justify-center py-8 space-y-4"
         >
-          <UIcon name="i-heroicons-arrow-path" class="w-10 h-10 animate-spin text-primary-500" />
+          <UIcon name="i-ph-circle-notch-bold" class="w-10 h-10 animate-spin text-muted" />
 
           <div class="h-6 relative w-full text-center">
             <Transition
@@ -59,11 +59,8 @@
         </div>
 
         <div v-else-if="error || checkin?.status === 'FAILED'" class="text-center py-8">
-          <UIcon
-            name="i-heroicons-exclamation-circle"
-            class="w-10 h-10 text-red-500 mx-auto mb-2"
-          />
-          <p class="text-red-500">
+          <UIcon name="i-ph-warning-circle-bold" class="w-10 h-10 text-error mx-auto mb-2" />
+          <p class="text-error">
             {{
               error || checkin?.error || tr('daily_checkin_generation_failed', 'Generation failed')
             }}
@@ -82,16 +79,13 @@
         </div>
 
         <div v-else-if="localQuestions.length > 0" class="space-y-4">
-          <div
-            v-if="completedAnswersSummary.length || userNotes"
-            class="rounded-xl border border-teal-100 bg-teal-50/70 p-4 dark:border-teal-900/40 dark:bg-teal-950/20"
-          >
+          <div v-if="completedAnswersSummary.length || userNotes" class="rounded-xl bg-muted p-4">
             <div class="flex items-center justify-between gap-3">
               <div>
-                <p class="text-sm font-semibold text-teal-900 dark:text-teal-100">
+                <p class="text-sm font-semibold text-success">
                   {{ tr('daily_checkin_today_submission', "Today's submission") }}
                 </p>
-                <p class="mt-1 text-xs text-teal-800/80 dark:text-teal-200/80">
+                <p class="mt-1 text-xs text-success">
                   {{
                     tr(
                       'daily_checkin_today_submission_desc',
@@ -105,7 +99,7 @@
                 color="error"
                 variant="ghost"
                 size="xs"
-                icon="i-lucide-trash"
+                icon="i-ph-trash-bold"
                 :loading="deleting"
                 @click="
                   () => {
@@ -116,25 +110,19 @@
                 {{ tr('daily_checkin_delete', 'Delete') }}
               </UButton>
             </div>
-            <ul
-              v-if="completedAnswersSummary.length"
-              class="mt-3 space-y-1 text-sm text-teal-900 dark:text-teal-100"
-            >
+            <ul v-if="completedAnswersSummary.length" class="mt-3 space-y-1 text-sm text-success">
               <li v-for="entry in completedAnswersSummary" :key="entry">{{ entry }}</li>
             </ul>
-            <p v-if="userNotes" class="mt-3 text-sm text-teal-900 dark:text-teal-100">
+            <p v-if="userNotes" class="mt-3 text-sm text-success">
               {{ tr('daily_checkin_notes_prefix', 'Notes:') }} {{ userNotes }}
             </p>
           </div>
 
           <div
             v-if="checkin?.openingRemark"
-            class="text-sm text-default bg-primary-50/50 dark:bg-primary-900/10 p-4 rounded-lg border border-primary-100 dark:border-primary-800 flex gap-3 items-start shadow-sm"
+            class="text-sm text-default bg-muted p-4 rounded-lg flex gap-3 items-start"
           >
-            <UIcon
-              name="i-heroicons-chat-bubble-bottom-center-text"
-              class="w-6 h-6 text-primary-500 shrink-0 mt-0.5"
-            />
+            <UIcon name="i-ph-chat-text-bold" class="w-6 h-6 text-muted shrink-0 mt-0.5" />
             <div class="leading-relaxed">
               {{ checkin.openingRemark }}
             </div>
@@ -143,9 +131,10 @@
           <UCard
             v-for="q in localQuestions"
             :key="q.id"
+            data-mouse-shortcut
             :ui="{ body: 'p-3 sm:p-6' }"
-            class="cursor-pointer transition-all hover:ring-2 hover:ring-primary-500/20"
-            :class="{ 'ring-2 ring-primary-500/10': isExpanded(q.id) }"
+            class="cursor-pointer transition-all hover:ring-2 hover:ring-primary/25"
+            :class="{ 'ring-2 ring-primary/25': isExpanded(q.id) }"
             @click="
               () => {
                 void toggleExpand(q.id)
@@ -153,11 +142,15 @@
             "
           >
             <div class="flex items-start justify-between gap-3">
-              <label class="text-sm font-medium text-highlighted block flex-1 cursor-pointer">
+              <button
+                type="button"
+                class="block flex-1 cursor-pointer text-left text-sm font-medium text-highlighted"
+                :aria-expanded="isExpanded(q.id)"
+              >
                 {{ q.text }}
-              </label>
+              </button>
               <UButton
-                icon="i-heroicons-trash"
+                icon="i-ph-trash-bold"
                 color="neutral"
                 variant="ghost"
                 size="xs"
@@ -168,11 +161,8 @@
             </div>
 
             <!-- Expanded Reasoning -->
-            <div
-              v-if="isExpanded(q.id)"
-              class="mt-3 text-sm text-toned bg-elevated/50 p-3 rounded-md flex gap-2.5 items-start border border-default"
-            >
-              <UIcon name="i-heroicons-light-bulb" class="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
+            <div v-if="isExpanded(q.id)" class="mt-3 text-sm text-toned flex gap-2.5 items-start">
+              <UIcon name="i-ph-lightbulb-bold" class="w-5 h-5 text-muted shrink-0 mt-0.5" />
               <div class="flex-1 leading-relaxed">
                 <span class="font-medium text-highlighted block mb-0.5">
                   {{ tr('daily_checkin_coach_reasoning', "Coach's Reasoning") }}
@@ -185,6 +175,7 @@
               <URadioGroup
                 v-model="answers[q.id]"
                 :name="q.id"
+                :aria-label="q.text"
                 orientation="horizontal"
                 :items="[
                   { label: tr('daily_checkin_answer_yes', 'Yes'), value: 'YES' },
@@ -197,11 +188,12 @@
           <!-- User Notes -->
           <UCard :ui="{ body: 'p-3 sm:p-6' }">
             <div class="space-y-3">
-              <label class="text-sm font-medium text-highlighted block">
+              <p class="text-sm font-medium text-highlighted block" aria-hidden="true">
                 {{ tr('daily_checkin_share_label', 'Do you have anything to share?') }}
-              </label>
+              </p>
               <UTextarea
                 v-model="userNotes"
+                :aria-label="tr('daily_checkin_share_label', 'Do you have anything to share?')"
                 :placeholder="
                   tr(
                     'daily_checkin_share_placeholder',
@@ -261,7 +253,7 @@
               color="neutral"
               variant="ghost"
               size="xs"
-              :icon="showRecentCheckins ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+              :icon="showRecentCheckins ? 'i-ph-caret-up-bold' : 'i-ph-caret-down-bold'"
               @click="
                 () => {
                   showRecentCheckins = !showRecentCheckins
@@ -280,7 +272,7 @@
               v-for="entry in recentCheckins"
               :key="entry.id"
               type="button"
-              class="w-full rounded-xl border border-default px-4 py-3 text-left transition hover:border-primary-300"
+              class="w-full rounded-xl border border-default px-4 py-3 text-left transition hover:border-primary/25"
               @click="
                 () => {
                   void loadCheckinIntoEditor(entry)
@@ -321,7 +313,7 @@
               :label="tr('daily_checkin_regenerate', 'Regenerate')"
               color="neutral"
               variant="ghost"
-              :icon="isCheckinLocked ? 'i-heroicons-lock-closed' : 'i-heroicons-arrow-path'"
+              :icon="isCheckinLocked ? 'i-ph-lock-simple-bold' : 'i-ph-arrows-clockwise-bold'"
               @click="
                 () => {
                   void handleLockedAction({
@@ -385,7 +377,10 @@
   import { useIntervalFn } from '@vueuse/core'
   import { useTranslate } from '@tolgee/vue'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('dashboard')
+  const { t: tCommon } = useTranslate('common')
   const tr = (key: string, fallback: string, params?: Record<string, any>) => {
     if (typeof t.value !== 'function') return fallback
     const translated = t.value(key, params)
@@ -540,7 +535,7 @@
       title: tr('daily_checkin_failed_toast', 'Check-in Failed'),
       description: error.value ?? undefined,
       color: 'error',
-      icon: 'i-heroicons-exclamation-circle'
+      icon: 'i-ph-warning-circle-bold'
     })
   })
 
@@ -631,7 +626,7 @@
           reason: 'quota_exceeded'
         })
       } else {
-        error.value = e?.data?.message || e?.message || 'Failed to generate check-in'
+        error.value = serverError(e) || tr('daily_checkin_failed_toast', 'Check-in failed')
       }
     } finally {
       loading.value = false
@@ -667,7 +662,7 @@
     } catch (e: any) {
       toast.add({
         title: tr('daily_checkin_save_failed_toast', 'Unable to save check-in'),
-        description: e?.data?.message || e?.message || 'Please try again.',
+        description: serverError(e) || tCommon.value('please_try_again'),
         color: 'error'
       })
     } finally {
@@ -729,7 +724,7 @@
     } catch (error: any) {
       toast.add({
         title: tr('daily_checkin_delete_failed_toast', 'Unable to delete check-in'),
-        description: error?.data?.message || error?.message || 'Please try again.',
+        description: serverError(error) || tCommon.value('please_try_again'),
         color: 'error'
       })
     } finally {

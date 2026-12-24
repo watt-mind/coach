@@ -68,10 +68,10 @@
     class="my-3 rounded-lg border overflow-hidden"
     :class="
       hasError
-        ? 'border-red-200 dark:border-red-900 bg-red-50/50 dark:bg-red-950/20'
+        ? 'border-error/25 bg-error/10'
         : isCancelled
-          ? 'border-amber-200 dark:border-amber-900 bg-amber-50/50 dark:bg-amber-950/20'
-          : 'border-primary-200 dark:border-primary-800 bg-primary-50/40 dark:bg-primary-950/20'
+          ? 'border-warning/25 bg-warning/10'
+          : 'border-primary/25 bg-primary/10'
     "
   >
     <div class="px-4 py-3 space-y-3">
@@ -80,23 +80,17 @@
           <UIcon
             :name="
               hasError
-                ? 'i-heroicons-exclamation-circle'
+                ? 'i-ph-warning-circle-bold'
                 : isCancelled
-                  ? 'i-heroicons-minus-circle'
-                  : 'i-heroicons-ticket'
+                  ? 'i-ph-minus-circle-bold'
+                  : 'i-ph-ticket-bold'
             "
             class="size-5 shrink-0"
-            :class="hasError ? 'text-red-500' : isCancelled ? 'text-amber-500' : 'text-primary-500'"
+            :class="hasError ? 'text-error' : isCancelled ? 'text-warning' : 'text-primary'"
           />
           <p
             class="text-sm font-semibold truncate"
-            :class="
-              hasError
-                ? 'text-red-800 dark:text-red-300'
-                : isCancelled
-                  ? 'text-amber-800 dark:text-amber-300'
-                  : 'text-highlighted'
-            "
+            :class="hasError ? 'text-error' : isCancelled ? 'text-warning' : 'text-highlighted'"
           >
             {{ formatToolName(toolName) }}
           </p>
@@ -131,13 +125,7 @@
 
       <p
         class="text-xs whitespace-pre-wrap break-words"
-        :class="
-          hasError
-            ? 'text-red-700 dark:text-red-300'
-            : isCancelled
-              ? 'text-amber-700 dark:text-amber-300'
-              : 'text-toned'
-        "
+        :class="hasError ? 'text-error' : isCancelled ? 'text-warning' : 'text-toned'"
       >
         {{ summaryText }}
       </p>

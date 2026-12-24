@@ -74,7 +74,7 @@
         <UButton
           aria-label="Back"
           to="/admin/stats/llm"
-          icon="i-lucide-arrow-left"
+          icon="i-ph-arrow-left-bold"
           color="neutral"
           variant="ghost"
         />
@@ -93,7 +93,7 @@
 
     <div class="p-6 space-y-6">
       <div v-if="pending" class="flex items-center justify-center p-12">
-        <UIcon name="i-lucide-loader-2" class="animate-spin h-8 w-8 text-gray-400" />
+        <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-gray-400" />
       </div>
 
       <template v-else-if="data">
@@ -103,7 +103,7 @@
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-3">
                 <UIcon
-                  :name="data.success ? 'i-lucide-check-circle' : 'i-lucide-x-circle'"
+                  :name="data.success ? 'i-ph-check-circle-bold' : 'i-ph-x-circle-bold'"
                   :class="data.success ? 'text-green-500' : 'text-red-500'"
                   class="w-6 h-6"
                 />
@@ -167,7 +167,7 @@
         >
           <template #header>
             <div class="flex items-center gap-2 text-red-600">
-              <UIcon name="i-lucide-alert-triangle" class="w-5 h-5" />
+              <UIcon name="i-ph-warning-bold" class="w-5 h-5" />
               <h2 class="text-lg font-semibold">Error Details</h2>
             </div>
           </template>
@@ -189,7 +189,7 @@
         <UCard>
           <template #header>
             <div class="flex items-center gap-2">
-              <UIcon name="i-lucide-message-square" class="w-5 h-5 text-blue-500" />
+              <UIcon name="i-ph-chat-bold" class="w-5 h-5 text-blue-500" />
               <h2 class="text-lg font-semibold">Prompt</h2>
             </div>
           </template>
@@ -210,7 +210,7 @@
         <UCard>
           <template #header>
             <div class="flex items-center gap-2">
-              <UIcon name="i-lucide-message-circle" class="w-5 h-5 text-green-500" />
+              <UIcon name="i-ph-chat-circle-dots-bold" class="w-5 h-5 text-green-500" />
               <h2 class="text-lg font-semibold">AI Response</h2>
             </div>
           </template>
@@ -234,7 +234,9 @@
           </template>
           <div class="flex items-start gap-4">
             <UIcon
-              :name="data.feedback === 'THUMBS_UP' ? 'i-lucide-thumbs-up' : 'i-lucide-thumbs-down'"
+              :name="
+                data.feedback === 'THUMBS_UP' ? 'i-ph-thumbs-up-bold' : 'i-ph-thumbs-down-bold'
+              "
               :class="data.feedback === 'THUMBS_UP' ? 'text-green-500' : 'text-red-500'"
               class="w-6 h-6 mt-1"
             />

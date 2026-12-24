@@ -16,6 +16,10 @@ const presets = [
 for (const preset of presets) {
   PRESET_TEXT_KEYS.set(preset.name, `preset_${preset.id}_name`)
   PRESET_TEXT_KEYS.set(preset.description, `preset_${preset.id}_desc`)
+  // Some presets share one explanation; the first one carries its translation.
+  if (preset.insightCopy && !PRESET_TEXT_KEYS.has(preset.insightCopy)) {
+    PRESET_TEXT_KEYS.set(preset.insightCopy, `preset_${preset.id}_why`)
+  }
 }
 for (const preset of ANALYTICS_SYSTEM_PRESETS) {
   for (const overlay of preset.availableOverlays || []) {
@@ -28,6 +32,14 @@ for (const preset of ANALYTICS_SYSTEM_PRESETS) {
 for (const category of ANALYTICS_PRESET_CATEGORIES) {
   PRESET_TEXT_KEYS.set(category.label, `preset_category_${category.value}`)
 }
-for (const source of ['Metrics', 'Streams', 'Splits']) {
-  PRESET_TEXT_KEYS.set(`Workout ${source}`, `preset_source_${source.toLowerCase()}`)
+for (const source of ['metrics', 'streams', 'splits']) {
+  PRESET_TEXT_KEYS.set(`Workout ${source}`, `preset_source_${source}`)
 }
+
+const KEYS_IGNORING_CASE = new Map(
+  [...PRESET_TEXT_KEYS].map(([english, key]) => [english.toLowerCase(), key])
+)
+
+/** Widgets saved earlier kept the preset's name in title case, so case does not count. */
+export const presetTextKey = (english: string) =>
+  PRESET_TEXT_KEYS.get(english) ?? KEYS_IGNORING_CASE.get(english.toLowerCase())

@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   adjustCalendarDate,
   getEndOfDayUTC,
+  getEndOfLocalDateUTC,
   getStartOfDayUTC,
+  getStartOfLocalDateUTC,
   parseCalendarDate,
   parseIsoDateOrTimestamp,
   resolveRelativeDateReference
@@ -29,6 +31,15 @@ describe('date utilities', () => {
     if (result.success) {
       expect(result.resolvedDateString).toBe('2026-02-28')
     }
+  })
+
+  it.each([
+    ['day after tomorrow', '2026-03-03'],
+    ['the day before yesterday', '2026-02-27']
+  ])('resolves "%s"', (reference, date) => {
+    const result = resolveRelativeDateReference(reference, 'Europe/Budapest', '2026-03-01')
+
+    expect(result.success && result.resolvedDateString).toBe(date)
   })
 
   it('resolves last night to yesterday with an evening hint', () => {
@@ -75,6 +86,17 @@ describe('day bounds', () => {
   it('falls back to the UTC day for an invalid stored timezone', () => {
     expect(getStartOfDayUTC('Europe/Berln', date).toISOString()).toBe('2026-03-29T00:00:00.000Z')
     expect(getEndOfDayUTC('Europe/Berln', date).toISOString()).toBe('2026-03-29T23:59:59.999Z')
+    expect(getStartOfLocalDateUTC('Europe/Berln', '2026-03-29').toISOString()).toBe(
+      '2026-03-29T00:00:00.000Z'
+    )
+    expect(getEndOfLocalDateUTC('Europe/Berln', '2026-03-29').toISOString()).toBe(
+      '2026-03-29T23:59:59.999Z'
+    )
+  })
+
+  it('does not roll an impossible calendar day over to the next month', () => {
+    expect(getStartOfLocalDateUTC('Europe/Berlin', '2026-02-30').getTime()).toBeNaN()
+    expect(getEndOfLocalDateUTC('Europe/Berlin', '2026-02-30').getTime()).toBeNaN()
   })
 
   it('keeps DST-aware bounds for a valid timezone', () => {

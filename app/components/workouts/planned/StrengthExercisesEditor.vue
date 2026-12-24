@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-5">
-    <div class="rounded-xl border border-primary/15 bg-primary/5 p-4">
+    <div class="rounded-xl bg-muted p-4">
       <div class="flex flex-col gap-4">
         <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -17,13 +17,13 @@
         </div>
 
         <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
-          <div class="rounded-xl border border-default/60 bg-default/70 p-3">
+          <div class="">
             <div class="text-xs text-muted">
               {{ t('strength_blocks') }}
             </div>
             <div class="mt-1 text-xl font-semibold text-highlighted">{{ summary.blockCount }}</div>
           </div>
-          <div class="rounded-xl border border-default/60 bg-default/70 p-3">
+          <div class="">
             <div class="text-xs text-muted">
               {{ t('strength_exercises') }}
             </div>
@@ -31,24 +31,31 @@
               {{ summary.exerciseCount }}
             </div>
           </div>
-          <div class="rounded-xl border border-default/60 bg-default/70 p-3">
+          <div class="">
             <div class="text-xs text-muted">
               {{ t('strength_sets') }}
             </div>
             <div class="mt-1 text-xl font-semibold text-highlighted">{{ summary.totalSets }}</div>
           </div>
-          <div class="rounded-xl border border-default/60 bg-default/70 p-3">
+          <div class="">
             <div class="text-xs text-muted">
               {{ t('editor_duration_min') }}
             </div>
-            <UInput v-model.number="manualDurationMinutes" type="number" min="1" class="mt-2" />
+            <UInput
+              v-model.number="manualDurationMinutes"
+              :aria-label="t('editor_duration_min')"
+              type="number"
+              min="1"
+              class="mt-2"
+            />
           </div>
-          <div class="rounded-xl border border-default/60 bg-default/70 p-3">
+          <div class="">
             <div class="text-xs text-muted">
               {{ t('editor_tss_override') }}
             </div>
             <UInput
               v-model="manualTssInput"
+              :aria-label="t('editor_tss_override')"
               type="number"
               min="0"
               step="1"
@@ -64,9 +71,9 @@
       <div
         v-for="(block, blockIndex) in localBlocks"
         :key="block.id"
-        class="overflow-hidden rounded-xl border border-default/70 bg-default/70 shadow-sm"
+        class="overflow-hidden rounded-xl border border-default bg-default"
       >
-        <div class="border-b border-default/70 bg-muted/20 px-4 py-4 sm:px-5">
+        <div class="border-b border-default bg-muted px-4 py-4 sm:px-5">
           <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div class="min-w-0 flex-1 space-y-3">
               <div class="flex flex-wrap items-center gap-2">
@@ -79,9 +86,15 @@
               </div>
 
               <div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_160px]">
-                <UInput v-model="block.title" size="lg" :placeholder="t('editor_block_title')" />
+                <UInput
+                  v-model="block.title"
+                  :aria-label="`${blockIndex + 1}. ${t('editor_block_title')}`"
+                  size="lg"
+                  :placeholder="t('editor_block_title')"
+                />
                 <UInput
                   v-model.number="block.durationSec"
+                  :aria-label="`${block.title || blockIndex + 1}: ${t('editor_block_duration')}`"
                   type="number"
                   min="0"
                   :placeholder="t('editor_block_duration')"
@@ -90,6 +103,7 @@
 
               <UTextarea
                 v-model="block.notes"
+                :aria-label="`${block.title || blockIndex + 1}: ${t('editor_block_notes')}`"
                 :rows="2"
                 autoresize
                 :placeholder="t('editor_block_notes')"
@@ -100,7 +114,7 @@
               <UButton
                 size="xs"
                 color="neutral"
-                variant="soft"
+                variant="outline"
                 @click="
                   () => {
                     void moveBlock(blockIndex, -1)
@@ -112,7 +126,7 @@
               <UButton
                 size="xs"
                 color="neutral"
-                variant="soft"
+                variant="outline"
                 @click="
                   () => {
                     void moveBlock(blockIndex, 1)
@@ -123,8 +137,8 @@
               </UButton>
               <UButton
                 size="xs"
-                color="primary"
-                variant="soft"
+                color="neutral"
+                variant="outline"
                 @click="
                   () => {
                     void openLibraryPicker(blockIndex)
@@ -164,7 +178,7 @@
             <template #item="{ element: step, index: stepIndex }">
               <div
                 :class="[
-                  'rounded-xl border border-default/70 bg-default p-4 shadow-sm transition-all',
+                  'rounded-xl border border-default bg-default p-4 shadow-sm transition-all',
                   isStepBeingDragged(step) ? 'strength-step-dragging' : ''
                 ]"
               >
@@ -177,7 +191,7 @@
                           color="neutral"
                           variant="ghost"
                           size="xs"
-                          icon="i-heroicons-bars-3"
+                          icon="i-ph-list-bold"
                           class="drag-handle cursor-grab active:cursor-grabbing"
                         />
                         <div class="text-xs font-medium text-muted">
@@ -225,7 +239,7 @@
                       <UButton
                         size="xs"
                         color="neutral"
-                        variant="soft"
+                        variant="outline"
                         @click="
                           () => {
                             void addSetRow(step)
@@ -237,7 +251,7 @@
                       <UButton
                         size="xs"
                         color="neutral"
-                        variant="soft"
+                        variant="outline"
                         :disabled="step.setRows.length <= 1"
                         @click="
                           () => {
@@ -250,7 +264,7 @@
                       <UButton
                         size="xs"
                         color="neutral"
-                        variant="soft"
+                        variant="outline"
                         @click="
                           () => {
                             void openAdvancedStep(blockIndex, stepIndex)
@@ -262,7 +276,7 @@
                       <UButton
                         size="xs"
                         color="neutral"
-                        variant="soft"
+                        variant="outline"
                         :loading="savingLibraryExerciseId === step.id"
                         @click="
                           () => {
@@ -291,14 +305,11 @@
                     </div>
                   </div>
 
-                  <div
-                    v-if="isDraggingExercises"
-                    class="rounded-xl border border-dashed border-default/70 bg-muted/10 px-4 py-3 text-sm text-muted"
-                  >
+                  <div v-if="isDraggingExercises" class="text-sm text-muted">
                     {{ t('editor_set_count', { count: step.setRows.length }) }}
                   </div>
 
-                  <div v-else class="overflow-x-auto rounded-xl border border-default/70">
+                  <div v-else class="overflow-x-auto">
                     <table class="min-w-full divide-y divide-default/70 text-sm xl:table-fixed">
                       <colgroup>
                         <col style="width: 88px" />
@@ -306,7 +317,7 @@
                         <col />
                         <col v-if="step.showRestColumn" style="width: 180px" />
                       </colgroup>
-                      <thead class="bg-muted/10">
+                      <thead class="bg-muted">
                         <tr>
                           <th class="px-3 py-2 text-left text-xs font-medium text-muted">
                             {{ t('strength_set') }}
@@ -334,18 +345,21 @@
                           <td v-if="step.loadMode !== 'none'" class="px-3 py-2">
                             <UInput
                               v-model="row.loadValue"
+                              :aria-label="`${step.name || stepIndex + 1}: ${t('strength_set')} ${row.index}, ${loadModeLabel(step.loadMode)}`"
                               :placeholder="loadModePlaceholder(step.loadMode)"
                             />
                           </td>
                           <td class="px-3 py-2">
                             <UInput
                               v-model="row.value"
+                              :aria-label="`${step.name || stepIndex + 1}: ${t('strength_set')} ${row.index}, ${prescriptionColumnLabel(step.prescriptionMode)}`"
                               :placeholder="prescriptionPlaceholder(step.prescriptionMode)"
                             />
                           </td>
                           <td v-if="step.showRestColumn" class="px-3 py-2">
                             <UInput
                               v-model="row.restOverride"
+                              :aria-label="`${step.name || stepIndex + 1}: ${t('strength_set')} ${row.index}, ${t('editor_rest_override')}`"
                               :placeholder="t('editor_use_default')"
                             />
                           </td>
@@ -354,10 +368,7 @@
                     </table>
                   </div>
 
-                  <div
-                    v-if="step.notes && !isDraggingExercises"
-                    class="rounded-lg bg-muted/15 px-3 py-2 text-sm text-muted"
-                  >
+                  <div v-if="step.notes && !isDraggingExercises" class="text-sm text-muted">
                     {{ step.notes }}
                   </div>
                 </div>
@@ -365,22 +376,19 @@
             </template>
           </draggable>
         </div>
-        <div
-          v-else
-          class="m-4 rounded-xl border border-dashed border-default/70 bg-muted/10 p-5 text-sm text-muted sm:m-5"
-        >
+        <div v-else class="m-4 text-sm text-muted sm:m-5">
           {{ t('editor_no_exercises') }}
         </div>
       </div>
     </div>
 
     <div
-      class="sticky bottom-0 flex flex-col gap-3 rounded-xl border border-default/70 bg-default/95 p-4 backdrop-blur sm:flex-row sm:items-center sm:justify-between"
+      class="sticky bottom-0 flex flex-col gap-3 rounded-xl border border-default bg-default p-4 backdrop-blur sm:flex-row sm:items-center sm:justify-between"
     >
       <UButton
-        color="primary"
-        variant="soft"
-        icon="i-heroicons-plus"
+        color="neutral"
+        variant="outline"
+        icon="i-ph-plus-bold"
         size="lg"
         @click="
           () => {
@@ -393,7 +401,7 @@
       <div class="flex gap-2">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           size="lg"
           @click="
             () => {
@@ -421,7 +429,7 @@
       :description="t('editor_add_block_desc')"
     >
       <template #body>
-        <div class="grid gap-3 p-6 sm:grid-cols-2">
+        <div class="grid gap-3 sm:grid-cols-2">
           <UButton
             v-for="blockType in blockTypeOptions"
             :key="blockType.value"
@@ -447,10 +455,11 @@
       :ui="{ content: 'sm:max-w-3xl' }"
     >
       <template #body>
-        <div class="space-y-4 p-6">
+        <div class="space-y-4">
           <UInput
             v-model="libraryQuery"
-            icon="i-heroicons-magnifying-glass"
+            :aria-label="t('editor_search_placeholder')"
+            icon="i-ph-magnifying-glass-bold"
             class="w-full"
             :placeholder="t('editor_search_placeholder')"
           />
@@ -459,8 +468,8 @@
             <div class="text-sm text-muted">{{ t('editor_pick_or_create') }}</div>
             <UButton
               size="sm"
-              color="primary"
-              variant="soft"
+              color="neutral"
+              variant="outline"
               @click="
                 () => {
                   void openCustomExerciseModal()
@@ -473,13 +482,13 @@
 
           <div
             v-if="libraryLoading"
-            class="rounded-xl border border-default/70 bg-muted/10 p-4 text-sm text-muted"
+            class="rounded-xl border border-default bg-muted p-4 text-sm text-muted"
           >
             {{ t('editor_loading_saved') }}
           </div>
           <div
             v-else-if="!libraryItems.length"
-            class="rounded-xl border border-dashed border-default/70 bg-muted/10 p-5 text-sm text-muted"
+            class="rounded-xl border border-dashed border-default bg-muted p-5 text-sm text-muted"
           >
             {{ t('editor_no_matches') }}
           </div>
@@ -487,7 +496,7 @@
             <div
               v-for="item in libraryItems"
               :key="item.id"
-              class="flex flex-col gap-3 rounded-xl border border-default/70 bg-default p-4 sm:flex-row sm:items-start sm:justify-between"
+              class="flex flex-col gap-3 rounded-xl border border-default bg-default p-4 sm:flex-row sm:items-start sm:justify-between"
             >
               <div class="min-w-0 flex-1 space-y-1">
                 <div class="flex flex-wrap items-center gap-2">
@@ -554,10 +563,15 @@
       :ui="{ content: 'sm:max-w-4xl' }"
     >
       <template #body>
-        <div class="grid gap-6 p-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+        <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
           <div class="space-y-4">
-            <UInput v-model="customExerciseForm.title" :placeholder="t('editor_exercise_title')" />
+            <UInput
+              v-model="customExerciseForm.title"
+              :aria-label="t('editor_exercise_title')"
+              :placeholder="t('editor_exercise_title')"
+            />
             <USelect
+              :aria-label="t('strength_movement_pattern')"
               :items="movementPatternOptions"
               :model-value="selectValue(customExerciseForm.movementPattern)"
               class="w-full"
@@ -566,14 +580,20 @@
               "
             />
             <USelect
+              :aria-label="t('strength_intent')"
               :items="intentOptions"
               :model-value="selectValue(customExerciseForm.intent)"
               class="w-full"
               @update:model-value="customExerciseForm.intent = normalizeSelectValue($event)"
             />
-            <UInput v-model="customExerciseForm.videoUrl" :placeholder="t('editor_video_url')" />
+            <UInput
+              v-model="customExerciseForm.videoUrl"
+              :aria-label="t('editor_video_url')"
+              :placeholder="t('editor_video_url')"
+            />
             <UTextarea
               v-model="customExerciseForm.notes"
+              :aria-label="t('editor_instructions_notes')"
               :rows="4"
               autoresize
               :placeholder="t('editor_instructions_notes')"
@@ -581,7 +601,7 @@
           </div>
 
           <div class="space-y-4">
-            <div class="space-y-3 rounded-xl border border-default/70 bg-muted/10 p-4">
+            <div class="space-y-3 rounded-xl border border-default bg-muted p-4">
               <div class="text-sm font-semibold text-highlighted">{{ t('editor_parameters') }}</div>
               <div
                 v-for="(parameter, parameterIndex) in getCustomParameterTokens()"
@@ -596,6 +616,11 @@
                   }}
                 </div>
                 <USelect
+                  :aria-label="
+                    parameterIndex === 0
+                      ? t('editor_primary_metric')
+                      : t('editor_additional_metric')
+                  "
                   :items="
                     parameterIndex === 0
                       ? primaryParameterOptions
@@ -623,7 +648,7 @@
                 <UButton
                   size="sm"
                   color="neutral"
-                  variant="soft"
+                  variant="outline"
                   :disabled="!canAddParameter(customExerciseForm)"
                   @click="
                     () => {
@@ -636,14 +661,15 @@
                 <UInput
                   v-if="customExerciseForm.showRestColumn"
                   v-model="customExerciseForm.defaultRest"
+                  :aria-label="t('editor_default_rest')"
                   class="max-w-48"
                   :placeholder="t('editor_default_rest')"
                 />
               </div>
             </div>
 
-            <div class="rounded-xl border border-default/70">
-              <div class="flex items-center justify-between border-b border-default/70 px-4 py-3">
+            <div class="rounded-xl border border-default">
+              <div class="flex items-center justify-between border-b border-default px-4 py-3">
                 <div class="text-sm font-semibold text-highlighted">
                   {{ t('editor_starter_rows') }}
                 </div>
@@ -651,7 +677,7 @@
                   <UButton
                     size="xs"
                     color="neutral"
-                    variant="soft"
+                    variant="outline"
                     @click="
                       () => {
                         void addCustomSetRow()
@@ -663,7 +689,7 @@
                   <UButton
                     size="xs"
                     color="neutral"
-                    variant="soft"
+                    variant="outline"
                     :disabled="customExerciseForm.setRows.length <= 1"
                     @click="
                       () => {
@@ -678,7 +704,7 @@
 
               <div class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-default/70 text-sm">
-                  <thead class="bg-muted/10">
+                  <thead class="bg-muted">
                     <tr>
                       <th class="px-3 py-2 text-left text-xs font-medium text-muted">
                         {{ t('strength_set') }}
@@ -706,19 +732,25 @@
                       <td v-if="customExerciseForm.loadMode !== 'none'" class="px-3 py-2">
                         <UInput
                           v-model="row.loadValue"
+                          :aria-label="`${t('strength_set')} ${row.index}, ${loadModeLabel(customExerciseForm.loadMode)}`"
                           :placeholder="loadModePlaceholder(customExerciseForm.loadMode)"
                         />
                       </td>
                       <td class="px-3 py-2">
                         <UInput
                           v-model="row.value"
+                          :aria-label="`${t('strength_set')} ${row.index}, ${prescriptionColumnLabel(customExerciseForm.prescriptionMode)}`"
                           :placeholder="
                             prescriptionPlaceholder(customExerciseForm.prescriptionMode)
                           "
                         />
                       </td>
                       <td v-if="customExerciseForm.showRestColumn" class="px-3 py-2">
-                        <UInput v-model="row.restOverride" :placeholder="t('editor_use_default')" />
+                        <UInput
+                          v-model="row.restOverride"
+                          :aria-label="`${t('strength_set')} ${row.index}, ${t('editor_rest_override')}`"
+                          :placeholder="t('editor_use_default')"
+                        />
                       </td>
                     </tr>
                   </tbody>
@@ -732,7 +764,7 @@
         <div class="flex justify-end gap-2">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isCustomExerciseModalOpen = false
@@ -764,24 +796,35 @@
     >
       <template #content>
         <div v-if="activeStep" class="flex h-full flex-col gap-4 p-6">
-          <UInput v-model="activeStep.name" :placeholder="t('editor_exercise_name')" size="lg" />
+          <UInput
+            v-model="activeStep.name"
+            :aria-label="t('editor_exercise_name')"
+            :placeholder="t('editor_exercise_name')"
+            size="lg"
+          />
 
           <div class="grid gap-3 md:grid-cols-2">
             <USelect
+              :aria-label="t('strength_movement_pattern')"
               :items="movementPatternOptions"
               :model-value="selectValue(activeStep.movementPattern)"
               @update:model-value="activeStep.movementPattern = normalizeSelectValue($event)"
             />
             <USelect
+              :aria-label="t('strength_intent')"
               :items="intentOptions"
               :model-value="selectValue(activeStep.intent)"
               @update:model-value="activeStep.intent = normalizeSelectValue($event)"
             />
           </div>
 
-          <UInput v-model="activeStep.videoUrl" :placeholder="t('editor_video_url')" />
+          <UInput
+            v-model="activeStep.videoUrl"
+            :aria-label="t('editor_video_url')"
+            :placeholder="t('editor_video_url')"
+          />
 
-          <div class="rounded-xl border border-default/70 bg-muted/10 p-4">
+          <div class="rounded-xl border border-default bg-muted p-4">
             <div class="text-sm font-semibold text-highlighted">
               {{ t('editor_table_options') }}
             </div>
@@ -799,6 +842,11 @@
                   }}
                 </div>
                 <USelect
+                  :aria-label="
+                    parameterIndex === 0
+                      ? t('editor_primary_metric')
+                      : t('editor_additional_metric')
+                  "
                   :items="
                     parameterIndex === 0
                       ? primaryParameterOptions
@@ -825,7 +873,7 @@
                 <UButton
                   size="sm"
                   color="neutral"
-                  variant="soft"
+                  variant="outline"
                   :disabled="!activeStep || !canAddParameter(activeStep)"
                   @click="
                     () => {
@@ -838,6 +886,7 @@
                 <UInput
                   v-if="activeStep.showRestColumn"
                   v-model="activeStep.defaultRest"
+                  :aria-label="t('editor_default_rest')"
                   class="max-w-48"
                   :placeholder="t('editor_default_rest')"
                 />
@@ -847,7 +896,7 @@
 
           <div
             v-if="getYouTubeEmbedUrl(activeStep.videoUrl)"
-            class="overflow-hidden rounded-xl border border-default/70 bg-default"
+            class="overflow-hidden rounded-xl border border-default bg-default"
           >
             <iframe
               :src="getYouTubeEmbedUrl(activeStep.videoUrl) || undefined"
@@ -868,6 +917,7 @@
 
           <UTextarea
             v-model="activeStep.notes"
+            :aria-label="t('editor_notes_placeholder')"
             :rows="6"
             autoresize
             :placeholder="t('editor_notes_placeholder')"
@@ -876,7 +926,7 @@
           <div class="mt-auto flex gap-2">
             <UButton
               color="neutral"
-              variant="soft"
+              variant="outline"
               :loading="savingLibraryExerciseId === activeStep.id"
               @click="
                 () => {
@@ -933,6 +983,8 @@
     type StrengthLibraryExercise,
     type StrengthLibraryExercisePayload
   } from '~/utils/strengthExerciseLibrary'
+
+  const { serverError, errorText } = useServerMessage()
 
   const { t } = useTranslate('planned-workout')
 
@@ -1398,7 +1450,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('editor_load_failed'),
-        description: error.data?.message || t.value('editor_load_failed_desc'),
+        description: serverError(error) || t.value('editor_load_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -1547,7 +1599,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('editor_create_failed'),
-        description: error.data?.message || error.message || t.value('editor_create_failed_desc'),
+        description: errorText(error) || t.value('editor_create_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -1775,7 +1827,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('editor_library_save_failed'),
-        description: error.data?.message || error.message || t.value('editor_save_failed_desc'),
+        description: errorText(error) || t.value('editor_save_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -1804,7 +1856,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('editor_delete_failed'),
-        description: error.data?.message || t.value('editor_delete_failed_desc'),
+        description: serverError(error) || t.value('editor_delete_failed_desc'),
         color: 'error'
       })
     } finally {

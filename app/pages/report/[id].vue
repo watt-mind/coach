@@ -5,26 +5,22 @@
         <template #leading>
           <UDashboardSidebarCollapse />
           <UButton
-            icon="i-heroicons-arrow-left"
+            icon="i-ph-arrow-left-bold"
             color="neutral"
             variant="ghost"
             to="/reports"
             size="sm"
             :aria-label="tr('back_aria', 'Back to reports')"
           />
-          <USeparator orientation="vertical" class="h-4" />
-          <span class="text-sm sm:text-base font-semibold truncate max-w-[120px] sm:max-w-none">{{
-            reportTitle || tr('default_title', 'Report')
-          }}</span>
         </template>
       </UDashboardNavbar>
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 max-w-4xl mx-auto space-y-0 sm:space-y-6 pb-24">
-        <div v-if="pending && !report" class="space-y-0 sm:space-y-6">
+      <div class="w-full max-w-4xl mx-auto space-y-4 sm:space-y-6">
+        <div v-if="pending && !report" class="space-y-4 sm:space-y-6">
           <!-- Header Skeleton -->
-          <div class="mb-6 px-4 sm:px-0">
+          <div class="mb-6 px-1 sm:px-0">
             <div class="space-y-2 mb-4">
               <USkeleton class="h-8 w-64" />
               <div class="flex items-center gap-2">
@@ -48,11 +44,14 @@
           </UCard>
         </div>
 
-        <div v-else-if="report" class="space-y-0 sm:space-y-6">
+        <div v-else-if="report" class="space-y-4 sm:space-y-6">
           <!-- Header -->
-          <div class="mb-6 px-4 sm:px-0">
+          <div class="mb-6 px-1 sm:px-0">
             <div class="mb-4">
-              <h2 class="text-2xl font-bold tracking-tight text-highlighted">{{ reportTitle }}</h2>
+              <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+                {{ reportTitle }}
+              </h1>
+              <UiGarminCredit />
               <!--
                 Document metadata line: the date range the report covers, then the report's
                 own lifecycle state (CW-442).
@@ -77,6 +76,7 @@
                 <span>{{ formatDateRange(report.dateRangeStart, report.dateRangeEnd) }}</span>
                 <span aria-hidden="true" class="text-muted">&middot;</span>
                 <span
+                  aria-live="polite"
                   class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium"
                   :class="statusChipClass"
                 >
@@ -92,7 +92,7 @@
           <UAlert
             v-if="report.status === 'PROCESSING'"
             color="info"
-            icon="i-heroicons-arrow-path"
+            icon="i-ph-arrows-clockwise-bold"
             :title="tr('generating_title', 'Generating Report')"
             :description="
               tr(
@@ -106,7 +106,7 @@
           <UAlert
             v-else-if="report.status === 'FAILED'"
             color="error"
-            icon="i-heroicons-exclamation-triangle"
+            icon="i-ph-warning-bold"
             :title="tr('failed_title', 'Report Generation Failed')"
             :description="tr('failed_desc', 'Unable to generate report. Please try again.')"
             class="mb-6 mx-4 sm:mx-0"
@@ -115,14 +115,14 @@
           <!-- Content - Structured JSON Display -->
           <div
             v-if="report.status === 'COMPLETED' && report.analysisJson"
-            class="space-y-0 sm:space-y-6"
+            class="space-y-4 sm:space-y-6"
           >
             <!-- Quick Take / Executive Summary -->
             <UCard :ui="mobileListCardUi">
               <template #header>
-                <h3 class="text-base font-semibold text-highlighted">
+                <h2 class="text-base font-semibold text-highlighted">
                   {{ tr('quick_take', 'Quick Take') }}
-                </h3>
+                </h2>
               </template>
               <p class="text-default leading-relaxed">
                 {{ report.analysisJson.executive_summary }}
@@ -135,9 +135,9 @@
               <UCard v-if="report.analysisJson.current_fitness" :ui="mobileListCardUi">
                 <template #header>
                   <div class="flex items-center justify-between">
-                    <h3 class="text-base font-semibold text-highlighted">
+                    <h2 class="text-base font-semibold text-highlighted">
                       {{ tr('current_fitness', 'Current Fitness') }}
-                    </h3>
+                    </h2>
                     <UBadge
                       v-if="report.analysisJson.current_fitness.status_label"
                       color="neutral"
@@ -157,7 +157,7 @@
                     class="flex gap-3"
                   >
                     <UIcon
-                      name="i-heroicons-chevron-right"
+                      name="i-ph-caret-right-bold"
                       class="w-5 h-5 text-primary mt-0.5 flex-shrink-0"
                     />
                     <p class="text-default">{{ point }}</p>
@@ -168,25 +168,25 @@
               <!-- Training Characteristics -->
               <UCard v-if="report.analysisJson.training_characteristics" :ui="mobileListCardUi">
                 <template #header>
-                  <h3 class="text-base font-semibold text-highlighted">
+                  <h2 class="text-base font-semibold text-highlighted">
                     {{ tr('training_characteristics', 'Training Characteristics') }}
-                  </h3>
+                  </h2>
                 </template>
 
                 <div class="space-y-4">
                   <div v-if="report.analysisJson.training_characteristics.training_style">
-                    <h4 class="text-sm font-semibold text-highlighted mb-2">
+                    <h3 class="text-sm font-semibold text-highlighted mb-2">
                       {{ tr('training_style', 'Training Style') }}
-                    </h4>
+                    </h3>
                     <p class="text-default">
                       {{ report.analysisJson.training_characteristics.training_style }}
                     </p>
                   </div>
 
                   <div v-if="report.analysisJson.training_characteristics.strengths?.length">
-                    <h4 class="text-sm font-semibold text-highlighted mb-2">
+                    <h3 class="text-sm font-semibold text-highlighted mb-2">
                       {{ tr('strengths', 'Strengths') }}
-                    </h4>
+                    </h3>
                     <div class="space-y-2">
                       <div
                         v-for="(strength, idx) in report.analysisJson.training_characteristics
@@ -195,8 +195,8 @@
                         class="flex gap-3"
                       >
                         <UIcon
-                          name="i-heroicons-check-circle"
-                          class="w-5 h-5 text-green-500 mt-0.5 flex-shrink-0"
+                          name="i-ph-check-circle-bold"
+                          class="w-5 h-5 text-success mt-0.5 flex-shrink-0"
                         />
                         <p class="text-default">{{ strength }}</p>
                       </div>
@@ -208,9 +208,9 @@
                       report.analysisJson.training_characteristics.areas_for_development?.length
                     "
                   >
-                    <h4 class="text-sm font-semibold text-highlighted mb-2">
+                    <h3 class="text-sm font-semibold text-highlighted mb-2">
                       {{ tr('areas_for_development', 'Areas for Development') }}
-                    </h4>
+                    </h3>
                     <div class="space-y-2">
                       <div
                         v-for="(area, idx) in report.analysisJson.training_characteristics
@@ -219,8 +219,8 @@
                         class="flex gap-3"
                       >
                         <UIcon
-                          name="i-heroicons-arrow-trending-up"
-                          class="w-5 h-5 text-blue-500 mt-0.5 flex-shrink-0"
+                          name="i-ph-trend-up-bold"
+                          class="w-5 h-5 text-info mt-0.5 flex-shrink-0"
                         />
                         <p class="text-default">{{ area }}</p>
                       </div>
@@ -232,43 +232,43 @@
               <!-- Recovery Profile -->
               <UCard v-if="report.analysisJson.recovery_profile" :ui="mobileListCardUi">
                 <template #header>
-                  <h3 class="text-base font-semibold text-highlighted">
+                  <h2 class="text-base font-semibold text-highlighted">
                     {{ tr('recovery_profile', 'Recovery Profile') }}
-                  </h3>
+                  </h2>
                 </template>
 
                 <div class="space-y-4">
                   <div v-if="report.analysisJson.recovery_profile.recovery_pattern">
-                    <h4 class="text-sm font-semibold text-highlighted mb-2">
+                    <h3 class="text-sm font-semibold text-highlighted mb-2">
                       {{ tr('recovery_pattern', 'Recovery Pattern') }}
-                    </h4>
+                    </h3>
                     <p class="text-default">
                       {{ report.analysisJson.recovery_profile.recovery_pattern }}
                     </p>
                   </div>
 
                   <div v-if="report.analysisJson.recovery_profile.hrv_trend">
-                    <h4 class="text-sm font-semibold text-highlighted mb-2">
+                    <h3 class="text-sm font-semibold text-highlighted mb-2">
                       {{ tr('hrv_trend', 'HRV Trend') }}
-                    </h4>
+                    </h3>
                     <p class="text-default">
                       {{ report.analysisJson.recovery_profile.hrv_trend }}
                     </p>
                   </div>
 
                   <div v-if="report.analysisJson.recovery_profile.sleep_quality">
-                    <h4 class="text-sm font-semibold text-highlighted mb-2">
+                    <h3 class="text-sm font-semibold text-highlighted mb-2">
                       {{ tr('sleep_quality', 'Sleep Quality') }}
-                    </h4>
+                    </h3>
                     <p class="text-default">
                       {{ report.analysisJson.recovery_profile.sleep_quality }}
                     </p>
                   </div>
 
                   <div v-if="report.analysisJson.recovery_profile.key_observations?.length">
-                    <h4 class="text-sm font-semibold text-highlighted mb-2">
+                    <h3 class="text-sm font-semibold text-highlighted mb-2">
                       {{ tr('key_observations', 'Key Observations') }}
-                    </h4>
+                    </h3>
                     <div class="space-y-2">
                       <div
                         v-for="(obs, idx) in report.analysisJson.recovery_profile.key_observations"
@@ -276,7 +276,7 @@
                         class="flex gap-3"
                       >
                         <UIcon
-                          name="i-heroicons-chevron-right"
+                          name="i-ph-caret-right-bold"
                           class="w-5 h-5 text-primary mt-0.5 flex-shrink-0"
                         />
                         <p class="text-default">{{ obs }}</p>
@@ -289,43 +289,43 @@
               <!-- Nutrition Profile -->
               <UCard v-if="report.analysisJson.nutrition_profile" :ui="mobileListCardUi">
                 <template #header>
-                  <h3 class="text-base font-semibold text-highlighted">
+                  <h2 class="text-base font-semibold text-highlighted">
                     {{ tr('nutrition_profile', 'Nutrition Profile') }}
-                  </h3>
+                  </h2>
                 </template>
 
                 <div class="space-y-4">
                   <div v-if="report.analysisJson.nutrition_profile.nutrition_pattern">
-                    <h4 class="text-sm font-semibold text-highlighted mb-2">
+                    <h3 class="text-sm font-semibold text-highlighted mb-2">
                       {{ tr('nutrition_pattern', 'Nutrition Pattern') }}
-                    </h4>
+                    </h3>
                     <p class="text-default">
                       {{ report.analysisJson.nutrition_profile.nutrition_pattern }}
                     </p>
                   </div>
 
                   <div v-if="report.analysisJson.nutrition_profile.caloric_balance">
-                    <h4 class="text-sm font-semibold text-highlighted mb-2">
+                    <h3 class="text-sm font-semibold text-highlighted mb-2">
                       {{ tr('caloric_balance', 'Caloric Balance') }}
-                    </h4>
+                    </h3>
                     <p class="text-default">
                       {{ report.analysisJson.nutrition_profile.caloric_balance }}
                     </p>
                   </div>
 
                   <div v-if="report.analysisJson.nutrition_profile.macro_distribution">
-                    <h4 class="text-sm font-semibold text-highlighted mb-2">
+                    <h3 class="text-sm font-semibold text-highlighted mb-2">
                       {{ tr('macro_distribution', 'Macro Distribution') }}
-                    </h4>
+                    </h3>
                     <p class="text-default">
                       {{ report.analysisJson.nutrition_profile.macro_distribution }}
                     </p>
                   </div>
 
                   <div v-if="report.analysisJson.nutrition_profile.key_observations?.length">
-                    <h4 class="text-sm font-semibold text-highlighted mb-2">
+                    <h3 class="text-sm font-semibold text-highlighted mb-2">
                       {{ tr('key_observations', 'Key Observations') }}
-                    </h4>
+                    </h3>
                     <div class="space-y-2">
                       <div
                         v-for="(obs, idx) in report.analysisJson.nutrition_profile.key_observations"
@@ -333,7 +333,7 @@
                         class="flex gap-3"
                       >
                         <UIcon
-                          name="i-heroicons-chevron-right"
+                          name="i-ph-caret-right-bold"
                           class="w-5 h-5 text-primary mt-0.5 flex-shrink-0"
                         />
                         <p class="text-default">{{ obs }}</p>
@@ -347,9 +347,9 @@
               <UCard v-if="report.analysisJson.recent_performance" :ui="mobileListCardUi">
                 <template #header>
                   <div class="flex items-center justify-between">
-                    <h3 class="text-base font-semibold text-highlighted">
+                    <h2 class="text-base font-semibold text-highlighted">
                       {{ tr('recent_performance', 'Recent Performance') }}
-                    </h3>
+                    </h2>
                     <UBadge
                       v-if="report.analysisJson.recent_performance.trend"
                       :color="
@@ -364,9 +364,9 @@
 
                 <div class="space-y-4">
                   <div v-if="report.analysisJson.recent_performance.patterns?.length">
-                    <h4 class="text-sm font-semibold text-highlighted mb-2">
+                    <h3 class="text-sm font-semibold text-highlighted mb-2">
                       {{ tr('patterns', 'Patterns') }}
-                    </h4>
+                    </h3>
                     <div class="space-y-2">
                       <div
                         v-for="(pattern, idx) in report.analysisJson.recent_performance.patterns"
@@ -374,7 +374,7 @@
                         class="flex gap-3"
                       >
                         <UIcon
-                          name="i-heroicons-chevron-right"
+                          name="i-ph-caret-right-bold"
                           class="w-5 h-5 text-primary mt-0.5 flex-shrink-0"
                         />
                         <p class="text-default">{{ pattern }}</p>
@@ -383,15 +383,15 @@
                   </div>
 
                   <div v-if="report.analysisJson.recent_performance.notable_workouts?.length">
-                    <h4 class="text-sm font-semibold text-highlighted mb-2">
+                    <h3 class="text-sm font-semibold text-highlighted mb-2">
                       {{ tr('notable_workouts', 'Notable Workouts') }}
-                    </h4>
-                    <div class="space-y-3">
+                    </h3>
+                    <div class="divide-y divide-default">
                       <div
                         v-for="(workout, idx) in report.analysisJson.recent_performance
                           .notable_workouts"
                         :key="idx"
-                        class="p-3 bg-muted rounded-lg"
+                        class="py-3 first:pt-0 last:pb-0"
                       >
                         <div class="flex items-center justify-between mb-1">
                           <span class="font-medium text-highlighted">{{ workout.title }}</span>
@@ -411,25 +411,25 @@
               <!-- Planning Context -->
               <UCard v-if="report.analysisJson.planning_context" :ui="mobileListCardUi">
                 <template #header>
-                  <h3 class="text-base font-semibold text-highlighted">
+                  <h2 class="text-base font-semibold text-highlighted">
                     {{ tr('planning_context', 'Planning Context') }}
-                  </h3>
+                  </h2>
                 </template>
 
                 <div class="space-y-4">
                   <div v-if="report.analysisJson.planning_context.current_focus">
-                    <h4 class="text-sm font-semibold text-highlighted mb-2">
+                    <h3 class="text-sm font-semibold text-highlighted mb-2">
                       {{ tr('current_focus', 'Current Focus') }}
-                    </h4>
+                    </h3>
                     <p class="text-default">
                       {{ report.analysisJson.planning_context.current_focus }}
                     </p>
                   </div>
 
                   <div v-if="report.analysisJson.planning_context.limitations?.length">
-                    <h4 class="text-sm font-semibold text-highlighted mb-2">
+                    <h3 class="text-sm font-semibold text-highlighted mb-2">
                       {{ tr('limitations', 'Limitations') }}
-                    </h4>
+                    </h3>
                     <div class="space-y-2">
                       <div
                         v-for="(limitation, idx) in report.analysisJson.planning_context
@@ -438,8 +438,8 @@
                         class="flex gap-3"
                       >
                         <UIcon
-                          name="i-heroicons-exclamation-triangle"
-                          class="w-5 h-5 text-yellow-500 mt-0.5 flex-shrink-0"
+                          name="i-ph-warning-bold"
+                          class="w-5 h-5 text-warning mt-0.5 flex-shrink-0"
                         />
                         <p class="text-default">{{ limitation }}</p>
                       </div>
@@ -447,9 +447,9 @@
                   </div>
 
                   <div v-if="report.analysisJson.planning_context.opportunities?.length">
-                    <h4 class="text-sm font-semibold text-highlighted mb-2">
+                    <h3 class="text-sm font-semibold text-highlighted mb-2">
                       {{ tr('opportunities', 'Opportunities') }}
-                    </h4>
+                    </h3>
                     <div class="space-y-2">
                       <div
                         v-for="(opp, idx) in report.analysisJson.planning_context.opportunities"
@@ -457,8 +457,8 @@
                         class="flex gap-3"
                       >
                         <UIcon
-                          name="i-heroicons-light-bulb"
-                          class="w-5 h-5 text-green-500 mt-0.5 flex-shrink-0"
+                          name="i-ph-lightbulb-bold"
+                          class="w-5 h-5 text-muted mt-0.5 flex-shrink-0"
                         />
                         <p class="text-default">{{ opp }}</p>
                       </div>
@@ -470,17 +470,17 @@
               <!-- Recommendations Summary (for athlete profile) -->
               <UCard v-if="report.analysisJson.recommendations_summary" :ui="mobileListCardUi">
                 <template #header>
-                  <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-                    <UIcon name="i-heroicons-light-bulb" class="w-6 h-6" />
+                  <h2 class="text-base font-semibold text-highlighted flex items-center gap-2">
+                    <UIcon name="i-ph-lightbulb-bold" class="w-6 h-6" />
                     {{ tr('recommendations_summary', 'Recommendations Summary') }}
-                  </h3>
+                  </h2>
                 </template>
 
                 <div class="space-y-4">
                   <div v-if="report.analysisJson.recommendations_summary.action_items?.length">
-                    <h4 class="text-sm font-semibold text-highlighted mb-3">
+                    <h3 class="text-sm font-semibold text-highlighted mb-3">
                       {{ tr('action_items', 'Action Items') }}
-                    </h4>
+                    </h3>
                     <div class="space-y-3">
                       <div
                         v-for="(item, idx) in report.analysisJson.recommendations_summary
@@ -500,9 +500,9 @@
                   </div>
 
                   <div v-if="report.analysisJson.recommendations_summary.recurring_themes?.length">
-                    <h4 class="text-sm font-semibold text-highlighted mb-2">
+                    <h3 class="text-sm font-semibold text-highlighted mb-2">
                       {{ tr('recurring_themes', 'Recurring Themes') }}
-                    </h4>
+                    </h3>
                     <div class="space-y-2">
                       <div
                         v-for="(theme, idx) in report.analysisJson.recommendations_summary
@@ -511,7 +511,7 @@
                         class="flex gap-3"
                       >
                         <UIcon
-                          name="i-heroicons-chevron-right"
+                          name="i-ph-caret-right-bold"
                           class="w-5 h-5 text-primary mt-0.5 flex-shrink-0"
                         />
                         <p class="text-default">{{ theme }}</p>
@@ -531,7 +531,7 @@
               >
                 <template #header>
                   <div class="flex items-center justify-between">
-                    <h3 class="text-base font-semibold text-highlighted">{{ section.title }}</h3>
+                    <h2 class="text-base font-semibold text-highlighted">{{ section.title }}</h2>
                     <UBadge
                       v-if="section.status_label"
                       color="neutral"
@@ -551,7 +551,7 @@
                     class="flex gap-3"
                   >
                     <UIcon
-                      name="i-heroicons-chevron-right"
+                      name="i-ph-caret-right-bold"
                       class="w-5 h-5 text-primary mt-0.5 flex-shrink-0"
                     />
                     <p class="text-default">{{ point }}</p>
@@ -563,10 +563,10 @@
             <!-- Recommendations -->
             <UCard v-if="report.analysisJson.recommendations?.length" :ui="mobileListCardUi">
               <template #header>
-                <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-                  <UIcon name="i-heroicons-light-bulb" class="w-6 h-6" />
+                <h2 class="text-base font-semibold text-highlighted flex items-center gap-2">
+                  <UIcon name="i-ph-lightbulb-bold" class="w-6 h-6" />
                   {{ tr('recommendations', 'Recommendations') }}
-                </h3>
+                </h2>
               </template>
 
               <div class="space-y-4">
@@ -577,7 +577,7 @@
                   :class="getPriorityBorderClass(rec.priority)"
                 >
                   <div class="flex items-start justify-between gap-4 mb-2">
-                    <h4 class="text-sm font-semibold text-highlighted">{{ rec.title }}</h4>
+                    <h3 class="text-sm font-semibold text-highlighted">{{ rec.title }}</h3>
                     <UBadge :color="getPriorityBadgeColor(rec.priority) as any" variant="subtle">
                       {{
                         upperFirst(
@@ -596,17 +596,17 @@
             <!-- Metrics Summary -->
             <UCard v-if="report.analysisJson.metrics_summary" :ui="mobileListCardUi">
               <template #header>
-                <h3 class="text-base font-semibold text-highlighted">
+                <h2 class="text-base font-semibold text-highlighted">
                   {{ tr('metrics_summary', 'Metrics Summary') }}
-                </h3>
+                </h2>
               </template>
 
               <div class="grid grid-cols-2 md:grid-cols-3 gap-4">
                 <div
                   v-if="report.analysisJson.metrics_summary.total_duration_minutes"
-                  class="text-center p-4 bg-muted rounded-lg"
+                  class="text-center"
                 >
-                  <div class="text-2xl font-bold text-primary">
+                  <div class="text-2xl font-semibold text-primary">
                     {{ Math.round(report.analysisJson.metrics_summary.total_duration_minutes) }}
                   </div>
                   <div class="text-sm text-toned mt-1">
@@ -614,11 +614,8 @@
                   </div>
                 </div>
 
-                <div
-                  v-if="report.analysisJson.metrics_summary.total_tss"
-                  class="text-center p-4 bg-muted rounded-lg"
-                >
-                  <div class="text-2xl font-bold text-primary">
+                <div v-if="report.analysisJson.metrics_summary.total_tss" class="text-center">
+                  <div class="text-2xl font-semibold text-primary">
                     {{ Math.round(report.analysisJson.metrics_summary.total_tss) }}
                   </div>
                   <div class="text-sm text-toned mt-1">
@@ -626,11 +623,8 @@
                   </div>
                 </div>
 
-                <div
-                  v-if="report.analysisJson.metrics_summary.avg_power"
-                  class="text-center p-4 bg-muted rounded-lg"
-                >
-                  <div class="text-2xl font-bold text-primary">
+                <div v-if="report.analysisJson.metrics_summary.avg_power" class="text-center">
+                  <div class="text-2xl font-semibold text-primary">
                     {{ Math.round(report.analysisJson.metrics_summary.avg_power) }}W
                   </div>
                   <div class="text-sm text-toned mt-1">
@@ -638,11 +632,8 @@
                   </div>
                 </div>
 
-                <div
-                  v-if="report.analysisJson.metrics_summary.avg_heart_rate"
-                  class="text-center p-4 bg-muted rounded-lg"
-                >
-                  <div class="text-2xl font-bold text-primary">
+                <div v-if="report.analysisJson.metrics_summary.avg_heart_rate" class="text-center">
+                  <div class="text-2xl font-semibold text-primary">
                     {{ Math.round(report.analysisJson.metrics_summary.avg_heart_rate) }}
                   </div>
                   <div class="text-sm text-toned mt-1">
@@ -652,9 +643,9 @@
 
                 <div
                   v-if="report.analysisJson.metrics_summary.total_distance_km"
-                  class="text-center p-4 bg-muted rounded-lg"
+                  class="text-center"
                 >
-                  <div class="text-2xl font-bold text-primary">
+                  <div class="text-2xl font-semibold text-primary">
                     {{
                       formatDistance(report.analysisJson.metrics_summary.total_distance_km * 1000)
                     }}
@@ -683,20 +674,21 @@
             :ui="mobileListCardUi"
           >
             <template #header>
-              <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-                <UIcon name="i-heroicons-cake" class="w-6 h-6" />
+              <h2 class="text-base font-semibold text-highlighted flex items-center gap-2">
+                <UIcon name="i-ph-fork-knife-bold" class="w-6 h-6" />
                 {{
                   tr('nutrition_days_analyzed', 'Nutrition Days Analyzed ({count})', {
                     count: report.nutrition.length
                   })
                 }}
-              </h3>
+              </h2>
             </template>
 
             <div class="space-y-3">
               <div
                 v-for="rn in report.nutrition"
                 :key="rn.id"
+                v-press
                 class="flex items-center justify-between p-4 bg-muted rounded-lg hover:bg-elevated transition-colors cursor-pointer"
                 @click="
                   () => {
@@ -706,9 +698,7 @@
               >
                 <div class="flex-1">
                   <div class="flex items-center gap-3 mb-2">
-                    <span
-                      class="px-2 py-1 bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200 text-xs font-medium rounded"
-                    >
+                    <span class="px-2 py-1 bg-success/10 text-success text-xs font-medium rounded">
                       {{ tr('nutrition_label', 'Nutrition') }}
                     </span>
                     <span class="text-sm text-toned">
@@ -742,7 +732,7 @@
                     </span>
                   </div>
                 </div>
-                <UIcon name="i-heroicons-chevron-right" class="w-5 h-5 text-dimmed" />
+                <UIcon name="i-ph-caret-right-bold" class="w-5 h-5 text-dimmed" />
               </div>
             </div>
           </UCard>
@@ -754,20 +744,21 @@
             :ui="mobileListCardUi"
           >
             <template #header>
-              <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-                <UIcon name="i-heroicons-list-bullet" class="w-6 h-6" />
+              <h2 class="text-base font-semibold text-highlighted flex items-center gap-2">
+                <UIcon name="i-ph-list-bullets-bold" class="w-6 h-6" />
                 {{
                   tr('workouts_analyzed', 'Workouts Analyzed ({count})', {
                     count: report.workouts.length
                   })
                 }}
-              </h3>
+              </h2>
             </template>
 
             <div class="space-y-3">
               <div
                 v-for="rw in report.workouts"
                 :key="rw.id"
+                v-press
                 class="flex items-center justify-between p-4 bg-muted rounded-lg hover:bg-elevated transition-colors cursor-pointer"
                 @click="
                   () => {
@@ -778,13 +769,13 @@
                 <div class="flex-1">
                   <div class="flex items-center gap-3 mb-2">
                     <span class="px-2 py-1 bg-primary/10 text-primary text-xs font-medium rounded">
-                      {{ rw.workout.type }}
+                      {{ activityTypeLabel(rw.workout.type) }}
                     </span>
                     <span class="text-sm text-toned">
                       {{ formatWorkoutDateTime(rw.workout.date) }}
                     </span>
                   </div>
-                  <h4 class="text-sm font-semibold text-highlighted">{{ rw.workout.title }}</h4>
+                  <h3 class="text-sm font-semibold text-highlighted">{{ rw.workout.title }}</h3>
                   <div class="flex gap-4 mt-2 text-sm text-toned">
                     <span v-if="rw.workout.durationSec">
                       {{
@@ -804,7 +795,7 @@
                     </span>
                   </div>
                 </div>
-                <UIcon name="i-heroicons-chevron-right" class="w-5 h-5 text-dimmed" />
+                <UIcon name="i-ph-caret-right-bold" class="w-5 h-5 text-dimmed" />
               </div>
             </div>
           </UCard>
@@ -812,10 +803,10 @@
           <!-- Suggestions (for daily coach) -->
           <UCard v-if="report.suggestions" class="mt-6" :ui="mobileListCardUi">
             <template #header>
-              <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-                <UIcon name="i-heroicons-light-bulb" class="w-6 h-6" />
+              <h2 class="text-base font-semibold text-highlighted flex items-center gap-2">
+                <UIcon name="i-ph-lightbulb-bold" class="w-6 h-6" />
                 {{ tr('coaching_suggestion', "Today's Coaching Suggestion") }}
-              </h3>
+              </h2>
             </template>
 
             <div class="space-y-4">
@@ -826,14 +817,11 @@
                 <p class="text-default">{{ report.suggestions.reason }}</p>
               </div>
 
-              <div
-                v-if="report.suggestions.modification"
-                class="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-lg"
-              >
-                <p class="text-sm font-medium text-blue-900 dark:text-blue-200 mb-1">
+              <div v-if="report.suggestions.modification">
+                <p class="text-sm font-medium text-default mb-1">
                   {{ tr('recommended_modification', 'Recommended Modification:') }}
                 </p>
-                <p class="text-blue-800 dark:text-blue-300">
+                <p class="text-default">
                   {{ report.suggestions.modification }}
                 </p>
               </div>
@@ -861,18 +849,8 @@
                   }
                 "
               >
-                <UIcon name="i-heroicons-printer" class="w-4 h-4 mr-2" />
+                <UIcon name="i-ph-printer-bold" class="w-4 h-4 mr-2" />
                 {{ tr('print_pdf', 'Print / Save as PDF') }}
-              </UButton>
-
-              <UButton
-                v-if="report.status === 'COMPLETED'"
-                color="neutral"
-                variant="outline"
-                disabled
-              >
-                <UIcon name="i-heroicons-share" class="w-4 h-4 mr-2" />
-                {{ tr('share_coming_soon', 'Share (Coming Soon)') }}
               </UButton>
             </div>
 
@@ -897,9 +875,12 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { formatDistance as formatDist } from '~/utils/metrics'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
   import { getAnalysisStatusClass } from '~/utils/analysis-status'
+
+  const { activityTypeLabel } = useEnumLabel()
 
   const route = useRoute()
   const { formatDate: baseFormatDate, formatDateTime, formatShortDate } = useFormat()
@@ -1007,20 +988,19 @@
    * colour is the whole signal.
    */
   const LIFECYCLE_CHIP_CLASSES: Readonly<Record<string, string>> = Object.freeze({
-    PENDING: 'bg-amber-50 text-amber-800 dark:bg-amber-400/10 dark:text-amber-300',
-    PROCESSING: 'bg-blue-50 text-blue-800 dark:bg-blue-400/10 dark:text-blue-300',
-    COMPLETED: 'bg-zinc-100 text-zinc-700 dark:bg-zinc-400/10 dark:text-zinc-300',
-    FAILED: 'bg-red-50 text-red-800 dark:bg-red-400/10 dark:text-red-300'
+    PENDING: 'bg-warning/10 text-warning',
+    PROCESSING: 'bg-elevated text-default',
+    COMPLETED: 'bg-elevated text-default',
+    FAILED: 'bg-error/10 text-error'
   })
 
-  const LIFECYCLE_CHIP_FALLBACK_CLASS =
-    'bg-zinc-100 text-zinc-700 dark:bg-zinc-400/10 dark:text-zinc-300'
+  const LIFECYCLE_CHIP_FALLBACK_CLASS = 'bg-elevated text-default'
 
   const LIFECYCLE_ICONS: Readonly<Record<string, string>> = Object.freeze({
-    PENDING: 'i-heroicons-clock',
-    PROCESSING: 'i-heroicons-arrow-path',
-    COMPLETED: 'i-heroicons-check-circle',
-    FAILED: 'i-heroicons-exclamation-triangle'
+    PENDING: 'i-ph-clock-bold',
+    PROCESSING: 'i-ph-arrows-clockwise-bold',
+    COMPLETED: 'i-ph-check-circle-bold',
+    FAILED: 'i-ph-warning-bold'
   })
 
   const statusChipClass = computed(
@@ -1028,7 +1008,7 @@
   )
 
   const statusIcon = computed(
-    () => LIFECYCLE_ICONS[report.value?.status ?? ''] ?? 'i-heroicons-document-text'
+    () => LIFECYCLE_ICONS[report.value?.status ?? ''] ?? 'i-ph-file-text-bold'
   )
 
   const statusLabel = computed(() => {
@@ -1065,11 +1045,11 @@
 
   const getPriorityBorderClass = (priority: string) => {
     const classes: Record<string, string> = {
-      high: 'border-red-500',
-      medium: 'border-yellow-500',
-      low: 'border-green-500'
+      high: 'border-error',
+      medium: 'border-warning',
+      low: 'border-success'
     }
-    return classes[priority] || 'border-gray-300'
+    return classes[priority] || 'border-accented'
   }
   const getTrendBadgeColor = (trend: string) => {
     const colors: Record<string, string> = {

@@ -8,9 +8,10 @@
           </h3>
           <div class="flex items-center gap-2">
             <UButton
+              :aria-pressed="isExpandedAll"
               color="neutral"
               variant="ghost"
-              :icon="isExpandedAll ? 'i-heroicons-minus-circle' : 'i-heroicons-plus-circle'"
+              :icon="isExpandedAll ? 'i-ph-minus-circle-bold' : 'i-ph-plus-circle-bold'"
               title="Expand All"
               @click="
                 () => {
@@ -20,12 +21,11 @@
             />
             <UButton
               v-if="collapsible"
+              :aria-expanded="isOpen"
               :aria-label="$t({ key: 'a11y_toggle', ns: 'common' })"
               color="neutral"
               variant="ghost"
-              :icon="
-                isOpen ? 'i-heroicons-chevron-up-20-solid' : 'i-heroicons-chevron-down-20-solid'
-              "
+              :icon="isOpen ? 'i-ph-caret-up-bold' : 'i-ph-caret-down-bold'"
               @click="
                 () => {
                   isOpen = !isOpen
@@ -36,7 +36,7 @@
               :aria-label="$t({ key: 'a11y_download', ns: 'common' })"
               color="neutral"
               variant="ghost"
-              icon="i-heroicons-arrow-down-tray-20-solid"
+              icon="i-ph-download-simple-bold"
               @click="
                 () => {
                   void downloadJson()
@@ -113,24 +113,21 @@
 <style>
   /* Adjust vue-json-pretty colors for dark mode */
   .dark .vjs-tree {
-    color: #e5e7eb;
+    color: var(--ui-text);
   }
   .dark .vjs-key {
-    color: #93c5fd;
+    color: var(--ui-info);
   }
   .dark .vjs-value {
-    color: #86efac;
+    color: var(--ui-success);
   }
   .dark .vjs-string {
-    color: #fca5a5;
+    color: var(--ui-error);
   }
 
   /* More subtle hover highlight */
   .vjs-tree-node:hover {
-    background-color: rgba(0, 0, 0, 0.03) !important;
-  }
-  .dark .vjs-tree-node:hover {
-    background-color: rgba(255, 255, 255, 0.05) !important;
+    background-color: var(--ui-bg-muted) !important;
   }
 
   /* Adjust selection controller for dark mode if needed */

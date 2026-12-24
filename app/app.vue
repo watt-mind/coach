@@ -3,6 +3,8 @@
 
   const color = computed(() => (colorMode.value === 'dark' ? '#1b1718' : 'white'))
 
+  const { language, uiLocale } = useInterfaceLanguage()
+
   const { isOpen, options } = useUpgradeModal()
 
   useHead({
@@ -24,13 +26,14 @@
       { rel: 'manifest', href: '/manifest.json' }
     ],
     htmlAttrs: {
-      lang: 'en'
+      lang: language
     }
   })
 </script>
 
 <template>
-  <UApp>
+  <UApp :locale="uiLocale">
+    <CookieConsent />
     <ImpersonationBanner />
     <ClientOnly>
       <CoachingBanner />

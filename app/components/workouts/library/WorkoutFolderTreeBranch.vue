@@ -14,7 +14,7 @@
         :class="
           selectedScope === node.id
             ? 'border-primary/40 bg-primary/10 text-highlighted'
-            : 'border-default/60 bg-default/70 hover:border-primary/20 hover:bg-muted/10'
+            : 'border-default bg-default hover:border-primary/20 hover:bg-muted'
         "
         :style="{ marginLeft: `${level * 14}px` }"
         :draggable="allowManage"
@@ -31,15 +31,14 @@
           size="xs"
           color="neutral"
           variant="ghost"
-          :icon="
-            expandedSet.has(node.id) ? 'i-heroicons-chevron-down' : 'i-heroicons-chevron-right'
-          "
+          :icon="expandedSet.has(node.id) ? 'i-ph-caret-down-bold' : 'i-ph-caret-right-bold'"
           class="h-6 w-6 p-0"
           @click.stop="$emit('toggle-folder', node.id)"
         />
-        <div v-else class="w-6" />
+        <div v-else-if="nodes.some((sibling: any) => sibling.children.length)" class="w-6" />
 
         <button
+          :aria-pressed="selectedScope === node.id"
           class="flex min-w-0 flex-1 items-center gap-2 text-left"
           @click="
             () => {
@@ -47,11 +46,8 @@
             }
           "
         >
-          <UIcon name="i-heroicons-folder" class="h-4 w-4 shrink-0 text-primary" />
+          <UIcon name="i-ph-folder-bold" class="h-4 w-4 shrink-0 text-primary" />
           <span class="truncate text-sm font-medium">{{ node.name }}</span>
-          <UBadge color="neutral" variant="soft" size="xs" class="ml-auto shrink-0">
-            {{ node.subtreeCount }}
-          </UBadge>
         </button>
 
         <UDropdownMenu
@@ -60,21 +56,21 @@
             [
               {
                 label: t('folder_add_subfolder'),
-                icon: 'i-heroicons-folder-plus',
+                icon: 'i-ph-folder-plus-bold',
                 onSelect: () => $emit('create-folder', node.id)
               }
             ],
             [
               {
                 label: t('folder_rename'),
-                icon: 'i-heroicons-pencil-square',
+                icon: 'i-ph-note-pencil-bold',
                 onSelect: () => $emit('rename-folder', node)
               }
             ],
             [
               {
                 label: t('folder_delete'),
-                icon: 'i-heroicons-trash',
+                icon: 'i-ph-trash-bold',
                 color: 'error',
                 onSelect: () => $emit('delete-folder', node)
               }
@@ -87,10 +83,13 @@
             size="xs"
             color="neutral"
             variant="ghost"
-            icon="i-heroicons-ellipsis-horizontal"
+            icon="i-ph-dots-three-bold"
             class="h-7 w-7 p-0 opacity-0 transition-opacity group-hover:opacity-100"
           />
         </UDropdownMenu>
+        <UBadge color="neutral" variant="soft" size="xs" class="shrink-0">
+          {{ node.subtreeCount }}
+        </UBadge>
       </div>
 
       <WorkoutFolderTreeBranch

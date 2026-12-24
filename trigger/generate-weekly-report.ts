@@ -1,3 +1,4 @@
+import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import {
@@ -187,6 +188,7 @@ Adapt your analysis tone and style to match your persona.
 Preferred Language: ${user?.language || 'English'} (CRITICAL: ALL analysis, summaries, and recommendations MUST be written in this language)
 
 USER PROFILE:
+${formatAthleteIdentity(aiSettings)}
 - FTP: ${user?.ftp || 'Unknown'} watts
 - Weight: ${formatPromptWeight(effectiveWeight.value, user?.weightUnits)}
 - Height: ${formatPromptHeight(user?.height, user?.heightUnits)}

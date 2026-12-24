@@ -9,12 +9,13 @@ import {
   getStartOfLocalDateUTC,
   getEndOfLocalDateUTC
 } from '../date'
+import type { AiSettings } from '../ai-user-settings'
 import { JourneyEventType, JourneyEventCategory } from '@prisma/client'
 
 /** A retried or repeated call for an event without a time arrives within this. */
 const UNTIMED_REPEAT_WINDOW_MS = 10 * 60 * 1000
 
-export const journeyTools = (userId: string, timezone: string) => ({
+export const journeyTools = (userId: string, timezone: string, aiSettings: AiSettings) => ({
   record_wellness_event: tool({
     description:
       'Record a subjective wellness event, symptom, or recovery note (e.g., GI distress, muscle pain, fatigue). This tool performs a metabolic Root Cause Analysis (RCA) to explain why the user might be feeling this way.',
@@ -133,6 +134,7 @@ export const journeyTools = (userId: string, timezone: string) => ({
       description: z.string().optional(),
       timestamp: z.string().optional().describe('ISO timestamp or time string (HH:mm)')
     }),
+    needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async ({ id, category, severity, description, timestamp }) => {
       const existing = await prisma.athleteJourneyEvent.findUnique({
         where: { id, userId }
@@ -185,6 +187,7 @@ export const journeyTools = (userId: string, timezone: string) => ({
     inputSchema: z.object({
       id: z.string().describe('The UUID of the event to delete')
     }),
+    needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async ({ id }) => {
       const existing = await prisma.athleteJourneyEvent.findUnique({
         where: { id, userId }

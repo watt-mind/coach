@@ -1,27 +1,25 @@
 <template>
   <div class="space-y-6">
-    <UCard :ui="{ ...profileSettingsCardUi, body: 'hidden' }">
-      <template #header>
-        <h2 class="text-lg font-semibold text-highlighted">
-          {{ t('dev_header') }}
-        </h2>
-        <p class="text-sm text-muted">
-          {{ t('dev_description') }}
-        </p>
-      </template>
-    </UCard>
+    <header class="px-1 sm:px-0">
+      <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+        {{ t('dev_header') }}
+      </h1>
+      <p class="text-sm text-muted">
+        {{ t('dev_description') }}
+      </p>
+    </header>
 
     <!-- Version History Link -->
     <UCard :ui="profileSettingsCardUi">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="flex items-start gap-3">
-          <div class="p-2 bg-muted/20 rounded-lg shrink-0">
-            <UIcon name="i-heroicons-list-bullet" class="w-6 h-6 text-toned" />
+          <div class="shrink-0">
+            <UIcon name="i-ph-list-bullets-bold" class="w-6 h-6 text-toned" />
           </div>
           <div class="min-w-0">
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('dev_section_version_title') }}
-            </h3>
+            </h2>
             <p class="text-xs text-muted mt-1">
               {{ t('dev_section_version_desc') }}
             </p>
@@ -29,20 +27,10 @@
         </div>
         <div class="flex flex-wrap gap-2">
           <UButton
-            to="/settings/changelog"
-            color="neutral"
-            variant="outline"
-            icon="i-heroicons-list-bullet"
-            size="sm"
-            class="self-start font-semibold shrink-0 sm:self-auto"
-          >
-            {{ t('dev_button_changelog') }}
-          </UButton>
-          <UButton
             to="/settings/release-notes"
             color="neutral"
             variant="outline"
-            icon="i-heroicons-sparkles"
+            icon="i-ph-megaphone-bold"
             size="sm"
             class="self-start font-semibold shrink-0 sm:self-auto"
           >
@@ -56,16 +44,11 @@
     <UCard :ui="profileSettingsCardUi">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="flex items-start gap-3">
-          <div class="p-2 bg-primary-50 dark:bg-primary-900/20 rounded-lg shrink-0">
-            <UIcon
-              name="i-heroicons-book-open"
-              class="w-6 h-6 text-primary-600 dark:text-primary-400"
-            />
-          </div>
+          <UIcon name="i-ph-book-open-bold" class="size-5 shrink-0 text-muted" />
           <div class="min-w-0">
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('dev_section_api_title') }}
-            </h3>
+            </h2>
             <p class="text-xs text-muted mt-1">
               {{ t('dev_section_api_desc') }}
             </p>
@@ -77,7 +60,7 @@
             target="_blank"
             color="neutral"
             variant="outline"
-            icon="i-heroicons-arrow-top-right-on-square"
+            icon="i-ph-arrow-square-out-bold"
             size="sm"
             class="self-start font-semibold shrink-0 sm:self-auto"
           >
@@ -87,7 +70,7 @@
             to="/documentation/developers/mcp-server"
             color="neutral"
             variant="outline"
-            icon="i-heroicons-cpu-chip"
+            icon="i-ph-plug-bold"
             size="sm"
             class="self-start font-semibold shrink-0 sm:self-auto"
           >
@@ -101,13 +84,11 @@
     <UCard :ui="profileSettingsCardUi">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="flex items-start gap-3">
-          <div class="p-2 bg-red-50 dark:bg-red-900/20 rounded-lg shrink-0">
-            <UIcon name="i-heroicons-bug-ant" class="w-6 h-6 text-red-600 dark:text-red-400" />
-          </div>
+          <UIcon name="i-ph-bug-bold" class="size-5 shrink-0 text-muted" />
           <div class="min-w-0">
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('dev_section_tickets_title') }}
-            </h3>
+            </h2>
             <p class="text-xs text-muted mt-1">
               {{ t('dev_section_tickets_desc') }}
             </p>
@@ -117,7 +98,7 @@
           to="/help-center"
           color="neutral"
           variant="outline"
-          icon="i-heroicons-arrow-right"
+          icon="i-ph-arrow-right-bold"
           size="sm"
           class="self-start font-semibold shrink-0 sm:self-auto"
         >
@@ -130,16 +111,11 @@
     <UCard :ui="profileSettingsCardUi">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="flex items-start gap-3">
-          <div class="p-2 bg-amber-50 dark:bg-amber-900/20 rounded-lg shrink-0">
-            <UIcon
-              name="i-heroicons-circle-stack"
-              class="w-6 h-6 text-amber-600 dark:text-amber-400"
-            />
-          </div>
+          <UIcon name="i-ph-database-bold" class="size-5 shrink-0 text-muted" />
           <div class="min-w-0">
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('dev_section_data_title') }}
-            </h3>
+            </h2>
             <p class="text-xs text-muted mt-1">
               {{ t('dev_section_data_desc') }}
             </p>
@@ -149,7 +125,7 @@
           to="/data"
           color="neutral"
           variant="outline"
-          icon="i-heroicons-arrow-right"
+          icon="i-ph-arrow-right-bold"
           size="sm"
           class="self-start font-semibold shrink-0 sm:self-auto"
         >
@@ -162,16 +138,13 @@
     <UCard :ui="profileSettingsCardUi">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="flex items-start gap-3">
-          <div class="p-2 bg-blue-50 dark:bg-blue-900/20 rounded-lg shrink-0">
-            <UIcon
-              name="i-heroicons-code-bracket"
-              class="w-6 h-6 text-blue-600 dark:text-blue-400"
-            />
+          <div class="shrink-0">
+            <UIcon name="i-ph-code-bold" class="w-6 h-6 text-muted" />
           </div>
           <div class="min-w-0">
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('dev_section_oauth_title') }}
-            </h3>
+            </h2>
             <p class="text-xs text-muted mt-1">
               {{ t('dev_section_oauth_desc') }}
             </p>
@@ -181,7 +154,7 @@
           to="/developer"
           color="neutral"
           variant="outline"
-          icon="i-heroicons-arrow-right"
+          icon="i-ph-arrow-right-bold"
           size="sm"
           class="self-start font-semibold shrink-0 sm:self-auto"
         >
@@ -194,13 +167,13 @@
     <UCard :ui="profileSettingsCardUi">
       <template #header>
         <div class="flex items-center justify-between">
-          <h3 class="text-base font-semibold text-highlighted">
+          <h2 class="text-base font-semibold text-highlighted">
             {{ t('dev_keys_header') }}
-          </h3>
+          </h2>
           <UButton
             color="primary"
             variant="solid"
-            icon="i-heroicons-plus"
+            icon="i-ph-plus-bold"
             size="sm"
             class="font-semibold"
             @click="
@@ -219,10 +192,7 @@
       </div>
 
       <div v-else-if="apiKeys.length === 0" class="py-8 text-center">
-        <UIcon
-          name="i-heroicons-key"
-          class="w-12 h-12 text-gray-300 dark:text-gray-700 mx-auto mb-3"
-        />
+        <UIcon name="i-ph-key-bold" class="w-12 h-12 text-dimmed mx-auto mb-3" />
         <p class="text-sm text-muted">
           {{ t('dev_keys_empty') }}
         </p>
@@ -265,10 +235,11 @@
               </td>
               <td class="px-4 py-4 whitespace-nowrap text-right text-sm font-medium">
                 <UButton
+                  v-if="!coachingStore.isCoachingMode"
                   :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
                   color="error"
                   variant="ghost"
-                  icon="i-heroicons-trash"
+                  icon="i-ph-trash-bold"
                   size="xs"
                   @click="
                     () => {
@@ -298,26 +269,21 @@
           />
         </UFormField>
 
-        <div
-          v-if="generatedKey"
-          class="mt-6 p-4 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-100 dark:border-yellow-800 rounded-lg"
-        >
+        <div v-if="generatedKey" class="mt-6 p-4 bg-warning/5 rounded-lg">
           <div class="flex items-start gap-3">
-            <UIcon
-              name="i-heroicons-exclamation-triangle"
-              class="w-5 h-5 text-yellow-600 dark:text-yellow-400 mt-0.5"
-            />
+            <UIcon name="i-ph-warning-bold" class="w-5 h-5 text-warning mt-0.5" />
             <div>
-              <p class="text-xs font-semibold text-yellow-800 dark:text-yellow-300">
+              <p class="text-xs font-semibold text-warning">
                 {{ t('dev_modal_save_title') }}
               </p>
-              <p class="text-xs text-yellow-700 dark:text-yellow-400 mt-1">
+              <p class="text-xs text-warning mt-1">
                 {{ t('dev_modal_save_desc') }}
               </p>
             </div>
           </div>
           <div class="mt-3 flex items-center gap-2">
             <UInput
+              :aria-label="$t({ key: 'api_key', ns: 'a11y' })"
               readonly
               :value="generatedKey"
               class="flex-1 font-mono text-xs"
@@ -332,7 +298,7 @@
                   "
                   color="neutral"
                   variant="ghost"
-                  :icon="isKeyVisible ? 'i-heroicons-eye-slash' : 'i-heroicons-eye'"
+                  :icon="isKeyVisible ? 'i-ph-eye-slash-bold' : 'i-ph-eye-bold'"
                   size="xs"
                   @click="
                     () => {
@@ -345,7 +311,7 @@
             <UButton
               color="neutral"
               variant="outline"
-              icon="i-heroicons-clipboard"
+              icon="i-ph-clipboard-bold"
               size="sm"
               @click="
                 () => {
@@ -360,11 +326,11 @@
       </template>
 
       <template #footer>
-        <div class="flex justify-between w-full">
+        <div class="flex justify-end gap-2 w-full">
           <UButton
             :label="t('banner_exit')"
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 void closeCreateModal()
@@ -396,7 +362,7 @@
         <UButton
           :label="t('banner_exit')"
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isDeleteModalOpen = false
@@ -424,6 +390,7 @@
 
   const { t } = useTranslate('settings')
   const toast = useToast()
+  const coachingStore = useCoachingStore()
 
   definePageMeta({
     middleware: 'auth'

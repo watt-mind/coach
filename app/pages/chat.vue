@@ -24,6 +24,8 @@
     dispatchChatOutgoing
   } from '~/utils/chat-outgoing-queue'
 
+  const { serverError, errorText, serverText } = useServerMessage()
+
   const { t } = useTranslate('chat')
 
   const DashboardTriggerMonitorButton = defineAsyncComponent(
@@ -554,7 +556,7 @@
         if (roomId === currentRoomId.value) awaitingTurnStart.value = false
         toast.add({
           title: t.value('toast_send_failed'),
-          description: error?.message || t.value('toast_send_queued_failed'),
+          description: errorText(error) || t.value('toast_send_queued_failed'),
           color: 'error'
         })
       },
@@ -940,7 +942,7 @@
           if (outgoingMessage.roomId === currentRoomId.value) input.value = ''
           toast.add({
             title: t.value('toast_send_failed'),
-            description: error?.message || t.value('toast_send_failed_desc'),
+            description: errorText(error) || t.value('toast_send_failed_desc'),
             color: 'error'
           })
         }
@@ -994,7 +996,7 @@
       ) as any
       toast.add({
         title: t.value('toast_approval_failed'),
-        description: error?.message || t.value('toast_approval_failed_desc'),
+        description: errorText(error) || t.value('toast_approval_failed_desc'),
         color: 'error'
       })
       throw error
@@ -1072,9 +1074,13 @@
         color: 'success'
       })
     } catch (error: any) {
+      if ((error?.statusCode ?? error?.status) === 429) {
+        void handleChatQuotaExceeded()
+        return
+      }
       toast.add({
         title: t.value('toast_edit_failed'),
-        description: error?.data?.message || t.value('toast_edit_failed_desc'),
+        description: serverError(error) || t.value('toast_edit_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -1158,6 +1164,8 @@
     chatWs.onopen = async () => {
       try {
         const { token } = await ($fetch as any)('/api/websocket-token')
+        // Left the page meanwhile: a ping timer started now would never be cleared
+        if (!chatPageActive) return
         chatWs?.send(JSON.stringify({ type: 'authenticate', token }))
 
         if (chatWsPingTimer) {
@@ -1207,7 +1215,7 @@
         if (data.type === 'chat_memory_event' && data.roomId === currentRoomId.value) {
           toast.add({
             title: t.value('toast_memory_updated'),
-            description: data.notice || t.value('toast_memory_changed'),
+            description: data.notice ? serverText(data.notice) : t.value('toast_memory_changed'),
             color: 'success'
           })
           if (isMemoryPanelOpen.value) {
@@ -1373,7 +1381,7 @@
       }
     } catch (err: any) {
       console.error('Failed to load rooms:', err)
-      roomsLoadError.value = err?.data?.message || err?.message || t.value('error_load_rooms')
+      roomsLoadError.value = errorText(err) || t.value('error_load_rooms')
     } finally {
       loadingRooms.value = false
     }
@@ -1427,7 +1435,7 @@
       messagesLoadError.value = null
     } catch (err: any) {
       console.error('Failed to load messages:', err)
-      messagesLoadError.value = err?.data?.message || err?.message || t.value('error_load_messages')
+      messagesLoadError.value = errorText(err) || t.value('error_load_messages')
     } finally {
       loadMessagesInFlight[roomId] = false
       if (!silent) {
@@ -1636,21 +1644,11 @@
   const isShareModalOpen = ref(false)
   const { toggle: toggleTriggerMonitor } = useTriggerMonitor()
 
-  const chatOverflowItems = computed(() => [
+  const chatMenuItems = computed(() => [
     [
       {
-        label: t.value('menu_tasks'),
-        icon: 'i-heroicons-cpu-chip',
-        onSelect: () => toggleTriggerMonitor()
-      },
-      {
-        label: t.value('menu_notifications'),
-        icon: 'i-heroicons-bell',
-        to: '/notifications'
-      },
-      {
         label: t.value('memory_label'),
-        icon: 'i-heroicons-bookmark',
+        icon: 'i-ph-bookmark-simple-bold',
         disabled: !currentRoomId.value,
         onSelect: () => {
           void openMemoryPanel()
@@ -1658,7 +1656,7 @@
       },
       {
         label: t.value('nav_share'),
-        icon: 'i-heroicons-share',
+        icon: 'i-ph-share-network-bold',
         disabled: !currentRoomId.value,
         onSelect: () => {
           isShareModalOpen.value = true
@@ -1666,9 +1664,26 @@
       },
       {
         label: t.value('nav_settings'),
-        icon: 'i-heroicons-cog-6-tooth',
+        icon: 'i-ph-gear-six-bold',
         to: '/settings/ai'
       }
+    ]
+  ])
+
+  /** Phones also keep what the desktop bar shows as buttons. */
+  const chatOverflowItems = computed(() => [
+    [
+      {
+        label: t.value('menu_tasks'),
+        icon: 'i-ph-queue-bold',
+        onSelect: () => toggleTriggerMonitor()
+      },
+      {
+        label: t.value('menu_notifications'),
+        icon: 'i-ph-bell-bold',
+        to: '/notifications'
+      },
+      ...chatMenuItems.value[0]!
     ]
   ])
 
@@ -1885,7 +1900,7 @@
       aiMemorySettings.value.aiMemoryEnabled = !value
       toast.add({
         title: t.value('memory_setting_failed'),
-        description: error?.data?.message || t.value('memory_setting_failed_desc'),
+        description: serverError(error) || t.value('memory_setting_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -1920,7 +1935,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('memory_save_failed_title'),
-        description: error?.data?.message || t.value('memory_save_failed_desc'),
+        description: serverError(error) || t.value('memory_save_failed_desc'),
         color: 'error'
       })
     }
@@ -1968,7 +1983,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('memory_update_failed'),
-        description: error?.data?.message || t.value('memory_update_failed_desc'),
+        description: serverError(error) || t.value('memory_update_failed_desc'),
         color: 'error'
       })
     }
@@ -1990,7 +2005,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('memory_delete_failed'),
-        description: error?.data?.message || t.value('memory_delete_failed_desc'),
+        description: serverError(error) || t.value('memory_delete_failed_desc'),
         color: 'error'
       })
     }
@@ -2008,7 +2023,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('memory_pin_failed'),
-        description: error?.data?.message || t.value('memory_pin_failed_desc'),
+        description: serverError(error) || t.value('memory_pin_failed_desc'),
         color: 'error'
       })
     }
@@ -2027,7 +2042,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('memory_move_failed'),
-        description: error?.data?.message || t.value('memory_move_failed_desc'),
+        description: serverError(error) || t.value('memory_move_failed_desc'),
         color: 'error'
       })
     }
@@ -2057,7 +2072,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('memory_save_failed'),
-        description: error?.data?.message || t.value('memory_save_failed_desc'),
+        description: serverError(error) || t.value('memory_save_failed_desc'),
         color: 'error'
       })
     }
@@ -2100,7 +2115,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('memory_forget_failed'),
-        description: error?.data?.message || t.value('memory_forget_failed_desc'),
+        description: serverError(error) || t.value('memory_forget_failed_desc'),
         color: 'error'
       })
     }
@@ -2200,7 +2215,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('toast_resume_failed'),
-        description: error?.data?.message || t.value('toast_resume_failed_desc'),
+        description: serverError(error) || t.value('toast_resume_failed_desc'),
         color: 'error'
       })
     }
@@ -2224,7 +2239,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('toast_retry_failed'),
-        description: error?.data?.message || t.value('toast_retry_failed_desc'),
+        description: serverError(error) || t.value('toast_retry_failed_desc'),
         color: 'error'
       })
     }
@@ -2240,13 +2255,13 @@
   >
     <template #header>
       <div class="sticky top-0 z-20">
-        <UDashboardNavbar :title="currentRoomName">
+        <UDashboardNavbar :title="t('chat_title')">
           <template #leading>
             <UDashboardSidebarCollapse />
             <UButton
               color="neutral"
               variant="ghost"
-              icon="i-heroicons-clock"
+              icon="i-ph-clock-bold"
               :aria-label="t('memory_open_history')"
               @click="
                 () => {
@@ -2261,53 +2276,19 @@
                 <DashboardTriggerMonitorButton />
                 <NotificationDropdown />
               </ClientOnly>
-              <UButton
-                color="neutral"
-                variant="outline"
-                icon="i-heroicons-bookmark"
-                :aria-label="t('memory_manage')"
-                size="sm"
-                class="font-semibold"
-                :disabled="!currentRoomId"
-                @click="
-                  () => {
-                    void openMemoryPanel()
-                  }
-                "
-              >
-                <span class="hidden md:inline">{{ t('memory_label') }}</span>
-              </UButton>
-              <UButton
-                color="neutral"
-                variant="outline"
-                icon="i-heroicons-share"
-                :aria-label="t('page_share_chat')"
-                size="sm"
-                class="font-semibold"
-                :disabled="!currentRoomId"
-                @click="
-                  () => {
-                    isShareModalOpen = true
-                  }
-                "
-              >
-                <span class="hidden md:inline">{{ t('nav_share') }}</span>
-              </UButton>
-              <UButton
-                to="/settings/ai"
-                icon="i-heroicons-cog-6-tooth"
-                color="neutral"
-                variant="outline"
-                size="sm"
-                class="font-semibold"
-                :aria-label="t('page_ai_settings')"
-              >
-                <span class="hidden md:inline">{{ t('nav_settings') }}</span>
-              </UButton>
+              <UDropdownMenu :items="chatMenuItems" :content="{ align: 'end' }">
+                <UButton
+                  color="neutral"
+                  variant="ghost"
+                  icon="i-ph-dots-three-bold"
+                  size="sm"
+                  :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
+                />
+              </UDropdownMenu>
               <UButton
                 color="primary"
                 variant="solid"
-                icon="i-heroicons-chat-bubble-left-right"
+                icon="i-ph-chat-circle-dots-bold"
                 :aria-label="t('nav_new_chat')"
                 size="sm"
                 class="font-semibold"
@@ -2323,7 +2304,7 @@
 
               <template #mobile>
                 <LayoutNavbarIconButton
-                  icon="i-heroicons-chat-bubble-left-right"
+                  icon="i-ph-chat-circle-dots-bold"
                   :label="t('nav_new_chat')"
                   color="primary"
                   variant="solid"
@@ -2356,20 +2337,17 @@
         <!-- Chat Area -->
         <div class="flex-1 flex min-w-0 min-h-0 flex-col overflow-hidden">
           <!-- Read-only Banner -->
-          <div
-            v-if="isCurrentRoomReadOnly"
-            class="p-2 sm:p-4 border-b border-warning-200 bg-warning-50 dark:border-warning-900/50 dark:bg-warning-950/20"
-          >
+          <div v-if="isCurrentRoomReadOnly" class="p-2 sm:p-4 border-b bg-warning/5">
             <UAlert
               color="warning"
               variant="subtle"
-              icon="i-heroicons-information-circle"
+              icon="i-ph-info-bold"
               :title="t('legacy_banner_title')"
               :description="t('legacy_banner_desc')"
             >
               <template #actions>
                 <UButton
-                  color="warning"
+                  color="neutral"
                   variant="outline"
                   size="xs"
                   :label="t('legacy_banner_action')"
@@ -2438,6 +2416,7 @@
           <div class="flex flex-wrap items-center gap-2">
             <div class="flex items-center gap-2">
               <UButton
+                :aria-pressed="memoryTab === 'global'"
                 :variant="memoryTab === 'global' ? 'solid' : 'outline'"
                 color="neutral"
                 size="sm"
@@ -2450,6 +2429,7 @@
                 {{ t('memory_across_chats') }}
               </UButton>
               <UButton
+                :aria-pressed="memoryTab === 'room'"
                 :variant="memoryTab === 'room' ? 'solid' : 'outline'"
                 color="neutral"
                 size="sm"
@@ -2479,14 +2459,15 @@
           <div class="mt-4 flex flex-wrap items-center gap-3">
             <UInput
               v-model="memorySearch"
-              icon="i-heroicons-magnifying-glass"
+              :aria-label="t('memory_search')"
+              icon="i-ph-magnifying-glass-bold"
               :placeholder="t('memory_search')"
               class="min-w-0 flex-1 [&_input]:text-base"
             />
             <UButton
-              color="primary"
-              variant="soft"
-              icon="i-heroicons-plus"
+              color="neutral"
+              variant="outline"
+              icon="i-ph-plus-bold"
               @click="
                 () => {
                   void beginCreateMemory()
@@ -2521,7 +2502,7 @@
             <div v-else class="min-h-0 flex-1 overflow-y-auto p-4">
               <div
                 v-if="memoryTab === 'room' && roomHistorySummary"
-                class="mb-4 rounded-xl border border-default bg-muted/80 p-4"
+                class="mb-4 rounded-xl border border-default bg-muted p-4"
               >
                 <div class="mb-2 flex items-center justify-between gap-3">
                   <div class="text-sm font-semibold">{{ t('memory_room_summary') }}</div>
@@ -2538,11 +2519,13 @@
                 <div
                   v-for="memory in currentVisibleMemories"
                   :key="memory.id"
-                  class="cursor-pointer rounded-xl border p-4 shadow-sm transition-colors"
+                  v-press
+                  :aria-pressed="selectedMemoryId === memory.id"
+                  class="cursor-pointer rounded-xl border p-4 transition-colors"
                   :class="
                     selectedMemoryId === memory.id
-                      ? 'border-primary bg-primary/5 dark:border-primary'
-                      : 'border-default bg-default/90'
+                      ? 'border-primary bg-primary/5'
+                      : 'border-default bg-default'
                   "
                   @click="
                     () => {
@@ -2583,7 +2566,7 @@
 
           <div class="min-h-0 flex-1 overflow-y-auto">
             <div class="p-4 sm:p-6">
-              <div class="rounded-xl border border-default bg-default/90 p-5 shadow-sm">
+              <div class="rounded-xl border border-default bg-default p-5">
                 <template v-if="editingMemory">
                   <div class="mb-4 flex items-center justify-between gap-3">
                     <div>
@@ -2598,6 +2581,7 @@
                   <div class="space-y-4">
                     <UTextarea
                       v-model="editingMemory.content"
+                      :aria-label="$t({ key: 'memory_content', ns: 'a11y' })"
                       :rows="4"
                       autoresize
                       class="w-full [&_textarea]:text-sm [&_textarea]:leading-6"
@@ -2605,11 +2589,13 @@
                     <div class="grid gap-3 sm:grid-cols-2">
                       <USelect
                         v-model="editingMemory.category"
+                        :aria-label="$t({ key: 'category', ns: 'a11y' })"
                         :items="memoryCategories"
                         class="w-full"
                       />
                       <USelect
                         v-model="editingMemory.scope"
+                        :aria-label="$t({ key: 'scope', ns: 'a11y' })"
                         :items="memoryScopeItems"
                         class="w-full"
                       />
@@ -2637,7 +2623,7 @@
                       >
                       <UButton
                         color="neutral"
-                        variant="ghost"
+                        variant="outline"
                         @click="
                           () => {
                             void cancelEditingMemory()
@@ -2689,7 +2675,7 @@
                         </div>
                       </div>
                       <div
-                        class="flex items-center gap-1.5 rounded-full border border-default bg-default/60 px-2 py-1"
+                        class="flex items-center gap-1.5 rounded-full border border-default bg-default px-2 py-1"
                       >
                         <UButton
                           :aria-label="
@@ -2700,9 +2686,7 @@
                           size="sm"
                           color="neutral"
                           variant="ghost"
-                          :icon="
-                            selectedMemory.pinned ? 'i-heroicons-star-solid' : 'i-heroicons-star'
-                          "
+                          :icon="selectedMemory.pinned ? 'i-ph-star-fill' : 'i-ph-star-bold'"
                           class="rounded-full"
                           @click="
                             () => {
@@ -2715,7 +2699,7 @@
                           size="sm"
                           color="neutral"
                           variant="ghost"
-                          icon="i-heroicons-arrow-right-circle"
+                          icon="i-ph-arrow-circle-right-bold"
                           class="rounded-full"
                           @click="
                             () => {
@@ -2731,7 +2715,7 @@
                           size="sm"
                           color="neutral"
                           variant="ghost"
-                          icon="i-heroicons-pencil-square"
+                          icon="i-ph-note-pencil-bold"
                           class="rounded-full"
                           @click="
                             () => {
@@ -2744,7 +2728,7 @@
                           size="sm"
                           color="error"
                           variant="ghost"
-                          icon="i-heroicons-trash"
+                          icon="i-ph-trash-bold"
                           class="rounded-full"
                           @click="
                             () => {
@@ -2790,6 +2774,7 @@
                   <div class="space-y-4">
                     <UTextarea
                       v-model="memoryDraft.content"
+                      :aria-label="$t({ key: 'memory_content', ns: 'a11y' })"
                       :rows="5"
                       autoresize
                       class="w-full [&_textarea]:text-sm [&_textarea]:leading-6"
@@ -2798,11 +2783,13 @@
                     <div class="grid gap-3 sm:grid-cols-2">
                       <USelect
                         v-model="memoryDraft.scope"
+                        :aria-label="$t({ key: 'scope', ns: 'a11y' })"
                         :items="memoryScopeItems"
                         class="w-full"
                       />
                       <USelect
                         v-model="memoryDraft.category"
+                        :aria-label="$t({ key: 'category', ns: 'a11y' })"
                         :items="memoryCategories"
                         class="w-full"
                       />
@@ -2847,7 +2834,7 @@
               >
               <UButton
                 color="neutral"
-                variant="ghost"
+                variant="outline"
                 @click="
                   () => {
                     isMemoryPanelOpen = false
@@ -2881,9 +2868,9 @@
     </template>
     <template #footer>
       <UButton
-        :label="t('banner_exit')"
+        :label="t('action_cancel')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isShareModalOpen = false

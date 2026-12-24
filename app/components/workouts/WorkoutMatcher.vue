@@ -11,10 +11,16 @@
         <div class="p-3 bg-muted border-b border-default font-medium">
           {{ t('matcher_completed') }}
         </div>
-        <div class="flex-1 overflow-y-auto p-2 space-y-2">
+        <div
+          role="group"
+          :aria-label="t('matcher_completed')"
+          class="flex-1 overflow-y-auto p-2 space-y-2"
+        >
           <div
             v-for="workout in completedWorkouts"
             :key="workout.id"
+            v-press
+            :aria-pressed="selectedCompleted?.id === workout.id"
             class="p-3 rounded border cursor-pointer hover:border-primary transition-colors"
             :class="
               selectedCompleted?.id === workout.id
@@ -45,10 +51,16 @@
         <div class="p-3 bg-muted border-b border-default font-medium">
           {{ t('matcher_planned') }}
         </div>
-        <div class="flex-1 overflow-y-auto p-2 space-y-2">
+        <div
+          role="group"
+          :aria-label="t('matcher_planned')"
+          class="flex-1 overflow-y-auto p-2 space-y-2"
+        >
           <div
             v-for="planned in plannedWorkouts"
             :key="planned.id"
+            v-press
+            :aria-pressed="selectedPlanned?.id === planned.id"
             class="p-3 rounded border cursor-pointer hover:border-primary transition-colors"
             :class="
               selectedPlanned?.id === planned.id ? 'border-primary bg-primary/5' : 'border-default'
@@ -65,7 +77,7 @@
               <span>•</span>
               <span>{{ planned.tss }} TSS</span>
             </div>
-            <div class="text-xs text-primary mt-1">{{ planned.type }}</div>
+            <div class="text-xs text-primary mt-1">{{ activityTypeLabel(planned.type) }}</div>
           </div>
           <div v-if="plannedWorkouts.length === 0" class="text-center py-10 text-muted text-sm">
             {{ t('matcher_no_planned') }}
@@ -93,7 +105,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
+
+  const { activityTypeLabel } = useEnumLabel()
 
   const { t } = useTranslate('workout')
   const { timezone } = useFormat()

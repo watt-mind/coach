@@ -17,18 +17,18 @@
     </div>
 
     <!-- Unified Template Header (Architect Style) -->
-    <section
-      v-else-if="template"
-      class="rounded-xl border border-default/80 bg-default/95 p-5 shadow-sm sm:p-6"
-    >
+    <section v-else-if="template" class="rounded-xl border border-default bg-default p-5 sm:p-6">
       <!-- Top Row: Title & Stats -->
       <div
-        class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between pb-6 border-b border-default/60"
+        class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between pb-6 border-b border-default"
       >
         <div class="min-w-0 space-y-2">
-          <h2 class="text-lg font-semibold text-highlighted truncate">
+          <component
+            :is="pageTitle ? 'h1' : 'h2'"
+            class="text-lg font-semibold text-highlighted truncate"
+          >
             {{ template.title }}
-          </h2>
+          </component>
           <div class="flex flex-wrap items-center gap-3">
             <div
               class="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-primary/10 text-primary border border-primary/20"
@@ -63,7 +63,7 @@
               </div>
             </div>
 
-            <div class="h-6 w-px bg-default/60" />
+            <div class="h-6 w-px bg-default" />
 
             <!-- Stress -->
             <div v-if="template.tss" class="flex items-center gap-6">
@@ -78,7 +78,7 @@
               </div>
             </div>
 
-            <div v-if="template.tss" class="h-6 w-px bg-default/60" />
+            <div v-if="template.tss" class="h-6 w-px bg-default" />
 
             <!-- Usage -->
             <div class="flex items-center gap-6">
@@ -109,9 +109,9 @@
     <!-- Execution Plan (Full Width) -->
     <div v-if="template" class="space-y-4">
       <div class="flex items-center justify-between px-1">
-        <h3 class="text-base font-semibold text-highlighted">
+        <component :is="sectionTag" class="text-base font-semibold text-highlighted">
           {{ t('preview_execution_plan') }}
-        </h3>
+        </component>
       </div>
 
       <component
@@ -123,23 +123,20 @@
         :generating="generating"
         :allow-edit="allowEdit"
         is-blueprint
-        class="shadow-none border-none"
+        class="border-none"
         @save="$emit('save', $event)"
         @regenerate="$emit('regenerate')"
         @view="$emit('view')"
         @adjust="$emit('adjust')"
       />
 
-      <div
-        v-else
-        class="rounded-xl border border-dashed border-default/80 bg-muted/10 p-12 text-center"
-      >
-        <div class="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-muted/20 mb-4">
-          <UIcon name="i-heroicons-chart-bar" class="w-6 h-6 text-muted" />
+      <div v-else class="rounded-xl border border-dashed border-default bg-muted p-12 text-center">
+        <div class="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-muted mb-4">
+          <UIcon name="i-ph-chart-bar-bold" class="w-6 h-6 text-muted" />
         </div>
-        <h3 class="text-base font-semibold text-highlighted mb-1">
+        <component :is="sectionTag" class="text-base font-semibold text-highlighted mb-1">
           {{ t('preview_structure_pending') }}
-        </h3>
+        </component>
         <p class="text-xs text-muted max-w-xs mx-auto">
           {{ t('preview_structure_pending_desc') }}
         </p>
@@ -163,7 +160,11 @@
     loading?: boolean
     generating?: boolean
     allowEdit?: boolean
+    /** The title is the h1 when the preview is the whole page. */
+    pageTitle?: boolean
   }>()
+
+  const sectionTag = computed(() => (props.pageTitle ? 'h2' : 'h3'))
 
   defineEmits<{
     save: [event: unknown]
@@ -183,23 +184,6 @@
       return m > 0 ? `${h}h ${m}m` : `${h}h`
     }
     return `${mins}m`
-  }
-
-  function getWorkoutIcon(type: string) {
-    switch (type) {
-      case 'Ride':
-      case 'VirtualRide':
-        return 'i-tabler-bike'
-      case 'Run':
-        return 'i-tabler-run'
-      case 'Swim':
-        return 'i-tabler-swimming'
-      case 'Gym':
-      case 'WeightTraining':
-        return 'i-tabler-barbell'
-      default:
-        return 'i-tabler-activity'
-    }
   }
 
   function getWorkoutComponent(type: string) {

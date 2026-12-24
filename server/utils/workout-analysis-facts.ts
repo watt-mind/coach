@@ -1,4 +1,8 @@
-import { calculateFatigueSensitivity, calculateStabilityMetrics } from './performance-metrics'
+import {
+  calculateFatigueSensitivity,
+  calculateStabilityMetrics,
+  MOVING_SPEED
+} from './performance-metrics'
 import { toIntensityFactorFromTarget } from './structured-workout-persistence'
 import {
   detectIntervals,
@@ -261,23 +265,23 @@ function round(value: number | null | undefined, decimals = 1): number | null {
   return Math.round(value * factor) / factor
 }
 
+/**
+ * A gap becomes 0, as in stored streams (`sanitizeIntStreamArray`). Leaving it out would
+ * move every later sample away from its time and from the interval it belongs to.
+ */
 function asNumberArray(value: unknown): number[] {
   if (!Array.isArray(value)) return []
-  return value
-    .map((entry) => {
-      if (typeof entry === 'number') return entry
-      if (typeof entry === 'string') {
-        const parsed = Number(entry)
-        return Number.isFinite(parsed) ? parsed : null
-      }
-      if (entry && typeof entry === 'object') {
-        const candidate = (entry as any).value ?? (entry as any).y ?? (entry as any).v
-        const parsed = Number(candidate)
-        return Number.isFinite(parsed) ? parsed : null
-      }
-      return null
-    })
-    .filter((entry): entry is number => entry !== null)
+  const samples = value.map((entry) => {
+    const candidate =
+      entry && typeof entry === 'object'
+        ? ((entry as any).value ?? (entry as any).y ?? (entry as any).v)
+        : entry
+    return typeof candidate === 'number' || typeof candidate === 'string'
+      ? Number(candidate)
+      : Number.NaN
+  })
+  if (!samples.some(Number.isFinite)) return []
+  return samples.map((sample) => (Number.isFinite(sample) ? sample : 0))
 }
 
 function getWorkoutFamily(workoutType: string | null | undefined) {
@@ -295,10 +299,20 @@ function getWorkoutFamily(workoutType: string | null | undefined) {
   if (['gym', 'weighttraining', 'strength', 'crossfit'].some((token) => lower.includes(token))) {
     return 'strength'
   }
-  if (['swim', 'ski', 'row'].some((token) => lower.includes(token))) {
+  if (['swim', 'ski', 'snowboard', 'row'].some((token) => lower.includes(token))) {
     return 'nonimpact_cardio'
   }
   return 'other'
+}
+
+/** Whether a faster lap is a harder one. On a ride, a slow lap is often a climb. */
+export function speedShowsEffort(workoutType: string | null | undefined): boolean {
+  return (
+    getWorkoutFamily(workoutType) === 'run' ||
+    String(workoutType || '')
+      .toLowerCase()
+      .includes('swim')
+  )
 }
 
 /* -------------------------------------------------------------------------- */
@@ -369,7 +383,7 @@ export function toCanonicalCadence(
  */
 const CANONICAL_RUN_CADENCE_THRESHOLD = 120
 /** Smoothing window for finding intervals in a power stream. */
-const POWER_SMOOTHING_SAMPLES = 30
+export const POWER_SMOOTHING_SAMPLES = 30
 
 /** `spm` for running-family workouts, `rpm` for everything else. */
 export function resolveCadenceUnit(workoutType: string | null | undefined): 'spm' | 'rpm' {
@@ -1878,14 +1892,18 @@ function getRawIntervals(workout: any): any[] {
  * nearly everything `WORK`), so re-derive them from the session's own intensity
  * profile before they reach adherence facts or the AI prompt.
  */
-function mapProviderIntervalsToActual(intervals: any[]): ActualInterval[] {
+function mapProviderIntervalsToActual(
+  intervals: any[],
+  workoutType: string | null | undefined
+): ActualInterval[] {
   const resolvedTypes = resolveProviderIntervalTypes(
     intervals.map((interval) => ({
       type: interval?.type,
       intensity: Number(interval?.intensity),
       avgPower: Number(interval?.average_watts ?? interval?.avg_power),
       avgSpeed: Number(interval?.average_speed ?? interval?.avg_pace)
-    }))
+    })),
+    { speedShowsEffort: speedShowsEffort(workoutType) }
   )
   return mapIntervalsToActual(
     intervals.map((interval, index) => ({ ...interval, type: resolvedTypes[index] }))
@@ -2196,9 +2214,9 @@ export type DetectedIntervalCandidate = {
  * and `Treadmill` are runs here exactly as they are everywhere else.
  *
  * Power is smoothed over 30 seconds, more than the engine's default, because it is
- * the noisiest metric. The window has to be centred: the rolling normalized power
- * used here before averages the PREVIOUS 30 seconds, so each rep was found 7-20
- * seconds late and its average included the recovery after it (CW-587).
+ * the noisiest metric. The window has to be centred: with an average of the PREVIOUS
+ * 30 seconds each rep was found 7-20 seconds late and its average included the
+ * recovery after it (CW-587).
  */
 export function buildDetectedIntervalCandidate(
   workout: any,
@@ -2706,7 +2724,7 @@ function extractActualIntervals(
 ): ActualInterval[] {
   const refs = resolveAnalysisRefs(workout, refsInput)
   const rawIntervals = getRawIntervals(workout)
-  const rawActual = mapProviderIntervalsToActual(rawIntervals)
+  const rawActual = mapProviderIntervalsToActual(rawIntervals, workout?.type)
   const detectedActual = buildDetectedIntervals(workout, plannedWorkout, refs)
 
   if (rawActual.length === 0) return detectedActual
@@ -2748,7 +2766,7 @@ export function getActualIntervalsSourceForAnalysis(
 ): 'raw' | 'detected' | 'none' {
   const refs = resolveAnalysisRefs(workout, refsInput)
   const rawIntervals = getRawIntervals(workout)
-  const rawActual = mapProviderIntervalsToActual(rawIntervals)
+  const rawActual = mapProviderIntervalsToActual(rawIntervals, workout?.type)
   const detectedActual = buildDetectedIntervals(workout, plannedWorkout, refs)
 
   if (rawActual.length === 0) return detectedActual.length > 0 ? 'detected' : 'none'
@@ -3047,7 +3065,8 @@ function classifyArchetype(params: {
   )
   const intervalCount = actualWorkIntervals.length
   const vi = Number(workout?.variabilityIndex || 0)
-  const intensity = Number.isFinite(Number(workout?.intensity)) ? Number(workout.intensity) : null
+  // null means there was no power or threshold to calculate it from, not an easy session
+  const intensity = positiveOrNull(workout?.intensity)
   const isRace = detectRaceContext(titleContext)
 
   // Evidence for the "repeated reps" vo2 arm (CW-396). The arm used to fire on
@@ -3696,7 +3715,11 @@ function resolveRepScope(params: {
  * read `overallCoV`, which is what makes the session-wide number meaningless
  * for an interval session.
  */
-function repScopedStabilityCoV(reps: ActualInterval[], stream: number[]): number | null {
+function repScopedStabilityCoV(
+  reps: ActualInterval[],
+  stream: number[],
+  options?: Parameters<typeof calculateStabilityMetrics>[2]
+): number | null {
   if (stream.length === 0) return null
   const bounded = reps
     .filter(
@@ -3707,13 +3730,13 @@ function repScopedStabilityCoV(reps: ActualInterval[], stream: number[]): number
         rep.endIndex > rep.startIndex
     )
     .map((rep) => ({
-      type: 'WORK',
+      type: 'WORK' as const,
       start_index: rep.startIndex!,
       end_index: Math.min(rep.endIndex!, stream.length - 1)
     }))
   if (bounded.length === 0) return null
 
-  const stability = calculateStabilityMetrics(stream, bounded)
+  const stability = calculateStabilityMetrics(stream, bounded, options)
   if (!stability || stability.intervalStability.length === 0) return null
   return computeAverage(stability.intervalStability.map((entry) => entry.cov))
 }
@@ -3749,6 +3772,16 @@ function firstVsLastRepDeltaPct(
 type SignalGate = { applicable: boolean; reason: string | null }
 
 const OPEN_GATE: SignalGate = { applicable: true, reason: null }
+
+/**
+ * An evenly paced run varies by about 5% from GPS noise alone, and by more on hills, with
+ * strides or with a tempo block. A score from that would call good runs unstable.
+ */
+const CONTINUOUS_RUN_STABILITY_GATE: SignalGate = {
+  applicable: false,
+  reason:
+    'Execution stability is measured within work reps for runs, and this run has no set of repeated intervals. Pace changes over a whole run mostly come from GPS noise, hills and planned changes of pace, not from poor execution.'
+}
 
 type DurabilityGates = {
   lateSessionFade: SignalGate
@@ -3844,6 +3877,10 @@ function deriveDurabilitySignals(params: {
   // speed for a run. Anything else has no primary pacing stream here.
   const stabilityStream = family === 'ride' ? power : family === 'run' ? speed : []
   const stabilityWeight = family === 'run' ? 8 : 6
+  const stabilityOptions = family === 'run' ? { activeAbove: MOVING_SPEED } : undefined
+  const hasStabilitySignal =
+    stabilityStream.length >= 120 &&
+    calculateStabilityMetrics(stabilityStream, [], stabilityOptions) !== null
 
   let executionStabilityScore: number | null = null
   if (repScope.active) {
@@ -3851,28 +3888,26 @@ function deriveDurabilitySignals(params: {
     // difference between warmup, reps and recovery jogs, which for an interval
     // session is the prescribed shape of the workout rather than a flaw in how
     // it was ridden.
-    const repCoV =
-      stabilityStream.length >= 120 ? repScopedStabilityCoV(repScope.reps, stabilityStream) : null
+    const repCoV = hasStabilitySignal
+      ? repScopedStabilityCoV(repScope.reps, stabilityStream, stabilityOptions)
+      : null
     if (repCoV !== null) {
       executionStabilityScore = round(clamp(100 - repCoV * stabilityWeight, 0, 100), 1)
     } else {
       gates.executionStability = {
         applicable: false,
-        reason:
-          stabilityStream.length < 120
-            ? 'Execution stability is unavailable because the primary pacing signal is missing or too sparse.'
-            : (repScope.reason ??
-              'Execution stability is measured within each work rep for this session shape, and the rep boundaries could not be located in the sample stream.')
+        reason: !hasStabilitySignal
+          ? 'Execution stability is unavailable because the primary pacing signal is missing or too sparse.'
+          : (repScope.reason ??
+            'Execution stability is measured within each work rep for this session shape, and the rep boundaries could not be located in the sample stream.')
       }
     }
   } else if (family === 'ride' && power.length >= 120) {
     const stability = calculateStabilityMetrics(power, [])
     executionStabilityScore =
       stability !== null ? round(clamp(100 - stability.overallCoV * 6, 0, 100), 1) : null
-  } else if (family === 'run' && speed.length >= 120) {
-    const stability = calculateStabilityMetrics(speed, [])
-    executionStabilityScore =
-      stability !== null ? round(clamp(100 - stability.overallCoV * 8, 0, 100), 1) : null
+  } else if (family === 'run' && hasStabilitySignal) {
+    gates.executionStability = CONTINUOUS_RUN_STABILITY_GATE
   }
 
   let repeatabilityScore: number | null = null
@@ -3965,23 +4000,27 @@ function deriveSportSpecificSignals(params: {
   // gap between rep cadence and recovery-jog cadence — which is the prescribed
   // shape of the session, not a flaw in how it was ridden. A steady session has
   // no rep structure to scope to, so it keeps the session-wide CoV.
+  //
+  // Both leave out coasting (0 rpm). The score is about how evenly the athlete pedals;
+  // five seconds of coasting in a 4-minute rep used to cost more than 60 points.
+  const sessionCadence = cadence.length >= 120 ? calculateStabilityMetrics(cadence, []) : null
   if (repScope.active) {
-    const repCoV = cadence.length >= 120 ? repScopedStabilityCoV(repScope.reps, cadence) : null
+    const repCoV = sessionCadence
+      ? repScopedStabilityCoV(repScope.reps, cadence, { skipInactiveInIntervals: true })
+      : null
     if (repCoV !== null) {
       cadenceStabilityScore = round(clamp(100 - repCoV * 5, 0, 100), 1)
     } else {
       cadenceStabilityGate = {
         applicable: false,
-        reason:
-          cadence.length < 120
-            ? 'Cadence stability is unavailable because cadence telemetry is missing or too sparse.'
-            : (repScope.reason ??
-              'Cadence stability is measured within each work rep for this session shape, and the rep boundaries could not be located in the cadence stream.')
+        reason: !sessionCadence
+          ? 'Cadence stability is unavailable because cadence telemetry is missing or too sparse.'
+          : (repScope.reason ??
+            'Cadence stability is measured within each work rep for this session shape, and the rep boundaries could not be located in the cadence stream.')
       }
     }
-  } else if (cadence.length >= 120) {
-    const stability = calculateStabilityMetrics(cadence, [])
-    if (stability) cadenceStabilityScore = round(clamp(100 - stability.overallCoV * 5, 0, 100), 1)
+  } else if (sessionCadence) {
+    cadenceStabilityScore = round(clamp(100 - sessionCadence.overallCoV * 5, 0, 100), 1)
   }
 
   const paceDriftApplicable =
@@ -4691,7 +4730,8 @@ function buildPromptDecisionsV2(facts: WorkoutAnalysisFactsV2): Record<string, P
   set(
     'performanceSignals.durability.executionStabilityScore',
     facts.performanceSignals.durability.executionStabilityScore !== null,
-    'Execution stability adds high-signal pacing consistency context.'
+    facts.performanceSignals.applicability.executionStability.reason ??
+      'Execution stability adds high-signal pacing consistency context.'
   )
   set(
     'performanceSignals.durability.repeatabilityScore',
@@ -4998,7 +5038,9 @@ export function buildWorkoutAnalysisFactsV2({
     [
       performanceSignals.decoupling.interpretable,
       performanceSignals.durability.lateSessionFadePct !== null,
-      performanceSignals.durability.executionStabilityScore !== null,
+      // Not scoring a continuous run is a choice, not missing data
+      performanceSignals.durability.executionStabilityScore !== null ||
+        durabilityGates.executionStability === CONTINUOUS_RUN_STABILITY_GATE,
       performanceSignals.durability.repeatabilityScore !== null
     ].filter(Boolean).length / 4
   )

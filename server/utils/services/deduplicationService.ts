@@ -608,6 +608,7 @@ export const deduplicationService = {
       'fitness',
       'calisthenic',
       'crossfit',
+      'hyrox',
       'bodyweight',
       'workout',
       'силовая',
@@ -650,7 +651,7 @@ export const deduplicationService = {
     const timeDiff = Math.abs(new Date(w1.date).getTime() - new Date(w2.date).getTime())
 
     if (isDebugPair) {
-      logger.log(`DEBUG COMPARISON: ${w1.title} (${w1.source}) vs ${w2.title} (${w2.source})`, {
+      logger.log(`DEBUG COMPARISON: ${w1.id} (${w1.source}) vs ${w2.id} (${w2.source})`, {
         timeDiff,
         w1Date: w1.date,
         w2Date: w2.date,
@@ -730,8 +731,8 @@ export const deduplicationService = {
     if (durationDiff > maxDurationDiff) {
       if (isDebugPair) {
         logger.log(`Duration diff too large: ${durationDiff}s (max: ${maxDurationDiff}s)`, {
-          w1: { title: w1.title, duration: w1.durationSec, type: w1.type },
-          w2: { title: w2.title, duration: w2.durationSec, type: w2.type }
+          w1: { id: w1.id, duration: w1.durationSec, type: w1.type },
+          w2: { id: w2.id, duration: w2.durationSec, type: w2.type }
         })
       }
       return false
@@ -758,8 +759,8 @@ export const deduplicationService = {
 
     if (isDuplicate && isDebugPair) {
       logger.log(`Detected duplicate workouts:`, {
-        w1: { title: w1.title, type: w1.type, source: w1.source, date: w1.date },
-        w2: { title: w2.title, type: w2.type, source: w2.source, date: w2.date },
+        w1: { id: w1.id, type: w1.type, source: w1.source, date: w1.date },
+        w2: { id: w2.id, type: w2.type, source: w2.source, date: w2.date },
         titleSimilar,
         typeSimilar,
         strictDurationMatch,
@@ -987,8 +988,7 @@ export const deduplicationService = {
 
         if (matchingPlanned) {
           logger.log(`Found matching unlinked planned workout for ${bestWorkout.id}`, {
-            plannedWorkoutId: matchingPlanned.id,
-            title: matchingPlanned.title
+            plannedWorkoutId: matchingPlanned.id
           })
           updates.plannedWorkoutId = matchingPlanned.id
           plannedWorkoutToUpdateId = matchingPlanned.id

@@ -13,7 +13,9 @@
     "per_month": "/ 月",
     "per_year": "/ 年",
     "save_pct": "节省 {pct}%",
-    "price_per_mo": "{price}/月"
+    "price_per_mo": "{price}/月",
+    "a_month": "／月",
+    "or_a_year": "或每年{price}"
   },
   "btn": {
     "choose_supporter": "选择 Supporter",
@@ -30,10 +32,9 @@
     "upgrade_pro": "升级到 Pro"
   },
   "cancel_anytime": "随时取消。立即降级为免费版。",
-  "description": "免费开始，享受 14 天全功能试用。需要更多功能时再升级。",
+  "description": "14天后，账户转为Free。你可以随时升级。同一天再次询问，例如填写身体状态之后，会再计一次建议。",
   "guarantee": "付费套餐提供 14 天退款保证。免费开始无需信用卡。",
-  "headline": "为每位运动员制定的计划",
-  "label": "定价",
+  "headline": "每个套餐都包含每日建议",
   "modal": {
     "cancel": "取消",
     "confirm_change": "确认更改",
@@ -52,29 +53,28 @@
   },
   "plan": {
     "free": {
-      "description": "你用过的最智能的日志簿。",
-      "feature_1": "无限数据历史记录",
-      "feature_2": "手动同步模式",
-      "feature_3": "按需分析",
-      "feature_4": "快速 AI 分析",
-      "name": "免费版"
+      "name": "Free",
+      "description": "按需使用",
+      "feature_1": "每天最多2次建议",
+      "feature_2": "手动同步",
+      "feature_3": "按需分析训练",
+      "feature_4": "完整训练记录"
     },
     "pro": {
-      "description": "你的全方位数字孪生和教练。",
-      "feature_1": "适应性比赛策略和周期性计划",
-      "feature_2": "深度思考型 AI 教练，支持情景分析",
-      "feature_3": "针对准备度和过度训练风险的主动提醒",
-      "feature_4": "高级趋势分析与长期预测",
-      "feature_5": "快速通道优先处理和响应",
-      "name": "Pro"
+      "name": "Pro",
+      "description": "预警与比赛计划",
+      "feature_1": "每天最多20次建议",
+      "feature_2": "包含Supporter的全部功能",
+      "feature_3": "训练过量时预警",
+      "feature_4": "详细训练分析"
     },
     "supporter": {
-      "description": "为自主训练运动员提供自动化分析。",
-      "feature_1": "自动同步训练和健康指标",
-      "feature_2": "新活动后自动进行 AI 分析",
-      "feature_3": "高峰时段优先处理",
-      "feature_4": "可靠的趋势追踪和每周总结",
-      "name": "Supporter"
+      "name": "Supporter",
+      "description": "自动同步，自动分析",
+      "feature_1": "每天最多5次建议",
+      "feature_2": "自动同步",
+      "feature_3": "分析每次训练",
+      "feature_4": "每周总结"
     }
   },
   "upgrade_modal": {
@@ -82,7 +82,7 @@
     "close": "关闭",
     "compare_plans": "比较所有套餐",
     "default_title": "升级套餐",
-    "eyebrow": "精英级表现方案",
+    "eyebrow": "让 Coach Watts 发挥更多作用",
     "maintenance_body": "我们正在对订阅系统进行维护，请稍后再来查看。",
     "maintenance_title": "订阅暂时不可用",
     "maybe_later": "以后再说",
@@ -94,5 +94,14 @@
   "plan_card_current_plan": "当前套餐",
   "plan_card_upgrade": "升级",
   "page_meta_title": "价格",
-  "page_meta_description": "为你的耐力训练选择合适的套餐，从免费记录到专业 AI 指导。"
+  "page_meta_description": "比较 Coach Watts 的 Free、Supporter 和 Pro 套餐：每日建议次数、同步、训练分析和价格。",
+  "limits": {
+    "title": "各套餐的使用上限",
+    "activity_recommendation": "每日建议（每天）",
+    "chat": "聊天消息（每4小时）",
+    "workout_analysis": "训练分析（每周）",
+    "generate_structured_workout": "生成训练（每周）",
+    "weekly_plan_generation": "生成周计划（每周）",
+    "nutrition_analysis": "营养分析（每周）"
+  }
 }

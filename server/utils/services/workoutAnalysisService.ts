@@ -242,6 +242,8 @@ export async function runWorkoutAnalysis(
       aiSettings.aiPersona,
       sportSettings,
       {
+        name: aiSettings.name,
+        nickname: aiSettings.nickname,
         age: userAge,
         sex: user?.sex || null,
         weight: user?.weight || null,
@@ -313,7 +315,7 @@ export async function runWorkoutAnalysis(
         await createUserNotification(workout.userId, {
           title: 'Workout Analysis Ready',
           message: `Your workout "${workout.title || 'Untitled workout'}" has a new AI analysis.`,
-          icon: 'i-heroicons-chart-bar-square',
+          icon: 'i-ph-chart-bar-bold',
           link: `/activities/${workoutId}`
         })
       } catch {

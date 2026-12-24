@@ -1,155 +1,114 @@
 <template>
-  <div class="min-h-dvh bg-neutral-50 dark:bg-neutral-950 flex items-center justify-center p-4">
-    <UCard class="w-full max-w-md">
-      <div v-if="loading" class="py-12 flex flex-col items-center gap-4">
-        <UIcon name="i-heroicons-arrow-path" class="w-10 h-10 animate-spin text-primary" />
-        <p class="text-sm text-gray-500 font-medium">{{ t('oauth_validating') }}</p>
+  <div>
+    <div v-if="loading" class="flex flex-col items-center gap-4 py-12">
+      <UIcon name="i-ph-circle-notch-bold" class="size-8 animate-spin text-primary" />
+      <p class="text-sm text-muted">{{ t('oauth_validating') }}</p>
+    </div>
+
+    <div v-else-if="error" class="text-center">
+      <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+        {{ t('oauth_error_title') }}
+      </h1>
+      <p role="alert" class="mt-2 text-sm text-muted">{{ error }}</p>
+      <UButton
+        :label="t('oauth_go_back')"
+        color="neutral"
+        variant="outline"
+        class="mt-6 min-h-11"
+        @click="
+          () => {
+            void navigateTo('/dashboard')
+          }
+        "
+      />
+    </div>
+
+    <div v-else-if="app" class="space-y-6">
+      <div class="text-center">
+        <UAvatar
+          :src="app.logoUrl || undefined"
+          :alt="app.name"
+          size="3xl"
+          icon="i-ph-package-bold"
+        />
+        <h1 class="mt-4 break-words text-2xl font-semibold tracking-tight text-highlighted">
+          {{ t('oauth_authorize_app', { app: app.name }) }}
+        </h1>
+        <p class="mt-1 text-sm text-muted">{{ t('oauth_wants_access') }}</p>
       </div>
 
-      <div v-else-if="error" class="py-6 text-center">
-        <UIcon name="i-heroicons-exclamation-circle" class="w-12 h-12 text-red-500 mx-auto mb-4" />
-        <h2 class="text-xl font-bold text-gray-900 dark:text-white">
-          {{ t('oauth_error_title') }}
-        </h2>
-        <p class="text-sm text-gray-600 dark:text-gray-400 mt-2 font-medium">{{ error }}</p>
+      <div
+        v-if="user"
+        class="flex items-center justify-between gap-3 rounded-lg bg-muted px-3 py-2"
+      >
+        <div class="flex min-w-0 items-center gap-3">
+          <UAvatar :src="user.image || undefined" :alt="user.name || undefined" size="sm" />
+          <div class="min-w-0">
+            <p class="truncate text-sm font-medium text-highlighted">{{ user.name }}</p>
+            <p class="truncate text-xs text-muted">{{ user.email }}</p>
+          </div>
+        </div>
         <UButton
-          :label="t('oauth_go_back')"
-          variant="link"
-          class="mt-6"
+          :label="t('oauth_switch')"
+          variant="ghost"
+          color="neutral"
+          class="min-h-11 shrink-0"
           @click="
             () => {
-              void navigateTo('/dashboard')
+              void handleSwitchAccount()
             }
           "
         />
       </div>
 
-      <div v-else-if="app" class="space-y-6">
-        <div class="flex flex-col items-center gap-4 text-center">
-          <div class="flex items-center gap-3">
-            <img src="/media/logo.webp" alt="Coach Watts" class="size-10 object-contain" />
-            <UIcon name="i-heroicons-plus" class="text-gray-400 w-4 h-4" />
-            <UAvatar
-              :src="app.logoUrl || undefined"
-              :alt="app.name"
-              size="lg"
-              icon="i-heroicons-cube"
-            />
-          </div>
-          <div>
-            <h1 class="text-xl font-bold text-gray-900 dark:text-white">
-              {{ t('oauth_authorize_app', { app: app.name }) }}
-            </h1>
-            <p class="text-sm text-gray-500 dark:text-gray-400 mt-1 font-medium">
-              {{ t('oauth_wants_access') }}
-            </p>
-          </div>
-        </div>
-
-        <USeparator />
-
-        <!-- Current User Info -->
-        <div
-          v-if="user"
-          class="flex items-center justify-between px-3 py-2 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-gray-100 dark:border-gray-700"
-        >
-          <div class="flex items-center gap-2 overflow-hidden">
-            <UAvatar :src="user.image || undefined" :alt="user.name || undefined" size="xs" />
-            <div class="flex flex-col min-w-0">
-              <p class="text-xs font-bold text-gray-900 dark:text-white truncate">
-                {{ user.name }}
-              </p>
-              <p class="text-[10px] text-gray-500 dark:text-gray-400 truncate">{{ user.email }}</p>
-            </div>
-          </div>
-          <UButton
-            :label="t('oauth_switch')"
-            variant="ghost"
-            size="xs"
-            color="neutral"
-            class="text-[10px] font-bold"
-            @click="
-              () => {
-                void handleSwitchAccount()
-              }
-            "
-          />
-        </div>
-
-        <USeparator />
-
-        <div
-          v-if="query.resource"
-          class="rounded-lg border border-gray-100 dark:border-gray-700 px-3 py-2"
-        >
-          <p class="text-[10px] font-bold uppercase tracking-widest text-gray-500">
-            {{ t('oauth_resource') }}
-          </p>
-          <p class="text-xs font-medium text-gray-700 dark:text-gray-300 break-all">
-            {{ query.resource }}
-          </p>
-        </div>
-
-        <div class="space-y-3">
-          <p class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest">
-            {{ t('oauth_will_be_able') }}
-          </p>
-          <ul class="space-y-3">
-            <li v-for="scope in parsedScopes" :key="scope.id" class="flex items-start gap-3">
-              <div class="p-1.5 bg-primary-50 dark:bg-primary-900/20 rounded-lg">
-                <UIcon :name="scope.icon" class="w-4 h-4 text-primary-600 dark:text-primary-400" />
-              </div>
-              <div>
-                <p class="text-sm font-bold text-gray-900 dark:text-white">{{ scope.title }}</p>
-                <p class="text-xs text-gray-500 dark:text-gray-400 leading-relaxed font-medium">
-                  {{ scope.description }}
-                </p>
-              </div>
-            </li>
-          </ul>
-        </div>
-
-        <USeparator />
-
-        <form
-          :action="approveActionUrl"
-          method="post"
-          class="flex flex-col gap-3"
-          @submit="processing = true"
-        >
-          <button
-            type="submit"
-            name="action"
-            value="approve"
-            :disabled="processing"
-            class="inline-flex w-full items-center justify-center rounded-md bg-primary px-4 py-3 text-sm font-bold text-inverted shadow-xs transition-opacity disabled:cursor-not-allowed disabled:opacity-70"
-          >
-            <UIcon
-              v-if="processing"
-              name="i-heroicons-arrow-path"
-              class="mr-2 h-4 w-4 animate-spin"
-            />
-            <span>{{ t('oauth_authorize') }}</span>
-          </button>
-          <button
-            type="submit"
-            name="action"
-            value="deny"
-            :formaction="denyActionUrl"
-            :disabled="processing"
-            class="inline-flex w-full items-center justify-center rounded-md px-4 py-3 text-sm font-bold text-gray-700 transition-opacity hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-70 dark:text-gray-200 dark:hover:bg-gray-800"
-          >
-            <span>{{ t('oauth_cancel') }}</span>
-          </button>
-        </form>
-
-        <p
-          class="text-[10px] text-gray-400 dark:text-gray-500 text-center font-medium leading-relaxed"
-        >
-          {{ t('oauth_footer') }}
-        </p>
+      <div v-if="query.resource">
+        <p class="text-xs font-medium text-muted">{{ t('oauth_resource') }}</p>
+        <p class="break-all text-sm text-default">{{ query.resource }}</p>
       </div>
-    </UCard>
+
+      <div class="border-t border-default pt-4">
+        <h2 class="text-sm font-semibold text-highlighted">{{ t('oauth_will_be_able') }}</h2>
+        <ul class="mt-3 space-y-3">
+          <li v-for="scope in parsedScopes" :key="scope.id" class="flex items-start gap-3">
+            <UIcon :name="scope.icon" class="mt-0.5 size-5 shrink-0 text-muted" />
+            <div class="min-w-0">
+              <p class="break-words text-sm font-medium text-highlighted">{{ scope.title }}</p>
+              <p class="text-sm text-muted">{{ scope.description }}</p>
+            </div>
+          </li>
+        </ul>
+      </div>
+
+      <form
+        :action="approveActionUrl"
+        method="post"
+        class="flex flex-col gap-3 border-t border-default pt-6"
+        @submit="processing = true"
+      >
+        <button
+          type="submit"
+          name="action"
+          value="approve"
+          :disabled="processing"
+          class="inline-flex min-h-11 w-full items-center justify-center rounded-lg px-4 py-2.5 text-base font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-70 bg-primary text-inverted hover:bg-primary/90"
+        >
+          <UIcon v-if="processing" name="i-ph-circle-notch-bold" class="mr-2 size-4 animate-spin" />
+          <span>{{ t('oauth_authorize') }}</span>
+        </button>
+        <button
+          type="submit"
+          name="action"
+          value="deny"
+          :formaction="denyActionUrl"
+          :disabled="processing"
+          class="inline-flex min-h-11 w-full items-center justify-center rounded-lg px-4 py-2.5 text-base font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-70 border border-accented text-highlighted hover:bg-muted"
+        >
+          <span>{{ t('oauth_cancel') }}</span>
+        </button>
+      </form>
+
+      <p class="text-center text-xs text-muted">{{ t('oauth_footer') }}</p>
+    </div>
   </div>
 </template>
 
@@ -157,6 +116,8 @@
   import { useTranslate } from '@tolgee/vue'
   import { useAppLogout } from '#imports'
   import { MCP_SCOPE_LABELS } from '#shared/oauth-scope-labels'
+
+  const { serverError } = useServerMessage()
 
   const { t } = useTranslate('auth')
 
@@ -209,7 +170,7 @@
           id: s,
           title: s,
           description: t.value('oauth_scope_unknown', { scope: s }),
-          icon: 'i-heroicons-key'
+          icon: 'i-ph-key-bold'
         }
       }
       const key = `oauth_scope_${s.replace(':', '_')}`
@@ -241,7 +202,7 @@
       })
       app.value = data
     } catch (err: any) {
-      error.value = err.data?.message || t.value('oauth_load_failed')
+      error.value = serverError(err) || t.value('oauth_load_failed')
     } finally {
       loading.value = false
     }

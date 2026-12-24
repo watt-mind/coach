@@ -1,65 +1,70 @@
 <template>
-  <UCard
-    :ui="{
-      root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
-      body: 'p-4 sm:p-6'
-    }"
-  >
-    <template #header>
-      <div class="flex items-center justify-between">
-        <h2 class="text-lg font-semibold text-highlighted">Intensity Distribution</h2>
-        <div class="flex gap-2">
-          <USelectMenu
-            v-model="scope"
-            :items="scopeOptions"
-            value-key="value"
-            label-key="label"
-            class="w-40 sm:w-52"
-            size="xs"
-            color="neutral"
-            variant="outline"
-          />
-          <USelect
-            v-model="period"
-            :items="periodOptions"
-            class="w-32 sm:w-36"
-            size="xs"
-            color="neutral"
-            variant="outline"
-          />
-          <UButton
-            :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
-            icon="i-heroicons-cog-6-tooth"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            @click="
-              () => {
-                void $emit('settings')
-              }
-            "
-          />
-        </div>
-      </div>
-    </template>
-
+  <UiFold :title="t('intensity_dist_title')" :summary="summary" section-id="distribution">
+    <div class="mb-3 flex items-center justify-end gap-2">
+      <USelect
+        v-model="period"
+        :aria-label="$t({ key: 'time_period', ns: 'a11y' })"
+        :items="periodOptions"
+        class="w-36"
+        size="xs"
+        color="neutral"
+        variant="outline"
+      />
+      <UButton
+        :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
+        icon="i-ph-gear-six-bold"
+        color="neutral"
+        variant="ghost"
+        size="xs"
+        @click="$emit('settings')"
+      />
+    </div>
     <WeeklyZoneChart :weeks="period" :sport="sport" :tags="tags" :settings="settings" />
-  </UCard>
+  </UiFold>
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import WeeklyZoneChart from '~/components/WeeklyZoneChart.vue'
 
-  defineProps<{
+  const { t } = useTranslate('performance')
+
+  const props = defineProps<{
     settings: any
-    scopeOptions: any[]
-    periodOptions: any[]
+    periodOptions: Array<{ label: string; value: number | string }>
     sport?: string
     tags?: string[]
   }>()
 
-  const scope = defineModel<string>('scope')
-  const period = defineModel<number | string>('period')
+  const period = defineModel<number | string>('period', { required: true })
 
   defineEmits(['settings'])
+
+  const { data } = (useFetch as any)('/api/analytics/weekly-zones', {
+    server: false,
+    lazy: true,
+    query: computed(() => ({
+      weeks: period.value,
+      sport: props.sport,
+      tags: props.tags?.join(',')
+    }))
+  }) as { data: Ref<{ weeks?: Array<{ powerZones: number[]; hrZones: number[] }> } | null> }
+
+  // Share of the time spent in zones 1 and 2, from power or else heart rate.
+  const easyShare = computed(() => {
+    for (const key of ['powerZones', 'hrZones'] as const) {
+      const zones = (data.value?.weeks ?? []).map((week) => week[key])
+      const total = zones.flat().reduce((sum, value) => sum + value, 0)
+      if (!total) continue
+      const easy = zones.reduce((sum, week) => sum + (week[0] || 0) + (week[1] || 0), 0)
+      return Math.round((easy / total) * 100)
+    }
+    return null
+  })
+
+  const summary = computed(() => {
+    const label = props.periodOptions.find((option) => option.value === period.value)?.label ?? ''
+    if (easyShare.value === null) return label
+    return `${t.value('intensity_easy_share', { share: easyShare.value })} · ${label}`
+  })
 </script>

@@ -1,133 +1,101 @@
 <template>
-  <section
+  <PublicPageSection
     v-if="contactMethods.length || hasForm || ownerMode"
-    class="rounded-none border-y border-white/10 bg-[#0f172a]/85 p-5 shadow-sm shadow-black/30 backdrop-blur sm:rounded-[2rem] sm:border sm:p-6"
+    :title="title || t('pp_contact')"
+    :intro="intro"
   >
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-      <div class="max-w-3xl">
-        <h2 class="text-2xl font-black tracking-tight text-white">
-          {{ title || t('pp_contact') }}
-        </h2>
-        <p v-if="intro" class="mt-3 text-sm leading-7 text-slate-400">{{ intro }}</p>
-      </div>
-      <UBadge v-if="hasForm" color="primary" variant="soft">{{
-        t('pp_email_form_available')
-      }}</UBadge>
-    </div>
+    <template v-if="hasForm" #aside>
+      <PublicContactMethods :methods="contactMethods" class="mt-8" />
+      <p v-if="!contactMethods.length && ownerMode" class="mt-6 text-muted">
+        {{ t('pp_contact_owner_empty') }}
+      </p>
+    </template>
 
-    <div
-      class="mt-6 grid gap-5"
-      :class="hasForm ? 'xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]' : ''"
-    >
-      <div class="space-y-3">
-        <div v-if="contactMethods.length" class="grid gap-3">
-          <a
-            v-for="method in contactMethods"
-            :key="method.id"
-            :href="resolveMethodHref(method)"
-            :target="method.type === 'link' ? '_blank' : undefined"
-            :rel="method.type === 'link' ? 'noopener noreferrer' : undefined"
-            class="flex items-center gap-4 rounded-[1.5rem] border border-white/10 bg-white/5 px-4 py-4 transition hover:border-emerald-400/30 hover:bg-white/[0.08]"
-          >
-            <div
-              class="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-400/10 text-emerald-300"
-            >
-              <UIcon :name="iconForMethod(method.type)" class="h-5 w-5" />
-            </div>
-            <div class="min-w-0">
-              <div class="text-sm font-semibold text-white">
-                {{ method.label || defaultMethodLabel(method.type) }}
-              </div>
-              <div class="truncate text-sm text-slate-300">{{ method.value }}</div>
-            </div>
-          </a>
-        </div>
+    <div v-if="hasForm" class="relative rounded-xl border border-default bg-default p-5 @2xl:p-8">
+      <h3 class="text-xl font-semibold break-words text-highlighted">{{ formTitle }}</h3>
+      <p v-if="formIntro" class="mt-2 break-words text-muted">{{ formIntro }}</p>
 
-        <div
-          v-else-if="ownerMode"
-          class="rounded-[1.5rem] border border-dashed border-white/15 bg-white/[0.03] px-4 py-8 text-center text-sm text-slate-400"
-        >
-          {{ t('pp_contact_owner_empty') }}
-        </div>
-      </div>
-
-      <div
-        v-if="hasForm"
-        class="rounded-[1.7rem] border border-emerald-400/15 bg-emerald-400/5 p-5"
+      <UForm
+        :state="formState"
+        :validate="validate"
+        :validate-on="['input']"
+        novalidate
+        class="mt-6 space-y-5"
+        @submit="submitForm"
+        @error="focusFirstError"
       >
-        <div class="max-w-2xl">
-          <div class="text-[10px] font-black uppercase tracking-[0.18em] text-emerald-300">
-            {{ t('pp_contact_form') }}
-          </div>
-          <h3 class="mt-2 text-xl font-black tracking-tight text-white">
-            {{ formTitle }}
-          </h3>
-          <p v-if="formIntro" class="mt-2 text-sm leading-7 text-slate-300">{{ formIntro }}</p>
-        </div>
-
-        <div class="mt-5 space-y-4">
-          <input
-            v-model="formState.website"
-            type="text"
-            name="website"
-            tabindex="-1"
-            autocomplete="off"
-            class="pointer-events-none absolute opacity-0"
-            aria-hidden="true"
-          />
-          <div class="grid gap-4 md:grid-cols-2">
-            <UFormField :label="t('pp_name')">
-              <UInput v-model="formState.name" class="w-full" :placeholder="t('pp_your_name')" />
-            </UFormField>
-            <UFormField :label="t('pp_email')" required>
-              <UInput
-                v-model="formState.email"
-                type="email"
-                class="w-full"
-                placeholder="your@email.com"
-              />
-            </UFormField>
-          </div>
-
-          <UFormField :label="t('pp_subject')">
+        <input
+          v-model="formState.website"
+          type="text"
+          name="website"
+          tabindex="-1"
+          autocomplete="off"
+          class="pointer-events-none absolute opacity-0"
+          aria-hidden="true"
+        />
+        <div class="grid gap-5 @2xl:grid-cols-2">
+          <UFormField :label="t('pp_name')">
             <UInput
-              v-model="formState.subject"
+              v-model="formState.name"
+              size="xl"
+              autocomplete="name"
               class="w-full"
-              :placeholder="t('pp_subject_placeholder')"
+              :ui="{ base: 'min-h-11' }"
+              :placeholder="t('pp_your_name')"
             />
           </UFormField>
-
-          <UFormField :label="t('pp_message')" required>
-            <UTextarea
-              v-model="formState.message"
-              :rows="6"
+          <UFormField :label="t('pp_email')" name="email" required>
+            <UInput
+              v-model="formState.email"
+              type="email"
+              size="xl"
+              autocomplete="email"
               class="w-full"
-              :placeholder="t('pp_message_placeholder')"
+              :ui="{ base: 'min-h-11' }"
+              placeholder="your@email.com"
             />
           </UFormField>
-
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <p class="text-xs text-slate-400">{{ t('pp_email_required_note') }}</p>
-            <UButton
-              color="primary"
-              :loading="sending"
-              @click="
-                () => {
-                  void submitForm()
-                }
-              "
-            >
-              {{ submitLabel }}
-            </UButton>
-          </div>
         </div>
-      </div>
+
+        <UFormField :label="t('pp_subject')">
+          <UInput
+            v-model="formState.subject"
+            size="xl"
+            class="w-full"
+            :ui="{ base: 'min-h-11' }"
+            :placeholder="role === 'coach' ? t('pp_subject_placeholder') : undefined"
+          />
+        </UFormField>
+
+        <UFormField :label="t('pp_message')" name="message" required>
+          <UTextarea
+            v-model="formState.message"
+            :rows="6"
+            size="xl"
+            class="w-full"
+            :placeholder="role === 'coach' ? t('pp_message_placeholder') : undefined"
+          />
+        </UFormField>
+
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <p class="text-sm text-muted">{{ t('pp_email_required_note') }}</p>
+          <UButton size="xl" class="min-h-12 px-6" type="submit" :loading="sending">
+            {{ submitLabel }}
+          </UButton>
+        </div>
+      </UForm>
     </div>
-  </section>
+    <PublicContactMethods v-else-if="contactMethods.length" :methods="contactMethods" />
+    <p v-else class="text-muted">{{ t('pp_contact_owner_empty') }}</p>
+  </PublicPageSection>
 </template>
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import PublicContactMethods from './PublicContactMethods.vue'
+  import PublicPageSection from './PublicPageSection.vue'
+
+  const { serverError } = useServerMessage()
 
   const { t } = useTranslate('public-coach')
   const props = withDefaults(
@@ -179,34 +147,14 @@
     () => normalizedContent.value.submitLabel || t.value('pp_send_message')
   )
 
-  function defaultMethodLabel(type?: string | null) {
-    if (type === 'phone') return t.value('pp_phone')
-    if (type === 'email') return t.value('pp_email')
-    return t.value('pp_link')
-  }
-
-  function iconForMethod(type?: string | null) {
-    if (type === 'phone') return 'i-heroicons-phone'
-    if (type === 'email') return 'i-heroicons-envelope'
-    return 'i-heroicons-link'
-  }
-
-  function resolveMethodHref(method: any) {
-    if (method.type === 'phone') return `tel:${method.value}`
-    if (method.type === 'email') return `mailto:${method.value}`
-    return method.value
-  }
+  const { t: tCommon } = useTranslate('common')
+  const validate = () =>
+    requiredFieldErrors(formState, ['email', 'message'], {
+      required: tCommon.value('validation_required'),
+      email: tCommon.value('validation_email')
+    })
 
   async function submitForm() {
-    if (!formState.email.trim() || !formState.message.trim()) {
-      toast.add({
-        title: t.value('pp_missing_fields'),
-        description: t.value('pp_contact_missing_desc'),
-        color: 'warning'
-      })
-      return
-    }
-
     sending.value = true
     try {
       await $fetch<any, string & {}>('/api/public/contact', {
@@ -236,8 +184,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('pp_message_failed'),
-        description:
-          error.data?.message || error.data?.statusMessage || t.value('pp_try_again_shortly'),
+        description: serverError(error) || t.value('pp_try_again_shortly'),
         color: 'error'
       })
     } finally {

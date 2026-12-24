@@ -54,7 +54,7 @@ export default defineEventHandler(async (event) => {
 
   await assertQuotaAllowed(
     user.id,
-    'unified_report_generation',
+    'generate_recommendations',
     'Recommendation update quota exceeded. Please wait or upgrade your plan.',
     event
   )
@@ -63,7 +63,7 @@ export default defineEventHandler(async (event) => {
     // Trigger the recommendation generation job
     const handle = await dispatchTask(
       'generate-recommendations',
-      { userId: user.id },
+      { userId: user.id, requestedAt: new Date().toISOString() },
       {
         concurrencyKey: user.id,
         tags: [`user:${user.id}`]

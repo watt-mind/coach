@@ -9,16 +9,11 @@
     </template>
 
     <template #body>
-      <div class="p-4 sm:p-6 space-y-6">
-        <div>
-          <h2 class="text-2xl font-bold tracking-tight text-highlighted">
-            {{ t('ai_logs_list_heading') }}
-          </h2>
-          <p class="text-muted mt-1">{{ t('ai_logs_list_subtitle') }}</p>
-        </div>
+      <div class="space-y-4">
+        <p class="px-1 text-sm text-muted sm:px-0">{{ t('ai_logs_list_subtitle') }}</p>
 
         <ClientOnly>
-          <SettingsAiUsageHistory />
+          <SettingsAiUsageHistory hide-title />
         </ClientOnly>
       </div>
     </template>

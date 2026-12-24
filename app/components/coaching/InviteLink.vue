@@ -47,8 +47,8 @@
         width: 400,
         margin: 2,
         color: {
-          dark: '#000000',
-          light: '#ffffff'
+          dark: '#000',
+          light: '#fff'
         }
       })
       qrCodeDataUrl.value = canvas.toDataURL('image/png')
@@ -70,7 +70,7 @@
     <div
       class="flex items-center gap-2 px-3 py-1.5 bg-default border border-default rounded-lg group"
     >
-      <span class="font-mono font-semibold text-primary-600 dark:text-primary-400">
+      <span class="font-mono font-semibold text-primary">
         {{ code.toUpperCase() }}
       </span>
       <div class="flex items-center border-l border-default ml-2 pl-2 gap-1">
@@ -79,7 +79,7 @@
             :aria-label="t('invite_link_copy_url', 'Copy Join URL')"
             color="neutral"
             variant="ghost"
-            icon="i-heroicons-link"
+            icon="i-ph-link-bold"
             size="xs"
             @click="
               () => {
@@ -93,7 +93,7 @@
             :aria-label="t('invite_link_show_qr', 'Show QR Code')"
             color="neutral"
             variant="ghost"
-            icon="i-heroicons-qr-code"
+            icon="i-ph-qr-code-bold"
             size="xs"
             @click="
               () => {
@@ -107,7 +107,7 @@
             :aria-label="t('invite_link_copy_code', 'Copy Code Only')"
             color="neutral"
             variant="ghost"
-            icon="i-heroicons-clipboard"
+            icon="i-ph-clipboard-bold"
             size="xs"
             @click="
               () => {
@@ -121,7 +121,7 @@
 
     <UModal v-model:open="isQrModalOpen" :title="t('invite_link_qr_title', 'Invite QR Code')">
       <template #body>
-        <div class="flex flex-col items-center p-6 space-y-6">
+        <div class="flex flex-col items-center space-y-6">
           <div class="text-center space-y-1">
             <p class="text-sm font-semibold text-highlighted">
               {{ t('invite_link_qr_heading', 'Scan to Join') }}
@@ -134,7 +134,7 @@
           </div>
 
           <div
-            class="p-4 bg-white rounded-xl shadow-sm border-4 border-primary-500/10 transition-transform hover:scale-105 duration-300"
+            class="p-4 bg-white rounded-xl border-4 transition-transform hover:scale-105 duration-300"
           >
             <img
               v-if="qrCodeDataUrl"
@@ -143,7 +143,7 @@
               :alt="t('invite_link_qr_title', 'Invite QR Code')"
             />
             <div v-else class="w-64 h-64 flex items-center justify-center">
-              <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" />
+              <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-muted" />
             </div>
           </div>
 
@@ -151,9 +151,7 @@
             <p class="text-xs font-medium text-muted">
               {{ t('invite_link_join_url_label', 'Join URL') }}
             </p>
-            <p
-              class="text-xs font-mono break-all text-primary-600 dark:text-primary-400 font-semibold px-2"
-            >
+            <p class="text-xs font-mono break-all text-primary font-semibold px-2">
               {{ joinUrl }}
             </p>
           </div>
@@ -162,7 +160,7 @@
       <template #footer>
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           :label="t('invite_link_close', 'Close')"
           block
           @click="

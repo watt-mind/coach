@@ -1,4 +1,5 @@
 import './init'
+import * as Sentry from '@sentry/node'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { withingsIngestionQueue } from './queues'
 import {
@@ -13,7 +14,7 @@ import {
   normalizeWithingsWorkout,
   buildWithingsRateLimitDeferral,
   isWithingsRateLimitError,
-  WITHINGS_MAX_RATE_LIMIT_DEFERRALS,
+  WITHINGS_RATE_LIMIT_ABANDONED_MESSAGE,
   WITHINGS_MEASURE_TYPES
 } from '../server/utils/withings'
 import { dispatchTask } from '../server/utils/task-dispatcher'
@@ -512,6 +513,12 @@ export const ingestWithingsTask = task({
           errorMessage: deferral.message
         })
 
+        // Only a window no run is coming back for is reported; a deferral is routine.
+        const report = {
+          tags: { provider: 'withings', failure: 'sync-window-abandoned' },
+          extra: { integrationId: integration.id, userId, startDate, endDate, deferralCount }
+        }
+
         if (deferral.shouldReenqueue) {
           // Same window, later. Ingestion is idempotent upserts over a date range, so
           // re-running it loses nothing and picks up whatever we could not read this time.
@@ -534,16 +541,30 @@ export const ingestWithingsTask = task({
               deferralCount: deferral.nextDeferralCount
             })
           } catch (dispatchError) {
-            // The window is not lost: the next webhook or scheduled sync covers it.
             logger.error('[Withings Ingest] Failed to re-enqueue deferred run', {
               error: dispatchError
             })
+            Sentry.captureException(dispatchError, report)
+            await writeSyncStatus(integration.id, {
+              syncStatus: deferral.syncStatus,
+              errorMessage: WITHINGS_RATE_LIMIT_ABANDONED_MESSAGE
+            })
+            return {
+              ...deferral.result,
+              message: WITHINGS_RATE_LIMIT_ABANDONED_MESSAGE,
+              error: { ...deferral.result.error!, deferred: false }
+            }
           }
         } else {
-          logger.error('[Withings Ingest] Rate limit did not clear after max deferrals', {
+          logger.error('[Withings Ingest] Rate limit did not clear; sync window abandoned', {
             integrationId: integration.id,
-            deferralCount,
-            maxDeferrals: WITHINGS_MAX_RATE_LIMIT_DEFERRALS
+            startDate,
+            endDate,
+            deferralCount
+          })
+          Sentry.captureMessage('Withings sync window abandoned after rate limiting', {
+            level: 'warning',
+            ...report
           })
         }
 

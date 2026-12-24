@@ -1,6 +1,8 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('auth')
 
   const route = useRoute()
@@ -37,7 +39,7 @@
       }
     } catch (err: any) {
       status.value = 'error'
-      message.value = err.data?.statusMessage || t.value('unsubscribe_error')
+      message.value = serverError(err) || t.value('unsubscribe_error')
     }
   }
 
@@ -53,69 +55,35 @@
 </script>
 
 <template>
-  <div class="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-900 px-4">
-    <div class="max-w-md w-full text-center">
-      <div class="mb-8">
-        <img src="/media/logo.webp" alt="Coach Watts" class="h-16 mx-auto" />
-      </div>
+  <div class="text-center">
+    <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+      {{ t('unsubscribe_heading') }}
+    </h1>
 
-      <UCard>
-        <template #header>
-          <h1 class="text-2xl font-bold text-gray-900 dark:text-white">
-            {{ t('unsubscribe_heading') }}
-          </h1>
-        </template>
+    <div
+      v-if="status === 'loading' || status === 'idle'"
+      class="mt-6 flex flex-col items-center gap-4"
+    >
+      <UIcon name="i-ph-circle-notch-bold" class="size-8 animate-spin text-primary" />
+      <p class="text-sm text-muted">{{ t('unsubscribe_processing') }}</p>
+    </div>
 
-        <div class="py-4">
-          <div v-if="status === 'loading'" class="flex flex-col items-center">
-            <UIcon
-              name="i-heroicons-arrow-path"
-              class="w-12 h-12 animate-spin text-primary-500 mb-4"
-            />
-            <p class="text-gray-600 dark:text-gray-400">{{ t('unsubscribe_processing') }}</p>
-          </div>
+    <div v-else-if="status === 'success'" role="status">
+      <UIcon name="i-ph-check-circle-bold" class="mt-6 size-10 text-success" />
+      <p class="mt-3 font-medium text-highlighted">{{ message }}</p>
+      <p class="mt-2 text-sm text-muted">{{ t('unsubscribe_update_later') }}</p>
+      <UButton to="/dashboard" color="neutral" variant="outline" size="xl" class="mt-6 min-h-11">
+        {{ t('unsubscribe_dashboard') }}
+      </UButton>
+    </div>
 
-          <div v-else-if="status === 'success'" class="space-y-4">
-            <div class="flex justify-center">
-              <div class="bg-success-100 dark:bg-success-900/30 p-3 rounded-full">
-                <UIcon
-                  name="i-heroicons-check-circle"
-                  class="w-12 h-12 text-success-600 dark:text-success-400"
-                />
-              </div>
-            </div>
-            <p class="text-lg font-medium text-gray-900 dark:text-white">{{ message }}</p>
-            <p class="text-sm text-gray-500">
-              {{ t('unsubscribe_update_later') }}
-            </p>
-            <div class="pt-4">
-              <UButton to="/dashboard" color="neutral" variant="outline">{{
-                t('unsubscribe_dashboard')
-              }}</UButton>
-            </div>
-          </div>
-
-          <div v-else-if="status === 'error'" class="space-y-4">
-            <div class="flex justify-center">
-              <div class="bg-error-100 dark:bg-error-900/30 p-3 rounded-full">
-                <UIcon
-                  name="i-heroicons-exclamation-circle"
-                  class="w-12 h-12 text-error-600 dark:text-error-400"
-                />
-              </div>
-            </div>
-            <p class="text-lg font-medium text-gray-900 dark:text-white">
-              {{ t('unsubscribe_failed') }}
-            </p>
-            <p class="text-sm text-gray-500">{{ message }}</p>
-            <div class="pt-4">
-              <UButton to="/login" color="primary">{{ t('unsubscribe_login') }}</UButton>
-            </div>
-          </div>
-        </div>
-      </UCard>
-
-      <p class="mt-8 text-xs text-gray-400">{{ t('unsubscribe_footer') }}</p>
+    <div v-else-if="status === 'error'" role="alert">
+      <UIcon name="i-ph-warning-circle-bold" class="mt-6 size-10 text-error" />
+      <p class="mt-3 font-medium text-highlighted">{{ t('unsubscribe_failed') }}</p>
+      <p class="mt-2 text-sm text-muted">{{ message }}</p>
+      <UButton to="/login" color="primary" size="xl" class="mt-6 min-h-11">
+        {{ t('unsubscribe_login') }}
+      </UButton>
     </div>
   </div>
 </template>

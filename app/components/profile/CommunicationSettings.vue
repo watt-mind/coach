@@ -4,6 +4,8 @@
   import { z } from 'zod'
   import type { FormErrorEvent, FormSubmitEvent } from '#ui/types'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('profile')
   const tr = (key: string, fallback: string, params?: Record<string, any>) =>
     typeof t.value === 'function' ? t.value(key, params) : fallback
@@ -158,7 +160,7 @@
       console.error('Failed to save preferences', error)
       toast.add({
         title: t.value('comm_toast_failed_title'),
-        description: error.data?.message || t.value('comm_toast_failed_desc'),
+        description: serverError(error) || t.value('comm_toast_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -184,7 +186,7 @@
   <div v-if="!isLoading" class="space-y-6">
     <UAlert
       v-if="loadError"
-      icon="i-heroicons-exclamation-triangle"
+      icon="i-ph-warning-bold"
       color="error"
       variant="soft"
       :title="t('comm_load_failed_title')"
@@ -194,7 +196,7 @@
           label: t('comm_retry'),
           color: 'error',
           variant: 'solid',
-          icon: 'i-heroicons-arrow-path',
+          icon: 'i-ph-arrows-clockwise-bold',
           loading: isRetrying,
           onClick: () => {
             void retryLoadPreferences()
@@ -208,10 +210,10 @@
         <UCard :ui="profileSettingsCardUi">
           <template #header>
             <div class="flex items-center gap-2">
-              <UIcon name="i-heroicons-no-symbol" class="w-5 h-5 text-error-500" />
-              <h3 class="text-base font-semibold text-highlighted">
+              <UIcon name="i-ph-prohibit-bold" class="w-5 h-5 text-primary" />
+              <h2 class="text-base font-semibold text-highlighted">
                 {{ t('comm_header_override') }}
-              </h3>
+              </h2>
             </div>
           </template>
 
@@ -229,10 +231,10 @@
         <UCard :ui="profileSettingsCardUi">
           <template #header>
             <div class="flex items-center gap-2">
-              <UIcon name="i-heroicons-academic-cap" class="w-5 h-5 text-primary-500" />
-              <h3 class="text-base font-semibold text-highlighted">
+              <UIcon name="i-ph-graduation-cap-bold" class="w-5 h-5 text-primary" />
+              <h2 class="text-base font-semibold text-highlighted">
                 {{ t('comm_header_insights') }}
-              </h3>
+              </h2>
             </div>
           </template>
 
@@ -248,10 +250,7 @@
                 />
               </UFormField>
 
-              <div
-                v-if="state.dailyCoach && !state.globalUnsubscribe"
-                class="ml-7 space-y-4 p-4 bg-muted/50 rounded-xl border border-default"
-              >
+              <div v-if="state.dailyCoach && !state.globalUnsubscribe" class="ml-7 space-y-4">
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <UFormField
                     :label="t('comm_label_daily_time')"
@@ -267,6 +266,7 @@
                     <UButton
                       v-for="day in days"
                       :key="day.value"
+                      :aria-pressed="isDaySelected(day.value)"
                       :variant="isDaySelected(day.value) ? 'solid' : 'outline'"
                       :color="isDaySelected(day.value) ? 'primary' : 'neutral'"
                       size="xs"
@@ -310,6 +310,7 @@
               </template>
               <UCheckbox
                 v-model="state.planUpdates"
+                :aria-label="t('comm_label_plan_updates')"
                 :description="t('comm_desc_plan_updates')"
                 :disabled="state.globalUnsubscribe"
               />
@@ -329,10 +330,10 @@
         <UCard :ui="profileSettingsCardUi">
           <template #header>
             <div class="flex items-center gap-2">
-              <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-warning-500" />
-              <h3 class="text-base font-semibold text-highlighted">
+              <UIcon name="i-ph-megaphone-bold" class="w-5 h-5 text-primary" />
+              <h2 class="text-base font-semibold text-highlighted">
                 {{ t('comm_header_product_marketing') }}
-              </h3>
+              </h2>
             </div>
           </template>
 
@@ -348,6 +349,7 @@
               </template>
               <UCheckbox
                 v-model="state.productUpdates"
+                :aria-label="t('comm_label_product_updates')"
                 :description="t('comm_desc_product_updates')"
                 :disabled="state.globalUnsubscribe"
               />
@@ -367,10 +369,10 @@
         <UCard :ui="{ ...profileSettingsCardUi, body: 'px-0 py-4 opacity-75 sm:px-6 sm:py-6' }">
           <template #header>
             <div class="flex items-center gap-2">
-              <UIcon name="i-heroicons-credit-card" class="w-5 h-5 text-dimmed" />
-              <h3 class="text-base font-semibold text-highlighted">
+              <UIcon name="i-ph-credit-card-bold" class="w-5 h-5 text-primary" />
+              <h2 class="text-base font-semibold text-highlighted">
                 {{ t('comm_header_account') }}
-              </h3>
+              </h2>
             </div>
           </template>
 
@@ -392,7 +394,7 @@
             size="lg"
             :loading="isSaving"
             :disabled="loadError"
-            icon="i-heroicons-check"
+            icon="i-ph-check-bold"
           >
             {{ t('comm_button_save') }}
           </UButton>
@@ -401,6 +403,6 @@
     </UForm>
   </div>
   <div v-else class="flex justify-center p-12">
-    <UIcon name="i-heroicons-arrow-path" class="w-10 h-10 animate-spin text-primary-500" />
+    <UIcon name="i-ph-circle-notch-bold" class="w-10 h-10 animate-spin text-muted" />
   </div>
 </template>

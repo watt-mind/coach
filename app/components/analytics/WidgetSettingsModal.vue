@@ -85,14 +85,15 @@
       <div class="space-y-6">
         <!-- Visuals -->
         <div class="space-y-4">
-          <h4 class="text-sm font-semibold text-highlighted">
+          <h3 class="text-sm font-semibold text-highlighted">
             {{ t('settings_visuals') }}
-          </h4>
+          </h3>
 
           <div class="flex items-center justify-between">
             <div class="text-sm font-medium">{{ t('chart_type') }}</div>
             <USelect
               v-model="visualType"
+              :aria-label="t('chart_type')"
               :items="chartTypeOptions"
               size="sm"
               class="w-36"
@@ -103,35 +104,43 @@
 
           <div v-if="visualType === 'line'" class="flex items-center justify-between">
             <div class="text-sm font-medium">{{ t('settings_smoothing') }}</div>
-            <USwitch v-model="settings.smooth" />
+            <USwitch v-model="settings.smooth" :aria-label="t('settings_smoothing')" />
           </div>
 
           <div class="flex items-center justify-between">
             <div class="text-sm font-medium">{{ t('settings_show_points') }}</div>
-            <USwitch v-model="settings.showPoints" />
+            <USwitch v-model="settings.showPoints" :aria-label="t('settings_show_points')" />
           </div>
 
           <div class="space-y-2">
             <div class="flex items-center justify-between">
               <div class="text-sm font-medium">{{ t('settings_fill_opacity') }}</div>
-              <span class="text-xs font-semibold text-primary-500"
+              <span class="text-xs font-semibold text-primary"
                 >{{ Math.round(settings.opacity * 100) }}%</span
               >
             </div>
-            <USlider v-model="settings.opacity" :min="0" :max="1" :step="0.1" size="sm" />
+            <USlider
+              v-model="settings.opacity"
+              :aria-label="t('settings_fill_opacity')"
+              :min="0"
+              :max="1"
+              :step="0.1"
+              size="sm"
+            />
           </div>
         </div>
 
         <!-- Scaling -->
         <div class="border-t border-default pt-6 space-y-4">
-          <h4 class="text-sm font-semibold text-highlighted">
+          <h3 class="text-sm font-semibold text-highlighted">
             {{ t('settings_scaling') }}
-          </h4>
+          </h3>
 
           <div class="flex items-center justify-between">
             <div class="text-sm font-medium">{{ t('settings_y_scaling') }}</div>
             <USelect
               v-model="settings.yScale"
+              :aria-label="t('settings_y_scaling')"
               :items="[
                 { label: t('settings_y_dynamic'), value: 'dynamic' },
                 { label: t('settings_y_fixed'), value: 'fixed' }
@@ -148,16 +157,22 @@
               <div class="text-sm font-medium text-highlighted">
                 {{ t('settings_axis_minimum') }}
               </div>
-              <UInput v-model.number="settings.yMin" type="number" size="sm" class="w-24" />
+              <UInput
+                v-model.number="settings.yMin"
+                :aria-label="t('settings_axis_minimum')"
+                type="number"
+                size="sm"
+                class="w-24"
+              />
             </div>
           </div>
         </div>
 
         <!-- Advanced Analysis -->
         <div class="border-t border-default pt-6 space-y-4">
-          <h4 class="text-sm font-semibold text-highlighted">
+          <h3 class="text-sm font-semibold text-highlighted">
             {{ t('settings_advanced_analysis') }}
-          </h4>
+          </h3>
 
           <div class="flex items-center justify-between">
             <div class="space-y-0.5">
@@ -166,7 +181,7 @@
                 {{ t('settings_delta_hint') }}
               </div>
             </div>
-            <USwitch v-model="settings.showDelta" />
+            <USwitch v-model="settings.showDelta" :aria-label="t('settings_delta')" />
           </div>
 
           <div class="flex items-center justify-between">
@@ -176,7 +191,7 @@
                 {{ t('settings_trend_hint') }}
               </div>
             </div>
-            <USwitch v-model="settings.showRegression" />
+            <USwitch v-model="settings.showRegression" :aria-label="t('settings_trend')" />
           </div>
         </div>
       </div>

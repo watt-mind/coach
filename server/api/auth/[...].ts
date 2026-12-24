@@ -5,8 +5,9 @@ import StravaProvider from 'next-auth/providers/strava'
 import { PrismaAdapter } from '@next-auth/prisma-adapter'
 import { prisma } from '../../utils/db'
 import { dispatchTask } from '../../utils/task-dispatcher'
-import { deleteCookie, eventHandler, isMethod, setCookie } from 'h3'
+import { deleteCookie, eventHandler, getCookie, isMethod, setCookie } from 'h3'
 import { logAction } from '../../utils/audit'
+import { COOKIE_CONSENT_NAME } from '../../../shared/cookie-consent'
 import { DEFAULT_TRIAL_DAYS } from '../../../shared/trial-config'
 import {
   triggerInitialProviderIngest,
@@ -229,7 +230,7 @@ function buildAuthProviders() {
               'Athlete'
             // Returning Apple sign-ins may omit email; Account.providerAccountId (sub) is the stable key.
             const email = profile.email || `${profile.sub}@apple.coachwatts.com`
-            console.log(`[Auth] Apple profile mapping for ${profile.sub}: using email ${email}`)
+            console.log(`[Auth] Apple profile mapping for ${profile.sub}`)
             return {
               id: profile.sub,
               name,
@@ -273,7 +274,7 @@ function buildAuthProviders() {
         const email =
           existingIntegration?.user?.email || profile.email || `${profile.id}@strava.coachwatts.com`
 
-        console.log(`[Auth] Strava profile mapping for ${profile.id}: using email ${email}`)
+        console.log(`[Auth] Strava profile mapping for ${profile.id}`)
 
         return {
           id: profile.id.toString(),
@@ -316,7 +317,7 @@ function buildAuthProviders() {
             : null
         const email = connectedEmail || profile.email || `${profile.id}@intervals.coachwatts.com`
 
-        console.log(`[Auth] Intervals profile mapping for ${profile.id}: using email ${email}`)
+        console.log(`[Auth] Intervals profile mapping for ${profile.id}`)
 
         return {
           id: profile.id,
@@ -434,7 +435,7 @@ const authHandler = NuxtAuthHandler({
       }
     },
     async linkAccount({ user, account }: any) {
-      console.log(`[Auth] Linking account: ${account.provider} to user ${user.id} (${user.email})`)
+      console.log(`[Auth] Linking account: ${account.provider} to user ${user.id}`)
 
       const accountCount = await prisma.account.count({
         where: { userId: user.id }
@@ -442,18 +443,14 @@ const authHandler = NuxtAuthHandler({
 
       if (accountCount === 1) {
         try {
-          await recordAccountCreated(user.id, account.provider)
+          const event = await currentEvent()
+          await recordAccountCreated(user.id, account.provider, {
+            statisticsAllowed: event ? getCookie(event, COOKIE_CONSENT_NAME) === 'all' : false
+          })
         } catch (error) {
           console.error('[Auth] Failed to record account_created analytics:', error)
         }
         await tryAttributeReferralDuringAuth(user.id)
-      }
-
-      if (account.provider === 'intervals') {
-        await syncIntervalsIntegration(user, account)
-      }
-      if (account.provider === 'strava') {
-        await syncStravaIntegration(user, account)
       }
     },
     async signIn({ user, account }: any) {
@@ -463,6 +460,7 @@ const authHandler = NuxtAuthHandler({
         deleteCookie(event, 'coach_wattz_act_as_user', { path: '/' })
       }
 
+      // next-auth also sends this event right after `linkAccount`.
       if (account?.provider === 'intervals') {
         await syncIntervalsIntegration(user, account)
       }

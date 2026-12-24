@@ -1,13 +1,13 @@
 {
   "community": {
     "btn": "Unisciti al nostro Discord",
-    "desc": "Unisciti al nostro server Discord per fare domande, condividere feedback e conoscere altri utenti. È il modo più rapido per ricevere aiuto.",
+    "desc": "Fai domande, condividi feedback e parla con altri utenti. È il modo più rapido per ricevere aiuto.",
     "title": "Supporto della community"
   },
   "email": {
-    "btn": "Contatta il supporto",
-    "desc": "Hai un problema specifico o ti serve assistenza privata? Inviaci un'email e ti risponderemo il prima possibile.",
-    "title": "Supporto via email"
+    "btn": "Contatta l'assistenza",
+    "desc": "Scrivici se riguarda il tuo account o qualcosa di privato. Rispondiamo il prima possibile.",
+    "title": "Assistenza via email"
   },
   "form": {
     "email": "Email",
@@ -24,18 +24,16 @@
   },
   "github": {
     "btn": "Apri una segnalazione",
-    "desc": "Hai trovato un bug o hai una richiesta di funzionalità? Apri una segnalazione nel nostro repository GitHub per monitorarne l'avanzamento e contribuire.",
+    "desc": "Segnala un bug o chiedi una funzionalità e segui cosa succede.",
     "title": "Issue di GitHub"
   },
-  "subtitle": "Siamo qui per aiutarti. Scegli il canale più adatto a te.",
-  "title": "Supporto",
-  "meta_title": "Supporto | Coach Watts",
-  "meta_description": "Ricevi assistenza per Coach Watts. Unisciti alla nostra community Discord o contatta il team di supporto.",
+  "subtitle": "Chiedi su Discord, inviaci un messaggio o apri una segnalazione su GitHub.",
+  "title": "Assistenza",
+  "meta_title": "Supporto",
+  "meta_description": "Ricevi assistenza per Coach Watts. Unisciti alla nostra community Discord o contatta il team di assistenza.",
   "toast": {
     "error": "Impossibile inviare il messaggio",
-    "missing_content": "Oggetto e messaggio sono obbligatori",
-    "missing_fields": "Nome ed email sono obbligatori",
-    "success": "Messaggio inviato con successo!",
+    "success": "Messaggio inviato",
     "unknown_error": "Errore sconosciuto"
   }
 }

@@ -22,10 +22,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // Surface deactivated-account messaging on the sign-in page (owned-path UX).
   if (import.meta.client && showsDeactivated) {
     const toast = useToast()
+    const { t } = useAppTranslate('auth')
     toast.add({
-      title: 'Account deactivated',
-      description:
-        'Your account has been deactivated. Contact support if you believe this is a mistake.',
+      title: t('login.deactivated_title'),
+      description: t('login.deactivated_desc'),
       color: 'error'
     })
     if (isDeactivated) return
@@ -52,6 +52,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
     const callbackUrl = appSignInCallback(to.query.callbackUrl)
     if (callbackUrl) {
       return navigateTo({ path: '/oauth/login', query: { ...to.query, callbackUrl } })
+    }
+    // A refused attempt to link a login method: show why where the methods are linked.
+    if (to.query.error === 'OAuthAccountNotLinked') {
+      return navigateTo({ path: '/profile/settings', query: { error: 'OAuthAccountNotLinked' } })
     }
     return navigateTo('/dashboard')
   }

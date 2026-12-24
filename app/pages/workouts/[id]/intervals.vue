@@ -8,7 +8,7 @@
       >
         <template #leading>
           <UButton
-            icon="i-heroicons-arrow-left"
+            icon="i-ph-arrow-left-bold"
             :aria-label="t('intervals_back')"
             color="neutral"
             variant="ghost"
@@ -21,12 +21,9 @@
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 space-y-8">
+      <div class="space-y-4 sm:space-y-6">
         <div v-if="loading" class="flex flex-col items-center justify-center py-20">
-          <UIcon
-            name="i-heroicons-arrow-path"
-            class="w-10 h-10 animate-spin text-primary-500 mb-4"
-          />
+          <UIcon name="i-ph-circle-notch-bold" class="w-10 h-10 animate-spin text-muted mb-4" />
           <p class="text-sm font-semibold text-muted">
             {{ t('intervals_executing') }}
           </p>
@@ -34,13 +31,10 @@
 
         <div
           v-else-if="error"
-          class="bg-red-500/10 border border-red-500/20 p-6 rounded-xl text-center"
+          class="bg-error/10 border border-error/25 p-6 rounded-xl text-center"
         >
-          <UIcon
-            name="i-heroicons-exclamation-triangle"
-            class="w-12 h-12 text-red-500 mx-auto mb-4"
-          />
-          <p class="text-red-500 font-semibold">{{ error }}</p>
+          <UIcon name="i-ph-warning-bold" class="w-12 h-12 text-error mx-auto mb-4" />
+          <p class="text-error font-semibold">{{ error }}</p>
           <UButton
             color="error"
             variant="outline"
@@ -54,15 +48,15 @@
           >
         </div>
 
-        <div v-else-if="data" class="space-y-8">
+        <div v-else-if="data" class="space-y-4 sm:space-y-6">
           <!-- Summary Info -->
-          <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
             <UCard :ui="{ body: 'p-4' }">
               <template #default>
                 <div class="text-xs font-medium text-muted mb-1">
                   {{ t('intervals_active_detection') }}
                 </div>
-                <div class="text-2xl font-bold capitalize text-primary-500">
+                <div class="text-2xl font-semibold capitalize text-highlighted">
                   {{ data.detectionMetric }}
                 </div>
               </template>
@@ -72,7 +66,7 @@
                 <div class="text-xs font-medium text-muted mb-1">
                   {{ t('intervals_engine_metric') }}
                 </div>
-                <div class="text-2xl font-bold capitalize text-amber-500">
+                <div class="text-2xl font-semibold capitalize text-highlighted">
                   {{ data.audit?.autoDetectionMetric || t('detail_none') }}
                 </div>
               </template>
@@ -82,7 +76,7 @@
                 <div class="text-xs font-medium text-muted mb-1">
                   {{ t('intervals_calculation_ftp') }}
                 </div>
-                <div class="text-2xl font-bold">
+                <div class="text-2xl font-semibold">
                   {{ data.audit?.calculationFtp ? `${data.audit.calculationFtp}W` : '-' }}
                 </div>
               </template>
@@ -92,12 +86,12 @@
                 <div class="text-xs font-medium text-muted mb-1">
                   {{ t('intervals_counts') }}
                 </div>
-                <div class="text-2xl font-bold flex gap-2">
-                  <span class="text-primary-500" :title="t('intervals_active')">{{
+                <div class="text-2xl font-semibold flex gap-2">
+                  <span class="text-highlighted" :title="t('intervals_active')">{{
                     data.intervals.length
                   }}</span>
                   <span class="text-muted">/</span>
-                  <span class="text-amber-500" :title="t('intervals_engine')">{{
+                  <span class="text-highlighted" :title="t('intervals_engine')">{{
                     data.audit?.detected.length
                   }}</span>
                 </div>
@@ -108,15 +102,12 @@
           <!-- Stream Chart -->
           <UCard
             v-if="data.chartData && data.chartData.time.length > 0"
-            :ui="{ body: 'p-0 overflow-hidden' }"
-            class="bg-zinc-900 ring-zinc-800"
+            :ui="{ body: 'p-2 sm:p-4 overflow-hidden' }"
           >
             <template #header>
-              <div class="flex items-center justify-between px-4 py-2">
-                <h3 class="text-base font-semibold text-white">
-                  {{ t('intervals_telemetry') }}
-                </h3>
-              </div>
+              <h2 class="text-base font-semibold text-highlighted">
+                {{ t('intervals_telemetry') }}
+              </h2>
             </template>
 
             <div class="h-64 sm:h-80 w-full relative">
@@ -134,7 +125,7 @@
           </UCard>
 
           <!-- Audit Tabs -->
-          <UTabs :items="tabs" class="w-full">
+          <UTabs :items="tabs" class="w-full" :ui="{ leadingIcon: 'hidden sm:block' }">
             <!-- Active Intervals -->
             <template #active>
               <IntervalTable
@@ -192,7 +183,7 @@
                       {
                         label: t('intervals_raw_manifest'),
                         slot: 'raw',
-                        icon: 'i-heroicons-code-bracket'
+                        icon: 'i-ph-code-bold'
                       }
                     ]"
                     :ui="{
@@ -219,23 +210,27 @@
 </template>
 
 <script setup lang="ts">
+  import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { isRideWorkoutType } from '~/utils/metrics'
+
+  const { serverError } = useServerMessage()
   const { t } = useTranslate('workout')
   const route = useRoute()
   const data = ref<any>(null)
 
   useHead(computed(() => ({ title: t.value('intervals_head_title') })))
+  const { isDark } = useTheme()
   const loading = ref(true)
   const error = ref<string | null>(null)
 
   const chartHighlightRange = ref<[number, number] | null>(null)
 
   const tabs = computed(() => [
-    { label: t.value('intervals_active'), slot: 'active', icon: 'i-heroicons-check-circle' },
-    { label: t.value('intervals_engine'), slot: 'engine', icon: 'i-heroicons-cpu-chip' },
-    { label: t.value('intervals_synced'), slot: 'synced', icon: 'i-heroicons-arrow-path' },
-    { label: t.value('intervals_planned'), slot: 'planned', icon: 'i-heroicons-calendar' }
+    { label: t.value('intervals_active'), slot: 'active', icon: 'i-ph-check-circle-bold' },
+    { label: t.value('intervals_engine'), slot: 'engine', icon: 'i-ph-calculator-bold' },
+    { label: t.value('intervals_synced'), slot: 'synced', icon: 'i-ph-arrows-clockwise-bold' },
+    { label: t.value('intervals_planned'), slot: 'planned', icon: 'i-ph-calendar-blank-bold' }
   ])
 
   const chartDatasets = computed(() => {
@@ -246,7 +241,7 @@
       datasets.push({
         label: t.value('detail_power'),
         data: data.value.chartData.power,
-        color: 'rgba(245, 158, 11, 0.4)', // amber-500 with low opacity
+        color: chartAlpha('amber', 0.4), // amber-500 with low opacity
         unit: 'W'
       })
     }
@@ -255,7 +250,7 @@
       datasets.push({
         label: t.value('intervals_planned_power'),
         data: data.value.chartData.plannedPower,
-        color: '#71717a', // zinc-500
+        color: chartColors.gray,
         unit: 'W'
       })
     }
@@ -264,7 +259,7 @@
       datasets.push({
         label: t.value('intervals_smoothed_power'),
         data: data.value.chartData.smoothedPower,
-        color: '#fef3c7', // amber-100/200-ish
+        color: chartColors.orange,
         unit: 'W'
       })
     }
@@ -273,7 +268,7 @@
       datasets.push({
         label: t.value('detail_heart_rate'),
         data: data.value.chartData.heartrate,
-        color: '#ef4444', // red-500
+        color: chartColors.red, // red-500
         unit: 'bpm'
       })
     }
@@ -289,7 +284,7 @@
         `/api/workouts/${route.params.id}/intervals?debug=true`
       )
     } catch (e: any) {
-      error.value = e.data?.message || t.value('intervals_fetch_failed')
+      error.value = serverError(e) || t.value('intervals_fetch_failed')
     } finally {
       loading.value = false
     }
@@ -339,6 +334,6 @@
 <style scoped>
   pre {
     scrollbar-width: thin;
-    scrollbar-color: rgba(120, 120, 120, 0.3) transparent;
+    scrollbar-color: var(--ui-border-accented) transparent;
   }
 </style>

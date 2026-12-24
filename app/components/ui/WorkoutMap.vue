@@ -2,7 +2,7 @@
   <div
     :class="[
       mapHeight,
-      'w-full rounded-none sm:rounded-xl overflow-hidden border-x-0 sm:border-x border-y border-default z-0 bg-elevated flex items-center justify-center shadow-none sm:shadow group'
+      'w-full rounded-xl overflow-hidden border border-default z-0 bg-elevated flex items-center justify-center  group'
     ]"
   >
     <client-only>
@@ -11,7 +11,7 @@
         <div
           class="absolute bottom-4 right-4 z-[1000] flex flex-col gap-2 opacity-100 transition-opacity sm:bottom-auto sm:top-4 sm:opacity-0 sm:group-hover:opacity-100"
         >
-          <div class="rounded-xl border border-white/10 bg-black/55 p-2 shadow-sm backdrop-blur-xl">
+          <div class="rounded-xl border border-white/10 bg-black/55 p-2 backdrop-blur-xl">
             <UFieldGroup size="xs" variant="solid">
               <UButton
                 v-for="mode in availableModes"
@@ -19,6 +19,7 @@
                 :aria-label="mode.label"
                 :color="selectedMode === mode.id ? 'primary' : 'neutral'"
                 :variant="selectedMode === mode.id ? 'soft' : 'ghost'"
+                :aria-pressed="selectedMode === mode.id"
                 :icon="mode.icon"
                 @click="
                   () => {
@@ -36,7 +37,8 @@
               size="xs"
               :color="showSplits ? 'primary' : 'neutral'"
               :variant="showSplits ? 'soft' : 'ghost'"
-              :icon="showSplits ? 'i-heroicons-eye' : 'i-heroicons-eye-slash'"
+              :aria-pressed="showSplits"
+              :icon="showSplits ? 'i-ph-eye-bold' : 'i-ph-eye-slash-bold'"
               class="mt-2 w-full justify-center"
               @click="
                 () => {
@@ -86,7 +88,7 @@
               v-for="(segment, idx) in highlightSegmentParts"
               :key="`highlight-segment-${idx}`"
               :lat-lngs="segment"
-              :color="'#3b82f6'"
+              :color="chartColors.blue"
               :weight="8"
               :opacity="1"
               class="z-[1500]"
@@ -99,7 +101,7 @@
               v-for="(seg, idx) in highlightSegments"
               :key="idx"
               :lat-lngs="seg"
-              :color="'#ef4444'"
+              :color="chartColors.red"
               :weight="8"
               :opacity="1"
               class="z-[1400]"
@@ -116,18 +118,18 @@
             >
               <LTooltip>
                 <div class="p-2 space-y-1 min-w-[120px]">
-                  <div class="flex items-center justify-between border-b border-gray-100 pb-1 mb-1">
-                    <span class="text-xs font-medium text-gray-500">{{
+                  <div class="flex items-center justify-between border-b border-default pb-1 mb-1">
+                    <span class="text-xs font-medium text-muted">{{
                       t('map_split', { label: split.label })
                     }}</span>
                   </div>
                   <div class="flex items-center justify-between gap-4">
-                    <span class="text-xs font-medium text-gray-500">{{ t('map_pace') }}</span>
-                    <span class="text-sm font-semibold text-gray-900">{{ split.pace }}</span>
+                    <span class="text-xs font-medium text-muted">{{ t('map_pace') }}</span>
+                    <span class="text-sm font-semibold text-highlighted">{{ split.pace }}</span>
                   </div>
                   <div class="flex items-center justify-between gap-4">
-                    <span class="text-xs font-medium text-gray-500">{{ t('map_time') }}</span>
-                    <span class="text-xs font-semibold text-gray-700">{{
+                    <span class="text-xs font-medium text-muted">{{ t('map_time') }}</span>
+                    <span class="text-xs font-semibold text-default">{{
                       formatTime(split.time)
                     }}</span>
                   </div>
@@ -164,7 +166,7 @@
             :lat-lng="highlightPoint"
             :radius="8"
             :color="'white'"
-            :fill-color="'#3b82f6'"
+            :fill-color="chartColors.blue"
             :fill-opacity="1"
             :weight="3"
             class="z-[2000]"
@@ -185,11 +187,11 @@
         </div>
       </div>
       <div v-else-if="loading" class="flex flex-col items-center gap-2 text-muted">
-        <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin" />
+        <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin" />
         <span class="text-sm">{{ t('map_loading') }}</span>
       </div>
       <div v-else class="flex flex-col items-center gap-2 px-4 text-center text-muted">
-        <UIcon name="i-heroicons-map" class="h-8 w-8" />
+        <UIcon name="i-ph-map-trifold-bold" class="h-8 w-8" />
         <span class="text-sm">{{ t('map_no_route') }}</span>
       </div>
     </client-only>
@@ -197,6 +199,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { ref, computed, onMounted, watch } from 'vue'
 
@@ -252,23 +255,23 @@
 
   const availableModes = computed(() => {
     const modes = [
-      { id: 'route', label: t.value('map_mode_route'), icon: 'i-heroicons-map' }
+      { id: 'route', label: t.value('map_mode_route'), icon: 'i-ph-map-trifold-bold' }
     ] as any[]
 
     if (props.streams?.altitude)
       modes.push({
         id: 'altitude',
         label: t.value('map_mode_elevation'),
-        icon: 'i-heroicons-arrow-trending-up'
+        icon: 'i-ph-trend-up-bold'
       })
     if (props.streams?.heartrate)
       modes.push({
         id: 'heartrate',
         label: t.value('map_mode_heart_rate'),
-        icon: 'i-heroicons-heart'
+        icon: 'i-ph-heart-bold'
       })
     if (props.streams?.velocity || props.streams?.velocity_smooth)
-      modes.push({ id: 'velocity', label: t.value('map_pace'), icon: 'i-heroicons-bolt' })
+      modes.push({ id: 'velocity', label: t.value('map_pace'), icon: 'i-ph-lightning-bold' })
 
     return modes
   })
@@ -358,7 +361,7 @@
     return L.value.divIcon({
       className: 'split-marker-icon',
       html: `<div style="transform: rotate(${rotation}deg); width: 12px; height: 12px; display: flex; items-center; justify-center;">
-               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" style="color: white; filter: drop-shadow(0 1px 1px rgba(0,0,0,0.5));">
+               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" class="text-white drop-shadow-sm">
                  <polyline points="7 11 12 6 17 11"></polyline>
                  <polyline points="7 18 12 13 17 18"></polyline>
                </svg>
@@ -381,7 +384,7 @@
 
   const attribution =
     '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-  const primaryColor = '#22c55e'
+  const primaryColor = chartColors.green
 
   const latLngs = computed(() => {
     if (!props.coordinates || !Array.isArray(props.coordinates)) return []

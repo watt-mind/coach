@@ -160,6 +160,10 @@ function toTriggerOptions(options?: TaskDispatchOptions) {
     ...(options.id ? { idempotencyKey: options.id } : {})
   }
   delete triggerOptions.id
+  // Trigger.dev reads a bare number as a date in 1970 and starts the run at once.
+  if (typeof options.delay === 'number') {
+    triggerOptions.delay = new Date(Date.now() + options.delay)
+  }
   if (options.debounce) {
     triggerOptions.debounce = {
       key: options.debounce.key,
@@ -200,7 +204,9 @@ async function redisJobToRun(job: Job): Promise<TaskRunRecord> {
     // It finished after we read it, so our copy has no result yet.
     job = (await mainTaskQueue.getJob(String(job.id))) ?? job
   }
-  const startedAtMs = job.processedOn || job.timestamp
+  // A job that waits for a slot of its user was picked up before, but has not started.
+  const hasStarted = state === 'active' || Boolean(job.finishedOn)
+  const startedAtMs = (hasStarted && job.processedOn) || job.timestamp
   return {
     id: formatTaskRunId('redis', String(job.id)),
     taskIdentifier: job.name,
@@ -585,6 +591,17 @@ export async function getTaskStatus(
   }
 }
 
+async function isRedisTaskActiveForUser(taskIdentifier: string, userId: string): Promise<boolean> {
+  // One call for all states: BullMQ reads them in one step, so a job that moves between two
+  // states meanwhile is not missed.
+  const jobs = await mainTaskQueue.getJobs(['active', 'waiting', 'delayed'], 0, 999, false)
+  const candidates = jobs.filter(
+    (job) => job?.name === taskIdentifier && redisJobTags(job).includes(`user:${userId}`)
+  )
+  const states = await Promise.all(candidates.map((job) => job.getState()))
+  return states.some((state) => ACTIVE_RUN_STATUSES.has(normalizeRedisStatus(state)))
+}
+
 const TASK_RUNNING_CHECK_MAX_ATTEMPTS = 3
 const TASK_RUNNING_CHECK_RETRY_DELAY_MS = 250
 
@@ -606,6 +623,9 @@ export async function isTaskRunningForUser(
   let lastError: unknown
   for (let attempt = 1; attempt <= TASK_RUNNING_CHECK_MAX_ATTEMPTS; attempt++) {
     try {
+      if (getTaskDriver() === 'redis') {
+        return await isRedisTaskActiveForUser(taskIdentifier, userId)
+      }
       const runsForUser = await listTaskRunsForUser(userId, 100)
       return runsForUser.some(
         (run) =>

@@ -5,6 +5,7 @@ import { normalizeTargetPolicy, toLegacyLoadPreference } from '../workout-target
 import { normalizeTargetFormatPolicy } from '../workout-target-format-policy'
 import { resolveZonesForUpdate } from '../sport-zone-update'
 import { rememberDeletedSportProfiles } from '../deleted-sport-profiles'
+import { sportProfileTypes } from '../../../shared/ski-types'
 
 function resolveTargetPolicyAndLoadPreference(setting: any) {
   const targetPolicy = normalizeTargetPolicy(setting?.targetPolicy, setting?.loadPreference)
@@ -149,8 +150,9 @@ export const sportSettingsRepository = {
     const allSettings = await this.getByUserId(userId, prismaOverride)
 
     // 1. Exact match in types array (Prioritize profiles with actual data)
+    const matchingTypes = sportProfileTypes(activityType)
     const specificMatches = allSettings.filter(
-      (s: any) => !s.isDefault && s.types && s.types.includes(activityType)
+      (s: any) => !s.isDefault && s.types && s.types.some((t: string) => matchingTypes.includes(t))
     )
     if (specificMatches.length > 0) {
       // Prefer profile with FTP or LTHR data

@@ -13,6 +13,9 @@ import {
   WITHINGS_RATE_LIMIT_BASE_BACKOFF_MS,
   WITHINGS_RATE_LIMIT_MAX_BACKOFF_MS,
   WITHINGS_RATE_LIMIT_MIN_PROVIDER_BACKOFF_MS,
+  WITHINGS_RATE_LIMIT_RECOVERY_DELAY_MS,
+  WITHINGS_RATE_LIMIT_ABANDONED_MESSAGE,
+  WITHINGS_REQUEST_TIMEOUT_MS,
   WithingsRateLimitError
 } from '../../../../server/utils/withings'
 import {
@@ -21,8 +24,8 @@ import {
 } from '../../../../server/utils/integration-errors'
 
 // Both are read at call time, not import time, so setting them here is safe.
-// The in-process pacer is real code that really sleeps; switch it off so the suite is not
-// paying 250ms per mocked request. Its behaviour is covered separately below.
+// The in-process pacer is real code that really sleeps; switch it off so the suite never
+// waits for it. Its behaviour is covered separately below.
 process.env.WITHINGS_MIN_REQUEST_INTERVAL_MS = '0'
 process.env.WITHINGS_CLIENT_ID = 'test-client-id'
 process.env.WITHINGS_CLIENT_SECRET = 'test-client-secret'
@@ -333,16 +336,28 @@ describe('buildWithingsRateLimitDeferral', () => {
     expect(third.nextDeferralCount).toBe(3)
   })
 
-  it('stops re-enqueueing once the deferral budget is spent', () => {
+  it('waits hours before the last try once the short backoffs are spent', () => {
     const deferral = buildWithingsRateLimitDeferral(
       rateLimitError,
       { ...deferralContext, deferralCount: WITHINGS_MAX_RATE_LIMIT_DEFERRALS },
       { random: noJitter }
     )!
 
+    expect(deferral.shouldReenqueue).toBe(true)
+    expect(deferral.delayMs).toBe(WITHINGS_RATE_LIMIT_RECOVERY_DELAY_MS)
+    expect(deferral.message).toContain('~6 hours')
+  })
+
+  it('stops re-enqueueing when the last try is rate limited too', () => {
+    const deferral = buildWithingsRateLimitDeferral(
+      rateLimitError,
+      { ...deferralContext, deferralCount: WITHINGS_MAX_RATE_LIMIT_DEFERRALS + 1 },
+      { random: noJitter }
+    )!
+
     expect(deferral.shouldReenqueue).toBe(false)
     expect(deferral.result.error.deferred).toBe(false)
-    expect(deferral.message).toContain('next sync')
+    expect(deferral.message).toBe(WITHINGS_RATE_LIMIT_ABANDONED_MESSAGE)
   })
 
   it('uses a provider-communicated interval when there was one', () => {
@@ -377,24 +392,62 @@ describe('buildWithingsRateLimitDeferral', () => {
 })
 
 describe('withings request pacer', () => {
-  it('spaces consecutive requests by the configured interval', async () => {
-    // The per-workout intraday loop is the burst this exists to flatten.
-    process.env.WITHINGS_MIN_REQUEST_INTERVAL_MS = '40'
-    try {
-      fetchMock.mockResolvedValue(jsonResponse({ status: 0, body: { measuregrps: [] } }))
+  const measures = () => fetchWithingsMeasures(integration, START, END)
+  const many = (count: number) => Array.from({ length: count }, measures)
+  let clockOffsetMs = 0
 
-      const startedAt = Date.now()
-      await Promise.all([
-        fetchWithingsMeasures(integration, START, END),
-        fetchWithingsMeasures(integration, START, END),
-        fetchWithingsMeasures(integration, START, END)
-      ])
+  beforeEach(() => {
+    vi.useFakeTimers()
+    // Each test starts later than the one before, with a full bucket again.
+    clockOffsetMs += 5 * 60 * 1000
+    vi.advanceTimersByTime(clockOffsetMs)
+    process.env.WITHINGS_MIN_REQUEST_INTERVAL_MS = ''
+    fetchMock.mockResolvedValue(jsonResponse({ status: 0, body: { measuregrps: [] } }))
+  })
 
-      expect(fetchMock).toHaveBeenCalledTimes(3)
-      // Three paced calls cannot all land inside a single interval.
-      expect(Date.now() - startedAt).toBeGreaterThanOrEqual(40)
-    } finally {
-      process.env.WITHINGS_MIN_REQUEST_INTERVAL_MS = '0'
-    }
+  afterEach(() => {
+    process.env.WITHINGS_MIN_REQUEST_INTERVAL_MS = '0'
+    vi.useRealTimers()
+  })
+
+  it('starts a burst at once, without waiting for earlier requests to answer', async () => {
+    fetchMock.mockReturnValue(new Promise(() => {}))
+
+    void many(15)
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(fetchMock).toHaveBeenCalledTimes(15)
+  })
+
+  it('does not wait longer when the system clock is set back', async () => {
+    await Promise.all(many(15))
+    vi.setSystemTime(Date.now() - 60 * 60 * 1000)
+
+    void measures()
+    await vi.advanceTimersByTimeAsync(600)
+
+    expect(fetchMock).toHaveBeenCalledTimes(16)
+  })
+
+  it('keeps concurrent runs within 120 requests a minute', async () => {
+    const all = Promise.all([...many(100), ...many(100)])
+
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(100)
+    expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(120)
+
+    await vi.advanceTimersByTimeAsync(120_000)
+    await all
+    expect(fetchMock).toHaveBeenCalledTimes(200)
+  })
+
+  it('gives every request a timeout', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
+
+    await measures()
+
+    expect(timeout).toHaveBeenCalledWith(WITHINGS_REQUEST_TIMEOUT_MS)
+    expect(fetchMock.mock.calls[0]![1].signal).toBe(timeout.mock.results[0]!.value)
+    timeout.mockRestore()
   })
 })

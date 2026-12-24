@@ -1,19 +1,14 @@
 <template>
   <UPopover :ui="{ content: 'w-72' }">
-    <UButton
-      icon="i-heroicons-view-columns"
-      color="neutral"
-      variant="ghost"
-      size="sm"
-      label="Columns"
-    />
+    <UButton icon="i-ph-columns-bold" color="neutral" variant="ghost" size="sm" label="Columns" />
 
     <template #content>
       <div class="p-4 space-y-4">
         <div class="space-y-2">
           <UInput
             v-model="searchQuery"
-            icon="i-heroicons-magnifying-glass"
+            :aria-label="$t({ key: 'a11y_search', ns: 'common' })"
+            icon="i-ph-magnifying-glass-bold"
             placeholder="Find column..."
             size="sm"
             autofocus
@@ -28,6 +23,7 @@
           >
             <div class="flex items-center gap-2 overflow-hidden">
               <UCheckbox
+                :aria-label="col.header"
                 :model-value="isSelected(col.id)"
                 @update:model-value="(val) => toggleColumn(col.id, val === true)"
               />
@@ -43,7 +39,7 @@
             >
               <UButton
                 :aria-label="$t({ key: 'a11y_move_up', ns: 'common' })"
-                icon="i-heroicons-chevron-up"
+                icon="i-ph-caret-up-bold"
                 variant="ghost"
                 color="neutral"
                 size="xs"
@@ -52,7 +48,7 @@
               />
               <UButton
                 :aria-label="$t({ key: 'a11y_move_down', ns: 'common' })"
-                icon="i-heroicons-chevron-down"
+                icon="i-ph-caret-down-bold"
                 variant="ghost"
                 color="neutral"
                 size="xs"

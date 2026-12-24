@@ -13,7 +13,7 @@
             </h3>
             <UButton
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-              icon="i-heroicons-x-mark"
+              icon="i-ph-x-bold"
               color="neutral"
               variant="ghost"
               @click="
@@ -28,7 +28,7 @@
         <div class="p-4 sm:p-0 space-y-4 overflow-y-auto max-h-[70vh]">
           <p class="text-sm text-muted">{{ t('sections_modal_hint') }}</p>
 
-          <div class="border rounded-lg divide-y border-default bg-default overflow-hidden">
+          <div class="divide-y overflow-hidden">
             <draggable
               v-model="items"
               item-key="key"
@@ -37,29 +37,31 @@
               ghost-class="opacity-50"
             >
               <template #item="{ element: section }">
-                <div
-                  class="flex items-center justify-between p-3 hover:bg-muted/30 transition-colors"
-                >
+                <div class="flex items-center justify-between p-3 hover:bg-muted transition-colors">
                   <div class="flex items-center gap-3 min-w-0">
                     <UIcon
-                      name="i-lucide-grip-vertical"
+                      v-if="section.pinned"
+                      name="i-ph-push-pin-bold"
+                      class="size-4 text-dimmed"
+                    />
+                    <UIcon
+                      v-else
+                      name="i-ph-dots-six-vertical-bold"
                       class="drag-handle w-4 h-4 text-dimmed cursor-move"
                     />
-                    <UIcon :name="section.icon" class="w-4 h-4 text-primary-500" />
+                    <UIcon :name="section.icon" class="w-4 h-4 text-primary" />
                     <div class="flex flex-col min-w-0">
                       <span class="text-sm font-medium text-highlighted truncate">
                         {{ section.label }}
                       </span>
-                      <span
-                        v-if="!section.available"
-                        class="text-2xs text-amber-600 dark:text-amber-400 font-mono"
-                      >
+                      <span v-if="!section.available" class="text-2xs text-warning font-mono">
                         {{ t('sections_modal_unavailable') }}
                       </span>
                     </div>
                   </div>
 
                   <USwitch
+                    :aria-label="section.label"
                     :model-value="section.visible"
                     :disabled="section.locked"
                     @update:model-value="section.visible = Boolean($event)"
@@ -114,6 +116,8 @@
     available?: boolean
     defaultVisible?: boolean
     locked?: boolean
+    /** Has a fixed place at the top of the page: it can be hidden, but not moved. */
+    pinned?: boolean
   }
 
   type WorkoutSectionState = {
@@ -167,7 +171,7 @@
           order: typeof merged.order === 'number' ? merged.order : index
         }
       })
-      .sort((a, b) => a.order - b.order)
+      .sort((a, b) => Number(b.pinned ?? false) - Number(a.pinned ?? false) || a.order - b.order)
   }
 
   const saveSettings = useDebounceFn(async () => {

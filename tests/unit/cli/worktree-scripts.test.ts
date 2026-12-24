@@ -357,6 +357,18 @@ describe('parallel provisioning', () => {
     }
   })
 
+  it('refreshes a worktree while git is still adding another one', () => {
+    expect(run('worktree-up.sh', ['CW-101']).status).toBe(0)
+    expect(run('worktree-up.sh', ['CW-102']).status).toBe(0)
+    // A `locked` entry that git cannot read, as one that `git worktree add` is
+    // just removing: every command that lists the worktrees dies on it.
+    mkdirSync(join(main, '.git/worktrees/CW-102/locked'))
+
+    const { status, output } = run('worktree-up.sh', ['CW-101'])
+
+    expect(status, output).toBe(0)
+  })
+
   it('gives up with a clear error when the lock stays taken', () => {
     mkdirSync(join(main, '.git/worktree-git.lock'))
 
@@ -365,6 +377,51 @@ describe('parallel provisioning', () => {
     expect(status).not.toBe(0)
     expect(output).toContain('remove the stale lock')
     expect(existsSync(join(root, 'wt/CW-101'))).toBe(false)
+  })
+})
+
+describe('worktree-down.sh --delete-branch without the worktree directory', () => {
+  const branches = () => git(main, 'branch', '--format=%(refname:short)').split('\n')
+  const upThenDelete = () => {
+    expect(run('worktree-up.sh', ['CW-101', 'fix', 'slug']).status).toBe(0)
+    rmSync(join(root, 'wt/CW-101'), { recursive: true })
+  }
+  const down = () => run('worktree-down.sh', ['CW-101', '--delete-branch'])
+
+  it('deletes the branch git still records for it', () => {
+    upThenDelete()
+
+    const { status, output } = down()
+
+    expect(status, output).toBe(0)
+    expect(branches()).not.toContain('fix/CW-101-slug')
+  })
+
+  it('says the flag was ignored once git has forgotten the branch', () => {
+    upThenDelete()
+    git(main, 'worktree', 'prune')
+
+    const { status, output } = down()
+
+    expect(status, output).toBe(0)
+    expect(output).toContain('--delete-branch ignored')
+    expect(branches()).toContain('fix/CW-101-slug')
+  })
+})
+
+describe('worktree-dev.sh', () => {
+  it('does not claim to know what holds a busy port', () => {
+    expect(run('worktree-up.sh', ['CW-101']).status).toBe(0)
+    write(join(root, 'stubs/lsof'), '#!/usr/bin/env bash\nexit 0\n')
+    chmodSync(join(root, 'stubs/lsof'), 0o755)
+
+    const result = spawnSync('bash', [join(root, 'wt/CW-101/bin/worktree-dev.sh')], {
+      env,
+      encoding: 'utf8'
+    })
+
+    expect(result.status).not.toBe(0)
+    expect(result.stderr).toContain("likely CW-101's dev server, or an unrelated process")
   })
 })
 

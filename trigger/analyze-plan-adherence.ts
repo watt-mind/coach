@@ -1,3 +1,4 @@
+import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
@@ -8,6 +9,7 @@ import { queueWorkoutInsightEmail } from '../server/utils/workout-insight-email'
 import { formatStructuredPlanForPrompt } from './utils/planned-workout-targets'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { checkQuota } from '../server/utils/quotas/engine'
+import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
 import {
   buildWorkoutAnalysisFactsV2,
   formatActualIntervalsForPrompt,
@@ -172,6 +174,7 @@ export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?
       - Execution Classification: ${adherenceFacts.executionClassification}
       ${zoneDefinitions}
       USER CONTEXT:
+${formatAthleteIdentity(workout.user)}
       - FTP: ${sportSettings?.ftp || workout.ftp || workout.user.ftp || 'N/A'}W
       - Preferred Language: ${workout.user.language || 'English'} (CRITICAL: ALL analysis, reasoning, summaries, and feedback MUST be written in this language)
       
@@ -195,7 +198,10 @@ export const analyzePlanAdherenceTask = task({
   retry: BACKGROUND_AI_RETRY,
   queue: userReportsQueue,
   maxDuration: 300,
-  run: async (payload: { workoutId: string; plannedWorkoutId: string }, context) => {
+  run: async (
+    payload: { workoutId: string; plannedWorkoutId: string; requestedAt?: string },
+    context
+  ) => {
     const { workoutId, plannedWorkoutId } = payload
 
     // Fetch data
@@ -203,7 +209,9 @@ export const analyzePlanAdherenceTask = task({
       prisma.workout.findUnique({
         where: { id: workoutId },
         include: {
-          user: { select: { ftp: true, aiPersona: true, language: true } }
+          user: {
+            select: { ftp: true, aiPersona: true, language: true, name: true, nickname: true }
+          }
         }
       }),
       prisma.plannedWorkout.findUnique({
@@ -252,8 +260,16 @@ export const analyzePlanAdherenceTask = task({
     }
 
     try {
+      // A run takes one unit, also when it is retried after the model has answered.
+      const isQuotaCounted = await hasRetriedRunUsage({
+        userId: workout.userId,
+        entityId: workoutId,
+        operation: 'analyze_plan_adherence',
+        requestedAt: payload.requestedAt,
+        attemptNumber: context?.ctx?.attempt?.number
+      })
       try {
-        await checkQuota(workout.userId, 'workout_analysis')
+        if (!isQuotaCounted) await checkQuota(workout.userId, 'workout_analysis')
       } catch (quotaError: any) {
         if (quotaError.statusCode === 429) {
           logger.warn('Plan adherence analysis quota exceeded', {
@@ -281,6 +297,7 @@ export const analyzePlanAdherenceTask = task({
         {
           userId: workout.userId,
           operation: 'analyze_plan_adherence',
+          counted: !isQuotaCounted,
           entityType: 'PlanAdherence',
           entityId: workoutId,
           timeoutMs: PLAN_ADHERENCE_AI_TIMEOUT_MS

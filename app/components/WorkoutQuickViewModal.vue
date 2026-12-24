@@ -13,8 +13,8 @@
             </h3>
             <div class="flex items-center gap-3 mt-1.5 text-xs text-muted font-medium">
               <div class="flex items-center gap-1.5">
-                <UIcon :name="getActivityIcon(workout.type)" class="w-3.5 h-3.5 text-primary-500" />
-                <span>{{ workout.type || t('quick_activity') }}</span>
+                <UiSportIcon :type="workout.type" size="sm" />
+                <span>{{ activityTypeLabel(workout.type) || t('quick_activity') }}</span>
               </div>
               <span class="opacity-30">•</span>
               <span>{{
@@ -35,9 +35,9 @@
                 :key="badge.label"
                 :text="badge.label"
               >
-                <div class="p-1.5 bg-muted rounded-lg border border-default">
-                  <UIcon :name="badge.icon" class="w-3.5 h-3.5 text-dimmed" />
-                </div>
+                <span tabindex="0" role="img" :aria-label="badge.label" class="inline-flex">
+                  <UIcon :name="badge.icon" class="size-5 shrink-0 text-muted" />
+                </span>
               </UTooltip>
             </div>
           </div>
@@ -72,11 +72,11 @@
         </div>
 
         <!-- Clean Stats Grid (Top Level) -->
-        <div class="bg-default rounded-xl border border-default overflow-hidden shadow-sm">
+        <div class="bg-default rounded-xl border border-default overflow-hidden">
           <div
             class="grid grid-cols-2 sm:grid-cols-4 divide-x divide-y divide-default border-b border-default"
           >
-            <div v-if="workout.durationSec" class="p-4 bg-muted/30">
+            <div v-if="workout.durationSec" class="p-4 bg-muted">
               <span class="block text-xs font-medium text-muted mb-1">{{
                 t('quick_duration')
               }}</span>
@@ -85,63 +85,59 @@
               }}</span>
             </div>
 
-            <div v-if="workout.tss" class="p-4 bg-muted/30">
+            <div v-if="workout.tss" class="p-4 bg-muted">
               <span class="block text-xs font-medium text-muted mb-1">TSS</span>
-              <span
-                class="text-base font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums"
-                >{{ Math.round(workout.tss) }}</span
-              >
+              <span class="text-base font-semibold text-success tabular-nums">{{
+                Math.round(workout.tss)
+              }}</span>
             </div>
 
-            <div v-if="workout.averageHr" class="p-4 bg-muted/30 border-t-0">
+            <div v-if="workout.averageHr" class="p-4 bg-muted border-t-0">
               <span class="block text-xs font-medium text-muted mb-1">{{ t('quick_avg_hr') }}</span>
-              <span class="text-base font-semibold text-pink-600 dark:text-pink-400 tabular-nums"
-                >{{ workout.averageHr }}<span class="text-xs ml-0.5 opacity-50">bpm</span></span
+              <span class="text-base font-semibold text-muted tabular-nums"
+                >{{ workout.averageHr }}<span class="text-xs ml-0.5 text-muted">bpm</span></span
               >
             </div>
 
-            <div v-if="workout.kilojoules" class="p-4 bg-muted/30 border-t-0">
+            <div v-if="workout.kilojoules" class="p-4 bg-muted border-t-0">
               <span class="block text-xs font-medium text-muted mb-1">{{ t('quick_energy') }}</span>
-              <span
-                class="text-base font-semibold text-orange-600 dark:text-orange-400 tabular-nums"
-                >{{ workout.kilojoules }}<span class="text-xs ml-0.5 opacity-50">kJ</span></span
+              <span class="text-base font-semibold text-warning tabular-nums"
+                >{{ workout.kilojoules }}<span class="text-xs ml-0.5 text-muted">kJ</span></span
               >
             </div>
 
-            <div v-if="workout.distanceMeters" class="p-4 bg-muted/30">
+            <div v-if="workout.distanceMeters" class="p-4 bg-muted">
               <span class="block text-xs font-medium text-muted mb-1">{{
                 t('quick_distance')
               }}</span>
               <span class="text-base font-semibold text-highlighted tabular-nums"
                 >{{ distanceValue(workout.distanceMeters, 2)
-                }}<span class="text-xs ml-0.5 opacity-50">{{ distanceUnit }}</span></span
+                }}<span class="text-xs ml-0.5 text-muted">{{ distanceUnit }}</span></span
               >
             </div>
 
-            <div v-if="workout.averageWatts" class="p-4 bg-muted/30">
+            <div v-if="workout.averageWatts" class="p-4 bg-muted">
               <span class="block text-xs font-medium text-muted mb-1">{{
                 t('quick_avg_power')
               }}</span>
-              <span
-                class="text-base font-semibold text-purple-600 dark:text-purple-400 tabular-nums"
-                >{{ workout.averageWatts }}<span class="text-xs ml-0.5 opacity-50">W</span></span
+              <span class="text-base font-semibold text-muted tabular-nums"
+                >{{ workout.averageWatts }}<span class="text-xs ml-0.5 text-muted">W</span></span
               >
             </div>
 
-            <div v-if="workout.normalizedPower" class="p-4 bg-muted/30">
+            <div v-if="workout.normalizedPower" class="p-4 bg-muted">
               <span class="block text-xs font-medium text-muted mb-1">{{
                 t('quick_norm_power')
               }}</span>
-              <span
-                class="text-base font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums"
-                >{{ workout.normalizedPower }}<span class="text-xs ml-0.5 opacity-50">W</span></span
+              <span class="text-base font-semibold text-info tabular-nums"
+                >{{ workout.normalizedPower }}<span class="text-xs ml-0.5 text-muted">W</span></span
               >
             </div>
 
-            <div v-if="workout.rpe" class="p-4 bg-muted/30">
+            <div v-if="workout.rpe" class="p-4 bg-muted">
               <span class="block text-xs font-medium text-muted mb-1">RPE</span>
               <span class="text-base font-semibold text-highlighted tabular-nums"
-                >{{ workout.rpe }}<span class="text-xs ml-0.5 opacity-50">/10</span></span
+                >{{ workout.rpe }}<span class="text-xs ml-0.5 text-muted">/10</span></span
               >
             </div>
           </div>
@@ -150,14 +146,14 @@
         <!-- Planned Workout Section -->
         <div
           v-if="workout.plannedWorkout"
-          class="bg-blue-50 dark:bg-blue-900/10 rounded-xl p-5 border border-blue-100 dark:border-blue-900/30 relative group"
+          class="bg-elevated rounded-xl p-5 border border-default relative group"
         >
           <div class="absolute top-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity">
             <UButton
               color="neutral"
               variant="ghost"
               size="xs"
-              icon="i-heroicons-link-slash"
+              icon="i-ph-link-break-bold"
               :loading="isUnlinking"
               :title="t('quick_unlink_from_plan')"
               class="font-semibold text-2xs"
@@ -171,23 +167,21 @@
 
           <div class="flex items-center justify-between mb-6 pr-8">
             <div class="flex items-center gap-3">
-              <div class="p-2 bg-default/50 rounded-lg">
-                <UIcon name="i-heroicons-calendar" class="w-5 h-5 text-primary-500" />
+              <div>
+                <UIcon name="i-ph-calendar-blank-bold" class="w-5 h-5 text-muted" />
               </div>
               <div class="flex flex-col">
                 <NuxtLink
                   :to="`/workouts/planned/${workout.plannedWorkout.id}`"
-                  class="text-sm font-semibold text-blue-900 dark:text-blue-100 hover:text-primary-500 transition-colors flex items-center gap-2 group/link"
+                  class="text-sm font-semibold text-default hover:text-primary transition-colors flex items-center gap-2 group/link"
                 >
                   {{ workout.plannedWorkout.title }}
                   <UIcon
-                    name="i-heroicons-arrow-top-right-on-square"
+                    name="i-ph-arrow-square-out-bold"
                     class="w-3.5 h-3.5 opacity-0 group-hover/link:opacity-100 transition-opacity"
                   />
                 </NuxtLink>
-                <div
-                  class="flex gap-2 text-xs font-semibold text-blue-600 dark:text-blue-400 mt-0.5"
-                >
+                <div class="flex gap-2 text-xs font-semibold text-info mt-0.5">
                   <span>{{
                     formatLocalizedDate(workout.plannedWorkout.date, {
                       month: 'short',
@@ -206,7 +200,7 @@
           <!-- Planned vs Actual Grid -->
           <div class="grid grid-cols-1 gap-4">
             <div
-              class="grid grid-cols-3 gap-4 text-xs font-semibold text-blue-700/50 dark:text-blue-300/30 border-b border-blue-100/50 dark:border-blue-800/50 pb-2 px-1"
+              class="grid grid-cols-3 gap-4 text-xs font-semibold text-default border-b border-default pb-2 px-1"
             >
               <span>{{ t('quick_metric') }}</span>
               <span class="text-center">{{ t('quick_prescribed') }}</span>
@@ -215,12 +209,8 @@
 
             <div class="space-y-3 px-1">
               <div class="grid grid-cols-3 gap-4 items-center">
-                <span class="text-xs font-semibold text-blue-800 dark:text-blue-200">{{
-                  t('quick_duration')
-                }}</span>
-                <span
-                  class="text-center text-xs font-semibold text-blue-700/70 dark:text-blue-300/60 tabular-nums"
-                >
+                <span class="text-xs font-semibold text-default">{{ t('quick_duration') }}</span>
+                <span class="text-center text-xs font-semibold text-default tabular-nums">
                   {{
                     workout.plannedWorkout.durationSec
                       ? formatDuration(workout.plannedWorkout.durationSec)
@@ -241,12 +231,8 @@
                 v-if="workout.plannedWorkout.distanceMeters || workout.distanceMeters"
                 class="grid grid-cols-3 gap-4 items-center"
               >
-                <span class="text-xs font-semibold text-blue-800 dark:text-blue-200">{{
-                  t('quick_distance')
-                }}</span>
-                <span
-                  class="text-center text-xs font-semibold text-blue-700/70 dark:text-blue-300/60 tabular-nums"
-                >
+                <span class="text-xs font-semibold text-default">{{ t('quick_distance') }}</span>
+                <span class="text-center text-xs font-semibold text-default tabular-nums">
                   {{
                     workout.plannedWorkout.distanceMeters
                       ? distanceText(workout.plannedWorkout.distanceMeters)
@@ -270,12 +256,8 @@
                 v-if="workout.plannedWorkout.tss || workout.tss"
                 class="grid grid-cols-3 gap-4 items-center"
               >
-                <span class="text-xs font-semibold text-blue-800 dark:text-blue-200">{{
-                  t('quick_load_tss')
-                }}</span>
-                <span
-                  class="text-center text-xs font-semibold text-blue-700/70 dark:text-blue-300/60 tabular-nums"
-                >
+                <span class="text-xs font-semibold text-default">{{ t('quick_load_tss') }}</span>
+                <span class="text-center text-xs font-semibold text-default tabular-nums">
                   {{ workout.plannedWorkout.tss ? Math.round(workout.plannedWorkout.tss) : '—' }}
                 </span>
                 <span
@@ -299,7 +281,7 @@
               {
                 label: t('quick_workout_description'),
                 slot: 'body',
-                icon: 'i-heroicons-document-text'
+                icon: 'i-ph-file-text-bold'
               }
             ]"
             :ui="{
@@ -325,7 +307,7 @@
           <UButton
             color="error"
             variant="ghost"
-            icon="i-heroicons-trash"
+            icon="i-ph-trash-bold"
             size="lg"
             :aria-label="t('quick_delete_label')"
             @click="
@@ -337,7 +319,7 @@
           <UButton
             color="neutral"
             variant="ghost"
-            icon="i-heroicons-clipboard"
+            icon="i-ph-clipboard-bold"
             size="lg"
             :aria-label="t('quick_copy_id_label')"
             @click="
@@ -350,7 +332,7 @@
         <div class="flex gap-2">
           <UButton
             color="neutral"
-            variant="soft"
+            variant="outline"
             class="font-semibold text-xs px-5 py-2.5"
             @click="
               () => {
@@ -387,7 +369,7 @@
       <div class="flex justify-end gap-2">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               showDeleteConfirm = false
@@ -421,7 +403,7 @@
       <div class="flex justify-end gap-2">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               showUnlinkConfirm = false
@@ -447,8 +429,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
+
+  const { activityTypeLabel } = useEnumLabel()
 
   const { t } = useTranslate('workout')
 
@@ -490,7 +475,7 @@
       title: t.value('quick_copied'),
       description: t.value('quick_id_copied'),
       color: 'success',
-      icon: 'i-heroicons-check-circle'
+      icon: 'i-ph-check-circle-bold'
     })
   }
 
@@ -574,32 +559,23 @@
     return `${m}m`
   }
 
-  function getActivityIcon(type: string) {
-    const t = (type || '').toLowerCase()
-    if (t.includes('ride') || t.includes('cycle')) return 'i-heroicons-bolt'
-    if (t.includes('run')) return 'i-heroicons-fire'
-    if (t.includes('swim')) return 'i-heroicons-beaker'
-    if (t.includes('weight') || t.includes('strength')) return 'i-heroicons-trophy'
-    return 'i-heroicons-check-circle'
-  }
-
   function getDataBadges(workout: any) {
     const badges = []
     if (workout.averageHr > 0)
-      badges.push({ icon: 'i-heroicons-heart', label: t.value('quick_badge_hr') })
+      badges.push({ icon: 'i-ph-heart-bold', label: t.value('quick_badge_hr') })
     if (workout.averageWatts > 0)
-      badges.push({ icon: 'i-heroicons-bolt', label: t.value('quick_badge_power') })
-    if (workout.distanceMeters > 0) badges.push({ icon: 'i-heroicons-map-pin', label: 'GPS' })
+      badges.push({ icon: 'i-ph-lightning-bold', label: t.value('quick_badge_power') })
+    if (workout.distanceMeters > 0) badges.push({ icon: 'i-ph-map-pin-bold', label: 'GPS' })
     if (workout.averageCadence > 0)
-      badges.push({ icon: 'i-ph-sneaker-move', label: t.value('quick_badge_cadence') })
+      badges.push({ icon: 'i-ph-sneaker-move-bold', label: t.value('quick_badge_cadence') })
     if (workout.streams)
       badges.push({
-        icon: 'i-heroicons-chart-bar',
+        icon: 'i-ph-chart-bar-bold',
         label: t.value('quick_badge_streams')
       })
     if (workout.elevationGain > 0)
       badges.push({
-        icon: 'i-heroicons-arrow-trending-up',
+        icon: 'i-ph-trend-up-bold',
         label: t.value('quick_badge_elevation')
       })
     return badges
@@ -611,8 +587,8 @@
   ) {
     if (!actual || !planned) return ''
     const ratio = actual / planned
-    if (ratio >= 0.9 && ratio <= 1.1) return 'text-green-600 dark:text-green-400 font-medium'
-    if (ratio >= 0.8 && ratio <= 1.2) return 'text-amber-600 dark:text-amber-400'
-    return 'text-red-600 dark:text-red-400'
+    if (ratio >= 0.9 && ratio <= 1.1) return 'text-success font-medium'
+    if (ratio >= 0.8 && ratio <= 1.2) return 'text-warning'
+    return 'text-error'
   }
 </script>

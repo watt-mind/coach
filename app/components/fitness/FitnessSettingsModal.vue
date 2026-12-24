@@ -13,7 +13,7 @@
             </h3>
             <UButton
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-              icon="i-heroicons-x-mark"
+              icon="i-ph-x-bold"
               color="neutral"
               variant="ghost"
               @click="
@@ -44,7 +44,7 @@
               <div class="text-sm font-medium text-highlighted">
                 {{ chart.label }}
               </div>
-              <USwitch v-model="settings[chart.key].visible" />
+              <USwitch v-model="settings[chart.key].visible" :aria-label="chart.label" />
             </div>
           </div>
         </div>

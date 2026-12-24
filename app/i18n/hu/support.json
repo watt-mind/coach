@@ -1,13 +1,13 @@
 {
   "community": {
     "btn": "Csatlakozás a Discordhoz",
-    "desc": "Csatlakozz a Discord-szerverünkhöz, ahol kérdezhetsz, visszajelzést adhatsz, és kapcsolatba léphetsz más felhasználókkal. Így kapsz a leggyorsabban segítséget.",
-    "title": "Közösségi támogatás"
+    "desc": "Kérdezz, adj visszajelzést, és beszélgess más felhasználókkal. Így kapsz a leggyorsabban segítséget.",
+    "title": "Segítség a közösségtől"
   },
   "email": {
     "btn": "Kapcsolatfelvétel",
-    "desc": "Konkrét problémád van, vagy privát segítségre van szükséged? Írj nekünk e-mailt, és a lehető leghamarabb válaszolunk.",
-    "title": "E-mailes támogatás"
+    "desc": "Írj nekünk, ha a fiókodról vagy valami személyesről van szó. Amint tudunk, válaszolunk.",
+    "title": "Ügyfélszolgálat e-mailben"
   },
   "form": {
     "email": "E-mail",
@@ -24,18 +24,16 @@
   },
   "github": {
     "btn": "Hibajegy nyitása",
-    "desc": "Hibát találtál, vagy új funkciót szeretnél? Nyiss hibajegyet a GitHub-tárolónkban, hogy követhesd a megoldását, és te is hozzájárulhass.",
+    "desc": "Jelents hibát vagy kérj új funkciót, és kövesd, mi lesz vele.",
     "title": "GitHub Issues"
   },
-  "subtitle": "Szívesen segítünk. Válaszd a neked legmegfelelőbb csatornát.",
+  "subtitle": "Kérdezz a Discordon, írj nekünk üzenetet, vagy nyiss hibajegyet a GitHubon.",
   "title": "Ügyfélszolgálat",
-  "meta_title": "Ügyfélszolgálat | Coach Watts",
+  "meta_title": "Ügyfélszolgálat",
   "meta_description": "Kérj segítséget a Coach Watts használatához. Csatlakozz a Discord-közösségünkhöz, vagy írj az ügyfélszolgálatunknak.",
   "toast": {
     "error": "Nem sikerült elküldeni az üzenetet",
-    "missing_content": "A tárgy és az üzenet megadása kötelező",
-    "missing_fields": "A név és az e-mail-cím megadása kötelező",
-    "success": "Az üzenet sikeresen elküldve!",
+    "success": "Üzenet elküldve",
     "unknown_error": "Ismeretlen hiba"
   }
 }
