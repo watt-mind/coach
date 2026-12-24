@@ -107,13 +107,19 @@ export interface StabilityInterval {
   end_index: number
 }
 
+/** Slower than this (m/s) is standing still. The default below is for watts and rpm. */
+export const MOVING_SPEED = 0.5
+
 /**
  * Calculate Stability Metrics (Consistency)
  * Uses Coefficient of Variation (StdDev / Mean)
+ *
+ * `overallCoV` leaves out samples of `activeAbove` or less: coasting and stops.
  */
 export function calculateStabilityMetrics(
   stream: number[],
-  intervals: StabilityInterval[] = []
+  intervals: StabilityInterval[] = [],
+  { activeAbove = 10 }: { activeAbove?: number } = {}
 ): StabilityMetrics | null {
   if (!stream || stream.length === 0) return null
 
@@ -125,7 +131,7 @@ export function calculateStabilityMetrics(
     return (Math.sqrt(variance) / mean) * 100
   }
 
-  const overallCoV = getCoV(stream.filter((v) => v > 10))
+  const overallCoV = getCoV(stream.filter((v) => v > activeAbove))
 
   const intervalStability = intervals
     // STEADY is the whole-session block emitted for a continuous ride/run

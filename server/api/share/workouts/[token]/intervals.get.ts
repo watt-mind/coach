@@ -18,7 +18,8 @@ import {
   calculateEfficiencyFactorDecay,
   calculateQuadrantAnalysis,
   calculateFatigueSensitivity,
-  calculateStabilityMetrics
+  calculateStabilityMetrics,
+  MOVING_SPEED
 } from '../../../../utils/performance-metrics'
 
 defineRouteMeta({
@@ -297,7 +298,7 @@ export default defineEventHandler(async (event) => {
 
   const paceStability =
     velocityStream && velocityStream.length > 0
-      ? calculateStabilityMetrics(velocityStream!, detectedIntervals)
+      ? calculateStabilityMetrics(velocityStream!, detectedIntervals, { activeAbove: MOVING_SPEED })
       : null
 
   const recoveryTrend = hasHr ? calculateRecoveryRateTrend(time, hrStream!, detectedIntervals) : []

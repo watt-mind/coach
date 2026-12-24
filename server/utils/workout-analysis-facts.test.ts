@@ -2306,6 +2306,28 @@ describe('rep-scoped durability and stability signals', () => {
     expect(facts.performanceSignals.sportSpecific.cadenceDriftPct).toBeNull()
   })
 
+  it.each([
+    ['even', 0.01, 94.3],
+    ['uneven', 0.06, 66]
+  ])('scores the pace of an %s steady run (CW-535)', (_name, swing, expected) => {
+    const velocity = Array.from({ length: 3600 }, (_, index) =>
+      // One stop at a traffic light
+      index >= 1500 && index < 1540 ? 0 : 3.2 * (1 + swing * Math.sin(index / 40))
+    )
+    const facts = buildWorkoutAnalysisFactsV2({
+      workout: makeWorkout({
+        type: 'Run',
+        durationSec: 3600,
+        averageSpeed: 3.2,
+        streams: { time: velocity.map((_, index) => index), velocity }
+      })
+    })
+
+    expect(facts.guardrails.archetype.sessionSteadiness).toBe('steady')
+    // Every steady run used to score 100: only speeds above 10 m/s were counted
+    expect(facts.performanceSignals.durability.executionStabilityScore).toBeCloseTo(expected, 0)
+  })
+
   it('leaves a steady endurance ride on its session-wide values and applicability', () => {
     const facts = buildWorkoutAnalysisFactsV2({
       workout: makeWorkout({

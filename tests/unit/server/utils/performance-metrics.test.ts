@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   calculateFatigueSensitivity,
   calculateStabilityMetrics,
+  MOVING_SPEED,
   calculateWPrimeBalance,
   calculateEfficiencyFactorDecay,
   calculateQuadrantAnalysis,
@@ -62,6 +63,13 @@ describe('Performance Metrics Utils', () => {
       const result = calculateStabilityMetrics(stream)
 
       expect(result).not.toBeNull()
+      expect(result!.overallCoV).toBeCloseTo(8.16, 2)
+    })
+
+    it('should calculate the CoV of a run in m/s without its stops (CW-535)', () => {
+      const stream = [3, 3.3, 2.7, 0, 0, 3, 3.3, 2.7]
+
+      const result = calculateStabilityMetrics(stream, [], { activeAbove: MOVING_SPEED })
       expect(result!.overallCoV).toBeCloseTo(8.16, 2)
     })
 

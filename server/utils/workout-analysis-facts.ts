@@ -1,4 +1,8 @@
-import { calculateFatigueSensitivity, calculateStabilityMetrics } from './performance-metrics'
+import {
+  calculateFatigueSensitivity,
+  calculateStabilityMetrics,
+  MOVING_SPEED
+} from './performance-metrics'
 import { toIntensityFactorFromTarget } from './structured-workout-persistence'
 import {
   detectIntervals,
@@ -3870,7 +3874,7 @@ function deriveDurabilitySignals(params: {
     executionStabilityScore =
       stability !== null ? round(clamp(100 - stability.overallCoV * 6, 0, 100), 1) : null
   } else if (family === 'run' && speed.length >= 120) {
-    const stability = calculateStabilityMetrics(speed, [])
+    const stability = calculateStabilityMetrics(speed, [], { activeAbove: MOVING_SPEED })
     executionStabilityScore =
       stability !== null ? round(clamp(100 - stability.overallCoV * 8, 0, 100), 1) : null
   }

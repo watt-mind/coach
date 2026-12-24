@@ -20,7 +20,8 @@ import {
   calculateEfficiencyFactorDecay,
   calculateQuadrantAnalysis,
   calculateFatigueSensitivity,
-  calculateStabilityMetrics
+  calculateStabilityMetrics,
+  MOVING_SPEED
 } from '../../../utils/performance-metrics'
 import {
   POWER_SMOOTHING_SAMPLES,
@@ -377,7 +378,7 @@ export default defineEventHandler(async (event) => {
   const powerStability = hasWatts ? calculateStabilityMetrics(wattsStream!, finalIntervals) : null
   const paceStability =
     velocityStream && velocityStream.length > 0
-      ? calculateStabilityMetrics(velocityStream!, finalIntervals)
+      ? calculateStabilityMetrics(velocityStream!, finalIntervals, { activeAbove: MOVING_SPEED })
       : null
   const recoveryTrend = hasHr ? calculateRecoveryRateTrend(time, hrStream!, finalIntervals) : []
 
