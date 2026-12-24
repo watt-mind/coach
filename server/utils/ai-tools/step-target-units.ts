@@ -13,8 +13,8 @@ function canonicalUnits(metric: Metric, label: string, highest: number): string 
     return !text && highest > 200 ? 'w' : null
   }
   if (/hrr|reserve/.test(text)) return null
-  if (text === 'bpm' || (highest > 120 && (!text || text === 'hr'))) return 'bpm'
-  if (text.includes('lthr')) return 'LTHR'
+  if (text.includes('bpm') || (highest > 120 && (!text || text === 'hr'))) return 'bpm'
+  if (/lthr|threshold|\bthr\b/.test(text)) return 'LTHR'
   if (text.includes('max') || text.includes('hr')) return 'HR'
   return isPercent ? 'LTHR' : null
 }
@@ -23,6 +23,13 @@ const toNumber = (value: unknown) =>
   typeof value === 'string' && value.trim() && Number.isFinite(Number(value))
     ? Number(value)
     : value
+
+/** The unit as the model wrote it: `mode` says which percentage a bare "%" of heart rate means. */
+function unitLabel(metric: Metric, { units, mode }: Record<string, any>) {
+  const isBarePercent = /^(%|percent|pct)$/i.test(String(units).trim())
+  if (metric === 'heartRate' && isBarePercent && /max/i.test(String(mode))) return String(mode)
+  return String(units || mode || '')
+}
 
 /** Other ways to write `{ value }` and `{ range: { start, end } }`. */
 function readTarget(raw: unknown): Record<string, any> | null {
@@ -77,7 +84,7 @@ export function labelStepTargetUnits(step: any): string | null {
     )
     if (numbers.length === 0) continue
     const highest = Math.max(...numbers)
-    const units = canonicalUnits(metric, String(target.units || target.mode || ''), highest)
+    const units = canonicalUnits(metric, unitLabel(metric, target), highest)
     if (units) {
       target.units = units
       delete target.mode
