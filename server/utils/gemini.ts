@@ -484,7 +484,7 @@ async function logUsage(params: {
     params.usage.cachedTokens || 0
   )
 
-  await logLlmUsage({
+  return await logLlmUsage({
     userId: params.userId,
     model: params.modelId,
     modelType: params.modelType,
@@ -991,7 +991,7 @@ export async function generateStructuredAnalysis<T>(
     })
     taskSignal?.throwIfAborted()
     if (trackingContext) {
-      await logUsage({
+      const usageId = await logUsage({
         userId: trackingContext.userId,
         modelId: modelName,
         modelType,
@@ -1005,6 +1005,7 @@ export async function generateStructuredAnalysis<T>(
         durationMs: Date.now() - startTime,
         counted: trackingContext.counted
       })
+      if (usageId) await trackingContext.onUsageLogged?.(usageId)
     }
 
     const limited = enforceSchemaTextLimits(object as T, schema)

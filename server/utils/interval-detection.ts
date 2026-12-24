@@ -811,7 +811,10 @@ export function normalizePlannedStepType(
 /** How far below a harder step a target has to be, as a fraction of threshold, to be easy. */
 const EASY_STEP_MIN_GAP = 0.15
 /** Easy steps up to this long are recovery, longer ones can be an endurance block. */
-const EASY_STEP_SHORT_SEC = 300
+const EASY_STEP_SHORT_SEC = 180
+/** Between two efforts a step up to this long is recovery too, if it is far easier than both. */
+const EASY_STEP_BETWEEN_MAX_SEC = 300
+const EASY_STEP_BETWEEN_MIN_GAP = 0.3
 /** Targets up to this fraction of threshold (zone 1) are recovery at any length. */
 const EASY_STEP_ZONE_1_FACTOR = 0.55
 /** The same limit for RPE, where 4 out of 10 is already an endurance effort. */
@@ -869,12 +872,12 @@ export function resolvePlannedStepTypes(
     })
     .reverse()
 
-  const isEasyNextTo = (index: number, level: number) => {
+  const isEasyNextTo = (index: number, level: number, minGap = EASY_STEP_MIN_GAP) => {
     const factor = factors[index]
     return (
       typeof factor === 'number' &&
       factor < PLANNED_WORK_INTENSITY_FACTOR &&
-      level - factor >= EASY_STEP_MIN_GAP - 1e-9
+      level - factor >= minGap - 1e-9
     )
   }
   const isCandidate = (index: number, maxZone1Seconds: number) => {
@@ -886,11 +889,17 @@ export function resolvePlannedStepTypes(
     return factors[index]! <= limit + 1e-9 && seconds <= maxZone1Seconds
   }
 
-  const isBetween = steps.map(
-    (_, index) =>
-      isEasyNextTo(index, Math.min(hardestBefore[index]!, hardestAfter[index]!)) &&
-      isCandidate(index, Infinity)
-  )
+  const isBetween = steps.map((step, index) => {
+    const level = Math.min(hardestBefore[index]!, hardestAfter[index]!)
+    if (!isEasyNextTo(index, level)) return false
+    if (isCandidate(index, Infinity)) return true
+    return (
+      isWork(index) &&
+      !step.ramp &&
+      Number(step.durationSeconds) <= EASY_STEP_BETWEEN_MAX_SEC &&
+      isEasyNextTo(index, level, EASY_STEP_BETWEEN_MIN_GAP)
+    )
+  })
   isBetween.forEach((between, index) => {
     if (between) types[index] = 'RECOVERY'
   })

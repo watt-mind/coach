@@ -1364,6 +1364,12 @@ describe('easy steps of a plan that are typed as work (CW-1182)', () => {
     ).toEqual(['WARMUP', 'WORK', 'RECOVERY', 'WORK', 'WORK', 'WORK'])
   })
 
+  it('keeps five-minute blocks that are close to the efforts or only lead up to one', () => {
+    expect(typesOf([600, 0.9], [300, 0.75], [600, 0.9])).toEqual(Array(3).fill('WORK'))
+    expect(typesOf([300, 0.7], [300, 0.7], [300, 0.7], [30, 1.5])).toEqual(Array(4).fill('WORK'))
+    expect(typesOf([240, 1.1], [300, 0.65], [240, 1.1])).toEqual(['WORK', 'RECOVERY', 'WORK'])
+  })
+
   it('keeps every step of a ride without hard steps', () => {
     expect(typesOf([1200, 0.6], [2400, 0.7], [300, 0.5], [1200, 0.65])).toEqual(
       Array(4).fill('WORK')

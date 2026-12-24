@@ -27,24 +27,32 @@ export async function hasRetriedRunUsage(options: {
   return Boolean(earlier)
 }
 
-/** A run that ends without a result gives its unit of the allowance back. */
+/** `errorType` of a successful call whose run ended without a result. */
+const RELEASED_RUN = 'run_failed'
+
+/** Runs a day whose unit is given back. Above it, failing over and over is no longer free. */
+const MAX_RELEASED_RUNS_PER_DAY = 10
+
+/** A run that ends without a result gives back the unit of the allowance that it took itself. */
 export async function releaseRunUsage(options: {
   userId: string
-  entityId: string
   operation: string
-  since: Date
+  usageId: string
 }) {
   try {
-    await prisma.llmUsage.updateMany({
+    const releasedRuns = await prisma.llmUsage.count({
       where: {
         userId: options.userId,
-        entityId: options.entityId,
         operation: options.operation,
-        success: true,
-        counted: true,
-        createdAt: { gte: options.since }
-      },
-      data: { counted: false }
+        errorType: RELEASED_RUN,
+        createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) }
+      }
+    })
+    if (releasedRuns >= MAX_RELEASED_RUNS_PER_DAY) return
+
+    await prisma.llmUsage.updateMany({
+      where: { id: options.usageId, counted: true },
+      data: { counted: false, errorType: RELEASED_RUN }
     })
   } catch (error) {
     // The failure of the run is what matters to the caller.

@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   generateStructuredAnalysis: vi.fn(),
   findUsage: vi.fn(),
   releaseUsage: vi.fn(),
+  countReleased: vi.fn(async () => 0),
   templateUpdate: vi.fn(),
   sportSettings: vi.fn(),
   findPlanned: vi.fn(),
@@ -31,7 +32,11 @@ vi.mock('../../../server/utils/gemini', () => ({
 
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
-    llmUsage: { findFirst: mocks.findUsage, updateMany: mocks.releaseUsage },
+    llmUsage: {
+      findFirst: mocks.findUsage,
+      updateMany: mocks.releaseUsage,
+      count: mocks.countReleased
+    },
     workoutStructureGenerationRun: { findFirst: vi.fn(async () => null) },
     workoutTemplate: {
       findUnique: vi.fn(async () => ({
@@ -452,7 +457,12 @@ describe('generated workouts that fail validation', () => {
   })
 
   const returns = (structure: unknown) =>
-    mocks.generateStructuredAnalysis.mockImplementation(async () => structuredClone(structure))
+    mocks.generateStructuredAnalysis.mockImplementation(
+      async (_prompt, _schema, _model, tracking) => {
+        await tracking.onUsageLogged(tracking.counted ? 'counted' : 'retry')
+        return structuredClone(structure)
+      }
+    )
 
   it('adds the missing recovery when the retry still lacks it', async () => {
     returns(ride({ reps: 3, name: 'Set', steps: [active({ durationSeconds: 300 })] }))
@@ -466,20 +476,24 @@ describe('generated workouts that fail validation', () => {
     expect(mocks.releaseUsage).not.toHaveBeenCalled()
   })
 
-  it('gives the allowance back when the generation fails', async () => {
+  it('gives back only what the failed run itself took', async () => {
     returns(ride(active({ durationSeconds: 60 })))
 
     await expect(run()).rejects.toThrow('duration coverage too low')
 
     expect(mocks.releaseUsage).toHaveBeenCalledExactlyOnceWith({
-      where: expect.objectContaining({
-        userId: 'user-1',
-        entityId: 'template-1',
-        operation: 'generate_structured_workout',
-        counted: true
-      }),
-      data: { counted: false }
+      where: { id: 'counted', counted: true },
+      data: { counted: false, errorType: 'run_failed' }
     })
+  })
+
+  it('stops giving it back after ten failed runs in a day', async () => {
+    mocks.countReleased.mockResolvedValueOnce(10)
+    returns(ride(active({ durationSeconds: 60 })))
+
+    await expect(run()).rejects.toThrow('duration coverage too low')
+
+    expect(mocks.releaseUsage).not.toHaveBeenCalled()
   })
 })
 

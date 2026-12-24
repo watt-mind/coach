@@ -801,6 +801,7 @@ export async function runGenerateStructuredWorkout(
 
   // Set while the run holds no saved result, so that a failure gives its allowance back.
   let unsavedRunOwner: string | null = null
+  let countedUsageId: string | null = null
 
   try {
     let workout: any = null
@@ -1166,12 +1167,19 @@ OUTPUT JSON matching the schema.`
         })
         const attemptPrompt =
           !ftp && attempt > 1 ? `${promptForAttempt}\n\n${UNKNOWN_FTP_RULE}` : promptForAttempt
+        const counted: boolean = !hasCountedCall
+        const usageTracking = {
+          counted,
+          onUsageLogged: (usageId: string) => {
+            if (counted) countedUsageId = usageId
+          }
+        }
         if (generatorMode === 'draft_json_v1') {
           const draft = await generateStructuredAnalysis(
             attemptPrompt,
             workoutPlanDraftSchema,
             'flash',
-            { ...aiOptions, counted: !hasCountedCall }
+            { ...aiOptions, ...usageTracking }
           )
           lastAiOutputForRetry = draft
           console.log(
@@ -1186,7 +1194,7 @@ OUTPUT JSON matching the schema.`
             attemptPrompt,
             isStrength ? strengthWorkoutStructureSchema : workoutStructureSchema,
             'flash',
-            { ...aiOptions, counted: !hasCountedCall }
+            { ...aiOptions, ...usageTracking }
           )
           lastAiOutputForRetry = structure
         }
@@ -1955,13 +1963,11 @@ OUTPUT JSON matching the schema.`
     logStage('completed')
     return finalizeAndReturn({ success: true, entityId, entityType })
   } catch (error) {
-    if (unsavedRunOwner) {
-      const isRetriedRun = (context?.attemptNumber ?? 1) > 1 && payload.requestedAt
+    if (unsavedRunOwner && countedUsageId) {
       await releaseRunUsage({
         userId: unsavedRunOwner,
-        entityId: entityId!,
         operation: 'generate_structured_workout',
-        since: new Date(isRetriedRun ? payload.requestedAt! : startedAtMs)
+        usageId: countedUsageId
       })
     }
     await failStructureGenerationTaskFromPayload(payload, error)

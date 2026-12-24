@@ -245,7 +245,8 @@ by hand look the same as those merged by the old rule, so a later run would show
 
 With --apply it also recalculates fitness and fatigue of each changed account. Weekly totals are
 computed when shown. Restored workouts get no automatic AI analysis. Data that an earlier merge
-moved to another workout, such as streams, is not moved back.
+copied or moved to another workout, such as streams, metrics or the link to a planned workout, is
+not taken back: both recordings can then show the same planned workout.
 
 If a run is interrupted, the last account may keep old fitness and fatigue values. This
 recalculates them for all accounts: pnpm exec tsx scripts/recalculate-all-stress.ts [--prod]
