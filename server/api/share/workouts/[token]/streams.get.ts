@@ -143,13 +143,16 @@ export default defineEventHandler(async (event) => {
   }
 
   if (workoutStream) {
+    // The shared page draws no map, so the coordinates stay out.
+    const { latlng: _latlng, ...publicStream } = workoutStream
+
     // Return actual time-series stream data, with the split-strategy verdict re-graded on the
     // shared gate and the split pace text in the owner's unit. The split values and the raw
     // dispersion measurement (`paceVariability`, `avgPacePerKm`) are untouched, because it is
     // the grading that is withheld, not the data.
     if (workoutStream.lapSplits && Array.isArray(workoutStream.lapSplits)) {
       return {
-        ...workoutStream,
+        ...publicStream,
         lapSplits: withLapPaceUnits(workoutStream.lapSplits, workout.user?.distanceUnits),
         pacingStrategy: analyzePacingStrategy(
           workoutStream.lapSplits,
@@ -158,7 +161,7 @@ export default defineEventHandler(async (event) => {
       }
     }
 
-    return workoutStream
+    return publicStream
   }
 
   // Fallback: Extract pacing data from rawJson splits (for backwards compatibility)

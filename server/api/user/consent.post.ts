@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { getCookie, getHeader } from 'h3'
 import { prisma } from '../../utils/db'
 import { requireAuth } from '../../utils/auth-guard'
+import { rejectWhileActingAsAthlete } from '../../utils/acting-as-athlete'
 import { triggerDeferredProviderIngests } from '../../utils/deferred-provider-ingest'
 import { PRIVACY_POLICY_VERSION, TERMS_OF_SERVICE_VERSION } from '../../../shared/policy-versions'
 import {
@@ -13,6 +14,7 @@ import {
 
 export default defineEventHandler(async (event) => {
   const sessionUser = await requireAuth(event, ['profile:write'], { allowOAuth: 'official' })
+  rejectWhileActingAsAthlete(event.context.session)
 
   const body = await readBody(event)
   const { termsVersion, privacyPolicyVersion, healthConsentAccepted, uiLanguage } = body

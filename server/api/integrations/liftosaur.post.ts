@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
+import { rejectWhileActingAsAthlete } from '../../utils/acting-as-athlete'
 import { fetchLiftosaurPrograms, LiftosaurApiError } from '../../utils/liftosaur'
 
 const connectLiftosaurSchema = z.object({
@@ -25,6 +26,7 @@ export default defineEventHandler(async (event) => {
   if (!session?.user?.id) {
     throw createError({ statusCode: 401, message: 'Unauthorized' })
   }
+  rejectWhileActingAsAthlete(session)
 
   const { apiKey } = await readValidatedBody(event, connectLiftosaurSchema.parse)
 

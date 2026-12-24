@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { createUIMessageStream, createUIMessageStreamResponse } from 'ai'
 import { requireAuth } from '../../utils/auth-guard'
+import { toStoredChatFiles } from '../../utils/chat-files'
 import { prisma } from '../../utils/db'
 import { checkQuota } from '../../utils/quotas/engine'
 import { chatService } from '../../utils/services/chatService'
@@ -47,7 +48,7 @@ export default defineEventHandler(async (event) => {
         ? lastMessage.content
         : []
 
-  const attachedFiles = [
+  const sentFiles = [
     ...messageParts
       .filter((part: any) => part?.type === 'file' && part?.url && part?.mediaType)
       .map((part: any) => ({
@@ -62,6 +63,7 @@ export default defineEventHandler(async (event) => {
       file?.mediaType &&
       index === array.findIndex((candidate) => candidate?.url === file.url)
   )
+  const attachedFiles = toStoredChatFiles(sentFiles, userId)
 
   const content =
     typeof lastMessage?.content === 'string'

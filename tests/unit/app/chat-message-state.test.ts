@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  areMessageListsEquivalent,
   hasVisibleAssistantArtifacts,
   shouldHideAssistantBubble,
   shouldShowAssistantStatusRow
@@ -61,5 +62,16 @@ describe('chat message state helpers', () => {
 
     expect(shouldHideAssistantBubble(hiddenDraft)).toBe(true)
     expect(shouldHideAssistantBubble(visibleDraft)).toBe(false)
+  })
+})
+
+describe('areMessageListsEquivalent', () => {
+  const messages = (url: string) => [
+    { id: 'm1', role: 'user', content: 'Look', parts: [{ type: 'file', url }], metadata: {} }
+  ]
+
+  it('tells apart messages whose file address changed', () => {
+    expect(areMessageListsEquivalent(messages('a?s=1'), messages('a?s=1'))).toBe(true)
+    expect(areMessageListsEquivalent(messages('a?s=1'), messages('a?s=2'))).toBe(false)
   })
 })

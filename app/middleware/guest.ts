@@ -37,6 +37,15 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
   if (isDeactivated) return
 
+  // An app's sign-in that failed or was canceled goes back to its own page, which shows the reason.
+  const failedAppSignIn = to.query.error ? appSignInCallback(to.query.callbackUrl) : null
+  if (status.value !== 'authenticated' && failedAppSignIn) {
+    return navigateTo({
+      path: '/oauth/login',
+      query: { ...to.query, callbackUrl: failedAppSignIn }
+    })
+  }
+
   // ?preview=1 keeps guest pages visible under AUTH_BYPASS_USER (local review only)
   if (status.value === 'authenticated' && to.query.preview !== '1') {
     // A sign-in for an app that failed: its own page shows the reason and can answer the app.
