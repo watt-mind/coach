@@ -1710,6 +1710,50 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
       expect(streamUpsert).toHaveBeenCalledTimes(2)
     })
 
+    it('gives parts without streams their session of the file of the whole', async () => {
+      const { workoutStreamRepository } =
+        await import('../../../../../server/utils/repositories/workoutStreamRepository')
+      vi.spyOn(workoutStreamRepository, 'findExtrasMetaByWorkoutIds').mockResolvedValue(
+        new Map([['split-before', {}]])
+      )
+      vi.mocked(workoutStreamRepository.existsByWorkoutId).mockResolvedValue(false)
+      const part = (id: string, min: number) => ({
+        id,
+        externalId: id,
+        date: at(min),
+        rawJson: { parentSummaryId: 900 }
+      })
+      const update = vi.fn()
+      Object.assign(prismaMock.workout, {
+        findMany: vi.fn(async () => [
+          part('swim', -12),
+          part('change', -5),
+          part('ride', 0),
+          part('split-before', 0)
+        ]),
+        update
+      })
+      const file = { id: 'file-1', fileData: Buffer.from('fit'), workout: { externalId: '900' } }
+      Object.assign(prismaMock.fitFile, {
+        findMany: vi.fn(async () => [file]),
+        findUnique: vi.fn(async () => file)
+      })
+
+      await GarminService.splitWholeFiles('user-1')
+
+      const stored = streamUpsert.mock.calls.map(([id, data]: any) => [id, data.heartrate])
+      expect(stored).toEqual([
+        ['swim', [109]],
+        ['change', []],
+        ['ride', [121, 122]]
+      ])
+      expect(update).toHaveBeenCalledTimes(1)
+      expect(update).toHaveBeenCalledWith({
+        where: { id: 'ride' },
+        data: expect.objectContaining({ averageWatts: 200 })
+      })
+    })
+
     it('keeps a summary that was stored during the download', async () => {
       Object.assign(summary, { parentSummaryId: 900 })
       const garmin = await import('../../../../../server/utils/garmin')
