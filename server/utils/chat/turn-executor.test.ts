@@ -725,26 +725,35 @@ describe('write repair prompt helpers', () => {
     ).toBe(false)
   })
 
-  it('names a change that failed after another one was saved', () => {
-    const created = {
-      toolName: 'create_planned_workout',
-      result: { message: 'Planned workout created.', success: true }
-    }
-    const refused = {
-      toolName: 'set_planned_workout_structure',
-      result: { error: 'No known units.', success: false }
-    }
-    const saved = {
-      toolName: 'set_planned_workout_structure',
-      result: { message: 'Workout structure updated.', success: true }
-    }
+  describe('with a change that failed', () => {
+    const call = (toolName: string, workoutId: string | undefined, success: boolean) => ({
+      toolName,
+      args: workoutId ? { workout_id: workoutId } : {},
+      result: success ? { message: `${toolName} done.`, success } : { error: 'No units.', success }
+    })
+    const text = (...results: any[]) => buildEmptyResponseFallbackFromToolResults(results)
+    const created = call('create_planned_workout', undefined, true)
+    const refused = call('set_planned_workout_structure', 'w1', false)
 
-    expect(buildEmptyResponseFallbackFromToolResults([created, refused])).toBe(
-      'Planned workout created.\n\nThis part was not saved: set planned workout structure. Ask me to try it again.'
-    )
-    expect(buildEmptyResponseFallbackFromToolResults([created, refused, saved])).toBe(
-      'Workout structure updated.'
-    )
+    it('names it after another one was saved', () => {
+      expect(text(created, refused)).toBe(
+        'create_planned_workout done.\n\nOne part reported an error: set planned workout structure. Please check the result, or ask me to try that part again.'
+      )
+    })
+
+    it.each([
+      'set_planned_workout_structure',
+      'patch_planned_workout_structure',
+      'adjust_planned_workout'
+    ])('does not name it once %s saved the same workout', (toolName) => {
+      expect(text(created, refused, call(toolName, 'w1', true))).toBe(`${toolName} done.`)
+    })
+
+    it('still names it when the same tool saved another workout', () => {
+      expect(text(refused, call('set_planned_workout_structure', 'w2', true))).toContain(
+        'reported an error: set planned workout structure'
+      )
+    })
   })
 
   it('treats structure mutations as successful writes for empty-response retry guards', () => {

@@ -546,26 +546,32 @@ function buildWellnessMetricsFallback(payload: any): string | null {
   return lines.join('\n')
 }
 
+const WORKOUT_STRUCTURE_TOOL = /^adjust_planned_workout$|planned_workout_structure$/
+
 function buildMutationConfirmation(toolResults: any[]): string | null {
   let confirmation: string | null = null
-  const failed = new Set<string>()
+  let failed: Array<{ toolName: string; workoutId?: string }> = []
   for (const toolResult of toolResults) {
     const toolName = toolResult?.toolName || toolResult?.name || ''
     if (!isMutatingChatTool(toolName)) continue
-    if (isSuccessfulToolResult(toolResult)) {
-      failed.delete(toolName)
-      confirmation = buildApprovedContinuationConfirmation(
-        toolName,
-        getToolResultPayload(toolResult)
-      )
-    } else {
-      failed.add(toolName)
+    const workoutId = toolResult?.args?.workout_id
+    if (!isSuccessfulToolResult(toolResult)) {
+      failed.push({ toolName, workoutId })
+      continue
     }
+    // A failed step counts as repaired by the same tool, or by another one that writes the structure
+    failed = failed.filter(
+      (failure) =>
+        failure.workoutId !== workoutId ||
+        (failure.toolName !== toolName &&
+          !(WORKOUT_STRUCTURE_TOOL.test(failure.toolName) && WORKOUT_STRUCTURE_TOOL.test(toolName)))
+    )
+    confirmation = buildApprovedContinuationConfirmation(toolName, getToolResultPayload(toolResult))
   }
-  if (!confirmation || failed.size === 0) return confirmation
+  if (!confirmation || failed.length === 0) return confirmation
 
-  const steps = [...failed].map((toolName) => toolName.replaceAll('_', ' ')).join(', ')
-  return `${confirmation}\n\nThis part was not saved: ${steps}. Ask me to try it again.`
+  const steps = [...new Set(failed.map(({ toolName }) => toolName.replaceAll('_', ' ')))].join(', ')
+  return `${confirmation}\n\nOne part reported an error: ${steps}. Please check the result, or ask me to try that part again.`
 }
 
 function buildWorkoutAnalysisFallback(analysis: any): string | null {
