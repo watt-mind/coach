@@ -1142,6 +1142,74 @@ export function normalizeIntervalsWorkout(activity: IntervalsActivity, userId: s
   }
 }
 
+/** The fields of an activity that each value of `normalizeIntervalsWorkout` is read from. */
+const WORKOUT_VALUE_SOURCES: Record<string, string[]> = {
+  title: ['name'],
+  description: ['description'],
+  type: ['type'],
+  durationSec: ['moving_time', 'elapsed_time', 'duration'],
+  distanceMeters: ['distance'],
+  elevationGain: ['total_elevation_gain'],
+  averageWatts: ['icu_average_watts', 'average_watts'],
+  maxWatts: ['max_watts', 'icu_pm_p_max', 'icu_rolling_p_max', 'p_max'],
+  normalizedPower: ['normalized_power'],
+  weightedAvgWatts: ['icu_weighted_avg_watts'],
+  averageHr: ['average_heartrate'],
+  maxHr: ['max_heartrate'],
+  averageCadence: ['average_cadence'],
+  maxCadence: ['max_cadence'],
+  averageSpeed: ['average_speed'],
+  // A new load clears the stored TSS, which is then calculated from that load.
+  tss: ['tss', 'icu_training_load'],
+  trainingLoad: ['icu_training_load'],
+  hrLoad: ['icu_hrss'],
+  intensity: ['icu_intensity', 'intensity'],
+  kilojoules: ['icu_joules'],
+  trimp: ['trimp'],
+  ftp: ['icu_ftp'],
+  variabilityIndex: ['icu_variability_index'],
+  powerHrRatio: ['icu_power_hr'],
+  efficiencyFactor: ['icu_efficiency_factor'],
+  decoupling: ['decoupling'],
+  polarizationIndex: ['polarization_index'],
+  ctl: ['icu_ctl'],
+  atl: ['icu_atl'],
+  rpe: ['perceived_exertion', 'icu_rpe'],
+  sessionRpe: ['session_rpe'],
+  feel: ['feel'],
+  avgTemp: ['average_temp'],
+  trainer: ['trainer'],
+  lrBalance: ['avg_lr_balance'],
+  calories: ['calories'],
+  elapsedTimeSec: ['elapsed_time'],
+  deviceName: ['device_name', 'deviceName']
+}
+
+/** Athletes can also enter these in Coach Watts, so an empty value does not clear them. */
+const SUBJECTIVE_WORKOUT_VALUES = new Set(['rpe', 'sessionRpe', 'feel'])
+
+/** The changes an activity makes to a stored workout: only what Intervals.icu sent. */
+export function buildIntervalsWorkoutUpdate(
+  activity: IntervalsActivity,
+  userId: string,
+  existing: { tags?: string[] | null; rawJson?: unknown }
+) {
+  // A partial update is read together with the stored fields, so that the better source wins.
+  const rawJson = { ...((existing.rawJson as object | null) ?? {}), ...activity }
+  const normalized = normalizeIntervalsWorkout(rawJson, userId)
+  const values = Object.entries(normalized).filter(([key]) =>
+    WORKOUT_VALUE_SOURCES[key]?.some((field) =>
+      SUBJECTIVE_WORKOUT_VALUES.has(key) ? activity[field] != null : activity[field] !== undefined
+    )
+  )
+  return {
+    ...(Object.fromEntries(values) as Partial<typeof normalized>),
+    date: normalized.date,
+    tags: mergeWorkoutTags(existing.tags, { incomingIntervalsTags: activity.tags }),
+    rawJson
+  }
+}
+
 export function cleanIntervalsDescription(description: string): string {
   if (!description) return ''
 

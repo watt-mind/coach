@@ -1,18 +1,14 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from './db'
 import { getDefaultWorkoutStartTime, resolveNewWorkoutStartTime } from './default-start-time'
+import { createIntervalsPlannedWorkout, isIntervalsEventId } from './intervals'
 import {
-  createIntervalsPlannedWorkout,
-  deleteIntervalsPlannedWorkout,
-  normalizeIntervalsSportType,
-  isIntervalsEventId,
-  cleanIntervalsDescription
-} from './intervals'
-import {
+  intervalsPublishTarget,
   queueSyncOperation,
   removeReplacedPlannedWorkoutsFromIntervals,
   syncPlannedWorkoutToIntervals
 } from './intervals-sync'
+import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from './published-event'
 import { dispatchTask } from './task-dispatcher'
 import { NOT_COMPLETED } from './plan-logic'
 import { plannedWorkoutRepository } from './repositories/plannedWorkoutRepository'
@@ -20,8 +16,7 @@ import { metabolicService } from './services/metabolicService'
 import { isNutritionTrackingEnabled } from './nutrition/feature'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { createZoneProfileSnapshot } from '../../shared/structured-workout-contract'
-import { serializeCanonicalForIntervals } from './canonical-workout-serializer'
-import { buildExportOptionsFromPlannedWorkout } from './workout-export-settings'
+import { buildIntervalsSyncPayload, buildWorkoutDoc } from './planned-workout-sync-payload'
 import {
   buildCanonicalPlannedWorkoutWriteData,
   writeCanonicalPlannedWorkoutStructure
@@ -57,32 +52,6 @@ export function assertPlannedDuration(body: any) {
       message: 'The duration of a planned workout must be between 0 and 24 hours.'
     })
   }
-}
-
-async function buildWorkoutDoc(userId: string, workout: any, body: any) {
-  const structuredWorkout = body?.structuredWorkout ?? workout?.structuredWorkout
-  if (!structuredWorkout) return ''
-
-  const intervalsType = normalizeIntervalsSportType(body?.type || workout?.type || 'Ride')
-  const sportSettings = await sportSettingsRepository.getForActivityType(userId, intervalsType)
-
-  return serializeCanonicalForIntervals({
-    ...buildExportOptionsFromPlannedWorkout(
-      {
-        title: body?.title || workout?.title || 'Workout',
-        description: body?.description ?? workout?.description ?? '',
-        type: intervalsType,
-        structuredWorkout,
-        lastGenerationSettingsSnapshot: workout?.lastGenerationSettingsSnapshot,
-        createdFromSettingsSnapshot: workout?.createdFromSettingsSnapshot,
-        user: {
-          ftp: (await prisma.user.findUnique({ where: { id: userId }, select: { ftp: true } }))?.ftp
-        }
-      },
-      sportSettings
-    ),
-    structure: structuredWorkout
-  })
 }
 
 async function getPlannedWorkoutSyncSettings(
@@ -202,6 +171,19 @@ export async function createPlannedWorkoutForUser(userId: string, body: any) {
     managedBy: 'USER',
     ...(trainingWeekId ? { trainingWeekId } : {}),
     ...(structureWrite ? structureWrite.data : {}),
+    ...(intervalsWorkout
+      ? {
+          publishTargets: {
+            create: {
+              provider: 'intervals',
+              externalId,
+              createdByCoachWatts: true,
+              status: 'SYNCED',
+              lastSyncedAt: new Date()
+            }
+          }
+        }
+      : {}),
     rawJson: intervalsWorkout || {}
   })
 
@@ -301,19 +283,7 @@ export async function queueMovedPlannedWorkouts(userId: string, workoutIds: stri
           entityId: workout.id,
           operation: 'UPDATE',
           structureRevision: workout.structureRevision,
-          payload: {
-            id: workout.id,
-            externalId: workout.externalId,
-            date: workout.date,
-            startTime: workout.startTime,
-            title: workout.title,
-            description: cleanIntervalsDescription(workout.description || ''),
-            type: workout.type,
-            durationSec: workout.durationSec,
-            tss: workout.tss,
-            workout_doc: await buildWorkoutDoc(userId, workout, {}),
-            managedBy: workout.managedBy
-          }
+          payload: await buildIntervalsSyncPayload(userId, workout)
         })
       } catch (error) {
         console.error(`Failed to queue the moved workout ${workout.id}:`, error)
@@ -362,14 +332,16 @@ export async function removeGeneratedPlannedWorkouts(
       id: true,
       externalId: true,
       managedBy: true,
-      publishTargets: { where: { provider: 'intervals' }, select: { externalId: true } }
+      publishTargets: PUBLISHED_EVENT_TARGETS
     }
   })
   if (candidates.length === 0) return 0
 
   const ids = candidates.map((w) => w.id)
   await tx.plannedWorkout.deleteMany({ where: { ...where, id: { in: ids } } })
-  if (!(await isPlannedWorkoutSyncEnabled(userId, tx))) return 0
+  // Published events are removed whether or not planned workouts are synchronized.
+  const { integration } = await getPlannedWorkoutSyncSettings(userId, tx)
+  if (!integration) return 0
 
   // A workout that was completed in the meantime survives the delete.
   const survivors = await tx.plannedWorkout.findMany({
@@ -378,14 +350,8 @@ export async function removeGeneratedPlannedWorkouts(
   })
   const removals = candidates.flatMap((workout) => {
     if (survivors.some((s) => s.id === workout.id)) return []
-    // A publish can record the event only on its target, which the delete cascades away.
-    const published = workout.publishTargets[0]?.externalId ?? null
-    const externalId = isIntervalsEventId(published)
-      ? published
-      : workout.managedBy === 'COACH_WATTS'
-        ? workout.externalId
-        : null
-    if (!isIntervalsEventId(externalId)) return []
+    const externalId = getPublishedEventId(workout)
+    if (!externalId) return []
     return {
       userId,
       entityType: 'planned_workout',
@@ -441,7 +407,9 @@ export async function processQueuedRemovals(queued: number) {
 }
 
 export async function updatePlannedWorkoutForUser(userId: string, workoutId: string, body: any) {
-  const existing = await plannedWorkoutRepository.getById(workoutId, userId)
+  const existing = await plannedWorkoutRepository.getById(workoutId, userId, {
+    include: { publishTargets: PUBLISHED_EVENT_TARGETS }
+  })
   if (!existing) {
     throw createError({ statusCode: 404, message: 'Workout not found' })
   }
@@ -498,6 +466,9 @@ export async function updatePlannedWorkoutForUser(userId: string, workoutId: str
     body.structuredWorkout !== undefined ||
     body.startTime !== undefined
 
+  const isTakenOver = isContentEdit && existing.managedBy !== 'USER'
+  const publishedEventId = isTakenOver ? getPublishedEventId(existing) : null
+
   const updated = (await plannedWorkoutRepository.update(workoutId, userId, {
     ...(forcedDate && { date: forcedDate }),
     ...(body.title && { title: body.title }),
@@ -512,7 +483,11 @@ export async function updatePlannedWorkoutForUser(userId: string, workoutId: str
       !body.structuredWorkout && { workIntensity: body.workIntensity }),
     ...(body.fuelingStrategy !== undefined && { fuelingStrategy: body.fuelingStrategy }),
     modifiedLocally: true,
-    ...(isContentEdit && existing.managedBy !== 'USER' ? { managedBy: 'USER' } : {}),
+    ...(isTakenOver ? { managedBy: 'USER' } : {}),
+    // Without the tag only the target tells that the event is not an imported one.
+    ...(publishedEventId
+      ? { publishTargets: intervalsPublishTarget(workoutId, publishedEventId) }
+      : {}),
     ...(importPlannedWorkouts && !body.structuredWorkout && { syncStatus: 'PENDING' })
   })) as any
 
@@ -523,25 +498,11 @@ export async function updatePlannedWorkoutForUser(userId: string, workoutId: str
   await refreshFueling(userId, leftDate ? [newDate, existing.date] : [newDate], 'Update')
 
   const isLocal = existing.syncStatus === 'LOCAL_ONLY' || !isIntervalsEventId(existing.externalId)
-  const workoutDoc = await buildWorkoutDoc(userId, updated, body)
-  const cleanDescription = cleanIntervalsDescription(updated.description || '')
 
   if (importPlannedWorkouts) {
     const syncResult = await syncPlannedWorkoutToIntervals(
       isLocal ? 'CREATE' : 'UPDATE',
-      {
-        id: updated.id,
-        externalId: updated.externalId,
-        date: updated.date,
-        startTime: updated.startTime,
-        title: updated.title,
-        description: cleanDescription,
-        type: updated.type,
-        durationSec: updated.durationSec,
-        tss: updated.tss,
-        workout_doc: workoutDoc,
-        managedBy: updated.managedBy
-      },
+      await buildIntervalsSyncPayload(userId, updated, body),
       userId
     )
 
@@ -583,19 +544,28 @@ export async function updatePlannedWorkoutForUser(userId: string, workoutId: str
 }
 
 export async function deletePlannedWorkoutForUser(userId: string, workoutId: string) {
-  const workout = await plannedWorkoutRepository.getById(workoutId, userId)
+  const workout = await plannedWorkoutRepository.getById(workoutId, userId, {
+    include: { publishTargets: PUBLISHED_EVENT_TARGETS }
+  })
   if (!workout) {
     throw createError({ statusCode: 404, message: 'Workout not found' })
   }
 
   const { integration, importPlannedWorkouts } = await getPlannedWorkoutSyncSettings(userId)
-  if (integration && workout.externalId && importPlannedWorkouts) {
-    if (isIntervalsEventId(workout.externalId)) {
-      try {
-        await deleteIntervalsPlannedWorkout(integration, workout.externalId)
-      } catch (error) {
-        console.error('Failed to delete from Intervals.icu:', error)
-      }
+  // The setting only decides about imported events.
+  const eventId =
+    getPublishedEventId(workout as Parameters<typeof getPublishedEventId>[0]) ??
+    (importPlannedWorkouts ? workout.externalId : null)
+  let removalPending = false
+  if (integration && eventId) {
+    if (isIntervalsEventId(eventId)) {
+      // A failed removal is queued. When that fails too, the workout stays and the athlete sees it.
+      const { error } = await syncPlannedWorkoutToIntervals(
+        'DELETE',
+        { id: workout.id, externalId: eventId },
+        userId
+      )
+      removalPending = Boolean(error)
     } else {
       console.info(
         `[deletePlannedWorkoutForUser] skipping delete from Intervals.icu: ${workout.externalId} is not a valid Intervals ID`
@@ -615,7 +585,10 @@ export async function deletePlannedWorkoutForUser(userId: string, workoutId: str
 
   return {
     success: true,
-    message: 'Workout deleted successfully'
+    ...(removalPending ? { syncStatus: 'pending' } : {}),
+    message: removalPending
+      ? 'Workout deleted. It will be removed from Intervals.icu automatically.'
+      : 'Workout deleted successfully'
   }
 }
 

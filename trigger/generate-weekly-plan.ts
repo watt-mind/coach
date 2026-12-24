@@ -44,7 +44,7 @@ import {
   autoUploadPlannedWorkoutToIntervalsIfEnabled,
   removeReplacedPlannedWorkoutsFromIntervals
 } from '../server/utils/intervals-sync'
-import { isIntervalsEventId } from '../server/utils/intervals'
+import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from '../server/utils/published-event'
 import { hasPlanEnded } from '../server/utils/plans/ended-plan'
 import { normalizeGeneratedWorkoutType } from '../server/utils/plans/workout-type'
 import {
@@ -1192,7 +1192,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       select: {
         id: true,
         externalId: true,
-        publishTargets: { where: { provider: 'intervals' }, select: { externalId: true } }
+        publishTargets: PUBLISHED_EVENT_TARGETS
       }
     })
     const deleted = await tx.plannedWorkout.deleteMany({
@@ -1208,13 +1208,10 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     // A publish can record the event only on its target, which the delete cascades away.
     const replaced = candidates
       .filter((w) => !survivors.some((s) => s.id === w.id))
-      .map((w) => {
-        const published = w.publishTargets?.[0]?.externalId ?? null
-        return {
-          id: w.id,
-          externalId: isIntervalsEventId(published) ? published! : w.externalId
-        }
-      })
+      .map((w) => ({
+        id: w.id,
+        externalId: getPublishedEventId({ ...w, managedBy: 'COACH_WATTS' }) ?? w.externalId
+      }))
     if (linkAnchors) {
       await tx.plannedWorkout.updateMany({
         where: { id: { in: anchorWorkoutIds }, userId },

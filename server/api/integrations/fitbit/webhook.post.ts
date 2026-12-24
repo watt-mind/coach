@@ -1,5 +1,6 @@
+import { createHmac } from 'node:crypto'
+import { secretsMatch } from '../../../utils/secret-compare'
 import { logWebhookRequest } from '../../../utils/webhook-logger'
-import crypto from 'node:crypto'
 
 defineRouteMeta({
   openAPI: {
@@ -55,38 +56,21 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404 })
   }
 
-  // Verify Signature (HMAC-SHA1)
-  const calculatedSignature = crypto
-    .createHmac('sha1', clientSecret + '&') // Fitbit uses "consumer_secret&" suffix convention commonly? Check docs.
-    // Actually, documentation says: "using your application's consumer secret."
-    // Most OAuth1.0a signatures use '&', but Fitbit's new API might just use the secret.
-    // Let's try just the secret first, but often docs imply secret + '&' for OAuth signing key.
-    // However, for generic webhooks, usually it's just the secret.
-    // Wait, standard practice for Fitbit signature verification:
-    // signature = Base64(HMAC-SHA1(body, consumerSecret + "&"))
-    // Let's verify this constraint.
-    // Found online references: "The key is the client secret with an ampersand & appended to the end."
+  // Fitbit signs the raw body with the client secret followed by an ampersand
+  const calculatedSignature = createHmac('sha1', `${clientSecret}&`)
     .update(rawBody)
     .digest('base64')
 
-  // We might need to try both if unsure, or just the one with '&'.
-  // I will assume '&' is required based on common OAuth signing patterns used by Fitbit.
-
-  if (calculatedSignature !== signature) {
-    // Fallback check without '&' just in case
-    const altSignature = crypto.createHmac('sha1', clientSecret).update(rawBody).digest('base64')
-
-    if (altSignature !== signature) {
-      console.warn('[Fitbit Webhook] Invalid signature')
-      await logWebhookRequest({
-        provider: 'fitbit',
-        eventType: 'UNKNOWN',
-        headers,
-        status: 'FAILED',
-        error: 'Invalid signature'
-      })
-      throw createError({ statusCode: 404 })
-    }
+  if (!secretsMatch(signature, calculatedSignature)) {
+    console.warn('[Fitbit Webhook] Invalid signature')
+    await logWebhookRequest({
+      provider: 'fitbit',
+      eventType: 'UNKNOWN',
+      headers,
+      status: 'FAILED',
+      error: 'Invalid signature'
+    })
+    throw createError({ statusCode: 404 })
   }
 
   let body: any[]
@@ -98,13 +82,18 @@ export default defineEventHandler(async (event) => {
   }
 
   // Log Receipt - set status to PENDING for the worker poller to pick up
-  await logWebhookRequest({
+  const logged = await logWebhookRequest({
     provider: 'fitbit',
     eventType: body[0]?.collectionType || 'UNKNOWN',
     payload: body,
     headers,
     status: 'PENDING'
   })
+
+  // Only acknowledge a stored event, so that Fitbit sends the others again
+  if (!logged) {
+    throw createError({ statusCode: 503, statusMessage: 'Event not stored' })
+  }
 
   setResponseStatus(event, 204)
   return

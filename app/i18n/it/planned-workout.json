@@ -228,6 +228,7 @@
   "detail_note_imported": "Allenamento importato: rigeneralo o modificalo qui se vuoi che Coach Watts lo ricostruisca con i criteri e le impostazioni attuali.",
   "detail_toast_deleted": "Allenamento eliminato",
   "detail_toast_deleted_desc": "L'allenamento pianificato è stato rimosso.",
+  "toast_removal_pending_desc": "Rimosso da Coach Watts. A breve verrà rimosso anche da Intervals.icu.",
   "detail_toast_delete_failed": "Eliminazione non riuscita",
   "detail_toast_delete_failed_desc": "Impossibile eliminare l'allenamento",
   "detail_toast_published": "Pubblicato",

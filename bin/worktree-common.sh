@@ -89,8 +89,15 @@ assert_safe_db() {
 
 repo_root() { git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel; }
 
-# The main checkout is always the first entry of `git worktree list`.
-main_checkout() { git -C "$(repo_root)" worktree list --porcelain | sed -n '1s/^worktree //p'; }
+git_common_dir() { git -C "$(repo_root)" rev-parse --path-format=absolute --git-common-dir; }
+
+# The main checkout holds the shared .git. Not read from `git worktree list`,
+# which fails while another script's `git worktree add` is under way.
+main_checkout() {
+  local common
+  common="$(git_common_dir)"
+  printf '%s\n' "${common%/.git}"
+}
 
 require_cmd() { command -v "$1" >/dev/null 2>&1 || die "$1 not found on PATH — $2"; }
 
@@ -167,9 +174,7 @@ rename_db() {
 # ---------------------------------------------------------------------- locks ---
 # A mkdir lock in the shared git directory, so it covers every worktree of this
 # repository (macOS has no flock). The caller removes it with release_lock.
-lock_path() {
-  printf '%s/%s.lock' "$(git -C "$(repo_root)" rev-parse --path-format=absolute --git-common-dir)" "$1"
-}
+lock_path() { printf '%s/%s.lock' "$(git_common_dir)" "$1"; }
 
 take_lock() {
   local dir="$1" timeout="${CW_LOCK_TIMEOUT:-$2}" waited=0

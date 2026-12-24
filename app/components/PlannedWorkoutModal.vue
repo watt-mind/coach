@@ -1248,13 +1248,20 @@
 
     loading.value = true
     try {
-      await $fetch<any, string & {}>(
+      const response = await $fetch<any, string & {}>(
         `${plannedWorkoutEndpointBase.value}/${props.plannedWorkout.id}`,
         {
           method: 'DELETE'
         }
       )
 
+      if (response?.syncStatus === 'pending') {
+        toast.add({
+          title: t.value('detail_toast_deleted'),
+          description: t.value('toast_removal_pending_desc'),
+          color: 'warning'
+        })
+      }
       emit('deleted')
       closeModal()
     } catch (error: any) {

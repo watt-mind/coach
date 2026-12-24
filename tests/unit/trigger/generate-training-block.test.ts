@@ -117,7 +117,11 @@ const oldWorkout = (id: string, externalId: string, extra = {}) => ({
   completed: false as boolean | null,
   completionStatus: 'PENDING',
   completedWorkouts: [] as Array<{ id: string }>,
-  publishTargets: [] as Array<{ provider: string; externalId: string | null }>,
+  publishTargets: [] as Array<{
+    provider: string
+    externalId: string | null
+    createdByCoachWatts?: boolean
+  }>,
   ...extra
 })
 
@@ -668,7 +672,7 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     expect(mocks.prisma.syncQueue.updateMany).not.toHaveBeenCalled()
   })
 
-  it('falls back to legacy IDs for invalid targets and prefers a valid conflicting target', async () => {
+  it('falls back to legacy IDs for invalid targets and prefers a conflicting target only when Coach Watts created its event', async () => {
     replacedRows = [
       oldWorkout('null-target', '101', {
         publishTargets: [{ provider: 'intervals', externalId: null }]
@@ -677,7 +681,10 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
         publishTargets: [{ provider: 'intervals', externalId: 'ai-gen-unpublished' }]
       }),
       oldWorkout('conflicting-target', '103', {
-        publishTargets: [{ provider: 'intervals', externalId: '104' }]
+        publishTargets: [{ provider: 'intervals', externalId: '104', createdByCoachWatts: true }]
+      }),
+      oldWorkout('older-target', '107', {
+        publishTargets: [{ provider: 'intervals', externalId: '106' }]
       }),
       oldWorkout('other-provider-null-target', '105', {
         managedBy: 'GARMIN',
@@ -694,9 +701,10 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     ).toEqual([
       ['null-target', '101'],
       ['invalid-target', '102'],
-      ['conflicting-target', '104']
+      ['conflicting-target', '104'],
+      ['older-target', '107']
     ])
-    expect(mocks.processDelete).toHaveBeenCalledTimes(3)
+    expect(mocks.processDelete).toHaveBeenCalledTimes(4)
   })
 
   it('keeps provider failures retryable without failing committed generation or structure', async () => {

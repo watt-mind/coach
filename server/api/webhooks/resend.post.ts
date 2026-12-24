@@ -55,15 +55,17 @@ export default defineEventHandler(async (event) => {
     status: 'QUEUED'
   })
 
-  // Trigger background task for processing if log was successful
-  if (webhookLog) {
-    await dispatchTask('process-resend-webhook', {
-      webhookLogId: webhookLog.id,
-      type: payload.type,
-      data: payload.data,
-      createdAt: payload.created_at
-    })
+  // Only acknowledge a stored event, so that Resend sends the others again
+  if (!webhookLog) {
+    throw createError({ statusCode: 503, statusMessage: 'Event not stored' })
   }
+
+  await dispatchTask('process-resend-webhook', {
+    webhookLogId: webhookLog.id,
+    type: payload.type,
+    data: payload.data,
+    createdAt: payload.created_at
+  })
 
   return { success: true }
 })

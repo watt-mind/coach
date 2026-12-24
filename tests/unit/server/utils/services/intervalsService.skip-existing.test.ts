@@ -21,6 +21,7 @@ vi.mock('../../../../../server/utils/db', () => ({
       deleteMany: vi.fn(),
       upsert: vi.fn()
     },
+    syncQueue: { findMany: vi.fn(async () => []) },
     calendarNote: { findMany: vi.fn() },
     event: { findMany: vi.fn(), deleteMany: vi.fn() },
     user: { findUnique: vi.fn(), update: vi.fn() },

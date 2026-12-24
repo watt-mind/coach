@@ -11,7 +11,11 @@ import { WhoopService } from '../../server/utils/services/whoopService'
 import { OuraService } from '../../server/utils/services/ouraService'
 import { processStravaWebhookEvent } from '../../server/utils/services/stravaService'
 import { ResendService } from '../../server/utils/services/resendService'
-import { logWebhookRequest, updateWebhookStatus } from '../../server/utils/webhook-logger'
+import {
+  finishQueuedWebhook,
+  logWebhookRequest,
+  updateWebhookStatus
+} from '../../server/utils/webhook-logger'
 import { Prisma } from '@prisma/client'
 import { prisma } from '../../server/utils/db'
 import { webhookQueue, pingQueue, streamsQueue, mainTaskQueue } from '../../server/utils/queue'
@@ -38,6 +42,8 @@ import { startWorkerHeartbeat } from '../../server/utils/worker-heartbeat'
 import { Command } from 'commander'
 import * as Sentry from '@sentry/node'
 import { SENTRY_DATA_COLLECTION } from '../../shared/sentry-data-collection'
+
+const verboseWorkerLogs = process.env.CW_VERBOSE_WORKER_LOGS === '1'
 
 export async function registerScheduledTasks(
   queue: {
@@ -159,17 +165,20 @@ export async function claimPendingWebhookLogs(
  */
 export const WEBHOOK_CLAIM_ESCALATION_THRESHOLD = 3
 
+/** A streak that goes on escalates again after this many more failures, about every 8 minutes. */
+export const WEBHOOK_ESCALATION_REPEAT = 100
+
 /**
- * Tracks consecutive failures of the webhook *claim* query specifically.
+ * Tracks consecutive failures of one step of the poller: the claim query or the enqueue.
  *
  * A claim that fails permanently (a malformed statement, a dropped column, a
  * bind parameter Postgres will not accept) halts all webhook processing while
  * producing nothing louder than a `console.error` every 5 seconds — the poller's
  * only escalation path is `isRedisConnectionError`, which such a failure is not.
- * This distinguishes "transient blip" from "the claim query itself is broken"
- * and escalates once per failure streak.
+ * This distinguishes a transient blip from a lasting failure, and escalates when
+ * a streak reaches the threshold and after every `WEBHOOK_ESCALATION_REPEAT` failures from there.
  */
-export function createWebhookClaimFailureTracker(options: {
+export function createWebhookFailureTracker(options: {
   threshold?: number
   onEscalate: (error: unknown, consecutiveFailures: number) => void
 }) {
@@ -183,10 +192,11 @@ export function createWebhookClaimFailureTracker(options: {
       consecutiveFailures = 0
       escalated = false
     },
-    /** Returns the current streak length. Escalates once when it crosses the threshold. */
+    /** Returns the current streak length. Escalates at the threshold and at each repeat. */
     recordFailure(error: unknown): number {
       consecutiveFailures++
-      if (consecutiveFailures >= threshold && !escalated) {
+      const beyond = consecutiveFailures - threshold
+      if (beyond >= 0 && beyond % WEBHOOK_ESCALATION_REPEAT === 0) {
         escalated = true
         options.onEscalate(error, consecutiveFailures)
       }
@@ -218,6 +228,100 @@ export async function releaseClaimedWebhookLog(
   `)
 }
 
+/** One queue job per webhook log, so a log that is queued twice is still processed once. */
+export const webhookJobId = (logId: string) => `webhook-${logId}`
+
+/** Skips a call while an earlier one is still running, so slow runs of a timer do not overlap. */
+function skipWhileRunning<T>(run: () => Promise<T>, skipped: T): () => Promise<T> {
+  let running = false
+  return async () => {
+    if (running) return skipped
+    running = true
+    try {
+      return await run()
+    } finally {
+      running = false
+    }
+  }
+}
+
+type RecoveryCounter = Pick<IORedis, 'incr' | 'expire'>
+
+/** How long a row has to be without a job before it is queued again. */
+export const STALE_WEBHOOK_MIN_AGE_MS = 5 * 60 * 1000
+/** Older rows are never queued again. */
+const STALE_WEBHOOK_MAX_AGE_MS = 24 * 60 * 60 * 1000
+/** A delivery that stops the worker each time must not come back for ever. */
+export const MAX_WEBHOOK_RECOVERIES = 2
+
+async function countWebhookRecovery(redis: RecoveryCounter, logId: string): Promise<number> {
+  const key = `webhook-recovery:${logId}`
+  const count = await redis.incr(key)
+  await redis.expire(key, (2 * STALE_WEBHOOK_MAX_AGE_MS) / 1000)
+  return count
+}
+
+/**
+ * Hands rows that stay in QUEUED without a job back to the poller. They are left behind when a
+ * worker stops between the claim and the enqueue, when Redis loses the job, or when a job failed
+ * because its worker stopped. Returns the number of rows handed back by each run; a run that starts
+ * while another is active does nothing.
+ */
+export function createStaleWebhookRecovery(queue: Pick<Queue, 'getJob'>, redis: RecoveryCounter) {
+  // A row does not say since when it is queued, so the time counts from the first look.
+  let firstSeen = new Map<string, number>()
+
+  return skipWhileRunning(async () => {
+    const now = Date.now()
+    const rows = await prisma.webhookLog.findMany({
+      where: {
+        status: 'QUEUED',
+        processedAt: null,
+        // Resend events are processed by a task instead of a webhook job.
+        provider: { not: 'resend' },
+        createdAt: {
+          gt: new Date(now - STALE_WEBHOOK_MAX_AGE_MS),
+          lt: new Date(now - STALE_WEBHOOK_MIN_AGE_MS)
+        }
+      },
+      select: { id: true },
+      orderBy: { createdAt: 'asc' },
+      take: 500
+    })
+
+    const waiting = new Map<string, number>()
+    let recovered = 0
+    for (const { id } of rows) {
+      const job = await queue.getJob(webhookJobId(id))
+      const state = await job?.getState()
+      if (job && state === 'completed') {
+        // Only the result is missing in the row.
+        const { handled, message } = job.returnvalue ?? {}
+        await finishQueuedWebhook(id, handled === false ? 'IGNORED' : 'PROCESSED', message)
+        continue
+      }
+      if (job && state !== 'failed') continue
+
+      const since = firstSeen.get(id) ?? now
+      if (now - since < STALE_WEBHOOK_MIN_AGE_MS) {
+        waiting.set(id, since)
+        continue
+      }
+
+      if ((await countWebhookRecovery(redis, id)) > MAX_WEBHOOK_RECOVERIES) {
+        await finishQueuedWebhook(id, 'FAILED', 'The job was lost repeatedly')
+        continue
+      }
+      // BullMQ ignores a new job while a failed one with the same ID exists.
+      await job?.remove()
+      await releaseClaimedWebhookLog(prisma, id)
+      recovered++
+    }
+    firstSeen = waiting
+    return recovered
+  }, 0)
+}
+
 /**
  * Map a claimed webhook log onto the BullMQ job name + payload the webhook
  * worker expects.
@@ -240,9 +344,15 @@ export function buildWebhookJob(log: ClaimedWebhookLog): {
     secretMatched: log.secretStatus === 'SECRET_MATCHED'
   }
 
-  if (provider === 'intervals-bulk' || provider === 'intervals') {
+  // Deliveries and the single events they are split into are both logged as 'intervals'. Only a
+  // single event names its athlete at the top level.
+  const intervalsEvent = log.payload as { athlete_id?: unknown } | null
+  if (provider === 'intervals' && intervalsEvent?.athlete_id) {
+    queueJobName = 'intervals-webhook'
+    jobData = { provider, type: log.eventType, event: intervalsEvent, logId: log.id }
+  } else if (provider === 'intervals-bulk' || provider === 'intervals') {
     queueJobName = 'intervals-webhook-bulk'
-    provider = 'intervals-bulk' // Force bulk handler for both
+    provider = 'intervals-bulk' // Force bulk handler for both kinds of delivery
     jobData.provider = provider
   } else if (provider === 'oauth-generic') {
     queueJobName = 'oauth-webhook'
@@ -267,6 +377,17 @@ export function buildWebhookJob(log: ClaimedWebhookLog): {
 export const STRAVA_WEBHOOK_JOB_OPTIONS: JobsOptions = {
   attempts: 5,
   backoff: { type: 'exponential', delay: 5 * 60 * 1000 }
+}
+
+/** A Fitbit job only starts syncs, so it can be repeated soon. */
+const FITBIT_WEBHOOK_JOB_OPTIONS: JobsOptions = {
+  attempts: 5,
+  backoff: { type: 'exponential', delay: 30_000 }
+}
+
+const WEBHOOK_RETRY_OPTIONS: Record<string, JobsOptions | undefined> = {
+  strava: STRAVA_WEBHOOK_JOB_OPTIONS,
+  fitbit: FITBIT_WEBHOOK_JOB_OPTIONS
 }
 
 /**
@@ -299,6 +420,24 @@ export async function queueGarminAdminRetry(
   }
 }
 
+/** The Redis connection of the queue waits for ever, so an enqueue without an answer ends here. */
+export const WEBHOOK_ENQUEUE_TIMEOUT_MS = 10_000
+
+async function waitForEnqueue(enqueue: Promise<unknown>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error('Redis did not accept the job in time')),
+      WEBHOOK_ENQUEUE_TIMEOUT_MS
+    )
+  })
+  try {
+    await Promise.race([enqueue, timeout])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /**
  * Enqueue an already-claimed batch of webhook logs.
  *
@@ -306,9 +445,11 @@ export async function queueGarminAdminRetry(
  * invariant that every row it was handed either ends up with a job or goes back
  * to PENDING. If an enqueue throws we abandon the batch (the caller treats it as
  * a poll-level failure and may restart the worker), which means every row we
- * have not enqueued yet must be released first — nothing re-picks a QUEUED row,
- * since the claim query selects only PENDING and there is no reaper for stale
- * QUEUED rows.
+ * have not enqueued yet must be released first — the claim query selects only
+ * PENDING, and `createStaleWebhookRecovery` waits before it takes back a QUEUED row.
+ *
+ * An enqueue that timed out can still reach Redis later. The next one has the same job ID, so
+ * BullMQ ignores whichever comes second.
  */
 export async function drainClaimedWebhookLogs(
   client: WebhookClaimClient,
@@ -320,11 +461,12 @@ export async function drainClaimedWebhookLogs(
     const { queueJobName, jobData } = buildWebhookJob(log)
 
     try {
-      if (log.provider === 'strava') {
-        await queue.add(queueJobName, jobData, STRAVA_WEBHOOK_JOB_OPTIONS)
-      } else {
-        await queue.add(queueJobName, jobData)
-      }
+      await waitForEnqueue(
+        queue.add(queueJobName, jobData, {
+          ...WEBHOOK_RETRY_OPTIONS[log.provider],
+          jobId: webhookJobId(log.id)
+        })
+      )
     } catch (addErr) {
       for (const stranded of claimedLogs.slice(i)) {
         try {
@@ -339,6 +481,96 @@ export async function drainClaimedWebhookLogs(
       throw addErr
     }
   }
+}
+
+/** Reports a step of the poller that keeps failing, so that no webhook is queued. */
+export function escalateWebhookFailure(
+  failure: 'claim-query' | 'drain-enqueue',
+  error: unknown,
+  consecutiveFailures: number
+) {
+  const text =
+    failure === 'claim-query'
+      ? 'the claim query has failed'
+      : 'adding claimed webhooks to the queue has failed'
+  const causes =
+    failure === 'claim-query'
+      ? 'The database may be unavailable or failing over, or the statement may be broken.'
+      : 'Redis may be unavailable, full or failing over, or it may refuse the job.'
+  console.error(
+    chalk.red.bold(
+      `[Poller] WEBHOOK INGESTION HALTED — ${text} ${consecutiveFailures} consecutive times. ` +
+        `${causes} Last error: ${formatErrorMessage(error)}`
+    )
+  )
+  if (process.env.SENTRY_DSN) {
+    Sentry.captureException(error, {
+      level: 'fatal',
+      tags: { worker: 'webhookPoller', failure },
+      extra: { consecutiveFailures, batchSize: WEBHOOK_POLL_BATCH_SIZE }
+    })
+  }
+}
+
+/**
+ * One run claims a batch of PENDING webhook logs and moves them to BullMQ. A run that starts while
+ * another is active does nothing.
+ */
+export function createWebhookPoller(
+  client: WebhookClaimClient,
+  queue: Pick<Queue, 'add'>,
+  requestRestart: (reason: string, error: unknown) => void
+) {
+  // Separate streaks: a claim that works must not hide an enqueue that keeps failing.
+  const claimFailures = createWebhookFailureTracker({
+    onEscalate: (error, count) => escalateWebhookFailure('claim-query', error, count)
+  })
+  const drainFailures = createWebhookFailureTracker({
+    onEscalate: (error, count) => escalateWebhookFailure('drain-enqueue', error, count)
+  })
+  const restartOnRedisError = (error: unknown) => {
+    if (isRedisConnectionError(error)) {
+      requestRestart('sql-to-queue poller lost redis connectivity', error)
+    }
+  }
+
+  return skipWhileRunning(async () => {
+    // Claim the batch atomically: the rows come back already flipped to
+    // QUEUED, so a second worker polling concurrently cannot pick them up.
+    let claimedLogs: ClaimedWebhookLog[]
+    try {
+      claimedLogs = await claimPendingWebhookLogs(client, WEBHOOK_POLL_BATCH_SIZE)
+      claimFailures.recordSuccess()
+    } catch (err) {
+      const streak = claimFailures.recordFailure(err)
+      console.error(
+        chalk.red(`[Poller] Claim query failed (consecutive failures: ${streak}):`),
+        err
+      )
+      restartOnRedisError(err)
+      return
+    }
+
+    // An empty batch says nothing about the queue, so it does not end a streak.
+    if (claimedLogs.length === 0) return
+
+    if (verboseWorkerLogs) {
+      console.log(chalk.gray(`[Poller] Claimed ${claimedLogs.length} pending webhooks in SQL`))
+    }
+
+    try {
+      await drainClaimedWebhookLogs(client, queue, claimedLogs)
+      drainFailures.recordSuccess()
+    } catch (err) {
+      // The rows without a job are back in PENDING, so the next run tries them again.
+      const streak = drainFailures.recordFailure(err)
+      console.error(
+        chalk.red(`[Poller] Error draining claimed webhooks (consecutive failures: ${streak}):`),
+        err
+      )
+      restartOnRedisError(err)
+    }
+  }, undefined)
 }
 
 /** Resolve the athlete of a Polar webhook and start a sync for them. */
@@ -383,6 +615,219 @@ export async function processPolarWebhookJob(job: Pick<Job, 'id' | 'data'>) {
     return { handled: true }
   } catch (error: any) {
     console.error(chalk.red(`[PolarJob ${job.id}] Failed:`), error)
+    if (logId) await updateWebhookStatus(logId, 'FAILED', error.message || 'Unknown error')
+    throw error
+  }
+}
+
+/**
+ * The log row of a job. A job that was queued without one gets a row in QUEUED, because the poller
+ * would process a PENDING row once more. A retry of the job uses the same row.
+ */
+export async function ensureWebhookLog(
+  job: Pick<Job, 'data' | 'updateData'>,
+  row: Omit<Parameters<typeof logWebhookRequest>[0], 'status'>
+): Promise<string | undefined> {
+  if (job.data.logId) return job.data.logId
+  const log = await logWebhookRequest({ ...row, status: 'QUEUED' })
+  if (log) await job.updateData({ ...job.data, logId: log.id })
+  return log?.id
+}
+
+/** Start a sync for each athlete and day of a Fitbit delivery. */
+export async function processFitbitWebhookJob(job: Pick<Job, 'id' | 'data'>) {
+  const { payload, logId } = job.data
+
+  console.log(
+    chalk.cyan(`[FitbitJob ${job.id}]`) +
+      ` Processing Fitbit webhook payload with ${chalk.yellow(payload.length)} events`
+  )
+
+  let triggeredCount = 0
+  const errors: unknown[] = []
+
+  for (const update of payload) {
+    const { collectionType, date, ownerId } = update
+
+    if (collectionType === 'userRevokedAccess') {
+      console.log(chalk.yellow(`[FitbitJob ${job.id}] User revoked access: ${ownerId}`))
+      continue
+    }
+
+    if (!date) {
+      console.warn(
+        chalk.yellow(`[FitbitJob ${job.id}] Skipping update without date: ${collectionType}`)
+      )
+      continue
+    }
+
+    try {
+      const integration = await prisma.integration.findFirst({
+        where: { provider: 'fitbit', externalUserId: ownerId }
+      })
+      if (!integration) {
+        console.warn(`[FitbitJob ${job.id}] No integration found for ownerId: ${ownerId}`)
+        continue
+      }
+
+      const { userId } = integration
+      await dispatchTask(
+        'ingest-fitbit',
+        { userId, startDate: date, endDate: date },
+        {
+          // A retry of this job does not repeat the syncs that were started already.
+          idempotencyKey: `fitbit-webhook:${logId ?? job.id}:${userId}:${date}`,
+          concurrencyKey: userId,
+          tags: [`user:${userId}`]
+        }
+      )
+      triggeredCount++
+      console.log(chalk.green(`[FitbitJob ${job.id}] Triggered sync for user ${userId} on ${date}`))
+    } catch (error) {
+      console.error(chalk.red(`[FitbitJob ${job.id}] Failed to trigger sync:`), error)
+      errors.push(error)
+    }
+  }
+
+  if (errors.length > 0) {
+    if (logId) {
+      await updateWebhookStatus(
+        logId,
+        'FAILED',
+        errors.map((error) => formatErrorMessage(error)).join('; ')
+      )
+    }
+    throw errors[0]
+  }
+
+  if (logId) await updateWebhookStatus(logId, 'PROCESSED', `Triggered ${triggeredCount} syncs`)
+  return { triggeredCount }
+}
+
+const findIntervalsUserId = async (athleteId: unknown) =>
+  (
+    await prisma.integration.findFirst({
+      where: { provider: 'intervals', externalUserId: String(athleteId) },
+      select: { userId: true }
+    })
+  )?.userId
+
+/** Split a delivery of Intervals.icu into one job for each event of a connected athlete. */
+export async function processIntervalsBulkJob(
+  job: Pick<Job, 'id' | 'data' | 'updateData'>,
+  queue: Pick<Queue, 'add'>
+) {
+  const { payload, headers } = job.data
+  const events = payload.events || []
+
+  // Redis-first requests need a parent log. SQL fallback requests already
+  // have one and must keep that identity through terminal dispatch.
+  const parentLogId = await ensureWebhookLog(job, {
+    provider: 'intervals-bulk',
+    eventType: events[0]?.type || 'UNKNOWN',
+    payload,
+    headers
+  })
+
+  let queuedCount = 0
+  let orphanedCount = 0
+  const errors: unknown[] = []
+  for (const intervalEvent of events) {
+    const { athlete_id, type: eventType } = intervalEvent
+    if (!athlete_id) continue
+
+    let childLogId: string | undefined
+    try {
+      const userId = await findIntervalsUserId(athlete_id)
+      if (!userId) {
+        // Routine: the athlete deleted their account or unlinked Intervals.icu
+        // and the provider is still sending events. Not a failure — keep it out
+        // of the default log stream; the count is persisted on the parent log.
+        orphanedCount++
+        if (verboseWorkerLogs) {
+          console.debug(
+            chalk.gray(
+              `[BulkJob ${job.id}] Skipping orphaned event, no integration for athlete_id: ${athlete_id}`
+            )
+          )
+        }
+        continue
+      }
+
+      // QUEUED keeps the poller away while the job below exists.
+      const childLog = await logWebhookRequest({
+        provider: 'intervals',
+        eventType: eventType || 'UNKNOWN',
+        payload: intervalEvent,
+        headers,
+        status: 'QUEUED'
+      })
+      childLogId = childLog?.id
+
+      await queue.add(
+        'intervals-webhook',
+        { provider: 'intervals', type: eventType, userId, event: intervalEvent, logId: childLogId },
+        childLogId ? { jobId: webhookJobId(childLogId) } : undefined
+      )
+      queuedCount++
+    } catch (error) {
+      console.error(
+        chalk.red(`[BulkJob ${job.id}] Failed to queue an event:`),
+        formatErrorMessage(error)
+      )
+      if (!childLogId) {
+        errors.push(error)
+        continue
+      }
+      // The event is stored, so the poller queues it later.
+      queuedCount++
+      await releaseClaimedWebhookLog(prisma, childLogId).catch((releaseError) =>
+        console.error(
+          chalk.red(`[BulkJob ${job.id}] Failed to release webhook log ${childLogId}:`),
+          releaseError
+        )
+      )
+    }
+  }
+
+  if (errors.length > 0) {
+    if (parentLogId) {
+      await updateWebhookStatus(
+        parentLogId,
+        'FAILED',
+        errors.map((error) => formatErrorMessage(error)).join('; ')
+      )
+    }
+    throw errors[0]
+  }
+
+  if (parentLogId) {
+    await updateWebhookStatus(
+      parentLogId,
+      queuedCount > 0 ? 'PROCESSED' : 'IGNORED',
+      orphanedCount > 0
+        ? `Dispatched ${queuedCount} child events (${orphanedCount} orphaned, no integration)`
+        : `Dispatched ${queuedCount} child events`
+    )
+  }
+  return { queuedCount }
+}
+
+/** Process a single event of Intervals.icu. A job rebuilt from its log has no user yet. */
+export async function processIntervalsWebhookJob(job: Pick<Job, 'id' | 'data'>) {
+  const { type, event, logId } = job.data
+  try {
+    const userId = job.data.userId || (await findIntervalsUserId(event?.athlete_id))
+    const result = userId
+      ? await IntervalsService.processWebhookEvent(userId, type, event)
+      : { handled: false, message: 'User not found' }
+
+    if (logId) {
+      await updateWebhookStatus(logId, result.handled ? 'PROCESSED' : 'IGNORED', result.message)
+    }
+    return result
+  } catch (error: any) {
+    console.error(chalk.red(`[WebhookJob ${job.id}] Failed:`), formatErrorMessage(error))
     if (logId) await updateWebhookStatus(logId, 'FAILED', error.message || 'Unknown error')
     throw error
   }
@@ -606,7 +1051,6 @@ export const startCommand = new Command('start')
 
     const connectionString = process.env.REDIS_URL || 'redis://localhost:6379'
     const healthPort = parseInt(process.env.CW_WORKER_HEALTH_PORT || '8081')
-    const verboseWorkerLogs = process.env.CW_VERBOSE_WORKER_LOGS === '1'
 
     const heapLimitMb = Math.round(v8.getHeapStatistics().heap_size_limit / (1024 * 1024))
     console.log(chalk.blue.bold('Initializing Webhook Worker...'))
@@ -718,94 +1162,11 @@ export const startCommand = new Command('start')
     const webhookWorker = new Worker(
       'webhookQueue',
       async (job: Job) => {
-        const { provider, type, userId, event, logId } = job.data
+        const { provider, logId } = job.data
 
         // Handle bulk ingest jobs from the async API endpoint
         if (provider === 'intervals-bulk') {
-          const { payload, headers } = job.data
-          const events = payload.events || []
-
-          // Redis-first requests need a parent log. SQL fallback requests already
-          // have one and must keep that identity through terminal dispatch.
-          const parentLogId =
-            logId ||
-            (
-              await logWebhookRequest({
-                provider: 'intervals-bulk',
-                eventType: events[0]?.type || 'UNKNOWN',
-                payload,
-                headers,
-                status: 'PENDING'
-              })
-            )?.id
-
-          let queuedCount = 0
-          let orphanedCount = 0
-          try {
-            for (const intervalEvent of events) {
-              const { athlete_id, type: eventType } = intervalEvent
-              if (!athlete_id) continue
-
-              const integration = await prisma.integration.findFirst({
-                where: {
-                  provider: 'intervals',
-                  externalUserId: athlete_id.toString()
-                }
-              })
-
-              if (!integration) {
-                // Routine: the athlete deleted their account or unlinked Intervals.icu
-                // and the provider is still sending events. Not a failure — keep it out
-                // of the default log stream; the count is persisted on the parent log.
-                orphanedCount++
-                if (verboseWorkerLogs) {
-                  console.debug(
-                    chalk.gray(
-                      `[BulkJob ${job.id}] Skipping orphaned event, no integration for athlete_id: ${athlete_id}`
-                    )
-                  )
-                }
-                continue
-              }
-
-              const childLog = await logWebhookRequest({
-                provider: 'intervals',
-                eventType: eventType || 'UNKNOWN',
-                payload: intervalEvent,
-                headers,
-                status: 'PENDING'
-              })
-
-              await webhookQueue.add('intervals-webhook', {
-                provider: 'intervals',
-                type: eventType,
-                userId: integration.userId,
-                event: intervalEvent,
-                logId: childLog?.id
-              })
-              queuedCount++
-            }
-
-            if (parentLogId) {
-              await updateWebhookStatus(
-                parentLogId,
-                queuedCount > 0 ? 'PROCESSED' : 'IGNORED',
-                orphanedCount > 0
-                  ? `Dispatched ${queuedCount} child events (${orphanedCount} orphaned, no integration)`
-                  : `Dispatched ${queuedCount} child events`
-              )
-            }
-            return { queuedCount }
-          } catch (error) {
-            if (parentLogId) {
-              await updateWebhookStatus(
-                parentLogId,
-                'FAILED',
-                error instanceof Error ? error.message : String(error)
-              )
-            }
-            throw error
-          }
+          return await processIntervalsBulkJob(job, webhookQueue)
         }
 
         if (provider === 'oauth-generic') {
@@ -823,19 +1184,15 @@ export const startCommand = new Command('start')
 
         if (provider === 'whoop') {
           const { type, payload, headers } = job.data
-          let { userId, logId } = job.data
+          let { userId } = job.data
 
           // 1. Log if not already logged (e.g. from async endpoint)
-          if (!logId) {
-            const log = await logWebhookRequest({
-              provider: 'whoop',
-              eventType: payload?.type || 'UNKNOWN',
-              payload,
-              headers,
-              status: 'PENDING'
-            })
-            logId = log?.id
-          }
+          const logId = await ensureWebhookLog(job, {
+            provider: 'whoop',
+            eventType: payload?.type || 'UNKNOWN',
+            payload,
+            headers
+          })
 
           console.log(
             chalk.cyan(`[WhoopJob ${job.id}]`) +
@@ -883,90 +1240,19 @@ export const startCommand = new Command('start')
         }
 
         if (provider === 'fitbit') {
-          const { payload, logId } = job.data
-
-          console.log(
-            chalk.cyan(`[FitbitJob ${job.id}]`) +
-              ` Processing Fitbit webhook payload with ${chalk.yellow(payload.length)} events`
-          )
-
-          let triggeredCount = 0
-
-          for (const update of payload) {
-            const { collectionType, date, ownerId } = update
-
-            if (collectionType === 'userRevokedAccess') {
-              console.log(chalk.yellow(`[FitbitJob ${job.id}] User revoked access: ${ownerId}`))
-              continue
-            }
-
-            if (!date) {
-              console.warn(
-                chalk.yellow(
-                  `[FitbitJob ${job.id}] Skipping update without date: ${collectionType}`
-                )
-              )
-              continue
-            }
-
-            // Resolve User
-            const integration = await prisma.integration.findFirst({
-              where: {
-                provider: 'fitbit',
-                externalUserId: ownerId
-              }
-            })
-
-            if (!integration) {
-              console.warn(`[FitbitJob ${job.id}] No integration found for ownerId: ${ownerId}`)
-              continue
-            }
-
-            try {
-              await dispatchTask(
-                'ingest-fitbit',
-                {
-                  userId: integration.userId,
-                  startDate: date,
-                  endDate: date
-                },
-                {
-                  concurrencyKey: integration.userId,
-                  tags: [`user:${integration.userId}`]
-                }
-              )
-              triggeredCount++
-              console.log(
-                chalk.green(
-                  `[FitbitJob ${job.id}] Triggered sync for user ${integration.userId} on ${date}`
-                )
-              )
-            } catch (err) {
-              console.error(chalk.red(`[FitbitJob ${job.id}] Failed to trigger sync:`), err)
-            }
-          }
-
-          if (logId) {
-            await updateWebhookStatus(logId, 'PROCESSED', `Triggered ${triggeredCount} syncs`)
-          }
-
-          return { triggeredCount }
+          return await processFitbitWebhookJob(job)
         }
 
         if (provider === 'oura') {
           const { type, payload, headers } = job.data
-          let { userId, logId } = job.data
+          let { userId } = job.data
 
-          if (!logId) {
-            const log = await logWebhookRequest({
-              provider: 'oura',
-              eventType: payload?.event_type || type || 'UNKNOWN',
-              payload,
-              headers,
-              status: 'PENDING'
-            })
-            logId = log?.id
-          }
+          const logId = await ensureWebhookLog(job, {
+            provider: 'oura',
+            eventType: payload?.event_type || type || 'UNKNOWN',
+            payload,
+            headers
+          })
 
           console.log(
             chalk.cyan(`[OuraJob ${job.id}]`) +
@@ -1013,20 +1299,16 @@ export const startCommand = new Command('start')
 
         if (provider === 'strava') {
           const { type, payload, headers } = job.data
-          let { userId, logId } = job.data
+          let { userId } = job.data
 
-          if (!logId) {
-            const log = await logWebhookRequest({
-              provider: 'strava',
-              eventType: payload?.object_type
-                ? `${payload.object_type}:${payload.aspect_type}`
-                : type || 'UNKNOWN',
-              payload,
-              headers,
-              status: 'PENDING'
-            })
-            logId = log?.id
-          }
+          const logId = await ensureWebhookLog(job, {
+            provider: 'strava',
+            eventType: payload?.object_type
+              ? `${payload.object_type}:${payload.aspect_type}`
+              : type || 'UNKNOWN',
+            payload,
+            headers
+          })
 
           console.log(
             chalk.cyan(`[StravaJob ${job.id}]`) +
@@ -1100,21 +1382,17 @@ export const startCommand = new Command('start')
 
         if (provider === 'garmin') {
           const { payload, headers, query, adminRetry } = job.data
-          let { logId } = job.data
 
-          // Log if not already logged (e.g. from async endpoint). A retry must not add a
-          // PENDING row, which the poller would process again.
-          if (!logId && !adminRetry) {
-            const log = await logWebhookRequest({
-              provider: 'garmin',
-              eventType: 'PUSH',
-              payload,
-              headers,
-              query,
-              status: 'PENDING'
-            })
-            logId = log?.id
-          }
+          // A retry of the admin events without a log does not get one of its own.
+          const logId = adminRetry
+            ? job.data.logId
+            : await ensureWebhookLog(job, {
+                provider: 'garmin',
+                eventType: 'PUSH',
+                payload,
+                headers,
+                query
+              })
 
           console.log(
             chalk.cyan(`[GarminJob ${job.id}]`) + ` Processing Garmin event PUSH (LogID: ${logId})`
@@ -1146,24 +1424,14 @@ export const startCommand = new Command('start')
           }
         }
 
-        try {
-          if (provider === 'intervals') {
-            const result = await IntervalsService.processWebhookEvent(userId, type, event)
-
-            if (logId) {
-              await updateWebhookStatus(logId, 'PROCESSED')
-            }
-            return result
-          } else {
-            throw new Error(`Unknown provider: ${provider}`)
-          }
-        } catch (error: any) {
-          console.error(chalk.red(`[WebhookJob ${job.id}] Failed:`), formatErrorMessage(error))
-          if (logId) {
-            await updateWebhookStatus(logId, 'FAILED', error.message || 'Unknown error')
-          }
-          throw error
+        if (provider === 'intervals') {
+          return await processIntervalsWebhookJob(job)
         }
+
+        const unknownProvider = new Error(`Unknown provider: ${provider}`)
+        console.error(chalk.red(`[WebhookJob ${job.id}] Failed:`), unknownProvider.message)
+        if (logId) await updateWebhookStatus(logId, 'FAILED', unknownProvider.message)
+        throw unknownProvider
       },
       { connection, concurrency }
     )
@@ -1188,68 +1456,21 @@ export const startCommand = new Command('start')
 
     // --- Webhook Log Poller ---
     // This loop checks for PENDING webhooks in SQL and moves them to BullMQ.
-    //
-    // A claim query that is broken rather than merely unlucky halts every
-    // webhook in the system. Escalate it loudly instead of letting it scroll
-    // past as a console.error once every 5 seconds.
-    const claimFailures = createWebhookClaimFailureTracker({
-      onEscalate: (error, consecutiveFailures) => {
-        const detail = formatErrorMessage(error)
-        console.error(
-          chalk.red.bold(
-            `[Poller] WEBHOOK INGESTION HALTED — the claim query has failed ${consecutiveFailures} consecutive times. ` +
-              `No webhook has been queued since the streak began. This is not a transient error; ` +
-              `the claim statement itself is likely broken. Last error: ${detail}`
-          )
-        )
-        if (process.env.SENTRY_DSN) {
-          Sentry.captureException(error, {
-            level: 'fatal',
-            tags: { worker: 'webhookPoller', failure: 'claim-query' },
-            extra: { consecutiveFailures, batchSize: WEBHOOK_POLL_BATCH_SIZE }
-          })
-        }
-      }
-    })
-
-    const pollWebhooks = async () => {
-      // Claim the batch atomically: the rows come back already flipped to
-      // QUEUED, so a second worker polling concurrently cannot pick them up.
-      let claimedLogs: ClaimedWebhookLog[]
-      try {
-        claimedLogs = await claimPendingWebhookLogs(prisma, WEBHOOK_POLL_BATCH_SIZE)
-        claimFailures.recordSuccess()
-      } catch (err) {
-        const streak = claimFailures.recordFailure(err)
-        console.error(
-          chalk.red(`[Poller] Claim query failed (consecutive failures: ${streak}):`),
-          err
-        )
-        if (isRedisConnectionError(err)) {
-          requestRestart('sql-to-queue poller lost redis connectivity', err)
-        }
-        return
-      }
-
-      if (claimedLogs.length === 0) return
-
-      if (verboseWorkerLogs) {
-        console.log(chalk.gray(`[Poller] Claimed ${claimedLogs.length} pending webhooks in SQL`))
-      }
-
-      try {
-        await drainClaimedWebhookLogs(prisma, webhookQueue, claimedLogs)
-      } catch (err) {
-        // Drain failures are already self-healing: drainClaimedWebhookLogs hands
-        // every un-enqueued row back to PENDING before rethrowing.
-        console.error(chalk.red('[Poller] Error draining claimed webhooks:'), err)
-        if (isRedisConnectionError(err)) {
-          requestRestart('sql-to-queue poller lost redis connectivity', err)
-        }
-      }
-    }
-
+    const pollWebhooks = createWebhookPoller(prisma, webhookQueue, requestRestart)
     const pollerInterval = setInterval(pollWebhooks, 5000) // Poll every 5 seconds
+
+    const recoverStaleWebhookLogs = createStaleWebhookRecovery(webhookQueue, connection)
+    const staleWebhookInterval = setInterval(async () => {
+      try {
+        const recovered = await recoverStaleWebhookLogs()
+        if (recovered > 0) {
+          console.warn(chalk.yellow(`[Poller] Recovered ${recovered} webhooks without a job`))
+        }
+      } catch (err) {
+        console.error(chalk.red('[Poller] Failed to recover webhooks without a job:'), err)
+      }
+    }, 60_000)
+
     const pingWorker = new Worker(
       'pingQueue',
       async (job: Job) => {
@@ -1421,6 +1642,7 @@ export const startCommand = new Command('start')
       )
       clearInterval(statsInterval)
       clearInterval(pollerInterval)
+      clearInterval(staleWebhookInterval)
       stopHeartbeat()
 
       try {

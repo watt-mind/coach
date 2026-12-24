@@ -528,6 +528,7 @@
   "danger_toast_future_cleared_desc": "{count, plural, one {# zukünftiges geplantes Workout entfernt.} other {# zukünftige geplante Workouts entfernt.}}",
   "danger_toast_future_failed": "Zukünftige Workouts konnten nicht gelöscht werden.",
   "danger_toast_past_cleared_desc": "{count, plural, one {# vergangenes geplantes Workout entfernt.} other {# vergangene geplante Workouts entfernt.}}",
+  "danger_toast_removal_pending": "Einige werden in Kürze auch aus Intervals.icu entfernt.",
   "danger_toast_past_failed": "Vergangene Workouts konnten nicht gelöscht werden.",
   "danger_toast_orphaned_cleared_title": "Verwaiste Workouts gelöscht",
   "danger_toast_orphaned_cleared_desc": "Verwaiste geplante Workouts entfernt: {local} lokal, {remote} extern.",

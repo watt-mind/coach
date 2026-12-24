@@ -528,6 +528,7 @@
   "danger_toast_future_cleared_desc": "已删除 {count} 个未来的计划训练。",
   "danger_toast_future_failed": "无法清除未来的训练。",
   "danger_toast_past_cleared_desc": "已删除 {count} 个过去的计划训练。",
+  "danger_toast_removal_pending": "部分训练稍后将从 Intervals.icu 中移除。",
   "danger_toast_past_failed": "无法清除过去的训练。",
   "danger_toast_orphaned_cleared_title": "孤立训练已清除",
   "danger_toast_orphaned_cleared_desc": "已删除孤立的计划训练：本地 {local} 个，远程 {remote} 个。",

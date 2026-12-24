@@ -1,8 +1,10 @@
 import { prisma } from '../../../utils/db'
 import { deleteIntervalsPlannedWorkout } from '../../../utils/intervals'
+import { queuePlannedWorkoutRemoval } from '../../../utils/intervals-sync'
 import { getUserLocalDate, getUserTimezone } from '../../../utils/date'
 import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
+import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from '../../../utils/published-event'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -43,11 +45,13 @@ export default defineEventHandler(async (event) => {
       completedWorkouts: {
         none: {}
       }
-    }
+    },
+    include: { publishTargets: PUBLISHED_EVENT_TARGETS }
   })
 
   let remoteDeleteCount = 0
   let localDeleteCount = 0
+  let pendingCount = 0
 
   if (pastWorkouts.length > 0) {
     // 1. Delete from remote (Intervals.icu) if integrated
@@ -55,14 +59,16 @@ export default defineEventHandler(async (event) => {
       // Process remote deletions
       const results = await Promise.allSettled(
         pastWorkouts.map(async (workout) => {
-          if (
-            workout.externalId &&
-            !workout.externalId.startsWith('ai_gen') &&
-            !workout.externalId.startsWith('tmpl_') &&
-            /^\d+$/.test(workout.externalId)
-          ) {
-            await deleteIntervalsPlannedWorkout(integration, workout.externalId)
-            remoteDeleteCount++
+          const eventId = getPublishedEventId(workout)
+          if (eventId) {
+            try {
+              await deleteIntervalsPlannedWorkout(integration, eventId)
+              remoteDeleteCount++
+            } catch (error) {
+              await queuePlannedWorkoutRemoval(userId, workout.id, eventId, error)
+              pendingCount++
+              throw error
+            }
           }
         })
       )
@@ -72,7 +78,7 @@ export default defineEventHandler(async (event) => {
         if (result.status === 'rejected') {
           const workout = pastWorkouts[index]
           console.error(
-            `Failed to delete past Intervals workout ${workout?.externalId || 'unknown'}:`,
+            `Failed to delete past Intervals workout ${workout?.id || 'unknown'}:`,
             result.reason
           )
         }
@@ -92,6 +98,7 @@ export default defineEventHandler(async (event) => {
   return {
     success: true,
     count: localDeleteCount,
-    remoteCount: remoteDeleteCount
+    remoteCount: remoteDeleteCount,
+    pendingCount
   }
 })

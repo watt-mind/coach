@@ -448,13 +448,6 @@ const authHandler = NuxtAuthHandler({
         }
         await tryAttributeReferralDuringAuth(user.id)
       }
-
-      if (account.provider === 'intervals') {
-        await syncIntervalsIntegration(user, account)
-      }
-      if (account.provider === 'strava') {
-        await syncStravaIntegration(user, account)
-      }
     },
     async signIn({ user, account }: any) {
       const event = await currentEvent()
@@ -463,6 +456,7 @@ const authHandler = NuxtAuthHandler({
         deleteCookie(event, 'coach_wattz_act_as_user', { path: '/' })
       }
 
+      // next-auth also sends this event right after `linkAccount`.
       if (account?.provider === 'intervals') {
         await syncIntervalsIntegration(user, account)
       }

@@ -62,6 +62,15 @@ describe.each([
     ])
   })
 
+  it('stores a delivery with an old timestamp, which can be a retry, and logs its age', async () => {
+    await expect(handler(request(RAW, sign(RAW)))).resolves.toBe('OK')
+    expect(stored().map((row) => row.status)).toEqual(['PENDING'])
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining('unusual timestamp'),
+      expect.objectContaining({ timestamp: TIMESTAMP })
+    )
+  })
+
   it.each([
     ['missing', undefined],
     ['wrong', sign(RAW, 'another-secret')],

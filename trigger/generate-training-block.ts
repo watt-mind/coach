@@ -26,7 +26,7 @@ import {
   autoUploadPlannedWorkoutToIntervalsIfEnabled,
   processSyncQueueItem
 } from '../server/utils/intervals-sync'
-import { isIntervalsEventId } from '../server/utils/intervals'
+import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from '../server/utils/published-event'
 import { registerTaskHandler } from '../server/utils/task-registry'
 import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
 import { hasPlanEnded } from '../server/utils/plans/ended-plan'
@@ -654,22 +654,14 @@ Return valid JSON matching the schema provided.`
               userId: true,
               externalId: true,
               managedBy: true,
-              publishTargets: {
-                where: { provider: 'intervals' },
-                select: { externalId: true }
-              }
+              publishTargets: PUBLISHED_EVENT_TARGETS
             }
           })
 
           // Keep remote identities durable before deleting rows and cascading targets.
           for (const workout of replacedWorkouts) {
-            const targetExternalId = workout.publishTargets[0]?.externalId ?? null
-            const externalId = isIntervalsEventId(targetExternalId)
-              ? targetExternalId
-              : workout.managedBy === 'COACH_WATTS'
-                ? workout.externalId
-                : null
-            if (!isIntervalsEventId(externalId)) continue
+            const externalId = getPublishedEventId(workout)
+            if (!externalId) continue
 
             const queued = await tx.syncQueue.create({
               data: {

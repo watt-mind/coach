@@ -228,6 +228,7 @@
   "detail_note_imported": "Imported workout: regenerate or adjust this workout locally if you want Coach Watts to rebuild it from your current target policy and sport settings.",
   "detail_toast_deleted": "Workout deleted",
   "detail_toast_deleted_desc": "The planned workout has been removed.",
+  "toast_removal_pending_desc": "Removed from Coach Watts. It will be removed from Intervals.icu shortly.",
   "detail_toast_delete_failed": "Delete failed",
   "detail_toast_delete_failed_desc": "Failed to delete workout",
   "detail_toast_published": "Published",

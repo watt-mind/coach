@@ -109,16 +109,20 @@ describe('removeGeneratedPlannedWorkouts', () => {
     expect(db.queue.map((item) => item.entityId)).toEqual(['1'])
   })
 
-  it.each([null, { importPlannedWorkouts: false }])(
-    'queues nothing when sync is off (%s)',
-    async (settings) => {
-      Object.assign(db, { settings, workouts: [workout('1')] })
+  it('queues nothing without a connection', async () => {
+    Object.assign(db, { settings: null, workouts: [workout('1')] })
 
-      expect(await remove()).toBe(0)
-      expect(keptIds()).toEqual([])
-      expect(db.queue).toEqual([])
-    }
-  )
+    expect(await remove()).toBe(0)
+    expect(keptIds()).toEqual([])
+    expect(db.queue).toEqual([])
+  })
+
+  it('removes published events also when planned workouts are not synchronized', async () => {
+    Object.assign(db, { settings: { importPlannedWorkouts: false }, workouts: [workout('1')] })
+
+    expect(await remove()).toBe(1)
+    expect(db.queue.map((item) => item.payload)).toEqual([{ externalId: '101' }])
+  })
 
   it('starts the queue only when there are removals, and never throws', async () => {
     await processQueuedRemovals(0)

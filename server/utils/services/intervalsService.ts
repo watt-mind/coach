@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
+import { UnrecoverableError } from 'bullmq'
 import { prisma } from '../db'
 import { withoutDeletedSportProfiles } from '../deleted-sport-profiles'
 import {
@@ -7,6 +8,7 @@ import {
   fetchIntervalsActivity,
   fetchIntervalsWellness,
   fetchIntervalsPlannedWorkouts,
+  buildIntervalsWorkoutUpdate,
   normalizeIntervalsWorkout,
   normalizeIntervalsWellness,
   normalizeIntervalsPlannedWorkout,
@@ -92,6 +94,33 @@ function hasDateForActivityUpsert(activity: any): boolean {
   return !!parseIntervalsActivityDate(activity)
 }
 
+async function upsertIntervalsActivity(userId: string, activity: any) {
+  const normalized = normalizeIntervalsWorkout(activity, userId)
+  const { externalId } = normalized
+  const existing = await workoutRepository.getByExternalId(userId, 'intervals', externalId)
+  return await workoutRepository.upsert(
+    userId,
+    'intervals',
+    externalId,
+    normalized,
+    existing ? buildIntervalsWorkoutUpdate(activity, userId, existing) : normalized
+  )
+}
+
+/** Events of workouts deleted here that Intervals.icu still has. An import must not restore them. */
+async function findUnconfirmedRemovals(userId: string): Promise<Set<string>> {
+  const removals = await prisma.syncQueue.findMany({
+    where: {
+      userId,
+      entityType: 'planned_workout',
+      operation: 'DELETE',
+      status: { in: ['PENDING', 'PROCESSING', 'FAILED'] }
+    },
+    select: { payload: true }
+  })
+  return new Set(removals.map(({ payload }) => String((payload as any)?.externalId)))
+}
+
 async function fetchDetailedIntervalsActivityIfNeeded(
   userId: string,
   activityId: string,
@@ -115,13 +144,13 @@ async function fetchDetailedIntervalsActivityIfNeeded(
       console.info(
         `[IntervalsService] Recovered sparse activity webhook payload via detailed fetch for activity ${activityId}`
       )
-    } else {
-      console.warn(
-        `[IntervalsService] Detailed fetch still missing usable activity date for activity ${activityId}`
-      )
+      return detailedActivity
     }
 
-    return detailedActivity
+    console.warn(
+      `[IntervalsService] Detailed fetch still missing usable activity date for activity ${activityId}`
+    )
+    return fallbackActivity
   } catch (error) {
     console.warn(
       `[IntervalsService] Failed to fetch detailed activity ${activityId} for webhook fallback`,
@@ -672,8 +701,6 @@ export const IntervalsService = {
         )
       }
 
-      const workout = normalizeIntervalsWorkout(activity, userId)
-
       // Link to Planned Workout if paired in Intervals.icu
       let pairedPlannedWorkoutId: string | null = null
       if (activity.paired_event_id) {
@@ -690,12 +717,9 @@ export const IntervalsService = {
         pairedPlannedWorkoutId = plannedWorkout?.id ?? null
       }
 
-      const { isNew: workoutIsNew, record: upsertedWorkout } = await workoutRepository.upsert(
+      const { isNew: workoutIsNew, record: upsertedWorkout } = await upsertIntervalsActivity(
         userId,
-        'intervals',
-        workout.externalId,
-        workout,
-        workout
+        activity
       )
       if (workoutIsNew) {
         upsertedCount++
@@ -727,6 +751,17 @@ export const IntervalsService = {
             `[IntervalsService] Failed to sync stream for workout ${upsertedWorkout.id}`,
             error
           )
+          // Read them again from the queue, or a failed read leaves the workout without streams.
+          await enqueueIntervalsStreamSync({
+            userId,
+            workoutId: upsertedWorkout.id,
+            activityId: String(activity.id)
+          }).catch((queueError) =>
+            console.error(
+              `[IntervalsService] Failed to enqueue stream sync for workout ${upsertedWorkout.id}`,
+              queueError
+            )
+          )
         }
       }
     }
@@ -748,8 +783,17 @@ export const IntervalsService = {
       }
     })
 
+    // Neither comes back, so a queued job must not try again.
     if (!integration) {
-      throw new Error('Intervals.icu integration not found')
+      throw new UnrecoverableError('Intervals.icu integration not found')
+    }
+
+    const storedWorkout = await prisma.workout.findUnique({
+      where: { id: workoutId },
+      select: { type: true }
+    })
+    if (!storedWorkout) {
+      throw new UnrecoverableError('Workout not found')
     }
 
     // Fetch streams from Intervals.icu API
@@ -789,12 +833,8 @@ export const IntervalsService = {
     // Calculate Zones: resolve activity-specific settings for the stored workout type.
     // getForActivityType falls back to the default profile when no specific match
     // exists; per-zone missing/empty arrays still fall back to user-level then built-in.
-    const storedWorkout = await prisma.workout.findUnique({
-      where: { id: workoutId },
-      select: { type: true }
-    })
     const activityType =
-      typeof storedWorkout?.type === 'string' && storedWorkout.type.length > 0
+      typeof storedWorkout.type === 'string' && storedWorkout.type.length > 0
         ? storedWorkout.type
         : null
     const sportProfile = activityType
@@ -1337,6 +1377,7 @@ export const IntervalsService = {
       }
     })
     const existingMap = new Map(existingWorkouts.map((w) => [w.externalId, w]))
+    const removedIds = await findUnconfirmedRemovals(userId)
 
     let plannedUpserted = 0
     let eventsUpserted = 0
@@ -1354,6 +1395,8 @@ export const IntervalsService = {
       if (planned.name === 'Weekly') {
         continue
       }
+
+      if (removedIds.has(String(planned.id)) && !existingMap.has(String(planned.id))) continue
 
       const category = planned.category || ''
       const type = planned.type || ''
@@ -1620,11 +1663,17 @@ export const IntervalsService = {
         }
       },
       select: {
+        externalUserId: true,
         ingestWorkouts: true,
         settings: true
       }
     })
-    const intervalsSettings = (integration?.settings as Record<string, any> | null) || {}
+    // The athlete may have disconnected, or connected another account, since the event was queued.
+    const athleteId = intervalEvent?.athlete_id
+    if (!integration || (athleteId && String(athleteId) !== integration.externalUserId)) {
+      return { handled: false, message: 'The Intervals.icu account is no longer connected' }
+    }
+    const intervalsSettings = (integration.settings as Record<string, any> | null) || {}
     const wellnessEnabled = shouldIngestWellness(intervalsSettings)
 
     switch (type) {
@@ -1632,7 +1681,7 @@ export const IntervalsService = {
       case 'ACTIVITY_ANALYZED':
       case 'ACTIVITY_ACHIEVEMENTS':
       case 'ACTIVITY_UPDATED': {
-        if (integration && !integration.ingestWorkouts) {
+        if (!integration.ingestWorkouts) {
           break
         }
 
@@ -1647,10 +1696,14 @@ export const IntervalsService = {
           break
         }
 
-        if (!hasDateForActivityUpsert(activity)) {
+        const hasDate = hasDateForActivityUpsert(activity)
+        if (!hasDate) {
           console.warn(
             `[IntervalsService] ${type} payload missing usable activity date for activity ${activityId}; attempting detailed fetch`
           )
+        }
+        // Without stream_types nothing says whether there are streams to read.
+        if (!hasDate || activity.stream_types === undefined) {
           activity = await fetchDetailedIntervalsActivityIfNeeded(userId, activityId, activity)
         }
 
@@ -1658,8 +1711,6 @@ export const IntervalsService = {
 
         // Fast path: payload contains enough data to upsert the workout directly.
         if (activityId && activity && hasDateForActivityUpsert(activity)) {
-          const normalized = normalizeIntervalsWorkout(activity, userId)
-
           // Link to Planned Workout if paired in Intervals.icu
           let pairedPlannedWorkoutId: string | null = null
           if (activity.paired_event_id) {
@@ -1676,13 +1727,7 @@ export const IntervalsService = {
             pairedPlannedWorkoutId = plannedWorkout?.id ?? null
           }
 
-          const { record } = await workoutRepository.upsert(
-            userId,
-            'intervals',
-            normalized.externalId,
-            normalized,
-            normalized
-          )
+          const { record } = await upsertIntervalsActivity(userId, activity)
 
           if (pairedPlannedWorkoutId) {
             await linkWorkoutToPairedPlannedWorkout(userId, record.id, pairedPlannedWorkoutId)
@@ -1969,10 +2014,12 @@ export const IntervalsService = {
             }
           })
           const existingMap = new Map(existingWorkouts.map((w) => [w.externalId, w]))
+          const removedIds = await findUnconfirmedRemovals(userId)
 
           for (const planned of changedEvents) {
             if (!planned?.id) continue
             if (planned.name === 'Weekly') continue
+            if (removedIds.has(String(planned.id)) && !existingMap.has(String(planned.id))) continue
 
             const category = planned.category || ''
             const workoutType = planned.type || ''

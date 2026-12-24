@@ -78,7 +78,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  await logWebhookRequest({
+  const logged = await logWebhookRequest({
     provider: `oauth-generic`,
     // Metadata for the generic worker - must be final at creation time.
     eventType: oauthWebhookEventType(app),
@@ -88,6 +88,11 @@ export default defineEventHandler(async (event) => {
     status: 'PENDING',
     secretStatus
   })
+
+  // Only acknowledge a stored event, so that the app sends the others again
+  if (!logged) {
+    throw createError({ statusCode: 503, statusMessage: 'Event not stored' })
+  }
 
   return {
     status: 'success',

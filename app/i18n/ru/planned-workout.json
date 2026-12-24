@@ -228,6 +228,7 @@
   "detail_note_imported": "Импортированная тренировка: сгенерируйте заново или измените её, чтобы Coach Watts пересобрал её по текущим настройкам.",
   "detail_toast_deleted": "Тренировка удалена",
   "detail_toast_deleted_desc": "Запланированная тренировка удалена.",
+  "toast_removal_pending_desc": "Удалено из Coach Watts. Скоро будет удалено и из Intervals.icu.",
   "detail_toast_delete_failed": "Ошибка удаления",
   "detail_toast_delete_failed_desc": "Не удалось удалить тренировку",
   "detail_toast_published": "Опубликовано",

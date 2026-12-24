@@ -2249,13 +2249,14 @@
     if (!workout.value?.id) return
     deleting.value = true
     try {
-      await ($fetch as any)(`/api/planned-workouts/${workout.value.id}`, {
+      const response: any = await ($fetch as any)(`/api/planned-workouts/${workout.value.id}`, {
         method: 'DELETE'
       })
+      const pending = response?.syncStatus === 'pending'
       toast.add({
         title: t.value('detail_toast_deleted'),
-        description: t.value('detail_toast_deleted_desc'),
-        color: 'success'
+        description: t.value(pending ? 'toast_removal_pending_desc' : 'detail_toast_deleted_desc'),
+        color: pending ? 'warning' : 'success'
       })
       showDeleteModal.value = false
       router.push('/activities') // Or wherever appropriate

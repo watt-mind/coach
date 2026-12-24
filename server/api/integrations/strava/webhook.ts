@@ -44,13 +44,18 @@ export default defineEventHandler(async (event) => {
     const headers = getRequestHeaders(event)
 
     // Log receipt - set status to PENDING for the worker poller to pick up
-    await logWebhookRequest({
+    const logged = await logWebhookRequest({
       provider: 'strava',
       eventType: body?.object_type ? `${body.object_type}:${body.aspect_type}` : 'UNKNOWN',
       payload: body,
       headers,
       status: 'PENDING'
     })
+
+    // Only acknowledge a stored event, so that Strava sends the others again
+    if (!logged) {
+      throw createError({ statusCode: 503, statusMessage: 'Event not stored' })
+    }
 
     return 'OK'
   }

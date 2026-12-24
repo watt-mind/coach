@@ -528,6 +528,7 @@
   "danger_toast_future_cleared_desc": "{count, plural, one {Удалена # будущая тренировка.} few {Удалены # будущие тренировки.} many {Удалено # будущих тренировок.} other {Удалено # будущей тренировки.}}",
   "danger_toast_future_failed": "Не удалось удалить будущие тренировки.",
   "danger_toast_past_cleared_desc": "{count, plural, one {Удалена # прошлая тренировка.} few {Удалены # прошлые тренировки.} many {Удалено # прошлых тренировок.} other {Удалено # прошлой тренировки.}}",
+  "danger_toast_removal_pending": "Некоторые скоро будут удалены из Intervals.icu.",
   "danger_toast_past_failed": "Не удалось удалить прошлые тренировки.",
   "danger_toast_orphaned_cleared_title": "«Осиротевшие» тренировки удалены",
   "danger_toast_orphaned_cleared_desc": "Удалено «осиротевших» запланированных тренировок: локальных — {local}, внешних — {remote}.",

@@ -3,6 +3,7 @@ import {
   createIntervalsPlannedWorkout,
   normalizeIntervalsPlannedWorkout,
   normalizeIntervalsSportType,
+  buildIntervalsWorkoutUpdate,
   normalizeIntervalsWorkout,
   cleanIntervalsDescription,
   normalizeIntervalsWellness,
@@ -106,6 +107,60 @@ It has multiple lines.
       expect(result.durationSec).toBe(10800)
       expect((result.structuredWorkout as any)?.duration).toBe(10800)
       expect(result.structuredWorkout!.steps[0].durationSeconds).toBe(1200)
+    })
+  })
+
+  describe('buildIntervalsWorkoutUpdate (CW-1222)', () => {
+    const update = (fields: object, stored: object = {}) => {
+      const activity = { id: 'i1', start_date: '2026-06-08T10:00:00Z', ...fields } as any
+      return buildIntervalsWorkoutUpdate(activity, USER_ID, {
+        tags: ['local-tag', 'icu:old'],
+        rawJson: { icu_intervals: [1], ...stored }
+      })
+    }
+
+    it('does not replace a value with one from a lesser source', () => {
+      expect(update({ elapsed_time: 4100 }, { moving_time: 3600 })).toMatchObject({
+        durationSec: 3600,
+        elapsedTimeSec: 4100
+      })
+      expect(update({ average_watts: 150 }, { icu_average_watts: 210 }).averageWatts).toBe(210)
+    })
+
+    it('still sees that the stored altitude data is invalid', () => {
+      expect(update({ total_elevation_gain: 900 }, { min_altitude: -500 }).elevationGain).toBeNull()
+    })
+
+    it('changes only what Intervals.icu sent', () => {
+      const activity = { id: 'i1', start_date: '2026-06-08T10:00:00Z', name: 'New name' }
+      expect(update({ name: 'New name' })).toEqual({
+        date: new Date('2026-06-08T10:00:00Z'),
+        title: 'New name',
+        tags: ['icu:old', 'local-tag'],
+        rawJson: { icu_intervals: [1], ...activity }
+      })
+    })
+
+    it('replaces the tags of Intervals.icu and keeps the local ones', () => {
+      expect(update({ tags: ['New'] }).tags).toEqual(['icu:new', 'local-tag'])
+    })
+
+    it('clears a value that was removed, but not what the athlete rated here', () => {
+      const changes = update({ average_watts: null, icu_training_load: 80, feel: null })
+      expect(changes).toMatchObject({ averageWatts: null, trainingLoad: 80, tss: null })
+      expect(changes).not.toHaveProperty('feel')
+    })
+
+    it('knows where every value comes from', () => {
+      const activity = { id: 'i1', start_date: '2026-06-08T10:00:00Z' } as any
+      const sent = new Proxy(activity, { get: (target, key) => target[key] ?? 1 })
+      const all = normalizeIntervalsWorkout(activity, USER_ID)
+      const notSent = ['userId', 'externalId', 'source', 'commute', 'isPrivate', 'gearId']
+      expect(Object.keys(buildIntervalsWorkoutUpdate(sent, USER_ID, {})).sort()).toEqual(
+        Object.keys(all)
+          .filter((key) => !notSent.includes(key))
+          .sort()
+      )
     })
   })
 
