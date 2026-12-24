@@ -226,7 +226,7 @@
             processors who assist in operating our Service:
           </p>
           <ul class="list-disc pl-5 space-y-2 mt-2">
-            <li><strong>Hosting:</strong> NewPush Kft., Hungary (servers and database).</li>
+            <li><strong>Hosting:</strong> NewPush Europe Kft., Hungary (servers and database).</li>
             <li><strong>Network Security and Delivery:</strong> Cloudflare.</li>
             <li><strong>AI Processing:</strong> Google (Gemini API).</li>
             <li>
