@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client'
 import type { Integration } from '@prisma/client'
 import { registerTaskHandler } from '../task-registry'
 import { prisma } from '../db'
@@ -29,6 +30,7 @@ import {
 import {
   parseFitFile,
   normalizeFitSession,
+  splitFitSessions,
   reconstructSessionFromRecords,
   extractFitStreams,
   extractFitExtrasMeta,
@@ -391,6 +393,11 @@ async function deleteRejectedIntegration(integration: Integration) {
   }
   if (!current) return 'deleted'
   throw new Error('the connection kept changing')
+}
+
+/** Whether Garmin describes the activity as a multisport activity or as a part of one. */
+function isMultisportSummary(summary: any): boolean {
+  return Boolean(summary?.parentSummaryId) || summary?.isParent === true
 }
 
 export const GarminService = {
@@ -913,6 +920,14 @@ export const GarminService = {
         rawJson: record
       }
 
+      const earlier = isMultisportSummary(record)
+        ? await prisma.workout.findFirst({
+            where: { userId, source: 'garmin', externalId },
+            select: { rawJson: true }
+          })
+        : null
+      const wasMultisport = !earlier || isMultisportSummary(earlier.rawJson)
+
       const upserted = await workoutRepository.upsert(
         userId,
         'garmin',
@@ -920,6 +935,20 @@ export const GarminService = {
         workoutData,
         workoutData
       )
+
+      if (earlier) {
+        try {
+          // A part that still holds several sessions is one whose earlier split failed.
+          if (
+            !wasMultisport ||
+            (record.parentSummaryId && (await this.holdsSeveralSessions(upserted.record.id)))
+          ) {
+            await this.reingestMultisportFile(userId, upserted.record.id, externalId)
+          }
+        } catch (e) {
+          console.error(`[GarminService] Failed to split the stored file of ${externalId}`, e)
+        }
+      }
 
       // Try to fetch streams (FIT file) if not already present
       if (upserted.record) {
@@ -995,6 +1024,23 @@ export const GarminService = {
           const buffer = await fetchGarminActivityFileByCallbackUrl(integration, callbackUrl)
           const primaryExternalId = candidateExternalIds[0] || 'unknown'
           const fitData = await parseFitFile(buffer)
+
+          // The summary may have been stored during the download. It knows more than the file.
+          workout = await prisma.workout.findFirst({
+            where: { userId, source: 'garmin', externalId: { in: candidateExternalIds } },
+            orderBy: { date: 'desc' }
+          })
+          if (workout) {
+            await this.ingestFitArtifactsForWorkout(
+              userId,
+              workout.id,
+              workout.externalId,
+              buffer,
+              fitData
+            )
+            continue
+          }
+
           let session = fitData.sessions[0]
           if (!session && fitData.records && fitData.records.length > 0) {
             session = reconstructSessionFromRecords(fitData.records)
@@ -1136,12 +1182,73 @@ export const GarminService = {
     return null
   },
 
+  /**
+   * Garmin sends a triathlon as one activity plus one per sport. When the file of such a part holds
+   * all sessions, only the one that starts with the workout belongs to it. Without a match nothing
+   * does, because the values of another sport would be wrong. Null for every other file.
+   */
+  async selectMultisportPart(workoutId: string, fitData: FitData) {
+    if ((fitData.sessions?.length ?? 0) < 2) return null
+
+    const workout = await prisma.workout.findUnique({
+      where: { id: workoutId },
+      select: { date: true, rawJson: true }
+    })
+    const summary = workout?.rawJson as Record<string, any> | null | undefined
+    if (!workout || !isMultisportSummary(summary)) return null
+    // The first session of a whole triathlon says nothing about the rest.
+    if (!summary?.parentSummaryId) return { data: fitData, session: null }
+
+    const gapOf = (session: any) =>
+      Math.abs(new Date(session.start_time).getTime() - workout.date.getTime())
+    const closest = fitData.sessions.reduce((a: any, b: any) => (gapOf(b) < gapOf(a) ? b : a))
+    const part =
+      gapOf(closest) <= 60_000
+        ? splitFitSessions(fitData).find(({ session }) => session === closest)
+        : undefined
+    return part
+      ? { data: part.fitData, session: part.session }
+      : { data: { ...fitData, sessions: [], laps: [], events: [], records: [] }, session: null }
+  },
+
+  /**
+   * A file that arrived before the summary was stored as if it were one activity. Now that Garmin
+   * says what the workout is, store the file again and undo links that were based on the old values.
+   */
+  async reingestMultisportFile(userId: string, workoutId: string, externalId: string) {
+    const file = await prisma.fitFile.findUnique({
+      where: { workoutId },
+      select: { fileData: true }
+    })
+    if (!file) return
+
+    await prisma.workout.update({
+      where: { id: workoutId },
+      data: { isDuplicate: false, duplicateOf: null }
+    })
+    await this.ingestFitArtifactsForWorkout(
+      userId,
+      workoutId,
+      externalId,
+      Buffer.from(file.fileData),
+      undefined,
+      true
+    )
+  },
+
+  async holdsSeveralSessions(workoutId: string): Promise<boolean> {
+    const metas = await workoutStreamRepository.findExtrasMetaByWorkoutIds([workoutId])
+    const meta = metas.get(workoutId) as { counts?: { sessions?: number } } | undefined
+    return (meta?.counts?.sessions ?? 0) > 1
+  },
+
   async ingestFitArtifactsForWorkout(
     userId: string,
     workoutId: string,
     externalId: string,
     buffer: Buffer,
-    preParsed?: FitData
+    preParsed?: FitData,
+    replacesOtherSession = false
   ) {
     const hash = crypto.createHash('sha256').update(buffer).digest('hex')
 
@@ -1163,17 +1270,29 @@ export const GarminService = {
 
     const fitData = preParsed ?? (await parseFitFile(buffer))
     try {
-      const streams = extractFitStreams(fitData.records)
-      const extrasMeta = extractFitExtrasMeta(fitData)
+      const multisport = await this.selectMultisportPart(workoutId, fitData)
+      const data = multisport?.data ?? fitData
+      const streams = extractFitStreams(data.records)
+      const extrasMeta = extractFitExtrasMeta(data)
       const fitDeviceName = inferDeviceNameFromFitData(fitData)
 
       // Activity summaries carry no power, so take it from the FIT session when it has any.
-      const session = fitData.sessions?.[0] ?? reconstructSessionFromRecords(fitData.records)
+      const session = multisport
+        ? multisport.session
+        : (data.sessions?.[0] ?? reconstructSessionFromRecords(data.records))
       const fitMetrics = session
         ? normalizeFitSession(session, userId, `garmin_${externalId}.fit`)
         : null
 
       const workoutUpdate = {
+        // The file came before the summary, so these may be of another session.
+        ...(replacesOtherSession &&
+          multisport && {
+            averageWatts: null,
+            maxWatts: null,
+            normalizedPower: null,
+            tss: fitMetrics?.tss ?? null
+          }),
         ...(fitDeviceName && { deviceName: fitDeviceName }),
         ...(fitMetrics?.averageWatts && { averageWatts: fitMetrics.averageWatts }),
         ...(fitMetrics?.maxWatts && { maxWatts: fitMetrics.maxWatts }),
@@ -1185,7 +1304,8 @@ export const GarminService = {
 
       await workoutStreamRepository.upsert(workoutId, {
         ...streams,
-        extrasMeta
+        extrasMeta,
+        ...(replacesOtherSession && { powerZoneTimes: Prisma.DbNull })
       })
     } finally {
       releaseFitData(fitData)

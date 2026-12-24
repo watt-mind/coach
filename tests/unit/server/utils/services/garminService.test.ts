@@ -1581,7 +1581,9 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
         update: vi.fn(async ({ data }: any) => Object.assign(row!, data))
       },
       fitFile: {
-        findUnique: vi.fn(async () => (hasFile ? { id: 'file-1' } : null)),
+        findUnique: vi.fn(async () =>
+          hasFile ? { id: 'file-1', fileData: Buffer.from('fit') } : null
+        ),
         upsert: vi.fn(async () => {
           hasFile = true
         })
@@ -1623,6 +1625,127 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
     expect(streamUpsert).toHaveBeenCalledTimes(1)
     // The parsed file is released once it has been stored.
     expect(fit.sessions).toHaveLength(0)
+  })
+
+  describe('with all sessions of a triathlon in the file (CW-1178)', () => {
+    const at = (min: number) => new Date(1700000000000 + min * 60_000)
+    beforeEach(async () => {
+      // Every read gives a fresh result, because it is released once stored.
+      const fitModule = await import('../../../../../server/utils/fit')
+      vi.spyOn(fitModule, 'parseFitFile').mockImplementation(
+        async () => structuredClone(fit) as any
+      )
+      const session = (sport: string, min: number, avg_power?: number) => ({
+        sport,
+        start_time: at(min),
+        total_timer_time: 600,
+        total_elapsed_time: 600,
+        avg_power
+      })
+      fit.sessions = [session('swimming', -12), session('cycling', 0, 200)]
+      fit.records = [-11, 1, 2].map((min) => ({ timestamp: at(min), heart_rate: 120 + min }))
+    })
+
+    afterEach(() => {
+      delete (summary as any).parentSummaryId
+      delete (summary as any).isParent
+    })
+    const lastStreams = () => (streamUpsert.mock.calls.at(-1) as any)[1]
+
+    it.each([[['summary', 'fit']], [['fit', 'summary', 'fit']]] as (keyof typeof steps)[][][])(
+      'stores only the session of a part for %s',
+      async (order) => {
+        Object.assign(summary, { parentSummaryId: 900 })
+        for (const step of order) await steps[step]()
+        expect(row).toMatchObject({ averageWatts: 200 })
+        expect(lastStreams().heartrate).toEqual([121, 122])
+      }
+    )
+
+    it('undoes a merge from before the summary only once', async () => {
+      await steps.fit()
+      Object.assign(row!, { isDuplicate: true, duplicateOf: 'other' })
+      Object.assign(summary, { parentSummaryId: 900 })
+      await steps.summary()
+      expect(row).toMatchObject({ isDuplicate: false, duplicateOf: null })
+
+      Object.assign(row!, { isDuplicate: true, duplicateOf: 'other' })
+      await steps.summary()
+      expect(row).toMatchObject({ isDuplicate: true, duplicateOf: 'other' })
+    })
+
+    it('replaces the training load of another session', async () => {
+      Object.assign(fit.sessions[0], { training_stress_score: 90 })
+      await steps.fit()
+      expect(row).toMatchObject({ tss: 90 })
+      Object.assign(summary, { parentSummaryId: 900 })
+      await steps.summary()
+      expect(row!.tss).toBeNull()
+    })
+
+    it('keeps power that is already known when the file has none', async () => {
+      Object.assign(summary, { parentSummaryId: 900 })
+      await steps.summary()
+      Object.assign(row!, power)
+      delete fit.sessions[1].avg_power
+      await steps.fit()
+      expect(row).toMatchObject(power)
+    })
+
+    it('splits the file on the next summary when the first try failed', async () => {
+      const { workoutStreamRepository } =
+        await import('../../../../../server/utils/repositories/workoutStreamRepository')
+      vi.spyOn(workoutStreamRepository, 'findExtrasMetaByWorkoutIds').mockImplementation(
+        async () => new Map([['workout-1', lastStreams().extrasMeta]])
+      )
+      await steps.fit()
+      Object.assign(summary, { parentSummaryId: 900 })
+      const fitModule = await import('../../../../../server/utils/fit')
+      vi.mocked(fitModule.parseFitFile).mockRejectedValueOnce(new Error('timeout'))
+      await steps.summary()
+      expect(lastStreams().heartrate).toHaveLength(3)
+      await steps.summary()
+      expect(lastStreams().heartrate).toEqual([121, 122])
+      await steps.summary()
+      expect(streamUpsert).toHaveBeenCalledTimes(2)
+    })
+
+    it('keeps a summary that was stored during the download', async () => {
+      Object.assign(summary, { parentSummaryId: 900 })
+      const garmin = await import('../../../../../server/utils/garmin')
+      vi.mocked(garmin.fetchGarminActivityFileByCallbackUrl).mockImplementationOnce(async () => {
+        await steps.summary()
+        return Buffer.from('fit')
+      })
+      await steps.fit()
+      expect(row).toMatchObject({ rawJson: { parentSummaryId: 900 }, averageWatts: 200 })
+      expect(lastStreams().heartrate).toEqual([121, 122])
+    })
+
+    it.each([
+      ['a short transition', 45_000, 'transition'],
+      ['a start that fits no session', 5 * 60_000, 'swimming']
+    ])('stores nothing of another sport for %s', async (_, gap, sport) => {
+      Object.assign(summary, { parentSummaryId: 900 })
+      const first = { ...fit.sessions[0], sport, start_time: new Date(1700000000000) }
+      fit.sessions = [first, { ...fit.sessions[1], start_time: new Date(1700000000000 + gap) }]
+      if (sport !== 'transition') first.start_time = new Date(1700000000000 - gap)
+      await steps.summary()
+      await steps.fit()
+      expect(row!.averageWatts ?? null).toBeNull()
+      expect(lastStreams().heartrate).toEqual([])
+    })
+
+    it.each([[['summary', 'fit']], [['fit', 'summary']]] as (keyof typeof steps)[][][])(
+      'takes no power of a single session for the whole for %s',
+      async (order) => {
+        fit.sessions.reverse()
+        Object.assign(summary, { isParent: true })
+        for (const step of order) await steps[step]()
+        expect(row!.averageWatts ?? null).toBeNull()
+        expect(lastStreams().heartrate).toHaveLength(3)
+      }
+    )
   })
 
   it('keeps existing power when the FIT file has none', async () => {

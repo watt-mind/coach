@@ -1,7 +1,7 @@
 import { Command } from 'commander'
 import chalk from 'chalk'
 import 'dotenv/config'
-import { PrismaClient } from '@prisma/client'
+import { Prisma, PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
 import {
@@ -59,6 +59,24 @@ function describeError(error: unknown): string {
   return [name, code].filter(Boolean).join(' ') || 'unknown error'
 }
 
+/** Adds what names the parts of a Garmin triathlon, without loading every activity summary. */
+async function withGarminParents<T extends { id: string }>(
+  prisma: PrismaClient,
+  userId: string,
+  workouts: T[]
+): Promise<T[]> {
+  const parts = await prisma.workout.findMany({
+    where: {
+      userId,
+      source: 'garmin',
+      rawJson: { path: ['parentSummaryId'], not: Prisma.AnyNull }
+    },
+    select: { id: true, rawJson: true }
+  })
+  const rawJsonById = new Map(parts.map((part) => [part.id, part.rawJson]))
+  return workouts.map((w) => (rawJsonById.has(w.id) ? { ...w, rawJson: rawJsonById.get(w.id) } : w))
+}
+
 async function loadPlan(prisma: PrismaClient, userId: string) {
   // Groups depend on the order: use the one of the deduplication task.
   const orderBy = { date: 'desc' } as const
@@ -67,7 +85,9 @@ async function loadPlan(prisma: PrismaClient, userId: string) {
     select: MATCHING_FIELDS,
     orderBy
   })
-  const { issues } = deduplicationService.planDuplicateRepair(light)
+  const { issues } = deduplicationService.planDuplicateRepair(
+    await withGarminParents(prisma, userId, light)
+  )
   if (issues.length === 0) return null
 
   const records = await prisma.workout.findMany({
@@ -76,7 +96,11 @@ async function loadPlan(prisma: PrismaClient, userId: string) {
     include: { exercises: { select: { id: true } } },
     orderBy
   })
-  const workouts = await attachStreamsToWorkouts(records, { fields: [] })
+  const workouts = await withGarminParents(
+    prisma,
+    userId,
+    await attachStreamsToWorkouts(records, { fields: [] })
+  )
   const plan = deduplicationService.planDuplicateRepair(workouts)
   return { ...plan, workoutsById: new Map(workouts.map((w) => [w.id, w])) }
 }

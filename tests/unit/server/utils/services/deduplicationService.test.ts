@@ -1033,6 +1033,92 @@ describe('deduplicationService with a whole copy of a split FIT file (CW-1137)',
     expect(tx.workoutExercise.updateMany).not.toHaveBeenCalled()
   })
 
+  describe('sent by Garmin as one activity plus its parts (CW-1178)', () => {
+    const part = (n: number, type: string, start: number, length: number, extra = {}) =>
+      leg(n, type, start, length, {
+        id: `part-${n}`,
+        source: 'garmin',
+        externalId: `90${n}`,
+        rawJson: { parentSummaryId: 900 },
+        ...extra
+      })
+    const parent = (extra = {}) =>
+      whole({
+        id: 'parent',
+        source: 'garmin',
+        externalId: '900',
+        type: 'Other',
+        // Garmin's own total can differ from the sum of the parts.
+        durationSec: 80 * 60,
+        rawJson: { isParent: true },
+        ...extra
+      })
+    const parts = () => [part(1, 'Swim', 0, 10), part(2, 'Ride', 12, 20), part(3, 'Run', 33, 15)]
+
+    it.each([
+      ['first', () => [parent(), ...parts()]],
+      ['last', () => [...parts(), parent()]]
+    ])('hides the whole and keeps the parts when it is listed %s', async (_, rows) => {
+      const { runs, visible } = await runUntilStable(rows())
+      expect(visible).toEqual(['part-1', 'part-2', 'part-3'])
+      expect(runs).toBe(1)
+    })
+
+    it('keeps the whole when no part arrived, or only one', async () => {
+      expect((await runUntilStable([parent()])).visible).toEqual(['parent'])
+      const { visible } = await runUntilStable([parent(), part(1, 'Swim', 0, 10)])
+      expect(visible).toEqual(['parent', 'part-1'])
+    })
+
+    it('hides the whole of another provider too, and leaves other activities alone', async () => {
+      const other = part(7, 'Run', 300, 30, { id: 'other', externalId: '777', rawJson: {} })
+      const { visible } = await runUntilStable([whole(), parent(), ...parts(), other])
+      expect(visible).toEqual(['other', 'part-1', 'part-2', 'part-3'])
+    })
+
+    it('hides a copy of the whole whose length fits Garmin, not the sum of the parts', async () => {
+      const copy = whole({ durationSec: 80 * 60 })
+      const { visible } = await runUntilStable([copy, parent(), ...parts()])
+      expect(visible).toEqual(['part-1', 'part-2', 'part-3'])
+    })
+
+    it('leaves a copy of one long part with that part', async () => {
+      const rows = [
+        parent({ durationSec: 250 * 60 }),
+        part(1, 'Run', 0, 8),
+        part(2, 'Ride', 10, 240),
+        whole({ date: minutes(10), durationSec: 240 * 60 })
+      ]
+      await runUntilStable(rows)
+      const copies = rows.filter((row) => ['part-2', 'whole'].includes(row.id))
+      expect(copies.filter((row) => !row.isDuplicate)).toHaveLength(1)
+      expect(copies.find((row) => row.isDuplicate)).toMatchObject({
+        duplicateOf: copies.find((row) => !row.isDuplicate)!.id
+      })
+    })
+
+    it('plans to show parts again that were merged with each other', () => {
+      const runs = [part(1, 'Run', 0, 20), part(2, 'Run', 21, 20)]
+      Object.assign(runs[0]!, { isDuplicate: true, duplicateOf: 'part-2' })
+      const plan = deduplicationService.planDuplicateRepair(runs)
+      expect(plan.issues).toEqual([{ id: 'part-1', issue: 'separate_recording' }])
+      expect(plan.toShow).toEqual(['part-1'])
+    })
+
+    it('plans to show parts again that were merged into the whole', () => {
+      const hidden = { isDuplicate: true, duplicateOf: 'parent' }
+      const rows = [
+        parent({ durationSec: 41 * 60, type: 'Run' }),
+        part(1, 'Run', 0, 20, hidden),
+        part(2, 'Run', 21, 20, hidden)
+      ]
+      const plan = deduplicationService.planDuplicateRepair(rows)
+      expect(plan.issues.map(({ id }) => id).sort()).toEqual(['part-1', 'part-2'])
+      expect(plan.merges).toHaveLength(1)
+      expect(plan.merges[0]).toMatchObject({ bestWorkoutId: 'part-1', toDelete: ['parent'] })
+    })
+  })
+
   it('shows a leg again that an earlier run hid behind the whole copy', async () => {
     const [ride, run] = brick()
     const rows = [{ ...ride!, isDuplicate: true, duplicateOf: 'whole' }, run!, whole()]
