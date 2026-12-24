@@ -439,6 +439,15 @@ async function saveQueuedWorkoutEventId(integration: any, workoutId: string, ext
       await deleteIntervalsPlannedWorkout(integration, externalId)
     } catch (cleanupError) {
       console.error(`Failed to take back Intervals.icu event ${externalId}:`, cleanupError)
+      if (!isIntervalsMissingEventError(cleanupError)) {
+        await queueSyncOperation({
+          userId: integration.userId,
+          entityType: 'planned_workout',
+          entityId: workoutId,
+          operation: 'DELETE',
+          payload: { id: workoutId, externalId }
+        }).catch(() => {}) // Logged there; the first error is the one to report.
+      }
     }
     throw error
   }

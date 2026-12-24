@@ -194,9 +194,42 @@ export const teamRepository = {
   },
 
   async removeTeamMember(teamId: string, userId: string) {
-    return await (prisma as any).teamMember.delete({
-      where: { teamId_userId: { teamId, userId } }
-    })
+    const [, member] = await prisma.$transaction([
+      prisma.athleteGroupMember.deleteMany({ where: { athleteId: userId, group: { teamId } } }),
+      prisma.teamMember.delete({ where: { teamId_userId: { teamId, userId } } })
+    ])
+    return member
+  },
+
+  /**
+   * Which of these athletes may still be shown in a group of the team: its members, and athletes
+   * coached by its staff. A group row can outlive both.
+   */
+  async filterTeamGroupAthletes(teamId: string, athleteIds: string[]) {
+    if (athleteIds.length === 0) return []
+    const [members, relationships] = await Promise.all([
+      prisma.teamMember.findMany({
+        where: { teamId, userId: { in: athleteIds }, status: 'ACTIVE' },
+        select: { userId: true }
+      }),
+      prisma.coachingRelationship.findMany({
+        where: {
+          athleteId: { in: athleteIds },
+          status: 'ACTIVE',
+          coach: {
+            teamMemberships: {
+              some: { teamId, status: 'ACTIVE', role: { in: ['OWNER', 'ADMIN', 'COACH'] } }
+            }
+          }
+        },
+        select: { athleteId: true }
+      })
+    ])
+    const allowed = new Set([
+      ...members.map((member) => member.userId),
+      ...relationships.map((relationship) => relationship.athleteId)
+    ])
+    return athleteIds.filter((id) => allowed.has(id))
   },
 
   /**

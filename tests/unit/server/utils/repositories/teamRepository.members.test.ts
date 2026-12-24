@@ -1,12 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { teamRepository } from '../../../../../server/utils/repositories/teamRepository'
+import { prisma } from '../../../../../server/utils/db'
 import { coachingRepository } from '../../../../../server/utils/repositories/coachingRepository'
 
 const members = vi.hoisted(() => new Map<string, any>())
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
+    $transaction: vi.fn(async (steps: any[]) => Promise.all(steps)),
+    athleteGroupMember: { deleteMany: vi.fn(async () => ({ count: 1 })) },
     teamMember: {
+      delete: vi.fn(async ({ where }: any) => {
+        const member = members.get(where.teamId_userId.userId)
+        members.delete(where.teamId_userId.userId)
+        return member
+      }),
       findUnique: vi.fn(async ({ where }: any) => members.get(where.teamId_userId.userId) ?? null),
       updateMany: vi.fn(async ({ where, data }: any) => {
         const member = members.get(where.userId)
@@ -62,5 +70,20 @@ describe.each(Object.entries(paths))('teamRepository %s', (_name, add) => {
     members.set('target', { userId: 'target', role: 'ADMIN', status: 'INACTIVE' })
 
     await expect(add()).resolves.toMatchObject({ role: 'ATHLETE', status: 'ACTIVE' })
+  })
+})
+
+describe('teamRepository.removeTeamMember', () => {
+  it("also takes the athlete out of the team's groups", async () => {
+    members.set('target', { userId: 'target', role: 'ATHLETE', status: 'ACTIVE' })
+
+    await expect(teamRepository.removeTeamMember('team-1', 'target')).resolves.toMatchObject({
+      userId: 'target'
+    })
+
+    expect(members.has('target')).toBe(false)
+    expect(prisma.athleteGroupMember.deleteMany).toHaveBeenCalledWith({
+      where: { athleteId: 'target', group: { teamId: 'team-1' } }
+    })
   })
 })

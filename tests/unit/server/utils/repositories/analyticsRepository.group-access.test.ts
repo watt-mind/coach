@@ -6,7 +6,8 @@ import {
 
 const db = vi.hoisted(() => ({
   athleteGroup: { findUnique: vi.fn() },
-  coachingRelationship: { findMany: vi.fn() }
+  coachingRelationship: { findMany: vi.fn() },
+  teamMember: { findMany: vi.fn() }
 }))
 vi.mock('../../../../../server/utils/db', () => ({ prisma: db }))
 
@@ -114,7 +115,27 @@ describe('private group analytics access', () => {
       teamId: 'team',
       members: [{ athleteId: 'team-athlete' }]
     })
+    db.teamMember.findMany.mockResolvedValue([{ userId: 'team-athlete' }])
     expect(await analyticsRepository.resolveTargetUserIds('coach', scope)).toEqual(['team-athlete'])
-    expect(db.coachingRelationship.findMany).not.toHaveBeenCalled()
+  })
+})
+
+describe('team group analytics access', () => {
+  it('leaves out athletes who are neither in the team nor coached by its staff', async () => {
+    db.athleteGroup.findUnique.mockResolvedValue({
+      teamId: 'team',
+      members: [{ athleteId: 'member' }, { athleteId: 'removed' }, { athleteId: 'coached' }]
+    })
+    db.teamMember.findMany.mockResolvedValue([{ userId: 'member' }])
+    db.coachingRelationship.findMany.mockResolvedValue([{ athleteId: 'coached' }])
+
+    await expect(analyticsRepository.resolveTargetUserIds('coach', scope)).resolves.toEqual([
+      'member',
+      'coached'
+    ])
+    expect(db.teamMember.findMany.mock.calls[0]![0].where).toMatchObject({
+      teamId: 'team',
+      status: 'ACTIVE'
+    })
   })
 })

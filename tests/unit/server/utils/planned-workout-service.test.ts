@@ -25,6 +25,7 @@ vi.mock('../../../../server/utils/intervals', () => ({
 
 vi.mock('../../../../server/utils/intervals-sync', () => ({
   queueSyncOperation: vi.fn(),
+  removeReplacedPlannedWorkoutsFromIntervals: vi.fn(),
   syncPlannedWorkoutToIntervals: vi.fn()
 }))
 
@@ -80,6 +81,36 @@ describe('normalizePlannedWorkoutDate', () => {
       await import('../../../../server/utils/planned-workout-service')
 
     expect(normalizePlannedWorkoutDate('2026-07-19').toISOString()).toBe('2026-07-19T00:00:00.000Z')
+  })
+})
+
+describe('updatePlannedWorkoutForUser publishing', () => {
+  it('takes the event back when the workout is deleted before the save', async () => {
+    const { plannedWorkoutRepository } =
+      await import('../../../../server/utils/repositories/plannedWorkoutRepository')
+    const { updatePlannedWorkoutForUser } =
+      await import('../../../../server/utils/planned-workout-service')
+    const { removeReplacedPlannedWorkoutsFromIntervals, syncPlannedWorkoutToIntervals } =
+      await import('../../../../server/utils/intervals-sync')
+    const { prisma } = await import('../../../../server/utils/db')
+    vi.mocked(prisma.integration.findFirst).mockResolvedValue({ settings: {} } as any)
+    vi.mocked(syncPlannedWorkoutToIntervals).mockResolvedValue({
+      synced: true,
+      result: { id: 77 }
+    } as any)
+    const workout = { id: 'w1', date: new Date('2026-07-13T00:00:00.000Z'), externalId: 'x' }
+    vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue(workout as any)
+    vi.mocked(plannedWorkoutRepository.update)
+      .mockResolvedValueOnce(workout as any)
+      .mockRejectedValueOnce(Object.assign(new Error('gone'), { code: 'P2025' }))
+
+    await expect(
+      updatePlannedWorkoutForUser('user-1', 'w1', { title: 'New' })
+    ).rejects.toMatchObject({ statusCode: 404 })
+
+    expect(removeReplacedPlannedWorkoutsFromIntervals).toHaveBeenCalledWith('user-1', [
+      { id: 'w1', externalId: '77' }
+    ])
   })
 })
 

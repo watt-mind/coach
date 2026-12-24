@@ -47,6 +47,14 @@ export default defineEventHandler(async (event) => {
       })
     }
 
+    const shownIds = new Set(
+      await teamRepository.filterTeamGroupAthletes(
+        group.teamId,
+        (group.members || []).map((member: any) => member.athleteId)
+      )
+    )
+    group.members = (group.members || []).filter((member: any) => shownIds.has(member.athleteId))
+
     // Non-staff (e.g. athletes) must not see other members' emails
     const isStaff = await teamRepository.checkTeamAccess(group.teamId, user.id, [
       'OWNER',

@@ -31,6 +31,10 @@ export function buildResolvedCoachStartPage(profile: any) {
     steps: Array.isArray(startPage.steps) ? startPage.steps : [],
     faq: Array.isArray(startPage.faq) ? startPage.faq : [],
     trustNote: startPage.trustNote || null,
+    noCommitmentBody: startPage.noCommitmentBody || null,
+    noCommitmentBullets: Array.isArray(startPage.noCommitmentBullets)
+      ? startPage.noCommitmentBullets
+      : [],
     form: {
       title: startPage.form?.title || null,
       intro: startPage.form?.intro || null,
@@ -75,7 +79,9 @@ export function buildCoachStartExperience(input: {
       introBody: shows('intro') ? startPage.introBody : null,
       steps: shows('expectations') ? startPage.steps : [],
       faq: shows('faq') ? startPage.faq : [],
-      trustNote: shows('proof') ? startPage.trustNote : null
+      trustNote: shows('proof') ? startPage.trustNote : null,
+      noCommitmentBody: shows('noCommitment') ? startPage.noCommitmentBody : null,
+      noCommitmentBullets: shows('noCommitment') ? startPage.noCommitmentBullets : []
     },
     proof: shows('proof')
       ? buildCoachProof(profile)

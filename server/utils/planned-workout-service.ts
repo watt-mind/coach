@@ -8,7 +8,11 @@ import {
   isIntervalsEventId,
   cleanIntervalsDescription
 } from './intervals'
-import { queueSyncOperation, syncPlannedWorkoutToIntervals } from './intervals-sync'
+import {
+  queueSyncOperation,
+  removeReplacedPlannedWorkoutsFromIntervals,
+  syncPlannedWorkoutToIntervals
+} from './intervals-sync'
 import { dispatchTask } from './task-dispatcher'
 import { NOT_COMPLETED } from './plan-logic'
 import { plannedWorkoutRepository } from './repositories/plannedWorkoutRepository'
@@ -541,15 +545,26 @@ export async function updatePlannedWorkoutForUser(userId: string, workoutId: str
       userId
     )
 
-    const finalWorkout = await plannedWorkoutRepository.update(workoutId, userId, {
-      syncStatus: syncResult.synced ? 'SYNCED' : 'PENDING',
-      lastSyncedAt: syncResult.synced ? new Date() : undefined,
-      syncError: syncResult.error || null,
-      ...(syncResult.synced &&
-        syncResult.result?.id && {
-          externalId: String(syncResult.result.id)
-        })
-    })
+    const finalWorkout = await plannedWorkoutRepository
+      .update(workoutId, userId, {
+        syncStatus: syncResult.synced ? 'SYNCED' : 'PENDING',
+        lastSyncedAt: syncResult.synced ? new Date() : undefined,
+        syncError: syncResult.error || null,
+        ...(syncResult.synced &&
+          syncResult.result?.id && {
+            externalId: String(syncResult.result.id)
+          })
+      })
+      .catch(async (error: any) => {
+        if (error?.code !== 'P2025') throw error
+        // The workout was deleted while it was being published: take the event back.
+        if (syncResult.synced && syncResult.result?.id) {
+          await removeReplacedPlannedWorkoutsFromIntervals(userId, [
+            { id: workoutId, externalId: String(syncResult.result.id) }
+          ])
+        }
+        throw createError({ statusCode: 404, message: 'Workout not found' })
+      })
 
     return {
       success: true,

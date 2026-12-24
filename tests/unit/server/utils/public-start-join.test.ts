@@ -10,11 +10,15 @@ const profileWith = (profileOn: boolean, startOn: boolean) => ({
   testimonials: [{ quote: 'Great' }],
   sections: ['specialties', 'credentials', 'testimonials'].map((type) => section(type, profileOn)),
   startPage: {
-    sections: ['intro', 'expectations', 'proof', 'faq'].map((type) => section(type, startOn)),
+    sections: ['intro', 'expectations', 'proof', 'faq', 'noCommitment'].map((type) =>
+      section(type, startOn)
+    ),
     introBody: 'Intro',
     steps: [{ id: 's1' }],
     faq: [{ id: 'q1' }],
-    trustNote: 'Trust'
+    trustNote: 'Trust',
+    noCommitmentBody: 'Free',
+    noCommitmentBullets: ['No payment']
   }
 })
 
@@ -40,7 +44,9 @@ describe('public start and join payloads (CW-1144)', () => {
       introBody: null,
       steps: [],
       faq: [],
-      trustNote: null
+      trustNote: null,
+      noCommitmentBody: null,
+      noCommitmentBullets: []
     })
   })
 
@@ -52,7 +58,9 @@ describe('public start and join payloads (CW-1144)', () => {
       introBody: 'Intro',
       steps: [{ id: 's1' }],
       faq: [{ id: 'q1' }],
-      trustNote: 'Trust'
+      trustNote: 'Trust',
+      noCommitmentBody: 'Free',
+      noCommitmentBullets: ['No payment']
     })
   })
 
