@@ -225,8 +225,14 @@ describe('Garmin permission helpers', () => {
   })
 
   it('keeps unknown permissions reported by Garmin', () => {
-    expect(reconcileGarminScopes('PARTNER_WRITE', ['MCT_EXPORT'])).toEqual(
-      new Set(['PARTNER_WRITE', 'MCT_EXPORT'])
+    expect(reconcileGarminScopes('PARTNER_WRITE', ['FUTURE_EXPORT'])).toEqual(
+      new Set(['PARTNER_WRITE', 'FUTURE_EXPORT'])
+    )
+  })
+
+  it('prunes a revoked menstrual cycle permission', () => {
+    expect(reconcileGarminScopes('PARTNER_WRITE MCT_EXPORT', [])).toEqual(
+      new Set(['PARTNER_WRITE'])
     )
   })
 
