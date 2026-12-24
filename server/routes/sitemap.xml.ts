@@ -67,6 +67,7 @@ export default defineEventHandler(async (event) => {
     { path: '/calendar', priority: 0.9, changefreq: 'daily' },
     { path: '/training-plans', priority: 0.8, changefreq: 'weekly' },
     { path: '/works-with', priority: 0.6, changefreq: 'monthly' },
+    { path: '/changelog', priority: 0.5, changefreq: 'weekly' },
     { path: '/documentation', priority: 0.5, changefreq: 'monthly' },
     { path: '/support', priority: 0.4, changefreq: 'monthly' },
     { path: '/privacy', priority: 0.3, changefreq: 'yearly' },

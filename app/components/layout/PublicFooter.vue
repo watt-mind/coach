@@ -9,6 +9,7 @@
     { label: t.value('nav.integrations'), to: localePath('/works-with') },
     { label: t.value('footer.events'), to: '/calendar' },
     { label: t.value('footer.docs'), to: '/documentation' },
+    { label: t.value('footer.changelog'), to: '/changelog' },
     { label: t.value('footer.support'), to: localePath('/support') },
     { label: t.value('footer.privacy'), to: '/privacy' },
     { label: t.value('footer.terms'), to: '/terms' },

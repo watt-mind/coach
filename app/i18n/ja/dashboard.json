@@ -374,6 +374,7 @@
   "recommendation_modal_why": "その理由は？",
   "recommendation_modal_accept": "変更を承認",
   "release_modal_ack": "OK",
+  "release_modal_all": "すべての変更を見る",
   "release_modal_desc": "このリリースの最新の機能、改善点、修正点の概要。",
   "release_modal_title": "Coach Wattsの新着情報",
   "score_desc_atl": "急性トレーニング負荷 (ATL) は、過去 7 日間のトレーニングに基づく短期的な疲労を表します。",
