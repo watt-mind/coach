@@ -12,7 +12,8 @@
     "monthly": "Mensuel",
     "per_month": "/ mois",
     "per_year": "/ an",
-    "save_pct": "Économisez {pct}%"
+    "save_pct": "Économisez {pct}%",
+    "price_per_mo": "{price}/mois"
   },
   "btn": {
     "choose_supporter": "Choisir Supporter",

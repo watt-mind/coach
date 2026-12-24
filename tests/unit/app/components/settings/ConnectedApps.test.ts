@@ -7,6 +7,14 @@ import { describe, expect, it, vi } from 'vitest'
 
 import ConnectedApps from '../../../../../app/components/settings/ConnectedApps.vue'
 
+vi.mock('@tolgee/vue', async (importOriginal) => {
+  const t = (key: string) => key
+  return {
+    ...(await importOriginal<Record<string, unknown>>()),
+    useTranslate: () => ({ t: Object.assign(t, { value: t }) })
+  }
+})
+
 mockNuxtImport('useAuth', () => () => ({ signIn: vi.fn() }))
 mockNuxtImport('useAnalytics', () => () => ({ trackIntegrationConnectStart: vi.fn() }))
 

@@ -205,85 +205,77 @@
             <!-- Score Cards -->
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-0 md:gap-4">
               <ScoreCard
-                title="Overall"
+                :title="t('score_overall')"
                 :score="nutritionTrendsData.summary?.avgOverall"
                 icon="i-heroicons-star"
                 color="yellow"
                 compact
-                explanation="Click for AI-generated insights"
+                :explanation="t('score_explanation_hint')"
                 @click="
                   () =>
                     nutritionTrendsData &&
-                    openNutritionModal(
-                      'Overall Nutrition Quality',
-                      nutritionTrendsData.summary?.avgOverall,
-                      'yellow'
-                    )
+                    openNutritionModal('overall', nutritionTrendsData.summary?.avgOverall, 'yellow')
                 "
               />
               <ScoreCard
-                title="Macro Balance"
+                :title="t('score_macro_balance')"
                 :score="nutritionTrendsData.summary?.avgMacroBalance"
                 icon="i-heroicons-scale"
                 color="blue"
                 compact
-                explanation="Click for AI-generated insights"
+                :explanation="t('score_explanation_hint')"
                 @click="
                   () =>
                     nutritionTrendsData &&
                     openNutritionModal(
-                      'Macronutrient Balance',
+                      'macroBalance',
                       nutritionTrendsData.summary?.avgMacroBalance,
                       'blue'
                     )
                 "
               />
               <ScoreCard
-                title="Quality"
+                :title="t('score_quality')"
                 :score="nutritionTrendsData.summary?.avgQuality"
                 icon="i-heroicons-sparkles"
                 color="green"
                 compact
-                explanation="Click for AI-generated insights"
+                :explanation="t('score_explanation_hint')"
                 @click="
                   () =>
                     nutritionTrendsData &&
-                    openNutritionModal(
-                      'Food Quality',
-                      nutritionTrendsData.summary?.avgQuality,
-                      'green'
-                    )
+                    openNutritionModal('quality', nutritionTrendsData.summary?.avgQuality, 'green')
                 "
               />
               <ScoreCard
-                title="Adherence"
+                :title="t('score_adherence')"
                 :score="nutritionTrendsData.summary?.avgAdherence"
                 icon="i-heroicons-check-badge"
                 color="purple"
                 compact
-                explanation="Click for AI-generated insights"
+                :explanation="t('score_explanation_hint')"
                 @click="
                   () =>
                     nutritionTrendsData &&
                     openNutritionModal(
-                      'Goal Adherence',
+                      'adherence',
                       nutritionTrendsData.summary?.avgAdherence,
                       'purple'
                     )
                 "
               />
               <ScoreCard
-                title="Hydration"
+                :title="t('score_hydration')"
                 :score="nutritionTrendsData.summary?.avgHydration"
                 icon="i-heroicons-beaker"
                 color="cyan"
                 compact
-                explanation="Click for AI-generated insights"
+                :explanation="t('score_explanation_hint')"
                 @click="
                   () =>
                     nutritionTrendsData &&
                     openNutritionModal(
-                      'Hydration Status',
+                      'hydration',
                       nutritionTrendsData.summary?.avgHydration,
                       'cyan'
                     )
@@ -310,7 +302,7 @@
                       <h3
                         class="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider"
                       >
-                        Fueling Trajectory
+                        {{ t('fueling_trajectory') }}
                       </h3>
                     </div>
                   </template>
@@ -334,7 +326,7 @@
                       <h3
                         class="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider"
                       >
-                        Metabolic Balance
+                        {{ t('metabolic_balance') }}
                       </h3>
                     </div>
                   </template>
@@ -381,7 +373,7 @@
                 <h3
                   class="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider"
                 >
-                  Calorie Tracking
+                  {{ t('calorie_tracking') }}
                 </h3>
               </div>
             </template>
@@ -403,7 +395,7 @@
                 <h3
                   class="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider"
                 >
-                  Macro Distribution
+                  {{ t('macro_distribution') }}
                 </h3>
               </div>
             </template>
@@ -425,7 +417,7 @@
                 <h3
                   class="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider"
                 >
-                  Nutrition Scores
+                  {{ t('nutrition_scores') }}
                 </h3>
               </div>
             </template>
@@ -447,7 +439,7 @@
                 <h3
                   class="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider"
                 >
-                  Hydration Tracking
+                  {{ t('hydration_tracking') }}
                 </h3>
               </div>
             </template>
@@ -631,10 +623,13 @@
               <div
                 class="text-[10px] font-black uppercase tracking-widest text-gray-400 text-center sm:text-left"
               >
-                Showing {{ (currentPage - 1) * itemsPerPage + 1 }}-{{
-                  Math.min(currentPage * itemsPerPage, filteredNutrition.length)
+                {{
+                  t('showing_entries', {
+                    from: (currentPage - 1) * itemsPerPage + 1,
+                    to: Math.min(currentPage * itemsPerPage, filteredNutrition.length),
+                    total: filteredNutrition.length
+                  })
                 }}
-                of {{ filteredNutrition.length }} entries
               </div>
               <UPagination
                 v-model:page="currentPage"
@@ -658,7 +653,7 @@
             <div class="flex items-center gap-2">
               <UIcon name="i-heroicons-sparkles" class="size-4 text-primary-500" />
               <h3 class="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider">
-                AI Nutrition Recommendations
+                {{ t('ai_recs_title') }}
               </h3>
             </div>
           </template>
@@ -666,7 +661,7 @@
           <p
             class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest mb-6 italic"
           >
-            Based on your last {{ selectedPeriod }} days of nutrition data
+            {{ t('based_on_days', { days: selectedPeriod }) }}
           </p>
 
           <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -718,7 +713,7 @@
                     {{ rec.description }}
                   </p>
                   <div class="mt-2 text-xs text-gray-500 dark:text-gray-400 font-bold uppercase">
-                    From: {{ rec.metric }}
+                    {{ t('rec_from', { metric: metricLabel(rec.metric) }) }}
                   </div>
                 </div>
               </div>
@@ -1028,12 +1023,12 @@
   }
 
   function getAnalysisStatusLabel(status: string | null | undefined) {
-    if (status === 'COMPLETED') return '✓ Complete'
-    if (status === 'PROCESSING') return '⟳ Processing'
-    if (status === 'PENDING') return '⋯ Pending'
-    if (status === 'FAILED') return '✗ Failed'
-    if (status === 'SKIPPED_EMPTY') return '− Empty'
-    return '− Not Started'
+    if (status === 'COMPLETED') return t.value('analysis_complete_label')
+    if (status === 'PROCESSING') return t.value('analysis_processing_label')
+    if (status === 'PENDING') return t.value('analysis_pending_label')
+    if (status === 'FAILED') return t.value('analysis_failed_label')
+    if (status === 'SKIPPED_EMPTY') return t.value('analysis_empty_label')
+    return t.value('analysis_not_started_label')
   }
 
   function navigateToNutrition(id: string) {
@@ -1107,33 +1102,21 @@
     }
   }
 
-  // Map display titles to metric names
-  function getMetricName(title: string): string {
-    const mapping: Record<string, string> = {
-      'Overall Nutrition Quality': 'overall',
-      'Macronutrient Balance': 'macroBalance',
-      'Food Quality': 'quality',
-      'Goal Adherence': 'adherence',
-      'Hydration Status': 'hydration'
-    }
-    return mapping[title] || 'overall'
-  }
-
   // Handle nutrition aggregate score click - fetch from database or trigger generation
-  async function openNutritionModal(title: string, score: number | null, color?: string) {
+  async function openNutritionModal(metric: string, score: number | null, color?: string) {
     if (!score || !nutritionTrendsData.value) return
 
     modalData.value = {
-      title,
+      title: t.value(`title_${metric}`),
       score,
-      explanation: 'Loading insights...',
+      explanation: t.value('loading_insights'),
       analysisData: undefined,
       color: color as any
     }
     showModal.value = true
     loadingExplanation.value = true
+    let isGenerating = false
 
-    const metric = getMetricName(title)
     const cacheKey = `${selectedPeriod.value}-${metric}`
 
     // Check memory cache first
@@ -1161,8 +1144,8 @@
         modalData.value.explanation = null
       } else if (response.generating) {
         // Explanation is being generated - show message
-        modalData.value.explanation =
-          'Generating insights for the first time. Please try again in a moment.'
+        isGenerating = true
+        modalData.value.explanation = t.value('generating_first')
 
         // Auto-retry after 3 seconds
         setTimeout(async () => {
@@ -1183,14 +1166,13 @@
         }, 3000)
       } else {
         // Not cached and not generating (manual trigger required)
-        modalData.value.explanation =
-          response.message || 'No insights available. Click "Insights" to create them.'
+        modalData.value.explanation = response.message || t.value('no_insights')
       }
     } catch (error) {
       console.error('Error fetching nutrition explanation:', error)
-      modalData.value.explanation = 'Failed to load explanation. Please try again.'
+      modalData.value.explanation = t.value('explanation_failed')
     } finally {
-      if (!modalData.value.explanation?.includes('Generating')) {
+      if (!isGenerating) {
         loadingExplanation.value = false
       }
     }
@@ -1207,7 +1189,7 @@
       labels: last30Days.map((n) => formatDate(n.date)),
       datasets: [
         {
-          label: 'Calories Consumed',
+          label: t.value('calories_consumed'),
           data: last30Days.map((n) => n.calories),
           borderColor: colorMode.value === 'dark' ? 'rgb(59, 130, 246)' : 'rgb(37, 99, 235)',
           backgroundColor:
@@ -1216,7 +1198,7 @@
           tension: 0.4
         },
         {
-          label: 'Calorie Goal',
+          label: t.value('calorie_goal'),
           data: last30Days.map((n) => n.caloriesGoal || 0),
           borderColor: colorMode.value === 'dark' ? 'rgb(251, 146, 60)' : 'rgb(249, 115, 22)',
           backgroundColor:
@@ -1233,7 +1215,11 @@
     const withMacros = allNutrition.value.filter((n) => n.protein && n.carbs && n.fat)
     if (withMacros.length === 0) {
       return {
-        labels: ['Protein', 'Carbs', 'Fat'],
+        labels: [
+          t.value('history_table_protein'),
+          t.value('history_table_carbs'),
+          t.value('history_table_fat')
+        ],
         datasets: [
           {
             data: [0, 0, 0],
@@ -1248,7 +1234,11 @@
     const avgFat = withMacros.reduce((sum, n) => sum + n.fat, 0) / withMacros.length
 
     return {
-      labels: ['Protein', 'Carbs', 'Fat'],
+      labels: [
+        t.value('history_table_protein'),
+        t.value('history_table_carbs'),
+        t.value('history_table_fat')
+      ],
       datasets: [
         {
           data: [Math.round(avgProtein), Math.round(avgCarbs), Math.round(avgFat)],
@@ -1278,7 +1268,7 @@
       labels: withScores.map((n) => formatDate(n.date)),
       datasets: [
         {
-          label: 'Nutrition Score',
+          label: t.value('nutrition_score'),
           data: withScores.map((n) => (n as any).overallScore),
           borderColor: colorMode.value === 'dark' ? 'rgb(168, 85, 247)' : 'rgb(147, 51, 234)',
           backgroundColor:
@@ -1300,7 +1290,7 @@
       labels: withWater.map((n) => formatDate(n.date)),
       datasets: [
         {
-          label: 'Water (Liters)',
+          label: t.value('water_liters'),
           data: withWater.map((n) => parseFloat((n.waterMl / 1000).toFixed(1))),
           backgroundColor:
             colorMode.value === 'dark' ? 'rgba(56, 189, 248, 0.8)' : 'rgba(14, 165, 233, 0.8)',
@@ -1429,16 +1419,20 @@
   // Fetch all recommendations from stored explanations
   const allRecommendations = ref<any[]>([])
 
+  function metricLabel(metric: string) {
+    const keys: Record<string, string> = {
+      overall: 'metric_overall',
+      macroBalance: 'score_macro_balance',
+      quality: 'title_quality',
+      adherence: 'title_adherence',
+      hydration: 'score_hydration'
+    }
+    return t.value(keys[metric]!)
+  }
+
   async function fetchAllRecommendations() {
     const recommendations: any[] = []
     const metrics = ['overall', 'macroBalance', 'quality', 'adherence', 'hydration']
-    const metricNames: Record<string, string> = {
-      overall: 'Overall Quality',
-      macroBalance: 'Macro Balance',
-      quality: 'Food Quality',
-      adherence: 'Goal Adherence',
-      hydration: 'Hydration'
-    }
 
     for (const metric of metrics) {
       try {
@@ -1455,7 +1449,7 @@
           response.analysis.recommendations.forEach((rec: any) => {
             recommendations.push({
               ...rec,
-              metric: metricNames[metric]
+              metric
             })
           })
         }

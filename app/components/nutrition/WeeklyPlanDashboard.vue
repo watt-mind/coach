@@ -9,7 +9,7 @@
           <div>
             <div class="flex items-center gap-2">
               <h3 class="text-sm font-black uppercase tracking-tight leading-tight">
-                Weekly Nutrition Plan
+                {{ t('weekly_plan_title') }}
               </h3>
               <div class="flex items-center gap-1">
                 <UButton
@@ -57,7 +57,7 @@
               }
             "
           >
-            Generate Draft
+            {{ t('generate_draft') }}
           </UButton>
           <UButton
             color="neutral"
@@ -70,7 +70,7 @@
               }
             "
           >
-            Grocery List
+            {{ t('grocery_list') }}
           </UButton>
           <UButton
             color="neutral"
@@ -84,7 +84,7 @@
               }
             "
           >
-            Sync
+            {{ t('sync') }}
           </UButton>
         </div>
       </div>
@@ -96,7 +96,9 @@
       <div
         class="rounded-lg border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900"
       >
-        <p class="text-[9px] font-black uppercase tracking-wider text-gray-500">Days Complete</p>
+        <p class="text-[9px] font-black uppercase tracking-wider text-gray-500">
+          {{ t('days_complete') }}
+        </p>
         <p data-testid="plan-days-complete" class="text-lg font-black">
           {{ weeklyStats.daysComplete }}
         </p>
@@ -104,13 +106,17 @@
       <div
         class="rounded-lg border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900"
       >
-        <p class="text-[9px] font-black uppercase tracking-wider text-gray-500">Days With Gaps</p>
+        <p class="text-[9px] font-black uppercase tracking-wider text-gray-500">
+          {{ t('days_gaps') }}
+        </p>
         <p class="text-lg font-black text-warning-600">{{ weeklyStats.daysWithGaps }}</p>
       </div>
       <div
         class="rounded-lg border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900"
       >
-        <p class="text-[9px] font-black uppercase tracking-wider text-gray-500">Planned / Target</p>
+        <p class="text-[9px] font-black uppercase tracking-wider text-gray-500">
+          {{ t('planned_target') }}
+        </p>
         <p class="text-lg font-black">
           {{ weeklyStats.plannedCarbs }}g / {{ weeklyStats.targetCarbs }}g
         </p>
@@ -118,7 +124,9 @@
       <div
         class="rounded-lg border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900"
       >
-        <p class="text-[9px] font-black uppercase tracking-wider text-gray-500">Plan Sync Age</p>
+        <p class="text-[9px] font-black uppercase tracking-wider text-gray-500">
+          {{ t('sync_age') }}
+        </p>
         <p
           data-testid="plan-sync-age"
           class="text-lg font-black"
@@ -127,7 +135,7 @@
           {{ planSyncAgeLabel }}
         </p>
         <p v-if="planSyncStale" class="text-[9px] font-bold text-warning-600">
-          Re-sync to match current training
+          {{ t('resync') }}
         </p>
       </div>
     </div>
@@ -136,9 +144,9 @@
       v-if="loadError"
       class="m-3 flex items-center justify-between gap-3 rounded-lg border border-error-200 bg-error-50 p-3 text-sm text-error-700 dark:border-error-800 dark:bg-error-900/20 dark:text-error-300"
     >
-      <span>Could not load the weekly plan. The grid below may be incomplete.</span>
+      <span>{{ t('week_load_error') }}</span>
       <UButton size="xs" color="error" variant="soft" icon="i-lucide-refresh-cw" @click="refresh">
-        Retry
+        {{ $t({ key: 'retry', ns: 'common' }) }}
       </UButton>
     </div>
 
@@ -147,18 +155,18 @@
         <thead>
           <tr class="border-b border-gray-100 bg-gray-50 dark:border-gray-800 dark:bg-gray-800/50">
             <th class="w-28 p-3 text-[10px] font-black uppercase tracking-widest text-gray-400">
-              Day
+              {{ t('col_day') }}
             </th>
             <th class="p-3 text-[10px] font-black uppercase tracking-widest text-gray-400">
-              Training
+              {{ t('col_training') }}
             </th>
             <th class="p-3 text-[10px] font-black uppercase tracking-widest text-gray-400">
-              Fueling Plan
+              {{ t('col_fueling_plan') }}
             </th>
             <th
               class="w-44 p-3 text-right text-[10px] font-black uppercase tracking-widest text-gray-400"
             >
-              Target
+              {{ t('col_target') }}
             </th>
           </tr>
         </thead>
@@ -192,7 +200,7 @@
                   size="xs"
                   class="font-black"
                 >
-                  State {{ day.state }}
+                  {{ t('fuel_state_short', { state: day.state }) }}
                 </UBadge>
               </div>
             </td>
@@ -228,11 +236,11 @@
                 class="flex items-center gap-1.5 text-xs text-warning-600"
               >
                 <UIcon name="i-lucide-alert-triangle" class="size-3" />
-                <span>No workout found</span>
+                <span>{{ t('no_workout_found') }}</span>
               </div>
               <div v-else class="flex items-center gap-1.5 text-xs text-gray-400 italic">
                 <UIcon name="i-lucide-coffee" class="size-3" />
-                <span>Rest day</span>
+                <span>{{ t('rest_day') }}</span>
               </div>
             </td>
 
@@ -266,7 +274,7 @@
                     size="xs"
                     class="ml-1 font-black"
                   >
-                    {{ day.criticalMissingCount }} critical missing
+                    {{ t('critical_missing', { count: day.criticalMissingCount }) }}
                   </UBadge>
                 </div>
                 <div v-if="day.keyMeals.length" class="flex flex-wrap gap-1">
@@ -282,7 +290,7 @@
                   </UBadge>
                 </div>
                 <p v-else class="text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                  No meals selected
+                  {{ t('no_meals_selected') }}
                 </p>
                 <NutritionExcludedFoodWarning
                   v-if="day.windows.some((win) => win.meal?.namesExcludedFood)"
@@ -295,7 +303,7 @@
                 {{ Math.round(day.totalCarbs) }}g
               </p>
               <p class="text-[9px] font-bold uppercase tracking-tighter text-gray-400">
-                {{ Math.round(day.plannedCarbs) }}g planned
+                {{ t('grams_planned', { grams: Math.round(day.plannedCarbs) }) }}
               </p>
               <UProgress
                 :model-value="targetProgress(day)"
@@ -314,14 +322,14 @@
     v-model:open="drawerOpen"
     side="right"
     :title="drawerTitle"
-    description="Detailed overview of your fueling script, training sessions, and planned meals for the selected day."
+    :description="t('drawer_desc')"
   >
     <template #content>
       <div v-if="activeDay" class="space-y-4 p-4">
         <div class="flex items-center justify-between">
           <div>
             <p class="text-[10px] font-black uppercase tracking-widest text-gray-500">
-              Fueling Script
+              {{ t('fueling_script') }}
             </p>
             <p class="text-lg font-black">{{ format(parseISO(activeDay.date), 'EEEE, MMM d') }}</p>
           </div>
@@ -331,13 +339,13 @@
             size="sm"
             class="font-black"
           >
-            State {{ activeDay.state }}
+            {{ t('fuel_state_short', { state: activeDay.state }) }}
           </UBadge>
         </div>
 
         <div class="rounded-xl border border-gray-200 p-3 dark:border-gray-800">
           <p class="mb-2 text-[10px] font-black uppercase tracking-widest text-gray-500">
-            Training
+            {{ t('col_training') }}
           </p>
           <div v-if="activeDay.workouts.length" class="space-y-2">
             <div
@@ -353,21 +361,23 @@
             </div>
           </div>
           <p v-else-if="activeDay.hasWorkoutWindows" class="text-sm text-warning-600">
-            No workout found for this day.
+            {{ t('no_workout_day') }}
           </p>
-          <p v-else class="text-sm text-gray-500">Rest day with baseline fueling windows.</p>
+          <p v-else class="text-sm text-gray-500">{{ t('rest_baseline') }}</p>
         </div>
 
         <div class="rounded-xl border border-gray-200 p-3 dark:border-gray-800">
           <div class="mb-3 flex items-center justify-between">
-            <p class="text-[10px] font-black uppercase tracking-widest text-gray-500">Windows</p>
+            <p class="text-[10px] font-black uppercase tracking-widest text-gray-500">
+              {{ t('windows_heading') }}
+            </p>
             <UBadge
               v-if="activeDay.criticalMissingCount > 0"
               color="warning"
               variant="soft"
               size="xs"
             >
-              {{ activeDay.criticalMissingCount }} critical missing
+              {{ t('critical_missing', { count: activeDay.criticalMissingCount }) }}
             </UBadge>
           </div>
 
@@ -420,7 +430,7 @@
                     }
                   "
                 >
-                  {{ isMealExpanded(win, idx) ? 'Hide meal details' : 'View meal details' }}
+                  {{ isMealExpanded(win, idx) ? t('hide_meal_details') : t('view_meal_details') }}
                 </UButton>
                 <div
                   v-if="hasMealDetails(win) && isMealExpanded(win, idx)"
@@ -429,17 +439,22 @@
                   <div
                     class="grid grid-cols-3 gap-2 text-[10px] font-bold uppercase tracking-wider text-gray-500"
                   >
-                    <span>{{ Number(win.meal?.totals?.carbs || 0) }}g carbs</span>
-                    <span>{{ Number(win.meal?.totals?.protein || 0) }}g protein</span>
+                    <span>{{
+                      t('grams_carbs', { grams: Number(win.meal?.totals?.carbs || 0) })
+                    }}</span>
+                    <span>{{
+                      t('grams_protein', { grams: Number(win.meal?.totals?.protein || 0) })
+                    }}</span>
                     <span>{{ Number(win.meal?.totals?.kcal || 0) }} kcal</span>
                   </div>
                   <p
                     v-if="Number(win.meal?.prepMinutes || 0) > 0 || win.meal?.absorptionType"
                     class="mt-1 text-[10px] text-gray-500"
                   >
-                    {{ win.meal?.absorptionType || 'Balanced' }} absorption
+                    {{ t(absorptionNoteKey(win.meal?.absorptionType)) }}
                     <span v-if="Number(win.meal?.prepMinutes || 0) > 0">
-                      • {{ Number(win.meal?.prepMinutes || 0) }}m prep</span
+                      •
+                      {{ t('prep_minutes', { minutes: Number(win.meal?.prepMinutes || 0) }) }}</span
                     >
                   </p>
                   <div
@@ -447,7 +462,7 @@
                     class="mt-2"
                   >
                     <p class="text-[10px] font-black uppercase tracking-widest text-gray-500">
-                      Ingredients
+                      {{ t('ingredients_heading') }}
                     </p>
                     <div class="mt-1 flex flex-wrap gap-1">
                       <UBadge
@@ -478,7 +493,7 @@
                       }
                     "
                   >
-                    Mark done
+                    {{ t('mark_done') }}
                   </UButton>
                   <UButton
                     v-if="win.status === 'planned'"
@@ -492,7 +507,7 @@
                       }
                     "
                   >
-                    Skip
+                    {{ t('skip') }}
                   </UButton>
                   <UButton
                     v-if="win.planMealId"
@@ -506,7 +521,7 @@
                       }
                     "
                   >
-                    Replace
+                    {{ t('replace') }}
                   </UButton>
                   <UButton
                     v-if="win.planMealId && win.status !== 'done'"
@@ -520,7 +535,7 @@
                       }
                     "
                   >
-                    Unlock
+                    {{ t('unlock') }}
                   </UButton>
                 </div>
               </div>
@@ -535,7 +550,7 @@
                     }
                   "
                 >
-                  Suggest meal
+                  {{ t('suggest_meal') }}
                 </UButton>
               </div>
             </div>
@@ -553,7 +568,7 @@
               }
             "
           >
-            Regenerate Missing
+            {{ t('regenerate_missing') }}
           </UButton>
           <UButton
             size="sm"
@@ -566,7 +581,7 @@
               }
             "
           >
-            Grocery List
+            {{ t('grocery_list') }}
           </UButton>
           <UButton
             size="sm"
@@ -575,7 +590,7 @@
             icon="i-lucide-external-link"
             :to="`/nutrition/${activeDay.date}`"
           >
-            Open Day Planner
+            {{ t('open_day_planner') }}
           </UButton>
         </div>
       </div>
@@ -584,9 +599,13 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+  import { absorptionNoteKey } from '~/utils/nutrition-absorption'
   import { addDays, format, parseISO } from 'date-fns'
   import { mealMatchesWindowSession, resolveWindowKey } from '#shared/window-keys'
   import { normalizeWindowLabel } from '~/utils/nutrition-window-label'
+
+  const { t } = useTranslate('nutrition')
 
   const toast = useToast()
   const userStore = useUserStore()
@@ -898,7 +917,7 @@
         ? workoutsFromRange
         : workoutsFromSummary.map((workout: any, index: number) => ({
             id: String(workout.id || `${dateKey}-${index}`),
-            title: String(workout.title || workout.type || 'Workout'),
+            title: String(workout.title || workout.type || t.value('horizon_legend_workout')),
             durationSec: workout.durationSec || workout.duration || null,
             tss: workout.tss || null,
             source: 'summary'
@@ -937,12 +956,12 @@
         .slice(0, 2)
 
       const trainingSourceLabel = workoutsFromRange.length
-        ? 'Intervals synced'
+        ? t.value('source_intervals')
         : workoutsFromSummary.length
-          ? 'Plan fallback'
+          ? t.value('source_fallback')
           : hasWorkoutWindows
-            ? 'Missing sync'
-            : 'Rest'
+            ? t.value('source_missing')
+            : t.value('source_rest')
 
       days.push({
         date: dateKey,
@@ -995,13 +1014,13 @@
     // age" means. plan.updatedAt moves every time a meal is locked, which made a week-old set of
     // windows report itself as freshly synced.
     const generatedAt = plan.value?.summaryJson?.generatedAt
-    if (!generatedAt) return 'never'
+    if (!generatedAt) return t.value('never')
 
     const generated = new Date(generatedAt)
-    if (Number.isNaN(generated.getTime())) return 'unknown'
+    if (Number.isNaN(generated.getTime())) return t.value('unknown')
 
     const ageMinutes = Math.floor((Date.now() - generated.getTime()) / (60 * 1000))
-    if (ageMinutes < 1) return 'just now'
+    if (ageMinutes < 1) return t.value('just_now')
     if (ageMinutes < 60) return `${ageMinutes}m`
     const ageHours = Math.floor(ageMinutes / 60)
     if (ageHours < 24) return `${ageHours}h`
@@ -1020,8 +1039,8 @@
   })
 
   const drawerTitle = computed(() => {
-    if (!activeDay.value) return 'Day Details'
-    return `Plan Details · ${format(parseISO(activeDay.value.date), 'MMM d')}`
+    if (!activeDay.value) return t.value('day_details')
+    return t.value('plan_details', { date: format(parseISO(activeDay.value.date), 'MMM d') })
   })
 
   function getStateColor(state: number) {
@@ -1054,10 +1073,10 @@
   }
 
   function statusLabel(status: WindowStatus) {
-    if (status === 'done') return 'Done'
-    if (status === 'skipped') return 'Skipped'
-    if (status === 'planned') return 'Planned'
-    return 'Target only'
+    if (status === 'done') return t.value('status_done')
+    if (status === 'skipped') return t.value('status_skipped')
+    if (status === 'planned') return t.value('status_planned')
+    return t.value('status_target')
   }
 
   function formatWindowLabel(window: FuelWindow) {
@@ -1158,8 +1177,8 @@
     } catch (error: any) {
       console.error('Failed to update planned meal status:', error)
       toast.add({
-        title: 'Could not update meal',
-        description: error?.data?.message || 'Please try again.',
+        title: t.value('meal_update_failed'),
+        description: error?.data?.message || t.value('please_try_again'),
         color: 'error'
       })
     }

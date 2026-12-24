@@ -4,9 +4,9 @@
       <template #header>
         <div class="flex items-start justify-between gap-4">
           <div>
-            <h2 class="text-xl font-bold uppercase tracking-tight">Connected Apps</h2>
+            <h2 class="text-xl font-bold uppercase tracking-tight">{{ t('apps_header') }}</h2>
             <p class="text-sm text-gray-500 dark:text-gray-400">
-              Manage your connected apps and integrations.
+              {{ t('apps_header_desc') }}
             </p>
           </div>
           <UButton
@@ -26,12 +26,12 @@
     </UCard>
     <UAlert
       v-if="intervalsConnected && !intervalsStravaWarningDismissed"
-      title="Strava Activity Sync"
+      :title="t('apps_strava_sync_title')"
       icon="i-heroicons-exclamation-triangle"
       color="warning"
       variant="soft"
       :close="{ color: 'warning', variant: 'link' }"
-      description="Activities synced from Strava to Intervals.icu cannot be automatically imported. If you use Strava, please connect Strava directly."
+      :description="t('apps_strava_sync_desc')"
       @update:open="intervalsStravaWarningDismissed = true"
     />
     <UAlert
@@ -225,7 +225,7 @@
     <!-- Revoke Confirmation Modal -->
     <UModal
       v-model:open="isRevokeModalOpen"
-      :title="tr('apps_revoke_title', 'Revoke Access')"
+      :title="tr('apps_revoke_title', t('apps_revoke_button'))"
       :description="
         tr(
           'apps_revoke_description',
@@ -255,7 +255,7 @@
             "
           />
           <UButton
-            label="Revoke Access"
+            :label="t('apps_revoke_button')"
             color="error"
             :loading="revoking"
             @click="
@@ -280,19 +280,15 @@
     >
       <template #body>
         <div class="space-y-4 sm:min-w-[440px]">
-          <UFormField
-            label="Automatic deduplication after ingestion"
-            description="When enabled, newly imported workouts can be automatically deduplicated after sync. Turn this off if you prefer to review and clean up duplicates manually."
-          >
+          <UFormField :label="t('apps_dedup_label')" :description="t('apps_dedup_desc')">
             <UCheckbox
               v-model="ingestionSettingsForm.autoDeduplicateWorkouts"
-              label="Enable automatic deduplication"
+              :label="t('apps_dedup_checkbox')"
             />
           </UFormField>
 
           <p class="text-xs text-muted">
-            This only affects future imports. Existing workouts and manual deduplication remain
-            unchanged.
+            {{ t('apps_dedup_note') }}
           </p>
         </div>
       </template>
@@ -348,16 +344,20 @@
     middleware: 'auth'
   })
 
-  useHead({
-    title: 'Connected Apps',
-    meta: [
-      {
-        name: 'description',
-        content:
-          'Manage your connected apps and integrations (Intervals.icu, Garmin Connect, WHOOP, Withings, Strava, Liftosaur, Yazio, Fitbit).'
-      }
-    ]
-  })
+  useHead(
+    computed(() => ({
+      title: tr('apps_header', 'Connected Apps'),
+      meta: [
+        {
+          name: 'description',
+          content: tr(
+            'apps_meta_description',
+            'Manage your connected apps and integrations (Intervals.icu, Garmin Connect, WHOOP, Withings, Strava, Liftosaur, Yazio, Fitbit).'
+          )
+        }
+      ]
+    }))
+  )
 
   // Integration status
   const { data: integrationStatus, refresh: refreshIntegrations } = useAsyncData<any>(
@@ -598,16 +598,18 @@
       }
 
       toast.add({
-        title: 'Settings Updated',
-        description: 'Ingestion settings saved successfully.',
+        title: tr('apps_toast_settings_updated', 'Settings Updated'),
+        description: tr('apps_toast_ingestion_saved', 'Ingestion settings saved successfully.'),
         color: 'success'
       })
 
       isIngestionSettingsModalOpen.value = false
     } catch (error: any) {
       toast.add({
-        title: 'Update Failed',
-        description: error?.data?.message || 'Failed to save ingestion settings.',
+        title: tr('apps_toast_update_failed', 'Update Failed'),
+        description:
+          error?.data?.message ||
+          tr('apps_toast_ingestion_failed', 'Failed to save ingestion settings.'),
         color: 'error'
       })
     } finally {
@@ -623,13 +625,18 @@
       await $fetch<any, string & {}>(`/api/oauth/consents/${selectedConsent.value.app.id}`, {
         method: 'DELETE'
       })
-      toast.add({ title: 'Success', description: 'Access revoked successfully', color: 'success' })
+      toast.add({
+        title: tr('apps_toast_success', 'Success'),
+        description: tr('apps_toast_revoked', 'Access revoked successfully'),
+        color: 'success'
+      })
       isRevokeModalOpen.value = false
       refreshConsents()
     } catch (error: any) {
       toast.add({
-        title: 'Error',
-        description: error.data?.message || 'Failed to revoke access',
+        title: tr('apps_toast_error', 'Error'),
+        description:
+          error.data?.message || tr('apps_toast_revoke_failed', 'Failed to revoke access'),
         color: 'error'
       })
     } finally {
@@ -646,7 +653,7 @@
   }
 
   function formatScope(scope: string) {
-    if (scope === 'offline_access') return 'Offline Access'
+    if (scope === 'offline_access') return tr('apps_scope_offline', 'Offline Access')
     const parts = scope.split(':')
     return parts.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(' ')
   }
@@ -661,8 +668,10 @@
       }
     } catch (error: any) {
       toast.add({
-        title: 'Connection Failed',
-        description: error.data?.message || 'Failed to generate Telegram link',
+        title: tr('apps_toast_connection_failed', 'Connection Failed'),
+        description:
+          error.data?.message ||
+          tr('apps_toast_telegram_failed', 'Failed to generate Telegram link'),
         color: 'error'
       })
     }
@@ -679,14 +688,19 @@
       if (restoreDeletedProfiles) await refreshIntegrations()
 
       toast.add({
-        title: 'Profile Sync Started',
-        description: 'Auto-detection task has been triggered in the background.',
+        title: tr('apps_toast_profile_sync_started', 'Profile Sync Started'),
+        description: tr(
+          'apps_toast_profile_sync_desc',
+          'Auto-detection task has been triggered in the background.'
+        ),
         color: 'success'
       })
     } catch (error: any) {
       toast.add({
-        title: 'Sync Failed',
-        description: error.data?.message || 'Failed to trigger profile sync',
+        title: tr('apps_toast_sync_failed', 'Sync Failed'),
+        description:
+          error.data?.message ||
+          tr('apps_toast_profile_sync_failed', 'Failed to trigger profile sync'),
         color: 'error'
       })
     }
@@ -741,8 +755,10 @@
       const providerName = getProviderName(provider)
 
       toast.add({
-        title: 'Sync Started',
-        description: `Started syncing ${providerName} data`,
+        title: tr('apps_toast_sync_started', 'Sync Started'),
+        description: tr('apps_toast_sync_started_desc', `Started syncing ${providerName} data`, {
+          provider: providerName
+        }),
         color: 'success'
       })
 
@@ -757,12 +773,20 @@
         error.data?.code === 'SYNC_IN_PROGRESS'
 
       toast.add({
-        title: conflict ? 'Sync already in progress' : 'Sync Failed',
+        title: conflict
+          ? tr('apps_toast_sync_in_progress', 'Sync already in progress')
+          : tr('apps_toast_sync_failed', 'Sync Failed'),
         description:
           error.data?.message ||
           (conflict
-            ? `${getProviderName(provider)} is already syncing. Please wait for it to finish.`
-            : `Failed to sync ${provider}`),
+            ? tr(
+                'apps_toast_sync_in_progress_desc',
+                `${getProviderName(provider)} is already syncing. Please wait for it to finish.`,
+                {
+                  provider: getProviderName(provider)
+                }
+              )
+            : tr('apps_toast_sync_failed_desc', `Failed to sync ${provider}`, { provider })),
         color: conflict ? 'warning' : 'error'
       })
     } finally {
@@ -786,16 +810,26 @@
       const providerName = getProviderName(provider)
 
       toast.add({
-        title: 'Disconnected',
-        description: `Successfully disconnected from ${providerName}`,
+        title: tr('apps_toast_disconnected', 'Disconnected'),
+        description: tr(
+          'apps_toast_disconnected_desc',
+          `Successfully disconnected from ${providerName}`,
+          {
+            provider: providerName
+          }
+        ),
         color: 'success'
       })
 
       refreshIntegrations()
     } catch (error: any) {
       toast.add({
-        title: 'Disconnect Failed',
-        description: error.data?.message || `Failed to disconnect from ${provider}`,
+        title: tr('apps_toast_disconnect_failed', 'Disconnect Failed'),
+        description:
+          error.data?.message ||
+          tr('apps_toast_disconnect_failed_desc', `Failed to disconnect from ${provider}`, {
+            provider
+          }),
         color: 'error'
       })
     }
@@ -823,16 +857,26 @@
       const providerName = getProviderName(provider)
 
       toast.add({
-        title: 'Settings Updated',
-        description: `Successfully updated ${providerName} settings`,
+        title: tr('apps_toast_settings_updated', 'Settings Updated'),
+        description: tr(
+          'apps_toast_provider_updated_desc',
+          `Successfully updated ${providerName} settings`,
+          {
+            provider: providerName
+          }
+        ),
         color: 'success'
       })
 
       refreshIntegrations()
     } catch (error: any) {
       toast.add({
-        title: 'Update Failed',
-        description: error.data?.message || `Failed to update ${provider} settings`,
+        title: tr('apps_toast_update_failed', 'Update Failed'),
+        description:
+          error.data?.message ||
+          tr('apps_toast_provider_update_failed_desc', `Failed to update ${provider} settings`, {
+            provider
+          }),
         color: 'error'
       })
     }
@@ -856,88 +900,110 @@
       if (route.query.whoop_success) {
         trackIntegrationConnectSuccess('whoop')
         toast.add({
-          title: 'Connected!',
-          description: 'Successfully connected to WHOOP',
+          title: tr('apps_toast_connected', 'Connected!'),
+          description: tr('apps_toast_connected_desc', 'Successfully connected to WHOOP', {
+            provider: 'WHOOP'
+          }),
           color: 'success'
         })
         refreshIntegrations()
       } else if (route.query.oura_success) {
         trackIntegrationConnectSuccess('oura')
         toast.add({
-          title: 'Connected!',
-          description: 'Successfully connected to Oura',
+          title: tr('apps_toast_connected', 'Connected!'),
+          description: tr('apps_toast_connected_desc', 'Successfully connected to Oura', {
+            provider: 'Oura'
+          }),
           color: 'success'
         })
         refreshIntegrations()
       } else if (route.query.withings_success) {
         trackIntegrationConnectSuccess('withings')
         toast.add({
-          title: 'Connected!',
-          description: 'Successfully connected to Withings',
+          title: tr('apps_toast_connected', 'Connected!'),
+          description: tr('apps_toast_connected_desc', 'Successfully connected to Withings', {
+            provider: 'Withings'
+          }),
           color: 'success'
         })
         refreshIntegrations()
       } else if (route.query.strava_success) {
         trackIntegrationConnectSuccess('strava')
         toast.add({
-          title: 'Connected!',
-          description: 'Successfully connected to Strava',
+          title: tr('apps_toast_connected', 'Connected!'),
+          description: tr('apps_toast_connected_desc', 'Successfully connected to Strava', {
+            provider: 'Strava'
+          }),
           color: 'success'
         })
         refreshIntegrations()
       } else if (route.query.rouvy_success) {
         trackIntegrationConnectSuccess('rouvy')
         toast.add({
-          title: 'Connected!',
-          description: 'Successfully connected to ROUVY',
+          title: tr('apps_toast_connected', 'Connected!'),
+          description: tr('apps_toast_connected_desc', 'Successfully connected to ROUVY', {
+            provider: 'ROUVY'
+          }),
           color: 'success'
         })
         refreshIntegrations()
       } else if (route.query.fitbit_success) {
         trackIntegrationConnectSuccess('fitbit')
         toast.add({
-          title: 'Connected!',
-          description: 'Successfully connected to Fitbit',
+          title: tr('apps_toast_connected', 'Connected!'),
+          description: tr('apps_toast_connected_desc', 'Successfully connected to Fitbit', {
+            provider: 'Fitbit'
+          }),
           color: 'success'
         })
         refreshIntegrations()
       } else if (route.query.polar_success) {
         trackIntegrationConnectSuccess('polar')
         toast.add({
-          title: 'Connected!',
-          description: 'Successfully connected to Polar',
+          title: tr('apps_toast_connected', 'Connected!'),
+          description: tr('apps_toast_connected_desc', 'Successfully connected to Polar', {
+            provider: 'Polar'
+          }),
           color: 'success'
         })
         refreshIntegrations()
       } else if (route.query.garmin_success) {
         trackIntegrationConnectSuccess('garmin')
         toast.add({
-          title: 'Connected!',
-          description: 'Successfully connected to Garmin Connect',
+          title: tr('apps_toast_connected', 'Connected!'),
+          description: tr('apps_toast_connected_desc', 'Successfully connected to Garmin Connect', {
+            provider: 'Garmin Connect'
+          }),
           color: 'success'
         })
         refreshIntegrations()
       } else if (route.query.wahoo_success) {
         trackIntegrationConnectSuccess('wahoo')
         toast.add({
-          title: 'Connected!',
-          description: 'Successfully connected to Wahoo',
+          title: tr('apps_toast_connected', 'Connected!'),
+          description: tr('apps_toast_connected_desc', 'Successfully connected to Wahoo', {
+            provider: 'Wahoo'
+          }),
           color: 'success'
         })
         refreshIntegrations()
       } else if (route.query.ultrahuman_success) {
         trackIntegrationConnectSuccess('ultrahuman')
         toast.add({
-          title: 'Connected!',
-          description: 'Successfully connected to Ultrahuman',
+          title: tr('apps_toast_connected', 'Connected!'),
+          description: tr('apps_toast_connected_desc', 'Successfully connected to Ultrahuman', {
+            provider: 'Ultrahuman'
+          }),
           color: 'success'
         })
         refreshIntegrations()
       } else if (route.query.connected === 'yazio') {
         trackIntegrationConnectSuccess('yazio')
         toast.add({
-          title: 'Connected!',
-          description: 'Successfully connected to Yazio',
+          title: tr('apps_toast_connected', 'Connected!'),
+          description: tr('apps_toast_connected_desc', 'Successfully connected to Yazio', {
+            provider: 'Yazio'
+          }),
           color: 'success'
         })
         refreshIntegrations()
@@ -988,11 +1054,14 @@
                           : 'Strava'
       const description =
         errorMsg === 'no_code'
-          ? 'Authorization was cancelled or no code was received'
-          : `Failed to connect to ${provider}: ${errorMsg}`
+          ? tr('apps_toast_auth_cancelled', 'Authorization was cancelled or no code was received')
+          : tr('apps_toast_connect_failed_desc', `Failed to connect to ${provider}: ${errorMsg}`, {
+              provider,
+              error: errorMsg
+            })
 
       toast.add({
-        title: 'Connection Failed',
+        title: tr('apps_toast_connection_failed', 'Connection Failed'),
         description,
         color: 'error'
       })

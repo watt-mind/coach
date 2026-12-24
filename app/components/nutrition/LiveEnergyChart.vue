@@ -5,6 +5,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
   import {
     Chart as ChartJS,
@@ -19,6 +20,8 @@
   } from 'chart.js'
   import { ensureChartJsAnnotationDefaults } from '~/utils/chartjs-annotation'
   import type { EnergyPoint, AthleteJourneyEvent } from '~/types/nutrition'
+
+  const { t } = useTranslate('nutrition')
 
   ChartJS.register(
     CategoryScale,
@@ -77,7 +80,7 @@
 
     const datasets: any[] = [
       {
-        label: 'Energy availability',
+        label: t.value('chart_energy'),
         data: props.points.map((p) => {
           if (!p) return null
           if (isKcal) return p.kcalBalance
@@ -144,7 +147,7 @@
     // Add Symptom Pips dataset
     if (props.journeyEvents && props.journeyEvents.length > 0) {
       datasets.push({
-        label: 'Symptoms',
+        label: t.value('chart_symptoms'),
         data: props.points.map((p) => {
           if (!p || !chartSettings.value.showMarkers) return null
           const event = props.journeyEvents?.find((e) => {
@@ -182,7 +185,8 @@
     // Add Metabolic Ghost dataset if provided
     if (props.ghostPoints && props.ghostPoints.length > 0) {
       datasets.push({
-        label: 'Metabolic Ghost',
+        label: t.value('chart_ghost'),
+        isGhost: true,
         data: props.ghostPoints.map((p) => {
           if (isKcal) return p.kcalBalance
           if (isCarbs) return p.carbBalance
@@ -264,10 +268,12 @@
             label: (context: any) => {
               const val = context.parsed.y
               // Only show value for main dataset
-              if (context.dataset.label === 'Metabolic Ghost') return ''
-              if (isKcal) return `Balance: ${val > 0 ? '+' : ''}${val} kcal`
-              if (isCarbs) return `Balance: ${val > 0 ? '+' : ''}${val}g Carbs`
-              return `Fuel Tank: ${val}%`
+              if (context.dataset.isGhost) return ''
+              if (isKcal)
+                return t.value('chart_balance_kcal', { value: `${val > 0 ? '+' : ''}${val}` })
+              if (isCarbs)
+                return t.value('chart_balance_carbs', { value: `${val > 0 ? '+' : ''}${val}` })
+              return t.value('chart_fuel_tank', { value: val })
             },
             afterBody: (context: any) => {
               const idx = context[0].dataIndex
@@ -284,7 +290,7 @@
 
               if (event) {
                 let details = `\n${categoryIcons[event.category] || '⚠️'} ${event.category.replace(/_/g, ' ')}`
-                details += `\nSeverity: ${event.severity}/10`
+                details += `\n${t.value('chart_severity', { value: event.severity })}`
                 if (event.description) details += `\n"${event.description}"`
                 return details
               }
@@ -301,16 +307,18 @@
               if (p.eventCarbs !== undefined || p.eventFluid !== undefined) {
                 const carbs =
                   p.eventCarbs !== undefined
-                    ? `${p.eventCarbs > 0 ? '+' : ''}${p.eventCarbs}g Carbs`
+                    ? t.value('chart_impact_carbs', {
+                        value: `${p.eventCarbs > 0 ? '+' : ''}${p.eventCarbs}`
+                      })
                     : ''
                 const fluid = p.eventFluid !== undefined ? `${p.eventFluid}ml` : ''
-                details += `\nImpact: ${[carbs, fluid].filter(Boolean).join(', ')}`
+                details += `\n${t.value('chart_impact', { value: [carbs, fluid].filter(Boolean).join(', ') })}`
               }
 
               if (p.eventProvenance === 'assumed') {
-                details += '\n(Assumed from your plan — not logged)'
+                details += `\n${t.value('chart_assumed_paren')}`
               } else if (p.eventProvenance === 'projected') {
-                details += '\n(Planned)'
+                details += `\n${t.value('chart_planned_paren')}`
               }
 
               return details
@@ -327,7 +335,7 @@
               borderColor: 'rgba(156, 163, 175, 0.8)',
               borderWidth: 1.5,
               label: {
-                content: 'NOW',
+                content: t.value('chart_now'),
                 display: true,
                 position: 'start' as const,
                 backgroundColor: 'rgba(0,0,0,0.5)',

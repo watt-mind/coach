@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import {
     WORKOUT_COMPARISON_CATEGORIES,
     WORKOUT_COMPARISON_PRESETS,
@@ -7,21 +8,20 @@
     type WorkoutComparisonPreset
   } from '~/utils/workout-comparison-presets'
 
+  const { t } = useTranslate('analytics')
+  const { t: tc } = useTranslate('common')
   const { distanceText } = useDistanceUnits()
 
   definePageMeta({
     middleware: 'auth'
   })
 
-  useHead({
-    title: 'Workout Comparison | Coach Watts',
-    meta: [
-      {
-        name: 'description',
-        content: 'Browse workout comparison charts, select sessions, and pin them to dashboards.'
-      }
-    ]
-  })
+  useHead(
+    computed(() => ({
+      title: t.value('comparison_meta_title'),
+      meta: [{ name: 'description', content: t.value('comparison_meta_description') }]
+    }))
+  )
 
   const comparisonStore = useWorkoutComparisonStore()
   const route = useRoute()
@@ -54,25 +54,25 @@
   const streamAlignment = ref<'elapsed_time' | 'distance' | 'percent_complete'>('elapsed_time')
   const intervalField = ref<'avgPower' | 'avgHr' | 'duration' | 'distance'>('avgPower')
 
-  const metricOptions = [
-    { label: 'Training Load', value: 'trainingLoad' },
+  const metricOptions = computed(() => [
+    { label: t.value('metric_training_load'), value: 'trainingLoad' },
     { label: 'TSS', value: 'tss' },
-    { label: 'Duration', value: 'durationSec' },
-    { label: 'Elapsed Time', value: 'elapsedTimeSec' },
-    { label: 'Distance', value: 'distanceMeters' },
-    { label: 'Average Power', value: 'averageWatts' },
-    { label: 'Normalized Power', value: 'normalizedPower' },
-    { label: 'Average HR', value: 'averageHr' },
-    { label: 'Intensity', value: 'intensity' },
-    { label: 'Calories', value: 'calories' },
-    { label: 'Efficiency Factor', value: 'efficiencyFactor' },
-    { label: 'Decoupling', value: 'decoupling' },
-    { label: 'Power / HR Ratio', value: 'powerHrRatio' },
-    { label: 'Kilojoules', value: 'kilojoules' },
+    { label: t.value('duration'), value: 'durationSec' },
+    { label: t.value('elapsed_time'), value: 'elapsedTimeSec' },
+    { label: t.value('distance'), value: 'distanceMeters' },
+    { label: t.value('average_power'), value: 'averageWatts' },
+    { label: t.value('normalized_power'), value: 'normalizedPower' },
+    { label: t.value('average_hr'), value: 'averageHr' },
+    { label: t.value('metric_intensity'), value: 'intensity' },
+    { label: t.value('metric_calories'), value: 'calories' },
+    { label: t.value('metric_efficiency_factor'), value: 'efficiencyFactor' },
+    { label: t.value('metric_decoupling'), value: 'decoupling' },
+    { label: t.value('metric_power_hr_ratio'), value: 'powerHrRatio' },
+    { label: t.value('metric_kilojoules'), value: 'kilojoules' },
     { label: 'TRIMP', value: 'trimp' },
-    { label: 'HR Load', value: 'hrLoad' },
-    { label: 'Work Above FTP', value: 'workAboveFtp' }
-  ]
+    { label: t.value('metric_hr_load'), value: 'hrLoad' },
+    { label: t.value('metric_work_above_ftp'), value: 'workAboveFtp' }
+  ])
 
   const workoutMetricUnits: Record<string, string> = {
     trainingLoad: 'load',
@@ -273,7 +273,7 @@
     const athletes = (browserData.value as any)?.athletes || []
 
     return [
-      { label: 'All athletes', value: 'all' },
+      { label: t.value('all_athletes'), value: 'all' },
       ...athletes.map((athlete: any) => ({
         label: athlete.name,
         value: athlete.id
@@ -286,7 +286,7 @@
     const types = Array.from(new Set(workouts.map((workout) => workout.type).filter(Boolean)))
 
     return [
-      { label: 'All workout types', value: 'all' },
+      { label: t.value('all_workout_types'), value: 'all' },
       ...types.map((type) => ({
         label: type,
         value: type
@@ -299,7 +299,7 @@
     const sources = Array.from(new Set(workouts.map((workout) => workout.source).filter(Boolean)))
 
     return [
-      { label: 'All sources', value: 'all' },
+      { label: t.value('all_sources'), value: 'all' },
       ...sources.map((source) => ({
         label: source,
         value: source
@@ -376,20 +376,17 @@
   const selectedCategoryLabel = computed(
     () =>
       WORKOUT_COMPARISON_CATEGORIES.find((entry) => entry.value === selectedPreset.value.category)
-        ?.label || 'Comparison'
+        ?.label || t.value('comparison')
   )
 
   const selectedModeLabel = computed(() => {
-    if (selectedPreset.value.mode === 'stream') return 'Streams'
-    if (selectedPreset.value.mode === 'interval') return 'Intervals'
-    return 'Summary'
+    if (selectedPreset.value.mode === 'stream') return t.value('mode_streams')
+    if (selectedPreset.value.mode === 'interval') return t.value('mode_intervals')
+    return t.value('mode_summary')
   })
 
   const selectedWorkoutCountLabel = computed(() => {
-    const count = workoutIds.value.length
-    if (count === 0) return 'No workouts'
-    if (count === 1) return '1 workout'
-    return `${count} workouts`
+    return t.value('comparison_workout_count', { count: workoutIds.value.length })
   })
 
   const selectedWorkoutSourceLabel = computed(() => selectedPreset.value.sourceLabel)
@@ -435,9 +432,10 @@
     return distanceText(meters)
   }
 
-  function formatLoad(value: number | null | undefined, suffix = 'load') {
+  function formatLoad(value: number | null | undefined, suffix?: string) {
     if (value === null || value === undefined) return '—'
-    return `${Math.round(value)} ${suffix}`
+    const rounded = Math.round(value)
+    return suffix ? `${rounded} ${suffix}` : t.value('load_value', { value: rounded })
   }
 
   function workoutTypeIcon(type: string | null | undefined) {
@@ -469,9 +467,9 @@
   }
 
   function formatAlignmentLabel(value: string) {
-    if (value === 'elapsed_time') return 'Elapsed Time'
-    if (value === 'distance') return 'Distance'
-    if (value === 'percent_complete') return 'Percent Complete'
+    if (value === 'elapsed_time') return t.value('elapsed_time')
+    if (value === 'distance') return t.value('distance')
+    if (value === 'percent_complete') return t.value('percent_complete')
     return value
   }
 
@@ -495,9 +493,8 @@
 
     leftRailTab.value = 'workouts'
     toast.add({
-      title: 'Workout browser tuned for similar sessions',
-      description:
-        'Matching type, source, and athlete filters were applied from the current basket.',
+      title: t.value('comparison_toast_similar'),
+      description: t.value('comparison_toast_similar_description'),
       color: 'success'
     })
   }
@@ -668,7 +665,7 @@
 
   async function pinToDashboard() {
     if (workoutIds.value.length < 2) {
-      toast.add({ title: 'Select at least two workouts to compare', color: 'warning' })
+      toast.add({ title: t.value('comparison_toast_select_two'), color: 'warning' })
       leftRailTab.value = 'selected'
       return
     }
@@ -709,10 +706,10 @@
         }
       })
 
-      toast.add({ title: 'Comparison pinned to dashboard', color: 'success' })
+      toast.add({ title: t.value('comparison_toast_pinned'), color: 'success' })
     } catch (error) {
       console.error(error)
-      toast.add({ title: 'Failed to pin comparison', color: 'error' })
+      toast.add({ title: t.value('comparison_toast_pin_failed'), color: 'error' })
     } finally {
       saving.value = false
     }
@@ -738,10 +735,10 @@
               size="sm"
               class="font-bold"
               to="/analytics"
-              aria-label="Back to Analytics"
-              title="Back to Analytics"
+              :aria-label="t('back_to_analytics')"
+              :title="t('back_to_analytics')"
             >
-              <span class="hidden min-[1800px]:inline">Back to Analytics</span>
+              <span class="hidden min-[1800px]:inline">{{ t('back_to_analytics') }}</span>
             </UButton>
             <UButton
               color="primary"
@@ -757,7 +754,7 @@
                 }
               "
             >
-              Pin to Dashboard
+              {{ t('pin_to_dashboard') }}
             </UButton>
           </div>
         </template>
@@ -784,7 +781,7 @@
                   }
                 "
               >
-                Selected
+                {{ t('selected') }}
               </UButton>
               <UButton
                 size="sm"
@@ -797,7 +794,7 @@
                   }
                 "
               >
-                Workouts
+                {{ t('workouts') }}
               </UButton>
               <UButton
                 size="sm"
@@ -810,14 +807,14 @@
                   }
                 "
               >
-                Library
+                {{ t('library') }}
               </UButton>
             </div>
 
             <div v-if="leftRailTab === 'selected'" class="flex min-h-0 flex-1 flex-col gap-4">
               <div class="space-y-1">
                 <div class="text-[11px] font-black uppercase tracking-[0.24em] text-muted">
-                  Selected workouts
+                  {{ t('comparison_selected_workouts') }}
                 </div>
               </div>
 
@@ -831,8 +828,8 @@
                   color="error"
                   variant="soft"
                   icon="i-heroicons-exclamation-circle"
-                  title="Failed to load selected workouts"
-                  description="Your comparison basket could not be loaded. Please try again."
+                  :title="t('comparison_selected_failed')"
+                  :description="t('comparison_selected_failed_description')"
                 >
                   <template #actions>
                     <UButton
@@ -846,7 +843,7 @@
                         }
                       "
                     >
-                      Retry
+                      {{ tc('retry') }}
                     </UButton>
                   </template>
                 </UAlert>
@@ -855,8 +852,7 @@
                   v-else-if="selectedWorkouts.length === 0"
                   class="rounded-2xl border border-dashed border-default/70 bg-default p-4 text-sm text-muted"
                 >
-                  Build a basket from the workout browser below, or keep using the compare dock from
-                  activities and coaching.
+                  {{ t('comparison_basket_empty') }}
                 </div>
 
                 <div v-else class="space-y-2">
@@ -873,10 +869,11 @@
                     <div class="min-w-0 flex-1 space-y-2">
                       <div class="truncate font-bold text-highlighted">{{ workout.title }}</div>
                       <div class="truncate text-xs text-muted">
-                        {{ workout.athleteName || 'Athlete' }} · {{ formatDateLabel(workout.date) }}
+                        {{ workout.athleteName || t('athlete') }} ·
+                        {{ formatDateLabel(workout.date) }}
                       </div>
                       <div class="flex flex-wrap gap-2 text-[11px] text-muted">
-                        <span>{{ workout.type || 'Workout' }}</span>
+                        <span>{{ workout.type || t('workout') }}</span>
                         <span>{{ formatDuration(workout.durationSec) }}</span>
                         <span>{{ formatDistance(workout.distanceMeters) }}</span>
                         <span>{{ formatLoad(workout.tss, 'TSS') }}</span>
@@ -909,7 +906,7 @@
                       }
                     "
                   >
-                    Add Workouts
+                    {{ t('comparison_add_workouts') }}
                   </UButton>
                 </div>
               </div>
@@ -918,13 +915,13 @@
             <div v-else-if="leftRailTab === 'workouts'" class="flex min-h-0 flex-1 flex-col gap-4">
               <div class="space-y-2">
                 <div class="text-[11px] font-black uppercase tracking-[0.24em] text-muted">
-                  Workout browser
+                  {{ t('workout_browser') }}
                 </div>
                 <div class="flex items-center gap-2">
                   <UInput
                     v-model="workoutSearch"
                     icon="i-heroicons-magnifying-glass"
-                    placeholder="Search workouts, athletes, or session types"
+                    :placeholder="t('comparison_search_workouts')"
                     size="sm"
                     class="flex-1"
                   />
@@ -941,7 +938,7 @@
                       }
                     "
                   >
-                    Find Similar
+                    {{ t('comparison_find_similar') }}
                   </UButton>
                 </div>
               </div>
@@ -979,7 +976,7 @@
                     }
                   "
                 >
-                  Reset
+                  {{ t('reset') }}
                 </UButton>
                 <UInput v-model="startDateFilter" type="date" size="sm" class="w-full" />
                 <UInput v-model="endDateFilter" type="date" size="sm" class="w-full" />
@@ -994,7 +991,7 @@
                   v-else-if="browserWorkouts.length === 0"
                   class="rounded-2xl border border-dashed border-default/70 bg-default p-4 text-sm text-muted"
                 >
-                  No workouts match the current filters.
+                  {{ t('comparison_no_workouts') }}
                 </div>
 
                 <div v-else class="space-y-2">
@@ -1029,20 +1026,20 @@
                             variant="soft"
                             size="xs"
                           >
-                            {{ computeSimilarityScore(workout) }}% match
+                            {{ t('comparison_match', { score: computeSimilarityScore(workout) }) }}
                           </UBadge>
                         </div>
                         <div class="mt-1 truncate text-xs text-muted">
-                          {{ workout.user?.name || workout.user?.email || 'Athlete' }} ·
+                          {{ workout.user?.name || workout.user?.email || t('athlete') }} ·
                           {{ formatDateLabel(workout.date) }}
                         </div>
                         <div class="mt-2 flex flex-wrap gap-2 text-[11px] text-muted">
-                          <span>{{ workout.type || 'Workout' }}</span>
+                          <span>{{ workout.type || t('workout') }}</span>
                           <span>{{ formatDuration(workout.durationSec) }}</span>
                           <span>{{ formatDistance(workout.distanceMeters) }}</span>
-                          <span v-if="workout.trainingLoad"
-                            >{{ Math.round(workout.trainingLoad) }} load</span
-                          >
+                          <span v-if="workout.trainingLoad">{{
+                            t('load_value', { value: Math.round(workout.trainingLoad) })
+                          }}</span>
                         </div>
                       </div>
                       <UBadge
@@ -1050,7 +1047,7 @@
                         :variant="isWorkoutSelected(workout.id) ? 'soft' : 'outline'"
                         size="sm"
                       >
-                        {{ isWorkoutSelected(workout.id) ? 'Selected' : 'Add' }}
+                        {{ isWorkoutSelected(workout.id) ? t('selected') : t('add') }}
                       </UBadge>
                     </div>
                   </button>
@@ -1061,12 +1058,12 @@
             <div v-else class="flex min-h-0 flex-1 flex-col gap-4">
               <div class="space-y-2">
                 <div class="text-[11px] font-black uppercase tracking-[0.24em] text-muted">
-                  Workout comparison library
+                  {{ t('comparison_library') }}
                 </div>
                 <UInput
                   v-model="librarySearch"
                   icon="i-heroicons-magnifying-glass"
-                  placeholder="Search workout comparison charts"
+                  :placeholder="t('comparison_search_charts')"
                   size="sm"
                 />
               </div>
@@ -1082,7 +1079,7 @@
                     }
                   "
                 >
-                  All
+                  {{ t('all') }}
                 </UButton>
                 <UButton
                   v-for="category in WORKOUT_COMPARISON_CATEGORIES"
@@ -1105,7 +1102,7 @@
                   v-if="groupedPresets.length === 0"
                   class="rounded-2xl border border-dashed border-default/70 bg-default p-4 text-sm text-muted"
                 >
-                  No workout comparison presets match the current search.
+                  {{ t('comparison_no_presets') }}
                 </div>
 
                 <div v-else class="space-y-5">
@@ -1139,7 +1136,7 @@
                           <div class="flex flex-wrap items-center gap-2">
                             <div class="font-bold text-highlighted">{{ preset.name }}</div>
                             <UBadge v-if="preset.flagship" color="primary" variant="soft" size="xs">
-                              Flagship
+                              {{ t('flagship') }}
                             </UBadge>
                             <UBadge color="neutral" variant="outline" size="xs">
                               {{ preset.visualType }}
@@ -1166,7 +1163,7 @@
                       {{ selectedPreset.name }}
                     </h1>
                     <UBadge v-if="selectedPreset.flagship" color="primary" variant="soft">
-                      Flagship
+                      {{ t('flagship') }}
                     </UBadge>
                     <UBadge color="neutral" variant="outline">
                       {{ selectedCategoryLabel }}
@@ -1192,28 +1189,28 @@
                       }
                     "
                   >
-                    {{ showAdvanced ? 'Hide Advanced' : 'Advanced' }}
+                    {{ showAdvanced ? t('comparison_hide_advanced') : t('advanced') }}
                   </UButton>
                 </div>
               </div>
 
               <div class="mt-4 flex flex-wrap gap-2 text-xs text-muted">
                 <div class="rounded-full border border-default bg-muted/20 px-3 py-1.5">
-                  Mode:
+                  {{ t('mode') }}
                   <span class="font-semibold text-highlighted">{{ selectedModeLabel }}</span>
                 </div>
                 <div class="rounded-full border border-default bg-muted/20 px-3 py-1.5">
-                  Viewing:
+                  {{ t('viewing') }}
                   <span class="font-semibold text-highlighted">{{
                     selectedWorkoutCountLabel
                   }}</span>
                 </div>
                 <div class="rounded-full border border-default bg-muted/20 px-3 py-1.5">
-                  Category:
+                  {{ t('category') }}
                   <span class="font-semibold text-highlighted">{{ selectedCategoryLabel }}</span>
                 </div>
                 <div class="rounded-full border border-default bg-muted/20 px-3 py-1.5">
-                  Source:
+                  {{ t('source') }}
                   <span class="font-semibold text-highlighted">{{
                     selectedWorkoutSourceLabel
                   }}</span>
@@ -1222,7 +1219,7 @@
                   v-if="selectedPreset.mode === 'stream'"
                   class="rounded-full border border-default bg-muted/20 px-3 py-1.5"
                 >
-                  Alignment:
+                  {{ t('alignment_label') }}
                   <span class="font-semibold text-highlighted">{{
                     formatAlignmentLabel(streamAlignment)
                   }}</span>
@@ -1234,40 +1231,40 @@
                 class="mt-5 rounded-2xl border border-default bg-muted/15 p-4"
               >
                 <div class="mb-3 text-[11px] font-black uppercase tracking-[0.24em] text-muted">
-                  Advanced
+                  {{ t('advanced') }}
                 </div>
 
                 <div
                   v-if="selectedPreset.mode === 'summary'"
                   class="grid gap-4 md:grid-cols-2 xl:grid-cols-4"
                 >
-                  <UFormField label="Chart type">
+                  <UFormField :label="t('comparison_chart_type')">
                     <USelectMenu
                       v-model="summaryChartType"
                       value-key="value"
                       :items="[
-                        { label: 'Bar', value: 'bar' },
-                        { label: 'Scatter', value: 'scatter' },
-                        { label: 'Line', value: 'line' }
+                        { label: t('bar'), value: 'bar' },
+                        { label: t('scatter'), value: 'scatter' },
+                        { label: t('line'), value: 'line' }
                       ]"
                       class="w-full"
                     />
                   </UFormField>
 
-                  <UFormField label="Sort order">
+                  <UFormField :label="t('comparison_sort_order')">
                     <USelectMenu
                       v-model="sortMode"
                       value-key="value"
                       :items="[
-                        { label: 'Selected order', value: 'selected_order' },
-                        { label: 'Chronological', value: 'chronological' },
-                        { label: 'Primary metric', value: 'metric_desc' }
+                        { label: t('comparison_sort_selected'), value: 'selected_order' },
+                        { label: t('comparison_sort_chronological'), value: 'chronological' },
+                        { label: t('comparison_primary_metric'), value: 'metric_desc' }
                       ]"
                       class="w-full"
                     />
                   </UFormField>
 
-                  <UFormField label="Primary metric">
+                  <UFormField :label="t('comparison_primary_metric')">
                     <USelectMenu
                       v-model="primaryMetric"
                       value-key="value"
@@ -1276,7 +1273,7 @@
                     />
                   </UFormField>
 
-                  <UFormField label="Secondary metric">
+                  <UFormField :label="t('comparison_secondary_metric')">
                     <USelectMenu
                       v-model="secondaryMetric"
                       value-key="value"
@@ -1287,30 +1284,30 @@
                 </div>
 
                 <div v-else-if="selectedPreset.mode === 'stream'" class="grid gap-4 md:grid-cols-2">
-                  <UFormField label="Stream field">
+                  <UFormField :label="t('comparison_stream_field')">
                     <USelectMenu
                       v-model="streamField"
                       value-key="value"
                       :items="[
-                        { label: 'Power', value: 'watts' },
-                        { label: 'Heart rate', value: 'heartrate' },
-                        { label: 'Cadence', value: 'cadence' },
-                        { label: 'Speed', value: 'velocity' },
-                        { label: 'Altitude', value: 'altitude' },
-                        { label: 'Grade', value: 'grade' }
+                        { label: t('power'), value: 'watts' },
+                        { label: t('heart_rate_sentence'), value: 'heartrate' },
+                        { label: t('cadence'), value: 'cadence' },
+                        { label: t('speed'), value: 'velocity' },
+                        { label: t('altitude'), value: 'altitude' },
+                        { label: t('grade'), value: 'grade' }
                       ]"
                       class="w-full"
                     />
                   </UFormField>
 
-                  <UFormField label="Alignment">
+                  <UFormField :label="t('alignment')">
                     <USelectMenu
                       v-model="streamAlignment"
                       value-key="value"
                       :items="[
-                        { label: 'Elapsed time', value: 'elapsed_time' },
-                        { label: 'Distance', value: 'distance' },
-                        { label: 'Percent complete', value: 'percent_complete' }
+                        { label: t('elapsed_time_sentence'), value: 'elapsed_time' },
+                        { label: t('distance'), value: 'distance' },
+                        { label: t('percent_complete_sentence'), value: 'percent_complete' }
                       ]"
                       class="w-full"
                     />
@@ -1318,15 +1315,15 @@
                 </div>
 
                 <div v-else class="grid gap-4 md:grid-cols-2">
-                  <UFormField label="Interval metric">
+                  <UFormField :label="t('comparison_interval_metric')">
                     <USelectMenu
                       v-model="intervalField"
                       value-key="value"
                       :items="[
-                        { label: 'Average power', value: 'avgPower' },
-                        { label: 'Average heart rate', value: 'avgHr' },
-                        { label: 'Duration', value: 'duration' },
-                        { label: 'Distance', value: 'distance' }
+                        { label: t('average_power_sentence'), value: 'avgPower' },
+                        { label: t('average_heart_rate_sentence'), value: 'avgHr' },
+                        { label: t('duration'), value: 'duration' },
+                        { label: t('distance'), value: 'distance' }
                       ]"
                       class="w-full"
                     />
@@ -1347,11 +1344,10 @@
                     <UIcon name="i-lucide-git-compare-arrows" class="h-8 w-8 text-muted" />
                   </div>
                   <h2 class="text-xl font-black tracking-tight text-highlighted">
-                    Select at least two workouts
+                    {{ t('comparison_select_two') }}
                   </h2>
                   <p class="text-sm leading-6 text-muted">
-                    Use the Workouts tab to build your basket, then preview a curated comparison
-                    chart from the library or tune the advanced settings.
+                    {{ t('comparison_select_two_hint') }}
                   </p>
                 </div>
               </div>
@@ -1363,7 +1359,7 @@
 
             <div class="rounded-3xl border border-default bg-default p-6 shadow-sm">
               <div class="text-[11px] font-black uppercase tracking-[0.24em] text-muted">
-                Why use this chart
+                {{ t('why_use') }}
               </div>
               <p class="mt-3 max-w-3xl text-sm leading-7 text-muted">
                 {{ selectedPreset.insightCopy }}

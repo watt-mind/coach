@@ -24,7 +24,7 @@
             </UBadge>
             <span class="text-[10px] text-gray-500 flex items-center gap-1">
               <UIcon name="i-lucide-clock" class="size-3" />
-              {{ option.prepMinutes }}m prep
+              {{ t('prep_minutes', { minutes: option.prepMinutes }) }}
             </span>
           </div>
         </div>
@@ -32,18 +32,20 @@
           <span class="text-lg font-black text-primary-600 dark:text-primary-400">
             {{ option.totals.carbs }}g
           </span>
-          <p class="text-[10px] text-gray-500 font-bold uppercase tracking-widest">Carbs</p>
+          <p class="text-[10px] text-gray-500 font-bold uppercase tracking-widest">
+            {{ t('history_table_carbs') }}
+          </p>
         </div>
       </div>
 
       <!-- Macros -->
       <div class="grid grid-cols-3 gap-2 py-2 border-y border-gray-100 dark:border-gray-800">
         <div class="text-center">
-          <p class="text-[10px] text-gray-400 font-bold uppercase">Pro</p>
+          <p class="text-[10px] text-gray-400 font-bold uppercase">{{ t('macro_pro') }}</p>
           <p class="text-xs font-bold">{{ option.totals.protein }}g</p>
         </div>
         <div class="text-center border-x border-gray-100 dark:border-gray-800">
-          <p class="text-[10px] text-gray-400 font-bold uppercase">Fat</p>
+          <p class="text-[10px] text-gray-400 font-bold uppercase">{{ t('history_table_fat') }}</p>
           <p class="text-xs font-bold">{{ option.totals.fat }}g</p>
         </div>
         <div class="text-center">
@@ -54,7 +56,9 @@
 
       <!-- Ingredients -->
       <div class="space-y-1">
-        <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest">Ingredients</p>
+        <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest">
+          {{ t('ingredients_heading') }}
+        </p>
         <div class="flex flex-wrap gap-1.5">
           <span
             v-for="ing in option.ingredients"
@@ -74,9 +78,10 @@
         >
           <UIcon name="i-lucide-alert-triangle" class="size-3.5 text-amber-500 mt-0.5 shrink-0" />
           <p class="text-[10px] text-amber-700 dark:text-amber-400 leading-tight">
-            <strong>Target exceeds limit:</strong> This meal is capped at
-            {{ option.totals.carbs }}g. Remaining {{ option.postWorkoutDebtCarbs }}g will be shifted
-            to your post-workout window.
+            <strong>{{ t('target_exceeds') }}</strong>
+            {{
+              t('target_capped', { carbs: option.totals.carbs, debt: option.postWorkoutDebtCarbs })
+            }}
           </p>
         </div>
         <p v-else-if="option.reasoning" class="text-[10px] text-gray-500 italic leading-relaxed">
@@ -96,6 +101,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('nutrition')
   defineProps<{
     option: any
     selected?: boolean

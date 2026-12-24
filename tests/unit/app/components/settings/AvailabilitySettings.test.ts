@@ -1,9 +1,17 @@
 // @vitest-environment nuxt
 
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import AvailabilitySettings from '../../../../../app/components/settings/AvailabilitySettings.vue'
+
+vi.mock('@tolgee/vue', async (importOriginal) => {
+  const t = (key: string) => key
+  return {
+    ...(await importOriginal<Record<string, unknown>>()),
+    useTranslate: () => ({ t: Object.assign(t, { value: t }) })
+  }
+})
 
 const windows = { morning: true, afternoon: false, evening: true }
 const access = { gymAccess: true, bikeAccess: false, indoorOnly: true }

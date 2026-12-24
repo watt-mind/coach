@@ -7,6 +7,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import FoodSearchModal from '../../../../../app/components/nutrition/FoodSearchModal.vue'
 
+// Templates call t(key); the script calls t.value(key).
+vi.mock('@tolgee/vue', async (importOriginal) => {
+  const en: Record<string, any> = (await import('~/i18n/en/nutrition.json')).default
+  const translate = (key: string, params?: Record<string, unknown>) =>
+    String(en[key] ?? key).replace(/\{(\w+)\}/g, (match, name) => String(params?.[name] ?? match))
+  return {
+    ...(await importOriginal<typeof import('@tolgee/vue')>()),
+    useTranslate: () => ({ t: Object.assign(translate, { value: translate }) })
+  }
+})
+
 const food = (name: string, kcal: number) => ({
   name,
   serving_size_g: 50,

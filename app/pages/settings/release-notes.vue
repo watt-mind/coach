@@ -96,15 +96,17 @@
     requestFetch('/api/releases')
   ) as any
 
-  useHead({
-    title: 'Release Notes',
-    meta: [
-      {
-        name: 'description',
-        content: 'Explore the latest features and improvements in Coach Watts.'
-      }
-    ]
-  })
+  useHead(
+    computed(() => ({
+      title: t.value('release_notes_header'),
+      meta: [
+        {
+          name: 'description',
+          content: t.value('release_notes_description')
+        }
+      ]
+    }))
+  )
 
   // Custom components to override default Prose components and force small text
   // Matching ReleaseNotification.vue styling

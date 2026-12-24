@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   defineOptions({ inheritAttrs: false })
 
   interface AnalyticsScopeValue {
@@ -15,6 +16,7 @@
     'update:modelValue': [value: AnalyticsScopeValue]
   }>()
 
+  const { t } = useTranslate('analytics')
   const attrs = useAttrs()
   const athletes = ref<any[]>([])
   const loading = ref(false)
@@ -62,14 +64,14 @@
   )
 
   const triggerLabel = computed(() => {
-    if (props.modelValue.target === 'self') return 'My Data'
+    if (props.modelValue.target === 'self') return t.value('my_data')
     if (selectedAthletes.value.length === 1)
-      return selectedAthletes.value[0]?.athlete.name || 'Athlete'
+      return selectedAthletes.value[0]?.athlete.name || t.value('athlete')
     if (selectedAthletes.value.length > 1) {
-      return `${selectedAthletes.value[0]?.athlete.name || 'Athletes'} +${selectedAthletes.value.length - 1}`
+      return `${selectedAthletes.value[0]?.athlete.name || t.value('athletes')} +${selectedAthletes.value.length - 1}`
     }
 
-    return 'Select Scope'
+    return t.value('scope_select')
   })
 
   const triggerIcon = computed(() => {
@@ -165,7 +167,7 @@
               }
             "
           >
-            Single
+            {{ t('single') }}
           </UButton>
           <UButton
             size="sm"
@@ -178,14 +180,14 @@
               }
             "
           >
-            Compare
+            {{ t('compare') }}
           </UButton>
         </div>
 
         <UInput
           v-model="search"
           icon="i-heroicons-magnifying-glass"
-          placeholder="Search athletes..."
+          :placeholder="t('search_athletes_ellipsis')"
           size="sm"
         />
 
@@ -204,8 +206,8 @@
         >
           <UAvatar icon="i-lucide-user" size="md" />
           <div class="min-w-0 flex-1">
-            <div class="truncate font-bold text-highlighted">My Data</div>
-            <div class="text-xs text-muted">Use your personal analytics context</div>
+            <div class="truncate font-bold text-highlighted">{{ t('my_data') }}</div>
+            <div class="text-xs text-muted">{{ t('scope_self_hint') }}</div>
           </div>
         </button>
 
@@ -248,8 +250,7 @@
           v-if="compareMode"
           class="rounded-2xl border border-default/70 bg-default p-3 text-xs text-muted"
         >
-          Select multiple athletes to compare them on the same chart. One selection falls back to a
-          single-athlete scope.
+          {{ t('scope_compare_hint') }}
         </div>
       </div>
     </template>

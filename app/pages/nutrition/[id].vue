@@ -239,7 +239,7 @@
                           : 'text-blue-600 dark:text-blue-400'
                     ]"
                   >
-                    State {{ fuelState }}: {{ stateLabel }}
+                    {{ t('fuel_state_banner', { state: fuelState, label: stateLabel }) }}
                   </h2>
                 </div>
                 <p class="text-xs text-gray-600 dark:text-gray-400 font-medium">
@@ -268,7 +268,7 @@
                   class="text-[10px] font-black uppercase text-gray-400 tracking-widest flex items-center gap-1.5"
                 >
                   <UIcon name="i-heroicons-bolt" class="w-3.5 h-3.5 text-primary-500" />
-                  Live Energy Availability
+                  {{ t('live_energy') }}
                 </h4>
               </div>
               <div class="flex items-center gap-2">
@@ -277,7 +277,7 @@
                   :items="[
                     { label: '%', value: '0' },
                     { label: 'kcal', value: '1' },
-                    { label: 'carbs', value: '2' }
+                    { label: t('tab_carbs'), value: '2' }
                   ]"
                   size="xs"
                   class="w-32"
@@ -356,26 +356,28 @@
             >
               <div class="flex gap-3">
                 <span class="flex items-center gap-1"
-                  ><span class="w-1.5 h-1.5 rounded-full bg-primary-500"></span> Actual</span
+                  ><span class="w-1.5 h-1.5 rounded-full bg-primary-500"></span>
+                  {{ t('legend_actual') }}</span
                 >
                 <span class="flex items-center gap-1"
                   ><span
                     class="w-1.5 h-1.5 rounded-full border border-primary-500 border-dashed"
                   ></span>
-                  Predicted</span
+                  {{ t('legend_predicted') }}</span
                 >
                 <span v-if="ghostPoints.length > 0" class="flex items-center gap-1">
-                  <span class="w-1.5 h-1.5 border border-purple-400 border-dashed"></span> Ghost
-                  (Rec)
+                  <span class="w-1.5 h-1.5 border border-purple-400 border-dashed"></span>
+                  {{ t('legend_ghost') }}
                 </span>
               </div>
               <div class="flex gap-3">
                 <span class="flex items-center gap-1">
                   <UIcon name="i-tabler-tools-kitchen-2" class="w-3 h-3 text-green-500" />
-                  Meal
+                  {{ t('horizon_legend_meal') }}
                 </span>
                 <span class="flex items-center gap-1">
-                  <UIcon name="i-tabler-bike" class="w-3 h-3 text-red-500" /> Workout
+                  <UIcon name="i-tabler-bike" class="w-3 h-3 text-red-500" />
+                  {{ t('horizon_legend_workout') }}
                 </span>
               </div>
             </div>
@@ -385,12 +387,12 @@
           <div class="space-y-4 px-4 sm:px-0">
             <div class="flex items-center justify-between">
               <h2 class="text-base font-black uppercase tracking-widest text-gray-400">
-                Fueling Timeline
+                {{ t('fueling_timeline') }}
               </h2>
               <div class="flex items-center gap-4">
-                <span class="text-[10px] font-bold text-gray-400 uppercase tracking-tighter"
-                  >{{ timeline.length }} Active Windows</span
-                >
+                <span class="text-[10px] font-bold text-gray-400 uppercase tracking-tighter">{{
+                  t('active_windows', { count: timeline.length })
+                }}</span>
                 <div class="flex items-center gap-2">
                   <UButton
                     icon="i-heroicons-sparkles"
@@ -403,8 +405,8 @@
                       }
                     "
                   >
-                    <span class="hidden sm:inline">Log with AI</span>
-                    <span class="sm:hidden">Log</span>
+                    <span class="hidden sm:inline">{{ t('log_with_ai') }}</span>
+                    <span class="sm:hidden">{{ t('log_short') }}</span>
                   </UButton>
                   <UButton
                     :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
@@ -678,12 +680,14 @@
       // The URL may hold a record id, which only becomes a date once the day has loaded.
       const id = route.params.id as string
       const date = nutrition.value?.date || (/^\d{4}-\d{2}-\d{2}/.test(id) ? id : '')
-      return date ? `Fueling Strategy - ${formatDateLabel(date)}` : 'Fueling Strategy'
+      return date
+        ? t.value('page_fueling_strategy_dated', { date: formatDateLabel(date) })
+        : t.value('detail_fueling_strategy')
     }),
     meta: [
       {
         name: 'description',
-        content: 'Detailed fueling timeline and metabolic status for your training day.'
+        content: computed(() => t.value('detail_meta_description'))
       }
     ]
   })
@@ -698,22 +702,22 @@
   const stateLabel = computed(() => {
     switch (fuelState.value) {
       case 3:
-        return 'Performance'
+        return t.value('state_performance')
       case 2:
-        return 'Steady'
+        return t.value('state_steady')
       default:
-        return 'Eco'
+        return t.value('state_eco')
     }
   })
 
   const stateDescription = computed(() => {
     switch (fuelState.value) {
       case 3:
-        return 'High intensity day. Prioritize carbohydrates.'
+        return t.value('detail_desc_3')
       case 2:
-        return 'Endurance/Tempo day. Balanced fueling.'
+        return t.value('detail_desc_2')
       default:
-        return 'Recovery/Easy day. Focus on fat oxidation.'
+        return t.value('detail_desc_1')
     }
   })
 

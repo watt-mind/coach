@@ -242,7 +242,8 @@
     convertVelocity,
     getVelocityUnitLabel,
     isRideWorkoutType,
-    metricDefinitions
+    metricDefinitions,
+    type MetricDefinition
   } from '~/utils/metrics'
   import { metricTooltipKeys, metricTooltips } from '~/utils/tooltips'
   import BaseStreamChart from '../charts/streams/BaseStreamChart.vue'
@@ -291,14 +292,22 @@
       normalizedMetricKey.value === 'power hr ratio'
   )
 
+  function translateDefinition(definition: MetricDefinition) {
+    return {
+      label: t.value(definition.labelKey),
+      description: t.value(definition.descriptionKey),
+      coachingTip: t.value(definition.coachingTipKey)
+    }
+  }
+
   const metricDefinition = computed(() => {
     const direct = metricDefinitions[props.metricKey]
-    if (direct) return direct
+    if (direct) return translateDefinition(direct)
 
     const aliasKey = metricAliases[props.metricKey]
     if (aliasKey && metricDefinitions[aliasKey]) {
       return {
-        ...metricDefinitions[aliasKey],
+        ...translateDefinition(metricDefinitions[aliasKey]),
         label: props.metricKey
       }
     }
@@ -308,7 +317,8 @@
 
     return {
       label: props.metricKey || t.value('metric_modal_fallback_label'),
-      description: tooltipKey ? tt.value(tooltipKey) : t.value('metric_modal_no_context')
+      description: tooltipKey ? tt.value(tooltipKey) : t.value('metric_modal_no_context'),
+      coachingTip: undefined
     }
   })
 

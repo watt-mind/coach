@@ -100,15 +100,17 @@
     middleware: 'auth'
   })
 
-  useHead({
-    title: 'AI Coach Settings',
-    meta: [
-      {
-        name: 'description',
-        content: 'Configure your AI coach preferences, personality, and data access.'
-      }
-    ]
-  })
+  useHead(
+    computed(() => ({
+      title: t.value('ai_coach_header'),
+      meta: [
+        {
+          name: 'description',
+          content: t.value('ai_coach_description')
+        }
+      ]
+    }))
+  )
 
   const userStore = useUserStore()
   const showUpgradeBanner = useLocalStorage('ai-settings-upgrade-banner', true)
@@ -138,7 +140,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('toast_save_failed_title'),
-        description: error.data?.message || 'Failed to save AI settings',
+        description: error.data?.message || t.value('toast_ai_save_failed_desc'),
         color: 'error'
       })
     }

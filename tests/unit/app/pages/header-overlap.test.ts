@@ -9,9 +9,9 @@ describe('headers with the sidebar open (CW-1125)', () => {
   it('shows icon-only explorer actions until they fit beside the coaching links', () => {
     const page = read('app/pages/analytics/workout-explorer.vue')
 
-    for (const label of ['Back to Analytics', 'Comparison Mode', 'Pin to Dashboard']) {
-      expect(page).toContain(`aria-label="${label}"`)
-      expect(page).toContain(`<span class="hidden min-[1800px]:inline">${label}</span>`)
+    for (const key of ['back_to_analytics', 'explorer_comparison_mode', 'pin_to_dashboard']) {
+      expect(page).toContain(`:aria-label="t('${key}')"`)
+      expect(page).toContain(`<span class="hidden min-[1800px]:inline">{{ t('${key}') }}</span>`)
     }
   })
 

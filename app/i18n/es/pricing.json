@@ -12,7 +12,8 @@
     "monthly": "Mensual",
     "per_month": "/ mes",
     "per_year": "/ año",
-    "save_pct": "Ahorre {pct}%"
+    "save_pct": "Ahorre {pct}%",
+    "price_per_mo": "{price}/mes"
   },
   "btn": {
     "choose_supporter": "Elija un partidario",

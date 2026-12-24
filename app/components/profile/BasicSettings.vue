@@ -53,7 +53,8 @@
         <UFormField :label="t('basic_form_sex')" name="sex">
           <USelectMenu
             v-model="localProfile.sex"
-            :items="['Male', 'Female', 'Other']"
+            :items="sexOptions"
+            value-key="value"
             class="w-full"
             :ui="{ content: 'w-full min-w-[var(--reka-popper-anchor-width)]' }"
           />
@@ -124,7 +125,8 @@
             <UFormField :label="t('basic_body_metrics_units')" name="weightUnits">
               <USelectMenu
                 v-model="localProfile.weightUnits"
-                :items="['Kilograms', 'Pounds']"
+                :items="weightUnitOptions"
+                value-key="value"
                 class="w-full"
                 :ui="{ content: 'w-full min-w-[var(--reka-popper-anchor-width)]' }"
               />
@@ -132,10 +134,7 @@
           </div>
 
           <UBadge variant="soft" color="neutral">
-            Current effective weight:
-            {{ formattedEffectiveWeight }}
-            <span v-if="effectiveWeightLabel"> from {{ effectiveWeightLabel }}</span>
-            <span v-if="effectiveWeightDate"> on {{ effectiveWeightDate }}</span>
+            {{ effectiveWeightSummary }}
           </UBadge>
         </div>
 
@@ -284,7 +283,8 @@
         <UFormField :label="t('basic_localization_distance_units')" name="distanceUnits">
           <USelectMenu
             v-model="localProfile.distanceUnits"
-            :items="['Kilometers', 'Miles']"
+            :items="distanceUnitOptions"
+            value-key="value"
             class="w-full"
             :ui="{ content: 'w-full min-w-[var(--reka-popper-anchor-width)]' }"
           />
@@ -293,7 +293,8 @@
         <UFormField :label="t('basic_localization_temperature_units')" name="temperatureUnits">
           <USelectMenu
             v-model="localProfile.temperatureUnits"
-            :items="['Celsius', 'Fahrenheit']"
+            :items="temperatureUnitOptions"
+            value-key="value"
             class="w-full"
             :ui="{ content: 'w-full min-w-[var(--reka-popper-anchor-width)]' }"
           />
@@ -313,10 +314,10 @@
     <UCard :ui="profileSettingsCardUi">
       <template #header>
         <h3 class="text-lg font-medium leading-6 text-gray-900 dark:text-white">
-          Privacy & Location
+          {{ t('basic_privacy_title') }}
         </h3>
         <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-          Control your visibility and location details.
+          {{ t('basic_privacy_description') }}
         </p>
       </template>
 
@@ -352,23 +353,21 @@
         <UFormField :label="t('basic_location_visibility')" name="visibility">
           <USelectMenu
             v-model="localProfile.visibility"
-            :items="['Private', 'Public', 'Followers Only']"
+            :items="visibilityOptions"
+            value-key="value"
             class="w-full"
             :ui="{ content: 'w-full min-w-[var(--reka-popper-anchor-width)]' }"
           />
         </UFormField>
 
         <UFormField
-          label="Team Data Visibility"
+          :label="t('basic_privacy_team_visibility')"
           name="teamVisibility"
-          help="Control who can see your detailed metrics in professional teams."
+          :help="t('basic_privacy_team_visibility_help')"
         >
           <USelectMenu
             v-model="localProfile.teamVisibility"
-            :items="[
-              { label: 'Coaches Only', value: 'COACHES_ONLY' },
-              { label: 'Teammates & Coaches', value: 'TEAMMATES' }
-            ]"
+            :items="teamVisibilityOptions"
             value-key="value"
             class="w-full"
             :ui="{ content: 'w-full min-w-[var(--reka-popper-anchor-width)]' }"
@@ -428,7 +427,7 @@
               <img
                 v-if="method.id === 'intervals'"
                 src="/images/logos/intervals.png"
-                alt="Intervals.icu Logo"
+                :alt="t('basic_login_methods_logo_alt', { name: method.name })"
                 class="w-full h-full object-cover"
               />
               <UIcon v-else :name="method.icon" class="w-6 h-6" :class="method.iconClass" />
@@ -439,7 +438,11 @@
                 <p class="text-xs text-green-500 font-medium">
                   {{ t('basic_login_methods_connected') }}
                   <span v-if="method.linkedAt" class="text-gray-500 dark:text-gray-400 font-normal">
-                    on {{ formatDateUTC(method.linkedAt, 'PPP') }}
+                    {{
+                      t('basic_login_methods_linked_on', {
+                        date: formatDateUTC(method.linkedAt, 'PPP')
+                      })
+                    }}
                   </span>
                 </p>
               </div>
@@ -499,8 +502,8 @@
     <!-- Autodetect Confirmation Modal -->
     <UModal
       v-model:open="showConfirmModal"
-      title="Confirm Profile Updates"
-      description="We found differences between your current profile and your connected apps. Review the changes below:"
+      :title="t('basic_confirm_title')"
+      :description="t('basic_confirm_description')"
     >
       <template #body>
         <ul
@@ -556,7 +559,7 @@
                 showConfirmModal = false
               }
             "
-            >Cancel</UButton
+            >{{ t('basic_confirm_cancel') }}</UButton
           >
           <UButton
             color="primary"
@@ -565,7 +568,7 @@
                 void confirmAutodetect()
               }
             "
-            >Apply Changes</UButton
+            >{{ t('basic_confirm_apply') }}</UButton
           >
         </div>
       </template>
@@ -582,6 +585,35 @@
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
 
   const { t } = useTranslate('profile')
+  const tr = (key: string, fallback: string, params?: Record<string, any>) =>
+    typeof t.value === 'function' ? t.value(key, params) : fallback
+
+  const sexOptions = computed(() => [
+    { label: tr('basic_sex_male', 'Male'), value: 'Male' },
+    { label: tr('basic_sex_female', 'Female'), value: 'Female' },
+    { label: tr('basic_sex_other', 'Other'), value: 'Other' }
+  ])
+  const weightUnitOptions = computed(() => [
+    { label: tr('basic_unit_kilograms', 'Kilograms'), value: 'Kilograms' },
+    { label: tr('basic_unit_pounds', 'Pounds'), value: 'Pounds' }
+  ])
+  const distanceUnitOptions = computed(() => [
+    { label: tr('basic_unit_kilometers', 'Kilometers'), value: 'Kilometers' },
+    { label: tr('basic_unit_miles', 'Miles'), value: 'Miles' }
+  ])
+  const temperatureUnitOptions = computed(() => [
+    { label: 'Celsius', value: 'Celsius' },
+    { label: 'Fahrenheit', value: 'Fahrenheit' }
+  ])
+  const visibilityOptions = computed(() => [
+    { label: tr('basic_visibility_private', 'Private'), value: 'Private' },
+    { label: tr('basic_visibility_public', 'Public'), value: 'Public' },
+    { label: tr('basic_visibility_followers', 'Followers Only'), value: 'Followers Only' }
+  ])
+  const teamVisibilityOptions = computed(() => [
+    { label: tr('basic_privacy_coaches_only', 'Coaches Only'), value: 'COACHES_ONLY' },
+    { label: tr('basic_privacy_teammates', 'Teammates & Coaches'), value: 'TEAMMATES' }
+  ])
 
   const props = defineProps<{
     modelValue: any
@@ -659,8 +691,8 @@
     if (import.meta.client) {
       navigator.clipboard.writeText(props.modelValue.id)
       toast.add({
-        title: 'Copied',
-        description: 'Internal Athlete ID copied to clipboard.',
+        title: tr('basic_toast_copied_title', 'Copied'),
+        description: tr('basic_toast_copied_desc', 'Internal Athlete ID copied to clipboard.'),
         color: 'success'
       })
     }
@@ -736,13 +768,25 @@
   })
   const formattedEffectiveWeight = computed(() => {
     const effectiveWeight = localProfile.value.effectiveWeight
-    if (!effectiveWeight) return 'Not set'
+    if (!effectiveWeight) return tr('basic_not_set', 'Not set')
 
     if (localProfile.value.weightUnits === 'Pounds') {
       return `${(effectiveWeight / LBS_TO_KG).toFixed(1)} lbs`
     }
 
     return `${effectiveWeight.toFixed(1)} kg`
+  })
+
+  const effectiveWeightSummary = computed(() => {
+    const weight = formattedEffectiveWeight.value
+    const source = effectiveWeightLabel.value
+    const date = effectiveWeightDate.value
+    const suffix = source && date ? '' : source ? '_source' : date ? '_date' : '_only'
+    return tr(
+      `basic_body_metrics_effective_weight${suffix}`,
+      `Current effective weight: ${weight}`,
+      { weight, source, date }
+    )
   })
 
   watch(
@@ -799,22 +843,31 @@
           showConfirmModal.value = true
         } else {
           toast.add({
-            title: 'No Updates Found',
-            description: 'Your profile is already in sync with connected apps.',
+            title: tr('basic_toast_no_updates_title', 'No Updates Found'),
+            description: tr(
+              'basic_toast_no_updates_desc',
+              'Your profile is already in sync with connected apps.'
+            ),
             color: 'neutral'
           })
         }
       } else {
         toast.add({
-          title: 'No Updates Found',
-          description: response.message || 'Your profile is already in sync with connected apps.',
+          title: tr('basic_toast_no_updates_title', 'No Updates Found'),
+          description:
+            response.message ||
+            tr(
+              'basic_toast_no_updates_desc',
+              'Your profile is already in sync with connected apps.'
+            ),
           color: 'neutral'
         })
       }
     } catch (error: any) {
       toast.add({
-        title: 'Autodetect Failed',
-        description: error.message || 'Failed to sync with apps.',
+        title: tr('basic_toast_autodetect_failed_title', 'Autodetect Failed'),
+        description:
+          error.message || tr('basic_toast_autodetect_failed_desc', 'Failed to sync with apps.'),
         color: 'error'
       })
     } finally {
@@ -833,18 +886,18 @@
 
   function formatFieldName(key: string | number) {
     const k = String(key)
-    if (k === 'hrZones') return 'Heart Rate Zones'
-    if (k === 'powerZones') return 'Power Zones'
-    if (k === 'sportSettings') return 'Sport Specific Settings'
-    if (k === 'restingHr') return 'Resting HR'
-    if (k === 'maxHr') return 'Max HR'
+    if (k === 'hrZones') return tr('basic_field_hr_zones', 'Heart Rate Zones')
+    if (k === 'powerZones') return tr('basic_field_power_zones', 'Power Zones')
+    if (k === 'sportSettings') return tr('basic_field_sport_settings', 'Sport Specific Settings')
+    if (k === 'restingHr') return tr('basic_personal_info_resting_hr', 'Resting HR')
+    if (k === 'maxHr') return tr('basic_personal_info_max_hr', 'Max HR')
     if (k === 'lthr') return 'LTHR'
     if (k === 'ftp') return 'FTP'
     return k.charAt(0).toUpperCase() + k.slice(1).replace(/([A-Z])/g, ' $1')
   }
 
   function formatValue(key: string | number, value: any) {
-    if (value === null || value === undefined) return 'Not set'
+    if (value === null || value === undefined) return tr('basic_not_set', 'Not set')
     if (key === 'restingHr' || key === 'maxHr' || key === 'lthr') {
       return `${value} bpm`
     }
@@ -852,7 +905,8 @@
       return `${value} W`
     }
     if (key === 'hrZones' || key === 'powerZones') {
-      return `${(value as any[]).length} zones`
+      const count = (value as any[]).length
+      return tr('basic_value_zones', `${count} zones`, { count })
     }
     if (key === 'sportSettings') {
       const types = (value as any[]).flatMap((s) => s.types).filter(Boolean)
@@ -860,9 +914,12 @@
       const remainder = types.length - uniqueTypes.length
 
       let label = uniqueTypes.join(', ')
-      if (remainder > 0) label += ` +${remainder} more`
+      if (remainder > 0) {
+        label += ` ${tr('basic_value_more', `+${remainder} more`, { count: remainder })}`
+      }
 
-      return `${(value as any[]).length} sports (${label})`
+      const count = (value as any[]).length
+      return tr('basic_value_sports', `${count} sports (${label})`, { count, list: label })
     }
     return value
   }

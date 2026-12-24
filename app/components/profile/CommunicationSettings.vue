@@ -187,11 +187,11 @@
       icon="i-heroicons-exclamation-triangle"
       color="error"
       variant="soft"
-      title="Couldn't load your communication preferences"
-      description="We weren't able to load your saved preferences, so the toggles below may not reflect your real settings. Saving is disabled until they're loaded successfully to avoid overwriting your saved preferences."
+      :title="t('comm_load_failed_title')"
+      :description="t('comm_load_failed_desc')"
       :actions="[
         {
-          label: 'Retry',
+          label: t('comm_retry'),
           color: 'error',
           variant: 'solid',
           icon: 'i-heroicons-arrow-path',
@@ -303,7 +303,9 @@
               <template #label>
                 <div class="flex items-center gap-2">
                   <span>{{ t('comm_label_plan_updates') }}</span>
-                  <UBadge color="neutral" variant="subtle" size="xs">Coming Soon</UBadge>
+                  <UBadge color="neutral" variant="subtle" size="xs">{{
+                    t('comm_coming_soon')
+                  }}</UBadge>
                 </div>
               </template>
               <UCheckbox
@@ -339,7 +341,9 @@
               <template #label>
                 <div class="flex items-center gap-2">
                   <span>{{ t('comm_label_product_updates') }}</span>
-                  <UBadge color="neutral" variant="subtle" size="xs">Coming Soon</UBadge>
+                  <UBadge color="neutral" variant="subtle" size="xs">{{
+                    t('comm_coming_soon')
+                  }}</UBadge>
                 </div>
               </template>
               <UCheckbox

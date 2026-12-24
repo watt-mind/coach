@@ -38,8 +38,10 @@
   )
   const { data, pending, error } = useFetch('/api/changelog')
 
-  useHead({
-    title: 'Changelog',
-    meta: [{ name: 'description', content: 'Coach Watts version history and new features.' }]
-  })
+  useHead(
+    computed(() => ({
+      title: t.value('changelog_meta_title'),
+      meta: [{ name: 'description', content: t.value('changelog_meta_description') }]
+    }))
+  )
 </script>

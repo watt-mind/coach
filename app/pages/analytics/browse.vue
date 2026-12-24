@@ -1,26 +1,24 @@
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import {
     ANALYTICS_PRESET_CATEGORIES,
     ANALYTICS_SYSTEM_PRESETS,
     type AnalyticsOverlayOption,
-    type AnalyticsPresetCategory,
-    type AnalyticsSystemPreset
+    type AnalyticsPresetCategory
   } from '~/utils/analytics-presets'
   import WidgetSettingsModal from '~/components/analytics/WidgetSettingsModal.vue'
 
+  const { t } = useTranslate('analytics')
   definePageMeta({
     middleware: 'auth'
   })
 
-  useHead({
-    title: 'Charts | Coach Watts',
-    meta: [
-      {
-        name: 'description',
-        content: 'Browse and preview performance visualizations for your athletes.'
-      }
-    ]
-  })
+  useHead(
+    computed(() => ({
+      title: t.value('browse_meta_title'),
+      meta: [{ name: 'description', content: t.value('browse_meta_description') }]
+    }))
+  )
 
   const router = useRouter()
   const route = useRoute()
@@ -63,11 +61,11 @@
   onMounted(() => {
     if (!rosterError.value) return
     toast.add({
-      title: 'Roster unavailable',
+      title: t.value('browse_toast_roster_title'),
       description:
         rosterError.value.statusCode === 403
-          ? 'Coach roster access is not available for this account.'
-          : 'Failed to load athletes.',
+          ? t.value('browse_toast_roster_forbidden')
+          : t.value('browse_toast_roster_failed'),
       color: 'warning'
     })
   })
@@ -143,10 +141,10 @@
     athletes.value.filter((athlete) => selectedAthleteIds.value.includes(athlete.athleteId))
   )
   const selectedAudienceLabel = computed(() => {
-    if (selectedAthletes.value.length === 0) return 'Personal Data'
+    if (selectedAthletes.value.length === 0) return t.value('browse_personal_data')
     if (selectedAthletes.value.length === 1)
-      return selectedAthletes.value[0]?.athlete?.name || 'Athlete'
-    return `${selectedAthletes.value[0]?.athlete?.name || 'Athletes'} +${selectedAthletes.value.length - 1}`
+      return selectedAthletes.value[0]?.athlete?.name || t.value('athlete')
+    return `${selectedAthletes.value[0]?.athlete?.name || t.value('athletes')} +${selectedAthletes.value.length - 1}`
   })
   const requiresAthleteSelection = computed(
     () =>
@@ -157,7 +155,7 @@
   const selectedCategoryLabel = computed(
     () =>
       ANALYTICS_PRESET_CATEGORIES.find((entry) => entry.value === selectedWidget.value?.category)
-        ?.label || 'Custom'
+        ?.label || t.value('custom')
   )
   const overlayOptions = computed<AnalyticsOverlayOption[]>(
     () => selectedWidget.value?.availableOverlays || []
@@ -166,23 +164,23 @@
     () => selectedWidget.value?.isSystem && overlayOptions.value.length > 0
   )
   const overlayLabel = computed(() => {
-    if (!hasOverlayControls.value) return 'None'
-    if (selectedOverlayIds.value.length === 0) return 'Off'
+    if (!hasOverlayControls.value) return t.value('none')
+    if (selectedOverlayIds.value.length === 0) return t.value('off')
     if (selectedOverlayIds.value.length === 1) {
       return (
         overlayOptions.value.find((overlay) => overlay.id === selectedOverlayIds.value[0])?.label ||
-        '1 Active'
+        t.value('browse_overlays_active', { count: 1 })
       )
     }
-    return `${selectedOverlayIds.value.length} Active`
+    return t.value('browse_overlays_active', { count: selectedOverlayIds.value.length })
   })
   const compareContextCopy = computed(() => {
     if (selectedAthleteIds.value.length <= 1) return null
     if (selectedWidget.value?.supportsCompareOverlay) {
-      return 'Compare mode shows selected athletes together and can add a squad-average reference for context.'
+      return t.value('browse_compare_overlay')
     }
 
-    return 'Compare mode is active. This chart will still render the selected athletes together when the preset supports it cleanly.'
+    return t.value('browse_compare_active')
   })
   const presetDefaultTimeRange = computed(
     () => selectedWidget.value?.timeRange || { type: 'rolling', value: '30d' }
@@ -228,7 +226,7 @@
         return `${String(presetRange.value).toUpperCase()}`
       }
       if (presetRange?.type === 'ytd') return 'YTD'
-      return 'Default'
+      return t.value('default')
     }
 
     return selectedRangeKey.value.toUpperCase()
@@ -271,11 +269,18 @@
 
   const saving = ref(false)
 
+  // The English fallback is stored with a pinned widget; only the shown text is translated.
+  function widgetDescription(widget: any) {
+    return widget.isCustom && widget.description === 'Custom visualization'
+      ? t.value('custom_visualization')
+      : widget.description
+  }
+
   async function pinToDashboard() {
     if (requiresAthleteSelection.value) {
       toast.add({
-        title: 'Select an athlete first',
-        description: 'This chart requires an athlete, group, or roster scope.',
+        title: t.value('browse_toast_select_athlete'),
+        description: t.value('browse_toast_select_athlete_description'),
         color: 'warning'
       })
       return
@@ -299,7 +304,7 @@
       }
 
       if (!dashboard || !previewConfig.value) {
-        toast.add({ title: 'No dashboard found', color: 'error' })
+        toast.add({ title: t.value('browse_toast_no_dashboard'), color: 'error' })
         return
       }
 
@@ -322,9 +327,9 @@
       })
       await refreshDashboards()
 
-      toast.add({ title: 'Widget pinned to dashboard!', color: 'success' })
+      toast.add({ title: t.value('browse_toast_pinned'), color: 'success' })
     } catch {
-      toast.add({ title: 'Failed to pin widget', color: 'error' })
+      toast.add({ title: t.value('browse_toast_pin_failed'), color: 'error' })
     } finally {
       saving.value = false
     }
@@ -336,31 +341,7 @@
       return
     }
 
-    toast.add({ title: 'System presets cannot be edited', color: 'warning' })
-  }
-
-  function widgetIcon(widget: { visualType?: string; type?: string }) {
-    switch (widget.visualType || widget.type) {
-      case 'scatter':
-        return 'i-lucide-chart-scatter'
-      case 'heatmap':
-        return 'i-lucide-grid-2x2'
-      case 'combo':
-        return 'i-lucide-chart-column-increasing'
-      case 'stackedBar':
-      case 'horizontalBar':
-      case 'bar':
-        return 'i-lucide-bar-chart-3'
-      default:
-        return 'i-lucide-line-chart'
-    }
-  }
-
-  function audienceLabel(widget: Pick<AnalyticsSystemPreset, 'audience'> | any) {
-    if (widget.isCustom) return 'Custom'
-    if (widget.audience === 'coach') return 'Coach'
-    if (widget.audience === 'athlete') return 'Athlete'
-    return 'Athlete + Coach'
+    toast.add({ title: t.value('toast_preset_readonly'), color: 'warning' })
   }
 
   function selectSingleAthlete(athleteId: string | null) {
@@ -466,7 +447,7 @@
                 color="neutral"
                 variant="outline"
                 icon="i-lucide-edit"
-                label="Edit Source"
+                :label="t('browse_edit_source')"
                 size="sm"
                 class="hidden font-bold md:flex"
                 @click="
@@ -481,7 +462,7 @@
                 color="primary"
                 variant="solid"
                 icon="i-lucide-pin"
-                label="Pin to Dashboard"
+                :label="t('pin_to_dashboard')"
                 size="sm"
                 class="font-bold"
                 :loading="saving"
@@ -520,7 +501,7 @@
         </aside>
 
         <!-- Mobile Sidebar (Drawer) -->
-        <USlideover v-model:open="isLibraryOpen" side="left" title="Analytics Explorer">
+        <USlideover v-model:open="isLibraryOpen" side="left" :title="t('browse_drawer_title')">
           <template #content>
             <AnalyticsBrowseSelector
               v-model:left-rail-tab="leftRailTab"
@@ -567,7 +548,7 @@
                   </h2>
                   <div class="flex flex-wrap gap-1">
                     <UBadge v-if="selectedWidget.flagship" color="warning" variant="soft" size="xs">
-                      Flagship
+                      {{ t('flagship') }}
                     </UBadge>
                     <UBadge color="primary" variant="soft" size="xs">{{
                       selectedCategoryLabel
@@ -578,7 +559,7 @@
                   </div>
                 </div>
                 <p class="max-w-2xl text-sm text-neutral-500 sm:text-base">
-                  {{ selectedWidget.description }}
+                  {{ widgetDescription(selectedWidget) }}
                 </p>
                 <div
                   v-if="compareContextCopy"
@@ -592,12 +573,13 @@
                 >
                   <div class="flex items-center gap-1.5">
                     <UIcon name="i-lucide-user" class="h-3.5 w-3.5" />
-                    Viewing: <span class="text-primary-500">{{ selectedAudienceLabel }}</span>
+                    {{ t('viewing') }}
+                    <span class="text-primary-500">{{ selectedAudienceLabel }}</span>
                   </div>
 
                   <div class="flex items-center gap-1.5">
                     <UIcon name="i-lucide-database" class="h-3.5 w-3.5" />
-                    Source:
+                    {{ t('source') }}
                     <span class="text-neutral-600 dark:text-neutral-200">{{
                       selectedWidget.source
                     }}</span>
@@ -613,7 +595,7 @@
                           size="xs"
                           class="h-auto px-0 py-0 font-black uppercase tracking-widest text-neutral-400 hover:bg-transparent hover:text-neutral-600 dark:hover:text-neutral-200"
                         >
-                          Date:
+                          {{ t('date') }}
                           <span class="text-neutral-600 dark:text-neutral-200">{{
                             rangeLabel
                           }}</span>
@@ -625,10 +607,10 @@
                               <div
                                 class="text-[10px] font-black uppercase tracking-[0.2em] text-muted"
                               >
-                                Date range
+                                {{ t('date_range') }}
                               </div>
                               <p class="text-xs text-muted">
-                                Preview the selected chart over a different time horizon.
+                                {{ t('browse_date_hint') }}
                               </p>
                             </div>
 
@@ -697,7 +679,7 @@
                                     void activateCustomRange()
                                   }
                                 "
-                                >Custom</UButton
+                                >{{ t('custom') }}</UButton
                               >
                             </div>
 
@@ -705,10 +687,10 @@
                               v-if="selectedRangeKey === 'custom'"
                               class="grid grid-cols-2 gap-2"
                             >
-                              <UFormField label="Start">
+                              <UFormField :label="t('start')">
                                 <UInput v-model="customStartDate" type="date" size="sm" />
                               </UFormField>
-                              <UFormField label="End">
+                              <UFormField :label="t('end')">
                                 <UInput v-model="customEndDate" type="date" size="sm" />
                               </UFormField>
                             </div>
@@ -726,7 +708,7 @@
                                   }
                                 "
                               >
-                                Reset
+                                {{ t('reset') }}
                               </UButton>
                               <UButton
                                 size="xs"
@@ -738,7 +720,7 @@
                                   }
                                 "
                               >
-                                Apply
+                                {{ t('apply') }}
                               </UButton>
                             </div>
                           </div>
@@ -753,7 +735,7 @@
                           size="xs"
                           class="h-auto px-0 py-0 font-black uppercase tracking-widest text-neutral-400 hover:bg-transparent hover:text-neutral-600 dark:hover:text-neutral-200"
                         >
-                          Overlays:
+                          {{ t('browse_overlays_label') }}
                           <span class="text-neutral-600 dark:text-neutral-200">{{
                             overlayLabel
                           }}</span>
@@ -765,10 +747,10 @@
                               <div
                                 class="text-[10px] font-black uppercase tracking-[0.2em] text-muted"
                               >
-                                Overlays
+                                {{ t('browse_overlays') }}
                               </div>
                               <p class="text-xs text-muted">
-                                Add interpretation layers like baselines or trends.
+                                {{ t('browse_overlays_hint') }}
                               </p>
                             </div>
 
@@ -820,7 +802,7 @@
                                   }
                                 "
                               >
-                                Off
+                                {{ t('off') }}
                               </UButton>
                               <UButton
                                 size="xs"
@@ -832,7 +814,7 @@
                                   }
                                 "
                               >
-                                Apply
+                                {{ t('apply') }}
                               </UButton>
                             </div>
                           </div>
@@ -852,8 +834,10 @@
                           }
                         "
                       >
-                        Settings:
-                        <span class="text-neutral-600 dark:text-neutral-200">Config</span>
+                        {{ t('browse_settings') }}
+                        <span class="text-neutral-600 dark:text-neutral-200">{{
+                          t('browse_config')
+                        }}</span>
                       </UButton>
                     </div>
                   </ClientOnly>
@@ -875,11 +859,10 @@
                 <UIcon name="i-lucide-users" class="h-10 w-10 text-primary-500" />
                 <div class="max-w-md space-y-1">
                   <p class="text-sm font-bold text-highlighted">
-                    Select an athlete to preview this chart
+                    {{ t('browse_select_preview') }}
                   </p>
                   <p class="text-xs text-muted">
-                    Choose one or more athletes in the roster to avoid showing personal data as a
-                    team chart.
+                    {{ t('browse_select_preview_hint') }}
                   </p>
                 </div>
               </div>
@@ -890,10 +873,10 @@
               class="mt-4 border-y border-default/60 bg-default/90 p-4 sm:mt-6 sm:max-w-3xl sm:rounded-2xl sm:border"
             >
               <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
-                Why use this chart
+                {{ t('why_use') }}
               </div>
               <p class="mt-2 text-xs text-highlighted sm:text-sm">
-                {{ selectedWidget.insightCopy || selectedWidget.description }}
+                {{ selectedWidget.insightCopy || widgetDescription(selectedWidget) }}
               </p>
             </div>
           </div>
@@ -905,10 +888,10 @@
                 class="mx-auto h-12 w-12 text-neutral-200 sm:h-16 sm:w-16"
               />
               <p class="text-sm italic text-neutral-400 sm:text-base">
-                Select a visualization from the library to begin previewing data.
+                {{ t('browse_empty') }}
               </p>
               <UButton
-                label="Open Explorer"
+                :label="t('browse_open_explorer')"
                 icon="i-lucide-library"
                 color="primary"
                 variant="soft"

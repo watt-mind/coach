@@ -4,7 +4,7 @@
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-2">
           <UIcon name="i-heroicons-chart-bar" class="w-5 h-5 text-primary" />
-          <h2 class="text-xl font-semibold">AI Usage</h2>
+          <h2 class="text-xl font-semibold">{{ t('usage_title') }}</h2>
         </div>
         <UButton
           v-if="!loading && data"
@@ -42,13 +42,13 @@
                 class="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 text-sm font-medium mb-2"
               >
                 <UIcon name="i-heroicons-currency-dollar" class="w-4 h-4" />
-                Total Cost (30 days)
+                {{ t('usage_total_cost') }}
               </div>
               <div class="text-3xl font-bold text-emerald-900 dark:text-emerald-100 mb-1">
                 ${{ (data?.summary?.totalCost ?? 0).toFixed(4) }}
               </div>
               <div class="text-sm text-emerald-600 dark:text-emerald-400">
-                {{ data?.summary?.totalCalls ?? 0 }} requests
+                {{ t('usage_requests_count', { count: data?.summary?.totalCalls ?? 0 }) }}
               </div>
             </div>
             <div class="bg-emerald-500/10 dark:bg-emerald-400/10 rounded-full p-3">
@@ -70,14 +70,18 @@
                 class="flex items-center gap-2 text-blue-700 dark:text-blue-400 text-sm font-medium mb-2"
               >
                 <UIcon name="i-heroicons-check-circle" class="w-4 h-4" />
-                Success Rate
+                {{ t('usage_success_rate') }}
               </div>
               <div class="text-3xl font-bold text-blue-900 dark:text-blue-100 mb-1">
                 {{ (data.summary.successRate ?? 0).toFixed(1) }}%
               </div>
               <div class="text-sm text-blue-600 dark:text-blue-400">
-                {{ data.summary.successfulCalls ?? 0 }}/{{ data.summary.totalCalls ?? 0 }}
-                successful
+                {{
+                  t('usage_successful_count', {
+                    successful: data.summary.successfulCalls ?? 0,
+                    total: data.summary.totalCalls ?? 0
+                  })
+                }}
               </div>
             </div>
             <div class="bg-blue-500/10 dark:bg-blue-400/10 rounded-full p-3">
@@ -99,13 +103,13 @@
                 class="flex items-center gap-2 text-purple-700 dark:text-purple-400 text-sm font-medium mb-2"
               >
                 <UIcon name="i-heroicons-clock" class="w-4 h-4" />
-                Avg Response Time
+                {{ t('usage_avg_response') }}
               </div>
               <div class="text-3xl font-bold text-purple-900 dark:text-purple-100 mb-1">
                 {{ ((data.summary.avgDuration ?? 0) / 1000).toFixed(2) }}s
               </div>
               <div class="text-sm text-purple-600 dark:text-purple-400">
-                {{ formatNumber(data.summary.totalTokens) }} tokens used
+                {{ t('usage_tokens_used', { tokens: formatNumber(data.summary.totalTokens) }) }}
               </div>
             </div>
             <div class="bg-purple-500/10 dark:bg-purple-400/10 rounded-full p-3">
@@ -119,6 +123,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('settings')
   const loading = ref(true)
   const refreshing = ref(false)
 

@@ -1,19 +1,24 @@
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('settings')
   const route = useRoute()
 
   definePageMeta({
     middleware: 'auth'
   })
 
-  useHead({
-    title: 'Settings',
-    meta: [
-      {
-        name: 'description',
-        content: 'Manage your connected apps, AI preferences, and coaching settings.'
-      }
-    ]
-  })
+  useHead(
+    computed(() => ({
+      title: t.value('settings_meta_title'),
+      meta: [
+        {
+          name: 'description',
+          content: t.value('settings_meta_description')
+        }
+      ]
+    }))
+  )
 
   // Redirect to /settings/apps by default
   // Keep OAuth and billing callback query parameters when normalizing the

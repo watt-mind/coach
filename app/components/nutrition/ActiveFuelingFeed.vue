@@ -6,9 +6,11 @@
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
             <UIcon name="i-lucide-zap" class="size-5 text-primary-500" />
-            <h3 class="text-base font-semibold leading-6">Upcoming Target</h3>
+            <h3 class="text-base font-semibold leading-6">{{ t('upcoming_target') }}</h3>
           </div>
-          <UBadge v-if="loading" color="neutral" variant="subtle" size="xs"> Loading... </UBadge>
+          <UBadge v-if="loading" color="neutral" variant="subtle" size="xs">
+            {{ t('loading') }}
+          </UBadge>
         </div>
       </template>
 
@@ -27,7 +29,7 @@
                 formatWindowType(feed.nextWindow.type)
               }}</span>
               <h4 class="text-sm font-bold">
-                {{ feed.nextWindow.workoutTitle || 'Daily Baseline' }}
+                {{ feed.nextWindow.workoutTitle || t('daily_baseline') }}
               </h4>
             </div>
             <div class="text-right">
@@ -35,7 +37,7 @@
                 >{{ feed.nextWindow.targetCarbs }}g</span
               >
               <p class="text-[10px] text-gray-500">
-                {{ isTimingOnlyWindow ? 'Timing Target (Optional)' : 'Carb Target' }}
+                {{ isTimingOnlyWindow ? t('timing_target') : t('carb_target') }}
               </p>
             </div>
           </div>
@@ -53,17 +55,20 @@
               v-if="feed.nextWindow.carryoverCredit > 0"
               class="text-emerald-600 dark:text-emerald-400"
             >
-              Carryover credit applied: -{{ feed.nextWindow.carryoverCredit }}g
+              {{ t('carryover_credit', { grams: feed.nextWindow.carryoverCredit }) }}
             </p>
             <p class="text-gray-500 dark:text-gray-400">
-              Required now: {{ Math.max(0, feed.nextWindow.requiredCarbs || 0) }}g
+              {{ t('required_now', { grams: Math.max(0, feed.nextWindow.requiredCarbs || 0) }) }}
             </p>
           </div>
 
           <p v-if="isTimingOnlyWindow" class="mt-2 text-[11px] text-amber-600 dark:text-amber-400">
-            Daily carb target already reached ({{ feed.dailyCarbStatus.actual }}/{{
-              feed.dailyCarbStatus.target
-            }}g). This window is timing-focused and optional.
+            {{
+              t('timing_reached', {
+                actual: feed.dailyCarbStatus.actual,
+                target: feed.dailyCarbStatus.target
+              })
+            }}
           </p>
         </div>
 
@@ -75,9 +80,9 @@
           <div class="flex items-center justify-between mb-2">
             <div class="flex items-center gap-2">
               <UIcon name="i-lucide-lock" class="size-4 text-success-500" />
-              <span class="text-xs font-bold text-success-700 dark:text-success-300"
-                >Planned Meal</span
-              >
+              <span class="text-xs font-bold text-success-700 dark:text-success-300">{{
+                t('chart_planned_meal')
+              }}</span>
             </div>
             <UButton
               :aria-label="$t({ key: 'a11y_edit', ns: 'common' })"
@@ -100,7 +105,7 @@
             <NutritionExcludedFoodWarning v-if="feed.nextWindow.lockedMeal.namesExcludedFood" />
             <div class="flex items-center gap-2">
               <UBadge color="success" variant="subtle" size="xs">
-                {{ feed.nextWindow.lockedMeal.totals.carbs }}g Carbs
+                {{ t('chart_impact_carbs', { value: feed.nextWindow.lockedMeal.totals.carbs }) }}
               </UBadge>
               <UBadge color="neutral" variant="subtle" size="xs">
                 {{ feed.nextWindow.lockedMeal.absorptionType }}
@@ -124,9 +129,9 @@
         >
           <div class="flex items-center gap-2 mb-2">
             <UIcon name="i-lucide-sparkles" class="size-4 text-primary-500" />
-            <span class="text-xs font-bold text-primary-700 dark:text-primary-300"
-              >AI Suggestion</span
-            >
+            <span class="text-xs font-bold text-primary-700 dark:text-primary-300">{{
+              t('ai_suggestion')
+            }}</span>
           </div>
 
           <div v-if="feed.mealRecommendation" class="space-y-2">
@@ -135,14 +140,14 @@
             </p>
             <div class="flex items-center gap-2">
               <UBadge color="primary" variant="subtle" size="xs">
-                {{ feed.mealRecommendation.carbs }}g Carbs
+                {{ t('chart_impact_carbs', { value: feed.mealRecommendation.carbs }) }}
               </UBadge>
               <UBadge color="neutral" variant="subtle" size="xs">
                 {{ feed.mealRecommendation.absorptionType }}
               </UBadge>
             </div>
             <p class="text-[10px] text-gray-500 font-medium uppercase tracking-tight">
-              Timing: {{ feed.mealRecommendation.timing }}
+              {{ t('rec_timing', { timing: timingText(feed.mealRecommendation.timing) }) }}
             </p>
             <p
               v-if="feed.mealRecommendation.reasoning"
@@ -153,10 +158,9 @@
           </div>
 
           <p v-else class="text-sm font-medium mb-3">
-            Eat <span class="text-primary-600 font-bold">{{ feed.suggestedIntake.carbs }}g</span> of
-            <span class="lowercase">{{ feed.suggestedIntake.absorptionType }}</span> carbs
-            <span class="text-primary-600">{{ feed.suggestedIntake.timing }}</span
-            >.
+            {{ t('eat_suggestion', { grams: feed.suggestedIntake.carbs }) }} •
+            {{ t(absorptionNoteKey(feed.suggestedIntake.absorptionType)) }} •
+            <span class="text-primary-600">{{ timingText(feed.suggestedIntake.timing) }}</span>
           </p>
 
           <UButton
@@ -172,7 +176,7 @@
               }
             "
           >
-            Get Meal Ideas
+            {{ t('get_meal_ideas') }}
           </UButton>
         </div>
 
@@ -182,20 +186,24 @@
         >
           <div class="flex items-center gap-2 mb-1">
             <UIcon name="i-lucide-info" class="size-4 text-amber-500" />
-            <span class="text-xs font-bold text-amber-700 dark:text-amber-300"
-              >Daily Target Reached</span
-            >
+            <span class="text-xs font-bold text-amber-700 dark:text-amber-300">{{
+              t('daily_target_reached')
+            }}</span>
           </div>
           <p class="text-xs text-amber-700 dark:text-amber-300 leading-relaxed">
-            You are at {{ feed.dailyCarbStatus.actual }}/{{ feed.dailyCarbStatus.target }}g today.
-            Remaining window carbs are optional timing support, not additional required intake.
+            {{
+              t('daily_reached_detail', {
+                actual: feed.dailyCarbStatus.actual,
+                target: feed.dailyCarbStatus.target
+              })
+            }}
           </p>
         </div>
       </div>
 
       <div v-else class="text-center py-6 text-gray-500">
         <UIcon name="i-lucide-check-circle" class="size-8 mb-2 opacity-20" />
-        <p class="text-sm">All windows complete for today!</p>
+        <p class="text-sm">{{ t('all_windows_complete') }}</p>
       </div>
     </UCard>
 
@@ -205,7 +213,7 @@
         <div class="flex items-center gap-2">
           <UIcon name="i-lucide-history" class="size-5 text-gray-500" />
           <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
-            Recent Fueling
+            {{ t('recent_fueling') }}
           </h3>
         </div>
       </template>
@@ -264,8 +272,8 @@
               >
                 {{
                   item.absorptionProgress === 100
-                    ? 'Absorbed'
-                    : `${item.absorptionProgress}% Absorbed`
+                    ? t('absorbed')
+                    : t('percent_absorbed', { percent: item.absorptionProgress })
                 }}
               </span>
             </div>
@@ -274,14 +282,18 @@
       </div>
 
       <div v-else class="text-center py-6 text-gray-500">
-        <p class="text-xs italic">No items logged in the last 24h</p>
+        <p class="text-xs italic">{{ t('no_recent_items') }}</p>
       </div>
     </UCard>
   </div>
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+  import { absorptionNoteKey } from '~/utils/nutrition-absorption'
   import { formatDistanceToNow } from 'date-fns'
+
+  const { t } = useTranslate('nutrition')
 
   const props = defineProps<{
     feed: any
@@ -289,6 +301,13 @@
   }>()
 
   defineEmits(['open-ai-helper'])
+
+  // The server writes the timing in English; anything unknown is shown as it is.
+  function timingText(timing?: string) {
+    if (timing === 'Now (in fueling window)') return t.value('timing_now')
+    const minutes = timing?.match(/^In ~(\d+) min$/)?.[1]
+    return minutes ? t.value('timing_in_minutes', { minutes }) : timing
+  }
 
   const displayRecommendation = computed(() => {
     if (props.feed?.mealRecommendation) {

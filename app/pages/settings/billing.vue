@@ -39,15 +39,17 @@
     middleware: 'auth'
   })
 
-  useHead({
-    title: tr('billing_header', 'Billing & Subscription'),
-    meta: [
-      {
-        name: 'description',
-        content: tr('billing_description', 'Manage your subscription and billing information.')
-      }
-    ]
-  })
+  useHead(
+    computed(() => ({
+      title: tr('billing_header', 'Billing & Subscription'),
+      meta: [
+        {
+          name: 'description',
+          content: tr('billing_description', 'Manage your subscription and billing information.')
+        }
+      ]
+    }))
+  )
 
   const route = useRoute()
   const userStore = useUserStore()

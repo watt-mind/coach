@@ -134,7 +134,11 @@
               </div>
               <div class="flex items-center gap-3">
                 <span class="text-[10px] font-bold text-gray-600 line-through tracking-wider">
-                  {{ formatPrice(priceFor(plan, 'monthly', currency), currency) }}/mo
+                  {{
+                    t('billing.price_per_mo', {
+                      price: formatPrice(priceFor(plan, 'monthly', currency), currency)
+                    })
+                  }}
                 </span>
                 <span
                   v-if="annualSavings(plan, currency)"

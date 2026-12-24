@@ -1,18 +1,18 @@
 <template>
   <UModal
     v-model:open="isOpen"
-    title="AI Nutrition Logger"
+    :title="t('ai_logger_title')"
     :ui="{
       content: 'z-[9999]',
       overlay: 'z-[9998]'
     }"
-    description="Describe what you ate in natural language."
+    :description="t('ai_logger_desc')"
   >
     <template #header>
       <div class="flex items-center justify-between w-full">
         <h3 class="text-lg font-black uppercase tracking-tight flex items-center gap-2">
           <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary-500" />
-          AI Nutrition Logger
+          {{ t('ai_logger_title') }}
         </h3>
         <UButton
           :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
@@ -31,19 +31,19 @@
     <template #body>
       <div class="space-y-4">
         <p class="text-xs text-gray-500 font-bold uppercase tracking-widest">
-          Describe what you ate, and the AI coach will log it for you.
+          {{ t('ai_logger_intro') }}
         </p>
 
         <UTextarea
           v-model="query"
-          placeholder="e.g. I had a large bowl of oatmeal with a handful of blueberries and some honey for breakfast."
+          :placeholder="t('ai_logger_placeholder')"
           :rows="4"
           class="w-full"
           autofocus
         />
 
         <div class="flex items-center gap-2">
-          <span class="text-[10px] font-black uppercase text-gray-400">Target Meal:</span>
+          <span class="text-[10px] font-black uppercase text-gray-400">{{ t('target_meal') }}</span>
           <USelect v-model="mealType" :items="mealTypes" size="xs" color="neutral" variant="soft" />
         </div>
 
@@ -67,7 +67,7 @@
             }
           "
         >
-          Cancel
+          {{ $t({ key: 'library_cancel', ns: 'common' }) }}
         </UButton>
         <UButton
           color="primary"
@@ -80,8 +80,8 @@
             }
           "
         >
-          <span class="hidden sm:inline">Log with AI</span>
-          <span class="sm:hidden">Log</span>
+          <span class="hidden sm:inline">{{ t('log_with_ai') }}</span>
+          <span class="sm:hidden">{{ t('log_short') }}</span>
         </UButton>
       </div>
     </template>
@@ -89,6 +89,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('nutrition')
   const props = defineProps<{
     nutritionId?: string
     date: string
@@ -129,12 +132,12 @@
     }
   })
 
-  const mealTypes = [
-    { label: 'Breakfast', value: 'breakfast' },
-    { label: 'Lunch', value: 'lunch' },
-    { label: 'Dinner', value: 'dinner' },
-    { label: 'Snacks', value: 'snacks' }
-  ]
+  const mealTypes = computed(() => [
+    { label: t.value('meal_breakfast'), value: 'breakfast' },
+    { label: t.value('meal_lunch'), value: 'lunch' },
+    { label: t.value('meal_dinner'), value: 'dinner' },
+    { label: t.value('meal_snacks'), value: 'snacks' }
+  ])
 
   async function onLog() {
     if (!query.value.trim()) return
@@ -154,10 +157,10 @@
         isOpen.value = false
         emit('updated')
       } else {
-        error.value = res.message || 'Could not parse entry.'
+        error.value = res.message || t.value('ai_parse_error')
       }
     } catch (e: any) {
-      error.value = e.data?.message || 'Error communicating with AI coach.'
+      error.value = e.data?.message || t.value('ai_coach_error')
     } finally {
       loading.value = false
     }

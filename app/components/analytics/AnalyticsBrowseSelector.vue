@@ -1,10 +1,12 @@
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import {
     ANALYTICS_PRESET_CATEGORIES,
     type AnalyticsPresetCategory,
     type AnalyticsSystemPreset
   } from '~/utils/analytics-presets'
 
+  const { t } = useTranslate('analytics')
   const props = defineProps<{
     leftRailTab: 'roster' | 'library'
     athleteSearch: string
@@ -30,6 +32,13 @@
     selectWidget: [widget: any]
   }>()
 
+  // The English fallback is stored with a pinned widget; only the shown text is translated.
+  function widgetDescription(widget: any) {
+    return widget.description === 'Custom visualization'
+      ? t.value('custom_visualization')
+      : widget.description
+  }
+
   function widgetIcon(widget: { visualType?: string; type?: string }) {
     switch (widget.visualType || widget.type) {
       case 'scatter':
@@ -48,10 +57,10 @@
   }
 
   function audienceLabel(widget: Pick<AnalyticsSystemPreset, 'audience'> | any) {
-    if (widget.isCustom) return 'Custom'
-    if (widget.audience === 'coach') return 'Coach'
-    if (widget.audience === 'athlete') return 'Athlete'
-    return 'Athlete + Coach'
+    if (widget.isCustom) return t.value('custom')
+    if (widget.audience === 'coach') return t.value('coach')
+    if (widget.audience === 'athlete') return t.value('athlete')
+    return t.value('athlete_coach')
   }
 </script>
 
@@ -69,7 +78,7 @@
           }
         "
       >
-        Roster
+        {{ t('roster') }}
       </UButton>
       <UButton
         size="sm"
@@ -82,19 +91,19 @@
           }
         "
       >
-        Library
+        {{ t('library') }}
       </UButton>
     </div>
 
     <div v-if="leftRailTab === 'roster'" class="space-y-2">
       <div class="text-[10px] font-black uppercase tracking-[0.24em] text-muted">
-        Athlete roster
+        {{ t('athlete_roster') }}
       </div>
       <div class="flex items-center gap-2">
         <UInput
           :model-value="athleteSearch"
           icon="i-heroicons-magnifying-glass"
-          placeholder="Search athletes"
+          :placeholder="t('search_athletes')"
           size="sm"
           class="flex-1"
           @update:model-value="emit('update:athleteSearch', $event)"
@@ -114,7 +123,7 @@
               }
             "
           >
-            Single
+            {{ t('single') }}
           </UButton>
           <UButton
             size="xs"
@@ -128,7 +137,7 @@
               }
             "
           >
-            Compare
+            {{ t('compare') }}
           </UButton>
         </div>
       </div>
@@ -154,8 +163,8 @@
         <div class="flex items-center gap-3">
           <UAvatar icon="i-lucide-user" size="md" />
           <div class="min-w-0 flex-1">
-            <div class="truncate font-bold text-highlighted">My personal data</div>
-            <div class="text-xs text-muted">Preview your own analytics context</div>
+            <div class="truncate font-bold text-highlighted">{{ t('my_personal_data') }}</div>
+            <div class="text-xs text-muted">{{ t('selector_self_hint') }}</div>
           </div>
         </div>
       </button>
@@ -168,7 +177,7 @@
         v-else-if="filteredAthletes.length === 0"
         class="rounded-2xl border border-dashed border-default/70 bg-default p-4 text-sm text-muted"
       >
-        No athletes match this search.
+        {{ t('selector_no_athletes') }}
       </div>
 
       <button
@@ -206,12 +215,12 @@
     <div v-if="leftRailTab === 'library'" class="space-y-3">
       <div class="space-y-1">
         <div class="text-[10px] font-black uppercase tracking-[0.24em] text-muted">
-          Chart library
+          {{ t('chart_library') }}
         </div>
         <UInput
           :model-value="widgetSearch"
           icon="i-heroicons-magnifying-glass"
-          placeholder="Search charts"
+          :placeholder="t('search_charts')"
           size="sm"
           @update:model-value="emit('update:widgetSearch', $event)"
         />
@@ -229,7 +238,7 @@
             }
           "
         >
-          All
+          {{ t('all') }}
         </UButton>
         <UButton
           v-for="category in ANALYTICS_PRESET_CATEGORIES"
@@ -291,7 +300,7 @@
               </p>
               <div class="flex flex-wrap gap-1 pt-1">
                 <UBadge v-if="widget.flagship" color="warning" variant="soft" size="xs">
-                  Flagship
+                  {{ t('flagship') }}
                 </UBadge>
                 <UBadge color="primary" variant="soft" size="xs">{{ group.label }}</UBadge>
                 <UBadge color="neutral" variant="outline" size="xs">{{ widget.visualType }}</UBadge>
@@ -306,7 +315,9 @@
 
       <div v-if="filteredCustomWidgets.length > 0" class="space-y-2">
         <div class="flex items-center justify-between px-1">
-          <div class="text-[10px] font-black uppercase tracking-[0.22em] text-muted">Custom</div>
+          <div class="text-[10px] font-black uppercase tracking-[0.22em] text-muted">
+            {{ t('custom') }}
+          </div>
           <div class="text-[10px] font-black uppercase tracking-[0.18em] text-muted">
             {{ filteredCustomWidgets.length }}
           </div>
@@ -336,10 +347,10 @@
             <div class="min-w-0 flex-1 space-y-1">
               <div class="truncate font-bold text-highlighted">{{ widget.name }}</div>
               <p class="line-clamp-2 text-xs text-muted">
-                {{ widget.description }}
+                {{ widgetDescription(widget) }}
               </p>
               <div class="flex flex-wrap gap-1 pt-1">
-                <UBadge color="neutral" variant="soft" size="xs">Custom</UBadge>
+                <UBadge color="neutral" variant="soft" size="xs">{{ t('custom') }}</UBadge>
               </div>
             </div>
           </div>
@@ -350,7 +361,7 @@
         v-if="groupedSystemWidgets.length === 0 && filteredCustomWidgets.length === 0"
         class="rounded-2xl border border-dashed border-default/70 bg-default p-4 text-sm text-muted"
       >
-        No charts match this search.
+        {{ t('selector_no_charts') }}
       </div>
     </div>
   </div>

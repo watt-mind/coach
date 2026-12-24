@@ -674,9 +674,9 @@
   }
 
   function normalizeMetricLabel(metric?: string | null) {
-    if (metric === 'pace') return 'pace'
-    if (metric === 'power') return 'power'
-    if (metric === 'heartRate') return 'heart rate'
+    if (metric === 'pace') return t.value('settings_page_metric_pace')
+    if (metric === 'power') return t.value('settings_page_metric_power')
+    if (metric === 'heartRate') return t.value('settings_page_metric_heart_rate')
     if (metric === 'rpe') return 'RPE'
     return t.value('settings_page_metric_target')
   }

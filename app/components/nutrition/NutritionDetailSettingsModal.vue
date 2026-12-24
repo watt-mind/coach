@@ -1,15 +1,15 @@
 <template>
   <UModal
     v-model:open="isOpen"
-    title="Nutrition Chart Settings"
-    description="Configure the visual appearance and scaling behavior of your performance nutrition charts."
+    :title="t('detail_settings_title')"
+    :description="t('detail_settings_desc')"
   >
     <template #content>
       <UCard>
         <template #header>
           <div class="flex items-center justify-between">
             <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
-              Chart Settings
+              {{ t('chart_settings_title') }}
             </h3>
             <UButton
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
@@ -28,35 +28,43 @@
         <div class="space-y-6">
           <!-- Visuals -->
           <div class="space-y-4">
-            <h4 class="font-medium text-gray-900 dark:text-white text-sm">Visuals</h4>
+            <h4 class="font-medium text-gray-900 dark:text-white text-sm">
+              {{ t('settings_visuals') }}
+            </h4>
 
             <div class="flex items-center justify-between">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">Smooth Wave</div>
+              <div class="text-sm font-medium text-gray-900 dark:text-white">
+                {{ t('settings_smooth') }}
+              </div>
               <USwitch v-model="settings.smooth" />
             </div>
 
             <div class="flex items-center justify-between">
               <div class="text-sm font-medium text-gray-900 dark:text-white">
-                Show Event Markers
+                {{ t('settings_markers') }}
               </div>
               <USwitch v-model="settings.showMarkers" />
             </div>
 
             <div class="flex items-center justify-between">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">Show "Now" Line</div>
+              <div class="text-sm font-medium text-gray-900 dark:text-white">
+                {{ t('settings_now_line') }}
+              </div>
               <USwitch v-model="settings.showNowLine" />
             </div>
 
             <div class="flex items-center justify-between">
               <div class="text-sm font-medium text-gray-900 dark:text-white">
-                Show Predicted Path
+                {{ t('settings_predicted_path') }}
               </div>
               <USwitch v-model="settings.showProjected" />
             </div>
 
             <div class="space-y-2">
               <div class="flex items-center justify-between">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">Fill Opacity</div>
+                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                  {{ t('settings_opacity') }}
+                </div>
                 <span class="text-xs text-muted"
                   >{{ Math.round((settings.opacity || 0) * 100) }}%</span
                 >
@@ -79,17 +87,21 @@
 
           <!-- Scaling -->
           <div class="border-t border-gray-200 dark:border-gray-800 pt-6 space-y-4">
-            <h4 class="font-medium text-gray-900 dark:text-white text-sm">Scaling</h4>
+            <h4 class="font-medium text-gray-900 dark:text-white text-sm">
+              {{ t('settings_scaling') }}
+            </h4>
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">Y-Axis Scaling</div>
-                <div class="text-xs text-muted">Fixed or Dynamic Zoom based on data range.</div>
+                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                  {{ t('settings_yaxis') }}
+                </div>
+                <div class="text-xs text-muted">{{ t('settings_yaxis_range_desc') }}</div>
               </div>
               <USelect
                 v-model="settings.yScale"
                 :items="[
-                  { label: 'Fixed', value: 'fixed' },
-                  { label: 'Dynamic', value: 'dynamic' }
+                  { label: t('scale_fixed'), value: 'fixed' },
+                  { label: t('scale_dynamic'), value: 'dynamic' }
                 ]"
                 size="sm"
                 class="w-32"
@@ -110,7 +122,7 @@
                 }
               "
             >
-              Done
+              {{ t('btn_done') }}
             </UButton>
           </div>
         </template>
@@ -120,7 +132,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { useDebounceFn } from '@vueuse/core'
+
+  const { t } = useTranslate('nutrition')
 
   const isOpen = defineModel<boolean>('open', { default: false })
   const userStore = useUserStore()

@@ -60,8 +60,8 @@
       content: 'sm:max-w-md z-[9999]',
       overlay: 'z-[9998]'
     }"
-    title="Fueling State Analysis"
-    description="Explanation of the different fueling states and how to strategically fuel for your training demand."
+    :title="t('grid_modal_title')"
+    :description="t('grid_modal_desc')"
   >
     <template #content>
       <div v-if="selectedLegend" class="p-6 space-y-5">
@@ -69,7 +69,7 @@
           <div class="flex items-center gap-2">
             <UIcon :name="selectedLegend.icon" class="size-6" :class="selectedLegend.iconColor" />
             <h3 class="text-lg font-black uppercase tracking-tight text-gray-900 dark:text-white">
-              {{ selectedLegend.label }} Analysis
+              {{ t('state_analysis_title', { state: selectedLegend.label }) }}
             </h3>
           </div>
         </div>
@@ -78,7 +78,7 @@
           class="bg-gray-50 dark:bg-gray-900/50 p-4 rounded-xl border border-gray-100 dark:border-gray-800"
         >
           <p class="text-xs font-bold uppercase tracking-widest text-gray-400 mb-1">
-            What it means
+            {{ t('what_it_means') }}
           </p>
           <p class="text-sm text-gray-700 dark:text-gray-300 leading-relaxed">
             {{ selectedLegend.meaning }}
@@ -88,7 +88,9 @@
         <div
           class="bg-gray-50 dark:bg-gray-900/50 p-4 rounded-xl border border-gray-100 dark:border-gray-800"
         >
-          <p class="text-xs font-bold uppercase tracking-widest text-gray-400 mb-1">How to fuel</p>
+          <p class="text-xs font-bold uppercase tracking-widest text-gray-400 mb-1">
+            {{ t('how_to_fuel') }}
+          </p>
           <p class="text-sm text-gray-700 dark:text-gray-300 leading-relaxed">
             {{ selectedLegend.guidance }}
           </p>
@@ -100,7 +102,7 @@
           <p
             class="text-xs font-bold uppercase tracking-widest text-primary-700 dark:text-primary-300"
           >
-            Coach note
+            {{ t('coach_note') }}
           </p>
           <p class="text-sm text-primary-700 dark:text-primary-300 mt-1 leading-relaxed italic">
             {{ selectedLegend.note }}
@@ -118,7 +120,7 @@
             }
           "
         >
-          Close
+          {{ $t({ key: 'a11y_close', ns: 'common' }) }}
         </UButton>
       </div>
     </template>
@@ -126,8 +128,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { format, parseISO, isToday as isTodayFns } from 'date-fns'
   import { computed, ref } from 'vue'
+
+  const { t } = useTranslate('nutrition')
 
   const props = defineProps<{
     days: Array<{
@@ -153,58 +158,50 @@
     note: string
   }
 
-  const legendItems: LegendInfo[] = [
+  const legendItems = computed<LegendInfo[]>(() => [
     {
       key: 'eco',
-      label: 'Eco',
+      label: t.value('state_eco'),
       icon: 'i-lucide-leaf',
       iconColor: 'text-success-500',
-      meaning:
-        'Lower-demand training day with conservative carb targets to reinforce metabolic efficiency.',
-      guidance:
-        'Keep carbs closer to baseline, prioritize quality protein, and spread meals evenly.',
-      note: 'Eco days are not under-fueling days. They are controlled intake days with enough energy for recovery.'
+      meaning: t.value('eco_meaning'),
+      guidance: t.value('eco_guidance'),
+      note: t.value('eco_note')
     },
     {
       key: 'steady',
-      label: 'Steady',
+      label: t.value('state_steady'),
       icon: 'i-lucide-trending-up',
       iconColor: 'text-info-500',
-      meaning:
-        'Moderate training demand day where carb intake should support session quality and next-day readiness.',
-      guidance:
-        'Use normal pre/post workout carb timing and maintain your regular hydration rhythm.',
-      note: 'Steady is your consistency zone. Hitting these days well keeps the full week stable.'
+      meaning: t.value('steady_meaning'),
+      guidance: t.value('steady_guidance'),
+      note: t.value('steady_note')
     },
     {
       key: 'performance',
-      label: 'Performance',
+      label: t.value('state_performance'),
       icon: 'i-lucide-zap',
       iconColor: 'text-primary-500',
-      meaning:
-        'High-output day with aggressive fueling targets to protect quality and prevent late-session drop-off.',
-      guidance:
-        'Front-load carbs before key work, fuel during longer sessions, and recover quickly after.',
-      note: 'Performance days are where strategic carbs matter most for adaptation and execution.'
+      meaning: t.value('performance_meaning'),
+      guidance: t.value('performance_guidance'),
+      note: t.value('performance_note')
     },
     {
       key: 'rest',
-      label: 'Rest day',
+      label: t.value('rest_day'),
       icon: 'i-lucide-coffee',
       iconColor: 'text-orange-500',
-      meaning:
-        'No workout-specific fueling windows were planned, so only base daily fueling targets apply.',
-      guidance:
-        'Focus on recovery habits, hydration, protein distribution, and micronutrient quality.',
-      note: 'The coffee icon indicates recovery focus, not a caffeine prescription.'
+      meaning: t.value('rest_meaning'),
+      guidance: t.value('rest_guidance'),
+      note: t.value('rest_note')
     }
-  ]
+  ])
 
   const isLegendModalOpen = ref(false)
   const selectedLegendKey = ref<LegendKey>('eco')
 
   const selectedLegend = computed(() =>
-    legendItems.find((item) => item.key === selectedLegendKey.value)
+    legendItems.value.find((item) => item.key === selectedLegendKey.value)
   )
 
   function openLegendModal(key: LegendKey) {
