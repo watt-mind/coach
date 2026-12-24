@@ -1,6 +1,5 @@
 {
   "bests_header": "Persoonlijke records",
-  "branding_subtitle": "Systeemintegriteit en ontwikkeling op lange termijn",
   "branding_title": "Prestaties",
   "efficiency_title": "Efficiëntie",
   "execution_balance_header": "Uitvoeringsbalans",
@@ -133,7 +132,6 @@
   "bests_page_title": "Persoonlijke records aller tijden",
   "bests_back": "Terug naar prestaties",
   "bests_trophy_case": "Prijzenkast",
-  "bests_subtitle": "Historische topprestaties en mijlpalen",
   "bests_load_failed": "Persoonlijke records konden niet worden geladen.",
   "bests_retry": "Opnieuw proberen",
   "power_curve_explain_aria": "Uitleg over de vermogenscurve",
@@ -222,12 +220,18 @@
   "highlights_high_risk": "Hoog risico",
   "highlights_low_load": "Lage belasting",
   "highlights_caution": "Let op",
-  "bests_summary_hall": "Eregalerij",
-  "bests_summary_explore": "Verkennen",
   "bests_summary_full_case": "Volledige prijzenkast",
   "bests_summary_running": "Hardlopen",
   "bests_summary_cycling": "Fietsen",
   "bests_summary_swimming": "Zwemmen",
   "bests_summary_peak": "Piek {value}",
-  "bests_summary_max_climb": "Grootste klim"
+  "bests_summary_max_climb": "Grootste klim",
+  "chart_empty": "Nog geen gegevens",
+  "chart_power": "Vermogen",
+  "chart_heart_rate": "Hartslag",
+  "ftp_state_unknown": "onbekend",
+  "ftp_message_fresh": "De FTP-schatting is actueel op basis van recente langere inspanningen.",
+  "ftp_message_aging": "De FTP-schatting veroudert; plan binnenkort een drempelinspanning ter controle.",
+  "ftp_message_stale": "De FTP-schatting is mogelijk verouderd (al meer dan 90 dagen geen bevestigende inspanning).",
+  "ftp_message_unknown": "Geen langere vermogensinspanningen gevonden om de FTP te bevestigen."
 }

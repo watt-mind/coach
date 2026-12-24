@@ -96,7 +96,7 @@
 
         <!-- Secondary Controls -->
         <div
-          class="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 border-b bg-muted"
+          class="flex flex-col md:flex-row md:items-center justify-between gap-2 px-4 py-2 md:gap-4 md:py-3 border-b border-default"
         >
           <div class="flex min-w-0 items-center gap-4 flex-wrap">
             <UiGarminCredit class="mt-0!" />
@@ -106,31 +106,31 @@
               class="hidden md:flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-muted"
             >
               <div class="flex items-center gap-1.5">
-                <div class="w-2 h-2 rounded-full bg-green-500" />
+                <div class="w-2 h-2 rounded-full bg-success" />
                 <span>{{ tl('completed') }}</span>
               </div>
               <div class="flex items-center gap-1.5">
-                <div class="w-2 h-2 rounded-full bg-blue-500" />
+                <div class="w-2 h-2 rounded-full bg-info" />
                 <span>{{ tl('plan') }}</span>
               </div>
               <div class="flex items-center gap-1.5">
-                <div class="w-2 h-2 rounded-full bg-amber-500" />
+                <div class="w-2 h-2 rounded-full bg-warning" />
                 <span>{{ tl('proposed') }}</span>
               </div>
               <div class="flex items-center gap-1.5">
-                <div class="w-2 h-2 rounded-full bg-red-500" />
+                <div class="w-2 h-2 rounded-full bg-error" />
                 <span>{{ tl('missed') }}</span>
               </div>
               <div class="flex items-center gap-1.5 border-l border-accented pl-4 ml-1">
-                <div class="w-2 h-2 rounded-full bg-yellow-500" />
+                <div class="w-2 h-2 rounded-full bg-data-amber" />
                 <span>{{ tl('goal') }}</span>
               </div>
               <div class="flex items-center gap-1.5">
-                <div class="w-2 h-2 rounded-full bg-purple-500" />
+                <div class="w-2 h-2 rounded-full bg-data-purple" />
                 <span>{{ tl('threshold') }}</span>
               </div>
               <div class="flex items-center gap-1.5">
-                <div class="w-2 h-2 rounded-full bg-teal-500" />
+                <div class="w-2 h-2 rounded-full bg-data-cyan" />
                 <span>{{ tl('personal_best') }}</span>
               </div>
               <div
@@ -139,15 +139,15 @@
               >
                 <div class="flex items-center gap-1">
                   <div
-                    class="w-1.5 h-1.5 rounded-full bg-blue-500"
+                    class="w-1.5 h-1.5 rounded-full bg-data-blue"
                     :title="t('page_fuel_state_eco')"
                   />
                   <div
-                    class="w-1.5 h-1.5 rounded-full bg-orange-500"
+                    class="w-1.5 h-1.5 rounded-full bg-data-orange"
                     :title="t('page_fuel_state_steady')"
                   />
                   <div
-                    class="w-1.5 h-1.5 rounded-full bg-red-500"
+                    class="w-1.5 h-1.5 rounded-full bg-data-red"
                     :title="t('page_fuel_state_performance')"
                   />
                 </div>
@@ -326,7 +326,7 @@
 
               <!-- Desktop Grid View (hidden on mobile) -->
               <div
-                class="hidden lg:grid grid-cols-[100px_repeat(7,minmax(130px,1fr))] gap-px bg-accented border border-default rounded-lg overflow-hidden min-w-[1000px]"
+                class="hidden lg:grid grid-cols-[124px_repeat(7,minmax(130px,1fr))] gap-px bg-accented border border-default rounded-lg overflow-hidden min-w-[1000px]"
               >
                 <!-- Header Row -->
                 <div class="bg-muted p-2 text-xs font-medium text-muted border-b border-default">
@@ -347,7 +347,7 @@
                 >
                   <!-- Week Summary Cell -->
                   <div
-                    class="bg-muted p-2 flex flex-col justify-between border-r border-default cursor-pointer hover:bg-elevated transition-colors"
+                    class="bg-default p-2 flex flex-col justify-between border-r border-default cursor-pointer hover:bg-muted transition-colors"
                     @click="
                       () => {
                         void openWeekZoneDetail(week)
@@ -365,7 +365,7 @@
                     <div class="mt-2 text-2xs space-y-0.5">
                       <!-- Header -->
                       <div
-                        class="grid grid-cols-[30px_1fr_1fr] gap-x-0.5 font-semibold text-muted text-right mb-1"
+                        class="grid grid-cols-[40px_1fr_1fr] gap-x-0.5 font-semibold text-muted text-right mb-1"
                       >
                         <span />
                         <span>{{ t('page_summary_plan') }}</span>
@@ -373,7 +373,9 @@
                       </div>
 
                       <!-- Time -->
-                      <div class="grid grid-cols-[30px_1fr_1fr] gap-x-0.5 items-center">
+                      <div
+                        class="grid grid-cols-[40px_1fr_1fr] gap-x-0.5 items-center whitespace-nowrap"
+                      >
                         <span class="text-muted">{{ t('page_summary_time') }}</span>
                         <span class="font-semibold text-muted text-right">{{
                           formatDuration(summary.duration + summary.plannedDuration)
@@ -384,7 +386,9 @@
                       </div>
 
                       <!-- Distance -->
-                      <div class="grid grid-cols-[30px_1fr_1fr] gap-x-0.5 items-center">
+                      <div
+                        class="grid grid-cols-[40px_1fr_1fr] gap-x-0.5 items-center whitespace-nowrap"
+                      >
                         <span class="text-muted">{{ t('page_summary_distance') }}</span>
                         <span class="font-semibold text-muted text-right">{{
                           formatWeekDistance(summary.distance + summary.plannedDistance)
@@ -395,7 +399,9 @@
                       </div>
 
                       <!-- TSS -->
-                      <div class="grid grid-cols-[30px_1fr_1fr] gap-x-0.5 items-center">
+                      <div
+                        class="grid grid-cols-[40px_1fr_1fr] gap-x-0.5 items-center whitespace-nowrap"
+                      >
                         <span class="text-muted">TSS:</span>
                         <span class="font-semibold text-muted text-right">{{
                           Math.round(summary.tss + summary.plannedTss)
@@ -480,7 +486,7 @@
                   class="space-y-2"
                 >
                   <div
-                    class="flex items-center justify-between bg-elevated p-2 rounded-lg sticky top-0 z-10"
+                    class="flex items-center justify-between gap-2 bg-canvas py-2 px-1 border-b border-default sticky top-0 z-10"
                   >
                     <span
                       class="text-xs font-semibold"
@@ -538,7 +544,7 @@
                         </div>
                       </div>
 
-                      <div class="flex-1 space-y-1 pb-4">
+                      <div class="min-w-0 flex-1 space-y-1.5 pb-3">
                         <!-- Wellness/Nutrition summary -->
                         <div
                           v-if="day.activities.some((a) => a.wellness || a.nutrition)"
@@ -546,7 +552,7 @@
                         >
                           <div
                             v-if="day.activities.find((a) => a.wellness)?.wellness?.recoveryScore"
-                            class="px-1.5 py-0.5 rounded bg-elevated text-2xs font-semibold text-info cursor-pointer"
+                            class="px-1.5 py-0.5 rounded bg-info/10 text-2xs font-semibold text-info cursor-pointer"
                             @click="
                               () => {
                                 void openWellnessModal(day.date)
@@ -727,7 +733,7 @@
                       :name="getActivityIcon(row.original.type || '')"
                       class="w-4 h-4 flex-shrink-0"
                     />
-                    <span class="hidden sm:inline">{{ row.original.type }}</span>
+                    <span class="hidden sm:inline">{{ activityTypeLabel(row.original.type) }}</span>
                   </div>
                 </template>
 
@@ -1007,7 +1013,7 @@
       <div class="flex justify-end gap-3 w-full">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           :disabled="isMerging"
           @click="
             () => {
@@ -1048,7 +1054,7 @@
       <div class="flex justify-end gap-3 w-full">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           :disabled="isLinking"
           @click="
             () => {
@@ -1119,7 +1125,7 @@
     :description="t('page_schedule_description')"
   >
     <template #body>
-      <div class="space-y-4 p-4">
+      <div class="space-y-4">
         <div v-if="calendarPickerTemplate" class="rounded-xl border border-default px-3 py-2.5">
           <div class="text-xs font-medium text-muted">
             {{ t('page_library_item') }}
@@ -1139,7 +1145,7 @@
       <div class="flex w-full justify-end gap-2">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               showTemplateCalendarPicker = false
@@ -1167,6 +1173,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import { nextTick } from 'vue'
   import { useStorage } from '@vueuse/core'
@@ -1195,6 +1202,8 @@
     hasStructuredWorkoutPreviewData
   } from '~/utils/structuredWorkout'
   import { formatDistance as formatDist } from '~/utils/metrics'
+
+  const { activityTypeLabel } = useEnumLabel()
 
   const { t } = useTranslate('activities')
   const { t: tl } = useTranslate('legend')
@@ -2782,7 +2791,7 @@
   /* Custom scrollbar for horizontal scrolling on mobile */
   .overflow-x-auto {
     scrollbar-width: thin;
-    scrollbar-color: rgba(156, 163, 175, 0.5) transparent;
+    scrollbar-color: var(--ui-border-accented) transparent;
   }
 
   .overflow-x-auto::-webkit-scrollbar {
@@ -2794,13 +2803,18 @@
   }
 
   .overflow-x-auto::-webkit-scrollbar-thumb {
-    background-color: rgba(156, 163, 175, 0.5);
+    background-color: var(--ui-border-accented);
     border-radius: 20px;
   }
 
   /* Success Shimmer for active week */
   .active-week-indicator {
-    background: linear-gradient(90deg, transparent, rgba(10, 145, 80, 0.05), transparent);
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in oklab, var(--ui-primary) 5%, transparent),
+      transparent
+    );
     background-size: 200% 100%;
     animation: shimmer 3s infinite;
   }

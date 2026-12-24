@@ -1,6 +1,5 @@
 {
   "attribution_garmin": "Az irányítópult adatainak lehetséges forrása:",
-  "branding_subtitle": "Biometrikus adatok és regeneráció",
   "branding_title": "Közérzet",
   "chart_bp_title": "Vérnyomás",
   "chart_hrv_title": "Pulzusvariabilitás",
@@ -58,7 +57,6 @@
   "highlights_header": "Kiemelt tevékenységek",
   "hrv_unit": "ms",
   "hrv_chart_title": "HRV és nyugalmi pulzus összefüggése",
-  "hrv_chart_subtitle": "Regenerációs elemzés",
   "hrv_chart_base_days": "{days} napos alap",
   "hrv_chart_context": "Kontextus: {events}",
   "hrv_chart_event_alcohol": "Alkohol",

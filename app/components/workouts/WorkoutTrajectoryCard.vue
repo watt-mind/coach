@@ -6,7 +6,7 @@
     }"
   >
     <template #header>
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-0">
+      <div class="flex items-center justify-between gap-3">
         <div>
           <h3 class="text-base font-semibold text-highlighted">
             {{ t('index_performance_trajectory') }}

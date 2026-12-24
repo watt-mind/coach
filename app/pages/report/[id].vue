@@ -12,10 +12,6 @@
             size="sm"
             :aria-label="tr('back_aria', 'Back to reports')"
           />
-          <USeparator orientation="vertical" class="h-4" />
-          <span class="text-sm sm:text-base font-semibold truncate max-w-[120px] sm:max-w-none">{{
-            reportTitle || tr('default_title', 'Report')
-          }}</span>
         </template>
       </UDashboardNavbar>
     </template>
@@ -52,9 +48,9 @@
           <!-- Header -->
           <div class="mb-6 px-1 sm:px-0">
             <div class="mb-4">
-              <h2 class="text-2xl font-semibold tracking-tight text-highlighted">
+              <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
                 {{ reportTitle }}
-              </h2>
+              </h1>
               <UiGarminCredit />
               <!--
                 Document metadata line: the date range the report covers, then the report's
@@ -770,7 +766,7 @@
                 <div class="flex-1">
                   <div class="flex items-center gap-3 mb-2">
                     <span class="px-2 py-1 bg-primary/10 text-primary text-xs font-medium rounded">
-                      {{ rw.workout.type }}
+                      {{ activityTypeLabel(rw.workout.type) }}
                     </span>
                     <span class="text-sm text-toned">
                       {{ formatWorkoutDateTime(rw.workout.date) }}
@@ -886,9 +882,12 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { formatDistance as formatDist } from '~/utils/metrics'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
   import { getAnalysisStatusClass } from '~/utils/analysis-status'
+
+  const { activityTypeLabel } = useEnumLabel()
 
   const route = useRoute()
   const { formatDate: baseFormatDate, formatDateTime, formatShortDate } = useFormat()

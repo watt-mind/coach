@@ -35,7 +35,7 @@
           </div>
           <div class="h-1.5 w-full bg-accented rounded-full overflow-hidden mt-2">
             <div
-              class="h-full bg-blue-500 rounded-full"
+              class="h-full bg-data-blue rounded-full"
               :style="{ width: `${Math.min(progressPercent, 100)}%` }"
             />
           </div>

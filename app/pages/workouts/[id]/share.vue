@@ -355,7 +355,7 @@
   )
 
   const checkerboardClass =
-    'bg-[linear-gradient(45deg,#f3f4f6_25%,transparent_25%,transparent_75%,#f3f4f6_75%,#f3f4f6),linear-gradient(45deg,#f3f4f6_25%,transparent_25%,transparent_75%,#f3f4f6_75%,#f3f4f6)] bg-[length:24px_24px] bg-[position:0_0,12px_12px] dark:bg-[linear-gradient(45deg,rgba(255,255,255,0.06)_25%,transparent_25%,transparent_75%,rgba(255,255,255,0.06)_75%,rgba(255,255,255,0.06)),linear-gradient(45deg,rgba(255,255,255,0.06)_25%,transparent_25%,transparent_75%,rgba(255,255,255,0.06)_75%,rgba(255,255,255,0.06))] dark:bg-[length:24px_24px] dark:bg-[position:0_0,12px_12px]'
+    'bg-[linear-gradient(45deg,var(--ui-bg-muted)_25%,transparent_25%,transparent_75%,var(--ui-bg-muted)_75%,var(--ui-bg-muted)),linear-gradient(45deg,var(--ui-bg-muted)_25%,transparent_25%,transparent_75%,var(--ui-bg-muted)_75%,var(--ui-bg-muted))] bg-[length:24px_24px] bg-[position:0_0,12px_12px]'
 
   const pageTitle = computed(() =>
     workout.value?.title

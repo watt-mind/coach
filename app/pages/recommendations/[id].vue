@@ -271,7 +271,7 @@
                 <div class="relative ml-4 pl-6 border-l-2 border-default space-y-8">
                   <div v-for="(item, idx) in sortedHistory" :key="idx" class="relative">
                     <div
-                      class="absolute -left-[29px] top-1.5 w-3.5 h-3.5 rounded-full border-2 border-white dark:border-gray-900 bg-gray-400"
+                      class="absolute -left-[29px] top-1.5 w-3.5 h-3.5 rounded-full border-2 border-(--ui-bg) bg-accented"
                     ></div>
 
                     <div class="bg-muted rounded-xl p-5 space-y-3">

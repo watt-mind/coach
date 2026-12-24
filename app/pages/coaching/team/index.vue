@@ -270,7 +270,7 @@
       <UButton
         :label="t('team_action_cancel')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isRemoveModalOpen = false
@@ -314,7 +314,7 @@
       <UButton
         :label="t('team_action_cancel')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isCreateTeamModalOpen = false
@@ -364,7 +364,7 @@
       <UButton
         :label="t('team_action_cancel')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isJoinTeamModalOpen = false

@@ -2,6 +2,7 @@ import { format, toZonedTime, fromZonedTime } from 'date-fns-tz'
 import { formatDistanceToNow, type Locale } from 'date-fns'
 import { currentDateLocale, localizedPattern } from '~/utils/date-locale'
 import { LBS_TO_KG } from '~/utils/metrics'
+import { formatActivityType } from '~/utils/enum-label'
 
 /**
  * Format a date in UTC without timezone shifting.
@@ -87,9 +88,7 @@ export const formatDuration = (seconds: number) => {
   return `${mins}m`
 }
 
-/** Turn a stored activity type such as `VirtualRide` into words: `Virtual Ride`. */
-export const formatActivityType = (type?: string | null) =>
-  (type || '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2')
+export { formatActivityType }
 
 export const useFormat = () => {
   const { data } = useAuth()

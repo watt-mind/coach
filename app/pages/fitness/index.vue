@@ -278,7 +278,7 @@
 </template>
 
 <script setup lang="ts">
-  import { chartAlpha, chartColors } from '~/utils/chart-colors'
+  import { chartAlpha, chartColors, type ChartColor } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Line, Bar } from 'vue-chartjs'
   import ChartDataLabels from 'chartjs-plugin-datalabels'
@@ -360,7 +360,7 @@
       showPoints: false,
       showWellnessEvents: true,
       showDailyCheckins: false,
-      opacity: 0.22,
+      opacity: 0.08,
       yScale: 'dynamic',
       yMin: 0
     },
@@ -371,7 +371,7 @@
       showPoints: false,
       showWellnessEvents: true,
       showDailyCheckins: false,
-      opacity: 0.22,
+      opacity: 0.08,
       yScale: 'dynamic',
       yMin: 0
     },
@@ -382,7 +382,7 @@
       showPoints: false,
       showWellnessEvents: true,
       showDailyCheckins: false,
-      opacity: 0.22,
+      opacity: 0.08,
       yScale: 'dynamic',
       yMin: 0
     },
@@ -393,7 +393,7 @@
       showPoints: false,
       showWellnessEvents: true,
       showDailyCheckins: false,
-      opacity: 0.22,
+      opacity: 0.08,
       yScale: 'dynamic',
       yMin: 0
     },
@@ -404,7 +404,7 @@
       showPoints: false,
       showWellnessEvents: true,
       showDailyCheckins: false,
-      opacity: 0.22,
+      opacity: 0.08,
       yScale: 'dynamic',
       yMin: 0
     },
@@ -413,7 +413,7 @@
       visible: true,
       smooth: true,
       showPoints: false,
-      opacity: 0.22,
+      opacity: 0.08,
       yScale: 'dynamic',
       yMin: 0
     },
@@ -422,7 +422,7 @@
       visible: true,
       smooth: true,
       showPoints: false,
-      opacity: 0.22,
+      opacity: 0.08,
       yScale: 'dynamic',
       yMin: 0
     }
@@ -734,7 +734,12 @@
         label: t.value('overview_recovery_score'),
         data: recentWellness.map((w) => w.recoveryScore),
         borderColor: chartColors.green,
-        backgroundColor: chartAlpha('green', settings.opacity ?? 0.22),
+        backgroundColor:
+          settings.type === 'bar'
+            ? chartColors.green
+            : chartAlpha('green', settings.opacity ?? 0.08),
+        cubicInterpolationMode: settings.smooth ? 'monotone' : 'default',
+        borderRadius: 3,
         tension: settings.smooth ? 0.4 : 0,
         borderWidth: 2,
         pointRadius: settings.showPoints ? 3 : 0,
@@ -839,7 +844,7 @@
         type: 'line',
         label: t.value('overview_target'),
         data: new Array(labels.length).fill(settings.targetValue),
-        borderColor: 'rgba(255, 255, 255, 0.5)',
+        borderColor: theme.colors.value.chartMuted,
         borderDash: [2, 2],
         borderWidth: 1,
         pointRadius: 0,
@@ -890,26 +895,28 @@
       datasets: getChartDataset(
         'readinessEstimate',
         estimates,
-        chartColors.green,
+        'green',
         t.value('chart_label_readiness')
       )
     }
   })
 
   // Helper to build datasets based on per-chart settings
-  function getChartDataset(key: string, data: any[], color: string, label: string) {
+  function getChartDataset(key: string, data: any[], tone: ChartColor, label: string) {
     const settings = chartSettings.value[key] || defaultChartSettings[key] || {}
+    const color = chartColors[tone]
+    const isBar = settings.type === 'bar'
     const datasets: any[] = [
       {
         type: settings.type || 'line',
         label,
         data,
         borderColor: color,
-        backgroundColor: color
-          .replace('rgb', 'rgba')
-          .replace(')', `, ${settings.opacity ?? 0.22})`),
+        backgroundColor: isBar ? color : chartAlpha(tone, settings.opacity ?? 0.08),
         tension: settings.smooth ? 0.4 : 0,
-        borderWidth: 2,
+        cubicInterpolationMode: settings.smooth ? 'monotone' : 'default',
+        borderWidth: isBar ? 0 : 2,
+        borderRadius: isBar ? 3 : 0,
         pointRadius: settings.showPoints ? 3 : 0,
         pointHoverRadius: 6,
         fill: settings.type === 'line' ? 'origin' : false,
@@ -930,7 +937,7 @@
         type: 'line',
         label: t.value('overview_avg_7d'),
         data: avgData,
-        borderColor: color.replace('rgb', 'rgba').replace(')', ', 0.4)'),
+        borderColor: chartAlpha(tone, 0.4),
         backgroundColor: 'transparent',
         borderDash: [5, 5],
         borderWidth: 2,
@@ -955,7 +962,7 @@
           type: 'line',
           label: t.value('overview_avg_30d'),
           data: avgData,
-          borderColor: color.replace('rgb', 'rgba').replace(')', ', 0.3)'),
+          borderColor: chartAlpha(tone, 0.3),
           backgroundColor: 'transparent',
           borderDash: [2, 2],
           borderWidth: 1.5,
@@ -984,7 +991,7 @@
           label: t.value('overview_range_upper'),
           data: upperBand,
           borderColor: 'transparent',
-          backgroundColor: color.replace('rgb', 'rgba').replace(')', ', 0.2)'),
+          backgroundColor: chartAlpha(tone, 0.1),
           pointRadius: 0,
           tension: settings.smooth ? 0.4 : 0,
           fill: false,
@@ -996,7 +1003,7 @@
           label: t.value('overview_normal_range'),
           data: lowerBand,
           borderColor: 'transparent',
-          backgroundColor: color.replace('rgb', 'rgba').replace(')', ', 0.2)'),
+          backgroundColor: chartAlpha(tone, 0.1),
           pointRadius: 0,
           tension: settings.smooth ? 0.4 : 0,
           fill: '-1',
@@ -1020,7 +1027,7 @@
         type: 'line',
         label: t.value('overview_target'),
         data: new Array(data.length).fill(targetValue),
-        borderColor: 'rgba(255, 255, 255, 0.5)',
+        borderColor: theme.colors.value.chartMuted,
         borderDash: [2, 2],
         borderWidth: 1,
         pointRadius: 0,
@@ -1047,7 +1054,7 @@
       datasets: getChartDataset(
         'sleep',
         recentWellness.map((w) => w.sleepHours),
-        chartColors.blue,
+        'blue',
         t.value('overview_hours')
       )
     }
@@ -1068,7 +1075,7 @@
       datasets: getChartDataset(
         'hrv',
         recentWellness.map((w) => w.hrv),
-        chartColors.purple,
+        'purple',
         'HRV (rMSSD)'
       )
     }
@@ -1089,7 +1096,7 @@
       datasets: getChartDataset(
         'restingHr',
         recentWellness.map((w) => w.restingHr),
-        chartColors.red,
+        'red',
         t.value('overview_rhr_bpm')
       )
     }
@@ -1117,7 +1124,7 @@
       datasets: getChartDataset(
         'weight',
         weights,
-        chartColors.orange,
+        'orange',
         t.value('weight_trend_label', { unit: userStore.weightUnitLabel })
       )
     }
@@ -1140,8 +1147,8 @@
       label: t.value('overview_systolic'),
       data: recentWellness.map((w) => w.systolic),
       borderColor: chartColors.pink,
-      backgroundColor: chartAlpha('pink', settings.opacity ?? 0.22),
-      tension: settings.smooth ? 0.4 : 0,
+      backgroundColor: chartAlpha('pink', settings.opacity ?? 0.08),
+      cubicInterpolationMode: settings.smooth ? 'monotone' : 'default',
       borderWidth: 2,
       pointRadius: settings.showPoints ? 3 : 0,
       pointHoverRadius: 6,
@@ -1154,8 +1161,8 @@
       label: t.value('overview_diastolic'),
       data: recentWellness.map((w) => w.diastolic),
       borderColor: chartColors.cyan,
-      backgroundColor: chartAlpha('cyan', settings.opacity ?? 0.22),
-      tension: settings.smooth ? 0.4 : 0,
+      backgroundColor: chartAlpha('cyan', settings.opacity ?? 0.08),
+      cubicInterpolationMode: settings.smooth ? 'monotone' : 'default',
       borderWidth: 2,
       pointRadius: settings.showPoints ? 3 : 0,
       pointHoverRadius: 6,
@@ -1168,7 +1175,7 @@
         type: 'line',
         label: t.value('overview_target'),
         data: new Array(labels.length).fill(settings.targetValue),
-        borderColor: 'rgba(255, 255, 255, 0.5)',
+        borderColor: theme.colors.value.chartMuted,
         borderDash: [2, 2],
         borderWidth: 1,
         pointRadius: 0,
@@ -1254,13 +1261,8 @@
     plugins: {
       legend: { display: false },
       tooltip: {
-        backgroundColor: theme.isDark.value ? '#111827' : '#ffffff',
-        titleColor: theme.isDark.value ? '#f3f4f6' : '#111827',
-        bodyColor: theme.isDark.value ? '#d1d5db' : '#374151',
-        borderColor: theme.isDark.value ? '#374151' : '#e5e7eb',
-        borderWidth: 1,
-        padding: 12,
-        titleFont: { size: 12, weight: 'bold' as const },
+        ...theme.colors.value.chartTooltip,
+        titleFont: { size: 12, weight: 500 },
         bodyFont: { size: 11 },
         displayColors: true
       }
@@ -1269,8 +1271,7 @@
       x: {
         grid: { display: false },
         ticks: {
-          color: '#94a3b8',
-          font: { size: 10, weight: 'bold' as const },
+          font: { size: 10, weight: 500 },
           maxTicksLimit: 7,
           maxRotation: 0,
           autoSkip: true
@@ -1280,12 +1281,10 @@
       y: {
         position: 'right' as const,
         grid: {
-          color: theme.isDark.value ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)',
           drawTicks: false
         },
         ticks: {
-          color: '#94a3b8',
-          font: { size: 10, weight: 'bold' as const },
+          font: { size: 10, weight: 500 },
           maxTicksLimit: 6
         },
         border: { display: false }
@@ -1317,8 +1316,7 @@
       display: !!hasOverlays,
       position: 'bottom',
       labels: {
-        color: '#94a3b8',
-        font: { size: 10, weight: 'bold' as const },
+        font: { size: 10, weight: 500 },
         usePointStyle: true,
         boxWidth: 6
       }
@@ -1337,13 +1335,12 @@
 
         return true
       },
-      color: theme.isDark.value ? '#94a3b8' : '#64748b',
       align: 'top' as const,
       anchor: 'end' as const,
       offset: 4,
       font: {
         size: 9,
-        weight: 'bold' as const
+        weight: 500
       },
       formatter: (value: any) => {
         if (value === null || value === undefined) return ''
@@ -1409,49 +1406,20 @@
     }
 
     if (key === 'recovery' || key === 'readinessEstimate') {
-      opts.scales.y.title = {
-        display: true,
-        text: key === 'recovery' ? t.value('chart_y_recovery') : t.value('chart_y_readiness'),
-        color: '#94a3b8',
-        font: { size: 10, weight: 'bold' }
-      }
       opts.scales.y.min = settings.yScale === 'fixed' ? settings.yMin || 0 : undefined
       opts.scales.y.suggestedMax = settings.yScale === 'fixed' ? 100 : undefined
     } else if (key === 'sleep') {
-      opts.scales.y.title = {
-        display: true,
-        text: t.value('chart_y_sleep'),
-        color: '#94a3b8',
-        font: { size: 10, weight: 'bold' }
-      }
       opts.scales.y.min = settings.yScale === 'fixed' ? settings.yMin || 0 : undefined
       opts.scales.y.suggestedMax = settings.yScale === 'fixed' ? 12 : undefined
-      opts.scales.y.beginAtZero = false
+      // Bars have to start at zero, or their lengths mislead
+      opts.scales.y.beginAtZero = type === 'bar'
     } else if (key === 'hrv') {
-      opts.scales.y.title = {
-        display: true,
-        text: t.value('chart_y_hrv'),
-        color: '#94a3b8',
-        font: { size: 10, weight: 'bold' }
-      }
       opts.scales.y.min = settings.yScale === 'fixed' ? settings.yMin || 0 : undefined
       opts.scales.y.beginAtZero = false
     } else if (key === 'restingHr') {
-      opts.scales.y.title = {
-        display: true,
-        text: t.value('overview_rhr_bpm'),
-        color: '#94a3b8',
-        font: { size: 10, weight: 'bold' }
-      }
       opts.scales.y.min = settings.yScale === 'fixed' ? settings.yMin || 0 : undefined
       opts.scales.y.beginAtZero = false
     } else if (key === 'weight') {
-      opts.scales.y.title = {
-        display: true,
-        text: t.value('overview_mass_axis', { unit: userStore.weightUnitLabel }),
-        color: '#94a3b8',
-        font: { size: 10, weight: 'bold' }
-      }
       opts.scales.y.min = settings.yScale === 'fixed' ? settings.yMin || 0 : undefined
       opts.scales.y.beginAtZero = false
       opts.scales.y.ticks.maxTicksLimit = 8
@@ -1478,12 +1446,6 @@
         }
       }
     } else if (key === 'bp') {
-      opts.scales.y.title = {
-        display: true,
-        text: t.value('overview_pressure_axis'),
-        color: '#94a3b8',
-        font: { size: 10, weight: 'bold' }
-      }
       opts.scales.y.beginAtZero = false
     }
 

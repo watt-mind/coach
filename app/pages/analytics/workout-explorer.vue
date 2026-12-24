@@ -1,4 +1,6 @@
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
+
   import { useTranslate } from '@tolgee/vue'
   import {
     WORKOUT_EXPLORER_CATEGORIES,
@@ -11,6 +13,8 @@
   import { useAnalyticsBus } from '~/composables/useAnalyticsBus'
   import { formatElevation } from '~/utils/metrics'
   import { workoutExplorerMetricUnits } from '#shared/workout-explorer-metrics'
+
+  const { activityTypeLabel } = useEnumLabel()
 
   const { t } = useTranslate('analytics')
   const { presetText, categoryText } = usePresetText()
@@ -1090,12 +1094,8 @@
               <div class="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
                 <div v-for="workout in browserWorkouts" :key="workout.id" class="relative group">
                   <button
-                    class="w-full rounded-xl border p-3 text-left transition hover:border-primary/50"
-                    :class="
-                      selectedWorkoutId === workout.id
-                        ? 'border-primary/60 bg-primary/5'
-                        : 'border-default bg-default'
-                    "
+                    class="w-full rounded-lg p-3 text-left transition-colors"
+                    :class="selectedWorkoutId === workout.id ? 'bg-primary/10' : 'hover:bg-muted'"
                     @click="
                       () => {
                         void selectWorkout(workout)
@@ -1115,7 +1115,7 @@
                         <div
                           class="mt-1 flex flex-wrap items-center gap-2 text-xs font-medium text-muted"
                         >
-                          <span>{{ formatActivityType(workout.type) || t('workout') }}</span>
+                          <span>{{ activityTypeLabel(workout.type) || t('workout') }}</span>
                           <span>{{ formatDuration(workout.durationSec) }}</span>
                           <span>{{ formatDistance(workout.distanceMeters) }}</span>
                           <span>{{ formatLoad(workout.trainingLoad || workout.tss) }}</span>
@@ -1203,12 +1203,8 @@
                   <button
                     v-for="preset in category.presets"
                     :key="preset.id"
-                    class="w-full rounded-xl border p-3 text-left transition hover:border-primary/50"
-                    :class="
-                      selectedPreset.id === preset.id
-                        ? 'border-primary/60 bg-primary/5'
-                        : 'border-default bg-default'
-                    "
+                    class="w-full rounded-lg p-3 text-left transition-colors"
+                    :class="selectedPreset.id === preset.id ? 'bg-primary/10' : 'hover:bg-muted'"
                     @click="
                       () => {
                         void applyPreset(preset)
@@ -1243,7 +1239,7 @@
           </div>
         </aside>
 
-        <main class="min-w-0 flex-1 overflow-y-auto bg-muted">
+        <main class="min-w-0 flex-1 overflow-y-auto bg-canvas">
           <div class="mx-auto flex w-full max-w-7xl flex-col gap-6 p-6">
             <div class="rounded-xl border border-default bg-default p-6">
               <div class="flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between">

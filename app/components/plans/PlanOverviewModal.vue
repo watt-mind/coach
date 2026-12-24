@@ -139,7 +139,7 @@
           <UButton
             :label="t('page_close')"
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 open = false

@@ -384,7 +384,7 @@
       <div class="flex gap-2">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           size="lg"
           @click="
             () => {
@@ -412,7 +412,7 @@
       :description="t('editor_add_block_desc')"
     >
       <template #body>
-        <div class="grid gap-3 p-6 sm:grid-cols-2">
+        <div class="grid gap-3 sm:grid-cols-2">
           <UButton
             v-for="blockType in blockTypeOptions"
             :key="blockType.value"
@@ -438,7 +438,7 @@
       :ui="{ content: 'sm:max-w-3xl' }"
     >
       <template #body>
-        <div class="space-y-4 p-6">
+        <div class="space-y-4">
           <UInput
             v-model="libraryQuery"
             icon="i-lucide-search"
@@ -545,7 +545,7 @@
       :ui="{ content: 'sm:max-w-4xl' }"
     >
       <template #body>
-        <div class="grid gap-6 p-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+        <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
           <div class="space-y-4">
             <UInput v-model="customExerciseForm.title" :placeholder="t('editor_exercise_title')" />
             <USelect
@@ -723,7 +723,7 @@
         <div class="flex justify-end gap-2">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isCustomExerciseModalOpen = false

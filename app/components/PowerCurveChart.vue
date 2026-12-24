@@ -10,14 +10,8 @@
       </p>
     </div>
 
-    <div
-      v-else-if="!powerData || !chartData.datasets.length"
-      class="flex flex-col items-center justify-center h-[300px] bg-default rounded-xl border border-dashed border-default"
-    >
-      <UIcon name="i-lucide-zap-off" class="w-10 h-10 mb-4 text-toned opacity-40" />
-      <p class="text-xs text-muted font-medium leading-relaxed text-center">
-        {{ t('chart_power_unavailable') }}
-      </p>
+    <div v-else-if="!hasPowerData" class="flex h-24 items-center justify-center">
+      <p class="text-sm text-muted text-center">{{ t('chart_empty') }}</p>
     </div>
 
     <div v-else class="h-[300px] relative">
@@ -118,7 +112,7 @@
         if (state === 'fresh') return chartAlpha('blue', 0.08)
         if (state === 'aging') return chartAlpha('amber', 0.08)
         if (state === 'stale') return chartAlpha('red', 0.08)
-        return 'rgba(100, 116, 139, 0.06)'
+        return chartAlpha('gray', 0.06)
       }
 
       ctx.save()
@@ -193,6 +187,10 @@
     }
   )
 
+  const hasPowerData = computed(() =>
+    chartData.value.datasets.some((set: any) => set.data.some((value: any) => value))
+  )
+
   // Chart data computed property
   const chartData = computed(() => {
     if (!powerData.value) return { labels: [], datasets: [] }
@@ -234,7 +232,7 @@
         if (state === 'fresh') return chartColors.blue // blue
         if (state === 'aging') return chartColors.amber // amber
         if (state === 'stale') return chartColors.red // red
-        return '#64748b' // slate
+        return chartColors.gray
       }
 
       const segmentColor = (p0Index: number, p1Index: number) => {
@@ -273,7 +271,7 @@
             pointRadius: 3,
             pointHoverRadius: 6,
             pointBackgroundColor: (ctx: any) => freshnessColorForIndex(ctx.dataIndex),
-            pointBorderColor: theme.isDark.value ? '#111827' : '#ffffff',
+            pointBorderColor: theme.colors.value.chartTooltip.backgroundColor,
             pointBorderWidth: 1.5,
             tension: chartSettings.value.smooth ? 0.4 : 0,
             fill: false,
@@ -285,9 +283,7 @@
           {
             label: t.value('chart_all_time_best'),
             data: mapData(powerData.value.allTime),
-            borderColor: theme.isDark.value
-              ? 'rgba(148, 163, 184, 0.5)'
-              : 'rgba(100, 116, 139, 0.4)',
+            borderColor: theme.colors.value.chartMuted,
             backgroundColor: 'transparent',
             borderWidth: 1.5,
             borderDash: [5, 5],
@@ -340,8 +336,7 @@
         display: true,
         position: 'bottom' as const,
         labels: {
-          color: '#94a3b8',
-          font: { size: 10, weight: 'bold' as const },
+          font: { size: 10, weight: 500 },
           usePointStyle: true,
           boxWidth: 6,
           padding: 20
@@ -355,21 +350,15 @@
           const keyDurations = ['1s', '5s', '30s', '1m', '5m', '20m', '1h']
           return context.datasetIndex === 0 && keyDurations.includes(duration)
         },
-        color: '#94a3b8',
         align: 'top' as const,
         anchor: 'end' as const,
         offset: 8,
-        font: { size: 10, weight: 'bold' as const },
+        font: { size: 10, weight: 500 },
         formatter: (value: any) => `${value}W`
       },
       tooltip: {
-        backgroundColor: theme.isDark.value ? '#111827' : '#ffffff',
-        titleColor: theme.isDark.value ? '#f3f4f6' : '#111827',
-        bodyColor: theme.isDark.value ? '#d1d5db' : '#374151',
-        borderColor: theme.isDark.value ? '#374151' : '#e5e7eb',
-        borderWidth: 1,
-        padding: 12,
-        titleFont: { size: 12, weight: 'bold' as const },
+        ...theme.colors.value.chartTooltip,
+        titleFont: { size: 12, weight: 500 },
         bodyFont: { size: 11 },
         displayColors: true,
         mode: 'index' as const,
@@ -402,8 +391,7 @@
       x: {
         grid: { display: false },
         ticks: {
-          color: '#94a3b8',
-          font: { size: 10, weight: 'bold' as const },
+          font: { size: 10, weight: 500 },
           maxTicksLimit: 10
         },
         border: { display: false }
@@ -412,12 +400,10 @@
         position: 'right' as const,
         min: chartSettings.value.yScale === 'fixed' ? chartSettings.value.yMin || 0 : undefined,
         grid: {
-          color: theme.isDark.value ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)',
           drawTicks: false
         },
         ticks: {
-          color: '#94a3b8',
-          font: { size: 10, weight: 'bold' as const },
+          font: { size: 10, weight: 500 },
           maxTicksLimit: 6,
           callback: (value: any) => `${value}W`
         },

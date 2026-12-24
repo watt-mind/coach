@@ -190,7 +190,7 @@
               </div>
               <div class="w-full bg-accented rounded-full h-1">
                 <div
-                  class="bg-red-500 h-1 rounded-full transition-all duration-1000"
+                  class="bg-data-red h-1 rounded-full transition-all duration-1000"
                   :style="{ width: `${data.advanced.quadrants.distribution.q1 || 0}%` }"
                 />
               </div>
@@ -206,7 +206,7 @@
               </div>
               <div class="w-full bg-accented rounded-full h-1">
                 <div
-                  class="bg-orange-500 h-1 rounded-full transition-all duration-1000"
+                  class="bg-data-orange h-1 rounded-full transition-all duration-1000"
                   :style="{ width: `${data.advanced.quadrants.distribution.q2 || 0}%` }"
                 />
               </div>
@@ -222,7 +222,7 @@
               </div>
               <div class="w-full bg-accented rounded-full h-1">
                 <div
-                  class="bg-yellow-400 h-1 rounded-full transition-all duration-1000"
+                  class="bg-data-amber h-1 rounded-full transition-all duration-1000"
                   :style="{ width: `${data.advanced.quadrants.distribution.q4 || 0}%` }"
                 />
               </div>
@@ -289,7 +289,7 @@
 
             <div class="w-full bg-accented rounded-full h-1 mt-4">
               <div
-                class="bg-blue-600 h-1 rounded-full transition-all duration-1000"
+                class="bg-data-blue h-1 rounded-full transition-all duration-1000"
                 :style="{ width: `${Math.min(100, data.advanced.coasting.percentTime || 0)}%` }"
               />
             </div>
@@ -463,7 +463,7 @@
                 ).intervalStability.slice(0, 10)"
                 :key="i.index"
                 class="flex-1 rounded-sm transition-all hover:scale-y-110 cursor-help"
-                :class="i.cov < 5 ? 'bg-emerald-500' : i.cov < 10 ? 'bg-amber-500' : 'bg-red-500'"
+                :class="i.cov < 5 ? 'bg-success' : i.cov < 10 ? 'bg-warning' : 'bg-error'"
                 :title="t('advanced_stability_bar', { label: i.label, value: i.cov.toFixed(1) })"
               />
             </div>
@@ -773,8 +773,6 @@
   }
 
   function getRecoveryChartOptions() {
-    const isDark = import.meta.client && document.documentElement.classList.contains('dark')
-
     return {
       responsive: true,
       maintainAspectRatio: false,
@@ -788,17 +786,13 @@
       },
       scales: {
         x: {
-          ticks: { color: isDark ? '#9CA3AF' : '#4B5563' },
           grid: { display: false }
         },
         y: {
           beginAtZero: true,
-          ticks: { color: isDark ? '#9CA3AF' : '#4B5563' },
-          grid: { color: isDark ? 'rgba(75, 85, 99, 0.2)' : 'rgba(209, 213, 219, 0.4)' },
           title: {
             display: true,
-            text: t.value('advanced_recovery_axis'),
-            color: isDark ? '#9CA3AF' : '#4B5563'
+            text: t.value('advanced_recovery_axis')
           }
         }
       }

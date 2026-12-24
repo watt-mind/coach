@@ -16,11 +16,7 @@
               >
                 <div
                   class="w-2 h-2 rounded-full shrink-0 cursor-help"
-                  :class="
-                    isConnected
-                      ? 'bg-green-500 shadow-[0_0_8px_rgba(10, 145, 80,0.6)]'
-                      : 'bg-red-500'
-                  "
+                  :class="isConnected ? 'bg-success' : 'bg-error'"
                 />
               </UTooltip>
             </div>

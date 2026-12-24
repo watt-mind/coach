@@ -22,7 +22,7 @@
 
     <template #body>
       <div class="space-y-6">
-        <div class="flex flex-col justify-between gap-4 px-4 md:flex-row md:items-center sm:px-0">
+        <div class="flex flex-col justify-between gap-4 px-1 md:flex-row md:items-center sm:px-0">
           <div>
             <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
               {{ t('exercises_title') }}
@@ -59,7 +59,7 @@
           </div>
         </div>
 
-        <div class="flex flex-col gap-2 px-4 md:hidden sm:px-0">
+        <div class="flex flex-col gap-2 md:hidden">
           <div class="flex items-center gap-2">
             <UButton
               icon="i-lucide-sliders-horizontal"
@@ -85,7 +85,7 @@
         </div>
 
         <div
-          class="hidden flex-col gap-3 rounded-xl border border-default bg-muted px-4 py-4 md:flex md:flex-row md:flex-wrap md:items-center sm:p-4"
+          class="hidden flex-col gap-3 rounded-xl border border-default bg-default px-4 py-3 md:flex md:flex-row md:flex-wrap md:items-center sm:p-4"
         >
           <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             <UButton
@@ -171,20 +171,13 @@
           </UCard>
         </div>
 
-        <div
+        <UiEmptyState
           v-else-if="filteredExercises.length === 0"
-          class="border border-dashed border-default bg-muted px-4 py-20 text-center rounded-xl"
+          icon="i-tabler-barbell"
+          :title="searchQuery ? t('exercises_empty_search') : t('exercises_empty')"
+          :description="searchQuery ? t('exercises_empty_search_desc') : t('exercises_empty_desc')"
         >
-          <UIcon name="i-tabler-barbell" class="mb-4 h-12 w-12 text-dimmed" />
-          <h3 class="text-base font-semibold text-highlighted">
-            {{ searchQuery ? t('exercises_empty_search') : t('exercises_empty') }}
-          </h3>
-          <p class="mx-auto mb-6 max-w-xs text-sm text-muted">
-            {{ searchQuery ? t('exercises_empty_search_desc') : t('exercises_empty_desc') }}
-          </p>
           <UButton
-            color="neutral"
-            variant="outline"
             @click="
               () => {
                 void openCreateModal()
@@ -193,13 +186,13 @@
           >
             {{ t('exercises_create_first') }}
           </UButton>
-        </div>
+        </UiEmptyState>
 
         <div v-else class="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
           <UCard
             v-for="exercise in filteredExercises"
             :key="exercise.id"
-            class="group flex h-full cursor-pointer flex-col transition-all hover:"
+            class="group flex h-full cursor-pointer flex-col transition-colors hover:ring-accented"
             :ui="{
               ...mobileListCardUi,
               header: 'px-4 py-3 sm:px-4',
@@ -220,7 +213,7 @@
                   </div>
                   <div class="mt-2 flex min-h-6 flex-wrap items-center gap-1.5">
                     <UBadge
-                      v-if="exercise.ownerScope"
+                      v-if="isCoachingMode && exercise.ownerScope"
                       color="primary"
                       variant="outline"
                       size="xs"
@@ -240,14 +233,14 @@
                     >
                       {{ formatTokenLabel(exercise.movementPattern) }}
                     </UBadge>
-                    <UBadge v-if="exercise.intent" color="primary" variant="soft" size="xs">
+                    <UBadge v-if="exercise.intent" color="neutral" variant="soft" size="xs">
                       {{ formatTokenLabel(exercise.intent) }}
                     </UBadge>
                     <UBadge
                       v-for="muscle in (exercise.targetMuscleGroups || []).slice(0, 2)"
                       :key="muscle"
-                      color="warning"
-                      variant="subtle"
+                      color="neutral"
+                      variant="soft"
                       size="xs"
                     >
                       {{ formatTokenLabel(muscle) }}
@@ -262,7 +255,6 @@
                     variant="ghost"
                     size="xs"
                     icon="i-tabler-brand-youtube"
-                    class="text-error"
                     @click.stop="openYouTubeSearch(exercise.title)"
                   />
                   <UButton
@@ -275,7 +267,7 @@
                   />
                   <UButton
                     :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
-                    color="error"
+                    color="neutral"
                     variant="ghost"
                     size="xs"
                     icon="i-lucide-trash-2"
@@ -324,7 +316,8 @@
                 />
               </div>
 
-              <div class="overflow-hidden">
+              <!-- A table of empty cells says nothing the set count above does not. -->
+              <div v-if="hasPreviewValues(exercise)" class="overflow-hidden">
                 <div
                   class="grid text-xs font-medium text-muted"
                   :style="gridTemplateColumns(exercise)"
@@ -386,9 +379,10 @@
                 <span>
                   {{
                     t('exercises_updated', {
-                      date: new Date(
-                        exercise.updatedAt || exercise.createdAt || Date.now()
-                      ).toLocaleDateString()
+                      date: formatLocalizedDate(
+                        exercise.updatedAt || exercise.createdAt || new Date(),
+                        { month: 'short', day: 'numeric', year: 'numeric' }
+                      )
                     })
                   }}
                 </span>
@@ -1029,7 +1023,7 @@
         >
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isEditorOpen = false
@@ -1078,6 +1072,7 @@
   })
 
   const { t } = useTranslate('library')
+  const { formatLocalizedDate } = useLocalizedDate()
 
   useHead(computed(() => ({ title: t.value('exercises_title') })))
 
@@ -1381,6 +1376,10 @@
 
   function getSetCount(exercise: { sets?: number; setRows?: StrengthSetRow[] }) {
     return Math.max(Number(exercise.sets || exercise.setRows?.length || 1), 1)
+  }
+
+  function hasPreviewValues(exercise: { setRows?: StrengthSetRow[] }) {
+    return previewRows(exercise).some((row) => row.value || row.loadValue || row.restOverride)
   }
 
   function previewRows(exercise: { setRows?: StrengthSetRow[] }) {

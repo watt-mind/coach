@@ -82,7 +82,7 @@
               v-if="plannedWorkout?.type"
               class="px-2.5 py-1 rounded-lg bg-elevated border border-default text-xs font-medium text-muted capitalize"
             >
-              {{ plannedWorkout.type }}
+              {{ activityTypeLabel(plannedWorkout.type) }}
             </div>
             <div
               v-if="plannedWorkout?.durationSec"
@@ -231,7 +231,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
+
+  const { activityTypeLabel } = useEnumLabel()
 
   const { t } = useTranslate('workout')
   const props = defineProps<{

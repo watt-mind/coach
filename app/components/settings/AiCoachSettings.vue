@@ -14,12 +14,12 @@
         <p class="text-sm text-muted mb-3">
           {{ t('coach_section_personality_desc') }}
         </p>
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div class="flex flex-wrap items-center gap-3">
           <USelect
             v-model="localSettings.aiPersona"
             :items="personaOptions"
             size="lg"
-            class="min-w-0 flex-1"
+            class="min-w-44 flex-1"
             @update:model-value="handleChange"
           />
           <UButton

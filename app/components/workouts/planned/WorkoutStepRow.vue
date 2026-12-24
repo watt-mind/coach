@@ -344,6 +344,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
 
   import draggable from 'vuedraggable'
@@ -479,7 +480,7 @@
     else if (intensity <= 1.2) colorIdx = 4
     else colorIdx = 5
 
-    return ZONE_COLORS[colorIdx] || '#9ca3af'
+    return ZONE_COLORS[colorIdx] || chartColors.gray
   })
 
   const formattedValue = computed(() => {

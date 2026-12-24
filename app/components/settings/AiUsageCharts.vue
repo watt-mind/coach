@@ -107,12 +107,12 @@
       <!-- Tooltip -->
       <div
         v-if="tooltip.visible"
-        class="fixed z-50 px-3 py-2 text-xs font-medium text-white bg-gray-900 rounded shadow-lg pointer-events-none transform -translate-x-1/2 -translate-y-full mb-2 whitespace-nowrap dark:bg-gray-700"
+        class="fixed z-50 px-3 py-2 text-xs font-medium text-inverted bg-inverted rounded shadow-lg pointer-events-none transform -translate-x-1/2 -translate-y-full mb-2 whitespace-nowrap"
         :style="{ left: `${tooltip.x}px`, top: `${tooltip.y - 8}px` }"
       >
         {{ tooltip.content }}
         <div
-          class="absolute left-1/2 bottom-0 transform -translate-x-1/2 translate-y-1/2 border-4 border-transparent border-t-gray-900 dark:border-t-gray-700"
+          class="absolute left-1/2 bottom-0 transform -translate-x-1/2 translate-y-1/2 border-4 border-transparent border-t-(--ui-bg-inverted)"
         ></div>
       </div>
     </div>

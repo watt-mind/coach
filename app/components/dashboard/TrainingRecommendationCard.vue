@@ -374,6 +374,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import DashboardCreateAdHocModal from '~/components/dashboard/DashboardCreateAdHocModal.vue'
   import DashboardRefineRecommendationModal from '~/components/dashboard/DashboardRefineRecommendationModal.vue'
@@ -388,6 +389,8 @@
   } from '~/utils/activity-types'
   import type { RecoveryContextItem, RecoveryContextSourceType } from '~/types/recovery-context'
 
+  const { activityTypeLabel } = useEnumLabel()
+
   const { t } = useTranslate('dashboard')
 
   function workoutMeta(workout: any): string {
@@ -395,7 +398,7 @@
     return [
       workout.durationSec && `${Math.round(workout.durationSec / 60)}m`,
       workout.tss && `${Math.round(workout.tss)} TSS`,
-      formatActivityType(workout.type)
+      activityTypeLabel(workout.type)
     ]
       .filter(Boolean)
       .join(' · ')

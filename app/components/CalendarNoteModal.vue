@@ -10,7 +10,7 @@
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
             <UBadge color="neutral" variant="subtle" size="sm" class="font-semibold">
-              {{ note.category }}
+              {{ enumLabel(note.category) }}
             </UBadge>
             <span
               v-if="note.isWeeklyNote"
@@ -40,7 +40,7 @@
         </div>
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isOpen = false
@@ -54,7 +54,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
+
+  const { enumLabel } = useEnumLabel()
 
   const { t } = useTranslate('activities')
 

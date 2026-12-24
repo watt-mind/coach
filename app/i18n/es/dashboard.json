@@ -852,5 +852,12 @@
   "task_graph_task_generate-daily-recommendations_desc": "Generar las recomendaciones de entrenamiento de hoy",
   "task_graph_task_generate-score-explanations": "Información de rendimiento",
   "task_graph_task_generate-score-explanations_desc": "Generar explicaciones detalladas de puntuaciones y tendencias",
-  "task_graph_error_heading": "Error"
+  "task_graph_error_heading": "Error",
+  "activity_wellness_check": "Control de bienestar",
+  "activity_nutrition_title": "Nutrición ({count, plural, one {# comida} other {# comidas}})",
+  "activity_metric_sleep": "Sueño",
+  "activity_metric_stress": "Estrés",
+  "activity_metric_fatigue": "Fatiga",
+  "activity_metric_mood": "Ánimo",
+  "activity_metric_recovery": "Recuperación"
 }

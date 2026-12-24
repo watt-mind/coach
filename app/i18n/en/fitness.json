@@ -1,6 +1,5 @@
 {
   "attribution_garmin": "Dashboard may include data from",
-  "branding_subtitle": "Wellness Biometrics & Recovery Integrity",
   "branding_title": "Wellness",
   "chart_bp_title": "Blood Pressure",
   "chart_hrv_title": "Heart Rate Variability",
@@ -58,7 +57,6 @@
   "highlights_header": "Activity Highlights",
   "hrv_unit": "ms",
   "hrv_chart_title": "HRV & RHR Correlation",
-  "hrv_chart_subtitle": "Recovery Integrity Insight",
   "hrv_chart_base_days": "{days}d Base",
   "hrv_chart_context": "Context: {events}",
   "hrv_chart_event_alcohol": "Alcohol",

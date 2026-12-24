@@ -1,8 +1,12 @@
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
+
   import { useDebounce } from '@vueuse/core'
   import { useTranslate } from '@tolgee/vue'
   import IssueFormModal from '~/components/issues/IssueFormModal.vue'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
+
+  const { enumLabel } = useEnumLabel()
 
   const { t } = useTranslate('common')
   const tr = (key: string, fallback: string) => {
@@ -212,18 +216,12 @@
           </div>
         </div>
 
-        <div
+        <UiEmptyState
           v-else-if="!filteredReports.length"
-          class="py-24 text-center bg-default rounded-xl border border-dashed border-default"
-        >
-          <UIcon name="i-lucide-ticket" class="w-12 h-12 text-dimmed mx-auto mb-4" />
-          <h2 class="text-lg font-semibold text-highlighted">
-            {{ tr('issues_empty_title', 'No issues found') }}
-          </h2>
-          <p class="text-muted mt-2">
-            {{ tr('issues_empty_desc', 'Adjust your filters or report a new issue.') }}
-          </p>
-        </div>
+          icon="i-lucide-ticket"
+          :title="tr('issues_empty_title', 'No issues found')"
+          :description="tr('issues_empty_desc', 'Adjust your filters or report a new issue.')"
+        />
 
         <div v-else class="space-y-6">
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-6">

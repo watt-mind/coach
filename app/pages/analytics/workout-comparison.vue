@@ -1,4 +1,6 @@
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
+
   import { useTranslate } from '@tolgee/vue'
   import {
     WORKOUT_COMPARISON_CATEGORIES,
@@ -7,6 +9,8 @@
     type WorkoutComparisonCategory,
     type WorkoutComparisonPreset
   } from '~/utils/workout-comparison-presets'
+
+  const { activityTypeLabel } = useEnumLabel()
 
   const { t } = useTranslate('analytics')
   const { presetText, categoryText } = usePresetText()
@@ -880,7 +884,7 @@
                         {{ formatDateLabel(workout.date) }}
                       </div>
                       <div class="flex flex-wrap gap-2 text-2xs text-muted">
-                        <span>{{ workout.type || t('workout') }}</span>
+                        <span>{{ activityTypeLabel(workout.type) || t('workout') }}</span>
                         <span>{{ formatDuration(workout.durationSec) }}</span>
                         <span>{{ formatDistance(workout.distanceMeters) }}</span>
                         <span>{{ formatLoad(workout.tss, 'TSS') }}</span>
@@ -1006,12 +1010,8 @@
                     v-for="workout in browserWorkouts"
                     :key="workout.id"
                     type="button"
-                    class="w-full rounded-xl border p-3 text-left transition"
-                    :class="
-                      isWorkoutSelected(workout.id)
-                        ? 'border-primary bg-primary/8 shadow-sm'
-                        : 'border-default bg-default hover:border-primary/40 hover:bg-muted'
-                    "
+                    class="w-full rounded-lg p-3 text-left transition-colors"
+                    :class="isWorkoutSelected(workout.id) ? 'bg-primary/10' : 'hover:bg-muted'"
                     @click="
                       () => {
                         void toggleWorkout(workout)
@@ -1042,7 +1042,7 @@
                           {{ formatDateLabel(workout.date) }}
                         </div>
                         <div class="mt-2 flex flex-wrap gap-2 text-2xs text-muted">
-                          <span>{{ workout.type || t('workout') }}</span>
+                          <span>{{ activityTypeLabel(workout.type) || t('workout') }}</span>
                           <span>{{ formatDuration(workout.durationSec) }}</span>
                           <span>{{ formatDistance(workout.distanceMeters) }}</span>
                           <span v-if="workout.trainingLoad">{{
@@ -1123,12 +1123,8 @@
                       v-for="preset in group.presets"
                       :key="preset.id"
                       type="button"
-                      class="w-full rounded-xl border p-4 text-left transition"
-                      :class="
-                        selectedPreset.id === preset.id
-                          ? 'border-primary bg-primary/8 shadow-sm'
-                          : 'border-default bg-default hover:border-primary/40 hover:bg-muted'
-                      "
+                      class="w-full rounded-lg p-4 text-left transition-colors"
+                      :class="selectedPreset.id === preset.id ? 'bg-primary/10' : 'hover:bg-muted'"
                       @click="
                         () => {
                           leftRailTab = 'library'
@@ -1163,7 +1159,7 @@
           </div>
         </aside>
 
-        <section class="flex-1 bg-default lg:min-h-0 lg:overflow-y-auto">
+        <section class="flex-1 bg-canvas lg:min-h-0 lg:overflow-y-auto">
           <div class="mx-auto flex max-w-6xl flex-col gap-6 px-5 py-6">
             <div class="rounded-xl border border-default bg-default p-6">
               <div class="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">

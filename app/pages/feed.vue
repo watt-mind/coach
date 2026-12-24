@@ -121,20 +121,18 @@
           </UButton>
         </div>
 
-        <div v-else-if="filteredWorkouts.length === 0" class="text-center py-24">
-          <UIcon name="i-lucide-archive" class="w-16 h-16 text-dimmed mx-auto mb-4" />
-          <h3 class="text-base font-semibold text-highlighted">
-            {{ t('feed_empty_title') }}
-          </h3>
-          <p class="text-sm text-muted mt-2">
-            {{ t('feed_empty_description') }}
-          </p>
-          <UButton to="/dashboard" color="primary" variant="link" class="mt-4">
+        <UiEmptyState
+          v-else-if="filteredWorkouts.length === 0"
+          icon="i-lucide-archive"
+          :title="t('feed_empty_title')"
+          :description="t('feed_empty_description')"
+        >
+          <UButton to="/dashboard">
             {{ t('feed_back_to_dashboard') }}
           </UButton>
-        </div>
+        </UiEmptyState>
 
-        <div v-else class="space-y-6 pb-24">
+        <div v-else class="space-y-4 pb-24">
           <ActivityFeedCard
             v-for="workout in filteredWorkouts"
             :key="workout.id"

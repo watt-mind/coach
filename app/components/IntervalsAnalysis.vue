@@ -146,7 +146,7 @@
                   interval.type === 'WORK'
                     ? 'bg-primary/[0.02]'
                     : interval.type === 'STEADY'
-                      ? 'bg-cyan-500/[0.02]'
+                      ? 'bg-data-cyan/5'
                       : ''
                 "
                 class="hover:bg-muted transition-colors"
@@ -161,7 +161,7 @@
                           ? 'border-default text-default bg-elevated'
                           : interval.type === 'RECOVERY'
                             ? 'border-default text-info bg-elevated'
-                            : 'border-zinc-500/30 text-muted bg-zinc-500/5'
+                            : 'border-default text-muted bg-muted'
                     ]"
                   >
                     {{ intervalTypeName(interval.type) }}
@@ -404,9 +404,7 @@
           },
           legend: {
             display: true,
-            labels: {
-              color: isDark ? '#9CA3AF' : '#4B5563'
-            }
+            labels: {}
           },
           tooltip: {
             callbacks: {
@@ -458,17 +456,14 @@
               display: false
             },
             ticks: {
-              color: isDark ? '#9CA3AF' : '#6B7280',
               maxTicksLimit: 8
             }
           },
           y: {
             grid: {
-              color: isDark ? 'rgba(75, 85, 99, 0.2)' : 'rgba(209, 213, 219, 0.4)'
+              color: theme.colors.value.chartGrid
             },
-            ticks: {
-              color: isDark ? '#9CA3AF' : '#6B7280'
-            }
+            ticks: {}
           }
         }
       }

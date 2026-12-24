@@ -852,5 +852,12 @@
   "task_graph_task_generate-daily-recommendations_desc": "Générer les recommandations de séance du jour",
   "task_graph_task_generate-score-explanations": "Analyses de performance",
   "task_graph_task_generate-score-explanations_desc": "Générer des explications détaillées des scores et tendances",
-  "task_graph_error_heading": "Erreur"
+  "task_graph_error_heading": "Erreur",
+  "activity_wellness_check": "Bilan bien-être",
+  "activity_nutrition_title": "Nutrition ({count, plural, one {# repas} other {# repas}})",
+  "activity_metric_sleep": "Sommeil",
+  "activity_metric_stress": "Stress",
+  "activity_metric_fatigue": "Fatigue",
+  "activity_metric_mood": "Humeur",
+  "activity_metric_recovery": "Récupération"
 }

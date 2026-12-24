@@ -5,7 +5,7 @@
     :ui="{ content: 'sm:max-w-4xl md:max-w-[1200px] lg:max-w-[1400px]' }"
   >
     <template #body>
-      <div class="p-6">
+      <div>
         <WorkoutTemplatePreview
           :template="template"
           :user-ftp="userFtp"
@@ -22,7 +22,7 @@
       <div class="flex items-center justify-between w-full">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isOpen = false

@@ -162,7 +162,7 @@
   <!-- Editor Modal -->
   <UModal v-model:open="isEditorOpen" :title="t('workout_edit_modal_title')">
     <template #body>
-      <div class="p-6">
+      <div>
         <WorkoutTemplateEditor
           :template="template"
           :owner-scope="template?.ownerScope"
@@ -192,7 +192,7 @@
     :description="t('workout_adjust_desc')"
   >
     <template #body>
-      <div class="p-6 flex flex-col gap-5">
+      <div class="flex flex-col gap-5">
         <div>
           <label class="block text-sm font-medium mb-1.5 text-default">
             {{ t('workout_duration_minutes') }}
@@ -229,7 +229,7 @@
       <div class="flex justify-end gap-2">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               showAdjustModal = false

@@ -101,8 +101,8 @@
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div class="space-y-4">
-          <div class="grid grid-cols-3 gap-4">
-            <UFormField :label="t('basic_body_metrics_weight')" name="weight" class="col-span-2">
+          <div class="grid grid-cols-[minmax(0,1fr)_10rem] gap-4">
+            <UFormField :label="t('basic_body_metrics_weight')" name="weight">
               <UInput
                 id="profile-weight-input"
                 v-model.number="localProfile.weight"
@@ -133,8 +133,8 @@
           </UBadge>
         </div>
 
-        <div class="grid grid-cols-3 gap-4">
-          <UFormField :label="t('basic_body_metrics_height')" name="height" class="col-span-2">
+        <div class="grid grid-cols-[minmax(0,1fr)_8.5rem] gap-4">
+          <UFormField :label="t('basic_body_metrics_height')" name="height">
             <div v-if="localProfile.heightUnits === 'ft/in'" class="flex gap-2">
               <UInput
                 id="profile-height-ft-input"
@@ -374,7 +374,7 @@
     <!-- Login Methods Card -->
     <UCard :ui="profileSettingsCardUi">
       <template #header>
-        <div class="flex items-center justify-between">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 class="text-base font-semibold text-highlighted">
               {{ t('basic_login_methods_title') }}
@@ -383,14 +383,15 @@
               {{ t('basic_login_methods_description') }}
             </p>
           </div>
-          <div class="flex flex-col items-end gap-1">
+          <div class="flex min-w-0 flex-col items-start gap-1 sm:items-end">
             <span class="text-xs font-medium text-muted">{{
               t('basic_login_methods_athlete_id')
             }}</span>
             <div class="flex items-center gap-2">
-              <code class="text-xs font-mono text-muted bg-elevated px-2 py-1 rounded">{{
-                modelValue.id
-              }}</code>
+              <code
+                class="min-w-0 break-all rounded bg-muted px-2 py-1 font-mono text-xs text-muted"
+                >{{ modelValue.id }}</code
+              >
               <UButton
                 :aria-label="$t({ key: 'a11y_copy', ns: 'common' })"
                 icon="i-lucide-clipboard"
@@ -543,7 +544,7 @@
         <div class="flex justify-end gap-2">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 showConfirmModal = false

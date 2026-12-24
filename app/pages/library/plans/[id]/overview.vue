@@ -56,13 +56,14 @@
               variant="outline"
               size="sm"
               icon="i-lucide-square-pen"
+              :aria-label="t('overview_edit_structure')"
               @click="
                 () => {
                   void navigateTo(`/library/plans/${route.params.id}/architect`)
                 }
               "
             >
-              {{ t('overview_edit_structure') }}
+              <span class="hidden sm:inline">{{ t('overview_edit_structure') }}</span>
             </UButton>
           </div>
         </template>
@@ -87,7 +88,7 @@
         </div>
 
         <div v-else class="space-y-6">
-          <section class="grid gap-6 xl:grid-cols-[minmax(0,1.5fr)_360px]">
+          <section class="grid items-start gap-4 sm:gap-6 xl:grid-cols-[minmax(0,1.5fr)_360px]">
             <UCard>
               <template #header>
                 <div>
@@ -232,11 +233,11 @@
                   </h2>
                   <div class="flex gap-4 text-xs">
                     <div class="flex items-center gap-1.5">
-                      <div class="h-3 w-3 rounded-sm bg-blue-500"></div>
+                      <div class="h-3 w-3 rounded-sm bg-data-blue"></div>
                       <span class="text-muted">{{ t('overview_duration_h') }}</span>
                     </div>
                     <div class="flex items-center gap-1.5">
-                      <div class="h-3 w-3 rounded-full bg-amber-500"></div>
+                      <div class="h-3 w-3 rounded-full bg-data-amber"></div>
                       <span class="text-muted">TSS</span>
                     </div>
                   </div>
@@ -290,7 +291,7 @@
             </UCard>
           </section>
 
-          <section class="grid gap-6 xl:grid-cols-[minmax(0,1.5fr)_360px]">
+          <section class="grid items-start gap-4 sm:gap-6 xl:grid-cols-[minmax(0,1.5fr)_360px]">
             <UCard>
               <template #header>
                 <div>
@@ -313,8 +314,7 @@
                       </p>
                     </div>
                     <UBadge color="neutral" variant="soft">
-                      {{ block.weeks?.length || 0 }}
-                      {{ block.weeks?.length === 1 ? 'week' : 'weeks' }}
+                      {{ t('overview_block_weeks', { count: block.weeks?.length || 0 }) }}
                     </UBadge>
                   </div>
 
@@ -411,7 +411,7 @@
     :description="t('overview_use_plan_desc')"
   >
     <template #body>
-      <div class="space-y-4 p-4">
+      <div class="space-y-4">
         <UFormField :label="t('overview_start_date')">
           <UInput v-model="startDate" type="date" />
         </UFormField>
@@ -440,7 +440,7 @@
       <div class="flex w-full justify-end gap-2">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isUseModalOpen = false
@@ -464,6 +464,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
 
@@ -483,6 +484,8 @@
     Filler
   } from 'chart.js'
   import { Bar, Doughnut } from 'vue-chartjs'
+
+  const { activityTypeLabel } = useEnumLabel()
 
   const { t } = useTranslate('library')
   const { t: tp } = useTranslate('plans')
@@ -637,35 +640,24 @@
       intersect: false
     },
     plugins: {
-      legend: { display: false },
-      tooltip: {
-        backgroundColor: '#1f2937',
-        titleColor: '#f3f4f6',
-        bodyColor: '#d1d5db',
-        padding: 12,
-        borderRadius: 8
-      }
+      legend: { display: false }
     },
     scales: {
       x: {
-        grid: { display: false },
-        ticks: { color: '#9ca3af' }
+        grid: { display: false }
       },
       y: {
         type: 'linear' as const,
         display: true,
         position: 'left' as const,
-        grid: { color: 'rgba(156, 163, 175, 0.1)' },
-        ticks: { color: '#9ca3af' },
-        title: { display: true, text: t.value('overview_hours'), color: '#9ca3af' }
+        title: { display: true, text: t.value('overview_hours') }
       },
       y1: {
         type: 'linear' as const,
         display: true,
         position: 'right' as const,
         grid: { drawOnChartArea: false },
-        ticks: { color: '#9ca3af' },
-        title: { display: true, text: 'TSS', color: '#9ca3af' }
+        title: { display: true, text: 'TSS' }
       }
     }
   }))
@@ -687,20 +679,20 @@
     if (!labels.length) return null
 
     const colors: Record<string, string> = {
-      Ride: chartColors.red,
-      VirtualRide: chartColors.orange,
-      Run: chartColors.blue,
-      Swim: chartColors.cyan,
-      WeightTraining: chartColors.amber,
-      Gym: chartColors.amber,
-      Walk: chartColors.green,
-      Yoga: chartColors.purple,
-      Other: '#9ca3af'
+      Ride: chartColors.green,
+      VirtualRide: chartColors.cyan,
+      Run: chartColors.orange,
+      Swim: chartColors.blue,
+      WeightTraining: chartColors.purple,
+      Gym: chartColors.purple,
+      Walk: chartColors.amber,
+      Yoga: chartColors.pink,
+      Other: chartColors.gray
     }
 
     return {
       labels: labels.map((type) =>
-        type === 'Other' ? t.value('overview_other') : formatActivityType(type)
+        type === 'Other' ? t.value('overview_other') : activityTypeLabel(type)
       ),
       datasets: [
         {
@@ -737,7 +729,7 @@
       Anaerobic: chartColors.pink, // pink-500
       SweetSpot: chartColors.amber, // amber-400
       Sprint: chartColors.purple, // purple-500
-      Other: '#9ca3af'
+      Other: chartColors.gray
     }
 
     return {
@@ -759,18 +751,7 @@
     plugins: {
       legend: {
         position: 'bottom' as const,
-        labels: {
-          color: '#9ca3af',
-          usePointStyle: true,
-          pointStyle: 'circle',
-          padding: 20,
-          font: { size: 11 }
-        }
-      },
-      tooltip: {
-        backgroundColor: '#1f2937',
-        padding: 12,
-        borderRadius: 8
+        labels: { padding: 20 }
       }
     },
     cutout: '70%'

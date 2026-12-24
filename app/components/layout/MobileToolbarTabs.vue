@@ -80,6 +80,10 @@
       <div
         ref="toolbarRef"
         class="flex w-full snap-x snap-mandatory gap-2 overflow-x-auto scroll-smooth pb-1"
+        :class="
+          showScrollHint &&
+          '[mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)]'
+        "
         role="tablist"
       >
         <UButton
@@ -101,11 +105,6 @@
           {{ item.label }}
         </UButton>
       </div>
-      <div
-        v-if="showScrollHint"
-        class="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-default to-transparent"
-        aria-hidden="true"
-      />
     </div>
   </div>
 </template>

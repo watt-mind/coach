@@ -1,6 +1,5 @@
 {
   "bests_header": "Record personali",
-  "branding_subtitle": "Integrità sistemica e progressione a lungo termine",
   "branding_title": "Prestazioni",
   "efficiency_title": "Efficienza",
   "execution_balance_header": "Bilanciamento esecuzione",
@@ -133,7 +132,6 @@
   "bests_page_title": "Record personali di sempre",
   "bests_back": "Torna a Prestazioni",
   "bests_trophy_case": "Bacheca dei trofei",
-  "bests_subtitle": "Prestazioni di picco e traguardi storici",
   "bests_load_failed": "Impossibile caricare i record personali.",
   "bests_retry": "Riprova",
   "power_curve_explain_aria": "Spiega la curva di potenza",
@@ -222,12 +220,18 @@
   "highlights_high_risk": "Rischio alto",
   "highlights_low_load": "Carico basso",
   "highlights_caution": "Attenzione",
-  "bests_summary_hall": "Albo d'oro",
-  "bests_summary_explore": "Esplora",
   "bests_summary_full_case": "Bacheca completa",
   "bests_summary_running": "Corsa",
   "bests_summary_cycling": "Ciclismo",
   "bests_summary_swimming": "Nuoto",
   "bests_summary_peak": "Picco {value}",
-  "bests_summary_max_climb": "Salita massima"
+  "bests_summary_max_climb": "Salita massima",
+  "chart_empty": "Ancora nessun dato",
+  "chart_power": "Potenza",
+  "chart_heart_rate": "Frequenza cardiaca",
+  "ftp_state_unknown": "sconosciuta",
+  "ftp_message_fresh": "La stima FTP risulta aggiornata in base agli sforzi prolungati recenti.",
+  "ftp_message_aging": "La stima FTP sta invecchiando: programma presto uno sforzo in soglia per verificarla.",
+  "ftp_message_stale": "La stima FTP potrebbe essere superata (nessuno sforzo di conferma da oltre 90 giorni).",
+  "ftp_message_unknown": "Nessuno sforzo prolungato in potenza per confermare la FTP."
 }

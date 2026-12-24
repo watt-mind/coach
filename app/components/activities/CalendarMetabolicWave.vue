@@ -9,7 +9,7 @@
       <div>{{ t('metabolic_title') }}</div>
       <div class="flex flex-col gap-1 items-start scale-75 origin-left">
         <div class="flex items-center gap-1">
-          <span class="w-2 h-0.5 bg-blue-600 rounded-full"></span>
+          <span class="w-2 h-0.5 bg-data-blue rounded-full"></span>
           <span class="text-2xs text-muted">{{ t('metabolic_actual') }}</span>
         </div>
         <div class="flex items-center gap-1">
@@ -33,8 +33,8 @@
       >
         <defs>
           <linearGradient :id="`wave-gradient-${weekIndex}-${index}`" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stop-color="#1f6feb" stop-opacity="0.2" />
-            <stop offset="100%" stop-color="#1f6feb" stop-opacity="0" />
+            <stop offset="0%" stop-color="var(--color-data-blue)" stop-opacity="0.2" />
+            <stop offset="100%" stop-color="var(--color-data-blue)" stop-opacity="0" />
           </linearGradient>
         </defs>
 
@@ -47,7 +47,7 @@
           v-if="showPastLine(day.date)"
           :d="generatePath(getDayPoints(day.date), false, false, true)"
           fill="none"
-          stroke="#1f6feb"
+          stroke="var(--color-data-blue)"
           stroke-width="2"
           stroke-linecap="round"
           stroke-linejoin="round"
@@ -58,7 +58,7 @@
           v-if="showFutureLine(day.date)"
           :d="generatePath(getDayPoints(day.date), false, true, false)"
           fill="none"
-          stroke="#94a3b8"
+          stroke="var(--color-data-gray)"
           stroke-width="1.5"
           stroke-dasharray="3,3"
           stroke-linecap="round"

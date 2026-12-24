@@ -44,7 +44,11 @@ const FORBIDDEN_LOOK = new RegExp(
 )
 
 // Colours that are data or somebody else's: provider brands, map styles and drawn pictures.
-const OWN_COLOURS: RegExp[] = []
+const OWN_COLOURS = [
+  /^components\/dashboard\/ShareCoachWattsModal\.vue$/, // QR code: black on white
+  /^components\/profile\/BasicSettings\.vue$/, // Strava
+  /^components\/settings\/ConnectedApps\.vue$/ // Telegram
+]
 
 describe('member area styles', () => {
   it('takes every colour, surface and corner from the theme', () => {

@@ -1,99 +1,96 @@
 <template>
   <div class="space-y-3 sm:space-y-6">
     <!-- Header / Overview -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-      <div>
+    <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-3 sm:gap-4">
+      <div class="min-w-0">
         <h2 class="text-lg font-semibold text-highlighted">
           {{ plan.goal?.title || plan.name || t('dashboard_untitled') }}
         </h2>
-        <div class="flex items-center gap-2 text-muted mt-1">
-          <UIcon name="i-lucide-calendar" class="w-4 h-4" />
-          <span>{{ t('dashboard_target', { date: formatTargetDate(plan.targetDate) }) }}</span>
-          <span class="text-xs px-2 py-0.5 bg-primary/10 text-primary rounded-full">{{
-            enumLabel(plan.strategy)
-          }}</span>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted mt-1">
+          <span class="flex items-center gap-1.5">
+            <UIcon name="i-lucide-calendar" class="size-4" />
+            {{ t('dashboard_target', { date: formatTargetDate(plan.targetDate) }) }}
+          </span>
+          <span>
+            {{ t('dashboard_current_phase') }}:
+            <span class="font-semibold text-highlighted">{{
+              currentBlock?.name || t('dashboard_prep')
+            }}</span>
+          </span>
+          <UBadge color="neutral" variant="subtle" size="sm">{{ enumLabel(plan.strategy) }}</UBadge>
         </div>
       </div>
-      <div
-        class="flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-end w-full sm:w-auto border-t sm:border-t-0 border-default pt-3 sm:pt-0"
-      >
-        <div class="flex flex-col items-start sm:items-end">
-          <div class="text-sm text-muted">{{ t('dashboard_current_phase') }}</div>
-          <div class="font-semibold text-lg text-primary">
-            {{ currentBlock?.name || t('dashboard_prep') }}
-          </div>
-        </div>
-        <div class="flex gap-2 justify-end mt-0 sm:mt-1">
-          <UButton
-            :aria-label="t('dashboard_overview')"
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            icon="i-lucide-list"
-            @click="
-              () => {
-                showOverview = true
-              }
-            "
-          >
-            <span class="hidden sm:inline">{{ t('dashboard_overview') }}</span>
-          </UButton>
-          <UButton
-            :aria-label="t('dashboard_edit_structure')"
-            size="xs"
-            color="primary"
-            variant="ghost"
-            icon="i-lucide-grid-2x2-plus"
-            @click="
-              () => {
-                showTimelineEditor = true
-              }
-            "
-          >
-            <span class="hidden sm:inline">{{ t('dashboard_edit_structure') }}</span>
-          </UButton>
-          <UButton
-            :aria-label="t('dashboard_adapt')"
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            icon="i-lucide-sliders-horizontal"
-            @click="
-              () => {
-                showAdaptModal = true
-              }
-            "
-          >
-            <span class="hidden sm:inline">{{ t('dashboard_adapt') }}</span>
-          </UButton>
-          <UButton
-            v-if="!plan.isTemplate && !plan.hasBeenSavedAsTemplate"
-            :aria-label="t('dashboard_save')"
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            icon="i-lucide-bookmark"
-            @click="
-              () => {
-                showSaveTemplateModal = true
-              }
-            "
-          >
-            <span class="hidden sm:inline">{{ t('dashboard_save') }}</span>
-          </UButton>
-          <UButton
-            :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
-            size="xs"
-            color="error"
-            variant="ghost"
-            icon="i-lucide-trash-2"
-            @click="
-              () => {
-                showAbandonModal = true
-              }
-            "
-          />
-        </div>
+      <div class="flex flex-wrap items-center gap-1 sm:gap-2">
+        <UButton
+          :aria-label="t('dashboard_overview')"
+          size="sm"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-list"
+          @click="
+            () => {
+              showOverview = true
+            }
+          "
+        >
+          <span class="hidden sm:inline">{{ t('dashboard_overview') }}</span>
+        </UButton>
+        <UButton
+          :aria-label="t('dashboard_edit_structure')"
+          size="sm"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-grid-2x2-plus"
+          @click="
+            () => {
+              showTimelineEditor = true
+            }
+          "
+        >
+          <span class="hidden sm:inline">{{ t('dashboard_edit_structure') }}</span>
+        </UButton>
+        <UButton
+          :aria-label="t('dashboard_adapt')"
+          size="sm"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-sliders-horizontal"
+          @click="
+            () => {
+              showAdaptModal = true
+            }
+          "
+        >
+          <span class="hidden sm:inline">{{ t('dashboard_adapt') }}</span>
+        </UButton>
+        <UButton
+          v-if="!plan.isTemplate && !plan.hasBeenSavedAsTemplate"
+          :aria-label="t('dashboard_save')"
+          size="sm"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-bookmark"
+          @click="
+            () => {
+              showSaveTemplateModal = true
+            }
+          "
+        >
+          <span class="hidden sm:inline">{{ t('dashboard_save') }}</span>
+        </UButton>
+        <UButton
+          :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
+          size="sm"
+          color="error"
+          variant="ghost"
+          class="ms-auto lg:ms-0"
+          icon="i-lucide-trash-2"
+          @click="
+            () => {
+              showAbandonModal = true
+            }
+          "
+        />
       </div>
     </div>
 
@@ -104,7 +101,7 @@
       :description="t('dashboard_abandon_description')"
     >
       <template #body>
-        <div class="p-6 space-y-4">
+        <div class="space-y-4">
           <div class="bg-error/5 p-4 rounded-lg text-sm text-error flex gap-3">
             <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 flex-shrink-0" />
             <div>
@@ -118,7 +115,7 @@
           <div class="flex justify-end gap-2 mt-4">
             <UButton
               color="neutral"
-              variant="ghost"
+              variant="outline"
               @click="
                 () => {
                   showAbandonModal = false
@@ -148,7 +145,7 @@
       :description="t('dashboard_save_template_description')"
     >
       <template #body>
-        <div class="p-6 space-y-4">
+        <div class="space-y-4">
           <p class="text-sm text-muted">{{ t('dashboard_save_template_hint') }}</p>
           <UFormField :label="t('dashboard_template_name')" required>
             <UInput
@@ -168,7 +165,7 @@
           <div class="flex justify-end gap-2 mt-4">
             <UButton
               color="neutral"
-              variant="ghost"
+              variant="outline"
               @click="
                 () => {
                   showSaveTemplateModal = false
@@ -199,7 +196,7 @@
       :description="t('dashboard_edit_structure_description')"
     >
       <template #body>
-        <div class="p-4 sm:p-6">
+        <div>
           <PlanTimelineEditor
             :plan-id="plan.id"
             :blocks="plan.blocks"
@@ -217,7 +214,7 @@
       :description="t('dashboard_adapt_description')"
     >
       <template #body>
-        <div class="p-6 space-y-4">
+        <div class="space-y-4">
           <p class="text-sm text-muted">
             {{ t('dashboard_adapt_intro') }}
           </p>
@@ -296,7 +293,7 @@
       </div>
 
       <div
-        class="relative w-full h-14 bg-muted rounded-xl overflow-hidden flex border border-default group/timeline"
+        class="relative w-full h-14 bg-default rounded-xl overflow-hidden flex border border-default group/timeline"
       >
         <div
           v-for="block in plan.blocks"
@@ -326,9 +323,7 @@
             </div>
 
             <!-- Sparkline Rhythm -->
-            <div
-              class="flex items-end gap-0.5 h-6 self-center opacity-60 group-hover:opacity-100 transition-opacity"
-            >
+            <div class="flex items-end gap-0.5 h-6 self-center">
               <div
                 v-for="w in block.durationWeeks"
                 :key="w"
@@ -339,9 +334,7 @@
                       ? '4px'
                       : 6 + (w % (block.recoveryWeekIndex || 4)) * 2 + 'px',
                   backgroundColor:
-                    w % (block.recoveryWeekIndex || 4) === 0
-                      ? 'rgba(10, 145, 80, 0.6)'
-                      : 'rgba(31, 111, 235, 0.5)'
+                    w % (block.recoveryWeekIndex || 4) === 0 ? chartColors.green : chartColors.blue
                 }"
               />
             </div>
@@ -354,9 +347,6 @@
               backgroundColor: getBlockTypeColor(block.type),
               height: selectedBlockId === block.id ? '6px' : '4px'
             }"
-            :class="
-              selectedBlockId === block.id ? 'opacity-100' : 'opacity-60 group-hover:opacity-100'
-            "
           />
 
           <!-- Selection Glow -->
@@ -373,19 +363,13 @@
             :style="{
               left: `${event.position}%`,
               top: '30px',
-              backgroundColor:
-                event.priority === 'A' ? '#f2a20c' : event.priority === 'B' ? '#94a3b8' : '#cd7f32'
+              backgroundColor: getPriorityColor(event.priority)
             }"
           >
             <div
-              class="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full border border-white dark:border-gray-900 transition-transform group-hover/timeline:scale-110"
+              class="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full border border-(--ui-bg) transition-transform group-hover/timeline:scale-110"
               :style="{
-                backgroundColor:
-                  event.priority === 'A'
-                    ? '#f2a20c'
-                    : event.priority === 'B'
-                      ? '#94a3b8'
-                      : '#cd7f32'
+                backgroundColor: getPriorityColor(event.priority)
               }"
             />
             <!-- Hover Label -->
@@ -395,12 +379,7 @@
               <div
                 class="text-2xs text-white px-1.5 py-0.5 rounded font-semibold whitespace-nowrap"
                 :style="{
-                  backgroundColor:
-                    event.priority === 'A'
-                      ? '#f2a20c'
-                      : event.priority === 'B'
-                        ? '#94a3b8'
-                        : '#cd7f32'
+                  backgroundColor: getPriorityColor(event.priority)
                 }"
               >
                 {{ event.priority || t('dashboard_event') }}: {{ event.title }}
@@ -412,21 +391,21 @@
         <!-- "Now" indicator overlay -->
         <div
           v-if="currentBlockPosition !== null"
-          class="absolute bottom-1 w-[1.5px] bg-blue-600 dark:bg-blue-500 z-30 transition-all duration-300"
+          class="absolute bottom-1 w-[1.5px] bg-data-blue z-30 transition-all duration-300"
           :style="{
             left: `${currentBlockPosition}%`,
             top: '30px'
           }"
         >
           <div
-            class="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-blue-600 dark:bg-blue-500 rounded-full border border-white dark:border-gray-900"
+            class="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-data-blue rounded-full border border-(--ui-bg)"
           />
           <!-- Hover Label -->
           <div
             class="absolute -top-6 left-1/2 -translate-x-1/2 opacity-0 group-hover/timeline:opacity-100 transition-opacity duration-200 pointer-events-none"
           >
             <div
-              class="bg-blue-600 text-2xs text-white px-1.5 py-0.5 rounded font-semibold whitespace-nowrap"
+              class="bg-data-blue text-2xs text-white px-1.5 py-0.5 rounded font-semibold whitespace-nowrap"
             >
               {{ t('dashboard_today') }}
             </div>
@@ -436,7 +415,7 @@
     </div>
 
     <!-- Active Week View -->
-    <div v-if="selectedBlock" class="bg-default rounded-lg border border-default">
+    <div v-if="selectedBlock" class="bg-default rounded-xl border border-default">
       <!-- Header -->
       <div
         class="p-3 sm:p-4 border-b border-default flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-4"
@@ -487,22 +466,13 @@
             </template>
             <span class="hidden sm:inline ml-1">{{ t('dashboard_plan_with_ai') }}</span>
           </UButton>
-          <div class="flex overflow-x-auto pb-1 sm:pb-0 gap-1 flex-1 sm:flex-none">
-            <UButton
-              v-for="week in selectedBlock.weeks"
-              :key="week.id"
-              size="xs"
-              :variant="selectedWeekId === week.id ? 'solid' : 'ghost'"
-              class="whitespace-nowrap"
-              @click="
-                () => {
-                  selectedWeekId = week.id
-                }
-              "
-            >
-              {{ t('dashboard_week_number', { number: week.weekNumber }) }}
-            </UButton>
-          </div>
+          <UTabs
+            v-model="selectedWeekId"
+            :items="weekItems"
+            :content="false"
+            size="xs"
+            class="w-full sm:w-auto"
+          />
         </div>
       </div>
 
@@ -543,7 +513,7 @@
         <!-- 2. Case: Block has weeks, show Active Week -->
         <div v-else-if="selectedWeek" class="space-y-3 sm:space-y-4">
           <!-- Week Stats (Interactive Tuning) -->
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-4 mb-3 sm:mb-4">
+          <div class="grid grid-cols-2 sm:grid-cols-[2fr_1fr_1fr_1fr] gap-2 sm:gap-4">
             <!-- 1. Focus Tuning -->
             <UPopover :ui="{ content: 'w-64 p-4' }">
               <div class="p-3 rounded-lg cursor-pointer hover:bg-muted transition-colors group">
@@ -556,7 +526,7 @@
                     class="w-3 h-3 text-muted opacity-0 group-hover:opacity-100"
                   />
                 </div>
-                <div class="font-semibold text-sm sm:text-base truncate">
+                <div class="font-semibold text-sm sm:text-base line-clamp-2">
                   {{ selectedWeek.focusLabel || selectedWeek.focus || selectedBlock.primaryFocus }}
                 </div>
               </div>
@@ -673,10 +643,7 @@
                   class="w-3 h-3 text-muted opacity-0 group-hover:opacity-100"
                 />
               </div>
-              <div
-                class="font-semibold text-sm sm:text-base"
-                :class="selectedWeek.isRecovery ? 'text-success' : 'text-primary'"
-              >
+              <div class="font-semibold text-sm sm:text-base">
                 {{ selectedWeek.isRecovery ? t('dashboard_recovery') : t('dashboard_training') }}
               </div>
             </div>
@@ -785,7 +752,7 @@
                   </td>
                   <td class="px-4 py-3">
                     <div class="font-semibold">{{ workout.title }}</div>
-                    <div class="text-xs text-muted">{{ formatActivityType(workout.type) }}</div>
+                    <div class="text-xs text-muted">{{ activityTypeLabel(workout.type) }}</div>
                   </td>
                   <td class="px-4 py-3">
                     <div v-if="workout.type === 'Rest'" class="text-xs">
@@ -977,7 +944,7 @@
                     <template v-else-if="workout.type === 'Ride' || workout.type === 'VirtualRide'">
                       <span>{{ formatDuration(workout.durationSec) }}</span>
                       <span class="text-dimmed">•</span>
-                      <span class="font-medium">{{ formatActivityType(workout.type) }}</span>
+                      <span class="font-medium">{{ activityTypeLabel(workout.type) }}</span>
                     </template>
                     <span v-else-if="workout.type === 'Run'"
                       >{{ formatDuration(workout.durationSec) }}
@@ -985,12 +952,12 @@
                         >/ {{ distanceText(workout.distanceMeters) }}</span
                       >
                       <span class="text-dimmed">•</span>
-                      <span class="font-medium">{{ formatActivityType(workout.type) }}</span>
+                      <span class="font-medium">{{ activityTypeLabel(workout.type) }}</span>
                     </span>
                     <template v-else>
                       <span>{{ formatDuration(workout.durationSec) }}</span>
                       <span class="text-dimmed">•</span>
-                      <span class="font-medium">{{ formatActivityType(workout.type) }}</span>
+                      <span class="font-medium">{{ activityTypeLabel(workout.type) }}</span>
                     </template>
                   </div>
 
@@ -1067,7 +1034,7 @@
       />
 
       <!-- Week Explanation / Coach's Note -->
-      <div v-if="selectedWeek?.explanation" class="mt-4 p-4 bg-muted rounded-lg">
+      <div v-if="selectedWeek?.explanation" class="border-t border-default p-4">
         <div class="flex items-center gap-2 mb-2 text-primary font-semibold">
           <UIcon name="i-lucide-messages-square" class="w-5 h-5" />
           <h3 class="text-base font-semibold text-highlighted">{{ t('dashboard_coach_note') }}</h3>
@@ -1081,6 +1048,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
@@ -1094,6 +1062,8 @@
     getWorkoutColorClass as getIconColorClass,
     getWorkoutBorderColorClass as getSportColorClass
   } from '~/utils/activity-types'
+
+  const { enumLabel, activityTypeLabel } = useEnumLabel()
 
   const { t } = useTranslate('plans')
 
@@ -1112,6 +1082,12 @@
 
   const selectedBlockId = ref<string | null>(null)
   const selectedWeekId = ref<string | null>(null)
+  const weekItems = computed(() =>
+    (selectedBlock.value?.weeks ?? []).map((week: any) => ({
+      label: t.value('dashboard_week_number', { number: week.weekNumber }),
+      value: week.id
+    }))
+  )
   const { trackPlanBlockSelect, trackPlanWeekSelect } = useAnalytics()
   const showAdaptModal = ref(false)
   const showSaveTemplateModal = ref(false)
@@ -1602,16 +1578,21 @@
     })
   }
 
+  function getPriorityColor(priority?: string) {
+    if (priority === 'A') return chartColors.amber
+    return priority === 'B' ? chartColors.gray : chartColors.orange
+  }
+
   function getBlockTypeColor(type: string) {
     const colors: Record<string, string> = {
-      PREP: 'rgb(148, 163, 184)', // Slate 400
-      BASE: chartColors.blue, // Blue
-      BUILD: chartColors.amber, // Amber
-      PEAK: chartColors.red, // Red
-      RACE: chartColors.purple, // Purple
-      TRANSITION: chartColors.green // Green
+      PREP: chartColors.gray,
+      BASE: chartColors.blue,
+      BUILD: chartColors.amber,
+      PEAK: chartColors.red,
+      RACE: chartColors.purple,
+      TRANSITION: chartColors.green
     }
-    return colors[type] || 'rgb(0, 220, 130)' // Brand Green
+    return colors[type] || chartColors.green
   }
 
   function isLocalWorkout(workout: any) {

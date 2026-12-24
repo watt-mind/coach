@@ -47,7 +47,7 @@
       <path
         :d="cadencePaths.merged"
         fill="none"
-        stroke="#93c5fd"
+        stroke="var(--color-data-blue)"
         stroke-width="1.5"
         stroke-dasharray="3,2"
         class="opacity-90"

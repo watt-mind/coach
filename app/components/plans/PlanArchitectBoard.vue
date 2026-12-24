@@ -165,7 +165,7 @@
               >
                 <div class="flex items-center justify-between gap-2">
                   <span class="text-xs font-medium text-muted">
-                    {{ days[dayIndex - 1] }}
+                    {{ dayLabels[dayIndex - 1] }}
                   </span>
                   <UBadge
                     v-if="getWorkouts(week, dayIndex - 1).length"
@@ -190,7 +190,7 @@
                   />
                   <div
                     v-if="!getWorkouts(week, dayIndex - 1).length"
-                    class="text-center text-2xs text-muted/60"
+                    class="text-center text-2xs text-muted"
                   >
                     {{ t('architect_empty') }}
                   </div>
@@ -217,8 +217,8 @@
 
         <div class="hidden overflow-x-auto lg:block">
           <div
-            class="min-w-[1540px] overflow-hidden lg:grid"
-            style="grid-template-columns: 190px repeat(7, minmax(148px, 1fr)) 200px"
+            class="min-w-[1000px] overflow-hidden lg:grid"
+            style="grid-template-columns: 136px repeat(7, minmax(0, 1fr)) 120px"
           >
             <div
               class="border-b border-r border-default bg-muted p-3 text-xs font-medium text-muted"
@@ -226,11 +226,11 @@
               {{ t('architect_week') }}
             </div>
             <div
-              v-for="dayName in days"
+              v-for="(dayName, dayIdx) in days"
               :key="`${block.id}-${dayName}`"
               class="border-b border-r border-default bg-muted p-3 text-center text-xs font-medium text-muted last:border-r-0"
             >
-              {{ dayName }}
+              {{ dayLabels[dayIdx] }}
             </div>
             <div class="border-b border-default bg-muted p-3 text-xs font-medium text-muted">
               {{ t('architect_summary') }}
@@ -240,7 +240,7 @@
               <!-- Week Rail -->
               <div
                 :id="`architect-week-${week.id}`"
-                class="group/rail relative flex min-h-[188px] flex-col justify-between border-r border-default p-3.5 cursor-pointer"
+                class="group/rail relative flex min-h-[188px] flex-col justify-between border-r border-default p-3 cursor-pointer"
                 :class="getWeekRowSurface(week)"
                 @click="
                   () => {
@@ -256,14 +256,14 @@
                   <div class="text-xs font-medium text-muted">
                     {{ t('dashboard_week_number', { number: week.weekNumber }) }}
                   </div>
-                  <div class="text-lg font-semibold leading-[1.05] text-highlighted">
+                  <div class="break-words text-sm font-semibold leading-snug text-highlighted">
                     {{ week.focus || t('architect_untitled_week') }}
                   </div>
                   <!-- Zone Distributions -->
                   <div class="mt-4 space-y-4">
                     <div v-for="type in ['power', 'hr'] as const" :key="type">
                       <div v-if="getZoneBars(week, type).some((b) => b.duration > 0)">
-                        <div class="text-xs font-semibold text-muted/80">
+                        <div class="text-xs font-semibold text-muted">
                           {{
                             type === 'power'
                               ? t('architect_power_distribution')
@@ -313,7 +313,7 @@
               <div
                 v-for="dayIndex in 7"
                 :key="`${week.id}-${dayIndex - 1}`"
-                class="group/day flex min-h-[188px] flex-col border-r border-default p-2.5 last:border-r-0"
+                class="group/day flex min-h-[188px] min-w-0 flex-col border-r border-default p-1.5 last:border-r-0"
                 :class="[
                   getWeekRowSurface(week),
                   dragOverKey === `${week.id}:${dayIndex - 1}`
@@ -325,7 +325,7 @@
                 @drop.prevent="$emit('drop', week.id, dayIndex - 1, $event)"
               >
                 <div class="flex items-center justify-between gap-2">
-                  <span class="text-xs font-medium text-muted">{{ days[dayIndex - 1] }}</span>
+                  <span class="text-xs font-medium text-muted">{{ dayLabels[dayIndex - 1] }}</span>
                   <UBadge
                     v-if="getWorkouts(week, dayIndex - 1).length"
                     size="xs"
@@ -348,7 +348,7 @@
                   />
                   <div
                     v-if="!getWorkouts(week, dayIndex - 1).length"
-                    class="text-2xs text-muted/60 text-center"
+                    class="text-2xs text-muted text-center"
                   >
                     {{ t('architect_empty') }}
                   </div>
@@ -362,7 +362,7 @@
                     variant="ghost"
                     size="xs"
                     icon="i-lucide-circle-plus"
-                    class="mt-3 opacity-0 transition-opacity lg:group-hover/day:opacity-100"
+                    class="mt-2 justify-center opacity-0 transition-opacity focus-visible:opacity-100 lg:group-hover/day:opacity-100"
                   >
                     {{ t('architect_add') }}
                   </UButton>
@@ -371,7 +371,7 @@
 
               <!-- Week Summary -->
               <div
-                class="min-h-[188px] border-l border-default p-3.5"
+                class="min-h-[188px] border-l border-default p-3"
                 :class="getWeekRowSurface(week)"
               >
                 <div class="text-xs font-medium text-muted">
@@ -414,11 +414,22 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { useLocalizedDate } from '~/composables/useLocalizedDate'
   import PlanArchitectWorkoutCard from './PlanArchitectWorkoutCard.vue'
   import { calculateWeekZoneDistribution } from '~/utils/workout-analytics'
   import { ZONE_COLORS } from '~/utils/zone-colors'
 
   const { t } = useTranslate('plans')
+  const { formatLocalizedDate } = useLocalizedDate()
+  // `days` starts on Monday; 1 January 2024 was one.
+  const dayLabels = computed(() =>
+    props.days.map((_, index) =>
+      formatLocalizedDate(new Date(Date.UTC(2024, 0, 1 + index)), {
+        weekday: 'short',
+        timeZone: 'UTC'
+      })
+    )
+  )
 
   const props = defineProps<{
     sortedBlocks: any[]

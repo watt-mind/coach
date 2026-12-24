@@ -140,13 +140,13 @@
                       </div>
                       <div class="flex flex-wrap items-center gap-3">
                         <div class="flex items-center gap-1">
-                          <div class="size-2 rounded-full bg-blue-500" />
+                          <div class="size-2 rounded-full bg-data-blue" />
                           <span class="text-2xs text-muted">{{
                             t('horizon_legend_glycogen')
                           }}</span>
                         </div>
                         <div class="flex items-center gap-1">
-                          <div class="size-2 rounded-full bg-blue-500 border border-dashed" />
+                          <div class="size-2 rounded-full bg-data-blue border border-dashed" />
                           <span class="text-2xs text-muted">{{
                             t('horizon_legend_projected')
                           }}</span>
@@ -492,8 +492,8 @@
           :description="t('grocery_modal_desc')"
           :ui="{ content: 'sm:max-w-2xl' }"
         >
-          <template #content>
-            <div class="p-6 space-y-4">
+          <template #body>
+            <div class="space-y-4">
               <div class="flex flex-wrap items-center gap-2">
                 <UButton
                   v-for="option in groceryRangeOptions"

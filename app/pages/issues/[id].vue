@@ -1,10 +1,14 @@
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
+
   import IssueFormModal from '~/components/issues/IssueFormModal.vue'
   import {
     ISSUE_COMMENT_MAX_LENGTH,
     ISSUE_COMMENT_MAX_LENGTH_LABEL,
     ISSUE_COMMENT_WARNING_LENGTH
   } from '~/utils/issue-constants'
+
+  const { enumLabel } = useEnumLabel()
 
   const { tr } = useResolvedTranslate('common')
 
@@ -504,7 +508,7 @@
                       :src="comment.user.image || undefined"
                       :alt="comment.user.name || tr('issues_detail_user', 'User')"
                       size="sm"
-                      class="shrink-0 ring-4 ring-white dark:ring-gray-950 z-10"
+                      class="shrink-0 ring-4 ring-(--ui-canvas) z-10"
                     />
                     <div
                       class="flex flex-col max-w-[85%]"
@@ -811,7 +815,7 @@
             <div class="flex justify-end gap-2">
               <UButton
                 color="neutral"
-                variant="ghost"
+                variant="outline"
                 @click="
                   () => {
                     showDeleteIssueModal = false
@@ -867,7 +871,7 @@
             <div class="flex justify-end gap-2">
               <UButton
                 color="neutral"
-                variant="ghost"
+                variant="outline"
                 @click="
                   () => {
                     void closeEditCommentModal()

@@ -93,7 +93,7 @@
           <div class="flex justify-end gap-2">
             <UButton
               color="neutral"
-              variant="ghost"
+              variant="outline"
               size="sm"
               @click="
                 () => {
@@ -145,7 +145,7 @@
     <div class="flex justify-end gap-3 pt-4 border-t border-default">
       <UButton
         color="neutral"
-        variant="ghost"
+        variant="outline"
         size="sm"
         class="font-semibold text-xs"
         @click="

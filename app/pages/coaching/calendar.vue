@@ -150,12 +150,12 @@
               <button
                 v-for="rel in filteredAthletes"
                 :key="rel.athleteId"
-                class="w-full rounded-xl border p-3 text-left transition hover:border-primary/50"
+                class="w-full rounded-lg p-3 text-left transition-colors"
                 :class="
                   (primaryAthleteId && primaryAthleteId === rel.athleteId) ||
                   (secondaryAthleteId && secondaryAthleteId === rel.athleteId)
-                    ? 'border-primary/60 bg-primary/5'
-                    : 'border-default bg-default'
+                    ? 'bg-primary/10'
+                    : 'hover:bg-muted'
                 "
                 @click="
                   () => {
@@ -451,7 +451,7 @@
         :description="t('calendar_schedule_desc')"
       >
         <template #body>
-          <div class="space-y-4 p-4">
+          <div class="space-y-4">
             <USelectMenu
               v-model="calendarPickerAthleteId"
               value-key="value"
@@ -467,7 +467,7 @@
           <div class="flex w-full justify-end gap-2">
             <UButton
               color="neutral"
-              variant="ghost"
+              variant="outline"
               @click="
                 () => {
                   showTemplateCalendarPicker = false
@@ -508,7 +508,7 @@
         :description="t('preview_description')"
       >
         <template #body>
-          <div v-if="selectedWorkout" class="space-y-4 p-2">
+          <div v-if="selectedWorkout" class="space-y-4">
             <div>
               <div class="text-lg font-semibold">{{ selectedWorkout.title }}</div>
               <div class="text-xs text-muted">
@@ -618,12 +618,12 @@
                 <button
                   v-for="rel in filteredAthletes"
                   :key="rel.athleteId"
-                  class="w-full rounded-xl border p-3 text-left transition hover:border-primary/50"
+                  class="w-full rounded-lg p-3 text-left transition-colors"
                   :class="
                     (primaryAthleteId && primaryAthleteId === rel.athleteId) ||
                     (secondaryAthleteId && secondaryAthleteId === rel.athleteId)
-                      ? 'border-primary/60 bg-primary/5'
-                      : 'border-default bg-default'
+                      ? 'bg-primary/10'
+                      : 'hover:bg-muted'
                   "
                   @click="
                     () => {

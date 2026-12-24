@@ -112,7 +112,7 @@
         <!-- Alert Pulse -->
         <div
           v-if="isOvertrained || isSlacking"
-          class="absolute top-0 right-0 w-2 h-2 rounded-full bg-red-500 animate-ping"
+          class="absolute top-0 right-0 w-2 h-2 rounded-full bg-error animate-ping"
           :title="
             isOvertrained ? t('athlete_card_fatigue_alert') : t('athlete_card_compliance_alert')
           "
@@ -382,10 +382,9 @@
       legend: { display: false },
       tooltip: {
         enabled: true,
-        backgroundColor: 'rgba(0, 0, 0, 0.8)',
         padding: 8,
         titleFont: { size: 10 },
-        bodyFont: { size: 12, weight: 'bold' as const },
+        bodyFont: { size: 12, weight: 600 },
         callbacks: {
           label: (context: any) =>
             t.value('athlete_card_fitness_tooltip', { value: Math.round(context.raw) }),

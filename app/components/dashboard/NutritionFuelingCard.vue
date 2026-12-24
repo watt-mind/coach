@@ -204,7 +204,7 @@
                     { label: t('nutrition_fueling_tab_carbs'), value: '2' }
                   ]"
                   size="xs"
-                  class="w-32"
+                  class="w-auto shrink-0"
                 />
               </div>
               <NutritionLiveEnergyChart
@@ -842,9 +842,9 @@
   })
 
   const tankBarClass = computed(() => {
-    if (tankPercentage.value > 70) return 'bg-green-500'
-    if (tankPercentage.value > 30) return 'bg-orange-500'
-    return 'bg-red-500'
+    if (tankPercentage.value > 70) return 'bg-success'
+    if (tankPercentage.value > 30) return 'bg-warning'
+    return 'bg-error'
   })
 
   function getWorkoutFuelState(workout: any) {
@@ -966,11 +966,7 @@
   }
 
   .custom-scrollbar::-webkit-scrollbar-thumb {
-    background: #e2e8f0;
+    background: var(--ui-border-accented);
     border-radius: 10px;
-  }
-
-  .dark .custom-scrollbar::-webkit-scrollbar-thumb {
-    background: #334155;
   }
 </style>

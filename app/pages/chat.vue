@@ -2659,7 +2659,7 @@
                       >
                       <UButton
                         color="neutral"
-                        variant="ghost"
+                        variant="outline"
                         @click="
                           () => {
                             void cancelEditingMemory()
@@ -2867,7 +2867,7 @@
               >
               <UButton
                 color="neutral"
-                variant="ghost"
+                variant="outline"
                 @click="
                   () => {
                     isMemoryPanelOpen = false
@@ -2903,7 +2903,7 @@
       <UButton
         :label="t('banner_exit')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isShareModalOpen = false

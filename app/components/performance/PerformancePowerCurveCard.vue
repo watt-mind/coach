@@ -18,29 +18,18 @@
           "
         >
           <h2
-            class="text-lg font-semibold text-highlighted group-hover:text-muted transition-colors"
+            class="text-base font-semibold text-highlighted group-hover:text-muted transition-colors"
           >
             {{ t('power_curve_heading') }}
           </h2>
-          <div class="mt-1 flex items-center gap-1.5">
-            <span
-              class="h-1 w-1 rounded-full bg-gray-400/80 group-hover:bg-gray-500 transition-colors"
-            />
-            <span
-              class="h-1 w-1 rounded-full bg-gray-400/80 group-hover:bg-gray-500 transition-colors"
-            />
-            <span
-              class="h-1 w-1 rounded-full bg-gray-400/80 group-hover:bg-gray-500 transition-colors"
-            />
-          </div>
         </button>
-        <div class="flex gap-2">
+        <div class="flex w-full items-center gap-2 sm:w-auto">
           <USelectMenu
             v-model="scope"
             :items="scopeOptions"
             value-key="value"
             label-key="label"
-            class="w-40 sm:w-52"
+            class="min-w-0 flex-1 sm:w-52 sm:flex-none"
             size="xs"
             color="neutral"
             variant="outline"
@@ -48,7 +37,7 @@
           <USelect
             v-model="period"
             :items="periodOptions"
-            class="w-28 sm:w-36"
+            class="min-w-0 flex-1 sm:w-36 sm:flex-none"
             size="xs"
             color="neutral"
             variant="outline"
@@ -116,7 +105,7 @@
           <div class="flex justify-end pt-2">
             <UButton
               color="neutral"
-              variant="ghost"
+              variant="outline"
               class="font-semibold text-xs"
               @click="
                 () => {

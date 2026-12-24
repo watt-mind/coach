@@ -203,6 +203,7 @@
               variant="outline"
               :label="t('cancel')"
               size="sm"
+              class="hidden sm:inline-flex"
               @click="
                 () => {
                   void router.back()

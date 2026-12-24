@@ -22,10 +22,8 @@
     <template #body>
       <div class="max-w-3xl mx-auto space-y-8">
         <div class="text-center space-y-4">
-          <div
-            class="w-16 h-16 bg-primary/10 rounded-xl flex items-center justify-center mx-auto border border-primary/25"
-          >
-            <UIcon name="i-lucide-cloud-upload" class="w-8 h-8 text-muted" />
+          <div class="w-16 h-16 bg-primary/10 rounded-xl flex items-center justify-center mx-auto">
+            <UIcon name="i-lucide-cloud-upload" class="w-8 h-8 text-primary" />
           </div>
           <div class="space-y-1">
             <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
@@ -44,7 +42,7 @@
 
         <UCard
           :ui="{
-            root: 'rounded-xl shadow-sm border-default',
+            root: 'rounded-xl border-default',
             body: 'p-0'
           }"
           class="overflow-hidden"

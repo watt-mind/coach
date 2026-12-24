@@ -852,5 +852,12 @@
   "task_graph_task_generate-daily-recommendations_desc": "生成今日训练建议",
   "task_graph_task_generate-score-explanations": "表现洞察",
   "task_graph_task_generate-score-explanations_desc": "生成表现评分和趋势的详细解释",
-  "task_graph_error_heading": "错误"
+  "task_graph_error_heading": "错误",
+  "activity_wellness_check": "健康记录",
+  "activity_nutrition_title": "营养（{count, plural, other {# 餐}}）",
+  "activity_metric_sleep": "睡眠",
+  "activity_metric_stress": "压力",
+  "activity_metric_fatigue": "疲劳",
+  "activity_metric_mood": "心情",
+  "activity_metric_recovery": "恢复"
 }

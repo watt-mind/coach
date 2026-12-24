@@ -2,7 +2,6 @@
   "active_plan_desc_current": "Fixez votre ravitaillement pour la semaine",
   "active_plan_desc_history": "Consultez l'historique de votre stratégie de ravitaillement",
   "active_plan_header": "Plan actif",
-  "branding_subtitle": "Stratégie métabolique et périodisation du ravitaillement",
   "branding_title": "Nutrition",
   "card1_cue": "Ce que vous obtenez : niveau actuel, tendance et prochaine action.",
   "card1_desc": "Une estimation en temps réel de votre glycogène pour la journée. Utilisez-la pour évaluer votre disponibilité pour les efforts de haute intensité et éviter un apport énergétique insuffisant avant vos séances clés.",
@@ -119,7 +118,6 @@
   "threshold_label": "Ligne de seuil : 35 %",
   "history_page_title": "Nutrition",
   "history_meta_description": "Suivez vos apports nutritionnels, vos objectifs caloriques et la répartition des macros grâce à l'intégration Yazio.",
-  "history_subtitle": "Suivez vos apports nutritionnels quotidiens et vos scores de qualité",
   "history_nav_insights": "Analyses",
   "history_nav_insights_short": "IA",
   "history_nav_analyze": "Analyser",
@@ -704,5 +702,6 @@
   "calories_consumed": "Calories consommées",
   "calorie_goal": "Objectif calorique",
   "nutrition_score": "Score nutritionnel",
-  "water_liters": "Eau (litres)"
+  "water_liters": "Eau (litres)",
+  "chart_empty": "Pas encore de données"
 }

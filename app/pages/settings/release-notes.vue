@@ -70,7 +70,7 @@
           </div>
         </template>
 
-        <div class="max-w-none text-default">
+        <div class="max-w-none text-default [&_h1]:hidden">
           <MDC :value="release.content || ''" :components="components" />
         </div>
       </UCard>

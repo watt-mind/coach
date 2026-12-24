@@ -86,7 +86,7 @@
               v-for="(segment, idx) in highlightSegmentParts"
               :key="`highlight-segment-${idx}`"
               :lat-lngs="segment"
-              :color="'#1f6feb'"
+              :color="chartColors.blue"
               :weight="8"
               :opacity="1"
               class="z-[1500]"
@@ -99,7 +99,7 @@
               v-for="(seg, idx) in highlightSegments"
               :key="idx"
               :lat-lngs="seg"
-              :color="'#e0362c'"
+              :color="chartColors.red"
               :weight="8"
               :opacity="1"
               class="z-[1400]"
@@ -164,7 +164,7 @@
             :lat-lng="highlightPoint"
             :radius="8"
             :color="'white'"
-            :fill-color="'#1f6feb'"
+            :fill-color="chartColors.blue"
             :fill-opacity="1"
             :weight="3"
             class="z-[2000]"
@@ -357,7 +357,7 @@
     return L.value.divIcon({
       className: 'split-marker-icon',
       html: `<div style="transform: rotate(${rotation}deg); width: 12px; height: 12px; display: flex; items-center; justify-center;">
-               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" style="color: white; filter: drop-shadow(0 1px 1px rgba(0,0,0,0.5));">
+               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" class="text-white drop-shadow-sm">
                  <polyline points="7 11 12 6 17 11"></polyline>
                  <polyline points="7 18 12 13 17 18"></polyline>
                </svg>

@@ -86,7 +86,7 @@
     <!-- Selection Indicator -->
     <div
       v-if="selected"
-      class="absolute -top-2 -right-2 size-6 bg-primary rounded-full flex items-center justify-center text-white border-2 border-white dark:border-gray-900"
+      class="absolute -top-2 -right-2 size-6 bg-primary rounded-full flex items-center justify-center text-inverted border-2 border-(--ui-bg)"
     >
       <UIcon name="i-lucide-check" class="size-4" />
     </div>

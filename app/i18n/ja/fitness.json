@@ -1,6 +1,5 @@
 {
   "attribution_garmin": "ダッシュボードには以下のデータが含まれる場合があります",
-  "branding_subtitle": "ウェルネスの生体データと回復の状態",
   "branding_title": "ウェルネス",
   "chart_bp_title": "血圧",
   "chart_hrv_title": "心拍変動",
@@ -58,7 +57,6 @@
   "highlights_header": "アクティビティのハイライト",
   "hrv_unit": "ms",
   "hrv_chart_title": "HRVと安静時心拍の相関",
-  "hrv_chart_subtitle": "回復状態のインサイト",
   "hrv_chart_base_days": "{days}日基準",
   "hrv_chart_context": "状況: {events}",
   "hrv_chart_event_alcohol": "飲酒",

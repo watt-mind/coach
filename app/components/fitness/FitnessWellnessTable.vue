@@ -155,24 +155,18 @@
 
   function getRecoveryBadgeClass(score: number) {
     const baseClass = 'px-2 py-1 rounded text-xs font-semibold'
-    if (score > 80)
-      return `${baseClass} bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200`
-    if (score >= 60)
-      return `${baseClass} bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200`
-    if (score >= 40)
-      return `${baseClass} bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200`
-    return `${baseClass} bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200`
+    if (score > 80) return `${baseClass} bg-success/10 text-success`
+    if (score >= 60) return `${baseClass} bg-info/10 text-info`
+    if (score >= 40) return `${baseClass} bg-warning/10 text-warning`
+    return `${baseClass} bg-error/10 text-error`
   }
 
   function getMoodBadgeClass(mood: number) {
     const baseClass = 'px-2 py-1 rounded text-xs font-semibold'
-    if (mood >= 8)
-      return `${baseClass} bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200`
-    if (mood >= 6)
-      return `${baseClass} bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200`
-    if (mood >= 4)
-      return `${baseClass} bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200`
-    return `${baseClass} bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200`
+    if (mood >= 8) return `${baseClass} bg-success/10 text-success`
+    if (mood >= 6) return `${baseClass} bg-info/10 text-info`
+    if (mood >= 4) return `${baseClass} bg-warning/10 text-warning`
+    return `${baseClass} bg-error/10 text-error`
   }
 
   function navigateToWellness(id: string) {

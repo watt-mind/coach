@@ -852,5 +852,12 @@
   "task_graph_task_generate-daily-recommendations_desc": "Trainingsadvies voor vandaag maken",
   "task_graph_task_generate-score-explanations": "Prestatie-inzichten",
   "task_graph_task_generate-score-explanations_desc": "Uitgebreide uitleg bij scores en trends maken",
-  "task_graph_error_heading": "Fout"
+  "task_graph_error_heading": "Fout",
+  "activity_wellness_check": "Welzijnscheck",
+  "activity_nutrition_title": "Voeding ({count, plural, one {# maaltijd} other {# maaltijden}})",
+  "activity_metric_sleep": "Slaap",
+  "activity_metric_stress": "Stress",
+  "activity_metric_fatigue": "Vermoeidheid",
+  "activity_metric_mood": "Stemming",
+  "activity_metric_recovery": "Herstel"
 }

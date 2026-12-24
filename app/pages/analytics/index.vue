@@ -1008,8 +1008,8 @@
             />
 
             <UButton
-              color="primary"
-              variant="solid"
+              :color="tabs.length ? 'primary' : 'neutral'"
+              :variant="tabs.length ? 'solid' : 'outline'"
               icon="i-lucide-gavel"
               :label="t('chart_builder')"
               size="sm"
@@ -1094,66 +1094,47 @@
           </div>
 
           <!-- Empty State -->
-          <div v-else class="py-24 text-center border-2 border-dashed border-default rounded-xl">
-            <div class="bg-elevated p-6 rounded-full inline-block mb-4">
-              <UIcon name="i-lucide-bar-chart-3" class="w-12 h-12 text-dimmed" />
-            </div>
-            <h3 class="text-base font-semibold text-highlighted">{{ t('hub_empty_title') }}</h3>
-            <p class="text-muted max-w-sm mx-auto mb-6 text-sm">
-              {{ t('hub_empty_description') }}
-            </p>
-            <div class="flex items-center justify-center gap-3">
-              <UButton
-                color="neutral"
-                variant="outline"
-                size="lg"
-                :label="t('hub_add_system_chart')"
-                icon="i-lucide-plus"
-                @click="
-                  () => {
-                    isWidgetLibraryOpen = true
-                  }
-                "
-              />
-              <UButton
-                color="primary"
-                variant="solid"
-                size="lg"
-                :label="t('hub_create_custom_chart')"
-                icon="i-lucide-gavel"
-                to="/analytics/builder"
-              />
-            </div>
-          </div>
+          <UiEmptyState
+            v-else
+            icon="i-lucide-bar-chart-3"
+            :title="t('hub_empty_title')"
+            :description="t('hub_empty_description')"
+          >
+            <UButton
+              color="neutral"
+              variant="outline"
+              :label="t('hub_add_system_chart')"
+              icon="i-lucide-plus"
+              @click="
+                () => {
+                  isWidgetLibraryOpen = true
+                }
+              "
+            />
+            <UButton
+              :label="t('hub_create_custom_chart')"
+              icon="i-lucide-gavel"
+              to="/analytics/builder"
+            />
+          </UiEmptyState>
         </div>
 
-        <div
+        <UiEmptyState
           v-else-if="!loadingDashboards && !tabs.length"
-          class="py-24 text-center border-2 border-dashed border-default rounded-xl"
+          icon="i-lucide-layout"
+          :title="t('hub_no_dashboards')"
+          :description="t('hub_no_dashboards_description')"
         >
-          <div class="bg-elevated p-8 rounded-full inline-block mb-6">
-            <UIcon name="i-lucide-layout" class="w-16 h-16 text-dimmed" />
-          </div>
-          <h2 class="text-lg font-semibold text-highlighted mb-2">
-            {{ t('hub_no_dashboards') }}
-          </h2>
-          <p class="text-muted max-w-md mx-auto mb-8">
-            {{ t('hub_no_dashboards_description') }}
-          </p>
           <UButton
-            color="primary"
-            variant="solid"
-            size="xl"
             icon="i-lucide-plus"
             :label="t('hub_create_first')"
-            class="font-semibold px-8"
             @click="
               () => {
                 isNewDashboardModalOpen = true
               }
             "
           />
-        </div>
+        </UiEmptyState>
       </div>
     </template>
   </UDashboardPanel>
@@ -1179,7 +1160,7 @@
       <UButton
         :label="t('cancel')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isNewDashboardModalOpen = false
@@ -1220,7 +1201,7 @@
       <UButton
         :label="t('cancel')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isRenameDashboardModalOpen = false
@@ -1260,7 +1241,7 @@
       <UButton
         :label="t('cancel')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isRenameWidgetModalOpen = false
@@ -1294,7 +1275,7 @@
       <UButton
         :label="t('close')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isFieldManagerOpen = false
@@ -1518,7 +1499,7 @@
       <UButton
         :label="t('close')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isWidgetLibraryOpen = false
@@ -1553,7 +1534,7 @@
       <UButton
         :label="t('close')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isExpandedWidgetOpen = false

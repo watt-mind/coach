@@ -93,8 +93,7 @@
             if (val >= 34) return chartColors.amber // Yellow
             return chartColors.red // Red
           },
-          borderColor: 'rgba(0,0,0,0.1)',
-          borderWidth: 1,
+          borderWidth: 0,
           pointRadius: 6,
           pointHoverRadius: 8
         }
@@ -126,30 +125,21 @@
       x: {
         title: {
           display: true,
-          text: t.value('correlation_axis_recovery'),
-          color: 'rgb(107, 114, 128)'
+          text: t.value('correlation_axis_recovery')
         },
         min: 0,
         max: 100,
         grid: {
           display: false
         },
-        ticks: {
-          color: 'rgb(107, 114, 128)'
-        }
+        ticks: {}
       },
       y: {
         title: {
           display: true,
-          text: t.value('correlation_axis_stress'),
-          color: 'rgb(107, 114, 128)'
+          text: t.value('correlation_axis_stress')
         },
-        grid: {
-          color: 'rgba(128, 128, 128, 0.1)'
-        },
-        ticks: {
-          color: 'rgb(107, 114, 128)'
-        },
+        ticks: {},
         beginAtZero: true
       }
     }

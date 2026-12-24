@@ -132,7 +132,8 @@
  * The menu is deep green in light mode. It redefines the theme tokens for everything inside it,
  * so its content uses the ordinary classes. To go back to a white menu, delete this block.
  */
-html:not(.dark) .app-sidebar {
+html:not(.dark) .app-sidebar,
+.brand-surface {
   --ui-bg: #06301d;
   --ui-bg-muted: #0b3d26;
   --ui-bg-elevated: #0f4a2f;

@@ -7,7 +7,7 @@
     class="min-h-[150px] p-2 bg-default transition-colors flex flex-col relative"
     :class="{
       'opacity-50': isOtherMonth,
-      'bg-elevated z-10 shadow-md': isToday,
+      'z-10 ring-2 ring-primary ring-inset': isToday,
       'today-cell': isToday,
       'bg-elevated ring-2 ring-primary ring-inset': isDayDragOver
     }"
@@ -23,8 +23,7 @@
           <span
             class="text-xs font-semibold flex items-center justify-center w-6 h-6"
             :class="{
-              'bg-blue-500 text-white dark:bg-blue-400 dark:text-gray-900 rounded-full shadow-sm':
-                isToday,
+              'bg-primary text-inverted rounded-full': isToday,
               'text-muted': isOtherMonth,
               'text-highlighted': !isOtherMonth && !isToday
             }"
@@ -37,9 +36,9 @@
             v-if="fuelState && settings?.showFuelState !== false"
             class="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full border-2 border-(--ui-bg)"
             :class="{
-              'bg-blue-500': fuelState === 1,
-              'bg-orange-500': fuelState === 2,
-              'bg-red-500': fuelState === 3
+              'bg-data-blue': fuelState === 1,
+              'bg-data-orange': fuelState === 2,
+              'bg-data-red': fuelState === 3
             }"
             :title="t('calendar_cell_fuel_state', { state: fuelState })"
           />
@@ -88,7 +87,7 @@
             class="w-full shrink-0 text-left px-2 py-1 rounded text-xs hover:bg-elevated transition-colors group relative cursor-pointer"
             :class="{
               'bg-success/10': activity.source === 'completed' && !activity.plannedWorkoutId,
-              'bg-elevated':
+              'bg-muted':
                 (activity.source === 'completed' && activity.plannedWorkoutId) ||
                 (activity.source === 'planned' && activity.status === 'completed_plan'),
               'bg-warning/10': activity.source === 'planned' && activity.status === 'planned',
@@ -143,13 +142,13 @@
               <div
                 class="w-2 h-2 rounded-full mt-0.5 flex-shrink-0"
                 :class="{
-                  'bg-green-500': activity.source === 'completed' && !activity.plannedWorkoutId,
-                  'bg-blue-500':
+                  'bg-success': activity.source === 'completed' && !activity.plannedWorkoutId,
+                  'bg-info':
                     (activity.source === 'completed' && activity.plannedWorkoutId) ||
                     (activity.source === 'planned' && activity.status === 'completed_plan'),
-                  'bg-amber-500': activity.source === 'planned' && activity.status === 'planned',
-                  'bg-red-500': activity.status === 'missed',
-                  'bg-gray-400 dark:bg-gray-600': activity.source === 'note'
+                  'bg-warning': activity.source === 'planned' && activity.status === 'planned',
+                  'bg-error': activity.status === 'missed',
+                  'bg-data-gray': activity.source === 'note'
                 }"
               />
 
@@ -170,7 +169,7 @@
                   v-if="activity.source === 'note' && activity.category"
                   class="text-xs capitalize text-muted font-medium"
                 >
-                  {{ activity.category }}
+                  {{ enumLabel(activity.category) }}
                 </div>
 
                 <!-- Metrics -->
@@ -405,11 +404,11 @@
       "
       @click.stop="$emit('nutrition-click', date)"
     >
-      <div class="grid grid-cols-2 gap-x-2 gap-y-0.5">
-        <div v-if="dayNutrition.caloriesGoal != null" class="flex items-center gap-1">
+      <div class="grid grid-cols-[auto_auto] justify-between gap-x-1 gap-y-0.5 tabular-nums">
+        <div v-if="dayNutrition.caloriesGoal != null" class="flex items-center gap-0.5">
           <UIcon
             name="i-tabler-flame"
-            class="w-3 h-3 shrink-0"
+            class="w-2.5 h-2.5 shrink-0"
             :class="getNutritionClass('calories')"
           />
           <span class="font-medium text-muted">
@@ -420,10 +419,10 @@
             }}
           </span>
         </div>
-        <div v-if="dayNutrition.proteinGoal != null" class="flex items-center gap-1">
+        <div v-if="dayNutrition.proteinGoal != null" class="flex items-center gap-0.5">
           <UIcon
             name="i-tabler-egg"
-            class="w-3 h-3 shrink-0"
+            class="w-2.5 h-2.5 shrink-0"
             :class="getNutritionClass('protein')"
           />
           <span class="font-medium text-muted">
@@ -434,10 +433,10 @@
             }}g
           </span>
         </div>
-        <div v-if="dayNutrition.carbsGoal != null" class="flex items-center gap-1">
+        <div v-if="dayNutrition.carbsGoal != null" class="flex items-center gap-0.5">
           <UIcon
             name="i-tabler-bread"
-            class="w-3 h-3 shrink-0"
+            class="w-2.5 h-2.5 shrink-0"
             :class="getNutritionClass('carbs')"
           />
           <span class="font-medium text-muted">
@@ -448,10 +447,10 @@
             }}g
           </span>
         </div>
-        <div v-if="dayNutrition.fatGoal != null" class="flex items-center gap-1">
+        <div v-if="dayNutrition.fatGoal != null" class="flex items-center gap-0.5">
           <UIcon
             name="i-tabler-droplet"
-            class="w-3 h-3 shrink-0"
+            class="w-2.5 h-2.5 shrink-0"
             :class="getNutritionClass('fat')"
           />
           <span class="font-medium text-muted">
@@ -468,6 +467,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import { isSameMonth } from 'date-fns'
   import type { CalendarActivity } from '~/types/calendar'
@@ -480,6 +480,8 @@
     hasStructuredWorkoutPreviewData
   } from '~/utils/structuredWorkout'
   import { formatDistance as formatDist } from '~/utils/metrics'
+
+  const { enumLabel } = useEnumLabel()
 
   const { t } = useTranslate('activities')
 

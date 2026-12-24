@@ -22,6 +22,8 @@
   import { ensureChartJsAnnotationDefaults } from '~/utils/chartjs-annotation'
   import type { AthleteJourneyEvent } from '~/types/nutrition'
 
+  const theme = useTheme()
+
   const { t } = useTranslate('nutrition')
 
   ChartJS.register(
@@ -191,14 +193,14 @@
         xMin: nowIdx >= 0 ? nowIdx : undefined,
         xMax: nowIdx >= 0 ? nowIdx : undefined,
         display: nowIdx >= 0 && chartSettings.value.showNowLine,
-        borderColor: 'rgba(156, 163, 175, 0.8)',
+        borderColor: theme.colors.value.chartMuted,
         borderWidth: 1.5,
         label: {
           content: t.value('chart_now'),
           display: true,
           position: 'start' as const,
-          backgroundColor: 'rgba(0,0,0,0.5)',
-          font: { size: 9, weight: 'bold' as const }
+          backgroundColor: chartColors.gray,
+          font: { size: 9, weight: 500 }
         }
       }
     }
@@ -281,7 +283,7 @@
         type: 'line' as const,
         xMin: idx,
         xMax: idx,
-        borderColor: 'rgba(148, 163, 184, 0.2)',
+        borderColor: theme.colors.value.chartGrid,
         borderWidth: 1,
         borderDash: [2, 2]
       }

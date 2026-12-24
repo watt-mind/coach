@@ -20,9 +20,9 @@
     <div class="absolute top-0 left-0 right-0 h-32 z-[1] pointer-events-none bg-default" />
 
     <!-- CONTENT LAYER -->
-    <div class="px-4 sm:px-6 py-5 sm:py-6 w-full flex-1 flex flex-col relative z-10">
+    <div class="px-4 sm:px-6 py-4 sm:py-5 w-full flex-1 flex flex-col relative z-10">
       <!-- HEADER: METRIC-FIRST BAR -->
-      <div class="flex flex-wrap items-center gap-x-8 gap-y-4 pb-5 border-b border-default">
+      <div class="flex flex-wrap items-center gap-x-8 gap-y-4 pb-4 border-b border-default">
         <!-- Activity Title & Sport Icon -->
         <div class="flex-1 min-w-0 basis-full lg:basis-0">
           <div class="flex items-center gap-3 min-w-0">
@@ -92,10 +92,8 @@
       </div>
 
       <!-- CENTERED SECONDARY DATA GRID (Engineering HUD) -->
-      <div class="flex items-center justify-center pt-5 sm:py-8">
-        <div
-          class="grid grid-cols-3 sm:grid-cols-5 gap-x-4 gap-y-6 sm:gap-x-20 sm:gap-y-8 max-w-5xl w-full"
-        >
+      <div class="flex items-center justify-center py-4 sm:py-5">
+        <div class="grid grid-cols-3 sm:grid-cols-5 gap-x-4 gap-y-4 sm:gap-x-12 max-w-5xl w-full">
           <!-- Avg Power -->
           <div v-if="workout.averageWatts" class="flex flex-col items-center min-w-0">
             <span class="text-xs font-medium text-muted mb-2 truncate">{{
@@ -167,9 +165,9 @@
 
       <!-- FOOTER: METADATA & HARDWARE TAGS -->
       <div
-        class="flex flex-wrap justify-between items-end gap-6 w-full min-w-0 mt-auto pt-8 border-t border-default"
+        class="flex flex-wrap justify-between items-center gap-3 w-full min-w-0 mt-auto pt-3 border-t border-default"
       >
-        <div class="flex flex-col gap-3 min-w-0">
+        <div class="flex flex-col gap-2 min-w-0">
           <div
             v-if="workout.deviceName && workout.source !== 'garmin'"
             class="text-xs text-muted flex items-center gap-2"
@@ -179,7 +177,7 @@
           </div>
 
           <!-- Hardware-style Tags -->
-          <div class="flex flex-wrap gap-2 items-center">
+          <div v-if="workout.tags?.length" class="flex flex-wrap gap-2 items-center">
             <span
               v-for="tag in workout.tags?.slice(0, 3)"
               :key="tag"
@@ -191,7 +189,7 @@
         </div>
 
         <!-- Source: shown unaltered, as the brand rules of Strava and Garmin ask -->
-        <div class="pb-1">
+        <div class="ml-auto">
           <UiDataAttribution
             v-if="
               [
@@ -255,19 +253,3 @@
     getElevationUnitLabel(userStore.profile?.distanceUnits || 'Kilometers')
   )
 </script>
-
-<style scoped>
-  /* Condensed Athletic Font Simulation */
-  h3,
-  .font-black {
-    letter-spacing: -0.03em;
-  }
-
-  .drop-shadow-md {
-    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.1)) drop-shadow(0 4px 8px rgba(0, 0, 0, 0.05));
-  }
-
-  .dark .drop-shadow-md {
-    filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.6));
-  }
-</style>

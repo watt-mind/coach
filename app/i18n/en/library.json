@@ -27,7 +27,6 @@
   "plans_new": "New Plan",
   "plans_new_folder": "New Folder",
   "plans_no_description": "No description provided.",
-  "plans_subtitle": "Architectural Blueprint for Your Season",
   "plans_search": "Search plans...",
   "plans_selected": "{count, plural, one {# plan selected} other {# plans selected}}",
   "plans_select": "Select plan",
@@ -299,7 +298,6 @@
   "workouts_sort_updated": "Recently Updated",
   "workouts_sort_title": "Title",
   "workouts_sort_duration": "Duration",
-  "workouts_subtitle": "Your Repository of Reusable Structured Sessions",
   "workouts_toast_folder_save_failed": "Folder save failed",
   "workouts_toast_folder_save_desc": "Could not save folder.",
   "workouts_toast_folder_delete_failed": "Folder delete failed",
@@ -407,7 +405,6 @@
   "exercises_sort_title": "Title",
   "exercises_sort_updated": "Recently Updated",
   "exercises_sort_pattern": "Movement Pattern",
-  "exercises_subtitle": "Your Reusable Strength Exercise Library",
   "exercises_search": "Search exercises...",
   "exercises_select_muscles": "Select target muscle groups",
   "exercises_set_count": "{count, plural, one {# set} other {# sets}}",
@@ -515,5 +512,6 @@
   "exercises_youtube_only": "Only valid YouTube URLs are supported for exercise videos",
   "scope_modal_source": "Library source",
   "scope_modal_folder": "Folder scope",
-  "scope_modal_close": "Close"
+  "scope_modal_close": "Close",
+  "overview_block_weeks": "{count, plural, one {# week} other {# weeks}}"
 }

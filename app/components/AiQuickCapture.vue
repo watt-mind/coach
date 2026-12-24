@@ -5,7 +5,7 @@
       !isVisible ? 'opacity-0 translate-y-10 pointer-events-none' : 'opacity-100 translate-y-0',
       shouldBeWide
         ? 'w-[calc(100%-2rem)] sm:w-full duration-700 delay-0'
-        : 'w-36 duration-700 delay-300',
+        : 'w-52 duration-700 delay-300',
       isMobile && (isExpanded || isFocused)
         ? 'bottom-0 right-0 w-full max-w-full px-0'
         : 'right-4 sm:right-6 bottom-[max(1.5rem,env(safe-area-inset-bottom,0px))]'

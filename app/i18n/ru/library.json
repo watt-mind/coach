@@ -27,7 +27,6 @@
   "plans_new": "Новый план",
   "plans_new_folder": "Новая папка",
   "plans_no_description": "Описания нет.",
-  "plans_subtitle": "Архитектура вашего сезона",
   "plans_search": "Поиск планов...",
   "plans_selected": "{count, plural, one {# план выбран} few {# плана выбрано} many {# планов выбрано} other {# плана выбрано}}",
   "plans_select": "Выбрать план",
@@ -299,7 +298,6 @@
   "workouts_sort_updated": "Недавно изменённые",
   "workouts_sort_title": "Название",
   "workouts_sort_duration": "Длительность",
-  "workouts_subtitle": "Ваша коллекция готовых структурированных тренировок",
   "workouts_toast_folder_save_failed": "Не удалось сохранить папку",
   "workouts_toast_folder_save_desc": "Не удалось сохранить папку.",
   "workouts_toast_folder_delete_failed": "Не удалось удалить папку",
@@ -407,7 +405,6 @@
   "exercises_sort_title": "Название",
   "exercises_sort_updated": "Недавно изменённые",
   "exercises_sort_pattern": "Паттерн движения",
-  "exercises_subtitle": "Ваша библиотека силовых упражнений",
   "exercises_search": "Поиск упражнений...",
   "exercises_select_muscles": "Выберите целевые мышцы",
   "exercises_set_count": "{count, plural, one {# подход} few {# подхода} many {# подходов} other {# подхода}}",
@@ -515,5 +512,6 @@
   "exercises_youtube_only": "Поддерживаются только корректные ссылки YouTube",
   "scope_modal_source": "Источник библиотеки",
   "scope_modal_folder": "Область папок",
-  "scope_modal_close": "Закрыть"
+  "scope_modal_close": "Закрыть",
+  "overview_block_weeks": "{count, plural, one {# неделя} few {# недели} many {# недель} other {# недели}}"
 }

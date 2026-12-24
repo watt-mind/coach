@@ -1,6 +1,5 @@
 {
   "bests_header": "Persönliche Bestleistungen",
-  "branding_subtitle": "Systemische Integrität & langfristige Progression",
   "branding_title": "Performance",
   "efficiency_title": "Effizienz",
   "execution_balance_header": "Ausführungsbalance",
@@ -133,7 +132,6 @@
   "bests_page_title": "Persönliche Allzeit-Bestleistungen",
   "bests_back": "Zurück zu Performance",
   "bests_trophy_case": "Trophäenschrank",
-  "bests_subtitle": "Historische Spitzenleistungen & Meilensteine",
   "bests_load_failed": "Persönliche Bestleistungen konnten nicht geladen werden.",
   "bests_retry": "Erneut versuchen",
   "power_curve_explain_aria": "Power-Duration-Kurve erklären",
@@ -222,12 +220,18 @@
   "highlights_high_risk": "Hohes Risiko",
   "highlights_low_load": "Geringe Belastung",
   "highlights_caution": "Vorsicht",
-  "bests_summary_hall": "Ruhmeshalle",
-  "bests_summary_explore": "Entdecken",
   "bests_summary_full_case": "Gesamter Trophäenschrank",
   "bests_summary_running": "Laufen",
   "bests_summary_cycling": "Radfahren",
   "bests_summary_swimming": "Schwimmen",
   "bests_summary_peak": "Spitze {value}",
-  "bests_summary_max_climb": "Größter Anstieg"
+  "bests_summary_max_climb": "Größter Anstieg",
+  "chart_empty": "Noch keine Daten",
+  "chart_power": "Leistung",
+  "chart_heart_rate": "Herzfrequenz",
+  "ftp_state_unknown": "unbekannt",
+  "ftp_message_fresh": "Die FTP-Schätzung ist laut den letzten längeren Belastungen aktuell.",
+  "ftp_message_aging": "Die FTP-Schätzung wird älter; plane bald eine Schwellenbelastung zur Überprüfung.",
+  "ftp_message_stale": "Die FTP-Schätzung ist vermutlich veraltet (seit über 90 Tagen keine bestätigende Belastung).",
+  "ftp_message_unknown": "Keine längeren Leistungsbelastungen gefunden, um die FTP zu bestätigen."
 }

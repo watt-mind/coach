@@ -89,7 +89,7 @@
       <div class="flex justify-end">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           :label="t('stream_modal_close')"
           @click="
             () => {

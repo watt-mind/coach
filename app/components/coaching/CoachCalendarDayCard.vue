@@ -78,7 +78,7 @@
           <div class="min-w-0 flex-1">
             <div class="truncate font-semibold">{{ activity.title }}</div>
             <div class="mt-0.5 flex items-center gap-1 text-2xs text-muted">
-              <span>{{ activity.type || t('preview_workout_fallback') }}</span>
+              <span>{{ activityTypeLabel(activity.type) || t('preview_workout_fallback') }}</span>
               <span v-if="activity.tss || activity.plannedTss" class="opacity-50">•</span>
               <span v-if="activity.tss || activity.plannedTss"
                 >{{ Math.round(activity.tss || activity.plannedTss || 0) }} TSS</span
@@ -129,8 +129,12 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
+
   import { useTranslate } from '@tolgee/vue'
   import type { CalendarActivity } from '~/types/calendar'
+
+  const { activityTypeLabel } = useEnumLabel()
 
   const props = defineProps<{
     athleteId: string
@@ -189,15 +193,15 @@
       (activity.source === 'completed' && activity.plannedWorkoutId) ||
       (activity.source === 'planned' && activity.status === 'completed_plan')
     ) {
-      return 'bg-blue-500'
+      return 'bg-data-blue'
     }
     if (activity.source === 'planned') {
-      return activity.status === 'missed' ? 'bg-red-500' : 'bg-amber-500'
+      return activity.status === 'missed' ? 'bg-error' : 'bg-warning'
     }
     if (activity.source === 'completed') {
-      return 'bg-emerald-500'
+      return 'bg-success'
     }
-    return 'bg-gray-400'
+    return 'bg-accented'
   }
 
   function onActivityDragStart(event: DragEvent, activity: CalendarActivity) {

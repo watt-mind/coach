@@ -183,7 +183,7 @@
       unit: '',
       icon: 'i-tabler-flame',
       iconColor: 'text-warning',
-      barColor: 'bg-orange-500',
+      barColor: 'bg-data-orange',
       percentage: Math.round((props.actuals.calories / props.targets.calories) * 100) || 0,
       statusColor: getStatusColor(props.actuals.calories / props.targets.calories)
     },
@@ -194,7 +194,7 @@
       unit: 'g',
       icon: 'i-tabler-bread',
       iconColor: 'text-warning',
-      barColor: 'bg-yellow-500',
+      barColor: 'bg-data-amber',
       percentage: Math.round((props.actuals.carbs / props.targets.carbs) * 100) || 0,
       statusColor: getStatusColor(props.actuals.carbs / props.targets.carbs)
     },
@@ -205,7 +205,7 @@
       unit: 'g',
       icon: 'i-tabler-egg',
       iconColor: 'text-info',
-      barColor: 'bg-blue-500',
+      barColor: 'bg-data-blue',
       percentage: Math.round((props.actuals.protein / props.targets.protein) * 100) || 0,
       statusColor: getStatusColor(props.actuals.protein / props.targets.protein)
     },
@@ -216,7 +216,7 @@
       unit: 'g',
       icon: 'i-tabler-droplet',
       iconColor: 'text-success',
-      barColor: 'bg-green-500',
+      barColor: 'bg-data-green',
       percentage: Math.round((props.actuals.fat / props.targets.fat) * 100) || 0,
       statusColor: getStatusColor(props.actuals.fat / props.targets.fat)
     }

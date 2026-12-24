@@ -234,7 +234,7 @@
             class="mb-1 flex items-center gap-2"
           >
             <span class="text-xs font-medium text-muted">
-              {{ group.label }}
+              {{ mealHeading(group) }}
             </span>
             <div class="h-px flex-1 bg-elevated" />
           </div>
@@ -452,6 +452,12 @@
   const mealGroupedItems = computed(() =>
     groupWindowItemsByMeal(props.items || [], props.meals || [])
   )
+
+  // The four stored buckets have translated names; slots named by the athlete stay as written.
+  const mealHeading = (group: { meal: string; label: string }) =>
+    ['breakfast', 'lunch', 'dinner', 'snacks'].includes(group.meal)
+      ? t.value(`meal_${group.meal}`)
+      : group.label
 
   const canShowMealSubheadings = computed(() => {
     // Only show subheadings if the window covers multiple logical meal types

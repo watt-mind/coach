@@ -895,7 +895,7 @@
   >
     <template #body>
       <div class="space-y-4">
-        <div class="overflow-hidden rounded-xl border border-default bg-gray-950">
+        <div class="overflow-hidden rounded-xl border border-default bg-black">
           <video
             ref="webcamVideoRef"
             autoplay
@@ -921,7 +921,7 @@
       <div class="flex w-full items-center justify-end gap-2">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           :label="t('banner_exit')"
           :disabled="isCapturingWebcam || isRecordingWebcamVideo"
           @click="

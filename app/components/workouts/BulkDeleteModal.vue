@@ -74,7 +74,7 @@
       <div class="flex justify-between w-full">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               void closeModal()

@@ -232,30 +232,15 @@
     </div>
 
     <!-- Empty State -->
-    <div
+    <UiEmptyState
       v-if="personalBests.length === 0"
-      class="text-center py-32 bg-muted backdrop-blur-md rounded-xl border-2 border-dashed border-default max-w-2xl mx-auto"
+      icon="i-lucide-trophy"
+      :title="t('trophy_empty_title')"
+      :description="t('trophy_empty_description')"
     >
-      <div
-        class="w-24 h-24 bg-default rounded-xl flex items-center justify-center mx-auto mb-8 transform -rotate-12 border border-default"
-      >
-        <UIcon name="i-lucide-trophy" class="w-12 h-12 text-dimmed" />
-      </div>
-      <h3 class="text-base font-semibold text-highlighted">
-        {{ t('trophy_empty_title') }}
-      </h3>
-      <p class="text-base text-muted max-w-sm mx-auto mt-3 font-medium leading-relaxed">
-        {{ t('trophy_empty_description') }}
-      </p>
-      <UButton
-        color="primary"
-        variant="solid"
-        size="xl"
-        class="mt-10 font-semibold rounded-xl px-10 py-4"
-        to="/activities"
-      >
+      <UButton to="/activities">
         {{ t('trophy_empty_cta') }}
       </UButton>
-    </div>
+    </UiEmptyState>
   </div>
 </template>

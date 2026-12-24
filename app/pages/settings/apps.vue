@@ -237,7 +237,7 @@
           <UButton
             :label="t('banner_exit')"
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isRevokeModalOpen = false
@@ -286,7 +286,7 @@
         <div class="flex justify-end gap-3">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             :disabled="savingIngestionSettings"
             @click="
               () => {

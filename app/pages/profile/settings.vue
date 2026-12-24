@@ -19,7 +19,7 @@
 
     <template #body>
       <div class="flex-1 overflow-y-auto">
-        <div class="max-w-4xl mx-auto space-y-8 px-1 sm:px-0">
+        <div class="mx-auto max-w-4xl space-y-6 px-1 pt-3 sm:px-0">
           <ProfileMissingProfileFieldsGuide
             v-if="showMissingFieldsGuide"
             :missing-fields="missingFields"
@@ -126,7 +126,7 @@
     :description="t('settings_page_warning_description')"
   >
     <template #body>
-      <div class="p-6 space-y-4">
+      <div class="space-y-4">
         <UAlert
           color="warning"
           variant="soft"

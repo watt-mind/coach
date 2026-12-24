@@ -2,7 +2,6 @@
   "active_plan_desc_current": "Lock in your fueling for the week",
   "active_plan_desc_history": "Review your historical fueling strategy",
   "active_plan_header": "Active Plan",
-  "branding_subtitle": "Metabolic Strategy & Fueling Periodization",
   "branding_title": "Nutrition",
   "card1_cue": "What you get: current level, trend, and next action.",
   "card1_desc": "A live glycogen estimate for your current day. Use it to understand your readiness for high-intensity work and avoid under-fueling before key sessions.",
@@ -119,7 +118,6 @@
   "threshold_label": "Threshold line: 35%",
   "history_page_title": "Nutrition",
   "history_meta_description": "Monitor your nutrition intake, calorie goals, and macro distribution with Yazio integration.",
-  "history_subtitle": "Monitor your daily nutrition intake and quality scores",
   "history_nav_insights": "Insights",
   "history_nav_insights_short": "AI",
   "history_nav_analyze": "Analyze",
@@ -704,5 +702,6 @@
   "calories_consumed": "Calories Consumed",
   "calorie_goal": "Calorie Goal",
   "nutrition_score": "Nutrition Score",
-  "water_liters": "Water (Liters)"
+  "water_liters": "Water (Liters)",
+  "chart_empty": "No data yet"
 }

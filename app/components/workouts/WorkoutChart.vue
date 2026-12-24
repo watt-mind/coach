@@ -11,7 +11,7 @@
       <!-- Legend -->
       <div class="flex items-center gap-4 text-xs">
         <div class="flex items-center gap-2">
-          <div class="w-3 h-3 rounded-xs bg-amber-500" />
+          <div class="w-3 h-3 rounded-xs bg-data-amber" />
           <span class="text-xs text-muted">{{
             t('chart_planned_intensity', {
               unit:
@@ -24,7 +24,7 @@
           }}</span>
         </div>
         <div class="flex items-center gap-1.5">
-          <div class="w-3 h-1 bg-blue-300 border border-default border-dashed" />
+          <div class="w-3 h-1 bg-data-blue/50 border border-default border-dashed" />
           <span class="text-muted">{{ t('chart_cadence_inferred') }}</span>
         </div>
         <div class="flex items-center gap-1.5">
@@ -126,7 +126,7 @@
               <path
                 :d="cadencePaths.merged"
                 fill="none"
-                stroke="#93c5fd"
+                stroke="var(--color-data-blue)"
                 stroke-width="2"
                 stroke-dasharray="4,2"
                 class="drop-shadow-sm opacity-90"
@@ -200,7 +200,7 @@
               </div>
 
               <div class="flex items-center justify-between text-xs pl-5">
-                <div class="text-muted">{{ step.type }}</div>
+                <div class="text-muted">{{ enumLabel(step.type) }}</div>
 
                 <div class="flex items-center text-right">
                   <!-- Zone -->
@@ -255,7 +255,7 @@
               />
               <div class="min-w-0" :style="getStepIndentStyle(step)">
                 <div class="text-sm font-medium truncate">{{ getStepName(step) }}</div>
-                <div class="text-xs text-muted">{{ step.type }}</div>
+                <div class="text-xs text-muted">{{ enumLabel(step.type) }}</div>
               </div>
               <div class="text-center text-sm font-semibold text-muted">
                 {{
@@ -333,7 +333,7 @@
           <div
             v-for="zone in zoneDistribution"
             :key="zone.name"
-            class="flex flex-col p-1.5 bg-muted rounded border border-default"
+            class="flex flex-col p-1.5 bg-muted rounded-lg"
           >
             <div class="flex items-center gap-1.5 mb-1">
               <div
@@ -393,6 +393,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { formatCompactDuration } from '~/utils/duration'
   import { ZONE_COLORS } from '~/utils/zone-colors'
@@ -403,6 +405,8 @@
   } from '~/utils/workoutChartContext'
   import { resolveStepChartIntensity, type ChartMetric } from '#shared/workout-render-model'
   import WorkoutStepsEditor from './planned/WorkoutStepsEditor.vue'
+
+  const { enumLabel } = useEnumLabel()
 
   const { t } = useTranslate('workout')
 
@@ -710,7 +714,7 @@
         min: z.min / ftp,
         max: z.max / ftp,
         duration: 0,
-        color: ZONE_COLORS[i] || '#9ca3af'
+        color: ZONE_COLORS[i] || chartColors.gray
       }))
     }
 
@@ -1135,7 +1139,7 @@
     const zone =
       zoneDistribution.value.find((z) => val <= z.max) ||
       zoneDistribution.value[zoneDistribution.value.length - 1]
-    return zone ? zone.color : '#9ca3af'
+    return zone ? zone.color : chartColors.gray
   }
 
   function formatPowerTarget(step: any): string {

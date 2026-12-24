@@ -182,7 +182,7 @@
         <div
           class="bg-default rounded-xl ring-1 ring-default border border-default overflow-hidden"
         >
-          <div class="px-6 py-4 border-b border-default">
+          <div class="px-4 py-3 border-b border-default">
             <h2 class="text-lg font-semibold text-highlighted">
               {{ tr('data_fitness_title', 'Fitness & Recovery Data') }}
             </h2>
@@ -218,38 +218,38 @@
               </caption>
               <thead class="bg-muted">
                 <tr>
-                  <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_date', 'Date') }}
                   </th>
-                  <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_recovery', 'Recovery') }}
                   </th>
-                  <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_hrv', 'HRV (rMSSD)') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_resting_hr', 'Resting HR') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_sleep', 'Sleep') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_sleep_score', 'Sleep Score') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_spo2', 'SpO2') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_ai_analysis', 'AI Analysis') }}
                   </th>
                 </tr>
               </thead>
               <tbody class="bg-default divide-y divide-default">
                 <tr v-for="data in fitnessData" :key="data.id">
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-highlighted">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm text-highlighted">
                     {{ formatDate(data.date) }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span
                       v-if="data.recoveryScore"
                       :class="getRecoveryScoreClass(data.recoveryScore)"
@@ -258,25 +258,25 @@
                     </span>
                     <span v-else class="text-muted">-</span>
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
                     {{ data.hrv ? Math.round(data.hrv) + ' ms' : '-' }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
                     {{ data.restingHr ? data.restingHr + ' bpm' : '-' }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
                     {{ data.sleepHours ? data.sleepHours + ' hrs' : '-' }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span v-if="data.sleepScore" :class="getSleepScoreClass(data.sleepScore)">
                       {{ data.sleepScore }}%
                     </span>
                     <span v-else class="text-muted">-</span>
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
                     {{ data.spO2 ? data.spO2 + '%' : '-' }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <div class="flex items-center gap-2">
                       <span :class="getAnalysisStatusBadgeClass(data.aiAnalysisStatus)">
                         {{ getAnalysisStatusLabel(data.aiAnalysisStatus) }}
@@ -294,7 +294,7 @@
             </table>
           </div>
 
-          <div v-if="fitnessTotalItems > 0" class="px-6 py-4 border-t border-default bg-muted">
+          <div v-if="fitnessTotalItems > 0" class="px-4 py-3 border-t border-default bg-muted">
             <div class="flex flex-col-reverse sm:flex-row items-center justify-between gap-4">
               <div class="text-xs font-medium text-muted text-center sm:text-left">
                 {{
@@ -320,7 +320,7 @@
         <div
           class="bg-default rounded-xl ring-1 ring-default border border-default overflow-hidden"
         >
-          <div class="px-6 py-4 border-b border-default">
+          <div class="px-4 py-3 border-b border-default">
             <h2 class="text-lg font-semibold text-highlighted">
               {{ tr('data_planned_title', 'Upcoming Planned Workouts') }}
             </h2>
@@ -343,44 +343,44 @@
             <table class="min-w-full divide-y divide-default">
               <thead class="bg-muted">
                 <tr>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_date', 'Date') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_workout', 'Workout') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_type', 'Type') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_duration', 'Duration') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_tss', 'TSS') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_status', 'Status') }}
                   </th>
                 </tr>
               </thead>
               <tbody class="bg-default divide-y divide-default">
                 <tr v-for="workout in plannedWorkouts" :key="workout.id">
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-highlighted">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm text-highlighted">
                     {{ formatDate(workout.date) }}
                   </td>
-                  <td class="px-6 py-4 text-sm text-highlighted">
+                  <td class="min-w-44 px-4 py-3 text-sm text-highlighted">
                     {{ workout.title }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
-                    {{ workout.type || '-' }}
+                  <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
+                    {{ activityTypeLabel(workout.type) || '-' }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
                     {{ workout.durationSec ? formatDuration(workout.durationSec) : '-' }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
                     {{ workout.tss ? Math.round(workout.tss) : '-' }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span
                       :class="
                         workout.completed
@@ -403,7 +403,7 @@
           <!-- Planned Workouts Pagination -->
           <div
             v-if="plannedWorkoutsTotalItems > 0"
-            class="px-6 py-4 border-t border-default bg-muted"
+            class="px-4 py-3 border-t border-default bg-muted"
           >
             <div class="flex flex-col-reverse sm:flex-row items-center justify-between gap-4">
               <div class="text-xs font-medium text-muted text-center sm:text-left">
@@ -433,7 +433,7 @@
         <div
           class="bg-default rounded-xl ring-1 ring-default border border-default overflow-hidden"
         >
-          <div class="px-6 py-4 border-b border-default">
+          <div class="px-4 py-3 border-b border-default">
             <h2 class="text-lg font-semibold text-highlighted">
               {{ tr('data_events_title', 'Racing Events') }}
             </h2>
@@ -459,45 +459,47 @@
             <table class="min-w-full divide-y divide-default">
               <thead class="bg-muted">
                 <tr>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_date', 'Date') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_event', 'Event') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_distance', 'Distance') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_elevation', 'Elevation') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_terrain', 'Terrain') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_source', 'Source') }}
                   </th>
                 </tr>
               </thead>
               <tbody class="bg-default divide-y divide-default">
                 <tr v-for="event in events" :key="event.id">
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-highlighted">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm text-highlighted">
                     {{ formatDate(event.date) }}
                   </td>
-                  <td class="px-6 py-4 text-sm text-highlighted">
+                  <td class="min-w-44 px-4 py-3 text-sm text-highlighted">
                     <div class="font-medium">{{ event.title }}</div>
-                    <div class="text-xs text-muted">{{ event.subType || event.type }}</div>
+                    <div class="text-xs text-muted">
+                      {{ eventTypeLabel(te, event.subType || event.type) }}
+                    </div>
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned tabular-nums">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm text-toned tabular-nums">
                     {{ event.distance ? formatDistance(event.distance * 1000) : '-' }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned tabular-nums">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm text-toned tabular-nums">
                     {{ event.elevation ? event.elevation + ' m' : '-' }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
                     {{ event.terrain || '-' }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span :class="getSourceBadgeClass(event.source || 'manual')">
                       {{ event.source || 'manual' }}
                     </span>
@@ -513,7 +515,7 @@
         <div
           class="bg-default rounded-xl ring-1 ring-default border border-default overflow-hidden"
         >
-          <div class="px-6 py-4 border-b border-default flex justify-between items-center">
+          <div class="px-4 py-3 border-b border-default flex justify-between items-center">
             <h2 class="text-lg font-semibold text-highlighted">
               {{ tr('data_recent_workouts', 'Recent Workouts') }}
             </h2>
@@ -528,9 +530,12 @@
               >
                 {{ tr('data_upload_fit', 'Upload FIT') }}
               </UButton>
-              <button
+              <UButton
+                color="neutral"
+                variant="outline"
+                size="sm"
+                class="shrink-0"
                 :disabled="analyzingWorkouts"
-                class="bg-gray-600 hover:bg-gray-700 disabled:bg-gray-400 text-white font-medium py-2 px-3 rounded transition-colors text-sm"
                 @click="
                   () => {
                     void analyzeAllWorkouts()
@@ -539,7 +544,7 @@
               >
                 <span v-if="analyzingWorkouts">{{ tr('data_analyzing', 'Analyzing...') }}</span>
                 <span v-else>{{ tr('data_analyze_last', 'Analyze Last 10') }}</span>
-              </button>
+              </UButton>
             </div>
           </div>
 
@@ -560,34 +565,34 @@
               </caption>
               <thead class="bg-muted">
                 <tr>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_date', 'Date') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_activity', 'Activity') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_type', 'Type') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_duration', 'Duration') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_load', 'Load') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_score', 'Score') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_avg_hr', 'Avg HR') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_stream_data', 'Stream Data') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_ai_analysis', 'AI Analysis') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_source', 'Source') }}
                   </th>
                 </tr>
@@ -609,22 +614,22 @@
                   "
                   @keydown="activateRowNavigation($event, () => navigateToWorkout(workout.id))"
                 >
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-highlighted">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm text-highlighted">
                     {{ formatDate(workout.date) }}
                   </td>
-                  <td class="px-6 py-4 text-sm text-highlighted">
+                  <td class="min-w-44 px-4 py-3 text-sm text-highlighted">
                     {{ workout.title }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
-                    {{ workout.type }}
+                  <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
+                    {{ activityTypeLabel(workout.type) }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
                     {{ formatDuration(workout.durationSec) }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
                     {{ workout.trainingLoad ? Math.round(workout.trainingLoad) : '-' }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span
                       v-if="workout.overallScore"
                       :class="getScoreBadgeClass(workout.overallScore)"
@@ -633,10 +638,10 @@
                     </span>
                     <span v-else class="text-muted">-</span>
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
                     {{ workout.averageHr ? workout.averageHr + ' bpm' : '-' }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span
                       v-if="workout.streams?.id || workout.streams?.length"
                       class="text-success flex items-center gap-1"
@@ -649,7 +654,7 @@
                       <span>{{ tr('data_no', 'No') }}</span>
                     </span>
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <div class="flex items-center gap-2">
                       <span :class="getAnalysisStatusBadgeClass(workout.aiAnalysisStatus)">
                         {{ getAnalysisStatusLabel(workout.aiAnalysisStatus) }}
@@ -662,7 +667,7 @@
                       />
                     </div>
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span :class="getSourceBadgeClass(workout.source)">
                       {{ getWorkoutCredit(workout) }}
                     </span>
@@ -673,7 +678,7 @@
           </div>
 
           <!-- Workouts Pagination -->
-          <div v-if="workoutsTotalItems > 0" class="px-6 py-4 border-t border-default bg-muted">
+          <div v-if="workoutsTotalItems > 0" class="px-4 py-3 border-t border-default bg-muted">
             <div class="flex flex-col-reverse sm:flex-row items-center justify-between gap-4">
               <div class="text-xs font-medium text-muted text-center sm:text-left">
                 {{
@@ -699,7 +704,7 @@
         <div
           class="bg-default rounded-xl ring-1 ring-default border border-default overflow-hidden"
         >
-          <div class="px-6 py-4 border-b border-default">
+          <div class="px-4 py-3 border-b border-default">
             <div class="flex justify-between items-center">
               <div>
                 <h2 class="text-lg font-semibold text-highlighted">
@@ -709,9 +714,12 @@
                   {{ tr('data_nutrition_subtitle', 'Daily calorie and macro tracking from Yazio') }}
                 </p>
               </div>
-              <button
+              <UButton
+                color="neutral"
+                variant="outline"
+                size="sm"
+                class="shrink-0"
                 :disabled="analyzingNutrition"
-                class="bg-gray-600 hover:bg-gray-700 disabled:bg-gray-400 text-white font-medium py-2 px-3 rounded transition-colors text-sm"
                 @click="
                   () => {
                     void analyzeAllNutrition()
@@ -720,7 +728,7 @@
               >
                 <span v-if="analyzingNutrition">{{ tr('data_analyzing', 'Analyzing...') }}</span>
                 <span v-else>{{ tr('data_analyze_last', 'Analyze Last 10') }}</span>
-              </button>
+              </UButton>
             </div>
           </div>
 
@@ -746,28 +754,28 @@
               </caption>
               <thead class="bg-muted">
                 <tr>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_date', 'Date') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_calories', 'Calories') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_protein', 'Protein') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_carbs', 'Carbs') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_fat', 'Fat') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_water', 'Water') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_score', 'Score') }}
                   </th>
-                  <th class="px-6 py-3 text-left text-xs font-medium text-muted">
+                  <th class="px-4 py-3 text-left text-xs font-medium text-muted">
                     {{ tr('data_col_ai_analysis', 'AI Analysis') }}
                   </th>
                 </tr>
@@ -791,10 +799,10 @@
                   "
                   @keydown="activateRowNavigation($event, () => navigateToNutrition(nutrition.id))"
                 >
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-highlighted">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm text-highlighted">
                     {{ formatDate(nutrition.date) }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
                     <span v-if="nutrition.calories">
                       {{ nutrition.calories }}
                       <span v-if="nutrition.caloriesGoal" class="text-xs text-muted">
@@ -803,19 +811,19 @@
                     </span>
                     <span v-else class="text-muted">-</span>
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
                     {{ nutrition.protein ? Math.round(nutrition.protein) + 'g' : '-' }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
                     {{ nutrition.carbs ? Math.round(nutrition.carbs) + 'g' : '-' }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
                     {{ nutrition.fat ? Math.round(nutrition.fat) + 'g' : '-' }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
                     {{ nutrition.waterMl ? (nutrition.waterMl / 1000).toFixed(1) + 'L' : '-' }}
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span
                       v-if="(nutrition as any).overallScore"
                       :class="getScoreBadgeClass((nutrition as any).overallScore)"
@@ -824,7 +832,7 @@
                     </span>
                     <span v-else class="text-muted">-</span>
                   </td>
-                  <td class="px-6 py-4 whitespace-nowrap text-sm">
+                  <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <div class="flex items-center gap-2">
                       <span
                         :class="getAnalysisStatusBadgeClass((nutrition as any).aiAnalysisStatus)"
@@ -845,7 +853,7 @@
           </div>
 
           <!-- Nutrition Pagination -->
-          <div v-if="nutritionTotalItems > 0" class="px-6 py-4 border-t border-default bg-muted">
+          <div v-if="nutritionTotalItems > 0" class="px-4 py-3 border-t border-default bg-muted">
             <div class="flex flex-col-reverse sm:flex-row items-center justify-between gap-4">
               <div class="text-xs font-medium text-muted text-center sm:text-left">
                 {{
@@ -875,11 +883,17 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
+
   import { getWorkoutCredit } from '~/utils/workout-source'
   import { formatDistance as formatDist } from '~/utils/metrics'
   import { useTranslate, useTolgee } from '@tolgee/vue'
+  import { eventTypeLabel } from '~/utils/event-labels'
+
+  const { activityTypeLabel } = useEnumLabel()
 
   const { t } = useTranslate('dashboard')
+  const { t: te } = useTranslate('events')
   const tolgee = useTolgee()
   const tr = (key: string, fallback: string, params?: Record<string, any>) => {
     if (typeof t.value !== 'function') return fallback
@@ -1097,26 +1111,21 @@
 
   function getSourceBadgeClass(source: string) {
     const baseClass = 'px-2 py-1 rounded text-xs font-medium'
-    if (source === 'intervals') return `${baseClass} bg-blue-100 text-blue-800`
-    if (source === 'whoop') return `${baseClass} bg-purple-100 text-purple-800`
-    if (source === 'strava') return `${baseClass} bg-orange-100 text-orange-800`
-    if (source === 'garmin') return `${baseClass} bg-cyan-100 text-cyan-800`
-    return `${baseClass} bg-gray-100 text-gray-800`
+    if (source === 'intervals') return `${baseClass} bg-data-blue/10 text-data-blue`
+    if (source === 'whoop') return `${baseClass} bg-data-purple/10 text-data-purple`
+    if (source === 'strava') return `${baseClass} bg-data-orange/10 text-data-orange`
+    if (source === 'garmin') return `${baseClass} bg-data-cyan/10 text-data-cyan`
+    return `${baseClass} bg-muted text-muted`
   }
 
   function getAnalysisStatusBadgeClass(status: string | null | undefined) {
     const baseClass = 'px-2 py-1 rounded text-xs font-medium'
-    if (status === 'COMPLETED')
-      return `${baseClass} bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200`
-    if (status === 'PROCESSING')
-      return `${baseClass} bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200`
-    if (status === 'PENDING')
-      return `${baseClass} bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200`
-    if (status === 'FAILED')
-      return `${baseClass} bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200`
-    if (status === 'SKIPPED_EMPTY')
-      return `${baseClass} bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400`
-    return `${baseClass} bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300`
+    if (status === 'COMPLETED') return `${baseClass} bg-success/10 text-success`
+    if (status === 'PROCESSING') return `${baseClass} bg-info/10 text-info`
+    if (status === 'PENDING') return `${baseClass} bg-warning/10 text-warning`
+    if (status === 'FAILED') return `${baseClass} bg-error/10 text-error`
+    if (status === 'SKIPPED_EMPTY') return `${baseClass} bg-muted text-muted`
+    return `${baseClass} bg-muted text-muted`
   }
 
   function getAnalysisStatusLabel(status: string | null | undefined) {
@@ -1140,31 +1149,24 @@
 
   function getRecoveryScoreClass(score: number) {
     const baseClass = 'px-2 py-1 rounded text-xs font-semibold'
-    if (score >= 67)
-      return `${baseClass} bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200`
-    if (score >= 34)
-      return `${baseClass} bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200`
-    return `${baseClass} bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200`
+    if (score >= 67) return `${baseClass} bg-success/10 text-success`
+    if (score >= 34) return `${baseClass} bg-warning/10 text-warning`
+    return `${baseClass} bg-error/10 text-error`
   }
 
   function getSleepScoreClass(score: number) {
     const baseClass = 'px-2 py-1 rounded text-xs font-semibold'
-    if (score >= 75)
-      return `${baseClass} bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200`
-    if (score >= 50)
-      return `${baseClass} bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200`
-    return `${baseClass} bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200`
+    if (score >= 75) return `${baseClass} bg-success/10 text-success`
+    if (score >= 50) return `${baseClass} bg-warning/10 text-warning`
+    return `${baseClass} bg-error/10 text-error`
   }
 
   function getScoreBadgeClass(score: number) {
     const baseClass = 'px-2 py-1 rounded text-xs font-semibold'
-    if (score >= 8)
-      return `${baseClass} bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200`
-    if (score >= 6)
-      return `${baseClass} bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200`
-    if (score >= 4)
-      return `${baseClass} bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200`
-    return `${baseClass} bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200`
+    if (score >= 8) return `${baseClass} bg-success/10 text-success`
+    if (score >= 6) return `${baseClass} bg-info/10 text-info`
+    if (score >= 4) return `${baseClass} bg-warning/10 text-warning`
+    return `${baseClass} bg-error/10 text-error`
   }
 
   // Analyze all workouts

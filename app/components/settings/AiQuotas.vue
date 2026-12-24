@@ -168,10 +168,10 @@
 
   function getProgressBarColor(used: number, limit: number) {
     const ratio = used / limit
-    if (ratio >= 1) return 'bg-red-500'
-    if (ratio >= 0.8) return 'bg-amber-500'
-    if (ratio >= 0.5) return 'bg-blue-500'
-    return 'bg-emerald-500'
+    if (ratio >= 1) return 'bg-error'
+    if (ratio >= 0.8) return 'bg-warning'
+    if (ratio >= 0.5) return 'bg-info'
+    return 'bg-success'
   }
 
   function getQuotaResetLabel(quota: QuotaStatus) {

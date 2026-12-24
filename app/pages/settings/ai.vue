@@ -70,20 +70,17 @@
       ]"
     />
 
-    <!-- Three-column layout for settings, analytics, and charts -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <SettingsAiCoachSettings
-        v-if="aiSettings"
-        :settings="aiSettings as any"
-        :force-unlocked="hasSuccessBypass"
-        @save="saveAiSettings"
-      />
-
-      <div class="flex flex-col gap-6">
-        <SettingsAiAutomationSettings
+    <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+      <div class="flex min-w-0 flex-col gap-6">
+        <SettingsAiCoachSettings
           v-if="aiSettings"
           :settings="aiSettings as any"
           :force-unlocked="hasSuccessBypass"
+          @save="saveAiSettings"
+        />
+        <SettingsAiIdentitySettings
+          v-if="aiSettings"
+          :settings="aiSettings"
           @save="saveAiSettings"
         />
         <ClientOnly>
@@ -91,13 +88,18 @@
         </ClientOnly>
       </div>
 
-      <ClientOnly>
-        <SettingsAiQuotas />
-      </ClientOnly>
+      <div class="flex min-w-0 flex-col gap-6">
+        <SettingsAiAutomationSettings
+          v-if="aiSettings"
+          :settings="aiSettings as any"
+          :force-unlocked="hasSuccessBypass"
+          @save="saveAiSettings"
+        />
+        <ClientOnly>
+          <SettingsAiQuotas />
+        </ClientOnly>
+      </div>
     </div>
-
-    <!-- Identity & Context -->
-    <SettingsAiIdentitySettings v-if="aiSettings" :settings="aiSettings" @save="saveAiSettings" />
 
     <!-- Full-width history table below -->
     <ClientOnly>

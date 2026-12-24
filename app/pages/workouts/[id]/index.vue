@@ -280,7 +280,7 @@
                 <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
                   <UIcon :name="getWorkoutIcon(workout.type)" class="size-4 shrink-0" />
                   <span>{{
-                    workout.type ? formatActivityType(workout.type) : t('detail_activity')
+                    workout.type ? activityTypeLabel(workout.type) : t('detail_activity')
                   }}</span>
                   <template v-if="workout.deviceName && workout.source !== 'garmin'">
                     <span aria-hidden="true">·</span>
@@ -520,9 +520,9 @@
           />
         </div>
 
-        <div v-else-if="workout" class="flex flex-col gap-4 sm:gap-8">
+        <div v-else-if="workout" class="flex flex-col gap-4 sm:gap-6">
           <!-- Header Section: Workout Info (2/3) + Performance Scores (1/3) -->
-          <div id="header" class="scroll-mt-20" />
+          <div id="header" class="scroll-mt-20 -mb-4 sm:-mb-6" />
 
           <!-- Refactored Threshold Detection Banner -->
           <template v-if="detectedThresholds.length > 0">
@@ -531,9 +531,6 @@
               :key="detection.type"
               class="border border-default bg-default p-4 rounded-xl sm:p-5"
             >
-              <!-- Decorative Accent -->
-              <div class="absolute top-0 left-0 w-1 h-full bg-primary" />
-
               <div class="flex flex-col lg:flex-row lg:items-center gap-8 lg:gap-12">
                 <!-- Left: Content & Context -->
                 <div class="flex-1 space-y-4">
@@ -574,7 +571,7 @@
                         size="md"
                         color="primary"
                         variant="solid"
-                        class="font-semibold px-6 shadow-lg"
+                        class="font-semibold px-6"
                         :label="t('level_up_update_now')"
                         @click="
                           () => {
@@ -655,7 +652,7 @@
             class="scroll-mt-20 space-y-4"
             :style="sectionStyle('exercises')"
           >
-            <h2 class="text-lg font-semibold text-highlighted px-5 sm:px-0">
+            <h2 class="text-lg font-semibold text-highlighted">
               {{ t('sections_exercises') }}
             </h2>
             <WorkoutsExerciseList :exercises="workout.exercises" />
@@ -1122,14 +1119,14 @@
           <div
             v-if="shouldRenderSection('power-curve')"
             id="power-curve"
-            class="scroll-mt-20 space-y-6"
+            class="scroll-mt-20 space-y-4"
             :style="sectionStyle('power-curve')"
           >
-            <h2 class="text-lg font-semibold text-highlighted px-5 sm:px-0">
+            <h2 class="text-lg font-semibold text-highlighted">
               {{ t('sections_power_curve') }}
             </h2>
             <div
-              class="bg-default rounded-xl p-6 sm:p-10 border border-default relative overflow-hidden"
+              class="bg-default rounded-xl p-3 sm:p-5 border border-default relative overflow-hidden"
             >
               <PowerCurveChart :workout-id="workout.id" />
             </div>
@@ -1139,11 +1136,11 @@
           <div
             v-if="shouldRenderSection('intervals')"
             id="intervals"
-            class="scroll-mt-20 space-y-6"
+            class="scroll-mt-20 space-y-4"
             :style="sectionStyle('intervals')"
           >
             <h2
-              class="text-lg font-semibold text-highlighted px-5 sm:px-0 flex items-center justify-between w-full"
+              class="text-lg font-semibold text-highlighted flex items-center justify-between w-full"
             >
               <span>{{ t('sections_intervals') }}</span>
               <UButton
@@ -1160,7 +1157,7 @@
             <div class="bg-default rounded-xl p-0 border border-default relative overflow-hidden">
               <IntervalsAnalysis
                 :workout-id="workout.id"
-                class="!bg-transparent !border-none !p-6 sm:!p-10"
+                class="!bg-transparent !border-none !p-4 sm:!p-5"
               />
             </div>
           </div>
@@ -1172,7 +1169,7 @@
             class="scroll-mt-20 space-y-4"
             :style="sectionStyle('advanced')"
           >
-            <h2 class="text-lg font-semibold text-highlighted px-5 sm:px-0">
+            <h2 class="text-lg font-semibold text-highlighted">
               {{ t('sections_advanced') }}
             </h2>
             <AdvancedWorkoutMetrics :workout-id="workout.id" @open-metric="handleOpenMetric" />
@@ -1218,7 +1215,7 @@
             class="scroll-mt-20 space-y-4"
             :style="sectionStyle('pacing')"
           >
-            <h2 class="text-lg font-semibold text-highlighted px-5 sm:px-0">
+            <h2 class="text-lg font-semibold text-highlighted">
               {{ t('sections_pacing') }}
             </h2>
             <PacingAnalysis
@@ -1235,7 +1232,7 @@
             class="scroll-mt-20 space-y-4"
             :style="sectionStyle('timeline')"
           >
-            <h2 class="text-lg font-semibold text-highlighted px-5 sm:px-0">
+            <h2 class="text-lg font-semibold text-highlighted">
               {{ t('sections_timeline') }}
             </h2>
             <WorkoutTimeline :workout-id="workout.id" />
@@ -1248,7 +1245,7 @@
             class="scroll-mt-20 space-y-4"
             :style="sectionStyle('zones')"
           >
-            <h2 class="text-lg font-semibold text-highlighted px-5 sm:px-0">
+            <h2 class="text-lg font-semibold text-highlighted">
               {{ t('sections_zones') }}
             </h2>
             <ZoneChart
@@ -1265,7 +1262,7 @@
             class="scroll-mt-20 space-y-4"
             :style="sectionStyle('efficiency')"
           >
-            <h2 class="text-lg font-semibold text-highlighted px-5 sm:px-0">
+            <h2 class="text-lg font-semibold text-highlighted">
               {{ t('sections_efficiency') }}
             </h2>
             <EfficiencyMetricsCard
@@ -1304,7 +1301,7 @@
             class="scroll-mt-20 space-y-4"
             :style="sectionStyle('metrics')"
           >
-            <h2 class="text-lg font-semibold text-highlighted px-5 sm:px-0">
+            <h2 class="text-lg font-semibold text-highlighted">
               {{ t('sections_metrics') }}
             </h2>
             <div
@@ -1498,7 +1495,7 @@
             class="scroll-mt-20 space-y-4"
             :style="sectionStyle('streams')"
           >
-            <h2 class="text-lg font-semibold text-highlighted px-5 sm:px-0">
+            <h2 class="text-lg font-semibold text-highlighted">
               {{ t('sections_streams') }}
             </h2>
             <div class="bg-default rounded-xl p-6 border border-default flex flex-wrap gap-2.5">
@@ -1514,7 +1511,7 @@
                     void openStreamModal({
                       ...stream,
                       label: stream.label || '',
-                      color: stream.color || '#000000',
+                      color: stream.color || chartColors.gray,
                       unit: stream.unit || ''
                     })
                   }
@@ -1547,7 +1544,7 @@
             class="scroll-mt-20 space-y-4"
             :style="sectionStyle('duplicates')"
           >
-            <h2 class="text-lg font-semibold text-highlighted px-5 sm:px-0">
+            <h2 class="text-lg font-semibold text-highlighted">
               {{ t('version_header') }}
             </h2>
             <div class="bg-default rounded-xl p-6 border border-default">
@@ -1609,7 +1606,7 @@
                                   />
                                   <span
                                     v-else
-                                    :class="getSourceBadgeClass(workout.canonicalWorkout.source)"
+                                    :class="getSourceBadgeClass()"
                                     class="py-0 px-1.5 text-2xs"
                                   >
                                     {{ getWorkoutSourceLabel(workout.canonicalWorkout, t) }}
@@ -1731,7 +1728,7 @@
                               />
                               <span
                                 v-else
-                                :class="getSourceBadgeClass(dup.source)"
+                                :class="getSourceBadgeClass()"
                                 class="py-0 px-1.5 text-2xs"
                               >
                                 {{ getWorkoutSourceLabel(dup, t) }}
@@ -1815,7 +1812,7 @@
             class="scroll-mt-20 space-y-4"
             :style="sectionStyle('raw-data')"
           >
-            <h2 class="text-lg font-semibold text-highlighted px-5 sm:px-0">
+            <h2 class="text-lg font-semibold text-highlighted">
               {{ t('raw_data_header') }}
             </h2>
             <JsonViewer
@@ -1888,7 +1885,7 @@
         <UButton
           :label="t('banner_exit')"
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isPromoteModalOpen = false
@@ -1934,7 +1931,7 @@
       <UButton
         :label="t('banner_exit')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isShareModalOpen = false
@@ -1978,7 +1975,7 @@
       <UButton
         :label="t('banner_exit')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isExtrasMetaModalOpen = false
@@ -2043,7 +2040,7 @@
         <UButton
           :label="t('banner_exit')"
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isDeleteModalOpen = false
@@ -2077,7 +2074,7 @@
       <div class="flex justify-end gap-2">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isDuplicateUnlinkModalOpen = false
@@ -2105,6 +2102,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors } from '~/utils/chart-colors'
   import { useNow } from '@vueuse/core'
   import { nextTick } from 'vue'
@@ -2125,6 +2123,8 @@
     getVelocityUnitLabel,
     isRideWorkoutType
   } from '~/utils/metrics'
+
+  const { activityTypeLabel } = useEnumLabel()
 
   const { t } = useTranslate('workout')
   const { t: tt } = useTranslate('workout-tooltips')
@@ -3582,10 +3582,10 @@
 
     // Define stream metadata
     const streamMetadata: Record<string, { label: string; color: string; unit: string }> = {
-      time: { label: t.value('detail_time'), color: '#9ca3af', unit: 's' },
+      time: { label: t.value('detail_time'), color: chartColors.gray, unit: 's' },
       distance: {
         label: t.value('metrics_distance'),
-        color: '#6b7280',
+        color: chartColors.gray,
         unit: userStore.distanceUnitLabel
       },
       velocity: { label: velocityLabel, color: chartColors.blue, unit: velocityUnit },
@@ -3599,7 +3599,7 @@
       },
       latlng: { label: 'GPS', color: chartColors.indigo, unit: '' },
       grade: { label: t.value('detail_grade'), color: chartColors.cyan, unit: '%' },
-      moving: { label: t.value('detail_moving'), color: '#9ca3af', unit: '' },
+      moving: { label: t.value('detail_moving'), color: chartColors.gray, unit: '' },
       torque: { label: t.value('detail_torque'), color: chartColors.orange, unit: 'N-m' },
       temp: {
         label: t.value('metrics_temp'),
@@ -3607,8 +3607,12 @@
         unit: userStore.temperatureUnitLabel
       },
       respiration: { label: t.value('detail_respiration'), color: chartColors.pink, unit: 'brpm' },
-      hrv: { label: 'HRV', color: '#84cc16', unit: 'ms' },
-      leftRightBalance: { label: t.value('detail_fact_group_lr'), color: '#d946ef', unit: '%' },
+      hrv: { label: 'HRV', color: chartColors.green, unit: 'ms' },
+      leftRightBalance: {
+        label: t.value('detail_fact_group_lr'),
+        color: chartColors.purple,
+        unit: '%'
+      },
       targetPower: { label: t.value('detail_target_power'), color: chartColors.green, unit: 'W' }
     }
 
@@ -4212,19 +4216,8 @@
     return formatElev(meters, userStore.profile?.distanceUnits || 'Kilometers')
   }
 
-  function getSourceBadgeClass(source: string) {
-    const baseClass = 'px-3 py-1 rounded-full text-xs font-semibold'
-    if (source === 'intervals')
-      return `${baseClass} bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200`
-    if (source === 'whoop')
-      return `${baseClass} bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200`
-    if (source === 'strava')
-      return `${baseClass} bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200`
-    if (source === 'rouvy')
-      return `${baseClass} bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200`
-    if (source === 'garmin')
-      return `${baseClass} bg-cyan-100 text-cyan-800 dark:bg-cyan-900 dark:text-cyan-200`
-    return `${baseClass} bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200`
+  function getSourceBadgeClass() {
+    return 'px-3 py-1 rounded-full text-xs font-semibold bg-muted text-muted'
   }
 
   function shouldShowSyncSourceNote(workout: any) {

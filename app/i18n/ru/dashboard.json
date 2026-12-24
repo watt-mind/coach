@@ -852,5 +852,12 @@
   "task_graph_task_generate-daily-recommendations_desc": "Рекомендации по тренировке на сегодня",
   "task_graph_task_generate-score-explanations": "Выводы о показателях",
   "task_graph_task_generate-score-explanations_desc": "Подробные объяснения оценок и трендов",
-  "task_graph_error_heading": "Ошибка"
+  "task_graph_error_heading": "Ошибка",
+  "activity_wellness_check": "Самочувствие",
+  "activity_nutrition_title": "Питание ({count, plural, one {# приём пищи} few {# приёма пищи} many {# приёмов пищи} other {# приёма пищи}})",
+  "activity_metric_sleep": "Сон",
+  "activity_metric_stress": "Стресс",
+  "activity_metric_fatigue": "Усталость",
+  "activity_metric_mood": "Настроение",
+  "activity_metric_recovery": "Восстановление"
 }

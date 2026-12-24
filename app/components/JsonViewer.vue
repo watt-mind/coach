@@ -111,24 +111,21 @@
 <style>
   /* Adjust vue-json-pretty colors for dark mode */
   .dark .vjs-tree {
-    color: #e5e7eb;
+    color: var(--ui-text);
   }
   .dark .vjs-key {
-    color: #93c5fd;
+    color: var(--ui-info);
   }
   .dark .vjs-value {
-    color: #86efac;
+    color: var(--ui-success);
   }
   .dark .vjs-string {
-    color: #fca5a5;
+    color: var(--ui-error);
   }
 
   /* More subtle hover highlight */
   .vjs-tree-node:hover {
-    background-color: rgba(0, 0, 0, 0.03) !important;
-  }
-  .dark .vjs-tree-node:hover {
-    background-color: rgba(255, 255, 255, 0.05) !important;
+    background-color: var(--ui-bg-muted) !important;
   }
 
   /* Adjust selection controller for dark mode if needed */

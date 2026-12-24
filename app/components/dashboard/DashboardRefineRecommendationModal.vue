@@ -28,7 +28,7 @@
       <div class="flex justify-end gap-3 w-full">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isOpen = false

@@ -5,13 +5,13 @@
     }"
   >
     <template #header>
-      <div class="flex items-center justify-between">
-        <h2 class="text-base font-semibold text-highlighted">Fitness & Readiness (PMC)</h2>
-        <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-base font-semibold text-highlighted">{{ t('settings_modal_pmc') }}</h2>
+        <div class="flex w-full items-center gap-2 sm:w-auto">
           <USelect
             v-model="period"
             :items="periodOptions"
-            class="w-32 sm:w-36"
+            class="min-w-0 flex-1 sm:w-36 sm:flex-none"
             size="xs"
             color="neutral"
             variant="outline"
@@ -37,7 +37,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import PMCChart from '~/components/PMCChart.vue'
+
+  const { t } = useTranslate('performance')
 
   defineProps<{
     settings: any

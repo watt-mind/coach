@@ -1,9 +1,13 @@
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
+
   import { computed, onUnmounted, ref, watch } from 'vue'
   import { useTranslate } from '@tolgee/vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import WorkoutMessagesTimeline from '~/components/workouts/WorkoutMessagesTimeline.vue'
   import { hasRenderableStructure } from '~/utils/workout-structure'
+
+  const { activityTypeLabel } = useEnumLabel()
 
   const props = defineProps<{
     toolName: string
@@ -636,7 +640,7 @@
         <div class="text-xs text-muted mt-0.5 flex flex-wrap gap-2">
           <span v-if="displayDate">{{ displayDate }}</span>
           <span v-if="displayStartTime">{{ displayStartTime }}</span>
-          <span v-if="plannedWorkout?.type">{{ plannedWorkout.type }}</span>
+          <span v-if="plannedWorkout?.type">{{ activityTypeLabel(plannedWorkout.type) }}</span>
           <span v-if="plannedWorkout?.durationSec">{{
             formatDuration(plannedWorkout?.durationSec)
           }}</span>

@@ -852,5 +852,12 @@
   "task_graph_task_generate-daily-recommendations_desc": "今日のワークアウトのおすすめを生成します",
   "task_graph_task_generate-score-explanations": "パフォーマンス分析",
   "task_graph_task_generate-score-explanations_desc": "パフォーマンススコアと傾向の詳しい解説を生成します",
-  "task_graph_error_heading": "エラー"
+  "task_graph_error_heading": "エラー",
+  "activity_wellness_check": "コンディション記録",
+  "activity_nutrition_title": "栄養（{count, plural, other {#食}}）",
+  "activity_metric_sleep": "睡眠",
+  "activity_metric_stress": "ストレス",
+  "activity_metric_fatigue": "疲労",
+  "activity_metric_mood": "気分",
+  "activity_metric_recovery": "回復"
 }

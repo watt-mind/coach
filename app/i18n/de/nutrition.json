@@ -2,7 +2,6 @@
   "active_plan_desc_current": "Sichere dir deine Verpflegung für die Woche",
   "active_plan_desc_history": "Überprüfe deine bisherige Verpflegungsstrategie",
   "active_plan_header": "Aktiver Plan",
-  "branding_subtitle": "Stoffwechselstrategie & Verpflegungsperiodisierung",
   "branding_title": "Ernährung",
   "card1_cue": "Das erhältst du: aktueller Stand, Trend und nächste Aktion.",
   "card1_desc": "Eine Live-Glykogen-Schätzung für deinen aktuellen Tag. Nutze sie, um deine Bereitschaft für hochintensive Belastungen einzuschätzen und eine Unterversorgung vor wichtigen Einheiten zu vermeiden.",
@@ -119,7 +118,6 @@
   "threshold_label": "Schwellenwertlinie: 35%",
   "history_page_title": "Ernährung",
   "history_meta_description": "Behalte deine Nährstoffaufnahme, Kalorienziele und Makroverteilung mit der Yazio-Integration im Blick.",
-  "history_subtitle": "Behalte deine tägliche Ernährung und deine Qualitätswerte im Blick",
   "history_nav_insights": "Erkenntnisse",
   "history_nav_insights_short": "KI",
   "history_nav_analyze": "Analysieren",
@@ -704,5 +702,6 @@
   "calories_consumed": "Aufgenommene Kalorien",
   "calorie_goal": "Kalorienziel",
   "nutrition_score": "Ernährungsbewertung",
-  "water_liters": "Wasser (Liter)"
+  "water_liters": "Wasser (Liter)",
+  "chart_empty": "Noch keine Daten"
 }

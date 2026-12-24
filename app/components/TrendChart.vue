@@ -1,10 +1,7 @@
 <template>
   <div class="h-full w-full relative min-h-[300px]">
-    <div
-      v-if="!data || data.length === 0"
-      class="flex items-center justify-center h-full text-muted font-medium text-xs"
-    >
-      {{ t('score_no_performance') }}
+    <div v-if="!hasValues" class="flex items-center justify-center h-full text-sm text-muted">
+      {{ t('chart_empty') }}
     </div>
     <component
       :is="chartComponent"
@@ -134,6 +131,10 @@
     return baseFormatDate(date, 'MMM d')
   }
 
+  const hasValues = computed(() =>
+    (props.data || []).some((item) => metrics.value.some((metric) => item[metric.key]))
+  )
+
   const chartData = computed(() => {
     if (!props.data || props.data.length === 0) {
       return { labels: [], datasets: [] }
@@ -160,7 +161,7 @@
       },
       pointHoverRadius: isBar ? 0 : 6,
       pointBackgroundColor: metric.color,
-      pointBorderColor: theme.isDark.value ? '#111827' : '#fff',
+      pointBorderColor: theme.colors.value.chartTooltip.backgroundColor,
       pointBorderWidth: 1.5,
       // For ghost data (synthetic/backfilled), show dashed line
       segment: isBar
@@ -198,8 +199,7 @@
         display: true,
         position: 'bottom' as const,
         labels: {
-          color: '#94a3b8',
-          font: { size: 10, weight: 'bold' as const },
+          font: { size: 10, weight: 500 },
           usePointStyle: true,
           boxWidth: 6,
           padding: 15
@@ -218,24 +218,18 @@
 
           return true
         },
-        color: theme.isDark.value ? '#94a3b8' : '#64748b',
         align: 'top' as const,
         anchor: 'end' as const,
         offset: 4,
         font: {
           size: 9,
-          weight: 'bold' as const
+          weight: 500
         },
         formatter: (value: any) => value.toFixed(1)
       },
       tooltip: {
-        backgroundColor: theme.isDark.value ? '#111827' : '#ffffff',
-        titleColor: theme.isDark.value ? '#f3f4f6' : '#111827',
-        bodyColor: theme.isDark.value ? '#d1d5db' : '#374151',
-        borderColor: theme.isDark.value ? '#374151' : '#e5e7eb',
-        borderWidth: 1,
-        padding: 12,
-        titleFont: { size: 12, weight: 'bold' as const },
+        ...theme.colors.value.chartTooltip,
+        titleFont: { size: 12, weight: 500 },
         bodyFont: { size: 11 },
         displayColors: true,
         boxPadding: 4,
@@ -254,10 +248,9 @@
           display: false
         },
         ticks: {
-          color: '#94a3b8',
           font: {
             size: 10,
-            weight: 'bold' as const
+            weight: 500
           },
           maxTicksLimit: 7,
           maxRotation: 0,
@@ -274,15 +267,13 @@
         position: 'right' as const,
         ticks: {
           stepSize: 2,
-          color: '#94a3b8',
           font: {
             size: 10,
-            weight: 'bold' as const
+            weight: 500
           },
           callback: (val: any) => (val % 2 === 0 ? val : '')
         },
         grid: {
-          color: theme.isDark.value ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)',
           drawTicks: false
         },
         border: {

@@ -49,7 +49,7 @@
 
             <div class="grid grid-cols-1 gap-4">
               <div class="flex gap-3">
-                <div class="size-2 rounded-full bg-purple-500 mt-1.5 shrink-0" />
+                <div class="size-2 rounded-full bg-data-blue mt-1.5 shrink-0" />
                 <div class="space-y-1">
                   <div class="text-sm font-semibold text-highlighted">
                     {{ t('status_guide_hrv_title') }}
@@ -61,9 +61,7 @@
               </div>
 
               <div class="flex gap-3">
-                <div
-                  class="size-2 rounded-full bg-red-500 border-2 border-dashed border-error mt-1.5 shrink-0 bg-transparent"
-                />
+                <div class="size-2 rounded-full border-2 border-muted mt-1.5 shrink-0" />
                 <div class="space-y-1">
                   <div class="text-sm font-semibold text-highlighted">
                     {{ t('status_guide_rhr_title') }}

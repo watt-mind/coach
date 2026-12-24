@@ -464,7 +464,7 @@
         <UButton
           :label="t('close')"
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isLogsModalOpen = false
@@ -493,7 +493,7 @@
         <UButton
           :label="t('cancel')"
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isRegenerateModalOpen = false
@@ -533,7 +533,7 @@
         <UButton
           :label="t('cancel')"
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isRegenerateWebhookModalOpen = false
@@ -571,7 +571,7 @@
         <UButton
           :label="t('cancel')"
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isDeleteModalOpen = false

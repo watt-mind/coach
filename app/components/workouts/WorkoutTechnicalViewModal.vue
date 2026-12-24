@@ -6,7 +6,7 @@
     :ui="{ content: 'sm:max-w-2xl' }"
   >
     <template #body>
-      <div class="p-6 space-y-4">
+      <div class="space-y-4">
         <UTabs v-model="viewTab" :items="viewTabs" />
 
         <div v-if="viewTab === 'intervals'" class="space-y-3">

@@ -1,6 +1,5 @@
 {
   "bests_header": "个人最佳成绩",
-  "branding_subtitle": "系统完整性与长期发展",
   "branding_title": "表现",
   "efficiency_title": "效率",
   "execution_balance_header": "执行均衡",
@@ -133,7 +132,6 @@
   "bests_page_title": "历史个人最佳",
   "bests_back": "返回表现",
   "bests_trophy_case": "荣誉陈列室",
-  "bests_subtitle": "历史巅峰表现与里程碑",
   "bests_load_failed": "无法加载个人最佳。",
   "bests_retry": "重试",
   "power_curve_explain_aria": "解释功率-时长曲线",
@@ -222,12 +220,18 @@
   "highlights_high_risk": "高风险",
   "highlights_low_load": "负荷偏低",
   "highlights_caution": "注意",
-  "bests_summary_hall": "名人堂",
-  "bests_summary_explore": "探索",
   "bests_summary_full_case": "完整荣誉陈列室",
   "bests_summary_running": "跑步",
   "bests_summary_cycling": "骑行",
   "bests_summary_swimming": "游泳",
   "bests_summary_peak": "峰值 {value}",
-  "bests_summary_max_climb": "最大爬升"
+  "bests_summary_max_climb": "最大爬升",
+  "chart_empty": "暂无数据",
+  "chart_power": "功率",
+  "chart_heart_rate": "心率",
+  "ftp_state_unknown": "未知",
+  "ftp_message_fresh": "根据近期的持续强度输出，FTP 估算值是最新的。",
+  "ftp_message_aging": "FTP 估算值正在过时，建议近期做一次阈值测试。",
+  "ftp_message_stale": "FTP 估算值可能已过时（超过 90 天没有可验证的强度输出）。",
+  "ftp_message_unknown": "没有找到可验证 FTP 的持续功率输出。"
 }

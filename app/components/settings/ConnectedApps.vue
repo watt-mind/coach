@@ -853,7 +853,9 @@
     <!-- Ultrahuman -->
     <UCard :ui="{ body: 'flex flex-col h-full justify-between gap-4' }">
       <div class="flex items-start gap-4">
-        <div class="w-12 h-12 flex items-center justify-center shrink-0 overflow-hidden">
+        <div
+          class="w-12 h-12 flex items-center justify-center shrink-0 overflow-hidden rounded-lg bg-black p-1.5"
+        >
           <img
             src="/images/logos/ultrahuman_logo.png"
             :alt="t('apps_logo_alt', { provider: 'Ultrahuman' })"

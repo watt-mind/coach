@@ -89,7 +89,7 @@
     chartData: ChartDataProp
   }>()
 
-  const colorMode = useColorMode()
+  const theme = useTheme()
 
   const chartType = computed(() => props.chartData.type)
   const isScatterLike = computed(
@@ -111,8 +111,8 @@
       chartColors.cyan, // sky
       chartColors.orange, // orange
       chartColors.cyan, // teal
-      'rgb(217, 70, 239)', // fuchsia
-      'rgb(132, 204, 22)', // lime
+      chartColors.indigo,
+      chartColors.gray,
       chartColors.red // rose
     ]
 
@@ -123,16 +123,16 @@
           dataset.color || defaultColors[index % defaultColors.length] || chartColors.blue
         const defaultBorderColor =
           props.chartData.type === 'doughnut'
-            ? colorMode.value === 'dark'
-              ? 'rgb(17, 24, 39)'
-              : 'rgb(255, 255, 255)'
+            ? theme.colors.value.chartTooltip.backgroundColor
             : color
 
         // For doughnut charts, use different colors for each segment
         const defaultBackgroundColor =
           props.chartData.type === 'doughnut'
             ? dataset.data.map((_, i) => defaultColors[i % defaultColors.length])
-            : color.replace('rgb', 'rgba').replace(')', ', 0.2)')
+            : isArea.value && color.startsWith('#')
+              ? `${color}33`
+              : color
 
         return {
           label: dataset.label,
@@ -164,7 +164,6 @@
         display: true,
         position: 'top' as const,
         labels: {
-          color: colorMode.value === 'dark' ? 'rgb(209, 213, 219)' : 'rgb(55, 65, 81)',
           padding: 15,
           font: {
             size: 12
@@ -174,22 +173,17 @@
       title: {
         display: true,
         text: props.chartData.title,
-        color: colorMode.value === 'dark' ? 'rgb(229, 231, 235)' : 'rgb(17, 24, 39)',
+        color: theme.colors.value.chartTooltip.titleColor,
         font: {
           size: 14,
-          weight: 'bold' as const
+          weight: 600
         },
         padding: {
           bottom: 15
         }
       },
       tooltip: {
-        backgroundColor: colorMode.value === 'dark' ? 'rgb(31, 41, 55)' : 'rgb(255, 255, 255)',
-        titleColor: colorMode.value === 'dark' ? 'rgb(229, 231, 235)' : 'rgb(17, 24, 39)',
-        bodyColor: colorMode.value === 'dark' ? 'rgb(209, 213, 219)' : 'rgb(55, 65, 81)',
-        borderColor: colorMode.value === 'dark' ? 'rgb(75, 85, 99)' : 'rgb(229, 231, 235)',
-        borderWidth: 1,
-        padding: 12
+        ...theme.colors.value.chartTooltip
       }
     },
     scales:
@@ -200,37 +194,21 @@
               position: isScatterLike.value ? ('bottom' as const) : undefined,
               stacked: isStackedBar.value,
               grid: {
-                color:
-                  colorMode.value === 'dark' ? 'rgba(75, 85, 99, 0.2)' : 'rgba(229, 231, 235, 0.5)',
                 display: props.chartData.type !== 'bar' && props.chartData.type !== 'stackedBar'
               },
               ticks: {
-                color: colorMode.value === 'dark' ? 'rgb(156, 163, 175)' : 'rgb(107, 114, 128)',
                 font: {
                   size: 11
                 }
-              },
-              border: {
-                color:
-                  colorMode.value === 'dark' ? 'rgba(75, 85, 99, 0.3)' : 'rgba(229, 231, 235, 0.8)'
               }
             },
             y: {
               type: isScatterLike.value ? ('linear' as const) : undefined,
               stacked: isStackedBar.value,
               ticks: {
-                color: colorMode.value === 'dark' ? 'rgb(156, 163, 175)' : 'rgb(107, 114, 128)',
                 font: {
                   size: 11
                 }
-              },
-              grid: {
-                color:
-                  colorMode.value === 'dark' ? 'rgba(75, 85, 99, 0.2)' : 'rgba(229, 231, 235, 0.5)'
-              },
-              border: {
-                color:
-                  colorMode.value === 'dark' ? 'rgba(75, 85, 99, 0.3)' : 'rgba(229, 231, 235, 0.8)'
               }
             }
           }

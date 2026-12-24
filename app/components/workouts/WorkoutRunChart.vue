@@ -11,7 +11,7 @@
       <!-- Legend -->
       <div class="flex items-center gap-4 text-xs">
         <div class="flex items-center gap-1.5">
-          <div class="w-3 h-3 rounded-xs bg-blue-500" />
+          <div class="w-3 h-3 rounded-xs bg-data-blue" />
           <span class="text-muted">{{
             t('chart_intensity', {
               unit:
@@ -186,7 +186,7 @@
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2 text-xs pl-5">
-                  <span class="text-muted">{{ step.type }}</span>
+                  <span class="text-muted">{{ enumLabel(step.type) }}</span>
                   <span
                     v-if="showDistanceColumn && getStepDistanceLabel(step)"
                     class="px-1.5 py-0.5 rounded bg-elevated"
@@ -237,7 +237,7 @@
                 />
                 <div class="min-w-0">
                   <div class="text-sm font-medium truncate">{{ step.name }}</div>
-                  <div class="text-xs text-muted">{{ step.type }}</div>
+                  <div class="text-xs text-muted">{{ enumLabel(step.type) }}</div>
                 </div>
                 <div class="text-center">
                   <div class="text-sm font-semibold text-highlighted whitespace-nowrap">
@@ -335,7 +335,7 @@
           <div
             v-for="zone in zoneDistribution"
             :key="zone.name"
-            class="flex flex-col p-1.5 bg-muted rounded border border-default"
+            class="flex flex-col p-1.5 bg-muted rounded-lg"
           >
             <div class="flex items-center gap-1.5 mb-1">
               <div
@@ -356,6 +356,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { formatCompactDuration } from '~/utils/duration'
   import { ZONE_COLORS } from '~/utils/zone-colors'
@@ -366,6 +368,8 @@
   } from '~/utils/workoutChartContext'
   import WorkoutStepsEditor from './planned/WorkoutStepsEditor.vue'
   import { convertDistance, formatPace, usesImperialDistance } from '~/utils/metrics'
+
+  const { enumLabel } = useEnumLabel()
 
   const { t } = useTranslate('workout')
 
@@ -868,7 +872,7 @@
         min: z.min / lthr,
         max: z.max / lthr,
         duration: 0,
-        color: ZONE_COLORS[i] || '#9ca3af'
+        color: ZONE_COLORS[i] || chartColors.gray
       }))
     } else if (
       chartPreference.value === 'pace' &&
@@ -882,7 +886,7 @@
         min: z.min / thresholdPace,
         max: z.max / thresholdPace,
         duration: 0,
-        color: ZONE_COLORS[i] || '#9ca3af'
+        color: ZONE_COLORS[i] || chartColors.gray
       }))
     }
 
@@ -1444,7 +1448,7 @@
     const zone =
       zoneDistribution.value.find((z) => intensity <= z.max) ||
       zoneDistribution.value[zoneDistribution.value.length - 1]
-    return zone ? zone.color : '#9ca3af'
+    return zone ? zone.color : chartColors.gray
   }
 
   function getStepIntensityLabel(step: any): string {

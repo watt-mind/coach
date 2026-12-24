@@ -20,7 +20,7 @@
 
     <template #body>
       <div class="space-y-6">
-        <div class="flex flex-col justify-between gap-4 px-4 md:flex-row md:items-center sm:px-0">
+        <div class="flex flex-col justify-between gap-4 px-1 md:flex-row md:items-center sm:px-0">
           <div>
             <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
               {{ $t({ key: 'navigation_library_workouts', ns: 'common' }) }}
@@ -120,7 +120,7 @@
 
           <div class="space-y-4">
             <div
-              class="flex flex-col gap-3 rounded-xl border border-default bg-muted px-4 py-4 md:flex-row md:flex-wrap md:items-center sm:p-4"
+              class="flex flex-col gap-3 rounded-xl border border-default bg-default px-4 py-3 md:flex-row md:flex-wrap md:items-center sm:p-4"
             >
               <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                 <UTooltip :text="tl('workouts_all_types')">
@@ -130,7 +130,7 @@
                     :variant="selectedType === 'all' ? 'solid' : 'ghost'"
                     icon="i-lucide-layout-grid"
                     :aria-label="tl('workouts_all_types_aria')"
-                    class="size-11 min-h-11 min-w-11 md:size-auto md:min-h-0 md:min-w-0"
+                    class="size-11 min-h-11 min-w-11 justify-center md:size-auto md:min-h-0 md:min-w-0"
                     @click="
                       () => {
                         selectedType = 'all'
@@ -145,7 +145,7 @@
                     :variant="selectedType === type.value ? 'solid' : 'ghost'"
                     :icon="type.icon"
                     :aria-label="type.label"
-                    class="size-11 min-h-11 min-w-11 md:size-auto md:min-h-0 md:min-w-0"
+                    class="size-11 min-h-11 min-w-11 justify-center md:size-auto md:min-h-0 md:min-w-0"
                     @click="
                       () => {
                         selectedType = type.value
@@ -235,24 +235,17 @@
               </UCard>
             </div>
 
-            <div
+            <UiEmptyState
               v-else-if="librarySource !== 'all' && filteredTemplates.length === 0"
-              class="border border-dashed border-default bg-muted px-4 py-20 text-center rounded-xl"
+              icon="i-lucide-bookmark-x"
+              :title="templateItems.length ? tl('workouts_empty_filtered') : tl('workouts_empty')"
+              :description="
+                templateItems.length
+                  ? tl('workouts_empty_filtered_desc')
+                  : tl('workouts_empty_desc')
+              "
             >
-              <UIcon name="i-lucide-bookmark-x" class="w-12 h-12 text-dimmed mb-4" />
-              <h3 class="text-base font-semibold text-highlighted">
-                {{ templateItems.length ? tl('workouts_empty_filtered') : tl('workouts_empty') }}
-              </h3>
-              <p class="text-sm text-muted max-w-xs mx-auto mb-6">
-                {{
-                  templateItems.length
-                    ? tl('workouts_empty_filtered_desc')
-                    : tl('workouts_empty_desc')
-                }}
-              </p>
               <UButton
-                color="neutral"
-                variant="outline"
                 @click="
                   () => {
                     void createNewTemplate()
@@ -261,7 +254,7 @@
               >
                 {{ tl('workouts_create_first') }}
               </UButton>
-            </div>
+            </UiEmptyState>
 
             <div
               v-else-if="librarySource !== 'all'"
@@ -270,7 +263,7 @@
               <UCard
                 v-for="template in filteredTemplates"
                 :key="template.id"
-                class="group cursor-pointer transition-all hover:"
+                class="group cursor-pointer transition-colors hover:ring-accented"
                 :ui="{
                   ...mobileListCardUi,
                   header: 'px-4 py-3 sm:px-4',
@@ -294,12 +287,14 @@
                         class="mt-0.5 h-4 w-4 shrink-0 text-primary"
                       />
                       <div class="min-w-0">
-                        <div class="truncate text-sm font-semibold leading-snug text-highlighted">
+                        <div
+                          class="line-clamp-2 text-sm font-semibold leading-snug text-highlighted"
+                        >
                           {{ template.title }}
                         </div>
                         <div class="mt-2 flex min-h-6 flex-wrap items-center gap-1.5">
                           <UBadge
-                            v-if="template.ownerScope"
+                            v-if="isCoachingMode && template.ownerScope"
                             color="primary"
                             variant="outline"
                             size="xs"
@@ -323,8 +318,8 @@
                           <UBadge
                             v-for="tag in (template.tags || []).slice(0, 2)"
                             :key="tag"
-                            color="primary"
-                            variant="subtle"
+                            color="neutral"
+                            variant="soft"
                             size="xs"
                             class="font-medium"
                           >
@@ -391,15 +386,12 @@
 
                 <template #footer>
                   <div class="flex items-center justify-between gap-3 text-xs text-muted">
-                    <div class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+                    <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                       <div class="flex items-center gap-1 whitespace-nowrap">
                         <UIcon name="i-lucide-clock" class="h-3.5 w-3.5" />
                         {{ Math.round(template.durationSec / 60) }}m
                       </div>
-                      <div
-                        v-if="template.tss"
-                        class="flex items-center gap-1 whitespace-nowrap text-warning"
-                      >
+                      <div v-if="template.tss" class="flex items-center gap-1 whitespace-nowrap">
                         <UIcon name="i-lucide-zap" class="h-3.5 w-3.5" />
                         {{ Math.round(template.tss) }} TSS
                       </div>
@@ -452,7 +444,7 @@
                   <UCard
                     v-for="template in group.items"
                     :key="template.id"
-                    class="group cursor-pointer transition-all hover:"
+                    class="group cursor-pointer transition-colors hover:ring-accented"
                     :ui="{
                       ...mobileListCardUi,
                       header: 'px-4 py-3 sm:px-4',
@@ -477,12 +469,13 @@
                           />
                           <div class="min-w-0">
                             <div
-                              class="truncate text-sm font-semibold leading-snug text-highlighted"
+                              class="line-clamp-2 text-sm font-semibold leading-snug text-highlighted"
                             >
                               {{ template.title }}
                             </div>
                             <div class="mt-2 flex min-h-6 flex-wrap items-center gap-1.5">
                               <UBadge
+                                v-if="isCoachingMode"
                                 color="primary"
                                 variant="outline"
                                 size="xs"
@@ -526,14 +519,14 @@
 
                     <template #footer>
                       <div class="flex items-center justify-between gap-3 text-xs text-muted">
-                        <div class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+                        <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                           <div class="flex items-center gap-1 whitespace-nowrap">
                             <UIcon name="i-lucide-clock" class="h-3.5 w-3.5" />
                             {{ Math.round(template.durationSec / 60) }}m
                           </div>
                           <div
                             v-if="template.tss"
-                            class="flex items-center gap-1 whitespace-nowrap text-warning"
+                            class="flex items-center gap-1 whitespace-nowrap"
                           >
                             <UIcon name="i-lucide-zap" class="h-3.5 w-3.5" />
                             {{ Math.round(template.tss) }} TSS
@@ -570,7 +563,7 @@
     :description="tl('workouts_template_desc')"
   >
     <template #body>
-      <div class="p-6">
+      <div>
         <WorkoutTemplateEditor
           :template="editingTemplate"
           :owner-scope="
@@ -589,7 +582,7 @@
     :description="useSessionDescription"
   >
     <template #body>
-      <div class="p-4">
+      <div>
         <UFormField :label="t('library_use_session_date')">
           <UInput v-model="useSessionDate" type="date" />
         </UFormField>
@@ -599,7 +592,7 @@
       <div class="flex w-full justify-end gap-3">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isUseSessionModalOpen = false
@@ -632,7 +625,7 @@
       <div class="flex justify-end gap-3 w-full">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isDeleteModalOpen = false
@@ -659,7 +652,7 @@
     :title="folderModalMode === 'rename' ? tl('workouts_rename_folder') : tl('workouts_new_folder')"
   >
     <template #body>
-      <div class="space-y-4 p-4">
+      <div class="space-y-4">
         <UFormField :label="tl('workouts_folder_name')">
           <UInput v-model="folderFormName" :placeholder="tl('workouts_folder_placeholder')" />
         </UFormField>
@@ -669,7 +662,7 @@
       <div class="flex w-full justify-end gap-3">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isFolderModalOpen = false
@@ -701,7 +694,7 @@
       <div class="flex w-full justify-end gap-3">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isDeleteFolderModalOpen = false
@@ -725,7 +718,7 @@
 
   <UModal v-model:open="isMoveTemplatesModalOpen" :title="tl('workouts_move_to_folder_title')">
     <template #body>
-      <div class="p-4">
+      <div>
         <WorkoutFolderSelector
           :title="tl('workouts_choose_destination')"
           :tree="folderTree"
@@ -741,7 +734,7 @@
       <div class="flex w-full justify-end gap-3">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isMoveTemplatesModalOpen = false
@@ -771,7 +764,7 @@
     :title="tl('workouts_folders')"
   >
     <template #body>
-      <div class="p-4">
+      <div>
         <WorkoutFolderSelector
           :title="tl('workouts_library_title')"
           :tree="folderTree"

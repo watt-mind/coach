@@ -118,18 +118,14 @@
           <USkeleton v-for="i in 5" :key="i" class="h-24 w-full rounded-xl" />
         </div>
 
-        <div
+        <UiEmptyState
           v-else-if="notifications.length === 0 && !error"
-          class="py-24 text-center px-1 sm:px-0"
-        >
-          <UIcon name="i-lucide-bell-off" class="w-16 h-16 text-dimmed mx-auto mb-4" />
-          <h2 class="text-lg font-semibold text-highlighted">
-            {{ tr('notifications_empty_title', 'All caught up!') }}
-          </h2>
-          <p class="text-muted mt-2">
-            {{ tr('notifications_empty_desc', "You don't have any notifications right now.") }}
-          </p>
-        </div>
+          icon="i-lucide-bell-off"
+          :title="tr('notifications_empty_title', 'All caught up!')"
+          :description="
+            tr('notifications_empty_desc', 'You don\'t have any notifications right now.')
+          "
+        />
 
         <div v-else class="space-y-3 sm:space-y-3">
           <UCard

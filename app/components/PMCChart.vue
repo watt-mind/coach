@@ -1,5 +1,5 @@
 <template>
-  <div class="pmc-chart h-full w-full min-h-[300px]">
+  <div class="pmc-chart h-full w-full">
     <div v-if="loading" class="flex justify-center items-center h-full min-h-[300px]">
       <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
     </div>
@@ -94,7 +94,7 @@
             }}{{ (pmcData.summary?.currentTSB ?? 0).toFixed(1) }}
           </div>
           <div class="mt-1 text-xs font-medium capitalize text-muted">
-            {{ pmcData.summary?.formStatus }}
+            {{ enumLabel(pmcData.summary?.formStatus) }}
           </div>
         </div>
 
@@ -118,8 +118,10 @@
         </div>
       </div>
 
+      <p v-if="!hasLoad" class="py-8 text-center text-sm text-muted">{{ t('chart_empty') }}</p>
+
       <!-- Chart Area -->
-      <div class="flex-1 min-h-[300px] relative">
+      <div v-if="hasLoad" class="flex-1 min-h-[300px] relative">
         <Line
           :key="`pmc-chart-${chartSettings.smooth}-${chartSettings.yScale}`"
           :data="chartData"
@@ -131,18 +133,19 @@
 
       <!-- Legend -->
       <div
+        v-if="hasLoad"
         class="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 mt-4 pt-4 border-t border-default"
       >
         <div class="flex items-center gap-2">
-          <div class="w-1.5 h-1.5 rounded-full bg-blue-500" />
+          <div class="w-1.5 h-1.5 rounded-full bg-data-blue" />
           <span class="text-xs font-medium text-muted">{{ t('pmc_fitness') }}</span>
         </div>
         <div class="flex items-center gap-2">
-          <div class="w-1.5 h-1.5 rounded-full bg-[#f0641e]" />
+          <div class="w-1.5 h-1.5 rounded-full bg-data-orange" />
           <span class="text-xs font-medium text-muted">{{ t('pmc_fatigue') }}</span>
         </div>
         <div class="flex items-center gap-2">
-          <div class="w-1.5 h-1.5 rounded-full bg-[#f2a20c]" />
+          <div class="w-1.5 h-1.5 rounded-full bg-data-amber" />
           <span class="text-xs font-medium text-muted">{{ t('pmc_form') }}</span>
         </div>
       </div>
@@ -200,7 +203,7 @@
           <div class="flex justify-end pt-2">
             <UButton
               color="neutral"
-              variant="ghost"
+              variant="outline"
               class="font-semibold text-xs"
               @click="
                 () => {
@@ -218,6 +221,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { Line } from 'vue-chartjs'
   import { useTranslate } from '@tolgee/vue'
   import { ChartDataLabels } from '~/utils/chart-data-labels'
@@ -237,6 +241,8 @@
     Legend,
     Filler
   } from 'chart.js'
+
+  const { enumLabel } = useEnumLabel()
 
   ChartJS.register(
     CategoryScale,
@@ -381,10 +387,12 @@
   }
 
   function getFormStatusBg(tsb: number) {
-    if (tsb >= 5) return 'bg-emerald-500'
-    if (tsb >= -10) return 'bg-amber-500'
-    return 'bg-red-500'
+    if (tsb >= 5) return 'bg-success'
+    if (tsb >= -10) return 'bg-warning'
+    return 'bg-error'
   }
+
+  const hasLoad = computed(() => (pmcData.value?.data || []).some((day: any) => day.ctl || day.atl))
 
   // Chart data computed property
   const chartData = computed(() => {
@@ -466,21 +474,15 @@
 
           return true
         },
-        color: '#94a3b8',
         align: 'top' as const,
         anchor: 'end' as const,
         offset: 4,
-        font: { size: 9, weight: 'bold' as const },
+        font: { size: 9, weight: 500 },
         formatter: (value: any) => Math.round(value)
       },
       tooltip: {
-        backgroundColor: theme.isDark.value ? '#111827' : '#ffffff',
-        titleColor: theme.isDark.value ? '#f3f4f6' : '#111827',
-        bodyColor: theme.isDark.value ? '#d1d5db' : '#374151',
-        borderColor: theme.isDark.value ? '#374151' : '#e5e7eb',
-        borderWidth: 1,
-        padding: 12,
-        titleFont: { size: 12, weight: 'bold' as const },
+        ...theme.colors.value.chartTooltip,
+        titleFont: { size: 12, weight: 500 },
         bodyFont: { size: 11 },
         displayColors: true,
         mode: 'index' as const,
@@ -513,8 +515,7 @@
       x: {
         grid: { display: false },
         ticks: {
-          color: '#94a3b8',
-          font: { size: 10, weight: 'bold' as const },
+          font: { size: 10, weight: 500 },
           maxTicksLimit: 8,
           autoSkip: true
         },
@@ -524,12 +525,10 @@
         min: chartSettings.value.yScale === 'fixed' ? chartSettings.value.yMin || 0 : undefined,
         position: 'right' as const,
         grid: {
-          color: theme.isDark.value ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)',
           drawTicks: false
         },
         ticks: {
-          color: '#94a3b8',
-          font: { size: 10, weight: 'bold' as const },
+          font: { size: 10, weight: 500 },
           maxTicksLimit: 6
         },
         border: { display: false }

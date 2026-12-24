@@ -109,7 +109,7 @@
         <div class="flex gap-2 ml-auto">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isOpen = false

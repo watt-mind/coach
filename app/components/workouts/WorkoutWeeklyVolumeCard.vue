@@ -6,7 +6,7 @@
     }"
   >
     <template #header>
-      <div class="flex items-start justify-between gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <h3 class="text-base font-semibold text-highlighted">
           {{ t('card_weekly_volume_trend') }}
         </h3>

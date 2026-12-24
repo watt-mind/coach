@@ -6,15 +6,15 @@
     }"
   >
     <template #header>
-      <div class="flex items-center justify-between">
-        <h2 class="text-lg font-semibold text-highlighted">Intensity Distribution</h2>
-        <div class="flex gap-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-base font-semibold text-highlighted">{{ t('intensity_dist_title') }}</h2>
+        <div class="flex w-full items-center gap-2 sm:w-auto">
           <USelectMenu
             v-model="scope"
             :items="scopeOptions"
             value-key="value"
             label-key="label"
-            class="w-40 sm:w-52"
+            class="min-w-0 flex-1 sm:w-52 sm:flex-none"
             size="xs"
             color="neutral"
             variant="outline"
@@ -22,7 +22,7 @@
           <USelect
             v-model="period"
             :items="periodOptions"
-            class="w-32 sm:w-36"
+            class="min-w-0 flex-1 sm:w-36 sm:flex-none"
             size="xs"
             color="neutral"
             variant="outline"
@@ -48,7 +48,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import WeeklyZoneChart from '~/components/WeeklyZoneChart.vue'
+
+  const { t } = useTranslate('performance')
 
   defineProps<{
     settings: any

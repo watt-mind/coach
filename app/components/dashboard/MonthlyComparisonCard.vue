@@ -70,7 +70,7 @@
           variant="outline"
         />
 
-        <UTabs v-model="viewMode" :items="viewModeOptions" size="xs" class="w-36" />
+        <UTabs v-model="viewMode" :items="viewModeOptions" size="xs" class="w-auto min-w-36" />
       </div>
 
       <!-- Chart Container -->
@@ -537,7 +537,6 @@
         position: 'right' as const,
         beginAtZero: true,
         grid: {
-          color: theme.isDark.value ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)',
           drawTicks: false
         },
         ticks: {

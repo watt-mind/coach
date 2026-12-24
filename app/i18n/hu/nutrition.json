@@ -2,7 +2,6 @@
   "active_plan_desc_current": "Rögzítsd a heti frissítésedet",
   "active_plan_desc_history": "Tekintsd át a korábbi frissítési stratégiádat",
   "active_plan_header": "Aktív terv",
-  "branding_subtitle": "Anyagcsere-stratégia és frissítési periodizáció",
   "branding_title": "Táplálkozás",
   "card1_cue": "Amit kapsz: aktuális szint, trend és következő lépés.",
   "card1_desc": "Élő glikogénbecslés az aktuális napodra. Segít megérteni, mennyire állsz készen az intenzív munkára, és elkerülni az energiahiányt a kulcsedzések előtt.",
@@ -119,7 +118,6 @@
   "threshold_label": "Küszöbvonal: 35%",
   "history_page_title": "Táplálkozás",
   "history_meta_description": "Kövesd nyomon a tápanyagbevitelt, a kalóriacélokat és a makrók megoszlását a Yazio-integrációval.",
-  "history_subtitle": "Kövesd a napi táplálkozásodat és a minőségi pontszámokat",
   "history_nav_insights": "Észrevételek",
   "history_nav_insights_short": "AI",
   "history_nav_analyze": "Elemzés",
@@ -704,5 +702,6 @@
   "calories_consumed": "Bevitt kalória",
   "calorie_goal": "Kalóriacél",
   "nutrition_score": "Táplálkozási pontszám",
-  "water_liters": "Víz (liter)"
+  "water_liters": "Víz (liter)",
+  "chart_empty": "Még nincs adat"
 }

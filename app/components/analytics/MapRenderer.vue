@@ -39,7 +39,7 @@
             :lat-lng="scrubPoint"
             :radius="8"
             :color="'white'"
-            :fill-color="'#0a9150'"
+            :fill-color="chartColors.green"
             :fill-opacity="1"
             :weight="3"
             class="z-[2000]"
@@ -51,7 +51,7 @@
             :lat-lng="startPoint"
             :radius="5"
             :color="'white'"
-            :fill-color="'#0a9150'"
+            :fill-color="chartColors.green"
             :fill-opacity="1"
             :weight="2"
           />
@@ -60,7 +60,7 @@
             :lat-lng="endPoint"
             :radius="5"
             :color="'white'"
-            :fill-color="'#e0362c'"
+            :fill-color="chartColors.red"
             :fill-opacity="1"
             :weight="2"
           />

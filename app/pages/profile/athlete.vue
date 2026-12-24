@@ -612,35 +612,31 @@
           </div>
         </div>
 
-        <div v-else class="text-center py-20">
-          <p class="text-toned">
-            {{ isViewingHistorical ? t('athlete_not_found_date') : t('athlete_not_found') }}
-          </p>
-          <div v-if="isViewingHistorical" class="mt-4">
-            <UButton
-              color="primary"
-              @click="
-                () => {
-                  void resetToLatest()
-                }
-              "
-            >
-              {{ t('athlete_view_latest_profile') }}
-            </UButton>
-          </div>
-          <div v-else class="mt-4">
-            <UButton
-              :loading="userStore.generating"
-              @click="
-                () => {
-                  void generateNewProfile()
-                }
-              "
-            >
-              {{ t('athlete_generate') }}
-            </UButton>
-          </div>
-        </div>
+        <UiEmptyState
+          v-else
+          icon="i-lucide-user"
+          :title="isViewingHistorical ? t('athlete_not_found_date') : t('athlete_not_found')"
+        >
+          <UButton
+            v-if="isViewingHistorical"
+            @click="
+              () => {
+                void resetToLatest()
+              }
+            "
+            >{{ t('athlete_view_latest_profile') }}</UButton
+          >
+          <UButton
+            v-else
+            :loading="userStore.generating"
+            @click="
+              () => {
+                void generateNewProfile()
+              }
+            "
+            >{{ t('athlete_generate') }}</UButton
+          >
+        </UiEmptyState>
       </div>
     </template>
 
@@ -696,7 +692,7 @@
       <UButton
         :label="t('athlete_close')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isShareModalOpen = false

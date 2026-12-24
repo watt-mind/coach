@@ -259,7 +259,7 @@
         type: 'line',
         label: t.value('chart_rhr_title'),
         data: data.map((w) => Math.round(w.restingHr)),
-        borderColor: theme.isDark.value ? 'rgb(113, 113, 122)' : 'rgb(161, 161, 170)',
+        borderColor: theme.colors.value.chartMuted,
         backgroundColor: 'transparent',
         borderWidth: 1.5,
         tension: settings.value.smooth ? 0.4 : 0,
@@ -276,7 +276,7 @@
         label: t.value('overview_range_upper'),
         data: upperBands,
         borderColor: 'transparent',
-        backgroundColor: theme.isDark.value ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.05)',
+        backgroundColor: theme.colors.value.chartGrid,
         pointRadius: 0,
         fill: false,
         tension: settings.value.smooth ? 0.4 : 0,
@@ -287,7 +287,7 @@
         label: t.value('overview_normal_range'),
         data: lowerBands,
         borderColor: 'transparent',
-        backgroundColor: theme.isDark.value ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.05)',
+        backgroundColor: theme.colors.value.chartGrid,
         pointRadius: 0,
         fill: '-1',
         tension: settings.value.smooth ? 0.4 : 0,
@@ -364,7 +364,6 @@
             item.text !== t.value('overview_range_upper') &&
             item.text !== t.value('overview_normal_range') &&
             item.text !== t.value('chart_sleep_title'),
-          color: '#94a3b8',
           font: { size: 10, weight: 500 },
           usePointStyle: true,
           boxWidth: 6
@@ -375,7 +374,6 @@
           // Only show for HRV dataset (index 1) if enabled
           return settings.value.showLabels && context.datasetIndex === 1
         },
-        color: theme.isDark.value ? '#94a3b8' : '#64748b',
         align: 'top' as const,
         anchor: 'end' as const,
         offset: 4,
@@ -386,12 +384,7 @@
         formatter: (value: any) => Math.round(value)
       },
       tooltip: {
-        backgroundColor: theme.isDark.value ? '#111827' : '#ffffff',
-        titleColor: theme.isDark.value ? '#f3f4f6' : '#111827',
-        bodyColor: theme.isDark.value ? '#d1d5db' : '#374151',
-        borderColor: theme.isDark.value ? '#374151' : '#e5e7eb',
-        borderWidth: 1,
-        padding: 12,
+        ...theme.colors.value.chartTooltip,
         callbacks: {
           label: (context: any) => {
             if (
@@ -457,7 +450,6 @@
       x: {
         grid: { display: false },
         ticks: {
-          color: '#94a3b8',
           font: { size: 10, weight: 500 },
           maxTicksLimit: 8,
           autoSkip: true
@@ -473,11 +465,10 @@
         title: {
           display: settings.value.showAxisTitles !== false,
           text: 'HRV (ms)',
-          color: '#94a3b8',
           font: { size: 10, weight: 500 }
         },
-        grid: { color: theme.isDark.value ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)' },
-        ticks: { color: '#94a3b8' }
+        grid: { color: theme.colors.value.chartGrid },
+        ticks: {}
       },
       y1: {
         type: 'linear' as const,
@@ -487,11 +478,10 @@
         title: {
           display: settings.value.showAxisTitles !== false,
           text: 'RHR (bpm)',
-          color: '#94a3b8',
           font: { size: 10, weight: 500 }
         },
         grid: { drawOnChartArea: false },
-        ticks: { color: '#94a3b8' }
+        ticks: {}
       },
       y2: {
         type: 'linear' as const,

@@ -254,7 +254,7 @@
             {{ t('danger_export_desc') }}
           </p>
           <UButton
-            color="error"
+            color="neutral"
             variant="outline"
             icon="i-lucide-download"
             :loading="exportingData"
@@ -286,7 +286,7 @@
         <div class="flex gap-2 justify-end w-full">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isClearScheduleModalOpen = false
@@ -324,7 +324,7 @@
         <div class="flex gap-2 justify-end w-full">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isClearPastScheduleModalOpen = false
@@ -362,7 +362,7 @@
         <div class="flex gap-2 justify-end w-full">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isClearOrphanedScheduleModalOpen = false
@@ -399,7 +399,7 @@
         <div class="flex gap-2 justify-end w-full">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isWipeProfilesModalOpen = false
@@ -436,7 +436,7 @@
         <div class="flex gap-2 justify-end w-full">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isWipeAnalysisModalOpen = false
@@ -476,7 +476,7 @@
         <div class="flex gap-2 justify-end w-full">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isWipeSyncedActivitiesModalOpen = false
@@ -516,7 +516,7 @@
         <div class="flex gap-2 justify-end w-full">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isWipeWellnessModalOpen = false
@@ -556,7 +556,7 @@
         <div class="flex gap-2 justify-end w-full">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isWipeNutritionModalOpen = false
@@ -600,7 +600,7 @@
         <div class="flex gap-2 justify-end w-full">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isDeleteAccountModalOpen = false

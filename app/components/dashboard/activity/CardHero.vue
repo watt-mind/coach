@@ -14,7 +14,7 @@
           <h3
             class="text-sm font-medium text-highlighted transition-colors group-hover:text-primary"
           >
-            {{ item.title }}
+            {{ item.type === 'wellness' ? t('activity_wellness_check') : item.title }}
           </h3>
           <UiDataAttribution
             v-if="item.source === 'garmin'"
@@ -41,7 +41,9 @@
     <div class="flex items-center gap-4 sm:gap-6 ml-7 mt-3 flex-wrap">
       <div v-for="metric in secondaryMetrics" :key="metric.label" class="flex flex-col gap-0.5">
         <div class="flex items-center gap-1.5">
-          <span class="text-xs font-medium text-muted leading-none">{{ metric.label }}</span>
+          <span class="text-xs font-medium text-muted leading-none">{{
+            metricLabel(metric.label)
+          }}</span>
         </div>
         <span class="text-xs font-medium text-highlighted">{{ metric.value }}</span>
       </div>
@@ -59,6 +61,15 @@
   }>()
 
   const { t } = useTranslate('dashboard')
+
+  // The API names metrics in English; these are the ones it sends for a wellness entry.
+  const METRIC_KEYS: Record<string, string> = {
+    Sleep: 'activity_metric_sleep',
+    Stress: 'activity_metric_stress',
+    Fatigue: 'activity_metric_fatigue',
+    Mood: 'activity_metric_mood'
+  }
+  const metricLabel = (label: string) => (METRIC_KEYS[label] ? t.value(METRIC_KEYS[label]!) : label)
 
   defineEmits(['click'])
 

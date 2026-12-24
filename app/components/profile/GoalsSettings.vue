@@ -54,21 +54,13 @@
       <USkeleton v-for="i in 2" :key="i" class="h-32 w-full" />
     </div>
 
-    <div
+    <UiEmptyState
       v-else-if="goals.length === 0 && !showWizard"
-      class="text-center py-12 border-2 border-dashed border-default rounded-lg"
+      icon="i-lucide-trophy"
+      :title="t('goals_settings_empty_title')"
+      :description="t('goals_settings_empty_description')"
     >
-      <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-elevated mb-4">
-        <UIcon name="i-lucide-trophy" class="w-6 h-6 text-dimmed" />
-      </div>
-      <h3 class="text-base font-semibold text-highlighted">
-        {{ t('goals_settings_empty_title') }}
-      </h3>
-      <p class="text-muted mt-1 mb-6">
-        {{ t('goals_settings_empty_description') }}
-      </p>
       <UButton
-        color="primary"
         @click="
           () => {
             showWizard = true
@@ -76,7 +68,7 @@
         "
         >{{ t('goals_settings_create_first') }}</UButton
       >
-    </div>
+    </UiEmptyState>
 
     <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-4">
       <GoalCard

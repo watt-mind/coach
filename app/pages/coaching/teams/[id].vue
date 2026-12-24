@@ -41,7 +41,7 @@
         </p>
       </div>
 
-      <div v-else class="p-0 sm:p-6 space-y-6">
+      <div v-else class="space-y-6 pt-2">
         <!-- Team Header Card -->
         <div class="px-1 sm:px-0">
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
@@ -120,7 +120,7 @@
         </div>
 
         <!-- Dashboard Content -->
-        <UTabs :items="tabs" class="w-full">
+        <UTabs :items="tabs" class="w-full" :ui="{ leadingIcon: 'hidden sm:block' }">
           <!-- Roster Tab -->
           <template #roster>
             <div class="space-y-6 pt-4">
@@ -664,7 +664,7 @@
       <UButton
         :label="t('team_action_cancel', 'Cancel')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isInviteModalOpen = false
@@ -845,7 +845,7 @@
       <UButton
         :label="t('team_action_cancel', 'Cancel')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         block
         @click="
           () => {

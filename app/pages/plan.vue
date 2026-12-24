@@ -109,22 +109,14 @@
         </div>
 
         <!-- No Plan State / Onboarding -->
-        <div v-else class="max-w-4xl mx-auto text-center py-8 sm:py-12">
-          <div class="bg-default rounded-xl border border-default p-6 sm:p-10">
-            <div
-              class="w-16 h-16 sm:w-20 sm:h-20 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-6"
-            >
-              <UIcon name="i-lucide-trophy" class="w-8 h-8 sm:w-10 sm:h-10 text-primary" />
-            </div>
-            <h2 class="text-lg font-semibold text-highlighted mb-3">{{ t('page_empty_title') }}</h2>
-            <p class="text-base sm:text-lg text-muted mb-8 max-w-lg mx-auto">
-              {{ t('page_empty_description') }}
-            </p>
-            <UButton size="xl" color="primary" @click.stop="openWizard">
-              {{ t('page_create_training_plan') }}
-            </UButton>
-          </div>
-        </div>
+        <UiEmptyState
+          v-else
+          icon="i-lucide-trophy"
+          :title="t('page_empty_title')"
+          :description="t('page_empty_description')"
+        >
+          <UButton @click.stop="openWizard">{{ t('page_create_training_plan') }}</UButton>
+        </UiEmptyState>
 
         <!-- Plan Wizard Modal -->
         <!-- Only render if explicitly open to prevent ghost clicks -->
@@ -136,7 +128,7 @@
           :description="t('page_wizard_description')"
         >
           <template #body>
-            <div class="p-6">
+            <div>
               <PlanWizard @close="showWizard = false" @plan-created="onPlanCreated" />
             </div>
           </template>
@@ -168,7 +160,7 @@
             <UButton
               :label="t('page_close')"
               color="neutral"
-              variant="ghost"
+              variant="outline"
               @click="
                 () => {
                   isShareModalOpen = false
@@ -188,7 +180,7 @@
             <div class="flex justify-end gap-2 w-full">
               <UButton
                 color="neutral"
-                variant="ghost"
+                variant="outline"
                 @click="
                   () => {
                     isArchiveModalOpen = false

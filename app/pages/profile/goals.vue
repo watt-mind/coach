@@ -418,15 +418,14 @@
     <template #body>
       <div class="space-y-4 sm:space-y-6">
         <!-- Page Header -->
-        <div v-if="!showWizard" class="px-1 sm:px-0">
+        <div
+          v-if="!showWizard"
+          class="flex flex-wrap items-center justify-between gap-3 px-1 sm:px-0"
+        >
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('page_title') }}
           </h1>
-        </div>
-
-        <div class="space-y-6">
-          <!-- AI Features Section -->
-          <div v-if="!showWizard" class="flex gap-3 px-1 sm:px-0">
+          <div class="flex gap-2">
             <UButton
               color="neutral"
               variant="outline"
@@ -459,7 +458,9 @@
               {{ t('page_review') }}
             </UButton>
           </div>
+        </div>
 
+        <div class="space-y-6">
           <!-- AI Suggestions Section -->
           <UCard
             v-if="showSuggestions && !showWizard"
@@ -1002,24 +1003,13 @@
             <USkeleton v-for="i in 2" :key="i" class="h-32 w-full rounded-xl" />
           </div>
 
-          <div
+          <UiEmptyState
             v-else-if="goals.length === 0 && !showWizard"
-            class="text-center py-12 border border-dashed border-default rounded-xl px-4"
+            icon="i-lucide-trophy"
+            :title="t('page_empty_title')"
+            :description="t('page_empty_desc')"
           >
-            <div
-              class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary/10 mb-4"
-            >
-              <UIcon name="i-lucide-trophy" class="w-8 h-8 text-primary" />
-            </div>
-            <h3 class="text-base font-semibold text-highlighted">
-              {{ t('page_empty_title') }}
-            </h3>
-            <p class="text-muted mt-2 mb-6 max-w-md mx-auto">
-              {{ t('page_empty_desc') }}
-            </p>
             <UButton
-              color="primary"
-              size="lg"
               icon="i-lucide-plus"
               @click="
                 () => {
@@ -1029,7 +1019,7 @@
             >
               {{ t('page_create_first') }}
             </UButton>
-          </div>
+          </UiEmptyState>
 
           <div
             v-else-if="!showWizard"

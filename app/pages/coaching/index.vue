@@ -26,7 +26,7 @@
           </div>
 
           <!-- Quick Actions Utility Bar -->
-          <div class="flex items-center gap-2 overflow-x-auto pb-2 md:pb-0 scrollbar-hide">
+          <div class="flex flex-wrap items-center gap-2">
             <UButton
               color="primary"
               variant="solid"
@@ -155,7 +155,9 @@
               />
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <div
+              class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3 2xl:grid-cols-4"
+            >
               <UCard
                 v-for="athlete in overviewData.athletes.slice(0, 8)"
                 :key="athlete.id"
@@ -171,7 +173,7 @@
                   <UAvatar :src="athlete.image" :alt="athlete.name" size="md" />
                   <div class="flex-1 min-w-0">
                     <p
-                      class="font-semibold text-sm truncate group-hover:text-primary transition-colors"
+                      class="line-clamp-2 break-words text-sm font-semibold transition-colors group-hover:text-primary"
                     >
                       {{ athlete.name }}
                     </p>
@@ -280,10 +282,10 @@
   }
 
   function getMiniStatusClass(status: string) {
-    if (status === 'completed' || status === 'unscheduled_completed') return 'bg-green-500'
-    if (status === 'partially_completed') return 'bg-yellow-500'
-    if (status === 'missed') return 'bg-orange-500'
-    if (status === 'planned') return 'bg-blue-500'
+    if (status === 'completed' || status === 'unscheduled_completed') return 'bg-success'
+    if (status === 'partially_completed') return 'bg-data-amber'
+    if (status === 'missed') return 'bg-data-orange'
+    if (status === 'planned') return 'bg-data-blue'
     return 'bg-accented'
   }
 

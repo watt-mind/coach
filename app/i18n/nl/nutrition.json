@@ -2,7 +2,6 @@
   "active_plan_desc_current": "Leg je voeding voor de week vast",
   "active_plan_desc_history": "Bekijk je eerdere voedingsstrategie",
   "active_plan_header": "Actief plan",
-  "branding_subtitle": "Metabole strategie en voedingsperiodisering",
   "branding_title": "Voeding",
   "card1_cue": "Wat je krijgt: huidig niveau, trend en volgende actie.",
   "card1_desc": "Een live glycogeenschatting voor de huidige dag. Zo zie je of je klaar bent voor intensief werk en voorkom je dat je te weinig eet voor belangrijke sessies.",
@@ -119,7 +118,6 @@
   "threshold_label": "Drempellijn: 35%",
   "history_page_title": "Voeding",
   "history_meta_description": "Volg je voedingsinname, caloriedoelen en macroverdeling met de Yazio-integratie.",
-  "history_subtitle": "Volg je dagelijkse voeding en kwaliteitsscores",
   "history_nav_insights": "Inzichten",
   "history_nav_insights_short": "AI",
   "history_nav_analyze": "Analyseren",
@@ -704,5 +702,6 @@
   "calories_consumed": "Ingenomen calorieën",
   "calorie_goal": "Caloriedoel",
   "nutrition_score": "Voedingsscore",
-  "water_liters": "Water (liter)"
+  "water_liters": "Water (liter)",
+  "chart_empty": "Nog geen gegevens"
 }

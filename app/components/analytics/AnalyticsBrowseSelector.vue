@@ -147,12 +147,8 @@
       class="max-h-[calc(100vh-220px)] space-y-2 overflow-y-auto pr-1"
     >
       <button
-        class="w-full rounded-xl border p-3 text-left transition hover:border-primary/50"
-        :class="
-          selectedAthleteIds.length === 0
-            ? 'border-primary/60 bg-primary/5'
-            : 'border-default bg-default'
-        "
+        class="w-full rounded-lg p-3 text-left transition-colors"
+        :class="selectedAthleteIds.length === 0 ? 'bg-primary/10' : 'hover:bg-muted'"
         @click="
           () => {
             void emit('selectSingleAthlete', null)
@@ -182,12 +178,8 @@
       <button
         v-for="rel in filteredAthletes"
         :key="rel.athleteId"
-        class="w-full rounded-xl border p-3 text-left transition hover:border-primary/50"
-        :class="
-          selectedAthleteIds.includes(rel.athleteId)
-            ? 'border-primary/60 bg-primary/5'
-            : 'border-default bg-default'
-        "
+        class="w-full rounded-lg p-3 text-left transition-colors"
+        :class="selectedAthleteIds.includes(rel.athleteId) ? 'bg-primary/10' : 'hover:bg-muted'"
         @click="
           () => {
             rosterMode === 'compare'
@@ -274,12 +266,8 @@
         <button
           v-for="widget in group.widgets"
           :key="widget.id"
-          class="w-full rounded-xl border p-3 text-left transition hover:border-primary/50"
-          :class="
-            selectedWidgetId === widget.id
-              ? 'border-primary/60 bg-primary/5'
-              : 'border-default bg-default'
-          "
+          class="w-full rounded-lg p-3 text-left transition-colors"
+          :class="selectedWidgetId === widget.id ? 'bg-primary/10' : 'hover:bg-muted'"
           @click="
             () => {
               void emit('selectWidget', widget)
@@ -323,12 +311,8 @@
         <button
           v-for="widget in filteredCustomWidgets"
           :key="widget.id"
-          class="w-full rounded-xl border p-3 text-left transition hover:border-primary/50"
-          :class="
-            selectedWidgetId === widget.id
-              ? 'border-primary/60 bg-primary/5'
-              : 'border-default bg-default'
-          "
+          class="w-full rounded-lg p-3 text-left transition-colors"
+          :class="selectedWidgetId === widget.id ? 'bg-primary/10' : 'hover:bg-muted'"
           @click="
             () => {
               void emit('selectWidget', widget)

@@ -114,7 +114,7 @@
     <div class="flex justify-end gap-3 pt-4 border-t border-default">
       <UButton
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             void emit('cancel')

@@ -66,7 +66,7 @@
           <UButton
             ref="cancelButton"
             color="neutral"
-            variant="ghost"
+            variant="outline"
             :label="t('act_as_confirm_cancel')"
             @click="
               () => {

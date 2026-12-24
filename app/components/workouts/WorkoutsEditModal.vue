@@ -371,7 +371,7 @@
             <UButton
               :label="t('editor_cancel')"
               color="neutral"
-              variant="ghost"
+              variant="outline"
               @click="
                 () => {
                   isOpen = false

@@ -562,7 +562,7 @@
     :title="createMode === 'note' ? t('architect_create_note') : t('architect_create_workout')"
   >
     <template #body>
-      <div class="space-y-4 p-4">
+      <div class="space-y-4">
         <UFormField
           :label="createMode === 'note' ? t('architect_note_title') : t('architect_workout_title')"
         >
@@ -598,7 +598,7 @@
       <div class="flex justify-end gap-2 p-4 pt-0">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isCreateModalOpen = false

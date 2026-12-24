@@ -22,6 +22,8 @@
   import { ensureChartJsAnnotationDefaults } from '~/utils/chartjs-annotation'
   import type { EnergyPoint, AthleteJourneyEvent } from '~/types/nutrition'
 
+  const theme = useTheme()
+
   const { t } = useTranslate('nutrition')
 
   ChartJS.register(
@@ -261,9 +263,9 @@
       plugins: {
         legend: { display: false },
         tooltip: {
-          backgroundColor: 'rgba(0,0,0,0.8)',
+          ...theme.colors.value.chartTooltip,
           padding: 12,
-          titleFont: { size: 14, weight: 'bold' as const },
+          titleFont: { size: 14, weight: 500 },
           bodyFont: { size: 12 },
           callbacks: {
             label: (context: any) => {
@@ -333,14 +335,14 @@
               display: chartSettings.value.showNowLine && nowIndex >= 0,
               xMin: nowIndex >= 0 ? nowIndex : undefined,
               xMax: nowIndex >= 0 ? nowIndex : undefined,
-              borderColor: 'rgba(156, 163, 175, 0.8)',
+              borderColor: theme.colors.value.chartMuted,
               borderWidth: 1.5,
               label: {
                 content: t.value('chart_now'),
                 display: true,
                 position: 'start' as const,
-                backgroundColor: 'rgba(0,0,0,0.5)',
-                font: { size: 9, weight: 'bold' as const }
+                backgroundColor: chartColors.gray,
+                font: { size: 9, weight: 500 }
               }
             },
             // Highlight optimal zone
@@ -367,21 +369,19 @@
           grid: { display: false },
           ticks: {
             maxTicksLimit: 6,
-            color: '#94a3b8',
-            font: { size: 10, weight: 'bold' as const }
+            font: { size: 10, weight: 500 }
           }
         },
         y: {
           min: yMin,
           max: yMax,
-          grid: { color: 'rgba(148, 163, 184, 0.1)' },
+
           ticks: {
             stepSize: isKcal
               ? Math.ceil(((yMax || 1000) - (yMin || 0)) / 5 / 100) * 100
               : isCarbs
                 ? 50
                 : 25,
-            color: '#94a3b8',
             font: { size: 10 },
             callback: (val: any) => {
               if (isKcal || isCarbs) return `${val > 0 ? '+' : ''}${val}${isCarbs ? 'g' : ''}`

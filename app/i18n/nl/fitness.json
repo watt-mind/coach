@@ -1,6 +1,5 @@
 {
   "attribution_garmin": "Dashboard kan gegevens bevatten van",
-  "branding_subtitle": "Welzijnsbiometrie en herstelintegriteit",
   "branding_title": "Welzijn",
   "chart_bp_title": "Bloeddruk",
   "chart_hrv_title": "Hartslagvariabiliteit",
@@ -58,7 +57,6 @@
   "highlights_header": "Activiteitshoogtepunten",
   "hrv_unit": "ms",
   "hrv_chart_title": "Correlatie HRV & rusthartslag",
-  "hrv_chart_subtitle": "Inzicht in je herstel",
   "hrv_chart_base_days": "Basis {days} d",
   "hrv_chart_context": "Context: {events}",
   "hrv_chart_event_alcohol": "Alcohol",

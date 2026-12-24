@@ -14,7 +14,7 @@
             <div class="flex items-center gap-3 mt-1.5 text-xs text-muted font-medium">
               <div class="flex items-center gap-1.5">
                 <UIcon :name="getActivityIcon(workout.type)" class="w-3.5 h-3.5 text-primary" />
-                <span>{{ workout.type || t('quick_activity') }}</span>
+                <span>{{ activityTypeLabel(workout.type) || t('quick_activity') }}</span>
               </div>
               <span class="opacity-30">•</span>
               <span>{{
@@ -367,7 +367,7 @@
       <div class="flex justify-end gap-2">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               showDeleteConfirm = false
@@ -401,7 +401,7 @@
       <div class="flex justify-end gap-2">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               showUnlinkConfirm = false
@@ -427,8 +427,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
+
+  const { activityTypeLabel } = useEnumLabel()
 
   const { t } = useTranslate('workout')
 

@@ -21,7 +21,7 @@
 
     <template #body>
       <div class="space-y-6">
-        <div class="flex flex-col justify-between gap-4 px-4 md:flex-row md:items-center sm:px-0">
+        <div class="flex flex-col justify-between gap-4 px-1 md:flex-row md:items-center sm:px-0">
           <div>
             <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
               {{ $t({ key: 'navigation_library_plans', ns: 'common' }) }}
@@ -165,19 +165,13 @@
               </UCard>
             </div>
 
-            <div
+            <UiEmptyState
               v-else-if="filteredPlans.length === 0"
-              class="border border-dashed border-default bg-muted px-4 py-20 text-center rounded-xl"
+              icon="i-lucide-copy"
+              :title="tl('plans_empty_title')"
+              :description="searchQuery ? tl('plans_empty_search') : tl('plans_empty_new')"
             >
-              <UIcon name="i-lucide-copy" class="mb-4 h-12 w-12 text-dimmed" />
-              <h3 class="text-base font-semibold text-highlighted">
-                {{ tl('plans_empty_title') }}
-              </h3>
-              <p class="mx-auto mb-6 max-w-xs text-sm text-muted">
-                {{ searchQuery ? tl('plans_empty_search') : tl('plans_empty_new') }}
-              </p>
               <UButton
-                color="primary"
                 @click="
                   () => {
                     void createNewPlanTemplate()
@@ -185,13 +179,13 @@
                 "
                 >{{ tl('plans_create_template') }}</UButton
               >
-            </div>
+            </UiEmptyState>
 
             <div v-else class="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
               <UCard
                 v-for="plan in filteredPlans"
                 :key="plan.id"
-                class="group relative flex cursor-pointer flex-col transition-all hover:"
+                class="group relative flex cursor-pointer flex-col transition-colors hover:ring-accented"
                 :ui="mobileListCardUi"
                 :draggable="selectedTab === 'my'"
                 @click="
@@ -207,7 +201,7 @@
                     <div class="min-w-0 flex-1">
                       <div class="flex items-center gap-2">
                         <div
-                          class="truncate font-semibold text-highlighted group-hover:text-primary"
+                          class="line-clamp-2 font-semibold text-highlighted group-hover:text-primary"
                         >
                           {{ plan.name || tl('plans_untitled') }}
                         </div>
@@ -289,7 +283,7 @@
                     </div>
                     <div v-if="plan.primarySport" class="flex items-center gap-1.5">
                       <UIcon name="i-lucide-tag" class="h-3.5 w-3.5" />
-                      {{ enumLabel(plan.primarySport) }}
+                      {{ activityTypeLabel(plan.primarySport) }}
                     </div>
                   </div>
                 </div>
@@ -341,7 +335,7 @@
     :title="folderModalMode === 'rename' ? tl('plans_rename_folder') : tl('plans_new_folder')"
   >
     <template #body>
-      <div class="space-y-4 p-4">
+      <div class="space-y-4">
         <UFormField :label="tl('plans_folder_name')">
           <UInput v-model="folderFormName" :placeholder="tl('plans_folder_placeholder')" />
         </UFormField>
@@ -351,7 +345,7 @@
       <div class="flex w-full justify-end gap-3">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isFolderModalOpen = false
@@ -383,7 +377,7 @@
       <div class="flex w-full justify-end gap-3">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isDeleteFolderModalOpen = false
@@ -408,7 +402,7 @@
 
   <UModal v-model:open="isMovePlansModalOpen" :title="tl('plans_move_to_folder_title')">
     <template #body>
-      <div class="p-4">
+      <div>
         <TrainingPlanFolderSelector
           :title="tl('plans_choose_destination')"
           :tree="folderTree"
@@ -424,7 +418,7 @@
       <div class="flex w-full justify-end gap-3">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isMovePlansModalOpen = false
@@ -453,7 +447,7 @@
     :description="tl('plans_context_desc')"
   >
     <template #body>
-      <div class="space-y-6 p-4">
+      <div class="space-y-6">
         <div class="space-y-1">
           <div class="mb-2 text-xs font-medium text-muted">
             {{ tl('plans_view') }}
@@ -552,7 +546,7 @@
       <div class="flex w-full justify-end gap-3">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isDeletePlanModalOpen = false
@@ -576,10 +570,13 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import TrainingPlanFolderSelector from '~/components/plans/library/TrainingPlanFolderSelector.vue'
   import PlanShareModal from '~/components/plans/library/PlanShareModal.vue'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
+
+  const { enumLabel, activityTypeLabel } = useEnumLabel()
 
   const toast = useToast()
   const { t } = useTranslate('common')

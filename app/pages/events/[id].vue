@@ -65,12 +65,7 @@
 
           <div v-else-if="event" class="space-y-4 sm:space-y-8">
             <!-- 0. THE DATE HEADER -->
-            <UCard
-              :ui="{
-                root: 'rounded-xl  border-x'
-              }"
-              class="overflow-hidden"
-            >
+            <UCard class="overflow-hidden">
               <div class="flex items-center gap-2 sm:justify-between relative z-10 px-4 py-2">
                 <div class="min-w-0 flex-1 grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
                   <!-- Title Section -->
@@ -90,9 +85,7 @@
                   </div>
 
                   <!-- Priority Badge -->
-                  <div
-                    class="hidden md:flex md:col-span-1 items-center justify-end pl-6 border-l border-default"
-                  >
+                  <div class="hidden md:flex md:col-span-1 items-center justify-end">
                     <div class="space-y-1 text-right">
                       <span :class="getPriorityBadgeClass(event.priority)">
                         {{ t('page_detail_priority', { priority: event.priority }) }}
@@ -109,12 +102,7 @@
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
               <!-- Main Content (2/3) -->
               <div class="lg:col-span-2 space-y-4 sm:space-y-8">
-                <UCard
-                  :ui="{
-                    root: 'rounded-xl  border-x',
-                    body: 'p-4 sm:p-6'
-                  }"
-                >
+                <UCard :ui="{ body: 'p-4 sm:p-6' }">
                   <!-- Key Stats Grid -->
                   <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
                     <UiStatCard
@@ -138,14 +126,11 @@
                       :value="event.expectedDuration"
                       unit="h"
                     />
-                    <div>
-                      <div class="text-xs font-medium text-muted mb-1">
-                        {{ t('page_detail_location') }}
-                      </div>
-                      <div class="text-sm font-semibold text-highlighted">
-                        {{ formatLocation(event) || t('page_detail_tbd') }}
-                      </div>
-                    </div>
+                    <UiStatCard
+                      flat
+                      :label="t('page_detail_location')"
+                      :value="formatLocation(event) || t('page_detail_tbd')"
+                    />
                   </div>
 
                   <!-- Details & Description -->
@@ -197,14 +182,7 @@
               <!-- Sidebar (1/3) -->
               <div class="lg:col-span-1 space-y-4 sm:space-y-8">
                 <!-- Linked Goals -->
-                <UCard
-                  v-if="event.goals && event.goals.length > 0"
-                  :ui="{
-                    root: 'rounded-xl  border-x',
-                    header: 'border-b border-default',
-                    body: 'p-4 sm:p-6'
-                  }"
-                >
+                <UCard v-if="event.goals && event.goals.length > 0" :ui="{ body: 'p-4 sm:p-5' }">
                   <template #header>
                     <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
                       <UIcon name="i-lucide-flag" class="w-4 h-4 text-primary" />
@@ -220,7 +198,7 @@
                     >
                       <div class="flex items-start justify-between gap-2">
                         <div class="min-w-0">
-                          <div class="text-xs font-semibold text-highlighted truncate">
+                          <div class="text-sm font-semibold text-highlighted">
                             {{ goal.title }}
                           </div>
                           <div class="text-xs text-muted mt-1 font-medium">
@@ -293,7 +271,7 @@
               <div class="flex justify-end gap-2">
                 <UButton
                   color="neutral"
-                  variant="ghost"
+                  variant="outline"
                   @click="
                     () => {
                       isDeleteModalOpen = false
@@ -477,13 +455,11 @@
     const baseClass = 'px-3 py-1 rounded-lg text-xs font-semibold'
     switch (priority) {
       case 'A':
-        return `${baseClass} bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 border border-amber-200 dark:border-amber-800/50 shadow-sm`
+        return `${baseClass} bg-warning/10 text-warning`
       case 'B':
-        return `${baseClass} bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300 border border-blue-200 dark:border-blue-800/50 shadow-sm`
-      case 'C':
-        return `${baseClass} bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300 border border-gray-200 dark:border-gray-700 shadow-sm`
+        return `${baseClass} bg-info/10 text-info`
       default:
-        return `${baseClass} bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300 border border-gray-200 dark:border-gray-700 shadow-sm`
+        return `${baseClass} bg-elevated text-default`
     }
   }
 

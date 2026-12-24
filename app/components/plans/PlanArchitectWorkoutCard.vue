@@ -1,60 +1,24 @@
 <template>
   <div
-    class="group/workout relative rounded-xl border bg-default p-3 transition-colors hover:bg-muted"
+    class="group/workout relative rounded-lg border bg-default p-2 transition-colors hover:bg-muted"
     :class="workoutCardTone(workout)"
   >
-    <button
-      class="block min-w-0 max-w-full pr-12 text-left"
-      @click="
-        () => {
-          void $emit('edit', workout)
-        }
-      "
-    >
-      <div class="min-w-0">
-        <div class="break-words text-sm font-semibold leading-[1.2] text-highlighted">
-          {{ workout.title }}
-        </div>
-        <div
-          v-if="workout.description"
-          class="mt-3 text-2xs leading-5 text-muted"
-          :class="isNote ? 'whitespace-pre-line break-words line-clamp-6' : 'line-clamp-3'"
-        >
-          {{ displayDescription }}
-        </div>
-
-        <MiniWorkoutChart
-          v-if="workout.structuredWorkout && !isNote"
-          :workout="workout"
-          class="mt-2 h-8 w-16 opacity-80"
-        />
-        <div
-          v-if="!isNote"
-          class="mt-3 flex items-center justify-between gap-3 text-2xs font-medium text-muted"
-        >
-          <span class="whitespace-nowrap">{{
-            formatMinutes(Math.round((workout.durationSec || 0) / 60))
-          }}</span>
-          <span class="whitespace-nowrap text-right">{{ Math.round(workout.tss || 0) }} TSS</span>
-        </div>
-      </div>
-    </button>
-
-    <div class="absolute top-3 right-3 flex flex-col items-end gap-2">
+    <!-- The icon and actions have their own row, so the title gets the full width of a narrow day. -->
+    <div class="mb-1 flex h-6 items-center justify-between gap-1">
+      <UIcon
+        :name="cardIcon"
+        class="size-4 shrink-0"
+        :class="isNote ? 'text-warning' : 'text-primary'"
+      />
       <div
-        class="flex h-8 w-8 items-center justify-center rounded-xl"
-        :class="isNote ? 'bg-warning/10 text-amber-300' : 'bg-muted text-primary'"
-      >
-        <UIcon :name="cardIcon" class="h-4 w-4" />
-      </div>
-
-      <div
-        class="flex items-center gap-0.5 rounded-lg bg-default backdrop-blur-sm opacity-100 transition-opacity lg:opacity-0 lg:group-hover/workout:opacity-100"
+        class="flex items-center transition-opacity lg:opacity-0 lg:group-hover/workout:opacity-100 lg:group-focus-within/workout:opacity-100"
       >
         <UButton
+          :aria-label="inLibrary ? t('architect_in_library') : t('architect_copy_to_library')"
           color="neutral"
           variant="ghost"
           size="xs"
+          class="p-1"
           icon="i-lucide-file-plus"
           :disabled="inLibrary"
           :title="inLibrary ? t('architect_in_library') : t('architect_copy_to_library')"
@@ -65,6 +29,7 @@
           color="neutral"
           variant="ghost"
           size="xs"
+          class="p-1"
           icon="i-lucide-square-pen"
           @click.stop="$emit('edit', workout)"
         />
@@ -73,11 +38,47 @@
           color="neutral"
           variant="ghost"
           size="xs"
+          class="p-1"
           icon="i-lucide-trash-2"
           @click.stop="$emit('remove', workout.id)"
         />
       </div>
     </div>
+
+    <button
+      class="block w-full min-w-0 text-left"
+      @click="
+        () => {
+          void $emit('edit', workout)
+        }
+      "
+    >
+      <div class="break-words text-xs font-semibold leading-snug text-highlighted">
+        {{ workout.title }}
+      </div>
+      <div
+        v-if="workout.description"
+        class="mt-1.5 text-2xs text-muted"
+        :class="isNote ? 'whitespace-pre-line break-words line-clamp-6' : 'line-clamp-2'"
+      >
+        {{ displayDescription }}
+      </div>
+
+      <MiniWorkoutChart
+        v-if="workout.structuredWorkout && !isNote"
+        :workout="workout"
+        class="mt-2 h-8 w-full"
+      />
+      <div
+        v-if="!isNote"
+        class="mt-2 flex flex-wrap items-center justify-between gap-x-2 text-2xs font-medium text-muted"
+      >
+        <span class="whitespace-nowrap">{{
+          formatMinutes(Math.round((workout.durationSec || 0) / 60))
+        }}</span>
+        <span class="whitespace-nowrap">{{ Math.round(workout.tss || 0) }} TSS</span>
+      </div>
+    </button>
   </div>
 </template>
 

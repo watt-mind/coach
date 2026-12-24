@@ -1,6 +1,5 @@
 {
   "attribution_garmin": "仪表盘可能包含来自以下来源的数据：",
-  "branding_subtitle": "健康生理指标与恢复监测",
   "branding_title": "健康状态",
   "chart_bp_title": "血压",
   "chart_hrv_title": "心率变异性",
@@ -58,7 +57,6 @@
   "highlights_header": "活动亮点",
   "hrv_unit": "ms",
   "hrv_chart_title": "HRV 与静息心率相关性",
-  "hrv_chart_subtitle": "恢复状况洞察",
   "hrv_chart_base_days": "{days} 日基线",
   "hrv_chart_context": "背景：{events}",
   "hrv_chart_event_alcohol": "饮酒",

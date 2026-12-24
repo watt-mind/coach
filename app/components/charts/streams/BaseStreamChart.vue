@@ -129,7 +129,7 @@
         ctx.moveTo(x, topY)
         ctx.lineTo(x, bottomY)
         ctx.lineWidth = 1
-        ctx.strokeStyle = 'rgba(148, 163, 184, 0.8)' // gray-400
+        ctx.strokeStyle = chartAlpha('gray', 0.8)
         ctx.setLineDash([3, 3])
         ctx.stroke()
         ctx.restore()

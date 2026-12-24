@@ -1,7 +1,7 @@
 <template>
-  <div class="bg-default rounded-xl p-6 border border-default">
-    <div class="flex items-center justify-between mb-8">
-      <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
+  <div class="bg-default rounded-xl p-4 sm:p-5 border border-default">
+    <div class="flex items-center justify-between gap-3 mb-4">
+      <h2 class="text-base font-semibold text-highlighted flex items-center gap-2">
         <UIcon name="i-lucide-file-text" class="w-5 h-5 text-primary" />
         {{ t('notes_title') }}
       </h2>
@@ -55,36 +55,26 @@
     </div>
 
     <!-- Empty State (not editing, no notes) -->
-    <div
-      v-if="!isEditing && !hasNotes"
-      class="text-center py-12 bg-muted rounded-xl border border-default"
-    >
-      <div class="text-muted">
-        <div
-          class="w-16 h-16 bg-default rounded-full flex items-center justify-center mx-auto mb-4 border border-default"
-        >
-          <UIcon name="i-lucide-file-text" class="w-8 h-8 opacity-30" />
-        </div>
-        <p class="text-sm font-semibold text-muted">
-          {{ t('notes_empty_title') }}
-        </p>
-        <p class="text-xs mt-2 text-muted max-w-xs mx-auto font-medium">
-          {{ t('notes_empty_hint') }}
-        </p>
-        <UButton
-          size="xs"
-          color="neutral"
-          variant="outline"
-          class="mt-6 font-semibold text-xs"
-          @click="
-            () => {
-              void startEditing()
-            }
-          "
-        >
-          {{ t('notes_initialize') }}
-        </UButton>
-      </div>
+    <div v-if="!isEditing && !hasNotes" class="text-center py-4">
+      <p class="text-sm font-semibold text-highlighted">
+        {{ t('notes_empty_title') }}
+      </p>
+      <p class="text-xs mt-1 text-muted max-w-xs mx-auto">
+        {{ t('notes_empty_hint') }}
+      </p>
+      <UButton
+        size="xs"
+        color="neutral"
+        variant="outline"
+        class="mt-3 font-semibold text-xs"
+        @click="
+          () => {
+            void startEditing()
+          }
+        "
+      >
+        {{ t('notes_initialize') }}
+      </UButton>
     </div>
 
     <!-- Display Notes (not editing, has notes) - Rendered HTML -->
@@ -407,7 +397,7 @@
   :deep(.ProseMirror p.is-editor-empty:first-child::before) {
     content: attr(data-placeholder);
     float: left;
-    color: rgb(156 163 175);
+    color: var(--ui-text-dimmed);
     pointer-events: none;
     height: 0;
   }

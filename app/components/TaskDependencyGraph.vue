@@ -15,7 +15,7 @@
           <p class="text-xs text-toned">{{ t('task_graph_hint') }}</p>
           <button
             :disabled="isRunning"
-            class="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 text-white font-semibold rounded-lg transition-colors flex items-center gap-2"
+            class="px-4 py-2 bg-primary hover:bg-primary/90 disabled:bg-accented text-inverted font-semibold rounded-lg transition-colors flex items-center gap-2"
             @click="
               () => {
                 void syncAllCategories()
@@ -57,7 +57,7 @@
         </div>
         <div class="w-full bg-accented rounded-full h-2">
           <div
-            class="bg-blue-600 h-2 rounded-full transition-all duration-500"
+            class="bg-primary h-2 rounded-full transition-all duration-500"
             :style="{ width: overallProgress + '%' }"
           />
         </div>
@@ -315,7 +315,7 @@
                   </div>
                   <div class="w-full bg-accented rounded-full h-1.5">
                     <div
-                      class="bg-blue-600 h-1.5 rounded-full transition-all duration-300"
+                      class="bg-primary h-1.5 rounded-full transition-all duration-300"
                       :style="{ width: (getTaskState(task.id)?.progress || 0) + '%' }"
                     />
                   </div>
@@ -504,13 +504,13 @@
     if (state) {
       switch (state.status) {
         case 'completed':
-          return `${baseClass} bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200`
+          return `${baseClass} bg-success/10 text-success`
         case 'running':
-          return `${baseClass} bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200`
+          return `${baseClass} bg-info/10 text-info`
         case 'failed':
-          return `${baseClass} bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200`
+          return `${baseClass} bg-error/10 text-error`
         case 'skipped':
-          return `${baseClass} bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200`
+          return `${baseClass} bg-warning/10 text-warning`
         default:
           break
       }
@@ -518,16 +518,16 @@
 
     // Check if task is up to date - show as completed (green)
     if (metadata?.isUpToDate) {
-      return `${baseClass} bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200`
+      return `${baseClass} bg-success/10 text-success`
     }
 
     // Check for outdated status - show as warning (orange)
     if (metadata?.lastSync) {
-      return `${baseClass} bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200`
+      return `${baseClass} bg-warning/10 text-warning`
     }
 
     // Default pending state
-    return `${baseClass} bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300`
+    return `${baseClass} bg-muted text-muted`
   }
 
   function getCategoryProgress(categoryId: string): string {
@@ -577,15 +577,15 @@
 
     switch (status) {
       case 'Complete':
-        return `${baseClass} bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200`
+        return `${baseClass} bg-success/10 text-success`
       case 'Running':
-        return `${baseClass} bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200`
+        return `${baseClass} bg-info/10 text-info`
       case 'Failed':
-        return `${baseClass} bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200`
+        return `${baseClass} bg-error/10 text-error`
       case 'Outdated':
-        return `${baseClass} bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200`
+        return `${baseClass} bg-warning/10 text-warning`
       default:
-        return `${baseClass} bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300`
+        return `${baseClass} bg-muted text-muted`
     }
   }
 

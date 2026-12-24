@@ -343,7 +343,7 @@
         <div class="flex justify-end gap-3">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isRenameModalOpen = false
@@ -402,7 +402,7 @@
           <UButton
             :label="t('banner_exit')"
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isShareModalOpen = false
@@ -443,7 +443,7 @@
         <div class="flex justify-end gap-3">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isDeleteModalOpen = false

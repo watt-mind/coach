@@ -31,7 +31,7 @@
                   : 'text-info'
             ]"
           >
-            {{ trendDirection }}
+            {{ enumLabel(trendDirection) }}
           </span>
         </div>
       </div>
@@ -51,6 +51,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
   import { ChartDataLabels } from '~/utils/chart-data-labels'
@@ -67,6 +68,8 @@
     TimeScale
   } from 'chart.js'
   import 'chartjs-adapter-date-fns'
+
+  const { enumLabel } = useEnumLabel()
 
   const { t } = useTranslate('performance')
 
@@ -203,7 +206,7 @@
 
           return true
         },
-        color: '#94a3b8',
+        color: theme.colors.value.chartText,
         align: 'top' as const,
         anchor: 'end' as const,
         offset: 4,
@@ -211,10 +214,7 @@
         formatter: (value: any) => value?.y?.toFixed(2) ?? ''
       },
       tooltip: {
-        backgroundColor: theme.isDark.value ? '#111827' : '#ffffff',
-        titleColor: theme.isDark.value ? '#f3f4f6' : '#111827',
-        bodyColor: theme.isDark.value ? '#d1d5db' : '#374151',
-        borderColor: theme.isDark.value ? '#374151' : '#e5e7eb',
+        ...theme.colors.value.chartTooltip,
         borderWidth: 1,
         padding: 12,
         titleFont: { size: 12, weight: 'bold' as const },
@@ -247,7 +247,6 @@
           display: false
         },
         ticks: {
-          color: '#94a3b8',
           font: { size: 10, weight: 'bold' as const },
           maxRotation: 0,
           autoSkip: true,
@@ -259,11 +258,9 @@
         min: chartSettings.value.yScale === 'fixed' ? chartSettings.value.yMin || 0 : undefined,
         position: 'right' as const,
         grid: {
-          color: theme.isDark.value ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)',
           drawTicks: false
         },
         ticks: {
-          color: '#94a3b8',
           font: { size: 10, weight: 'bold' as const },
           maxTicksLimit: 6
         },

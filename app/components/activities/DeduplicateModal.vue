@@ -300,7 +300,7 @@
         <template v-if="state === 'idle'">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isOpen = false
@@ -328,7 +328,7 @@
         <template v-else-if="state === 'review'">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isOpen = false

@@ -6,7 +6,7 @@
     @update:open="$emit('update:modelValue', $event)"
   >
     <template #body>
-      <div class="p-6 space-y-4">
+      <div class="space-y-4">
         <div v-if="weekLabel" class="flex items-center gap-2 p-3 bg-muted text-primary rounded-lg">
           <UIcon name="i-lucide-calendar" class="w-5 h-5 flex-shrink-0" />
           <div>
@@ -61,7 +61,7 @@
                     })
                   }}</span>
                 </div>
-                <div class="text-muted truncate">{{ workout.type }}</div>
+                <div class="text-muted truncate">{{ activityTypeLabel(workout.type) }}</div>
               </div>
             </div>
           </div>
@@ -70,7 +70,7 @@
         <div class="flex justify-end gap-2 mt-4">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 void $emit('update:modelValue', false)
@@ -97,7 +97,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
+
+  const { activityTypeLabel } = useEnumLabel()
 
   const { t } = useTranslate('plans')
   const { formatLocalizedDate } = useLocalizedDate()

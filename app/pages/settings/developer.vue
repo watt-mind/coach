@@ -334,11 +334,11 @@
       </template>
 
       <template #footer>
-        <div class="flex justify-between w-full">
+        <div class="flex justify-end gap-2 w-full">
           <UButton
             :label="t('banner_exit')"
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 void closeCreateModal()
@@ -370,7 +370,7 @@
         <UButton
           :label="t('banner_exit')"
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isDeleteModalOpen = false

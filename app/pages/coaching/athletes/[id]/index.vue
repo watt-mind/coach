@@ -86,7 +86,7 @@
         />
       </div>
 
-      <div v-else-if="athlete" class="p-0 sm:p-6 space-y-6">
+      <div v-else-if="athlete" class="space-y-6 pt-2">
         <div
           class="flex flex-col gap-4 px-1 sm:px-0 lg:flex-row lg:items-center lg:justify-between"
         >
@@ -151,11 +151,16 @@
           </div>
         </div>
 
-        <UTabs v-model="selectedTab" :items="tabItems" class="w-full">
+        <UTabs
+          v-model="selectedTab"
+          :items="tabItems"
+          class="w-full"
+          :ui="{ leadingIcon: 'hidden sm:block' }"
+        >
           <template #content="{ item }">
             <div v-if="item.value === 'overview'" class="space-y-6 pt-4">
               <div class="grid grid-cols-2 gap-3 xl:grid-cols-5 md:gap-4">
-                <UCard :ui="{ header: 'p-3 sm:p-4', body: 'p-3 sm:p-4' }">
+                <UCard :ui="{ header: 'p-3 pb-0 sm:p-4 sm:pb-0', body: 'p-3 sm:p-4' }">
                   <template #header>
                     <h3 class="text-base font-semibold text-highlighted">
                       {{ t('athlete_detail_fitness_ctl') }}
@@ -166,7 +171,7 @@
                   </p>
                 </UCard>
 
-                <UCard :ui="{ header: 'p-3 sm:p-4', body: 'p-3 sm:p-4' }">
+                <UCard :ui="{ header: 'p-3 pb-0 sm:p-4 sm:pb-0', body: 'p-3 sm:p-4' }">
                   <template #header>
                     <h3 class="text-base font-semibold text-highlighted">
                       {{ t('athlete_detail_fatigue_atl') }}
@@ -177,7 +182,7 @@
                   </p>
                 </UCard>
 
-                <UCard :ui="{ header: 'p-3 sm:p-4', body: 'p-3 sm:p-4' }">
+                <UCard :ui="{ header: 'p-3 pb-0 sm:p-4 sm:pb-0', body: 'p-3 sm:p-4' }">
                   <template #header>
                     <h3 class="text-base font-semibold text-highlighted">
                       {{ t('athlete_detail_form_tsb') }}
@@ -191,7 +196,7 @@
                   </p>
                 </UCard>
 
-                <UCard :ui="{ header: 'p-3 sm:p-4', body: 'p-3 sm:p-4' }">
+                <UCard :ui="{ header: 'p-3 pb-0 sm:p-4 sm:pb-0', body: 'p-3 sm:p-4' }">
                   <template #header>
                     <h3 class="text-base font-semibold text-highlighted">
                       {{ t('athlete_detail_readiness') }}
@@ -210,7 +215,10 @@
                   </p>
                 </UCard>
 
-                <UCard :ui="{ header: 'p-3 sm:p-4', body: 'p-3 sm:p-4' }">
+                <UCard
+                  class="col-span-2 xl:col-span-1"
+                  :ui="{ header: 'p-3 pb-0 sm:p-4 sm:pb-0', body: 'p-3 sm:p-4' }"
+                >
                   <template #header>
                     <h3 class="text-base font-semibold text-highlighted">
                       {{ t('athlete_detail_compliance_7d') }}
@@ -251,7 +259,12 @@
                           {{ t('athlete_detail_fitness_trend_desc') }}
                         </p>
                       </div>
-                      <UBadge v-if="performanceSummary?.lastUpdated" color="neutral" variant="soft">
+                      <UBadge
+                        v-if="performanceSummary?.lastUpdated"
+                        color="neutral"
+                        variant="soft"
+                        class="hidden shrink-0 whitespace-nowrap sm:inline-flex"
+                      >
                         {{
                           t('athlete_detail_updated', {
                             date: formatLongDate(performanceSummary.lastUpdated)
@@ -368,7 +381,7 @@
                       <div class="min-w-0 flex-1">
                         <p class="text-sm font-semibold truncate">{{ workout.title }}</p>
                         <p class="text-xs text-muted">
-                          {{ workout.type || t('preview_workout_fallback') }} •
+                          {{ activityTypeLabel(workout.type) || t('preview_workout_fallback') }} •
                           {{ formatDurationMinutes(workout.durationSec) }} •
                           {{ formatTss(workout.tss) }}
                         </p>
@@ -413,7 +426,7 @@
                       <div class="min-w-0 flex-1">
                         <p class="text-sm font-semibold truncate">{{ workout.title }}</p>
                         <p class="text-xs text-muted">
-                          {{ workout.type || t('preview_workout_fallback') }} •
+                          {{ activityTypeLabel(workout.type) || t('preview_workout_fallback') }} •
                           {{ formatDurationMinutes(workout.durationSec) }} •
                           {{ formatTss(workout.tss) }}
                         </p>
@@ -529,7 +542,7 @@
                           <p class="font-semibold">{{ workout.title }}</p>
                           <p class="text-sm text-muted mt-1">
                             {{ formatLongDate(workout.date) }} •
-                            {{ workout.type || t('preview_workout_fallback') }}
+                            {{ activityTypeLabel(workout.type) || t('preview_workout_fallback') }}
                           </p>
                         </div>
                         <UBadge color="neutral" variant="soft">
@@ -565,7 +578,7 @@
                           <p class="font-semibold">{{ workout.title }}</p>
                           <p class="text-sm text-muted mt-1">
                             {{ formatLongDate(workout.date) }} •
-                            {{ workout.type || t('preview_workout_fallback') }}
+                            {{ activityTypeLabel(workout.type) || t('preview_workout_fallback') }}
                           </p>
                         </div>
                         <UBadge
@@ -672,7 +685,7 @@
     :description="t('preview_description')"
   >
     <template #body>
-      <div v-if="selectedWorkout" class="space-y-4 p-2">
+      <div v-if="selectedWorkout" class="space-y-4">
         <div>
           <div class="text-lg font-semibold">{{ selectedWorkout.title }}</div>
           <div class="text-xs text-muted">
@@ -702,6 +715,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
+
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Line as LineChart } from 'vue-chartjs'
@@ -717,6 +732,8 @@
     Legend,
     Filler
   } from 'chart.js'
+
+  const { activityTypeLabel } = useEnumLabel()
 
   definePageMeta({
     middleware: 'auth'
@@ -1025,15 +1042,14 @@
         labels: {
           boxWidth: 12,
           padding: 20,
-          font: { size: 11, weight: 'bold' as const }
+          font: { size: 11, weight: 600 }
         }
       },
       tooltip: {
         enabled: true,
-        backgroundColor: 'rgba(0, 0, 0, 0.85)',
         padding: 12,
         titleFont: { size: 12 },
-        bodyFont: { size: 13, weight: 'bold' as const }
+        bodyFont: { size: 13, weight: 600 }
       }
     },
     scales: {
@@ -1042,8 +1058,7 @@
         ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 6 }
       },
       y: {
-        beginAtZero: false,
-        grid: { color: 'rgba(0, 0, 0, 0.05)' }
+        beginAtZero: false
       }
     }
   }

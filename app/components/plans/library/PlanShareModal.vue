@@ -5,7 +5,7 @@
     :description="t('library_share_description')"
   >
     <template #body>
-      <div class="space-y-6 p-4">
+      <div class="space-y-6">
         <UFormField :label="t('library_visibility')">
           <USelectMenu v-model="visibility" value-key="value" :items="visibilityOptions" />
         </UFormField>
@@ -48,7 +48,7 @@
       <div class="flex w-full justify-end gap-3">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isOpen = false

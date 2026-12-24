@@ -1,6 +1,5 @@
 {
   "bests_header": "Personal Bests",
-  "branding_subtitle": "Systemic Integrity & Long-term Progression",
   "branding_title": "Performance",
   "efficiency_title": "Efficiency",
   "execution_balance_header": "Execution Balance",
@@ -133,7 +132,6 @@
   "bests_page_title": "All-Time Personal Bests",
   "bests_back": "Back to Performance",
   "bests_trophy_case": "Trophy Case",
-  "bests_subtitle": "Historic peak performances & milestones",
   "bests_load_failed": "Failed to load personal bests.",
   "bests_retry": "Retry",
   "power_curve_explain_aria": "Explain Power Duration Curve",
@@ -222,12 +220,18 @@
   "highlights_high_risk": "High Risk",
   "highlights_low_load": "Low Load",
   "highlights_caution": "Caution",
-  "bests_summary_hall": "Hall of Fame",
-  "bests_summary_explore": "Explore",
   "bests_summary_full_case": "Full Trophy Case",
   "bests_summary_running": "Running",
   "bests_summary_cycling": "Cycling",
   "bests_summary_swimming": "Swimming",
   "bests_summary_peak": "Peak {value}",
-  "bests_summary_max_climb": "Max Climb"
+  "bests_summary_max_climb": "Max Climb",
+  "chart_empty": "No data yet",
+  "chart_power": "Power",
+  "chart_heart_rate": "Heart rate",
+  "ftp_state_unknown": "unknown",
+  "ftp_message_fresh": "FTP estimate appears current based on recent sustained efforts.",
+  "ftp_message_aging": "FTP estimate is aging; consider a validating threshold effort soon.",
+  "ftp_message_stale": "FTP estimate may be stale (no validating effort in >90 days).",
+  "ftp_message_unknown": "No sustained power efforts found to validate FTP."
 }

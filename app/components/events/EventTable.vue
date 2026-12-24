@@ -1,18 +1,17 @@
 <template>
-  <div class="bg-default rounded-xl overflow-hidden ring-1 ring-default border border-default">
+  <div class="bg-default rounded-xl overflow-hidden border border-default">
     <div v-if="loading" class="p-8 text-center text-toned">
       <UIcon name="i-lucide-loader-2" class="size-8 animate-spin mx-auto mb-2" />
       {{ t('table_loading') }}
     </div>
 
-    <div v-else-if="events.length === 0" class="p-8 text-center text-toned">
-      <UIcon name="i-lucide-flag" class="size-12 mx-auto mb-4 opacity-20" />
-      <p>{{ t('table_empty') }}</p>
+    <UiEmptyState
+      v-else-if="events.length === 0"
+      icon="i-lucide-flag"
+      :title="t('table_empty')"
+      flat
+    >
       <UButton
-        class="mt-4 font-semibold"
-        color="neutral"
-        variant="outline"
-        size="sm"
         icon="i-lucide-plus"
         @click="
           () => {
@@ -22,7 +21,7 @@
       >
         {{ t('table_add') }}
       </UButton>
-    </div>
+    </UiEmptyState>
 
     <div v-else>
       <div class="hidden md:block overflow-x-auto">
@@ -88,14 +87,16 @@
                     class="text-xs text-info hover:underline"
                     @click.stop
                   >
-                    <a :href="event.websiteUrl" target="_blank">{{ event.websiteUrl }}</a>
+                    <a :href="event.websiteUrl" target="_blank" class="block max-w-52 truncate">{{
+                      event.websiteUrl
+                    }}</a>
                   </span>
                 </div>
               </td>
               <td class="px-6 py-4 whitespace-nowrap text-sm">
                 <span
                   v-if="daysUntil(event.date) > 0"
-                  class="tabular-nums font-semibold text-warning"
+                  class="tabular-nums font-semibold text-highlighted"
                 >
                   {{ t('table_days_left', { count: daysUntil(event.date) }) }}
                 </span>
@@ -141,13 +142,9 @@
               <td class="hidden lg:table-cell px-6 py-4 whitespace-nowrap text-sm text-toned">
                 {{ formatLocation(event) }}
               </td>
-              <td class="hidden xl:table-cell px-6 py-4">
-                <div class="flex flex-wrap gap-1">
-                  <span
-                    v-for="goal in event.goals"
-                    :key="goal.id"
-                    class="px-2 py-0.5 rounded-md text-2xs bg-elevated text-default font-medium"
-                  >
+              <td class="hidden xl:table-cell min-w-52 px-6 py-4">
+                <div class="flex flex-col gap-1">
+                  <span v-for="goal in event.goals" :key="goal.id" class="text-xs text-default">
                     {{ goal.title }}
                   </span>
                   <span
@@ -222,7 +219,10 @@
             <span :class="getPriorityBadgeClass(event.priority)">{{ event.priority }}</span>
           </div>
           <div class="flex flex-wrap items-center gap-2 text-xs text-muted">
-            <span v-if="daysUntil(event.date) > 0" class="tabular-nums font-semibold text-warning">
+            <span
+              v-if="daysUntil(event.date) > 0"
+              class="tabular-nums font-semibold text-highlighted"
+            >
               {{ t('table_days_left', { count: daysUntil(event.date) }) }}
             </span>
             <span v-else class="text-success">{{ t('table_done') }}</span>
@@ -250,7 +250,7 @@
             <UButton
               icon="i-lucide-trash-2"
               color="error"
-              variant="outline"
+              variant="ghost"
               size="sm"
               class="min-h-11"
               :aria-label="t('table_delete_aria')"
@@ -342,13 +342,11 @@
     const baseClass = 'px-3 py-1 rounded-full text-xs font-semibold'
     switch (priority) {
       case 'A':
-        return `${baseClass} bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200 ring-1 ring-amber-500/20`
+        return `${baseClass} bg-warning/10 text-warning`
       case 'B':
-        return `${baseClass} bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200 ring-1 ring-blue-500/20`
-      case 'C':
-        return `${baseClass} bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300 ring-1 ring-gray-500/20`
+        return `${baseClass} bg-info/10 text-info`
       default:
-        return `${baseClass} bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300`
+        return `${baseClass} bg-elevated text-default`
     }
   }
 

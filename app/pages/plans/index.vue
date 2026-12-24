@@ -15,12 +15,12 @@
 
         <!-- Templates Section -->
         <div>
-          <h3
-            class="text-base font-semibold text-highlighted mb-4 flex items-center gap-2 px-1 sm:px-0"
+          <h2
+            class="text-lg font-semibold text-highlighted mb-4 flex items-center gap-2 px-1 sm:px-0"
           >
-            <UIcon name="i-lucide-bookmark" class="w-5 h-5 text-primary" />
+            <UIcon name="i-lucide-bookmark" class="w-5 h-5 text-muted" />
             {{ t('index_templates') }}
-          </h3>
+          </h2>
           <div v-if="templates.length === 0" class="text-muted text-sm px-1 sm:px-0">
             {{ t('index_no_templates') }}
           </div>
@@ -29,7 +29,7 @@
               v-for="plan in templates"
               :key="plan.id"
               :ui="mobileListCardUi"
-              class="relative group hover: transition-colors cursor-pointer"
+              class="relative group transition-colors cursor-pointer hover:ring-accented"
               @click="
                 () => {
                   void viewPlan(plan.id)
@@ -106,10 +106,10 @@
         <!-- Past Plans Section -->
         <div>
           <div class="flex items-center justify-between mb-4 px-1 sm:px-0">
-            <h3 class="text-base font-semibold text-highlighted flex items-center gap-2">
-              <UIcon name="i-lucide-clock" class="w-5 h-5 text-primary" />
+            <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
+              <UIcon name="i-lucide-clock" class="w-5 h-5 text-muted" />
               {{ t('index_history') }}
-            </h3>
+            </h2>
             <div v-if="history.length > 3 && !showAllHistory" class="text-sm text-muted">
               {{
                 t('index_showing', { shown: Math.min(3, history.length), total: history.length })
@@ -124,7 +124,7 @@
               v-for="plan in paginatedHistory"
               :key="plan.id"
               :ui="{ ...mobileListCardUi, body: 'p-0' }"
-              class="cursor-pointer hover: transition-colors"
+              class="cursor-pointer transition-colors hover:ring-accented"
               @click="
                 () => {
                   void viewPlan(plan.id)
@@ -213,7 +213,7 @@
       <UButton
         :label="t('dashboard_cancel')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isModalOpen = false
@@ -255,7 +255,7 @@
         <UButton
           :label="t('page_close')"
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isPlanDetailOpen = false
@@ -276,7 +276,7 @@
       <div class="flex justify-end gap-2 w-full">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isDeleteModalOpen = false

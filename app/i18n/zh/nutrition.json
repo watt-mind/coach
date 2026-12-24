@@ -2,7 +2,6 @@
   "active_plan_desc_current": "锁定本周的补给计划",
   "active_plan_desc_history": "回顾你以往的补给策略",
   "active_plan_header": "当前计划",
-  "branding_subtitle": "代谢策略与能量补充周期化",
   "branding_title": "营养",
   "card1_cue": "你将获得：当前水平、趋势和下一步行动。",
   "card1_desc": "实时估算你当日的糖原水平。利用此信息了解你进行高强度训练的准备情况，避免在关键训练前能量不足。",
@@ -119,7 +118,6 @@
   "threshold_label": "阈值线：35%",
   "history_page_title": "营养",
   "history_meta_description": "通过 Yazio 集成监控你的营养摄入、热量目标和宏量营养素分布。",
-  "history_subtitle": "监控每日营养摄入和质量评分",
   "history_nav_insights": "洞察",
   "history_nav_insights_short": "AI",
   "history_nav_analyze": "分析",
@@ -704,5 +702,6 @@
   "calories_consumed": "摄入热量",
   "calorie_goal": "热量目标",
   "nutrition_score": "营养评分",
-  "water_liters": "水（升）"
+  "water_liters": "水（升）",
+  "chart_empty": "暂无数据"
 }

@@ -123,7 +123,7 @@
       <div class="flex justify-end">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               void closeModal()

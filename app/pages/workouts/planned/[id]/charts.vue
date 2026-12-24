@@ -145,7 +145,7 @@
 
               <div class="flex flex-wrap items-center gap-2 mb-3">
                 <UBadge color="neutral" variant="soft" class="font-semibold capitalize">
-                  {{ workout.type }}
+                  {{ activityTypeLabel(workout.type) }}
                 </UBadge>
                 <UBadge color="primary" variant="subtle" class="font-semibold">
                   {{ t('charts_preference') }} {{ t(`charts_pref_${preference}`) }}
@@ -232,7 +232,7 @@
                                 ><span v-if="workout.durationSec">•</span>
                                 {{ Math.round(workout.tss) }} TSS</span
                               >
-                              <span>• {{ workout.type }}</span>
+                              <span>• {{ activityTypeLabel(workout.type) }}</span>
                             </div>
                           </div>
                         </div>
@@ -341,7 +341,7 @@
       :description="t('detail_view_desc')"
     >
       <template #body>
-        <div class="p-6 space-y-4">
+        <div class="space-y-4">
           <UTabs v-model="viewTab" :items="viewTabs" />
 
           <div v-if="viewTab === 'intervals'" class="space-y-3">
@@ -416,6 +416,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import WorkoutChart from '~/components/workouts/WorkoutChart.vue'
@@ -426,6 +427,8 @@
     getWorkoutChartPreference,
     resolveWorkoutChartSportSettings
   } from '~/utils/workoutChartContext'
+
+  const { activityTypeLabel } = useEnumLabel()
 
   const { t } = useTranslate('planned-workout')
   const { formatLocalizedDate } = useLocalizedDate()

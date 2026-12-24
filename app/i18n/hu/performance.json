@@ -1,6 +1,5 @@
 {
   "bests_header": "Egyéni csúcsok",
-  "branding_subtitle": "Terhelhetőség és hosszú távú fejlődés",
   "branding_title": "Teljesítmény",
   "efficiency_title": "Hatékonyság",
   "execution_balance_header": "Végrehajtás egyensúlya",
@@ -133,7 +132,6 @@
   "bests_page_title": "Minden idők egyéni csúcsai",
   "bests_back": "Vissza a Teljesítmény oldalra",
   "bests_trophy_case": "Trófeaszekrény",
-  "bests_subtitle": "Eddigi csúcsteljesítmények és mérföldkövek",
   "bests_load_failed": "Nem sikerült betölteni az egyéni csúcsokat.",
   "bests_retry": "Újra",
   "power_curve_explain_aria": "A teljesítménygörbe magyarázata",
@@ -222,12 +220,18 @@
   "highlights_high_risk": "Nagy kockázat",
   "highlights_low_load": "Alacsony terhelés",
   "highlights_caution": "Óvatosan",
-  "bests_summary_hall": "Dicsőségcsarnok",
-  "bests_summary_explore": "Felfedezés",
   "bests_summary_full_case": "Teljes trófeaszekrény",
   "bests_summary_running": "Futás",
   "bests_summary_cycling": "Kerékpározás",
   "bests_summary_swimming": "Úszás",
   "bests_summary_peak": "Csúcs: {value}",
-  "bests_summary_max_climb": "Legnagyobb mászás"
+  "bests_summary_max_climb": "Legnagyobb mászás",
+  "chart_empty": "Még nincs adat",
+  "chart_power": "Teljesítmény",
+  "chart_heart_rate": "Pulzus",
+  "ftp_state_unknown": "ismeretlen",
+  "ftp_message_fresh": "A közelmúlt tartós erőkifejtései alapján az FTP-becslés naprakész.",
+  "ftp_message_aging": "Az FTP-becslés kezd elavulni; hamarosan érdemes egy küszöbterheléssel ellenőrizni.",
+  "ftp_message_stale": "Az FTP-becslés elavult lehet (több mint 90 napja nem volt megerősítő terhelés).",
+  "ftp_message_unknown": "Nem találtunk tartós teljesítményt, amely megerősítené az FTP-t."
 }

@@ -1,6 +1,5 @@
 {
   "attribution_garmin": "Панель может содержать данные из",
-  "branding_subtitle": "Биометрия самочувствия и восстановление",
   "branding_title": "Самочувствие",
   "chart_bp_title": "Артериальное давление",
   "chart_hrv_title": "Вариабельность сердечного ритма",
@@ -58,7 +57,6 @@
   "highlights_header": "Яркие моменты активностей",
   "hrv_unit": "мс",
   "hrv_chart_title": "Корреляция HRV и пульса покоя",
-  "hrv_chart_subtitle": "Анализ восстановления",
   "hrv_chart_base_days": "База {days} дн.",
   "hrv_chart_context": "Контекст: {events}",
   "hrv_chart_event_alcohol": "Алкоголь",

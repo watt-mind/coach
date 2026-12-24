@@ -7,19 +7,19 @@
         </h3>
         <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold">
           <div class="flex items-center gap-1">
-            <div class="w-2 h-2 rounded-full bg-green-500" />
+            <div class="w-2 h-2 rounded-full bg-success" />
             <span>{{ t('compliance_completed') }}</span>
           </div>
           <div class="flex items-center gap-1">
-            <div class="w-2 h-2 rounded-full bg-orange-500" />
+            <div class="w-2 h-2 rounded-full bg-data-orange" />
             <span>{{ t('compliance_missed') }}</span>
           </div>
           <div class="flex items-center gap-1">
-            <div class="w-2 h-2 rounded-full bg-yellow-500" />
+            <div class="w-2 h-2 rounded-full bg-data-amber" />
             <span>{{ t('compliance_partial') }}</span>
           </div>
           <div class="flex items-center gap-1">
-            <div class="w-2 h-2 rounded-full bg-blue-500" />
+            <div class="w-2 h-2 rounded-full bg-data-blue" />
             <span>{{ t('compliance_planned') }}</span>
           </div>
         </div>
@@ -31,7 +31,7 @@
         <thead>
           <tr class="border-b border-default bg-muted">
             <th
-              class="py-3 px-4 text-xs font-medium text-muted min-w-[132px] sm:min-w-[160px] sticky left-0 bg-default z-10 shadow-[2px_0_5px_rgba(0,0,0,0.05)]"
+              class="py-3 px-4 text-xs font-medium text-muted min-w-[132px] sm:min-w-[160px] sticky left-0 bg-default z-10 border-r border-default"
             >
               {{ t('team_role_athlete') }}
             </th>
@@ -71,7 +71,7 @@
               "
             >
               <td
-                class="max-w-[132px] py-3 pl-3 pr-2 sm:max-w-none sm:px-4 sticky left-0 bg-default z-10 shadow-[2px_0_5px_rgba(0,0,0,0.05)]"
+                class="max-w-[132px] py-3 pl-3 pr-2 sm:max-w-none sm:px-4 sticky left-0 bg-default z-10 border-r border-default"
               >
                 <div class="flex items-center gap-2">
                   <UIcon
@@ -83,7 +83,9 @@
                     class="w-3.5 h-3.5 text-dimmed transition-transform"
                   />
                   <UAvatar :src="athlete.image" :alt="athlete.name" size="xs" />
-                  <span class="text-sm font-semibold truncate">{{ athlete.name }}</span>
+                  <span class="line-clamp-2 text-sm font-semibold leading-tight break-words">{{
+                    athlete.name
+                  }}</span>
                 </div>
               </td>
               <td v-for="(day, idx) in athlete.compliance" :key="idx" class="py-3 px-2">

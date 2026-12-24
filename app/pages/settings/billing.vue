@@ -370,17 +370,17 @@
   function getStatusColor(status: SubscriptionStatus | undefined): string {
     switch (status) {
       case 'ACTIVE':
-        return 'green'
+        return 'success'
       case 'CANCELED':
-        return 'yellow'
+        return 'warning'
       case 'PAST_DUE':
-        return 'orange'
+        return 'warning'
       case 'UNPAID':
-        return 'red'
+        return 'error'
       case 'CONTRIBUTOR':
         return 'primary'
       default:
-        return 'gray'
+        return 'neutral'
     }
   }
   function formatTier(tier: SubscriptionTier | undefined): string {
@@ -1189,7 +1189,7 @@
     --duration: 1400ms;
     --rotation: 0deg;
     --scale: 1;
-    --color: #1f6feb;
+    --color: var(--color-data-blue);
     position: absolute;
     bottom: -1rem;
     width: 0.52rem;
@@ -1232,7 +1232,7 @@
   }
 
   .billing-summary:hover {
-    color: rgb(59 130 246);
+    color: var(--ui-info);
   }
 
   .billing-details-content,

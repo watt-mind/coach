@@ -537,7 +537,7 @@
         </USlideover>
 
         <main
-          class="min-w-0 flex-1 overflow-y-auto bg-default px-0 pb-8 pt-0 sm:px-6 sm:pt-3 lg:px-8"
+          class="min-w-0 flex-1 overflow-y-auto bg-canvas px-0 pb-8 pt-0 sm:px-6 sm:pt-3 lg:px-8"
         >
           <div v-if="selectedWidget" class="mx-auto flex h-full max-w-5xl flex-col">
             <div class="mb-4 border border-default bg-default p-4 sm:mb-6 rounded-xl sm:p-6">
@@ -748,11 +748,11 @@
                               <button
                                 v-for="overlay in overlayOptions"
                                 :key="overlay.id"
-                                class="flex w-full items-start gap-3 rounded-xl border p-3 text-left transition hover:border-primary/50"
+                                class="flex w-full items-start gap-3 rounded-lg p-3 text-left transition-colors"
                                 :class="
                                   selectedOverlayIds.includes(overlay.id)
-                                    ? 'border-primary/60 bg-primary/5'
-                                    : 'border-default bg-default'
+                                    ? 'bg-primary/10'
+                                    : 'hover:bg-muted'
                                 "
                                 @click="
                                   () => {
@@ -836,7 +836,7 @@
             </div>
 
             <UCard
-              class="min-h-[350px] flex-1 bg-muted sm:min-h-[450px] rounded-xl"
+              class="min-h-[350px] flex-1 sm:min-h-[450px]"
               :ui="{
                 root: 'rounded-xl',
                 body: 'p-0 sm:p-4 h-full min-h-[350px] sm:min-h-[450px]'
@@ -873,7 +873,7 @@
             <div class="max-w-xs space-y-4">
               <UIcon
                 name="i-lucide-bar-chart-3"
-                class="mx-auto h-12 w-12 text-neutral-200 sm:h-16 sm:w-16"
+                class="mx-auto h-12 w-12 text-dimmed sm:h-16 sm:w-16"
               />
               <p class="text-sm text-muted sm:text-base">
                 {{ t('browse_empty') }}

@@ -10,7 +10,7 @@
           {{ t('density_low') }}
         </div>
         <div class="flex items-center gap-1.5">
-          <div class="h-2 w-2 rounded-full bg-red-500" />
+          <div class="h-2 w-2 rounded-full bg-data-red" />
           {{ t('density_high') }}
         </div>
       </div>
@@ -44,6 +44,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartAlpha } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
 
   const props = defineProps<{
@@ -122,7 +123,7 @@
     const midY = rect.height / 2
 
     ctx.save()
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.15)'
+    ctx.strokeStyle = chartAlpha('gray', 0.3)
     ctx.lineWidth = 1
     ctx.setLineDash([4, 4])
     ctx.beginPath()
@@ -133,10 +134,10 @@
     ctx.stroke()
     ctx.setLineDash([])
 
-    ctx.font = 'bold 9px system-ui, sans-serif'
+    ctx.font = '600 9px system-ui, sans-serif'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.55)'
+    ctx.fillStyle = chartAlpha('gray', 0.9)
 
     const xField = props.data?.meta?.xField || 'cadence'
     const isGrade = xField === 'grade'

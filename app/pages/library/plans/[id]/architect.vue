@@ -36,13 +36,13 @@
                 variant="outline"
                 size="sm"
                 icon="i-lucide-layout-grid"
+                :aria-label="t('architect_utility_panel')"
                 @click="
                   () => {
                     isUtilityPanelOpen = true
                   }
                 "
               >
-                <span class="sm:hidden">{{ t('architect_tools') }}</span>
                 <span class="hidden sm:inline">{{ t('architect_utility_panel') }}</span>
               </UButton>
               <UBadge v-if="hasUnsavedChanges" color="warning" variant="soft" size="sm">{{
@@ -53,13 +53,13 @@
                 variant="outline"
                 size="sm"
                 icon="i-lucide-square-pen"
+                :aria-label="t('architect_edit_details')"
                 @click="
                   () => {
                     isPlanEditorOpen = true
                   }
                 "
               >
-                <span class="sm:hidden">{{ t('architect_edit') }}</span>
                 <span class="hidden sm:inline">{{ t('architect_edit_details') }}</span>
               </UButton>
               <UButton
@@ -86,7 +86,7 @@
     <template #body>
       <div class="min-h-full">
         <ClientOnly>
-          <div class="px-0 py-4 sm:p-6">
+          <div class="px-0 py-4 sm:p-6 lg:px-10">
             <div v-if="loading" class="space-y-4">
               <UCard v-for="i in 4" :key="i" :ui="{ body: 'p-5' }">
                 <USkeleton class="h-28 w-full" />
@@ -491,7 +491,7 @@
         <div class="p-6 border-t border-default bg-muted flex justify-end gap-3">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isPlanEditorOpen = false
@@ -589,7 +589,7 @@
         >
           <div
             class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-            :class="isEditingNote ? 'bg-warning/10 text-amber-300' : 'bg-primary/10 text-primary'"
+            :class="isEditingNote ? 'bg-warning/10 text-warning' : 'bg-primary/10 text-primary'"
           >
             <UIcon :name="isEditingNote ? 'i-lucide-file-text' : 'i-tabler-bike'" class="h-5 w-5" />
           </div>
@@ -716,7 +716,7 @@
         <div class="flex flex-col gap-2 sm:flex-row">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isWorkoutEditorOpen = false

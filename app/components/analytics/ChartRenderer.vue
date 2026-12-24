@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { chartAlpha } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Bar, Line, Scatter, Radar } from 'vue-chartjs'
   import { ensureChartJsAnnotationDefaults } from '~/utils/chartjs-annotation'
@@ -61,7 +62,7 @@
       ctx.moveTo(pixelX, top)
       ctx.lineTo(pixelX, bottom)
       ctx.lineWidth = 1
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.5)'
+      ctx.strokeStyle = chartAlpha('gray', 0.5)
       ctx.setLineDash([4, 3])
       ctx.stroke()
       ctx.restore()
@@ -262,18 +263,13 @@
             usePointStyle: true,
             boxWidth: 6,
             boxHeight: 6,
-            font: { size: 10, weight: 'bold' as const },
-            color: '#94a3b8'
+            font: { size: 10, weight: 600 }
           }
         },
         tooltip: {
-          backgroundColor: theme.isDark.value ? '#111827' : '#ffffff',
-          titleColor: theme.isDark.value ? '#f3f4f6' : '#111827',
-          bodyColor: theme.isDark.value ? '#d1d5db' : '#374151',
-          borderColor: theme.isDark.value ? '#374151' : '#e5e7eb',
-          borderWidth: 1,
+          ...theme.colors.value.chartTooltip,
           padding: 12,
-          titleFont: { size: 12, weight: 'bold' as const },
+          titleFont: { size: 12, weight: 600 },
           bodyFont: { size: 11 },
           displayColors: true,
           mode: isScatter ? ('nearest' as const) : ('index' as const),
@@ -320,13 +316,9 @@
         props.visualType === 'radar'
           ? {
               r: {
-                angleLines: {
-                  color: theme.isDark.value ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'
-                },
-                grid: {
-                  color: theme.isDark.value ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'
-                },
-                pointLabels: { color: '#94a3b8', font: { size: 10, weight: 'bold' } },
+                angleLines: { color: theme.colors.value.chartGrid },
+                grid: { color: theme.colors.value.chartGrid },
+                pointLabels: { font: { size: 10, weight: 600 } },
                 ticks: { display: false }
               }
             }
@@ -338,12 +330,10 @@
                   (isScatter || isHorizontal ? ('linear' as const) : ('category' as const)),
                 stacked,
                 grid: {
-                  display: !isHorizontal,
-                  color: theme.isDark.value ? 'rgba(255, 255, 255, 0.04)' : 'rgba(0, 0, 0, 0.04)'
+                  display: !isHorizontal
                 },
                 ticks: {
-                  color: '#94a3b8',
-                  font: { size: 10, weight: '600' as const },
+                  font: { size: 10, weight: 600 },
                   maxTicksLimit: isScatter ? 6 : 8,
                   autoSkip: !isScatter,
                   callback: function (value: number | string, index: number, ticks: any[]) {
@@ -386,12 +376,10 @@
                 stacked,
                 min: settings.yScale === 'fixed' ? settings.yMin || 0 : undefined,
                 grid: {
-                  color: theme.isDark.value ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)',
                   drawTicks: false
                 },
                 ticks: {
-                  color: '#94a3b8',
-                  font: { size: 10, weight: '600' as const },
+                  font: { size: 10, weight: 600 },
                   maxTicksLimit: 6,
                   // Let the category scale resolve its labels for horizontal bars.
                   callback: (value: number | string) =>
@@ -411,8 +399,7 @@
                       position: 'left' as const,
                       grid: { display: false },
                       ticks: {
-                        color: '#94a3b8',
-                        font: { size: 10, weight: '600' as const },
+                        font: { size: 10, weight: 600 },
                         maxTicksLimit: 6,
                         callback: (value: number | string) =>
                           formatAxisTick(value, props.axisUnits.y1 || props.axisUnits.y)

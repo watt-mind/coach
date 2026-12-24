@@ -852,5 +852,12 @@
   "task_graph_task_generate-daily-recommendations_desc": "A mai edzésajánlások elkészítése",
   "task_graph_task_generate-score-explanations": "Teljesítményelemzések",
   "task_graph_task_generate-score-explanations_desc": "Részletes magyarázatok a pontszámokhoz és trendekhez",
-  "task_graph_error_heading": "Hiba"
+  "task_graph_error_heading": "Hiba",
+  "activity_wellness_check": "Közérzeti felmérés",
+  "activity_nutrition_title": "Táplálkozás ({count, plural, one {# étkezés} other {# étkezés}})",
+  "activity_metric_sleep": "Alvás",
+  "activity_metric_stress": "Stressz",
+  "activity_metric_fatigue": "Fáradtság",
+  "activity_metric_mood": "Hangulat",
+  "activity_metric_recovery": "Regeneráció"
 }

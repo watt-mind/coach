@@ -47,8 +47,8 @@
         width: 400,
         margin: 2,
         color: {
-          dark: '#000000',
-          light: '#ffffff'
+          dark: '#000',
+          light: '#fff'
         }
       })
       qrCodeDataUrl.value = canvas.toDataURL('image/png')
@@ -121,7 +121,7 @@
 
     <UModal v-model:open="isQrModalOpen" :title="t('invite_link_qr_title', 'Invite QR Code')">
       <template #body>
-        <div class="flex flex-col items-center p-6 space-y-6">
+        <div class="flex flex-col items-center space-y-6">
           <div class="text-center space-y-1">
             <p class="text-sm font-semibold text-highlighted">
               {{ t('invite_link_qr_heading', 'Scan to Join') }}
@@ -160,7 +160,7 @@
       <template #footer>
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           :label="t('invite_link_close', 'Close')"
           block
           @click="

@@ -10,7 +10,9 @@
   >
     <div class="flex items-start justify-between">
       <div class="flex items-start gap-3">
-        <div :class="typeColorClasses">
+        <div
+          class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-toned"
+        >
           <UIcon :name="typeIcon" class="w-5 h-5" />
         </div>
         <div>
@@ -133,21 +135,6 @@
     }
   })
 
-  const typeColorClasses = computed(() => {
-    switch (props.goal.type) {
-      case 'BODY_COMPOSITION':
-        return 'bg-elevated text-info ring-default'
-      case 'EVENT':
-        return 'bg-elevated text-muted ring-default'
-      case 'PERFORMANCE':
-        return 'bg-warning/10 text-warning ring-warning/25'
-      case 'CONSISTENCY':
-        return 'bg-success/10 text-success ring-success/25'
-      default:
-        return 'bg-muted text-toned ring-gray-500/10 dark:ring-gray-700'
-    }
-  })
-
   const typeLabel = computed(() => {
     switch (props.goal.type) {
       case 'BODY_COMPOSITION':
@@ -166,11 +153,7 @@
   const priorityColor = computed(() => {
     switch (props.goal.priority) {
       case 'HIGH':
-        return 'error'
-      case 'MEDIUM':
         return 'warning'
-      case 'LOW':
-        return 'success'
       default:
         return 'neutral'
     }

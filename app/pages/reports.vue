@@ -87,7 +87,7 @@
           </p>
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 showSelectModal = false
@@ -202,25 +202,24 @@
             >
           </div>
 
-          <div v-else-if="!reportStore.reports.length" class="p-8 text-center text-toned">
-            <UIcon name="i-lucide-file-text" class="w-16 h-16 text-muted mx-auto mb-4" />
-            <p class="mb-4">{{ t('list_empty_title', 'No reports yet') }}</p>
-            <div class="flex flex-col sm:flex-row gap-3 justify-center flex-wrap">
-              <UButton
-                :loading="reportStore.generating"
-                icon="i-lucide-plus"
-                size="lg"
-                class="justify-center"
-                @click="
-                  () => {
-                    showSelectModal = true
-                  }
-                "
-              >
-                {{ t('list_empty_cta', 'Create First Report') }}
-              </UButton>
-            </div>
-          </div>
+          <UiEmptyState
+            v-else-if="!reportStore.reports.length"
+            icon="i-lucide-file-text"
+            :title="t('list_empty_title', 'No reports yet')"
+            flat
+          >
+            <UButton
+              :loading="reportStore.generating"
+              icon="i-lucide-plus"
+              @click="
+                () => {
+                  showSelectModal = true
+                }
+              "
+            >
+              {{ t('list_empty_cta', 'Create First Report') }}
+            </UButton>
+          </UiEmptyState>
 
           <div v-else>
             <div class="hidden md:block overflow-x-auto">
@@ -323,7 +322,7 @@
                     </div>
                   </div>
                 </div>
-                <div class="flex flex-wrap items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2 pl-8">
                   <UButton
                     size="sm"
                     color="neutral"
@@ -354,7 +353,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
+
+  const { enumLabel } = useEnumLabel()
 
   const { t } = useTranslate('report')
 
@@ -508,15 +510,11 @@
 
   const getStatusBadgeClass = (status: string) => {
     const baseClass = 'px-2 py-1 rounded text-xs font-medium'
-    if (status === 'COMPLETED')
-      return `${baseClass} bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200`
-    if (status === 'PROCESSING')
-      return `${baseClass} bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200`
-    if (status === 'PENDING')
-      return `${baseClass} bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200`
-    if (status === 'FAILED')
-      return `${baseClass} bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200`
-    return `${baseClass} bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300`
+    if (status === 'COMPLETED') return `${baseClass} bg-success/10 text-success`
+    if (status === 'PROCESSING') return `${baseClass} bg-info/10 text-info`
+    if (status === 'PENDING') return `${baseClass} bg-warning/10 text-warning`
+    if (status === 'FAILED') return `${baseClass} bg-error/10 text-error`
+    return `${baseClass} bg-muted text-muted`
   }
 
   const formatDateRange = (start: string, end: string) => {

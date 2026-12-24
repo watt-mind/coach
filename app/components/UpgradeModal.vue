@@ -118,7 +118,7 @@
     <template #footer>
       <div class="flex justify-between items-center w-full">
         <UButton
-          variant="ghost"
+          variant="outline"
           color="neutral"
           @click="
             () => {

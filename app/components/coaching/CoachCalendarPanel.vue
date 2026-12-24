@@ -149,7 +149,7 @@
   const { t } = useTranslate('coaching')
   const dragTargetDateKey = ref<string | null>(null)
   const selectMenuUi = {
-    base: 'min-h-11 rounded-xl border-default bg-transparent px-0 text-xl font-semibold tracking-tight text-highlighted shadow-none ring-0',
+    base: 'min-h-11 rounded-lg bg-transparent ps-0 pe-8 text-base font-semibold text-highlighted shadow-none ring-0',
     content: 'min-w-[20rem]'
   }
 

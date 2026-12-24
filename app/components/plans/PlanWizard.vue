@@ -866,7 +866,7 @@
                         class="w-3 h-3 text-primary"
                       />
                       <span class="text-xs text-muted truncate"
-                        >{{ workout.type }} •
+                        >{{ activityTypeLabel(workout.type) }} •
                         {{ Math.round((workout.durationSec || 0) / 60) }}m</span
                       >
                     </div>
@@ -1153,10 +1153,13 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import EventGoalWizard from '~/components/goals/EventGoalWizard.vue'
   import { useUserStore } from '~/stores/user'
   import { TRAINING_BLOCK_FOCUSES } from '~/utils/training-constants'
+
+  const { activityTypeLabel } = useEnumLabel()
 
   const { t } = useTranslate('plans')
 

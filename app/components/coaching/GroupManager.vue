@@ -163,7 +163,7 @@
         <UButton
           :label="t('group_cancel', 'Cancel')"
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isCreateModalOpen = false

@@ -695,7 +695,7 @@
                     :title="t('zones_title_power')"
                     units="W"
                     icon="i-lucide-zap"
-                    icon-color="text-yellow-500"
+                    icon-color="text-data-amber"
                   >
                     <template #actions>
                       <UButton
@@ -872,7 +872,7 @@
                     :title="t('zones_title_hr')"
                     units="bpm"
                     icon="i-lucide-heart"
-                    icon-color="text-red-500"
+                    icon-color="text-data-red"
                   >
                     <template #actions>
                       <UButton
@@ -965,7 +965,7 @@
                     units="m/s"
                     :display-units="formatPaceUnitSuffix(getPaceUnitForForm(editForm))"
                     icon="i-lucide-gauge"
-                    icon-color="text-emerald-500"
+                    icon-color="text-data-green"
                     :format-value="
                       (value) => formatThresholdPaceForInput(value, getPaceUnitForForm(editForm))
                     "
@@ -1091,7 +1091,7 @@
         <div class="flex justify-end gap-2">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 showConfirmModal = false
@@ -1203,7 +1203,7 @@
         <div class="flex justify-end gap-2">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 showWorkoutDetectModal = false
@@ -1303,7 +1303,7 @@
                   :title="t('zones_title_power')"
                   units="W"
                   icon="i-lucide-zap"
-                  icon-color="text-yellow-500"
+                  icon-color="text-data-amber"
                 >
                   <template #actions>
                     <UButton
@@ -1364,7 +1364,7 @@
                   :title="t('zones_title_hr')"
                   units="bpm"
                   icon="i-lucide-heart"
-                  icon-color="text-red-500"
+                  icon-color="text-data-red"
                 >
                   <template #actions>
                     <UButton
@@ -1597,7 +1597,7 @@
                     units="m/s"
                     :display-units="formatPaceUnitSuffix(getPaceUnitForForm(addForm))"
                     icon="i-lucide-gauge"
-                    icon-color="text-emerald-500"
+                    icon-color="text-data-green"
                     :format-value="
                       (value) => formatThresholdPaceForInput(value, getPaceUnitForForm(addForm))
                     "
@@ -1636,7 +1636,7 @@
             <div class="pt-6 flex justify-end gap-3 border-t sticky bottom-0 bg-default pb-2 z-10">
               <UButton
                 color="neutral"
-                variant="ghost"
+                variant="outline"
                 @click="
                   () => {
                     showAddModal = false

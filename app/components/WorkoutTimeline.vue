@@ -92,7 +92,7 @@
 </template>
 
 <script setup lang="ts">
-  import { chartColors } from '~/utils/chart-colors'
+  import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
   import {
@@ -206,7 +206,7 @@
       metrics.push({
         key: 'grade',
         label: t.value('timeline_grade'),
-        color: 'rgb(107, 114, 128)',
+        color: chartColors.gray,
         unit: '%'
       })
     }
@@ -214,7 +214,7 @@
       metrics.push({
         key: 'distance',
         label: t.value('timeline_distance'),
-        color: 'rgb(75, 85, 99)',
+        color: chartColors.gray,
         unit: userStore.distanceUnitLabel
       })
     }
@@ -222,7 +222,7 @@
       metrics.push({
         key: 'moving',
         label: t.value('timeline_moving'),
-        color: 'rgb(148, 163, 184)',
+        color: chartColors.gray,
         unit: ''
       })
     }
@@ -251,13 +251,13 @@
       })
     }
     if (streamData.value.hrv && streamData.value.hrv.length > 0) {
-      metrics.push({ key: 'hrv', label: 'HRV', color: 'rgb(132, 204, 22)', unit: 'ms' })
+      metrics.push({ key: 'hrv', label: 'HRV', color: chartColors.green, unit: 'ms' })
     }
     if (streamData.value.leftRightBalance && streamData.value.leftRightBalance.length > 0) {
       metrics.push({
         key: 'leftRightBalance',
         label: t.value('timeline_lr'),
-        color: 'rgb(217, 70, 239)',
+        color: chartColors.purple,
         unit: '%'
       })
     }
@@ -426,7 +426,7 @@
       ctx.moveTo(x, yAxis.top)
       ctx.lineTo(x, yAxis.bottom)
       ctx.lineWidth = 1
-      ctx.strokeStyle = 'rgba(156, 163, 175, 0.5)' // gray-400 with opacity
+      ctx.strokeStyle = chartAlpha('gray', 0.6)
       ctx.stroke()
       ctx.restore()
     }
@@ -434,9 +434,6 @@
 
   function getChartOptions(metricKey: string, isLastChart: boolean = false) {
     const metric = availableMetrics.value.find((m) => m.key === metricKey)
-    const isDark =
-      typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
-
     return {
       responsive: true,
       maintainAspectRatio: false,
@@ -493,7 +490,6 @@
         x: {
           display: isLastChart,
           ticks: {
-            color: isDark ? '#9CA3AF' : '#6B7280',
             maxRotation: 0,
             autoSkipPadding: 50,
             font: {
@@ -508,7 +504,6 @@
           display: true,
           position: 'right' as const,
           ticks: {
-            color: isDark ? '#9CA3AF' : '#6B7280',
             font: {
               size: 11
             },
@@ -520,7 +515,6 @@
             }
           },
           grid: {
-            color: isDark ? 'rgba(55, 65, 81, 0.3)' : 'rgba(229, 231, 235, 0.5)',
             drawBorder: false
           }
         }

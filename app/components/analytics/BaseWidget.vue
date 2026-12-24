@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { chartColors } from '~/utils/chart-colors'
+  import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { chartUnitForField } from '~/utils/display-units'
   import { useAnalyticsOverlays } from '~/composables/useAnalyticsOverlays'
@@ -79,7 +79,7 @@
   const wellnessEvents = ref<WellnessOverlayEvent[]>([])
   const activeRequestId = ref(0)
 
-  const chartColors = [
+  const seriesColors = [
     chartColors.blue,
     chartColors.red,
     chartColors.green,
@@ -289,14 +289,14 @@
           type: 'line',
           scaleID: annotation.scaleID,
           value: annotation.value,
-          borderColor: annotation.borderColor || '#94a3b8',
+          borderColor: annotation.borderColor || theme.colors.value.chartMuted,
           borderDash: annotation.borderDash || [6, 6],
           borderWidth: 1.5,
           label: {
             display: true,
             content: seriesText(annotation.label),
-            color: '#cbd5e1',
-            backgroundColor: 'rgba(15, 23, 42, 0.85)',
+            color: theme.colors.value.chartTooltip.titleColor,
+            backgroundColor: theme.colors.value.chartTooltip.backgroundColor,
             position: 'end'
           }
         }
@@ -315,8 +315,8 @@
         label: {
           display: true,
           content: presetText(overlay.label),
-          color: '#cbd5e1',
-          backgroundColor: 'rgba(15, 23, 42, 0.85)',
+          color: theme.colors.value.chartTooltip.titleColor,
+          backgroundColor: theme.colors.value.chartTooltip.backgroundColor,
           position: 'end'
         }
       }
@@ -342,7 +342,7 @@
               ? 'bar'
               : 'line'
             : props.config.type || 'line')
-    const color = ds.color || ds.borderColor || chartColors[index % chartColors.length]
+    const color = ds.color || ds.borderColor || seriesColors[index % seriesColors.length]
     const isBarDataset = datasetType === 'bar'
     const settings = props.config.settings || {}
     const baseOpacity = Math.round(Math.max(0, Math.min(1, settings.opacity ?? 0.5)) * 255)
@@ -401,10 +401,8 @@
           {
             label: t.value('chart_range_upper', { series: primaryDatasets[0].label }),
             data: band.upper,
-            color: 'rgba(148, 163, 184, 0)',
-            backgroundColor: theme.isDark.value
-              ? 'rgba(148, 163, 184, 0.06)'
-              : 'rgba(15, 23, 42, 0.05)',
+            color: 'transparent',
+            backgroundColor: chartAlpha('gray', 0.08),
             pointRadius: 0,
             overlayMeta: {
               hiddenFromLegend: true,
@@ -420,10 +418,8 @@
           {
             label: t.value('chart_baseline_band'),
             data: band.lower,
-            color: 'rgba(148, 163, 184, 0)',
-            backgroundColor: theme.isDark.value
-              ? 'rgba(148, 163, 184, 0.06)'
-              : 'rgba(15, 23, 42, 0.05)',
+            color: 'transparent',
+            backgroundColor: chartAlpha('gray', 0.08),
             pointRadius: 0,
             overlayMeta: {
               hiddenFromLegend: true,
@@ -451,7 +447,7 @@
             {
               label: `${dataset.label} · ${presetText(overlay.label)}`,
               data: averaged,
-              color: chartColors[(overlayIndex + datasetIndex + 4) % chartColors.length],
+              color: seriesColors[(overlayIndex + datasetIndex + 4) % seriesColors.length],
               type: 'line',
               pointRadius: 0,
               overlayMeta: { unit: dataset.unit }
@@ -472,8 +468,8 @@
               label: t.value('chart_prior', { series: seriesText(dataset.label) }),
               type: 'line',
               pointRadius: 0,
-              color: '#94a3b8',
-              borderColor: '#94a3b8',
+              color: theme.colors.value.chartMuted,
+              borderColor: theme.colors.value.chartMuted,
               borderDash: [6, 6],
               backgroundColor: 'transparent',
               overlayMeta: { unit: resolveDatasetUnit(index) }
@@ -526,8 +522,8 @@
             label: t.value('chart_difference'),
             data: delta,
             type: 'bar',
-            backgroundColor: 'rgba(148, 163, 184, 0.4)',
-            borderColor: '#94a3b8',
+            backgroundColor: chartAlpha('gray', 0.4),
+            borderColor: chartColors.gray,
             borderWidth: 1,
             overlayMeta: { isDelta: true, unit: primaryDatasets[0]?.unit }
           } as any,
@@ -558,8 +554,8 @@
                 type: 'line',
                 pointRadius: 0,
                 showLine: true,
-                color: dataset.borderColor || dataset.color || '#94a3b8',
-                borderColor: dataset.borderColor || dataset.color || '#94a3b8',
+                color: dataset.borderColor || dataset.color || theme.colors.value.chartMuted,
+                borderColor: dataset.borderColor || dataset.color || theme.colors.value.chartMuted,
                 borderDash: [6, 6],
                 backgroundColor: 'transparent',
                 overlayMeta: { isRegression: true }

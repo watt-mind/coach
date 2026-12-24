@@ -108,7 +108,7 @@
             <UIcon name="i-lucide-refresh-cw" class="w-8 h-8 animate-spin text-primary" />
           </div>
 
-          <div v-else-if="profileData" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div v-else-if="profileData" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <ScoreCard
               :title="t('profile_fitness_title')"
               :score="profileData.scores?.currentFitness"
@@ -341,7 +341,7 @@
 
           <div v-else-if="workoutData" class="space-y-6">
             <!-- Score Cards -->
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+            <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
               <ScoreCard
                 :title="t('workout_overall_title')"
                 :score="workoutData.summary?.avgOverall"
@@ -497,7 +497,7 @@
 
           <div v-else-if="nutritionData" class="space-y-6">
             <!-- Score Cards -->
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+            <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
               <ScoreCard
                 :title="t('workout_overall_title')"
                 :score="nutritionData.summary?.avgOverall"

@@ -20,10 +20,10 @@
       </div>
     </template>
 
-    <div v-if="loading" class="h-[300px] flex items-center justify-center">
+    <div v-if="loading" class="h-[240px] flex items-center justify-center">
       <USkeleton class="h-full w-full" />
     </div>
-    <div v-else class="h-[300px]">
+    <div v-else class="h-[240px]">
       <ClientOnly>
         <component
           :is="settings.type === 'bar' ? Bar : Line"
@@ -31,7 +31,7 @@
           :data="data"
           :options="options"
           :plugins="plugins"
-          :height="300"
+          :height="240"
         />
       </ClientOnly>
     </div>

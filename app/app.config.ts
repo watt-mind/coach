@@ -161,8 +161,14 @@ export default defineAppConfig({
     modal: {
       slots: {
         overlay: 'backdrop-blur-sm',
-        content: 'rounded-xl shadow-xl ring-1 ring-default'
+        content: 'rounded-xl shadow-xl ring-1 ring-default',
+        // Leaves room for the close button.
+        header: 'pe-14',
+        footer: 'justify-end gap-2'
       }
+    },
+    slideover: {
+      slots: { header: 'pe-14', footer: 'justify-end gap-2' }
     },
     dashboardNavbar: {
       slots: {

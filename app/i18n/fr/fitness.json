@@ -1,6 +1,5 @@
 {
   "attribution_garmin": "Le tableau de bord peut inclure des données de",
-  "branding_subtitle": "Biométrie du bien-être & intégrité de la récupération",
   "branding_title": "Bien-être",
   "chart_bp_title": "Pression artérielle",
   "chart_hrv_title": "Variabilité de la fréquence cardiaque",
@@ -58,7 +57,6 @@
   "highlights_header": "Points forts de l'activité",
   "hrv_unit": "ms",
   "hrv_chart_title": "Corrélation HRV et FC au repos",
-  "hrv_chart_subtitle": "Aperçu de la récupération",
   "hrv_chart_base_days": "Base {days} j",
   "hrv_chart_context": "Contexte : {events}",
   "hrv_chart_event_alcohol": "Alcool",

@@ -13,9 +13,9 @@
             <div
               class="w-3 h-3 rounded-full"
               :class="{
-                'bg-green-500': state === 1,
-                'bg-orange-500': state === 2,
-                'bg-red-500': state === 3
+                'bg-success': state === 1,
+                'bg-warning': state === 2,
+                'bg-error': state === 3
               }"
             />
             <h3 class="text-base font-semibold text-highlighted">

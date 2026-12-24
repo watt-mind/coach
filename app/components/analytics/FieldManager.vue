@@ -196,7 +196,7 @@
         <UButton
           :label="t('cancel')"
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isCreateModalOpen = false

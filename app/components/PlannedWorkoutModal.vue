@@ -408,7 +408,7 @@
               </UButton>
               <UButton
                 color="neutral"
-                variant="ghost"
+                variant="outline"
                 size="sm"
                 @click="
                   () => {
@@ -488,7 +488,7 @@
             </UButton>
             <UButton
               color="neutral"
-              variant="ghost"
+              variant="outline"
               :disabled="loading"
               @click="
                 () => {
@@ -614,7 +614,7 @@
             </UButton>
             <UButton
               color="neutral"
-              variant="ghost"
+              variant="outline"
               :disabled="loading"
               @click="
                 () => {
@@ -646,7 +646,19 @@
           {{ t('detail_menu_delete') }}
         </UButton>
         <div class="flex-1" />
-        <div class="flex gap-2">
+        <div class="flex flex-wrap justify-end gap-2">
+          <UButton
+            color="neutral"
+            variant="outline"
+            :disabled="loading"
+            @click="
+              () => {
+                void closeModal()
+              }
+            "
+          >
+            {{ t('detail_close') }}
+          </UButton>
           <UButton
             v-if="showSaveToLibrary && plannedWorkout"
             color="neutral"
@@ -671,18 +683,6 @@
           >
             {{ t('modal_view_details') }}
           </UButton>
-          <UButton
-            color="neutral"
-            variant="ghost"
-            :disabled="loading"
-            @click="
-              () => {
-                void closeModal()
-              }
-            "
-          >
-            {{ t('detail_close') }}
-          </UButton>
         </div>
       </div>
     </template>
@@ -698,7 +698,7 @@
       <div class="flex justify-end gap-2">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               showMarkCompleteConfirm = false
@@ -732,7 +732,7 @@
       <div class="flex justify-end gap-2">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               showDeleteConfirm = false
@@ -764,7 +764,7 @@
     :description="t('modal_schedule_desc')"
   >
     <template #body>
-      <div class="p-6 flex flex-col gap-5">
+      <div class="flex flex-col gap-5">
         <div class="w-full">
           <label class="block text-sm font-medium mb-1.5 text-default">{{
             t('detail_scheduled_date')
@@ -781,7 +781,8 @@
 
         <div class="flex justify-end pt-2 gap-2">
           <UButton
-            variant="ghost"
+            color="neutral"
+            variant="outline"
             @click="
               () => {
                 showTimeModal = false

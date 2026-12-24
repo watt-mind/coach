@@ -1129,7 +1129,7 @@
 
       <pre
         v-if="showRaw"
-        class="max-h-96 max-w-full overflow-x-auto break-all whitespace-pre-wrap rounded-md border border-default bg-gray-950 px-3 py-3 text-xs text-gray-100"
+        class="max-h-96 max-w-full overflow-x-auto break-all whitespace-pre-wrap rounded-md border border-default bg-muted px-3 py-3 text-xs text-default"
       ><code>{{ rawJson }}</code></pre>
     </div>
   </div>

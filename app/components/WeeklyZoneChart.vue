@@ -35,7 +35,7 @@
             }
           "
         >
-          {{ type === 'power' ? 'Power' : 'Heart Rate' }}
+          {{ t(type === 'power' ? 'chart_power' : 'chart_heart_rate') }}
         </UButton>
       </div>
 
@@ -60,6 +60,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { formatDateUTC } from '~/composables/useFormat'
   import { Bar } from 'vue-chartjs'
   import {
     Chart as ChartJS,
@@ -159,11 +160,7 @@
 
     const labels = data.value.weeks.map((w) => {
       const d = new Date(`${w.weekStart}T00:00:00Z`)
-      return d.toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        timeZone: 'UTC'
-      })
+      return formatDateUTC(d, 'MMM d')
     })
 
     const datasets = []
@@ -193,10 +190,9 @@
     return { labels, datasets }
   })
 
-  const chartOptions = computed(() => {
-    const isDark =
-      typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
+  const theme = useTheme()
 
+  const chartOptions = computed(() => {
     return {
       responsive: true,
       maintainAspectRatio: false,
@@ -207,10 +203,7 @@
       plugins: {
         legend: { display: false },
         tooltip: {
-          backgroundColor: isDark ? '#111827' : '#ffffff',
-          titleColor: isDark ? '#f3f4f6' : '#111827',
-          bodyColor: isDark ? '#d1d5db' : '#374151',
-          borderColor: isDark ? '#374151' : '#e5e7eb',
+          ...theme.colors.value.chartTooltip,
           borderWidth: 1,
           padding: 12,
           titleFont: { size: 12, weight: 'bold' as const },
@@ -228,7 +221,6 @@
           grid: { display: false },
           ticks: {
             font: { size: 10, weight: 'bold' as const },
-            color: '#94a3b8',
             autoSkip: true,
             maxTicksLimit: 8
           },
@@ -240,12 +232,10 @@
           min: chartSettings.value.yScale === 'fixed' ? chartSettings.value.yMin || 0 : undefined,
           position: 'right' as const,
           grid: {
-            color: isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)',
             drawTicks: false
           },
           ticks: {
             font: { size: 10, weight: 'bold' as const },
-            color: '#94a3b8',
             callback: (value: any) => value + 'h'
           },
           border: { display: false }

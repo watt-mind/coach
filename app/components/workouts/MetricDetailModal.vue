@@ -192,7 +192,7 @@
       <UButton
         :label="t('metric_modal_close')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         class="font-semibold text-xs"
         @click="
           () => {

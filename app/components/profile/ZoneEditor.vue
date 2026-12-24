@@ -23,7 +23,7 @@
     </div>
 
     <div
-      class="border rounded-lg divide-y border-default dark:divide-gray-800 overflow-hidden bg-default"
+      class="border rounded-lg divide-y border-default divide-default overflow-hidden bg-default"
     >
       <!-- Header -->
       <div class="grid grid-cols-12 gap-2 bg-muted p-2 text-xs font-medium text-muted">

@@ -78,7 +78,7 @@
         </div>
       </div>
 
-      <div v-else-if="wellness" class="p-0 sm:p-6 space-y-4 sm:space-y-6 pb-24">
+      <div v-else-if="wellness" class="space-y-4 sm:space-y-6 pb-24">
         <!-- Dashboard Branding -->
         <div class="px-1 sm:px-0">
           <div class="flex items-center gap-2 text-xs font-medium text-muted mb-1">
@@ -237,7 +237,7 @@
                 </h2>
               </div>
               <UButton
-                v-if="!isProcessing"
+                v-if="!isProcessing && wellness.aiAnalysisJson"
                 :icon="wellness.aiAnalysisJson ? 'i-lucide-refresh-cw' : 'i-lucide-sparkles'"
                 color="neutral"
                 variant="ghost"
@@ -272,7 +272,7 @@
                   {{ formatStatus(wellness.aiAnalysisJson.status) }}
                 </UBadge>
               </div>
-              <p class="text-sm leading-relaxed text-primary font-medium">
+              <p class="text-sm leading-relaxed text-default">
                 {{ wellness.aiAnalysisJson.executive_summary }}
               </p>
             </div>
@@ -286,7 +286,7 @@
                 <div
                   v-for="(rec, index) in wellness.aiAnalysisJson.recommendations"
                   :key="index"
-                  class="border-l-4"
+                  class="border-l-4 pl-3"
                   :class="getPriorityBorderClass(rec.priority)"
                 >
                   <div class="flex items-center justify-between mb-1">
@@ -362,15 +362,14 @@
             </div>
           </div>
 
-          <div v-else-if="isProcessing" class="py-12 text-center">
+          <div v-else-if="isProcessing" class="py-6 text-center">
             <UIcon name="i-lucide-refresh-cw" class="size-8 animate-spin text-muted mb-4" />
             <p class="text-xs font-medium text-muted">
               {{ t('detail_analyzing') }}
             </p>
           </div>
 
-          <div v-else class="py-12 text-center flex flex-col items-center">
-            <UIcon name="i-lucide-sparkles" class="size-12 text-dimmed mb-4" />
+          <div v-else class="py-4 text-center flex flex-col items-center">
             <h3 class="text-base font-semibold text-highlighted">
               {{
                 wellness.aiAnalysisStatus === 'FAILED'
@@ -378,7 +377,7 @@
                   : t('detail_no_analysis')
               }}
             </h3>
-            <p class="text-xs text-muted mt-2 mb-6 max-w-xs mx-auto">
+            <p class="text-sm text-muted mt-1 mb-4 max-w-sm mx-auto">
               {{
                 wellness.aiAnalysisStatus === 'FAILED'
                   ? t('detail_retry_hint')
@@ -447,9 +446,9 @@
 
         <!-- 4. Sleep & Subjective -->
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
-          <UCard :ui="{ root: 'rounded-xl ', body: 'p-0' }">
+          <UCard :ui="{ root: 'rounded-xl ', body: 'p-4 sm:p-6' }">
             <template #header>
-              <div class="px-4 sm:px-6 py-4 flex items-center justify-between">
+              <div class="flex items-center justify-between">
                 <h3 class="text-base font-semibold text-highlighted">
                   {{ t('detail_sleep_quality') }}
                 </h3>
@@ -458,7 +457,7 @@
                 >
               </div>
             </template>
-            <div class="p-4 sm:p-6 space-y-4">
+            <div>
               <WellnessMetricRow
                 v-if="wellness.sleepHours"
                 :label="t('detail_duration')"
@@ -469,7 +468,7 @@
                 :label="t('detail_quality_score')"
                 :value="`${wellness.sleepQuality}/10`"
               />
-              <SleepAnalysis v-if="sleepData" :sleep="sleepData" class="mt-6" />
+              <SleepAnalysis v-if="sleepData" :sleep="sleepData" class="mt-5" />
             </div>
           </UCard>
 
@@ -479,7 +478,7 @@
                 {{ t('detail_subjective_title') }}
               </h3>
             </template>
-            <div class="space-y-4">
+            <div>
               <WellnessMetricRow
                 v-if="wellness.soreness"
                 :label="t('detail_soreness')"
@@ -613,7 +612,7 @@
       <UButton
         :label="t('detail_dismiss')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         block
         class="font-semibold text-xs"
         @click="
@@ -865,30 +864,28 @@
   function getStatusBadgeClass(status: string) {
     const baseClass = 'font-semibold text-xs px-2 py-0.5'
     const normalized = (status || '').toLowerCase()
-    if (normalized === 'optimal' || normalized === 'ready')
-      return `${baseClass} text-green-700 dark:text-green-400`
-    if (normalized === 'good') return `${baseClass} text-blue-700 dark:text-blue-400`
-    if (normalized === 'caution') return `${baseClass} text-yellow-700 dark:text-yellow-400`
+    if (normalized === 'optimal' || normalized === 'ready') return `${baseClass} text-success`
+    if (normalized === 'good') return `${baseClass} text-info`
+    if (normalized === 'caution') return `${baseClass} text-warning`
     if (normalized === 'attention' || normalized === 'rest_required' || normalized === 'rest')
-      return `${baseClass} text-red-700 dark:text-red-400`
-    return `${baseClass} text-gray-700 dark:text-gray-400`
+      return `${baseClass} text-error`
+    return `${baseClass} text-muted`
   }
 
   function getPriorityBorderClass(priority: string) {
     const p = (priority || '').toLowerCase()
     if (p === 'high' || p === 'critical') return 'border-error'
     if (p === 'medium') return 'border-warning'
-    if (p === 'low') return 'border-blue-500'
+    if (p === 'low') return 'border-info'
     return 'border-default'
   }
 
   function getPriorityBadgeClass(priority: string) {
-    const baseClass = 'text-white'
     const p = (priority || '').toLowerCase()
-    if (p === 'high' || p === 'critical') return `${baseClass} bg-red-500`
-    if (p === 'medium') return `${baseClass} bg-yellow-500`
-    if (p === 'low') return `${baseClass} bg-blue-500`
-    return `${baseClass} bg-gray-500`
+    if (p === 'high' || p === 'critical') return 'bg-error/10 text-error'
+    if (p === 'medium') return 'bg-warning/10 text-warning'
+    if (p === 'low') return 'bg-info/10 text-info'
+    return 'bg-muted text-muted'
   }
 
   useHead(() => {

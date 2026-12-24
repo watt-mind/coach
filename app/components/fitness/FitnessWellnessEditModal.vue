@@ -464,7 +464,7 @@
           <UButton
             :label="t('wellness_edit_cancel')"
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isOpen = false

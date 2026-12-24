@@ -83,7 +83,7 @@
           <UButton
             :label="t('common_close')"
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isReleaseModalOpen = false

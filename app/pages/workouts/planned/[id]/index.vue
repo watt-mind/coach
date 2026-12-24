@@ -295,7 +295,7 @@
                     size="sm"
                     class="font-semibold capitalize text-xs"
                   >
-                    {{ workout.type }}
+                    {{ activityTypeLabel(workout.type) }}
                   </UBadge>
                   <UBadge
                     :color="workout.completed ? 'success' : 'warning'"
@@ -753,7 +753,7 @@
     :description="t('detail_view_desc')"
   >
     <template #body>
-      <div class="p-6 space-y-4">
+      <div class="space-y-4">
         <UTabs v-model="viewTab" :items="viewTabs" />
 
         <div v-if="viewTab === 'intervals'" class="space-y-3">
@@ -822,7 +822,7 @@
     :description="t('detail_adjust_desc')"
   >
     <template #body>
-      <div class="p-6 flex flex-col gap-5">
+      <div class="flex flex-col gap-5">
         <div class="w-full">
           <label class="block text-sm font-medium mb-1.5 text-default">{{
             t('detail_duration_minutes')
@@ -860,7 +860,8 @@
 
         <div class="flex justify-end pt-2 gap-2">
           <UButton
-            variant="ghost"
+            color="neutral"
+            variant="outline"
             @click="
               () => {
                 showAdjustModal = false
@@ -890,7 +891,7 @@
     :description="t('detail_messages_desc')"
   >
     <template #body>
-      <div class="p-6 flex flex-col gap-5">
+      <div class="flex flex-col gap-5">
         <div class="w-full">
           <label class="block text-sm font-medium mb-1.5 text-default">{{
             t('detail_coach_tone')
@@ -912,7 +913,8 @@
 
         <div class="flex justify-end pt-2 gap-2">
           <UButton
-            variant="ghost"
+            color="neutral"
+            variant="outline"
             @click="
               () => {
                 showMessageModal = false
@@ -942,7 +944,7 @@
     :description="t('detail_download_desc')"
   >
     <template #body>
-      <div class="p-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <UButton
           block
           color="neutral"
@@ -973,7 +975,7 @@
       <UButton
         :label="t('detail_close')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             showDownloadModal = false
@@ -996,7 +998,7 @@
     "
   >
     <template #body>
-      <div class="space-y-4 p-6">
+      <div class="space-y-4">
         <UAlert
           v-if="publishBlockedReason"
           color="warning"
@@ -1082,7 +1084,7 @@
         <UButton
           :label="t('detail_cancel')"
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               showPublishModal = false
@@ -1111,7 +1113,7 @@
     :description="t('detail_eject_desc')"
   >
     <template #body>
-      <div class="p-6 space-y-4">
+      <div class="space-y-4">
         <div class="bg-warning/5 p-4 rounded-lg flex items-start gap-3">
           <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 text-warning flex-shrink-0" />
           <div class="text-sm text-warning">
@@ -1143,7 +1145,7 @@
     :description="t('detail_cannot_undo')"
   >
     <template #body>
-      <div class="p-6 space-y-4">
+      <div class="space-y-4">
         <div class="bg-error/5 p-4 rounded-lg flex items-start gap-3">
           <UIcon name="i-lucide-triangle-alert" class="w-5 h-5 text-error flex-shrink-0" />
           <div class="text-error">
@@ -1160,7 +1162,7 @@
         <UButton
           :label="t('detail_cancel')"
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               showDeleteModal = false
@@ -1206,7 +1208,7 @@
       <UButton
         :label="t('detail_close')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isShareModalOpen = false
@@ -1223,7 +1225,7 @@
     :description="t('detail_schedule_desc')"
   >
     <template #body>
-      <div class="p-6 flex flex-col gap-5">
+      <div class="flex flex-col gap-5">
         <div class="w-full">
           <label class="block text-sm font-medium mb-1.5 text-default">{{
             t('detail_scheduled_date')
@@ -1240,7 +1242,8 @@
 
         <div class="flex justify-end pt-2 gap-2">
           <UButton
-            variant="ghost"
+            color="neutral"
+            variant="outline"
             @click="
               () => {
                 showTimeModal = false
@@ -1270,7 +1273,7 @@
     :description="t('detail_tss_desc')"
   >
     <template #body>
-      <div class="p-6 flex flex-col gap-5">
+      <div class="flex flex-col gap-5">
         <div class="w-full">
           <label class="block text-sm font-medium mb-1.5 text-default">{{
             t('detail_planned_tss')
@@ -1283,7 +1286,8 @@
 
         <div class="flex justify-end pt-2 gap-2">
           <UButton
-            variant="ghost"
+            color="neutral"
+            variant="outline"
             @click="
               () => {
                 showTssModal = false
@@ -1314,7 +1318,7 @@
     :ui="{ content: 'sm:max-w-2xl' }"
   >
     <template #body>
-      <div class="p-6 flex flex-col gap-4">
+      <div class="flex flex-col gap-4">
         <div class="bg-elevated p-3 rounded-lg text-xs text-default">
           <p class="font-semibold mb-1">{{ t('detail_format_tips') }}</p>
           <ul class="list-disc list-inside space-y-0.5 opacity-80">
@@ -1335,7 +1339,8 @@
 
         <div class="flex justify-end pt-2 gap-2">
           <UButton
-            variant="ghost"
+            color="neutral"
+            variant="outline"
             @click="
               () => {
                 showStructureModal = false
@@ -1364,7 +1369,7 @@
     :description="t('detail_check_targets_desc')"
   >
     <template #body>
-      <div class="p-6 space-y-4">
+      <div class="space-y-4">
         <UAlert
           color="warning"
           variant="soft"
@@ -1432,6 +1437,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import WorkoutChart from '~/components/workouts/WorkoutChart.vue'
   import WorkoutMessagesTimeline from '~/components/workouts/WorkoutMessagesTimeline.vue'
   import WorkoutStepsEditor from '~/components/workouts/planned/WorkoutStepsEditor.vue'
@@ -1444,6 +1450,8 @@
   import { useTranslate } from '@tolgee/vue'
   import { ACTIVE_STATUSES } from '~/utils/user-runs-client'
   import { downloadFile } from '~/utils/download-file'
+
+  const { activityTypeLabel } = useEnumLabel()
 
   const { t } = useTranslate('planned-workout')
   const { formatLocalizedDate } = useLocalizedDate()

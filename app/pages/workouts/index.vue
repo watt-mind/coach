@@ -305,54 +305,46 @@
 
           <!-- Workout History Table Area (Moved to last for mobile, full width on desktop) -->
           <div class="lg:col-span-3 space-y-4">
-            <UCard
-              :ui="{
-                root: 'rounded-xl ',
-                body: 'p-3'
-              }"
-              class="bg-muted border-dashed"
-            >
-              <div class="grid grid-cols-1 md:grid-cols-4 gap-2">
-                <USelect
-                  v-model="filterType"
-                  :items="activityTypeOptions"
-                  :placeholder="t('index_filter_sport')"
-                  size="sm"
-                  color="neutral"
-                  variant="outline"
-                />
-                <USelect
-                  v-model="filterAnalysis"
-                  :items="analysisStatusOptions"
-                  :placeholder="t('index_filter_status')"
-                  size="sm"
-                  color="neutral"
-                  variant="outline"
-                />
-                <USelect
-                  v-model="filterSource"
-                  :items="sourceOptions"
-                  :placeholder="t('index_filter_source')"
-                  size="sm"
-                  color="neutral"
-                  variant="outline"
-                />
-                <USelectMenu
-                  v-if="tagOptions.length > 0"
-                  v-model="selectedWorkoutTags"
-                  :items="tagOptions"
-                  value-key="value"
-                  label-key="label"
-                  multiple
-                  searchable
-                  clear
-                  :placeholder="t('index_filter_tags')"
-                  size="sm"
-                  color="neutral"
-                  variant="outline"
-                />
-              </div>
-            </UCard>
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-2">
+              <USelect
+                v-model="filterType"
+                :items="activityTypeOptions"
+                :placeholder="t('index_filter_sport')"
+                size="sm"
+                color="neutral"
+                variant="outline"
+              />
+              <USelect
+                v-model="filterAnalysis"
+                :items="analysisStatusOptions"
+                :placeholder="t('index_filter_status')"
+                size="sm"
+                color="neutral"
+                variant="outline"
+              />
+              <USelect
+                v-model="filterSource"
+                :items="sourceOptions"
+                :placeholder="t('index_filter_source')"
+                size="sm"
+                color="neutral"
+                variant="outline"
+              />
+              <USelectMenu
+                v-if="tagOptions.length > 0"
+                v-model="selectedWorkoutTags"
+                :items="tagOptions"
+                value-key="value"
+                label-key="label"
+                multiple
+                searchable
+                clear
+                :placeholder="t('index_filter_tags')"
+                size="sm"
+                color="neutral"
+                variant="outline"
+              />
+            </div>
 
             <WorkoutTable
               v-model:current-page="currentPage"
@@ -527,6 +519,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
 
@@ -557,6 +550,8 @@
   import WorkoutDistributionCard from '~/components/workouts/WorkoutDistributionCard.vue'
   import ChartDataLabels from 'chartjs-plugin-datalabels'
   import { fetchAllPages } from '~/utils/fetch-all-pages'
+
+  const { activityTypeLabel } = useEnumLabel()
 
   // Register Chart.js components
   ChartJS.register(
@@ -1228,7 +1223,7 @@
     const typeCounts: Record<string, number> = {}
     allWorkouts.value.forEach((w) => {
       const type = w.type
-        ? formatActivityType(getCanonicalActivityType(w.type))
+        ? activityTypeLabel(getCanonicalActivityType(w.type))
         : t.value('index_other')
       typeCounts[type] = (typeCounts[type] || 0) + 1
     })
@@ -1452,7 +1447,7 @@
           borderColor: chartAlpha('indigo', 1),
           borderWidth: 2,
           pointRadius: 3,
-          pointBackgroundColor: '#ffffff',
+          pointBackgroundColor: theme.colors.value.chartTooltip.backgroundColor,
           pointBorderColor: chartAlpha('indigo', 1),
           tension: 0.3
         }
@@ -1600,22 +1595,22 @@
           borderWidth: 0,
           pointRadius: 0,
           fill: '-1',
-          backgroundColor: theme.isDark.value
-            ? 'rgba(148, 163, 184, 0.18)'
-            : 'rgba(148, 163, 184, 0.2)'
+          backgroundColor: chartAlpha('gray', 0.18)
         },
         {
           type: 'line',
           label: t.value('index_weekly_score'),
           data: scores,
-          borderColor: 'rgba(75, 85, 99, 0.45)',
+          borderColor: chartAlpha('gray', 0.8),
           borderWidth: 1.5,
           pointRadius: (context: any) => (context.dataIndex === currentIndex ? 7 : 5),
           pointBorderWidth: 2,
           pointBorderColor: (context: any) =>
-            context.dataIndex === currentIndex ? chartAlpha('purple', 1) : 'rgba(17, 24, 39, 0.85)',
+            context.dataIndex === currentIndex ? chartAlpha('purple', 1) : chartColors.gray,
           pointBackgroundColor: (context: any) =>
-            context.dataIndex === currentIndex ? chartAlpha('purple', 0.65) : '#ffffff',
+            context.dataIndex === currentIndex
+              ? chartAlpha('purple', 0.65)
+              : theme.colors.value.chartTooltip.backgroundColor,
           tension: 0.2
         }
       ]
@@ -1650,7 +1645,6 @@
       legend: {
         position: 'bottom' as const,
         labels: {
-          color: '#94a3b8',
           padding: 15,
           font: {
             size: 10,
@@ -1661,10 +1655,7 @@
         }
       },
       tooltip: {
-        backgroundColor: theme.isDark.value ? '#111827' : '#ffffff',
-        titleColor: theme.isDark.value ? '#f3f4f6' : '#111827',
-        bodyColor: theme.isDark.value ? '#d1d5db' : '#374151',
-        borderColor: theme.isDark.value ? '#374151' : '#e5e7eb',
+        ...theme.colors.value.chartTooltip,
         borderWidth: 1,
         padding: 12,
         titleFont: { size: 12, weight: 'bold' as const },
@@ -1679,7 +1670,6 @@
     plugins: {
       legend: {
         labels: {
-          color: '#94a3b8',
           font: {
             size: 10,
             weight: 'bold' as const
@@ -1690,10 +1680,7 @@
         }
       },
       tooltip: {
-        backgroundColor: theme.isDark.value ? '#111827' : '#ffffff',
-        titleColor: theme.isDark.value ? '#f3f4f6' : '#111827',
-        bodyColor: theme.isDark.value ? '#d1d5db' : '#374151',
-        borderColor: theme.isDark.value ? '#374151' : '#e5e7eb',
+        ...theme.colors.value.chartTooltip,
         borderWidth: 1,
         padding: 12,
         titleFont: { size: 12, weight: 'bold' as const },
@@ -1706,7 +1693,6 @@
           display: false
         },
         ticks: {
-          color: '#94a3b8',
           font: {
             size: 10,
             weight: 'bold' as const
@@ -1722,7 +1708,6 @@
         beginAtZero: true,
         position: 'right' as const,
         ticks: {
-          color: '#94a3b8',
           font: {
             size: 10,
             weight: 'bold' as const
@@ -1730,7 +1715,6 @@
           maxTicksLimit: 5
         },
         grid: {
-          color: theme.isDark.value ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)',
           drawTicks: false
         },
         border: {
@@ -1751,7 +1735,7 @@
       display: (context: any) => {
         return settings.showLabels && context.datasetIndex === 0
       },
-      color: theme.isDark.value ? '#94a3b8' : '#64748b',
+      color: theme.colors.value.chartText,
       align: 'top' as const,
       anchor: 'end' as const,
       offset: 4,
@@ -1785,7 +1769,7 @@
       display: (context: any) => {
         return settings.showLabels && context.datasetIndex === 0
       },
-      color: theme.isDark.value ? '#94a3b8' : '#64748b',
+      color: theme.colors.value.chartText,
       align: 'top' as const,
       anchor: 'end' as const,
       offset: 4,
@@ -1818,7 +1802,7 @@
       },
       datalabels: {
         display: (context: any) => context.dataset.label === t.value('index_weekly_score'),
-        color: theme.isDark.value ? '#94a3b8' : '#64748b',
+        color: theme.colors.value.chartText,
         align: 'top' as const,
         anchor: 'end' as const,
         offset: 4,
@@ -1826,10 +1810,7 @@
         formatter: (value: any) => Math.round(value)
       },
       tooltip: {
-        backgroundColor: theme.isDark.value ? '#111827' : '#ffffff',
-        titleColor: theme.isDark.value ? '#f3f4f6' : '#111827',
-        bodyColor: theme.isDark.value ? '#d1d5db' : '#374151',
-        borderColor: theme.isDark.value ? '#374151' : '#e5e7eb',
+        ...theme.colors.value.chartTooltip,
         borderWidth: 1,
         callbacks: {
           label: (context: any) => {
@@ -1850,11 +1831,7 @@
     },
     scales: {
       x: {
-        grid: {
-          color: theme.isDark.value ? 'rgba(255, 255, 255, 0.03)' : 'rgba(0, 0, 0, 0.03)'
-        },
         ticks: {
-          color: '#6b7280',
           font: {
             size: 11,
             weight: 'bold' as const
@@ -1868,7 +1845,6 @@
         beginAtZero: true,
         position: 'right' as const,
         ticks: {
-          color: '#94a3b8',
           font: {
             size: 10,
             weight: 'bold' as const
@@ -1876,7 +1852,6 @@
           maxTicksLimit: 5
         },
         grid: {
-          color: theme.isDark.value ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.06)',
           drawTicks: false
         },
         border: {

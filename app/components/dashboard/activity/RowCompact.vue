@@ -17,7 +17,7 @@
           <span
             class="block truncate text-sm font-medium text-highlighted transition-colors group-hover:text-primary"
           >
-            {{ item.title }}
+            {{ title }}
           </span>
         </div>
         <div class="shrink-0 text-right">
@@ -53,6 +53,7 @@
 
 <script setup lang="ts">
   import { computed } from 'vue'
+  import { useTranslate } from '@tolgee/vue'
   import { getGarminCredit } from '#shared/garmin'
 
   const props = defineProps<{
@@ -61,6 +62,18 @@
   }>()
 
   defineEmits(['click'])
+
+  const { t } = useTranslate('dashboard')
+
+  // The API writes these two titles in English.
+  const title = computed(() => {
+    if (props.item.type === 'wellness') return t.value('activity_wellness_check')
+    const meals =
+      props.item.type === 'nutrition' && /^Nutrition \((\d+) meals?\)$/.exec(props.item.title)
+    return meals
+      ? t.value('activity_nutrition_title', { count: Number(meals[1]) })
+      : props.item.title
+  })
 
   const sourceLabel = computed(() => {
     if (props.item.type !== 'workout') return ''
@@ -88,6 +101,7 @@
         let shortLabel = d.label
         const value = d.value
 
+        if (d.label === 'Sleep') shortLabel = t.value('activity_metric_sleep')
         if (d.label === 'Protein') shortLabel = 'P'
         if (d.label === 'Carbs') shortLabel = 'C'
         if (d.label === 'Fat') shortLabel = 'F'

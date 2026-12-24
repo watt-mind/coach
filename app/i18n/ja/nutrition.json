@@ -2,7 +2,6 @@
   "active_plan_desc_current": "今週の補給を確定しましょう",
   "active_plan_desc_history": "過去の補給戦略を振り返りましょう",
   "active_plan_header": "アクティブプラン",
-  "branding_subtitle": "代謝戦略と補給のピリオダイゼーション",
   "branding_title": "栄養",
   "card1_cue": "得られる情報: 現在のレベル、傾向、次のアクション。",
   "card1_desc": "今日のグリコーゲン量をリアルタイムで推定します。高強度の運動への準備状態を把握し、重要なセッション前の補給不足を防げます。",
@@ -119,7 +118,6 @@
   "threshold_label": "閾値: 35%",
   "history_page_title": "栄養",
   "history_meta_description": "Yazio連携で栄養摂取量、カロリー目標、マクロ栄養素の配分を確認できます。",
-  "history_subtitle": "毎日の栄養摂取と質のスコアを確認します",
   "history_nav_insights": "インサイト",
   "history_nav_insights_short": "AI",
   "history_nav_analyze": "分析",
@@ -704,5 +702,6 @@
   "calories_consumed": "摂取カロリー",
   "calorie_goal": "カロリー目標",
   "nutrition_score": "栄養スコア",
-  "water_liters": "水（リットル）"
+  "water_liters": "水（リットル）",
+  "chart_empty": "データはまだありません"
 }

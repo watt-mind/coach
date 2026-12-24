@@ -2,7 +2,6 @@
   "active_plan_desc_current": "Asegura tu nutrición para la semana",
   "active_plan_desc_history": "Revisa tu estrategia de nutrición anterior",
   "active_plan_header": "Plan activo",
-  "branding_subtitle": "Estrategia metabólica y periodización de la nutrición",
   "branding_title": "Nutrición",
   "card1_cue": "Lo que obtienes: nivel actual, tendencia y próxima acción.",
   "card1_desc": "Una estimación de glucógeno en tiempo real para tu día actual. Úsala para conocer tu disposición para el entrenamiento de alta intensidad y evitar la falta de energía antes de las sesiones clave.",
@@ -119,7 +118,6 @@
   "threshold_label": "Línea de umbral: 35%",
   "history_page_title": "Nutrición",
   "history_meta_description": "Controla tu ingesta nutricional, tus objetivos de calorías y el reparto de macros con la integración de Yazio.",
-  "history_subtitle": "Controla tu nutrición diaria y tus puntuaciones de calidad",
   "history_nav_insights": "Análisis",
   "history_nav_insights_short": "IA",
   "history_nav_analyze": "Analizar",
@@ -704,5 +702,6 @@
   "calories_consumed": "Calorías consumidas",
   "calorie_goal": "Objetivo de calorías",
   "nutrition_score": "Puntuación de nutrición",
-  "water_liters": "Agua (litros)"
+  "water_liters": "Agua (litros)",
+  "chart_empty": "Aún no hay datos"
 }

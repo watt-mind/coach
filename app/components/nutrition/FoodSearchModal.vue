@@ -224,10 +224,10 @@
     </template>
 
     <template #footer>
-      <div class="flex justify-between w-full">
+      <div class="flex justify-end gap-2 w-full">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isOpen = false

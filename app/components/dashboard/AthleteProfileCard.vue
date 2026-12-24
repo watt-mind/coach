@@ -586,7 +586,7 @@
                 width: (userStore.profile.recentSleepDeep / sleepStageTotalSecs) * 100 + '%'
               }"
             >
-              <div class="h-full w-full bg-indigo-700 dark:bg-indigo-500" />
+              <div class="h-full w-full bg-data-indigo" />
             </UTooltip>
             <UTooltip
               v-if="userStore.profile.recentSleepRem"
@@ -596,7 +596,7 @@
                 width: (userStore.profile.recentSleepRem / sleepStageTotalSecs) * 100 + '%'
               }"
             >
-              <div class="h-full w-full bg-indigo-500 dark:bg-indigo-400" />
+              <div class="h-full w-full bg-data-indigo/65" />
             </UTooltip>
             <UTooltip
               v-if="userStore.profile.recentSleepLight"
@@ -610,7 +610,7 @@
                 width: (userStore.profile.recentSleepLight / sleepStageTotalSecs) * 100 + '%'
               }"
             >
-              <div class="h-full w-full bg-indigo-300 dark:bg-indigo-300" />
+              <div class="h-full w-full bg-data-indigo/35" />
             </UTooltip>
             <UTooltip
               v-if="userStore.profile.recentSleepAwake"
@@ -629,15 +629,15 @@
           </div>
           <div class="flex items-center gap-4 mt-2">
             <div class="flex items-center gap-1.5">
-              <div class="w-1.5 h-1.5 rounded-full bg-indigo-700 dark:bg-indigo-500" />
+              <div class="w-1.5 h-1.5 rounded-full bg-data-indigo" />
               <span class="text-2xs text-muted">{{ t('athlete_profile_sleep_deep') }}</span>
             </div>
             <div class="flex items-center gap-1.5">
-              <div class="w-1.5 h-1.5 rounded-full bg-indigo-500 dark:bg-indigo-400" />
+              <div class="w-1.5 h-1.5 rounded-full bg-data-indigo/65" />
               <span class="text-2xs text-muted">REM</span>
             </div>
             <div class="flex items-center gap-1.5">
-              <div class="w-1.5 h-1.5 rounded-full bg-indigo-300 dark:bg-indigo-300" />
+              <div class="w-1.5 h-1.5 rounded-full bg-data-indigo/35" />
               <span class="text-2xs text-muted">{{ t('athlete_profile_sleep_light') }}</span>
             </div>
             <div v-if="userStore.profile.recentSleepAwake" class="flex items-center gap-1.5">

@@ -35,30 +35,22 @@
           <USkeleton v-for="i in 3" :key="i" class="h-48 w-full" />
         </div>
 
-        <div
+        <UiEmptyState
           v-else-if="apps && apps.length === 0"
-          class="text-center py-20 border-2 border-dashed border-default rounded-xl"
+          icon="i-lucide-box"
+          :title="t('apps_empty_title')"
+          :description="t('apps_empty_desc')"
         >
-          <UIcon name="i-lucide-box" class="w-12 h-12 text-dimmed mx-auto mb-4" />
-          <h3 class="text-base font-semibold text-highlighted">
-            {{ t('apps_empty_title') }}
-          </h3>
-          <p class="text-sm text-muted mt-1">
-            {{ t('apps_empty_desc') }}
-          </p>
           <UButton
             :label="t('create_new_app')"
             icon="i-lucide-plus"
-            color="primary"
-            variant="ghost"
-            class="mt-4"
             @click="
               () => {
                 isCreateModalOpen = true
               }
             "
           />
-        </div>
+        </UiEmptyState>
 
         <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           <UCard
@@ -144,7 +136,7 @@
           <UButton
             :label="t('cancel')"
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isCreateModalOpen = false

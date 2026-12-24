@@ -114,7 +114,7 @@
           </div>
 
           <div v-if="nutritionScoresLoading" class="space-y-6">
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3 md:gap-4">
+            <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 md:gap-4">
               <UCard v-for="i in 5" :key="i" :ui="mobileStatCardUi">
                 <div class="space-y-2">
                   <USkeleton class="h-4 w-20" />
@@ -161,7 +161,7 @@
 
           <div v-else-if="nutritionTrendsData" class="space-y-6">
             <!-- Score Cards -->
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3 md:gap-4">
+            <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 md:gap-4">
               <ScoreCard
                 :title="t('score_overall')"
                 :score="nutritionTrendsData.summary?.avgOverall"
@@ -281,7 +281,7 @@
                       </h3>
                     </div>
                   </template>
-                  <div class="h-[320px]">
+                  <div class="h-[300px]">
                     <RadarChart
                       :scores="{
                         overall: nutritionTrendsData.summary?.avgOverall,
@@ -326,9 +326,14 @@
                 </h3>
               </div>
             </template>
-            <ClientOnly>
-              <Line :data="calorieTrackingData" :options="lineChartOptions" />
-            </ClientOnly>
+            <div class="h-64">
+              <ClientOnly v-if="hasCalorieData">
+                <Line :data="calorieTrackingData" :options="lineChartOptions" />
+              </ClientOnly>
+              <p v-else class="flex h-full items-center justify-center text-sm text-muted">
+                {{ t('chart_empty') }}
+              </p>
+            </div>
           </UCard>
 
           <!-- Macro Distribution Chart -->
@@ -346,9 +351,14 @@
                 </h3>
               </div>
             </template>
-            <ClientOnly>
-              <Doughnut :data="macroDistributionData" :options="doughnutChartOptions" />
-            </ClientOnly>
+            <div class="h-64">
+              <ClientOnly v-if="hasMacroData">
+                <Doughnut :data="macroDistributionData" :options="doughnutChartOptions" />
+              </ClientOnly>
+              <p v-else class="flex h-full items-center justify-center text-sm text-muted">
+                {{ t('chart_empty') }}
+              </p>
+            </div>
           </UCard>
 
           <!-- Nutrition Scores Chart -->
@@ -366,9 +376,14 @@
                 </h3>
               </div>
             </template>
-            <ClientOnly>
-              <Line :data="nutritionScoresChartData" :options="lineChartOptions" />
-            </ClientOnly>
+            <div class="h-64">
+              <ClientOnly v-if="hasScoreData">
+                <Line :data="nutritionScoresChartData" :options="scoreChartOptions" />
+              </ClientOnly>
+              <p v-else class="flex h-full items-center justify-center text-sm text-muted">
+                {{ t('chart_empty') }}
+              </p>
+            </div>
           </UCard>
 
           <!-- Hydration Chart -->
@@ -386,9 +401,14 @@
                 </h3>
               </div>
             </template>
-            <ClientOnly>
-              <Bar :data="hydrationData" :options="barChartOptions" />
-            </ClientOnly>
+            <div class="h-64">
+              <ClientOnly v-if="hasHydrationData">
+                <Bar :data="hydrationData" :options="barChartOptions" />
+              </ClientOnly>
+              <p v-else class="flex h-full items-center justify-center text-sm text-muted">
+                {{ t('chart_empty') }}
+              </p>
+            </div>
           </UCard>
         </div>
 
@@ -688,7 +708,7 @@
     ]
   })
 
-  const colorMode = useColorMode()
+  const theme = useTheme()
   const toast = useToast()
   const loading = ref(true)
   const analyzingNutrition = ref(false)
@@ -912,28 +932,20 @@
 
   function getScoreBadgeClass(score: number) {
     const baseClass = 'px-2 py-1 rounded text-xs font-semibold'
-    if (score >= 8)
-      return `${baseClass} bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200`
-    if (score >= 6)
-      return `${baseClass} bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200`
-    if (score >= 4)
-      return `${baseClass} bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200`
-    return `${baseClass} bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200`
+    if (score >= 8) return `${baseClass} bg-success/10 text-success`
+    if (score >= 6) return `${baseClass} bg-info/10 text-info`
+    if (score >= 4) return `${baseClass} bg-warning/10 text-warning`
+    return `${baseClass} bg-error/10 text-error`
   }
 
   function getAnalysisStatusBadgeClass(status: string | null | undefined) {
     const baseClass = 'px-2 py-1 rounded text-xs font-medium'
-    if (status === 'COMPLETED')
-      return `${baseClass} bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200`
-    if (status === 'PROCESSING')
-      return `${baseClass} bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200`
-    if (status === 'PENDING')
-      return `${baseClass} bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200`
-    if (status === 'FAILED')
-      return `${baseClass} bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200`
-    if (status === 'SKIPPED_EMPTY')
-      return `${baseClass} bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400`
-    return `${baseClass} bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300`
+    if (status === 'COMPLETED') return `${baseClass} bg-success/10 text-success`
+    if (status === 'PROCESSING') return `${baseClass} bg-info/10 text-info`
+    if (status === 'PENDING') return `${baseClass} bg-warning/10 text-warning`
+    if (status === 'FAILED') return `${baseClass} bg-error/10 text-error`
+    if (status === 'SKIPPED_EMPTY') return `${baseClass} bg-muted text-muted`
+    return `${baseClass} bg-muted text-muted`
   }
 
   function getAnalysisStatusLabel(status: string | null | undefined) {
@@ -1091,6 +1103,13 @@
     }
   }
 
+  function shortDate(date: string | Date) {
+    return formatLocalizedDate(new Date(`${String(date).slice(0, 10)}T12:00:00`), {
+      month: 'short',
+      day: 'numeric'
+    })
+  }
+
   // Chart data computed properties
   const calorieTrackingData = computed(() => {
     const last30Days = allNutrition.value
@@ -1099,26 +1118,24 @@
       .slice(-30)
 
     return {
-      labels: last30Days.map((n) => formatDate(n.date)),
+      labels: last30Days.map((n) => shortDate(n.date)),
       datasets: [
         {
           label: t.value('calories_consumed'),
           data: last30Days.map((n) => n.calories),
-          borderColor: colorMode.value === 'dark' ? chartColors.blue : chartColors.blue,
-          backgroundColor:
-            colorMode.value === 'dark' ? chartAlpha('blue', 0.1) : chartAlpha('blue', 0.1),
+          borderColor: chartColors.blue,
+          backgroundColor: chartAlpha('blue', 0.1),
           fill: true,
-          tension: 0.4
+          ...lineStyle
         },
         {
           label: t.value('calorie_goal'),
           data: last30Days.map((n) => n.caloriesGoal || 0),
-          borderColor: colorMode.value === 'dark' ? chartColors.orange : chartColors.orange,
-          backgroundColor:
-            colorMode.value === 'dark' ? chartAlpha('orange', 0.1) : chartAlpha('orange', 0.1),
+          borderColor: chartColors.orange,
+          backgroundColor: chartAlpha('orange', 0.1),
           borderDash: [5, 5],
           fill: false,
-          tension: 0.4
+          ...lineStyle
         }
       ]
     }
@@ -1155,17 +1172,8 @@
       datasets: [
         {
           data: [Math.round(avgProtein), Math.round(avgCarbs), Math.round(avgFat)],
-          backgroundColor: [
-            colorMode.value === 'dark' ? chartAlpha('green', 0.8) : chartAlpha('green', 0.8),
-            colorMode.value === 'dark' ? chartAlpha('blue', 0.8) : chartAlpha('blue', 0.8),
-            colorMode.value === 'dark' ? chartAlpha('orange', 0.8) : chartAlpha('orange', 0.8)
-          ],
-          borderColor: [
-            colorMode.value === 'dark' ? chartColors.green : chartColors.green,
-            colorMode.value === 'dark' ? chartColors.blue : chartColors.blue,
-            colorMode.value === 'dark' ? chartColors.orange : chartColors.orange
-          ],
-          borderWidth: 2
+          backgroundColor: [chartColors.blue, chartColors.amber, chartColors.green],
+          borderWidth: 0
         }
       ]
     }
@@ -1178,16 +1186,15 @@
       .slice(-30)
 
     return {
-      labels: withScores.map((n) => formatDate(n.date)),
+      labels: withScores.map((n) => shortDate(n.date)),
       datasets: [
         {
           label: t.value('nutrition_score'),
           data: withScores.map((n) => (n as any).overallScore),
-          borderColor: colorMode.value === 'dark' ? chartColors.purple : chartColors.purple,
-          backgroundColor:
-            colorMode.value === 'dark' ? chartAlpha('purple', 0.1) : chartAlpha('purple', 0.1),
+          borderColor: chartColors.purple,
+          backgroundColor: chartAlpha('purple', 0.1),
           fill: true,
-          tension: 0.4
+          ...lineStyle
         }
       ]
     }
@@ -1200,79 +1207,69 @@
       .slice(-30)
 
     return {
-      labels: withWater.map((n) => formatDate(n.date)),
+      labels: withWater.map((n) => shortDate(n.date)),
       datasets: [
         {
           label: t.value('water_liters'),
           data: withWater.map((n) => parseFloat((n.waterMl / 1000).toFixed(1))),
-          backgroundColor:
-            colorMode.value === 'dark' ? chartAlpha('cyan', 0.8) : chartAlpha('cyan', 0.8),
-          borderColor: colorMode.value === 'dark' ? chartColors.cyan : chartColors.cyan,
-          borderWidth: 2
+          backgroundColor: chartColors.cyan,
+          borderRadius: 3
         }
       ]
     }
   })
 
-  // Chart options
+  // Chart options: one style for the four charts
+  const lineStyle = {
+    borderWidth: 2,
+    pointRadius: 0,
+    pointHoverRadius: 5,
+    cubicInterpolationMode: 'monotone' as const
+  }
+
+  const hasCalorieData = computed(() => calorieTrackingData.value.labels.length > 0)
+  const hasMacroData = computed(() => macroDistributionData.value.datasets[0]!.data.some(Boolean))
+  const hasScoreData = computed(() => nutritionScoresChartData.value.labels.length > 0)
+  const hasHydrationData = computed(() => hydrationData.value.labels.length > 0)
+
+  const sharedPlugins = computed(() => ({
+    legend: { position: 'bottom' as const },
+    tooltip: { ...theme.colors.value.chartTooltip }
+  }))
+
+  const axisOptions = computed(() => ({
+    x: {
+      grid: { display: false },
+      border: { display: false },
+      ticks: { maxTicksLimit: 6, maxRotation: 0, autoSkip: true }
+    },
+    y: {
+      border: { display: false },
+      ticks: { maxTicksLimit: 5 }
+    }
+  }))
+
   const lineChartOptions = computed(() => ({
     responsive: true,
-    maintainAspectRatio: true,
-    aspectRatio: 2,
-    plugins: {
-      legend: {
-        labels: {
-          color: colorMode.value === 'dark' ? '#9ca3af' : '#4b5563'
-        }
-      },
-      tooltip: {
-        backgroundColor: colorMode.value === 'dark' ? '#1f2937' : '#ffffff',
-        titleColor: colorMode.value === 'dark' ? '#f3f4f6' : '#111827',
-        bodyColor: colorMode.value === 'dark' ? '#d1d5db' : '#374151',
-        borderColor: colorMode.value === 'dark' ? '#374151' : '#e5e7eb',
-        borderWidth: 1
-      }
-    },
-    scales: {
-      x: {
-        ticks: {
-          color: colorMode.value === 'dark' ? '#9ca3af' : '#6b7280',
-          maxRotation: 45,
-          minRotation: 45
-        },
-        grid: {
-          color: colorMode.value === 'dark' ? '#374151' : '#e5e7eb'
-        }
-      },
-      y: {
-        ticks: {
-          color: colorMode.value === 'dark' ? '#9ca3af' : '#6b7280'
-        },
-        grid: {
-          color: colorMode.value === 'dark' ? '#374151' : '#e5e7eb'
-        }
-      }
-    }
+    maintainAspectRatio: false,
+    interaction: { mode: 'index' as const, intersect: false },
+    plugins: sharedPlugins.value,
+    scales: axisOptions.value
+  }))
+
+  const scoreChartOptions = computed(() => ({
+    ...lineChartOptions.value,
+    scales: { ...axisOptions.value, y: { ...axisOptions.value.y, min: 0, max: 10 } }
   }))
 
   const doughnutChartOptions = computed(() => ({
     responsive: true,
-    maintainAspectRatio: true,
-    aspectRatio: 2,
+    maintainAspectRatio: false,
+    cutout: '68%',
     plugins: {
-      legend: {
-        position: 'bottom' as const,
-        labels: {
-          color: colorMode.value === 'dark' ? '#9ca3af' : '#4b5563',
-          padding: 15
-        }
-      },
+      ...sharedPlugins.value,
       tooltip: {
-        backgroundColor: colorMode.value === 'dark' ? '#1f2937' : '#ffffff',
-        titleColor: colorMode.value === 'dark' ? '#f3f4f6' : '#111827',
-        bodyColor: colorMode.value === 'dark' ? '#d1d5db' : '#374151',
-        borderColor: colorMode.value === 'dark' ? '#374151' : '#e5e7eb',
-        borderWidth: 1,
+        ...theme.colors.value.chartTooltip,
         callbacks: {
           label: function (context: any) {
             const label = context.label || ''
@@ -1285,43 +1282,8 @@
   }))
 
   const barChartOptions = computed(() => ({
-    responsive: true,
-    maintainAspectRatio: true,
-    aspectRatio: 2,
-    plugins: {
-      legend: {
-        labels: {
-          color: colorMode.value === 'dark' ? '#9ca3af' : '#4b5563'
-        }
-      },
-      tooltip: {
-        backgroundColor: colorMode.value === 'dark' ? '#1f2937' : '#ffffff',
-        titleColor: colorMode.value === 'dark' ? '#f3f4f6' : '#111827',
-        bodyColor: colorMode.value === 'dark' ? '#d1d5db' : '#374151',
-        borderColor: colorMode.value === 'dark' ? '#374151' : '#e5e7eb',
-        borderWidth: 1
-      }
-    },
-    scales: {
-      x: {
-        ticks: {
-          color: colorMode.value === 'dark' ? '#9ca3af' : '#6b7280',
-          maxRotation: 45,
-          minRotation: 45
-        },
-        grid: {
-          color: colorMode.value === 'dark' ? '#374151' : '#e5e7eb'
-        }
-      },
-      y: {
-        ticks: {
-          color: colorMode.value === 'dark' ? '#9ca3af' : '#6b7280'
-        },
-        grid: {
-          color: colorMode.value === 'dark' ? '#374151' : '#e5e7eb'
-        }
-      }
-    }
+    ...lineChartOptions.value,
+    scales: { ...axisOptions.value, y: { ...axisOptions.value.y, beginAtZero: true } }
   }))
 
   // Watch filters and reset to page 1

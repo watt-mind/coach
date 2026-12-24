@@ -269,7 +269,7 @@
                     { label: t('tab_carbs'), value: '2' }
                   ]"
                   size="xs"
-                  class="w-32"
+                  class="w-auto shrink-0"
                 />
                 <UButton
                   :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"

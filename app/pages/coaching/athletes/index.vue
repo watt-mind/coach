@@ -274,59 +274,49 @@
 
         <!-- Onboarding empty state is for a confirmed-empty roster only. When the fetch failed we
              do not know whether the coach has athletes, so the alert above speaks instead. -->
-        <div
+        <UiEmptyState
           v-else-if="athletes.length === 0 && !listError"
-          class="py-12 text-center flex flex-col items-center justify-center border-2 border-dashed border-default rounded-lg"
+          icon="i-lucide-users"
+          :title="tr('athletes_empty_title', 'No Athletes Yet')"
+          :description="
+            tr(
+              'athletes_empty_desc',
+              'Send a direct email invite, create one share link for your community, or use an athlete\'s personal invite code.'
+            )
+          "
         >
-          <div class="bg-elevated p-4 rounded-full mb-4">
-            <UIcon name="i-lucide-users" class="w-8 h-8 text-dimmed" />
-          </div>
-          <h3 class="text-base font-semibold text-highlighted">
-            {{ tr('athletes_empty_title', 'No Athletes Yet') }}
-          </h3>
-          <p class="text-muted mb-6 max-w-xs">
-            {{
-              tr(
-                'athletes_empty_desc',
-                "Send a direct email invite, create one share link for your community, or use an athlete's personal invite code."
-              )
-            }}
-          </p>
-          <div class="flex flex-col sm:flex-row items-center gap-3">
-            <UButton
-              color="primary"
-              :label="tr('athletes_create_share_link', 'Create Share Link')"
-              icon="i-lucide-link"
-              @click="
-                () => {
-                  void openInviteModal('share')
-                }
-              "
-            />
-            <UButton
-              color="neutral"
-              variant="outline"
-              :label="tr('athletes_invite_email', 'Invite by Email')"
-              icon="i-lucide-mail"
-              @click="
-                () => {
-                  void openInviteModal('email')
-                }
-              "
-            />
-            <UButton
-              color="neutral"
-              variant="outline"
-              :label="tr('athletes_connect_code', 'Connect by Code')"
-              icon="i-lucide-ticket"
-              @click="
-                () => {
-                  void openInviteModal('code')
-                }
-              "
-            />
-          </div>
-        </div>
+          <UButton
+            :label="tr('athletes_create_share_link', 'Create Share Link')"
+            icon="i-lucide-link"
+            @click="
+              () => {
+                void openInviteModal('share')
+              }
+            "
+          />
+          <UButton
+            color="neutral"
+            variant="outline"
+            :label="tr('athletes_invite_email', 'Invite by Email')"
+            icon="i-lucide-mail"
+            @click="
+              () => {
+                void openInviteModal('email')
+              }
+            "
+          />
+          <UButton
+            color="neutral"
+            variant="outline"
+            :label="tr('athletes_connect_code', 'Connect by Code')"
+            icon="i-lucide-ticket"
+            @click="
+              () => {
+                void openInviteModal('code')
+              }
+            "
+          />
+        </UiEmptyState>
 
         <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-6">
           <CoachingAthleteCard
@@ -604,7 +594,7 @@
       <UButton
         :label="t('team_action_cancel')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isConnectModalOpen = false

@@ -2,7 +2,6 @@
   "active_plan_desc_current": "Fissa la tua alimentazione per la settimana",
   "active_plan_desc_history": "Rivedi la tua strategia di alimentazione passata",
   "active_plan_header": "Piano attivo",
-  "branding_subtitle": "Strategia metabolica e periodizzazione dell'alimentazione",
   "branding_title": "Nutrizione",
   "card1_cue": "Cosa ottieni: livello attuale, andamento e prossima azione.",
   "card1_desc": "Una stima in tempo reale del glicogeno per la giornata odierna. Usala per capire la tua preparazione per attività ad alta intensità ed evitare una nutrizione insufficiente prima delle sessioni chiave.",
@@ -119,7 +118,6 @@
   "threshold_label": "Linea di soglia: 35%",
   "history_page_title": "Nutrizione",
   "history_meta_description": "Tieni sotto controllo l'apporto nutrizionale, gli obiettivi calorici e la ripartizione dei macro con l'integrazione Yazio.",
-  "history_subtitle": "Tieni sotto controllo l'alimentazione quotidiana e i punteggi di qualità",
   "history_nav_insights": "Insight",
   "history_nav_insights_short": "IA",
   "history_nav_analyze": "Analizza",
@@ -704,5 +702,6 @@
   "calories_consumed": "Calorie assunte",
   "calorie_goal": "Obiettivo calorico",
   "nutrition_score": "Punteggio nutrizionale",
-  "water_liters": "Acqua (litri)"
+  "water_liters": "Acqua (litri)",
+  "chart_empty": "Ancora nessun dato"
 }

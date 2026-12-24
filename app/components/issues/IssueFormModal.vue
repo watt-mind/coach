@@ -149,7 +149,7 @@
               <UButton
                 :label="t('issues_form_cancel')"
                 color="neutral"
-                variant="ghost"
+                variant="outline"
                 @click="
                   () => {
                     isOpen = false

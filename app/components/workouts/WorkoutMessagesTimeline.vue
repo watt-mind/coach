@@ -27,7 +27,7 @@
                     color="neutral"
                     class="text-2xs px-1 py-0 capitalize"
                   >
-                    {{ item.step.type }}
+                    {{ enumLabel(item.step.type) }}
                   </UBadge>
                   <UBadge
                     size="xs"
@@ -58,8 +58,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
+
+  const { enumLabel } = useEnumLabel()
 
   const { t } = useTranslate('workout')
   const props = defineProps<{
@@ -125,7 +128,7 @@
       Rest: chartColors.indigo, // indigo
       Cooldown: chartColors.cyan // cyan
     }
-    return colors[type] || '#9ca3af'
+    return colors[type] || chartColors.gray
   }
 
   function getZone(power: number): string {

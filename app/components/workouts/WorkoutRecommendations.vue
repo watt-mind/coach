@@ -20,8 +20,8 @@
             <div
               class="flex items-center justify-center w-8 h-8 rounded-lg ring-1 ring-inset"
               :class="{
-                'bg-red-600 text-white ring-error': rec.priority === 'high',
-                'bg-amber-500 text-white ring-warning': rec.priority === 'medium',
+                'bg-error/10 text-error ring-error/30': rec.priority === 'high',
+                'bg-warning/10 text-warning ring-warning/30': rec.priority === 'medium',
                 'bg-elevated text-toned': rec.priority === 'low'
               }"
             >

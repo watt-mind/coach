@@ -20,20 +20,21 @@
           </UButton>
         </template>
         <template #right>
-          <div v-if="workout" class="flex items-center gap-4">
+          <div v-if="workout" class="flex items-center gap-2 sm:gap-4">
             <UButton
               icon="i-lucide-file-down"
               color="neutral"
               variant="outline"
               size="xs"
               :loading="isExporting"
+              :aria-label="t('map_download_gpx')"
               @click="
                 () => {
                   void downloadGPX()
                 }
               "
             >
-              {{ t('map_download_gpx') }}
+              <span class="hidden sm:inline">{{ t('map_download_gpx') }}</span>
             </UButton>
             <div class="hidden sm:flex flex-col items-end">
               <span class="text-xs font-medium text-muted">{{
@@ -912,7 +913,11 @@
   }
 
   function getStreamMetadata(key: string) {
-    const metadata = getStreamMetadataMap()[key] || { label: key, color: '#9ca3af', unit: '' }
+    const metadata = getStreamMetadataMap()[key] || {
+      label: key,
+      color: chartColors.gray,
+      unit: ''
+    }
     const { unit } = localizeStream(key, null, metadata.unit, userStore.profile?.distanceUnits)
     return { ...metadata, unit }
   }

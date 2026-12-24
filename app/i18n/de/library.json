@@ -27,7 +27,6 @@
   "plans_new": "Neuer Plan",
   "plans_new_folder": "Neuer Ordner",
   "plans_no_description": "Keine Beschreibung vorhanden.",
-  "plans_subtitle": "Der Bauplan für deine Saison",
   "plans_search": "Pläne suchen...",
   "plans_selected": "{count, plural, one {# Plan ausgewählt} other {# Pläne ausgewählt}}",
   "plans_select": "Plan auswählen",
@@ -299,7 +298,6 @@
   "workouts_sort_updated": "Zuletzt aktualisiert",
   "workouts_sort_title": "Titel",
   "workouts_sort_duration": "Dauer",
-  "workouts_subtitle": "Deine Sammlung wiederverwendbarer strukturierter Einheiten",
   "workouts_toast_folder_save_failed": "Ordner konnte nicht gespeichert werden",
   "workouts_toast_folder_save_desc": "Der Ordner konnte nicht gespeichert werden.",
   "workouts_toast_folder_delete_failed": "Ordner konnte nicht gelöscht werden",
@@ -407,7 +405,6 @@
   "exercises_sort_title": "Titel",
   "exercises_sort_updated": "Zuletzt aktualisiert",
   "exercises_sort_pattern": "Bewegungsmuster",
-  "exercises_subtitle": "Deine Bibliothek wiederverwendbarer Kraftübungen",
   "exercises_search": "Übungen suchen...",
   "exercises_select_muscles": "Zielmuskelgruppen wählen",
   "exercises_set_count": "{count, plural, one {# Satz} other {# Sätze}}",
@@ -515,5 +512,6 @@
   "exercises_youtube_only": "Für Übungsvideos werden nur gültige YouTube-URLs unterstützt",
   "scope_modal_source": "Bibliotheksquelle",
   "scope_modal_folder": "Ordnerbereich",
-  "scope_modal_close": "Schließen"
+  "scope_modal_close": "Schließen",
+  "overview_block_weeks": "{count, plural, one {# Woche} other {# Wochen}}"
 }

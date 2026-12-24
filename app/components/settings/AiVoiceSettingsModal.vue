@@ -378,7 +378,7 @@
           }}
         </div>
         <UButton
-          color="neutral"
+          color="primary"
           :label="t('voice_done')"
           @click="
             () => {

@@ -33,7 +33,7 @@
 
     <template #footer>
       <div class="flex justify-between w-full gap-3">
-        <UButton color="neutral" variant="ghost" @click="dismiss">{{
+        <UButton color="neutral" variant="outline" @click="dismiss">{{
           t('trial_ended_dismiss')
         }}</UButton>
         <UButton color="primary" to="/settings/billing" @click="dismiss">

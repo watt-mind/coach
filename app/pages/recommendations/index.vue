@@ -210,7 +210,7 @@
                 <div class="flex justify-end gap-3">
                   <UButton
                     color="neutral"
-                    variant="ghost"
+                    variant="outline"
                     @click="
                       () => {
                         showClearModal = false

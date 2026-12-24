@@ -21,7 +21,7 @@
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 space-y-8">
+      <div class="space-y-4 sm:space-y-6">
         <div v-if="loading" class="flex flex-col items-center justify-center py-20">
           <UIcon name="i-lucide-refresh-cw" class="w-10 h-10 animate-spin text-muted mb-4" />
           <p class="text-sm font-semibold text-muted">
@@ -48,9 +48,9 @@
           >
         </div>
 
-        <div v-else-if="data" class="space-y-8">
+        <div v-else-if="data" class="space-y-4 sm:space-y-6">
           <!-- Summary Info -->
-          <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
             <UCard :ui="{ body: 'p-4' }">
               <template #default>
                 <div class="text-xs font-medium text-muted mb-1">
@@ -102,14 +102,12 @@
           <!-- Stream Chart -->
           <UCard
             v-if="data.chartData && data.chartData.time.length > 0"
-            :ui="{ body: 'p-0 overflow-hidden' }"
+            :ui="{ body: 'p-2 sm:p-4 overflow-hidden' }"
           >
             <template #header>
-              <div class="flex items-center justify-between px-4 py-2">
-                <h3 class="text-base font-semibold text-highlighted">
-                  {{ t('intervals_telemetry') }}
-                </h3>
-              </div>
+              <h3 class="text-base font-semibold text-highlighted">
+                {{ t('intervals_telemetry') }}
+              </h3>
             </template>
 
             <div class="h-64 sm:h-80 w-full relative">
@@ -127,7 +125,7 @@
           </UCard>
 
           <!-- Audit Tabs -->
-          <UTabs :items="tabs" class="w-full">
+          <UTabs :items="tabs" class="w-full" :ui="{ leadingIcon: 'hidden sm:block' }">
             <!-- Active Intervals -->
             <template #active>
               <IntervalTable
@@ -250,7 +248,7 @@
       datasets.push({
         label: t.value('intervals_planned_power'),
         data: data.value.chartData.plannedPower,
-        color: '#71717a', // zinc-500
+        color: chartColors.gray,
         unit: 'W'
       })
     }
@@ -259,7 +257,7 @@
       datasets.push({
         label: t.value('intervals_smoothed_power'),
         data: data.value.chartData.smoothedPower,
-        color: isDark.value ? '#fef3c7' : '#b45309',
+        color: chartColors.orange,
         unit: 'W'
       })
     }
@@ -334,6 +332,6 @@
 <style scoped>
   pre {
     scrollbar-width: thin;
-    scrollbar-color: rgba(120, 120, 120, 0.3) transparent;
+    scrollbar-color: var(--ui-border-accented) transparent;
   }
 </style>

@@ -27,7 +27,6 @@
   "plans_new": "Nuevo plan",
   "plans_new_folder": "Nueva carpeta",
   "plans_no_description": "Sin descripción.",
-  "plans_subtitle": "El plano de tu temporada",
   "plans_search": "Buscar planes...",
   "plans_selected": "{count, plural, one {# plan seleccionado} other {# planes seleccionados}}",
   "plans_select": "Seleccionar plan",
@@ -299,7 +298,6 @@
   "workouts_sort_updated": "Actualizados recientemente",
   "workouts_sort_title": "Título",
   "workouts_sort_duration": "Duración",
-  "workouts_subtitle": "Tu repertorio de sesiones estructuradas reutilizables",
   "workouts_toast_folder_save_failed": "No se pudo guardar la carpeta",
   "workouts_toast_folder_save_desc": "No se pudo guardar la carpeta.",
   "workouts_toast_folder_delete_failed": "Error al eliminar la carpeta",
@@ -407,7 +405,6 @@
   "exercises_sort_title": "Título",
   "exercises_sort_updated": "Actualizados recientemente",
   "exercises_sort_pattern": "Patrón de movimiento",
-  "exercises_subtitle": "Tu biblioteca de ejercicios de fuerza reutilizables",
   "exercises_search": "Buscar ejercicios...",
   "exercises_select_muscles": "Elige los grupos musculares",
   "exercises_set_count": "{count, plural, one {# serie} other {# series}}",
@@ -515,5 +512,6 @@
   "exercises_youtube_only": "Solo se admiten URL válidas de YouTube para los vídeos",
   "scope_modal_source": "Origen de la biblioteca",
   "scope_modal_folder": "Ámbito de carpetas",
-  "scope_modal_close": "Cerrar"
+  "scope_modal_close": "Cerrar",
+  "overview_block_weeks": "{count, plural, one {# semana} other {# semanas}}"
 }

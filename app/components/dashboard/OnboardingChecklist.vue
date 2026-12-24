@@ -4,7 +4,7 @@
 
     <div v-for="(step, index) in steps" :key="step.id" class="relative flex items-start gap-4">
       <div
-        class="relative z-10 w-7 h-7 rounded-full flex items-center justify-center border-2 border-white dark:border-gray-900"
+        class="relative z-10 w-7 h-7 rounded-full flex items-center justify-center border-2 border-(--ui-bg)"
         :class="stepIndicatorClass(step.status)"
       >
         <UIcon

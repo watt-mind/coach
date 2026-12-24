@@ -57,10 +57,7 @@
         <!-- Key Metrics Grid -->
         <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
           <!-- HRV -->
-          <div
-            v-if="wellnessData.hrv != null"
-            class="p-4 bg-elevated rounded-xl ring-1 ring-inset ring-default"
-          >
+          <div v-if="wellnessData.hrv != null" class="p-4 bg-elevated rounded-xl">
             <div class="flex items-center gap-2 mb-2">
               <UIcon name="i-lucide-heart" class="w-4 h-4 text-muted" />
               <span class="text-xs font-semibold text-default">HRV (rMSSD)</span>
@@ -81,10 +78,7 @@
           </div>
 
           <!-- Sleep -->
-          <div
-            v-if="wellnessData.hoursSlept != null"
-            class="p-4 bg-elevated rounded-xl ring-1 ring-inset ring-default"
-          >
+          <div v-if="wellnessData.hoursSlept != null" class="p-4 bg-elevated rounded-xl">
             <div class="flex items-center gap-2 mb-2">
               <UIcon name="i-lucide-moon" class="w-4 h-4 text-muted" />
               <span class="text-xs font-semibold text-default">{{
@@ -149,10 +143,7 @@
           </div>
 
           <!-- Readiness -->
-          <div
-            v-if="wellnessData.readiness != null"
-            class="p-4 bg-elevated rounded-xl ring-1 ring-inset ring-default"
-          >
+          <div v-if="wellnessData.readiness != null" class="p-4 bg-elevated rounded-xl">
             <div class="flex items-center gap-2 mb-2">
               <UIcon name="i-lucide-zap" class="w-4 h-4 text-muted" />
               <span class="text-xs font-semibold text-default">{{
@@ -174,10 +165,7 @@
           </div>
 
           <!-- Weight -->
-          <div
-            v-if="wellnessData.weight != null"
-            class="p-4 bg-muted rounded-xl ring-1 ring-inset ring-default"
-          >
+          <div v-if="wellnessData.weight != null" class="p-4 bg-muted rounded-xl">
             <div class="flex items-center gap-2 mb-2">
               <UIcon name="i-lucide-scale" class="w-4 h-4 text-toned" />
               <span class="text-xs font-semibold text-highlighted">{{
@@ -199,10 +187,7 @@
           </div>
 
           <!-- SpO2 -->
-          <div
-            v-if="wellnessData.spO2 != null"
-            class="p-4 bg-elevated rounded-xl ring-1 ring-inset ring-default"
-          >
+          <div v-if="wellnessData.spO2 != null" class="p-4 bg-elevated rounded-xl">
             <div class="flex items-center gap-2 mb-2">
               <UIcon name="i-lucide-cloud" class="w-4 h-4 text-muted" />
               <span class="text-xs font-semibold text-default">SpO2</span>
@@ -435,13 +420,11 @@
                 }}</span>
               </div>
               <div class="space-y-2">
-                <div
-                  class="h-32 flex items-end justify-between gap-1.5 p-4 bg-muted rounded-xl ring-1 ring-inset ring-default"
-                >
+                <div class="h-32 flex items-end justify-between gap-1.5 p-4 bg-muted rounded-xl">
                   <div
                     v-for="(day, idx) in trendData"
                     :key="idx"
-                    class="flex-1 bg-elevated rounded-lg hover:bg-blue-400 dark:hover:bg-blue-500 transition-all duration-300 relative group"
+                    class="flex-1 bg-elevated rounded-lg hover:bg-data-blue transition-all duration-300 relative group"
                     :style="{
                       height: day.hrv ? `${Math.max((day.hrv / maxHRV) * 100, 10)}%` : '4px'
                     }"
@@ -452,7 +435,7 @@
                       {{ day.hrv ? Math.round(day.hrv) + 'ms' : '—' }}
                     </span>
                     <div
-                      class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-gray-900 text-white text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
+                      class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-inverted text-inverted text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
                     >
                       {{ formatShortDate(day.date) }}:
                       {{ day.hrv ? Math.round(day.hrv) + 'ms' : 'N/A' }}
@@ -479,13 +462,11 @@
                 }}</span>
               </div>
               <div class="space-y-2">
-                <div
-                  class="h-32 flex items-end justify-between gap-1.5 p-4 bg-muted rounded-xl ring-1 ring-inset ring-default"
-                >
+                <div class="h-32 flex items-end justify-between gap-1.5 p-4 bg-muted rounded-xl">
                   <div
                     v-for="(day, idx) in trendData"
                     :key="idx"
-                    class="flex-1 bg-elevated rounded-lg hover:bg-purple-400 dark:hover:bg-purple-500 transition-all duration-300 relative group"
+                    class="flex-1 bg-elevated rounded-lg hover:bg-data-purple transition-all duration-300 relative group"
                     :style="{
                       height: day.hoursSlept
                         ? `${Math.max((day.hoursSlept / 12) * 100, 10)}%`
@@ -498,7 +479,7 @@
                       {{ day.hoursSlept ? day.hoursSlept.toFixed(1) + 'h' : '—' }}
                     </span>
                     <div
-                      class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-gray-900 text-white text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
+                      class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-inverted text-inverted text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
                     >
                       {{ formatShortDate(day.date) }}:
                       {{ day.hoursSlept ? day.hoursSlept.toFixed(1) + 'h' : 'N/A' }}
@@ -525,13 +506,11 @@
                 }}</span>
               </div>
               <div class="space-y-2">
-                <div
-                  class="h-32 flex items-end justify-between gap-1.5 p-4 bg-muted rounded-xl ring-1 ring-inset ring-default"
-                >
+                <div class="h-32 flex items-end justify-between gap-1.5 p-4 bg-muted rounded-xl">
                   <div
                     v-for="(day, idx) in trendData"
                     :key="idx"
-                    class="flex-1 bg-error/10 rounded-lg hover:bg-rose-400 dark:hover:bg-rose-500 transition-all duration-300 relative group"
+                    class="flex-1 bg-error/10 rounded-lg hover:bg-data-red transition-all duration-300 relative group"
                     :style="{
                       height: day.restingHr
                         ? `${Math.max((day.restingHr / maxRHR) * 100, 10)}%`
@@ -544,7 +523,7 @@
                       {{ day.restingHr ? day.restingHr + 'bpm' : '—' }}
                     </span>
                     <div
-                      class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-gray-900 text-white text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
+                      class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-inverted text-inverted text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
                     >
                       {{ formatShortDate(day.date) }}:
                       {{ day.restingHr ? day.restingHr + 'bpm' : 'N/A' }}
@@ -570,19 +549,17 @@
                   t('wellness_modal_recovery_score')
                 }}</span>
               </div>
-              <div
-                class="h-32 flex items-end justify-between gap-1.5 p-4 bg-muted rounded-xl ring-1 ring-inset ring-default"
-              >
+              <div class="h-32 flex items-end justify-between gap-1.5 p-4 bg-muted rounded-xl">
                 <div
                   v-for="(day, idx) in trendData"
                   :key="idx"
-                  class="flex-1 bg-success/10 rounded-lg hover:bg-emerald-400 dark:hover:bg-emerald-500 transition-all duration-300 relative group"
+                  class="flex-1 bg-success/10 rounded-lg hover:bg-data-green transition-all duration-300 relative group"
                   :style="{
                     height: day.recoveryScore ? `${Math.max(day.recoveryScore, 10)}%` : '4px'
                   }"
                 >
                   <div
-                    class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-gray-900 text-white text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
+                    class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-inverted text-inverted text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
                   >
                     {{ formatShortDate(day.date) }}:
                     {{ day.recoveryScore ? day.recoveryScore + '%' : 'N/A' }}

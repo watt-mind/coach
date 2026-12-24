@@ -852,7 +852,7 @@
             side: 'right',
             variant: 'soft',
             ui: {
-              content: 'min-h-0 bg-transparent p-0 text-white shadow-none dark:text-gray-50',
+              content: 'min-h-0 bg-transparent p-0 text-highlighted shadow-none',
               container:
                 'relative w-fit flex items-center ltr:justify-end ms-auto max-w-[75%] gap-2 !pb-0',
               actions:
@@ -885,7 +885,7 @@
                 <UButton
                   :label="t('action_cancel')"
                   color="neutral"
-                  variant="ghost"
+                  variant="outline"
                   :disabled="savingEditedMessage"
                   @click="
                     () => {
@@ -910,10 +910,10 @@
               :class="
                 message.role === 'user'
                   ? isQueuedUserMessage(message)
-                    ? 'animate-pulse rounded-xl rounded-tr-lg bg-warning/10 px-4 py-2 text-white ring-1 ring-inset ring-warning/25'
+                    ? 'animate-pulse rounded-xl rounded-tr-lg bg-warning/10 px-4 py-2 text-highlighted ring-1 ring-inset ring-warning/25'
                     : isFailedQueuedUserMessage(message)
-                      ? 'rounded-xl rounded-tr-lg bg-error/10 px-4 py-2 text-white ring-1 ring-inset ring-error/25'
-                      : 'rounded-xl rounded-tr-lg bg-gray-800/95 px-4 py-2 text-white dark:bg-gray-700/95 dark:text-gray-50'
+                      ? 'rounded-xl rounded-tr-lg bg-error/10 px-4 py-2 text-highlighted ring-1 ring-inset ring-error/25'
+                      : 'rounded-xl rounded-tr-lg bg-accented px-4 py-2 text-highlighted'
                   : ''
               "
             >

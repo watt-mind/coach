@@ -1,6 +1,5 @@
 {
   "bests_header": "Личные рекорды",
-  "branding_subtitle": "Системная целостность и долгосрочный прогресс",
   "branding_title": "Результативность",
   "efficiency_title": "Эффективность",
   "execution_balance_header": "Баланс выполнения",
@@ -133,7 +132,6 @@
   "bests_page_title": "Личные рекорды за всё время",
   "bests_back": "Назад к показателям",
   "bests_trophy_case": "Зал трофеев",
-  "bests_subtitle": "Пиковые результаты и достижения за всё время",
   "bests_load_failed": "Не удалось загрузить личные рекорды.",
   "bests_retry": "Повторить",
   "power_curve_explain_aria": "Объяснить кривую мощности",
@@ -222,12 +220,18 @@
   "highlights_high_risk": "Высокий риск",
   "highlights_low_load": "Низкая нагрузка",
   "highlights_caution": "Осторожно",
-  "bests_summary_hall": "Зал славы",
-  "bests_summary_explore": "Смотреть",
   "bests_summary_full_case": "Все трофеи",
   "bests_summary_running": "Бег",
   "bests_summary_cycling": "Велоспорт",
   "bests_summary_swimming": "Плавание",
   "bests_summary_peak": "Пик {value}",
-  "bests_summary_max_climb": "Макс. набор высоты"
+  "bests_summary_max_climb": "Макс. набор высоты",
+  "chart_empty": "Пока нет данных",
+  "chart_power": "Мощность",
+  "chart_heart_rate": "Пульс",
+  "ftp_state_unknown": "неизвестна",
+  "ftp_message_fresh": "Оценка FTP актуальна по недавним продолжительным усилиям.",
+  "ftp_message_aging": "Оценка FTP устаревает; скоро стоит подтвердить её пороговым усилием.",
+  "ftp_message_stale": "Оценка FTP, возможно, устарела (более 90 дней без подтверждающего усилия).",
+  "ftp_message_unknown": "Нет продолжительных усилий по мощности, подтверждающих FTP."
 }

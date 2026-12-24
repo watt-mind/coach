@@ -487,7 +487,6 @@
         x: {
           stacked: true,
           ticks: {
-            color: isDark ? '#9CA3AF' : '#6B7280',
             maxRotation: 0,
             autoSkipPadding: 50,
             font: {
@@ -670,17 +669,17 @@
     const base = 'shadow-sm'
     switch (type) {
       case 'HIIT':
-        return `${base} bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-300`
+        return `${base} bg-error/10 text-error`
       case 'Threshold':
-        return `${base} bg-orange-50 text-orange-700 dark:bg-orange-900/20 dark:text-orange-300`
+        return `${base} bg-warning/10 text-warning`
       case 'Polarized':
-        return `${base} bg-primary-50 text-primary-700 dark:bg-primary-900/20 dark:text-primary-300`
+        return `${base} bg-primary/10 text-primary`
       case 'Base':
-        return `${base} bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300`
+        return `${base} bg-success/10 text-success`
       case 'Pyramidal':
-        return `${base} bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-300`
+        return `${base} bg-info/10 text-info`
       default:
-        return `${base} bg-gray-50 text-gray-700 dark:bg-gray-800 dark:text-gray-300`
+        return `${base} bg-muted text-muted`
     }
   }
 

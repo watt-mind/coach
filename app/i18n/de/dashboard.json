@@ -852,5 +852,12 @@
   "task_graph_task_generate-daily-recommendations_desc": "Trainingsempfehlungen für heute erstellen",
   "task_graph_task_generate-score-explanations": "Leistungseinblicke",
   "task_graph_task_generate-score-explanations_desc": "Ausführliche Erklärungen zu Leistungswerten und Trends erstellen",
-  "task_graph_error_heading": "Fehler"
+  "task_graph_error_heading": "Fehler",
+  "activity_wellness_check": "Wellness-Check",
+  "activity_nutrition_title": "Ernährung ({count, plural, one {# Mahlzeit} other {# Mahlzeiten}})",
+  "activity_metric_sleep": "Schlaf",
+  "activity_metric_stress": "Stress",
+  "activity_metric_fatigue": "Ermüdung",
+  "activity_metric_mood": "Stimmung",
+  "activity_metric_recovery": "Erholung"
 }

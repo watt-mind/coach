@@ -19,8 +19,6 @@
     mode?: string
   }>()
 
-  const theme = useTheme()
-
   const heatmapMatrix = computed(() => {
     return new Map(
       (props.data.matrix as HeatmapPoint[]).map((point) => [`${point.y}::${point.x}`, point.value])
@@ -29,7 +27,7 @@
 
   function heatmapColor(value: number | null) {
     if (value === null || Number.isNaN(value)) {
-      return theme.isDark.value ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.05)'
+      return chartAlpha('gray', 0.08)
     }
 
     const intensity = Math.max(0.12, Math.min(1, Math.abs(value) / 100))

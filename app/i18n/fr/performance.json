@@ -1,6 +1,5 @@
 {
   "bests_header": "Records personnels",
-  "branding_subtitle": "Intégrité systémique & progression à long terme",
   "branding_title": "Performance",
   "efficiency_title": "Efficacité",
   "execution_balance_header": "Équilibre d'exécution",
@@ -133,7 +132,6 @@
   "bests_page_title": "Records personnels de tous les temps",
   "bests_back": "Retour aux performances",
   "bests_trophy_case": "Vitrine des trophées",
-  "bests_subtitle": "Performances maximales et jalons historiques",
   "bests_load_failed": "Impossible de charger les records personnels.",
   "bests_retry": "Réessayer",
   "power_curve_explain_aria": "Expliquer la courbe de puissance",
@@ -222,12 +220,18 @@
   "highlights_high_risk": "Risque élevé",
   "highlights_low_load": "Charge faible",
   "highlights_caution": "Prudence",
-  "bests_summary_hall": "Panthéon",
-  "bests_summary_explore": "Explorer",
   "bests_summary_full_case": "Toute la vitrine",
   "bests_summary_running": "Course à pied",
   "bests_summary_cycling": "Cyclisme",
   "bests_summary_swimming": "Natation",
   "bests_summary_peak": "Pic {value}",
-  "bests_summary_max_climb": "Plus grosse ascension"
+  "bests_summary_max_climb": "Plus grosse ascension",
+  "chart_empty": "Pas encore de données",
+  "chart_power": "Puissance",
+  "chart_heart_rate": "Fréquence cardiaque",
+  "ftp_state_unknown": "inconnue",
+  "ftp_message_fresh": "L’estimation de la FTP est à jour d’après les efforts soutenus récents.",
+  "ftp_message_aging": "L’estimation de la FTP vieillit ; prévoyez bientôt un effort au seuil pour la valider.",
+  "ftp_message_stale": "L’estimation de la FTP est peut-être périmée (aucun effort de validation depuis plus de 90 jours).",
+  "ftp_message_unknown": "Aucun effort soutenu en puissance trouvé pour valider la FTP."
 }

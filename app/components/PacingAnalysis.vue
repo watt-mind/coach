@@ -285,7 +285,7 @@
           <div
             v-for="(surge, index) in validSurges"
             :key="surge.time ?? index"
-            class="absolute top-0 bottom-0 w-0.5 bg-amber-500/40 hover:bg-amber-500 transition-all cursor-crosshair"
+            class="absolute top-0 bottom-0 w-0.5 bg-data-amber/60 hover:bg-data-amber transition-all cursor-crosshair"
             :style="{ left: getSurgePosition(surge.time) + '%' }"
             :title="`${formatTime(surge.time)} - +${formatSurgeIncrease(surge.increase)}`"
           />
@@ -608,10 +608,10 @@
   }
 
   function getEvennessClass(score: number): string {
-    if (score >= 80) return 'bg-emerald-500'
-    if (score >= 60) return 'bg-blue-500'
-    if (score >= 40) return 'bg-amber-500'
-    return 'bg-red-500'
+    if (score >= 80) return 'bg-success'
+    if (score >= 60) return 'bg-info'
+    if (score >= 40) return 'bg-warning'
+    return 'bg-error'
   }
 </script>
 

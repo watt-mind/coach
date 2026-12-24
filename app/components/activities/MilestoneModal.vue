@@ -96,7 +96,7 @@
         </div>
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           class="font-semibold text-xs"
           @click="
             () => {
