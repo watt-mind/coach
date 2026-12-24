@@ -55,4 +55,32 @@ describe('labelTargetUnits', () => {
   ])('asks for the units of %s %j', (metric, target) => {
     expect(label(metric, target)).toEqual({ error: expect.stringContaining(metric) })
   })
+
+  it.each([
+    ['power', { value: 95 }, '8 min at 95% FTP', { units: '%', value: 95 }],
+    ['power', { value: 95 }, '8 min at 95 %', { units: '%', value: 95 }],
+    ['power', { range: range(88, 94) }, 'at 88-94% of FTP', { units: '%', range: range(88, 94) }],
+    ['power', { value: 95 }, 'Easy spin at 95W', { units: 'w', value: 95 }],
+    ['heartRate', { value: 85 }, 'at 85% LTHR', { units: 'LTHR', value: 85 }],
+    ['heartRate', { value: 80 }, 'at 80% of max HR', { units: 'HR', value: 0.8 }],
+    ['heartRate', { value: 110 }, 'below 110 bpm', { units: 'bpm', value: 110 }]
+  ])('reads the unit of %s %o from "%s"', (metric, target, description, expected) => {
+    const step: any = { [metric]: target, description }
+    expect(labelTargetUnits({ steps: [step] })).toBeNull()
+    expect(step[metric]).toEqual(expected)
+
+    const child: any = { [metric]: { ...target } }
+    expect(labelTargetUnits({ steps: [{ description, steps: [child] }] })).toBeNull()
+  })
+
+  it.each([
+    ['power', { value: 95 }, 'Hard'],
+    ['power', { value: 95 }, '195 W, then 55% FTP'],
+    ['power', { value: 85 }, 'at 85% of max HR'],
+    ['heartRate', { value: 95 }, 'at 95% FTP']
+  ])('still refuses %s %o with the text "%s"', (metric, target, description) => {
+    expect(labelTargetUnits({ steps: [{ [metric]: target, description }] })).toContain(
+      'no known units'
+    )
+  })
 })

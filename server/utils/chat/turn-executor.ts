@@ -547,15 +547,25 @@ function buildWellnessMetricsFallback(payload: any): string | null {
 }
 
 function buildMutationConfirmation(toolResults: any[]): string | null {
-  for (let index = toolResults.length - 1; index >= 0; index -= 1) {
-    const toolResult = toolResults[index]
+  let confirmation: string | null = null
+  const failed = new Set<string>()
+  for (const toolResult of toolResults) {
     const toolName = toolResult?.toolName || toolResult?.name || ''
-    const payload = getToolResultPayload(toolResult)
-    if (!isMutatingChatTool(toolName) || !isSuccessfulToolResult(toolResult)) continue
-
-    return buildApprovedContinuationConfirmation(toolName, payload)
+    if (!isMutatingChatTool(toolName)) continue
+    if (isSuccessfulToolResult(toolResult)) {
+      failed.delete(toolName)
+      confirmation = buildApprovedContinuationConfirmation(
+        toolName,
+        getToolResultPayload(toolResult)
+      )
+    } else {
+      failed.add(toolName)
+    }
   }
-  return null
+  if (!confirmation || failed.size === 0) return confirmation
+
+  const steps = [...failed].map((toolName) => toolName.replaceAll('_', ' ')).join(', ')
+  return `${confirmation}\n\nThis part was not saved: ${steps}. Ask me to try it again.`
 }
 
 function buildWorkoutAnalysisFallback(analysis: any): string | null {
