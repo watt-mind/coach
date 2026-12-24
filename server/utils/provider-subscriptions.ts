@@ -22,6 +22,43 @@ export { pickStripeSubscriptionId, providerSubscriptionExternalId }
 /** `rawStatus` of a Stripe row whose current payment was refunded in full. */
 export const STRIPE_REFUNDED_STATUS = 'STRIPE_PAYMENT_REFUNDED'
 
+/** `rawStatus` of a Stripe row that is kept without data, see `old-stripe-plan.ts`. */
+export const OLD_STRIPE_ACCOUNT_STATUS = 'OLD_STRIPE_ACCOUNT_KEPT'
+
+export function isKeptOldStripeRow(
+  row: Pick<ProviderSubscription, 'provider' | 'status' | 'rawStatus'>
+) {
+  return (
+    row.provider === 'STRIPE' &&
+    row.status === 'ACTIVE' &&
+    row.rawStatus === OLD_STRIPE_ACCOUNT_STATUS
+  )
+}
+
+/**
+ * Whether a plan stored without its source is one from an app store. A store plan that has ended
+ * says nothing about another plan of its tier, unless the end date shows they are the same.
+ */
+export function isStorePlan(
+  rows: Pick<ProviderSubscription, 'provider' | 'tier' | 'status' | 'entitlementEnd'>[],
+  tier: ProviderSubscription['tier'],
+  end: Date | null
+) {
+  return rows.some(
+    (row) =>
+      row.provider !== 'STRIPE' &&
+      row.tier === tier &&
+      (!['EXPIRED', 'REVOKED'].includes(row.status) ||
+        (end !== null && row.entitlementEnd?.getTime() === end.getTime()))
+  )
+}
+
+export function findKeptOldStripeRow(userId: string) {
+  return prisma.providerSubscription.findFirst({
+    where: { userId, provider: 'STRIPE', status: 'ACTIVE', rawStatus: OLD_STRIPE_ACCOUNT_STATUS }
+  })
+}
+
 export const PRODUCT_MAPPING_DOC = 'docs/06-plans/subscription-operations.md'
 
 function csv(value: unknown): string[] {
@@ -110,7 +147,7 @@ export function canonicalSubscriptionFields(
  * inserts of rows that reference the user, so audit entries can be written from elsewhere.
  * No network calls inside.
  */
-function withUserLock<T>(userId: string, run: (tx: Prisma.TransactionClient) => Promise<T>) {
+export function withUserLock<T>(userId: string, run: (tx: Prisma.TransactionClient) => Promise<T>) {
   return prisma.$transaction(
     async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`
@@ -121,7 +158,7 @@ function withUserLock<T>(userId: string, run: (tx: Prisma.TransactionClient) => 
 }
 
 /** Requires the user lock. */
-async function writeCanonicalSubscription(tx: Prisma.TransactionClient, userId: string) {
+export async function writeCanonicalSubscription(tx: Prisma.TransactionClient, userId: string) {
   const user = await tx.user.findUniqueOrThrow({
     where: { id: userId },
     select: { subscriptionStatus: true }
@@ -284,6 +321,18 @@ export async function upsertProviderSubscription(
     if (payload.provider === 'STRIPE' && supersede) {
       await expireSupersededStripeProviderRows(payload.userId, externalId, tx)
     }
+    if (payload.provider === 'STRIPE' && isProviderSubscriptionEntitled(subscription)) {
+      // Another plan is paid now, so the one kept from the old Stripe account is over.
+      await tx.providerSubscription.updateMany({
+        where: {
+          userId: payload.userId,
+          provider: 'STRIPE',
+          externalId: { not: externalId },
+          rawStatus: OLD_STRIPE_ACCOUNT_STATUS
+        },
+        data: { status: 'EXPIRED', rawStatus: 'REPLACED_OLD_STRIPE_ACCOUNT', autoRenew: false }
+      })
+    }
     const projection = await writeCanonicalSubscription(tx, payload.userId)
     return { subscription, stale: false, projection }
   })
@@ -382,7 +431,9 @@ export async function ensureLegacyStripeSubscription(userId: string) {
       subscriptionTier: true,
       subscriptionStatus: true,
       subscriptionPeriodEnd: true,
-      providerSubscriptions: { select: { tier: true, entitlementEnd: true } }
+      providerSubscriptions: {
+        select: { provider: true, tier: true, status: true, entitlementEnd: true }
+      }
     }
   })
   if (!user?.stripeSubscriptionId || user.subscriptionTier === 'FREE') return
@@ -415,6 +466,25 @@ export async function ensureLegacyStripeSubscription(userId: string) {
         }
       ],
       skipDuplicates: true
+    })
+  }
+  const end = user.subscriptionPeriodEnd
+  const isFromStore = isStorePlan(user.providerSubscriptions, user.subscriptionTier, end)
+  if (user.subscriptionStatus === 'ACTIVE' && !isFromStore && end && end < new Date()) {
+    // An active user has access whatever the stored end date. A row copied from that plan must
+    // say the same, or the next recompute ends a plan that Stripe never reported as over.
+    await prisma.providerSubscription.updateMany({
+      where: {
+        userId,
+        provider: 'STRIPE',
+        externalId: user.stripeSubscriptionId,
+        productId: { startsWith: 'legacy:' },
+        status: 'ACTIVE',
+        lastEventAt: null,
+        tier: user.subscriptionTier,
+        entitlementEnd: end
+      },
+      data: { entitlementEnd: null }
     })
   }
 

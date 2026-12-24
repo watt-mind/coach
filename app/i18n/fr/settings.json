@@ -106,6 +106,8 @@
   "billing_modal_change_title": "Changer votre forfait",
   "billing_modal_desc": "Explorez nos options d'abonnement et trouvez la formule qui répond le mieux à vos besoins d'entraînement.",
   "billing_modal_title": "Forfaits d'abonnement Coach Watts",
+  "billing_old_account_desc": "Il provient de notre ancien système de facturation : il n'y a donc ici ni factures ni informations de paiement à gérer. Vous n'avez pas besoin de vous abonner à nouveau.",
+  "billing_old_account_title": "Votre forfait reste actif",
   "billing_past_due_action": "Terminer la vérification",
   "billing_past_due_desc": "Votre mise à niveau d'abonnement ou votre paiement nécessite une confirmation. Veuillez vous rendre sur le portail de facturation sécurisé pour terminer le processus.",
   "billing_past_due_title": "Action requise",

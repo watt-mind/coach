@@ -382,6 +382,8 @@ export default defineNuxtConfig({
       subscriptionsEnabled: process.env.NUXT_PUBLIC_SUBSCRIPTIONS_ENABLED !== 'false',
       nativeSubscriptionsEnabled: process.env.NUXT_PUBLIC_NATIVE_SUBSCRIPTIONS_ENABLED === 'true',
       stravaEnabled: process.env.NUXT_PUBLIC_STRAVA_ENABLED !== 'false',
+      // Off for self-hosted servers without an Intervals.icu OAuth app: they connect with an API key.
+      intervalsOauthEnabled: process.env.NUXT_PUBLIC_INTERVALS_OAUTH_ENABLED !== 'false',
       cartoApiKey: process.env.NUXT_PUBLIC_CARTO_API_KEY || '',
       // Sign in with Apple (Guideline 4.8) — true when Services ID + key env are present
       appleSignInEnabled: Boolean(

@@ -106,6 +106,8 @@
   "billing_modal_change_title": "Deinen Tarif ändern",
   "billing_modal_desc": "Entdecke unsere gestaffelten Abo-Optionen und finde den Tarif, der am besten zu deinen Trainingsbedürfnissen passt.",
   "billing_modal_title": "Coach Watts Abo-Tarife",
+  "billing_old_account_desc": "Er stammt aus unserem früheren Abrechnungssystem, daher gibt es hier keine Rechnungen oder Zahlungsdaten zu verwalten. Du musst kein neues Abo abschließen.",
+  "billing_old_account_title": "Dein Tarif bleibt aktiv",
   "billing_past_due_action": "Verifizierung abschließen",
   "billing_past_due_desc": "Dein Abo-Upgrade oder deine Zahlung muss noch bestätigt werden. Bitte schließe den Vorgang im sicheren Abrechnungsportal ab.",
   "billing_past_due_title": "Handlungsbedarf",

@@ -29,7 +29,7 @@ vi.mock('../../../../../server/utils/db', async () => {
 
 vi.mock('../../../../../server/utils/stripe', () => ({
   stripe: {
-    subscriptions: { list: vi.fn() },
+    subscriptions: { list: vi.fn(), retrieve: vi.fn() },
     subscriptionSchedules: { list: vi.fn() }
   }
 }))
@@ -107,6 +107,7 @@ beforeEach(() => {
     customerId: 'cus_coach',
     source: 'existing'
   })
+  vi.mocked(stripe.subscriptions.retrieve).mockResolvedValue(subscription('canceled') as any)
   db.seed(user, [stripeRow()])
 })
 

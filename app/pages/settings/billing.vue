@@ -10,6 +10,7 @@
     amount: number | null
     currency: string | null
     interval: 'monthly' | 'annual' | null
+    oldStripeAccount?: boolean
   }
 
   // What Stripe actually bills. The page previously showed a renewal date with
@@ -21,6 +22,9 @@
       () => ($fetch as any)('/api/stripe/subscription'),
       { lazy: true, server: false }
     )
+
+  /** A plan from the old Stripe account has nothing to manage or to look up in the portal. */
+  const isOldStripePlan = computed(() => Boolean(currentSubscription.value?.oldStripeAccount))
 
   function formatSubscriptionAmount(subscription: CurrentSubscription | null): string {
     if (!subscription || subscription.amount == null) return ''
@@ -756,6 +760,15 @@
           </template>
 
           <div class="space-y-6">
+            <UAlert
+              v-if="isOldStripePlan"
+              data-testid="old-stripe-plan-note"
+              icon="i-heroicons-information-circle"
+              color="info"
+              variant="soft"
+              :title="t('billing_old_account_title')"
+              :description="t('billing_old_account_desc')"
+            />
             <div class="flex items-start gap-4">
               <div class="p-3 bg-primary/10 rounded-lg">
                 <UIcon
@@ -844,7 +857,9 @@
               <div class="flex flex-wrap gap-3">
                 <UButton
                   v-if="
-                    userStore.user?.stripeCustomerId && userStore.user?.subscriptionTier !== 'FREE'
+                    userStore.user?.stripeCustomerId &&
+                    userStore.user?.subscriptionTier !== 'FREE' &&
+                    !isOldStripePlan
                   "
                   color="primary"
                   variant="solid"
@@ -875,7 +890,7 @@
                 </UButton>
 
                 <UButton
-                  v-if="userStore.user?.stripeCustomerId"
+                  v-if="userStore.user?.stripeCustomerId && !isOldStripePlan"
                   color="neutral"
                   variant="outline"
                   :loading="loadingPortal"
@@ -912,7 +927,7 @@
               </div>
 
               <div
-                v-if="userStore.user?.stripeCustomerId"
+                v-if="userStore.user?.stripeCustomerId && !isOldStripePlan"
                 class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted"
               >
                 <span>{{ t('billing_portal_hint') }}</span>

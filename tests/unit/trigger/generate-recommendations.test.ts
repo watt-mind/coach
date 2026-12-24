@@ -39,15 +39,16 @@ vi.mock('../../../server/utils/services/checkin-service', () => ({
   getCheckinHistoryContext: vi.fn().mockResolvedValue(null)
 }))
 
-const { getActive, createMany, update, updateMany } = vi.hoisted(() => ({
+const { getActive, getClosed, createMany, update, updateMany } = vi.hoisted(() => ({
   getActive: vi.fn(),
+  getClosed: vi.fn().mockResolvedValue([]),
   createMany: vi.fn(),
   update: vi.fn(),
   updateMany: vi.fn()
 }))
 
 vi.mock('../../../server/utils/repositories/recommendationRepository', () => ({
-  recommendationRepository: { getActive, createMany, update, updateMany }
+  recommendationRepository: { getActive, getClosed, createMany, update, updateMany }
 }))
 
 vi.mock('../../../server/utils/repositories/nutritionRepository', () => ({
@@ -423,5 +424,73 @@ describe('runGenerateRecommendations — linked events (CW-1102)', () => {
     expect(userFindUnique.mock.calls[0]![0].select.goals.select.events.where).toEqual({
       userId: USER_ID
     })
+  })
+})
+
+describe('runGenerateRecommendations: context the athlete already has (CW-1199, CW-1200)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.resetModules()
+  })
+
+  async function promptFor(user: object, workouts: object[]) {
+    userFindUnique.mockResolvedValue({ name: 'Athlete', goals: [], ...user })
+    trendFindMany.mockResolvedValue([])
+    workoutFindMany.mockResolvedValue(workouts)
+    buildWorkoutSummary.mockReturnValue('None')
+    getActive.mockResolvedValue([])
+    generateStructuredAnalysis.mockResolvedValue({ new_recommendations: [] })
+    const { runGenerateRecommendations } = await import('../../../trigger/generate-recommendations')
+    await runGenerateRecommendations({ userId: USER_ID })
+    return generateStructuredAnalysis.mock.calls[0]![0] as string
+  }
+
+  it('includes the advice of the profile and the plans behind the workouts', async () => {
+    const prompt = await promptFor(
+      {
+        currentFitnessExplanationJson: {
+          recommendations: [
+            { title: 'Add a long ride', description: 'Two hours easy.', priority: 'high' }
+          ]
+        },
+        nutritionComplianceExplanationJson: 'malformed'
+      },
+      [
+        {
+          date: new Date('2026-08-05T00:00:00Z'),
+          title: 'Morning gym',
+          plannedWorkout: {
+            title: 'Leg strength',
+            description: 'Squats 3x8',
+            type: 'WeightTraining',
+            structuredWorkout: null
+          }
+        },
+        { date: new Date('2026-08-04T00:00:00Z'), title: 'Free ride', plannedWorkout: null }
+      ]
+    )
+
+    expect(prompt).toContain('- [Current fitness, high] Add a long ride: Two hours easy.')
+    expect(prompt).toContain('- 2026-08-05 "Morning gym" followed "Leg strength"')
+    expect(prompt).toContain('Description: Squats 3x8')
+    expect(prompt).not.toContain('"Free ride" followed')
+  })
+
+  it('names the recommendations the athlete already closed', async () => {
+    getClosed.mockResolvedValueOnce([
+      {
+        title: 'Add a long ride',
+        status: 'DISMISSED',
+        generatedAt: new Date('2026-08-01T00:00:00Z')
+      }
+    ])
+    expect(await promptFor({}, [])).toContain(
+      '- [DISMISSED] Add a long ride (Generated: 2026-08-01)'
+    )
+  })
+
+  it('works without any of it', async () => {
+    const prompt = await promptFor({}, [])
+    expect(prompt).toContain('ADVICE THE ATHLETE ALREADY SEES IN THEIR PROFILE:\nNone')
   })
 })

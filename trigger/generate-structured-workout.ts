@@ -2,6 +2,7 @@ import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis, buildConciseWorkoutSummary } from '../server/utils/gemini'
 import { prisma } from '../server/utils/db'
+import { formatPromptDistanceUnitRule } from '../server/utils/ai-prompt-format'
 import { userReportsQueue } from './queues'
 import {
   removeReplacedPlannedWorkoutsFromIntervals,
@@ -814,6 +815,7 @@ export async function runGenerateStructuredWorkout(
               aiContext: true,
               language: true,
               weightUnits: true,
+              distanceUnits: true,
               featureFlags: true
             }
           },
@@ -847,6 +849,7 @@ export async function runGenerateStructuredWorkout(
               aiContext: true,
               language: true,
               weightUnits: true,
+              distanceUnits: true,
               featureFlags: true
             }
           }
@@ -1073,6 +1076,7 @@ USER FTP: ${ftp ? `${ftp}W` : UNKNOWN_FTP_RULE}
 USER LTHR: ${lthr ? `${lthr} bpm` : UNKNOWN_LTHR_RULE}
 TYPE: ${workout.type}
 PREFERRED LANGUAGE: ${language} (all text fields must use this language)
+DISTANCE UNITS: ${formatPromptDistanceUnitRule(workout.user.distanceUnits)}
 
 ${goalContextBlock}
 ${aiContextBlock}

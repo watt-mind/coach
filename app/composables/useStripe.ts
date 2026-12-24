@@ -1,3 +1,5 @@
+import { useTranslate } from '@tolgee/vue'
+
 /** Prefer server body message (e.g. store-subscriber 409) over ofetch's generic status text. */
 function stripeFetchErrorMessage(
   error: { data?: { message?: string }; message?: string } | null | undefined,
@@ -8,6 +10,7 @@ function stripeFetchErrorMessage(
 
 export function useStripe() {
   const toast = useToast()
+  const { t } = useTranslate('settings')
   const fetchAny = useFetch as any
 
   /**
@@ -62,6 +65,14 @@ export function useStripe() {
         }
       })
 
+      if (error.value?.data?.data?.code === 'OLD_STRIPE_ACCOUNT') {
+        toast.add({
+          title: t.value('billing_old_account_title'),
+          description: t.value('billing_old_account_desc'),
+          color: 'info'
+        })
+        return
+      }
       if (error.value) {
         throw new Error(stripeFetchErrorMessage(error.value, 'Failed to create portal session'))
       }

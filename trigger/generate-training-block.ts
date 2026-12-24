@@ -2,7 +2,7 @@ import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import type { SyncQueue } from '@prisma/client'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
-import { formatPromptHeight } from '../server/utils/ai-prompt-format'
+import { formatPromptDistanceUnitRule, formatPromptHeight } from '../server/utils/ai-prompt-format'
 import { prisma } from '../server/utils/db'
 import { resolveNewWorkoutStartTime } from '../server/utils/default-start-time'
 import { userReportsQueue } from './queues'
@@ -181,7 +181,8 @@ export async function runGenerateTrainingBlock(
       aiPersona: true,
       dob: true,
       sex: true,
-      language: true
+      language: true,
+      distanceUnits: true
     }
   })
   const availability = await availabilityRepository.getFullSchedule(userId)
@@ -363,6 +364,7 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
   const prompt = `You are a **${aiSettings.aiPersona}** expert endurance coach designing a specific mesocycle (training block) for an athlete.
 Adapt your tone and structure reasoning to match your **${aiSettings.aiPersona}** persona.
 Preferred Language: ${user?.language || 'English'} (CRITICAL: ALL labels, explanations, reasoning, and workout descriptions MUST be written in this language)
+Distance Units: ${formatPromptDistanceUnitRule(user?.distanceUnits)}
 
 CURRENT CONTEXT:
 - Date: ${localDate}

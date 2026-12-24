@@ -4,7 +4,11 @@ import { computed, ref } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import BillingPage from '../../../../app/pages/settings/billing.vue'
 
-const subscription = vi.hoisted(() => ({ options: null as any, refresh: vi.fn() }))
+const subscription = vi.hoisted(() => ({
+  options: null as any,
+  data: null as any,
+  refresh: vi.fn()
+}))
 
 vi.mock('@tolgee/vue', () => ({
   useTranslate: () => ({ t: computed(() => (key: string) => key) })
@@ -13,7 +17,7 @@ vi.mock('@tolgee/vue', () => ({
 mockNuxtImport('useAsyncData', (original) => (...args: any[]) => {
   if (args[0] !== 'billing-current-subscription') return original(...args)
   subscription.options = args[2]
-  return { data: ref(null), refresh: subscription.refresh }
+  return { data: ref(subscription.data), refresh: subscription.refresh }
 })
 
 describe('Billing Checkout Success UI (CW-3)', () => {
@@ -66,5 +70,40 @@ describe('Billing amount query (CW-904)', () => {
 
     await vi.waitFor(() => expect(subscription.refresh).toHaveBeenCalledTimes(1), 5000)
     expect(fetchMock).toHaveBeenCalledWith('/api/stripe/sync', { method: 'POST' })
+  })
+})
+
+describe('Billing page for a plan from the old Stripe account (CW-1191)', () => {
+  it.each([
+    [true, 1],
+    [false, 0]
+  ])('with oldStripeAccount %s', async (oldStripeAccount, notes) => {
+    const fetchMock: any = vi.fn().mockResolvedValue({})
+    fetchMock.raw = vi.fn().mockResolvedValue({ _data: null })
+    vi.stubGlobal('$fetch', fetchMock)
+    subscription.data = { amount: null, currency: null, interval: null, oldStripeAccount }
+    const userStore = useUserStore()
+    userStore.user = {
+      stripeCustomerId: 'cus_old',
+      subscriptionStatus: 'ACTIVE',
+      subscriptionTier: 'PRO'
+    } as any
+    vi.spyOn(userStore, 'fetchUser').mockResolvedValue(undefined as any)
+
+    const wrapper = await mountSuspended(BillingPage, {
+      global: {
+        stubs: {
+          UCard: { template: '<div><slot name="header" /><slot /><slot name="footer" /></div>' },
+          UAlert: { props: ['title'], template: '<div>{{ title }}</div>' },
+          UButton: { template: '<button><slot /></button>' }
+        }
+      }
+    })
+    subscription.data = null
+
+    expect(wrapper.findAll('[data-testid="old-stripe-plan-note"]')).toHaveLength(notes)
+    expect(wrapper.text().includes('billing_button_portal_manage')).toBe(!oldStripeAccount)
+    expect(wrapper.text().includes('billing_button_invoices')).toBe(!oldStripeAccount)
+    expect(wrapper.text()).toContain('billing_button_change_plan')
   })
 })

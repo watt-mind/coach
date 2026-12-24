@@ -106,6 +106,8 @@
   "billing_modal_change_title": "Je abonnement wijzigen",
   "billing_modal_desc": "Ontdek onze verschillende abonnementsopties en vind het plan dat het beste aansluit bij jouw trainingsbehoeften.",
   "billing_modal_title": "Coach Watts-abonnementen",
+  "billing_old_account_desc": "Het komt uit ons vorige facturatiesysteem, dus er zijn hier geen facturen of betaalgegevens om te beheren. Je hoeft je niet opnieuw te abonneren.",
+  "billing_old_account_title": "Je abonnement blijft actief",
   "billing_past_due_action": "Verificatie voltooien",
   "billing_past_due_desc": "Je abonnementsupgrade of betaling moet nog worden bevestigd. Ga naar het beveiligde facturatieportaal om het proces te voltooien.",
   "billing_past_due_title": "Actie vereist",

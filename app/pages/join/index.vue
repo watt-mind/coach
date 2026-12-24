@@ -103,6 +103,7 @@
               </UButton>
 
               <UButton
+                v-if="intervalsOauthEnabled"
                 block
                 size="xl"
                 color="neutral"
@@ -175,6 +176,7 @@
   const { trackSignupStarted, trackSignupFailed } = useAnalytics()
   const runtimeConfig = useRuntimeConfig()
   const appleSignInEnabled = computed(() => Boolean(runtimeConfig.public.appleSignInEnabled))
+  const intervalsOauthEnabled = computed(() => runtimeConfig.public.intervalsOauthEnabled !== false)
 
   const acquisitionContext = computed(() => buildAcquisitionContext(route.query, 'join'))
 

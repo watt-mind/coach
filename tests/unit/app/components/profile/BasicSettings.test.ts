@@ -2,7 +2,7 @@
 
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { nextTick } from 'vue'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import BasicSettings from '../../../../../app/components/profile/BasicSettings.vue'
 
 vi.mock('@tolgee/vue', async (importOriginal) => ({
@@ -120,5 +120,21 @@ describe('BasicSettings login methods', () => {
     ])
     expect(form.text()).toContain('basic_login_methods_active')
     expect(form.text()).not.toContain('basic_login_methods_reconnect')
+  })
+})
+
+describe('BasicSettings without an Intervals.icu OAuth app (CW-1195)', () => {
+  afterEach(() => {
+    useRuntimeConfig().public.intervalsOauthEnabled = true
+  })
+
+  it('lists Intervals.icu only when it is already linked', async () => {
+    const methodIds = async (accounts: unknown[]) =>
+      ((await mountForm({ ...base, accounts })).vm as any).loginMethods.map((m: any) => m.id)
+    expect(await methodIds([])).toContain('intervals')
+
+    useRuntimeConfig().public.intervalsOauthEnabled = false
+    expect(await methodIds([])).not.toContain('intervals')
+    expect(await methodIds([{ provider: 'intervals' }])).toContain('intervals')
   })
 })

@@ -1256,7 +1256,9 @@
   const activityDistributionData = computed(() => {
     const typeCounts: Record<string, number> = {}
     allWorkouts.value.forEach((w) => {
-      const type = w.type || t.value('index_other')
+      const type = w.type
+        ? formatActivityType(getCanonicalActivityType(w.type))
+        : t.value('index_other')
       typeCounts[type] = (typeCounts[type] || 0) + 1
     })
 

@@ -9,6 +9,8 @@ import { projectProviderSubscriptions } from '../../shared/provider-subscription
 import { prisma } from './db'
 import {
   canonicalSubscriptionFields,
+  findKeptOldStripeRow,
+  isKeptOldStripeRow,
   recomputeCanonicalSubscription,
   upsertProviderSubscription
 } from './provider-subscriptions'
@@ -97,7 +99,8 @@ export function stripeSyncTime() {
  * Store what Stripe reports as the user's subscription (null: none left) and recompute their
  * access from all providers. Next to a current subscription only the rows in `endedIds` are
  * expired. Rows written by a webhook after `syncedAt` are kept. `others` are further
- * subscriptions that Stripe shows as paid; the highest tier wins.
+ * subscriptions that Stripe shows as paid; the highest tier wins. A plan kept from the old Stripe
+ * account stays, with its subscription id, until a paid one replaces it.
  */
 export async function recordStripeSubscription(
   userId: string,
@@ -114,11 +117,13 @@ export async function recordStripeSubscription(
     )
   }
   if (!state || endedIds.length > 0) {
+    const keptId = state ? undefined : (await findKeptOldStripeRow(userId))?.externalId
+    const keptIds = keptId && !endedIds.includes(keptId) ? [keptId] : []
     await prisma.providerSubscription.updateMany({
       where: {
         userId,
         provider: 'STRIPE',
-        ...(state ? { externalId: { in: endedIds } } : {}),
+        externalId: state ? { in: endedIds } : { notIn: keptIds },
         status: { notIn: ENDED },
         OR: [{ lastEventAt: null }, { lastEventAt: { lt: syncedAt } }]
       },
@@ -140,6 +145,8 @@ export async function recordStripeSubscription(
       await recomputeCanonicalSubscription(userId)
       return
     }
+    const keptRow = await findKeptOldStripeRow(userId)
+    if (keptRow && keptRow.externalId !== state.externalId) return
   } else {
     await recomputeCanonicalSubscription(userId)
     const newerRow = await prisma.providerSubscription.findFirst({
@@ -154,7 +161,10 @@ export async function recordStripeSubscription(
   })
 }
 
-/** What `recordStripeSubscription` would leave on the user, and whether that differs from now. */
+/**
+ * What `recordStripeSubscription` would leave on the user, and whether that differs from now.
+ * Not for a plan kept from the old Stripe account, unless Stripe shows a paid one to replace it.
+ */
 export function previewStripeSubscription(
   user: Pick<
     User,
@@ -170,7 +180,8 @@ export function previewStripeSubscription(
     state !== null &&
     row.externalId.startsWith('sub_') &&
     row.externalId !== state.externalId &&
-    !endedIds.includes(row.externalId)
+    !endedIds.includes(row.externalId) &&
+    !isKeptOldStripeRow(row)
   const expected = {
     ...canonicalSubscriptionFields(
       projectProviderSubscriptions([

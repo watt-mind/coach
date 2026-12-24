@@ -132,6 +132,7 @@
           </UButton>
 
           <UButton
+            v-if="intervalsOauthEnabled"
             block
             size="lg"
             color="neutral"
@@ -199,6 +200,7 @@
 
   const runtimeConfig = useRuntimeConfig()
   const appleSignInEnabled = computed(() => Boolean(runtimeConfig.public.appleSignInEnabled))
+  const intervalsOauthEnabled = computed(() => runtimeConfig.public.intervalsOauthEnabled !== false)
 
   const continueTo = computed(() =>
     t.value('oauth_login_continue_to', { app: '\u0000' }).split('\u0000')

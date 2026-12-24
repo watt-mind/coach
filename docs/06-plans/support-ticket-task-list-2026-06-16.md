@@ -18,7 +18,6 @@ Related documents:
 - [support-ticket-triage-2026-06-16.md](./support-ticket-triage-2026-06-16.md)
 - [support-ticket-investigation-2026-06-16.md](./support-ticket-investigation-2026-06-16.md)
 - [support-feature-request-tracker-2026-06-25.md](./support-feature-request-tracker-2026-06-25.md)
-- [support-ticket-handoff-2026-06-25.md](./support-ticket-handoff-2026-06-25.md)
 
 ## Working Rules
 
@@ -60,8 +59,8 @@ Status:
 
 Canonical incidents:
 
-- `05c440b8-416c-4352-b750-1eb77061a90a` Ralf sync master
-- `4076711c-d3e5-40fa-823b-f5b6f02081e8` Dzmitry sync master candidate
+- `05c440b8-416c-4352-b750-1eb77061a90a` Athlete C sync master
+- `4076711c-d3e5-40fa-823b-f5b6f02081e8` Athlete A sync master candidate
 
 Applied fixes:
 
@@ -172,7 +171,7 @@ Likely duplicate or adjacent tickets:
 Next steps:
 
 - finish runtime verification now that targeted Vitest runs are working again
-- decide on the Dzmitry master ticket and link related IDs with internal notes
+- decide on the Athlete A master ticket and link related IDs with internal notes
 - split source-specific incidents if Garmin, Hammerhead, Strava, cadence, or planned-workout publishing still fail independently
 - deprioritize `221c609f-ae1c-4020-b4cc-d61d059d39e9` until workout-generation and publish-trigger work is back in scope
 - continue closing or internally marking the stale-looking tickets once support confirms they no longer reproduce
@@ -212,7 +211,7 @@ Applied in code:
 - chart-preference detection now traverses step trees more defensively
 - workout chart empty states now show the structured workout description when interval steps are missing
 - run workout detail views now show narrative workout guidance when no interval-step structure exists
-- production revalidation on 2026-06-26 shows Dzmitry (`49dadbeb`) still has 8 planned workouts since May with description-only `structuredWorkout` payloads (`step_count = 0`); these should no longer attempt mini-chart rendering after deploy
+- production revalidation on 2026-06-26 shows Athlete A (`49dadbeb`) still has 8 planned workouts since May with description-only `structuredWorkout` payloads (`step_count = 0`); these should no longer attempt mini-chart rendering after deploy
 
 Next steps:
 
@@ -240,16 +239,16 @@ Anchor tickets:
 
 Current findings:
 
-- Dzmitry's specific June 12, June 14, and June 20 examples now have real structured steps in production, so the exact records cited in `0d62fa04-884d-4fcd-a328-2226f2eb4ad5` no longer reproduce as originally described
-- Dzmitry still has other planned workouts where `structuredWorkout` exists but `step_count = 0`, so the broader persistence/rendering defect family remains active on that account
-- Philippe's cited May 8 workout in `0eb3e1a5-101d-4746-91b3-0e9529195072` now has 6 steps and that ticket was closed on 2026-06-26
-- Philippe's other anchor ticket, `a232e0ab-245e-4e95-ac37-e03fa7db6e37`, could not be revalidated on the exact original workout because that workout ID no longer exists, but the same account still has a large active zero-step pattern across multiple workout types
-- current zero-step structured-workout counts on Philippe's account include WeightTraining: 53, Ride: 35, MountainBikeRide: 24, Run: 2
-- Dzmitry's update/sync-specific ticket `d3512b30-86a2-493d-beff-ab6fdb66378d` was closed on 2026-06-26 because the exact original planned workout no longer exists and the remaining nearby zero-step issue is better tracked under `0d62fa04-884d-4fcd-a328-2226f2eb4ad5`
-- Billy Rusk's cited workout in `17ee0ba8-5355-46b0-a67a-875c6d015036` now has structure again and that ticket was closed on 2026-06-26
-- Billy's broader active structure family is now anchored by `10565730-46cd-4422-bef3-edf8b16d7df7`, because nearby records in the same training block still show empty or missing structures and many future planned workouts on that account still have `has_structure = false`
+- Athlete A's specific June 12, June 14, and June 20 examples now have real structured steps in production, so the exact records cited in `0d62fa04-884d-4fcd-a328-2226f2eb4ad5` no longer reproduce as originally described
+- Athlete A still has other planned workouts where `structuredWorkout` exists but `step_count = 0`, so the broader persistence/rendering defect family remains active on that account
+- Athlete G's cited May 8 workout in `0eb3e1a5-101d-4746-91b3-0e9529195072` now has 6 steps and that ticket was closed on 2026-06-26
+- Athlete G's other anchor ticket, `a232e0ab-245e-4e95-ac37-e03fa7db6e37`, could not be revalidated on the exact original workout because that workout ID no longer exists, but the same account still has a large active zero-step pattern across multiple workout types
+- current zero-step structured-workout counts on Athlete G's account include WeightTraining: 53, Ride: 35, MountainBikeRide: 24, Run: 2
+- Athlete A's update/sync-specific ticket `d3512b30-86a2-493d-beff-ab6fdb66378d` was closed on 2026-06-26 because the exact original planned workout no longer exists and the remaining nearby zero-step issue is better tracked under `0d62fa04-884d-4fcd-a328-2226f2eb4ad5`
+- Athlete H's cited workout in `17ee0ba8-5355-46b0-a67a-875c6d015036` now has structure again and that ticket was closed on 2026-06-26
+- Athlete H's broader active structure family is now anchored by `10565730-46cd-4422-bef3-edf8b16d7df7`, because nearby records in the same training block still show empty or missing structures and many future planned workouts on that account still have `has_structure = false`
 - Benoit Naturel's ticket `094c9607-f15f-49ff-b713-11f66cfcde15` was moved to `IN_PROGRESS` on 2026-06-26 because the account still shows many recent planned workouts with missing structure data, including repeated `has_structure = false` and `step_count = 0` cases from 2026-06-12 onward
-- Joe's cited workout in `5b04e4cb-04f7-4fdf-999f-a94f049b9340` now has structure again (`has_structure = true`, `step_count = 1`), but the same account still shows a broad active pattern of missing structure across many later records from early May through late June, so that ticket was also moved to `IN_PROGRESS` on 2026-06-26 as the Joe-side anchor
+- Athlete I's cited workout in `5b04e4cb-04f7-4fdf-999f-a94f049b9340` now has structure again (`has_structure = true`, `step_count = 1`), but the same account still shows a broad active pattern of missing structure across many later records from early May through late June, so that ticket was also moved to `IN_PROGRESS` on 2026-06-26 as the Athlete I-side anchor
 - `f36c3ca5-31c3-4e6c-9a52-3fe683effccd` was closed on 2026-06-26 as a stale, source-specific Intervals sync report after validation showed the cited workout exists in Coach Wattz as a Strava workout and the user still had newer Intervals workouts after the report date
 
 Useful historical references already resolved:
@@ -411,13 +410,13 @@ Internal notes should be kept on the canonical or anchor tickets so support can 
 
 Recommended internal-note targets:
 
-- `05c440b8-416c-4352-b750-1eb77061a90a` Ralf sync master
-- `4076711c-d3e5-40fa-823b-f5b6f02081e8` Dzmitry sync master candidate
+- `05c440b8-416c-4352-b750-1eb77061a90a` Athlete C sync master
+- `4076711c-d3e5-40fa-823b-f5b6f02081e8` Athlete A sync master candidate
 - `31cf00a6-f276-456b-aa74-b44b8b2d575e` privacy-risk follow-up
 - `0d62fa04-884d-4fcd-a328-2226f2eb4ad5` structured workout/rendering cluster
-- `10565730-46cd-4422-bef3-edf8b16d7df7` Billy-side structure anchor
+- `10565730-46cd-4422-bef3-edf8b16d7df7` Athlete H-side structure anchor
 - `094c9607-f15f-49ff-b713-11f66cfcde15` Benoit-side structure anchor
-- `5b04e4cb-04f7-4fdf-999f-a94f049b9340` Joe-side structure anchor
+- `5b04e4cb-04f7-4fdf-999f-a94f049b9340` Athlete I-side structure anchor
 
 Internal notes should capture:
 

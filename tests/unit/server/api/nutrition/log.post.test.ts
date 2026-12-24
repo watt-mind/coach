@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 import {
@@ -554,6 +554,54 @@ describe('POST /api/nutrition/:id/log', () => {
       expect(loggedAtOf(result)).toBe('2026-03-08T12:00:00.000Z')
       const payload = vi.mocked(nutritionRepository.create).mock.calls[0]![0]
       expect(payload.date).toEqual(new Date('2026-03-08T00:00:00Z'))
+    })
+  })
+
+  describe('an entry without a time (CW-1193)', () => {
+    const schedule = [
+      { name: 'Breakfast', time: '07:00' },
+      { name: 'Lunch', time: '12:00' }
+    ]
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    async function logAt(now: string, mealType: string, date = '2026-07-21') {
+      vi.useFakeTimers({ now: new Date(now), toFake: ['Date'] })
+      vi.mocked(getUserTimezone).mockResolvedValue('Europe/Budapest')
+      vi.mocked(getUserNutritionSettings).mockResolvedValue({ mealPattern: schedule } as any)
+      vi.mocked(nutritionRepository.getByDate).mockResolvedValue(null as any)
+      vi.mocked(nutritionRepository.create).mockImplementation(async (data: any) => data)
+      vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+        items: [{ name: 'Yoghurt', calories: 60, protein: 5, carbs: 4, fat: 3, mealType }]
+      } as any)
+      await (
+        await getHandler()
+      )({ params: { id: date }, body: { query: '100gr yoghurt', mealType } } as any)
+      const payload = vi.mocked(nutritionRepository.create).mock.calls[0]![0] as any
+      return payload[mealType][0].logged_at
+    }
+
+    it('uses the current time around the usual time of the meal', async () => {
+      expect(await logAt('2026-07-21T06:25:00Z', 'breakfast')).toBe('2026-07-21T06:25:00.000Z')
+    })
+
+    it('uses the current time for a snack', async () => {
+      expect(await logAt('2026-07-21T19:10:00Z', 'snacks')).toBe('2026-07-21T19:10:00.000Z')
+    })
+
+    it('keeps the schedule for a meal logged much later or on another day', async () => {
+      expect(await logAt('2026-07-21T18:00:00Z', 'breakfast')).toBe('2026-07-21T05:00:00.000Z')
+      vi.mocked(nutritionRepository.create).mockClear()
+      expect(await logAt('2026-07-22T05:10:00Z', 'breakfast')).toBe('2026-07-21T05:00:00.000Z')
+    })
+
+    it('asks the model for amount and unit', async () => {
+      await logAt('2026-07-21T06:25:00Z', 'breakfast')
+      expect(vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]).toContain(
+        'amount 100 and unit "g"'
+      )
     })
   })
 })
