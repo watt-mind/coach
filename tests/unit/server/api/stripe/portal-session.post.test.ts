@@ -46,8 +46,7 @@ vi.mock('../../../../../server/utils/stripe-customer', () => ({
 }))
 
 vi.mock('../../../../../server/utils/lifetime-subscription', () => ({
-  isLifetimeSubscriber: vi.fn(),
-  stripeBillingResetData: vi.fn(() => ({}))
+  isLifetimeSubscriber: vi.fn()
 }))
 
 const getHandler = async () =>
@@ -125,6 +124,16 @@ describe('POST /api/stripe/portal-session', () => {
     ).rejects.toMatchObject({ statusCode: 400 })
 
     expect(stripe.billingPortal.sessions.create).not.toHaveBeenCalled()
+  })
+
+  it('keeps the plan when Stripe refuses the portal session', async () => {
+    vi.mocked(stripe.billingPortal.sessions.create).mockRejectedValue(
+      Object.assign(new Error('No such customer'), { type: 'StripeInvalidRequestError' })
+    )
+    const handler = await getHandler()
+
+    await expect(handler({ body: {} } as any)).rejects.toMatchObject({ statusCode: 409 })
+    expect(prisma.user.update).not.toHaveBeenCalled()
   })
 
   it('uses the default same-origin return URL when omitted', async () => {

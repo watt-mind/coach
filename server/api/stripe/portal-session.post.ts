@@ -3,7 +3,7 @@ import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { stripe } from '../../utils/stripe'
 import { ensureStripeCustomerForUser } from '../../utils/stripe-customer'
-import { isLifetimeSubscriber, stripeBillingResetData } from '../../utils/lifetime-subscription'
+import { isLifetimeSubscriber } from '../../utils/lifetime-subscription'
 import { requireStripeRedirectUrl } from '../../utils/stripe-redirect-url'
 
 const portalSessionSchema = z.object({
@@ -90,11 +90,6 @@ export default defineEventHandler(async (event) => {
     if (error?.type !== 'StripeInvalidRequestError' && error?.code !== 'resource_missing') {
       throw error
     }
-
-    await prisma.user.update({
-      where: { id: userId },
-      data: stripeBillingResetData(isLifetimeSubscriber(user))
-    })
 
     throw createError({
       statusCode: 409,

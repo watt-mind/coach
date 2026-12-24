@@ -8,6 +8,7 @@ import { ensureStripeCustomerForUser } from '../../utils/stripe-customer'
 import { trackStripeInRevenueCat } from '../../utils/revenuecat'
 import {
   findCurrentStripeSubscription,
+  keepEarlierStripeAccountPlan,
   recordStripeSubscription,
   stripeSyncTime,
   toStripeProviderState
@@ -51,7 +52,9 @@ export default defineEventHandler(async (event) => {
     ;({ customerId, source } = await ensureStripeCustomerForUser(user, { createIfMissing: false }))
   } catch (error: any) {
     if (error?.statusCode === 404) {
-      // A stored customer that no longer exists has just had its billing fields reset to FREE.
+      if (await keepEarlierStripeAccountPlan(stripe, user.id, [], syncedAt)) {
+        return { status: 'kept_earlier_plan' }
+      }
       if (user.stripeCustomerId) await recordStripeSubscription(user.id, null, syncedAt)
       return { status: 'no_customer_id' }
     }
@@ -91,13 +94,25 @@ export default defineEventHandler(async (event) => {
 
   const current = findCurrentStripeSubscription(subscriptions.data)
 
-  if (!current) {
+  const state = current
+    ? toStripeProviderState(
+        current,
+        await resolveSubscriptionTier(current.items.data[0], config, stripe)
+      )
+    : null
+
+  if (
+    !(state && isProviderSubscriptionEntitled(state)) &&
+    (await keepEarlierStripeAccountPlan(stripe, user.id, subscriptions.data, syncedAt))
+  ) {
+    return { status: 'kept_earlier_plan' }
+  }
+
+  if (!current || !state) {
     await recordStripeSubscription(user.id, null, syncedAt)
     return { status: source === 'reattached' ? 'reattached_but_empty' : 'synced_empty' }
   }
 
-  const tier = await resolveSubscriptionTier(current.items.data[0], config, stripe)
-  const state = toStripeProviderState(current, tier)
   await recordStripeSubscription(user.id, state, syncedAt)
 
   const setStartedAt = !user.subscriptionStartedAt && isProviderSubscriptionEntitled(state)

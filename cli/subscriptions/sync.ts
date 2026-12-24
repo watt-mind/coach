@@ -6,8 +6,10 @@ import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
 import Stripe from 'stripe'
 import { resolveSubscriptionTier } from '../../server/utils/subscription-tier'
+import { isProviderSubscriptionEntitled } from '../../shared/provider-subscriptions'
 import {
   findCurrentStripeSubscription,
+  keepEarlierStripeAccountPlan,
   previewStripeSubscription,
   recordStripeSubscription,
   stripeSyncTime,
@@ -18,10 +20,12 @@ const syncCommand = new Command('sync')
   .description('Audit and sync user subscription statuses with Stripe')
   .option('--prod', 'Use production database and Stripe keys')
   .option('--fix', 'Automatically update database to match Stripe status')
+  .option('--keep-earlier', 'Only store the plans of the earlier Stripe account, fix nothing else')
   .option('--email <email>', 'Sync a specific user by email')
   .action(async (options) => {
     const isProd = options.prod
-    const fix = options.fix
+    const fix = options.fix && !options.keepEarlier
+    const keepEarlier = options.fix || options.keepEarlier
     const specificEmail = options.email
 
     const connectionString = isProd ? process.env.DATABASE_URL_PROD : process.env.DATABASE_URL
@@ -78,7 +82,16 @@ const syncCommand = new Command('sync')
 
       const users = await prisma.user.findMany({
         where: {
-          AND: [specificEmail ? { email: specificEmail } : {}, { stripeCustomerId: { not: null } }]
+          AND: [
+            specificEmail ? { email: specificEmail } : {},
+            {
+              OR: [
+                { stripeCustomerId: { not: null } },
+                { stripeSubscriptionId: { not: null } },
+                { subscriptionStatus: 'ACTIVE', subscriptionTier: { not: 'FREE' } }
+              ]
+            }
+          ]
         },
         select: {
           id: true,
@@ -94,7 +107,7 @@ const syncCommand = new Command('sync')
       })
 
       if (users.length === 0) {
-        console.log(chalk.yellow('No users with stripeCustomerId found.'))
+        console.log(chalk.yellow('No users with Stripe data found.'))
         return
       }
 
@@ -102,6 +115,7 @@ const syncCommand = new Command('sync')
 
       const results: any[] = []
       let fixCount = 0
+      let keptCount = 0
 
       for (const u of users) {
         process.stdout.write(`Checking ${u.email}... `)
@@ -113,20 +127,48 @@ const syncCommand = new Command('sync')
 
         try {
           const syncedAt = stripeSyncTime()
-          const subscriptions = await stripe.subscriptions.list({
-            customer: u.stripeCustomerId!,
-            status: 'all',
-            expand: ['data.items.data.price'],
-            limit: 100
-          })
+          let missingCustomer: unknown = null
+          let subscriptions: Stripe.Subscription[] = []
+          if (u.stripeCustomerId) {
+            try {
+              const listed = await stripe.subscriptions.list({
+                customer: u.stripeCustomerId,
+                status: 'all',
+                expand: ['data.items.data.price'],
+                limit: 100
+              })
+              subscriptions = listed.data
+            } catch (error: any) {
+              if (error?.code !== 'resource_missing') throw error
+              missingCustomer = error
+            }
+          }
 
-          const current = findCurrentStripeSubscription(subscriptions.data)
+          const current = findCurrentStripeSubscription(subscriptions)
           const state = current
             ? toStripeProviderState(
                 current,
                 await resolveSubscriptionTier(current.items.data[0], tierConfig, stripe)
               )
             : null
+
+          const keptTier =
+            state && isProviderSubscriptionEntitled(state)
+              ? null
+              : await keepEarlierStripeAccountPlan(stripe, u.id, subscriptions, syncedAt, {
+                  dryRun: !keepEarlier
+                })
+          if (keptTier) {
+            console.log(chalk.blue(`KEPT (${keptTier} from the earlier Stripe account)`))
+            keptCount++
+            continue
+          }
+          if (missingCustomer) throw missingCustomer
+          if (!u.stripeCustomerId) {
+            console.log(chalk.blue('SKIPPED (no Stripe customer)'))
+            continue
+          }
+
           const { expected, hasMismatch } = previewStripeSubscription(
             u,
             u.providerSubscriptions,
@@ -161,6 +203,10 @@ const syncCommand = new Command('sync')
           console.log(chalk.yellow(`ERROR: ${err.message}`))
         }
       }
+
+      console.log(
+        chalk.blue(`\nKept ${keptCount} plan(s) that the current Stripe account does not know.`)
+      )
 
       if (results.length > 0) {
         console.log('\n' + chalk.bold('Discrepancies Found:'))

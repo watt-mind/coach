@@ -4,7 +4,7 @@ import { z } from 'zod/v3'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { stripe } from '../../utils/stripe'
-import { isLifetimeSubscriber, stripeBillingResetData } from '../../utils/lifetime-subscription'
+import { isLifetimeSubscriber } from '../../utils/lifetime-subscription'
 import { assertNoActiveStoreSubscription } from '../../utils/provider-subscriptions'
 import { resolveSubscriptionTier } from '../../utils/subscription-tier'
 
@@ -88,19 +88,14 @@ export default defineEventHandler(async (event) => {
 
   let subscription
 
-  // If the stored subscription belongs to another Stripe instance, recover by
-  // clearing the stale billing linkage and letting the frontend start checkout.
+  // If the stored subscription belongs to another Stripe account, let the frontend
+  // start checkout. The current plan stays until the new subscription replaces it.
   try {
     subscription = await stripe.subscriptions.retrieve(user.stripeSubscriptionId)
   } catch (error: any) {
     if (error?.type !== 'StripeInvalidRequestError' && error?.code !== 'resource_missing') {
       throw error
     }
-
-    await prisma.user.update({
-      where: { id: userId },
-      data: stripeBillingResetData(isLifetimeSubscriber(user))
-    })
 
     return {
       status: 'checkout_required'

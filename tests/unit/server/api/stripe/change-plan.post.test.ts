@@ -24,8 +24,7 @@ vi.mock('../../../../../server/utils/stripe', () => ({
   stripe: { subscriptions: { retrieve, update } }
 }))
 vi.mock('../../../../../server/utils/lifetime-subscription', () => ({
-  isLifetimeSubscriber: vi.fn(() => false),
-  stripeBillingResetData: vi.fn(() => ({}))
+  isLifetimeSubscriber: vi.fn(() => false)
 }))
 vi.mock('../../../../../server/utils/provider-subscriptions', () => ({
   assertNoActiveStoreSubscription: assertNoStore
@@ -84,6 +83,14 @@ describe('POST /api/stripe/change-plan', () => {
   it('changes the plan of the own account', async () => {
     await expect(changePlan()).resolves.toMatchObject({ status: 'success' })
     expect(update).toHaveBeenCalledWith('sub_coach-1', expect.anything())
+  })
+
+  it('keeps the current plan and starts checkout for a subscription Stripe does not know', async () => {
+    retrieve.mockRejectedValue(
+      Object.assign(new Error('No such subscription'), { code: 'resource_missing' })
+    )
+    await expect(changePlan()).resolves.toEqual({ status: 'checkout_required' })
+    expect(userUpdate).not.toHaveBeenCalled()
   })
 
   it('uses the own account when the act-as header has no active relationship', async () => {

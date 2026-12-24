@@ -1,7 +1,6 @@
 import { createError } from 'h3'
 import { prisma } from './db'
 import { stripe } from './stripe'
-import { isLifetimeSubscriber, stripeBillingResetData } from './lifetime-subscription'
 
 type BillingUser = {
   id: string
@@ -79,18 +78,8 @@ export async function ensureStripeCustomerForUser(
       if (!isRecoverableStripeCustomerError(error)) {
         throw error
       }
-
-      const existingUser = await prisma.user.findUnique({
-        where: { id: user.id },
-        select: { subscriptionStatus: true }
-      })
-
-      await prisma.user.update({
-        where: { id: user.id },
-        data: stripeBillingResetData(
-          isLifetimeSubscriber(existingUser ?? { subscriptionStatus: 'NONE' })
-        )
-      })
+      // Not known in this Stripe account. That alone does not end the user's plan: the customer
+      // can come from our earlier account. The billing sync decides about the plan.
     }
   }
 

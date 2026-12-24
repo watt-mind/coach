@@ -5,7 +5,11 @@ import type {
   SubscriptionTier,
   User
 } from '@prisma/client'
-import { projectProviderSubscriptions } from '../../shared/provider-subscriptions'
+import { resolveEffectiveTier } from '../../shared/effective-tier'
+import {
+  isProviderSubscriptionEntitled,
+  projectProviderSubscriptions
+} from '../../shared/provider-subscriptions'
 import { prisma } from './db'
 import {
   canonicalSubscriptionFields,
@@ -16,6 +20,9 @@ import { getSubscriptionEntitlementEnd } from './stripe-subscription-period'
 import { getPriceProductId } from './subscription-tier'
 
 const ENDED: ProviderSubscriptionStatus[] = ['EXPIRED', 'REVOKED']
+
+/** `rawStatus` of a plan that Stripe confirmed not to know. */
+const EARLIER_ACCOUNT_STATUS = 'EARLIER_STRIPE_ACCOUNT'
 
 function mapStripeStatus(subscription: Stripe.Subscription): ProviderSubscriptionStatus {
   if (subscription.cancel_at_period_end) return 'CANCELED'
@@ -73,7 +80,12 @@ export function findCurrentStripeSubscription(subscriptions: Stripe.Subscription
  */
 export async function hasOtherPaidStripeSubscription(userId: string, externalId: string) {
   const others = await prisma.providerSubscription.findMany({
-    where: { userId, provider: 'STRIPE', externalId: { not: externalId, startsWith: 'sub_' } }
+    where: {
+      userId,
+      provider: 'STRIPE',
+      externalId: { not: externalId },
+      OR: [{ externalId: { startsWith: 'sub_' } }, { rawStatus: EARLIER_ACCOUNT_STATUS }]
+    }
   })
   return projectProviderSubscriptions(others).valid.length > 0
 }
@@ -126,8 +138,117 @@ export async function recordStripeSubscription(
 
   await prisma.user.update({
     where: { id: userId },
-    data: { stripeSubscriptionId: state?.externalId ?? null }
+    data: {
+      stripeSubscriptionId: state?.externalId ?? null,
+      ...(state ? {} : { pendingSubscriptionTier: null, pendingSubscriptionPeriodEnd: null })
+    }
   })
+}
+
+type EarlierPlan = { externalId: string; tier: SubscriptionTier; isActive: boolean }
+
+/** The stored plan that Stripe would have to know about, unless it is from the earlier account. */
+async function findStoredStripePlan(userId: string, subscriptions: Stripe.Subscription[]) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      stripeSubscriptionId: true,
+      subscriptionTier: true,
+      subscriptionStatus: true,
+      subscriptionPeriodEnd: true,
+      providerSubscriptions: true
+    }
+  })
+  if (!user || user.subscriptionStatus === 'CONTRIBUTOR') return null
+  if (resolveEffectiveTier(user) === 'FREE') return null
+  const rows = user.providerSubscriptions
+  const id = user.stripeSubscriptionId
+
+  const kept = rows.find(
+    (item) => item.rawStatus === EARLIER_ACCOUNT_STATUS && isProviderSubscriptionEntitled(item)
+  )
+  if (kept) {
+    return { externalId: kept.externalId, tier: kept.tier, isActive: true } satisfies EarlierPlan
+  }
+
+  // Its own row knows the plan best: the user's fields can show a store plan instead. That is also
+  // true for a row that was copied from those fields.
+  const row = rows.find((item) => item.provider === 'STRIPE' && item.externalId === id)
+  const tier = row?.tier ?? user.subscriptionTier
+  const isCopied = !row || row.productId.startsWith('legacy:')
+  if (isCopied && rows.some((item) => item.provider !== 'STRIPE' && item.tier === tier)) return null
+
+  if (row) {
+    const isActive = row.status === 'ACTIVE'
+    if (!isActive && !isProviderSubscriptionEntitled(row)) return null
+    return { externalId: row.externalId, tier, isActive } satisfies EarlierPlan
+  }
+
+  // A paid user we know nothing else about.
+  if (!id && (rows.length > 0 || subscriptions.length > 0)) return null
+  return {
+    externalId: id ?? `${userId}:STRIPE:earlier-account`,
+    tier,
+    isActive: user.subscriptionStatus === 'ACTIVE'
+  } satisfies EarlierPlan
+}
+
+/**
+ * Keep the plan of an athlete who subscribed in our earlier Stripe account, whose data is gone.
+ * Returns the kept tier, or null when Stripe knows the subscription or there is no such plan.
+ *
+ * A subscription that ended in the current account can still be read there, so one that Stripe has
+ * never heard of comes from the earlier account. An active plan is stored without an end date, so
+ * that events of other subscriptions do not end it. A canceled one still ends on its date.
+ */
+export async function keepEarlierStripeAccountPlan(
+  client: Stripe,
+  userId: string,
+  subscriptions: Stripe.Subscription[],
+  syncedAt: Date,
+  { dryRun = false } = {}
+): Promise<SubscriptionTier | null> {
+  const plan = await findStoredStripePlan(userId, subscriptions)
+  if (!plan) return null
+
+  if (subscriptions.some((item) => item.id === plan.externalId)) return null
+  if (plan.externalId.startsWith('sub_')) {
+    try {
+      await client.subscriptions.retrieve(plan.externalId)
+      return null
+    } catch (error: any) {
+      if (error?.code !== 'resource_missing') throw error
+    }
+  }
+  if (dryRun || !plan.isActive) return plan.tier
+
+  // A checkout may have been completed while Stripe was asked.
+  const latest = await findStoredStripePlan(userId, subscriptions)
+  const isReplaced =
+    latest?.externalId !== plan.externalId ||
+    (await hasOtherPaidStripeSubscription(userId, plan.externalId))
+  if (isReplaced) return plan.tier
+
+  await upsertProviderSubscription(
+    {
+      userId,
+      provider: 'STRIPE',
+      externalId: plan.externalId,
+      productId: `legacy:${plan.tier.toLowerCase()}`,
+      tier: plan.tier,
+      status: 'ACTIVE',
+      rawStatus: EARLIER_ACCOUNT_STATUS,
+      entitlementEnd: null,
+      autoRenew: null,
+      lastEventAt: syncedAt
+    },
+    { supersede: false }
+  )
+  await prisma.user.update({
+    where: { id: userId },
+    data: { pendingSubscriptionTier: null, pendingSubscriptionPeriodEnd: null }
+  })
+  return plan.tier
 }
 
 /** What `recordStripeSubscription` would leave on the user, and whether that differs from now. */
