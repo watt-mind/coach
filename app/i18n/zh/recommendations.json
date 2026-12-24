@@ -1,6 +1,6 @@
 {
   "detail_action_plan": "行动计划",
-  "detail_chat": "对话",
+  "detail_chat": "聊天",
   "detail_chat_about": "聊聊这条",
   "detail_days": "{count, plural, other {# 天}}",
   "detail_dismiss": "忽略",

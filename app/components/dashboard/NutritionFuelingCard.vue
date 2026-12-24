@@ -131,6 +131,9 @@
   import { useTranslate } from '@tolgee/vue'
   import { mealTypeForWindow } from '~/utils/nutrition-timeline'
 
+  const { errorText } = useServerMessage()
+  const { t: tCommon } = useTranslate('common')
+
   const props = defineProps<{
     nutrition: any
     workouts?: any[]
@@ -264,7 +267,7 @@
     } catch (e: any) {
       toast.add({
         title: t.value('nutrition_fueling_generation_failed'),
-        description: e.data?.message || e.message,
+        description: errorText(e) || tCommon.value('please_try_again'),
         color: 'error'
       })
     } finally {

@@ -24,13 +24,13 @@
 
           <div class="mt-10 border-t border-white/8 pt-8">
             <blockquote class="text-sm font-medium leading-relaxed text-gray-300">
-              “Precision endurance coaching backed by live biometric load & readiness analytics.”
+              {{ t('join.quote') }}
             </blockquote>
             <div class="mt-4 flex items-center gap-3">
               <span class="h-2 w-2 rounded-full bg-primary-400" />
-              <span class="text-xs font-bold uppercase tracking-widest text-gray-400"
-                >Adaptive Intelligence</span
-              >
+              <span class="text-xs font-bold uppercase tracking-widest text-gray-400">{{
+                t('join.quote_label')
+              }}</span>
             </div>
           </div>
         </aside>

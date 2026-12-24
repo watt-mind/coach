@@ -97,6 +97,8 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('nutrition')
   const { showQuotaPaywall } = useQuotaPaywall()
   const props = defineProps<{
@@ -171,7 +173,7 @@
         await showQuotaPaywall({ operation: 'nutrition_log', reason: 'quota_exceeded' })
         return
       }
-      error.value = e.data?.message || t.value('ai_coach_error')
+      error.value = serverError(e) || t.value('ai_coach_error')
     } finally {
       loading.value = false
     }

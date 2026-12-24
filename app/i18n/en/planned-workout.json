@@ -543,5 +543,7 @@
   "modal_tss_load": "TSS / load",
   "modal_view_details": "View details",
   "modal_value_side": "{value}/side",
-  "view_more": "More actions"
+  "view_more": "More actions",
+  "steps_default_new": "New Step",
+  "steps_default_interval": "Interval"
 }

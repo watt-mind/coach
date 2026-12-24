@@ -118,6 +118,13 @@ cw:cli translations untranslated   # English keys without a translation
 | `useHead()`            | `useHead(computed(() => ({ title: t.value('key') })))` |
 | Dynamic data arrays    | `computed(() => [{ label: t.value('key') }])`          |
 
+Stores, route middleware and composables that run outside a component's setup use `useAppTranslate` instead. Its `t` is a plain function:
+
+```ts
+const { t } = useAppTranslate('dashboard')
+toast.add({ title: t('store_save_failed') })
+```
+
 ## 6. Missing Translations and the English Fallback
 
 ### The rule
@@ -167,4 +174,5 @@ curl -sL "http://localhost:<port>/activities?lang=hu" | grep -o 'controls_view_c
 4. **Change all languages together** — when you add, rename or delete a key, do it in every language file.
 5. **English is the source of truth** — always provide an English value for every key. Other languages fall back to English if untranslated, via `fallbackLanguage: 'en'` in the plugin ([§6](#6-missing-translations-and-the-english-fallback)). Write plain `t('key')`; a per-call English default is not needed.
 6. **Proper nouns don't need translation** — names like "Sarah Jenkins" can stay as literals in computed arrays.
-7. **Admin pages exclusion** — pages and components under `/admin/` (e.g., `app/pages/admin/**`) are intended for internal use only and **do not need to be translated**. They should remain in English.
+7. **Apostrophes** — messages are ICU messages, where a straight `'` directly before `{`, `}`, `<` or `>` starts a quoted part and drops characters. Write HTML attributes with double quotes (`class=\"...\"`), and use `’` or `''` before a placeholder or tag. `tests/unit/app/i18n-messages.test.ts` checks this, and that all languages have the same keys.
+8. **Admin pages exclusion** — pages and components under `/admin/` (e.g., `app/pages/admin/**`) are intended for internal use only and **do not need to be translated**. They should remain in English.

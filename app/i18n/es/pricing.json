@@ -52,7 +52,7 @@
   },
   "plan": {
     "free": {
-      "description": "El libro de registro más inteligente que hayas usado jamás.",
+      "description": "El diario de entrenamiento más inteligente que hayas usado jamás.",
       "feature_1": "Historial de datos ilimitado",
       "feature_2": "Modo de sincronización manual",
       "feature_3": "Análisis bajo demanda",
@@ -69,7 +69,7 @@
       "name": "Pro"
     },
     "supporter": {
-      "description": "Análisis automatizados para el atleta que se entrena solo.",
+      "description": "Análisis automáticos para el atleta que se entrena solo.",
       "feature_1": "Sincronización automática de entrenamientos y métricas de salud",
       "feature_2": "Análisis de IA siempre activo después de nuevas actividades",
       "feature_3": "Procesamiento prioritario durante picos de uso",

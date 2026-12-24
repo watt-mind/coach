@@ -815,6 +815,8 @@
   import { getWorkoutIcon } from '~/utils/activity-types'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
+  const { serverError } = useServerMessage()
+
   const {
     source: librarySource,
     options: librarySourceOptions,
@@ -899,7 +901,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('library_use_session_failed'),
-        description: error?.data?.message,
+        description: serverError(error),
         color: 'error'
       })
     } finally {
@@ -1176,7 +1178,7 @@
     } catch (error: any) {
       toast.add({
         title: tl.value('workouts_toast_folder_save_failed'),
-        description: error.data?.message || tl.value('workouts_toast_folder_save_desc'),
+        description: serverError(error) || tl.value('workouts_toast_folder_save_desc'),
         color: 'error'
       })
     } finally {
@@ -1201,7 +1203,7 @@
     } catch (error: any) {
       toast.add({
         title: tl.value('workouts_toast_folder_delete_failed'),
-        description: error.data?.message || tl.value('workouts_toast_folder_delete_desc'),
+        description: serverError(error) || tl.value('workouts_toast_folder_delete_desc'),
         color: 'error'
       })
     } finally {
@@ -1228,7 +1230,7 @@
     } catch (error: any) {
       toast.add({
         title: tl.value('workouts_toast_folder_move_failed'),
-        description: error.data?.message || tl.value('workouts_toast_folder_move_desc'),
+        description: serverError(error) || tl.value('workouts_toast_folder_move_desc'),
         color: 'error'
       })
     }
@@ -1270,7 +1272,7 @@
     } catch (error: any) {
       toast.add({
         title: tl.value('workouts_toast_move_failed'),
-        description: error.data?.message || tl.value('workouts_toast_move_desc'),
+        description: serverError(error) || tl.value('workouts_toast_move_desc'),
         color: 'error'
       })
     } finally {
@@ -1325,7 +1327,7 @@
     } catch (error: any) {
       toast.add({
         title: tl.value('workouts_toast_move_failed'),
-        description: error.data?.message || tl.value('workouts_toast_move_desc'),
+        description: serverError(error) || tl.value('workouts_toast_move_desc'),
         color: 'error'
       })
     }

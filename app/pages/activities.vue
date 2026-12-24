@@ -1248,6 +1248,7 @@
   import { formatDistance as formatDist } from '~/utils/metrics'
 
   const { activityTypeLabel } = useEnumLabel()
+  const { serverError } = useServerMessage()
 
   const { t } = useTranslate('activities')
   const { t: tl } = useTranslate('legend')
@@ -2199,7 +2200,7 @@
       const toast = useToast()
       toast.add({
         title: t.value('page_toast_link_failed_title'),
-        description: error.data?.message || t.value('page_toast_link_failed_description'),
+        description: serverError(error) || t.value('page_toast_link_failed_description'),
         color: 'error'
       })
     } finally {
@@ -2238,7 +2239,7 @@
       const toast = useToast()
       toast.add({
         title: t.value('page_toast_merge_failed_title'),
-        description: error.data?.message || t.value('page_toast_merge_failed_description'),
+        description: serverError(error) || t.value('page_toast_merge_failed_description'),
         color: 'error'
       })
     } finally {
@@ -2275,7 +2276,7 @@
       console.error('Reschedule failed:', error)
       toast.add({
         title: t.value('page_toast_reschedule_failed_title'),
-        description: error.data?.message || t.value('page_toast_reschedule_failed_description'),
+        description: serverError(error) || t.value('page_toast_reschedule_failed_description'),
         color: 'error'
       })
     }
@@ -2330,7 +2331,7 @@
       console.error('Save to library failed:', error)
       toast.add({
         title: t.value('page_toast_save_failed_title'),
-        description: error.data?.message || t.value('page_toast_save_failed_description'),
+        description: serverError(error) || t.value('page_toast_save_failed_description'),
         color: 'error'
       })
     } finally {
@@ -2395,7 +2396,7 @@
       console.error('Schedule template failed:', error)
       toast.add({
         title: t.value('page_toast_schedule_failed_title'),
-        description: error.data?.message || t.value('page_toast_schedule_failed_description'),
+        description: serverError(error) || t.value('page_toast_schedule_failed_description'),
         color: 'error'
       })
     }

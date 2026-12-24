@@ -842,5 +842,6 @@
   "comm_coming_soon": "Coming soon",
   "comm_load_failed_title": "Couldn't load your communication preferences",
   "comm_load_failed_desc": "We weren't able to load your saved preferences, so the toggles below may not reflect your real settings. Saving is disabled until they're loaded successfully to avoid overwriting your saved preferences.",
-  "comm_retry": "Retry"
+  "comm_retry": "Retry",
+  "sports_sport_profile": "Sport Profile"
 }

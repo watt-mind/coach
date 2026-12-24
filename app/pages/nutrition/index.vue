@@ -385,6 +385,8 @@
   import NutritionHorizonSettingsModal from '~/components/nutrition/NutritionHorizonSettingsModal.vue'
   import type { RecoveryContextItem } from '~/types/recovery-context'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('nutrition')
   const toast = useToast()
   const { trackNutritionView, trackTabFilterChange } = useAnalytics()
@@ -698,7 +700,7 @@
       console.error('Failed to generate plan:', e)
       toast.add({
         title: t.value('plan_generate_failed_title'),
-        description: e?.data?.message || t.value('plan_generate_failed_description'),
+        description: serverError(e) || t.value('plan_generate_failed_description'),
         color: 'error'
       })
     } finally {
@@ -812,7 +814,7 @@
       console.error('Failed to reset hydration debt:', error)
       toast.add({
         title: t.value('hydration_reset_failed_title'),
-        description: error?.data?.message || t.value('hydration_reset_failed_description'),
+        description: serverError(error) || t.value('hydration_reset_failed_description'),
         color: 'error'
       })
     }

@@ -759,5 +759,6 @@
   "series_starting_glycogen": "Starting glycogen",
   "series_ending_glycogen": "Ending glycogen",
   "series_starting_fluid_deficit": "Starting fluid deficit",
-  "series_ending_fluid_deficit": "Ending fluid deficit"
+  "series_ending_fluid_deficit": "Ending fluid deficit",
+  "default_dashboard_name": "Main Dashboard"
 }

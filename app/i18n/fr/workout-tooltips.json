@@ -26,7 +26,7 @@
   "training_load": "Une mesure du stress physiologique total de la séance d'entraînement.",
   "trimp": "Training Impulse : un score quantifiant la charge d'entraînement en fonction des zones de fréquence cardiaque et de la durée.",
   "tss_load": "Training Stress Score : un score basé sur la durée et l'intensité par rapport à votre FTP. 100 TSS correspond environ à 1 heure à l'effort maximal soutenu.",
-  "variability_index": "IV : le rapport entre la puissance normalisée et la puissance moyenne. Un IV de 1,0 signifie une allure régulière (comme un contre-la-montre) ; des valeurs plus élevées (par ex. 1,2+) indiquent un effort « haché » ou variable.",
+  "variability_index": "IV : le rapport entre la puissance normalisée et la puissance moyenne. Un IV de 1,0 signifie une allure régulière (comme un contre-la-montre) ; des valeurs plus élevées (p. ex. 1,2+) indiquent un effort « haché » ou variable.",
   "w_bal_depletion": "La quantité maximale de capacité anaérobie (W') épuisée lors de l'effort le plus intense de la sortie. Indique à quel point vous avez puisé dans vos réserves.",
   "w_prime": "Capacité de travail anaérobie : la quantité totale d'énergie disponible au-delà de la puissance critique (FTP) avant l'épuisement.",
   "weighted_avg_power": "Similaire à la puissance normalisée, avec plus de poids donné aux efforts de haute intensité.",

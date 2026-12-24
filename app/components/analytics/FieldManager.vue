@@ -1,6 +1,8 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('analytics')
   const toast = useToast()
   const isCreateModalOpen = ref(false)
@@ -61,7 +63,7 @@
     } catch (e: any) {
       toast.add({
         title: t.value('fields_toast_define_failed'),
-        description: e.data?.statusMessage,
+        description: serverError(e),
         color: 'error'
       })
     } finally {

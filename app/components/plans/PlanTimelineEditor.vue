@@ -141,6 +141,8 @@
   import { addWeeks } from 'date-fns'
   import { TRAINING_BLOCK_TYPES, TRAINING_BLOCK_FOCUSES } from '~/utils/training-constants'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('plans')
 
   const props = defineProps<{
@@ -203,7 +205,7 @@
   function addBlockAtEnd() {
     localBlocks.value.push({
       id: `new-${Date.now()}`,
-      name: 'New Phase',
+      name: t.value('architect_default_phase'),
       type: 'BASE',
       primaryFocus: 'AEROBIC_ENDURANCE',
       durationWeeks: 4,
@@ -247,7 +249,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('editor_update_failed'),
-        description: error.data?.message || t.value('wizard_unknown_error'),
+        description: serverError(error) || t.value('wizard_unknown_error'),
         color: 'error'
       })
     } finally {

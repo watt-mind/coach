@@ -57,7 +57,7 @@
   "meta_title_app": "{name} | Entwicklerportal",
   "name": "Name",
   "name_placeholder": "Meine tolle App",
-  "no_description": "Keine Beschreibung angegeben.",
+  "no_description": "Keine Beschreibung vorhanden.",
   "no_secret_yet": "Noch kein Secret erzeugt",
   "old_secret_stops": "Das alte Secret funktioniert sofort nicht mehr.",
   "payload": "Nutzdaten",

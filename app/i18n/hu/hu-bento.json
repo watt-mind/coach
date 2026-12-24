@@ -1,19 +1,3 @@
 {
-  "adapted": "ADAPTÁLT (ROSSZ ALVÁS)",
-  "feat1_desc": "Tervek, amelyek alkalmazkodnak az alváspontszámodhoz. Ha 4 órát aludtál, nem kérünk VO2 Max edzést.",
-  "feat1_title": "Tervek, Amelyek Alkalmazkodnak az Élethez",
-  "feat2_desc": "Minden nap egy felkészültségellenőrzéssel kezdődik. Az edzésszándékot a fáradság, regeneráció és közelmúlt terhelése alapján igazítjuk, hogy a megfelelő napokon edzhess keményen.",
-  "feat2_title": "Felkészültség-Alapú Edzés",
-  "feat3_badge": "ÉLŐBEN TANK",
-  "feat3_desc": "Kövesd a glikogéntrendeket, lásd a metabolikus horizont kockázatát, és kapj cselekvőképes táplálkozási célokat a kulcsedzések előtt és után.",
-  "feat3_title": "Ismerd az Üzemanyag-Állapotodat",
-  "feat4_desc": "Kérdezz bármit.",
-  "feat4_title": "Folyamatos Edzési Agy",
-  "headline": "Miért teljesítenek atlétáink következetesen jobban, mint valaha.",
-  "label": "TISZTESSÉGTELEN ELŐNY",
-  "session1_detail": "1ó 30p • 140-160W",
-  "session1_title": "Állóképességi Kerékpározás (Z2)",
-  "session2_cancelled": "Lemondva a regeneráció miatt",
-  "session2_title": "VO2 Max Intervallok",
   "today_plan": "Mai terv"
 }

@@ -5,6 +5,8 @@
   import { useDebounceFn } from '@vueuse/core'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('analytics')
   const { presetText, categoryText } = usePresetText()
 
@@ -240,7 +242,7 @@
       console.error('Failed to save dashboard:', error)
       toast.add({
         title: t.value('hub_toast_save_failed'),
-        description: (error as any)?.data?.message || t.value('hub_toast_save_failed_description'),
+        description: serverError(error as any) || t.value('hub_toast_save_failed_description'),
         color: 'error'
       })
     }

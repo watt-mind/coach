@@ -6,7 +6,7 @@
 
     <div v-else-if="!data?.weeks?.length" class="text-center py-12">
       <UIcon name="i-ph-chart-bar-bold" class="w-12 h-12 mx-auto mb-4 text-dimmed" />
-      <p class="text-muted">No training data found for this period.</p>
+      <p class="text-muted">{{ t('zones_empty') }}</p>
     </div>
 
     <div v-else-if="!hasData.power && !hasData.hr" class="text-center py-12">

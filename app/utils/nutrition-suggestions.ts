@@ -20,7 +20,8 @@ export type DietaryConstraints = {
 type Suggestion = {
   /** Minimum carb target this suggestion applies to. */
   minCarbs: number
-  text: string
+  /** Keys in the `nutrition` namespace. */
+  named: string
   generic: string
   /** Constraint values that rule this suggestion out, from the settings vocabulary. */
   conflicts: string[]
@@ -29,8 +30,8 @@ type Suggestion = {
 const SUGGESTIONS: Suggestion[] = [
   {
     minCarbs: 80,
-    text: 'Focus on high-glycemic carbs. Recommendation: 1 large bagel with jam and a banana.',
-    generic: 'Focus on high-glycemic carbs that fit your plan.',
+    named: 'fueling_suggestion_high',
+    generic: 'fueling_suggestion_high_generic',
     // bagel: wheat, gluten, yeast, processed; jam/banana: refined sugar, fructose.
     conflicts: [
       'WHEAT',
@@ -46,15 +47,15 @@ const SUGGESTIONS: Suggestion[] = [
   },
   {
     minCarbs: 40,
-    text: 'Moderate fueling needed. Try 1 bowl of oatmeal with honey.',
-    generic: 'Moderate fueling needed. Aim for a carb-led meal.',
+    named: 'fueling_suggestion_moderate',
+    generic: 'fueling_suggestion_moderate_generic',
     // oats: gluten (cross-contamination), keto/paleo; honey: not vegan, fructose.
     conflicts: ['WHEAT', 'GLUTEN_FREE', 'VEGAN', 'KETO', 'PALEO', 'FRUCTOSE']
   },
   {
     minCarbs: 0,
-    text: 'Light fueling. A piece of fruit or 1 energy gel will suffice.',
-    generic: 'Light fueling. A small carb snack will suffice.',
+    named: 'fueling_suggestion_light',
+    generic: 'fueling_suggestion_light_generic',
     // fruit: fructose; gel: processed, sweeteners, keto.
     conflicts: ['FRUCTOSE', 'KETO', 'NO_PROCESSED_FOODS', 'NO_SWEETENERS', 'SWEETENERS']
   }
@@ -80,13 +81,12 @@ export function flattenConstraints(constraints: DietaryConstraints): string[] {
 }
 
 /**
+ * Key of the suggestion in the `nutrition` namespace.
+ *
  * `constraints === null | undefined` means "not known" and yields the generic line.
  * An empty-but-present set means "no restrictions" and allows the named suggestion.
  */
-export function fuelingSuggestionText(
-  targetCarbs: number,
-  constraints: DietaryConstraints
-): string {
+export function fuelingSuggestionKey(targetCarbs: number, constraints: DietaryConstraints): string {
   const carbs = Number.isFinite(targetCarbs) ? targetCarbs : 0
   const suggestion =
     SUGGESTIONS.find((candidate) => carbs > candidate.minCarbs) ??
@@ -97,5 +97,5 @@ export function fuelingSuggestionText(
   const active = flattenConstraints(constraints)
   const conflicted = suggestion.conflicts.some((conflict) => active.includes(conflict))
 
-  return conflicted ? suggestion.generic : suggestion.text
+  return conflicted ? suggestion.generic : suggestion.named
 }

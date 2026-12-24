@@ -864,6 +864,8 @@
     resolveWorkoutChartSportSettings
   } from '~/utils/workoutChartContext'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('planned-workout')
   const { formatLocalizedDate } = useLocalizedDate()
 
@@ -972,7 +974,7 @@
       } catch (error: any) {
         toast.add({
           title: t.value('detail_toast_update_failed'),
-          description: error?.data?.message || t.value('detail_toast_strategy_failed'),
+          description: serverError(error) || t.value('detail_toast_strategy_failed'),
           color: 'error'
         })
       } finally {
@@ -1057,7 +1059,7 @@
       console.error('Error generating workout structure:', error)
       toast.add({
         title: t.value('detail_generation_failed'),
-        description: error?.data?.message || t.value('detail_toast_generate_failed'),
+        description: serverError(error) || t.value('detail_toast_generate_failed'),
         color: 'error',
         duration: 6000
       })
@@ -1158,7 +1160,7 @@
       console.error('Error marking complete:', error)
       toast.add({
         title: t.value('modal_error'),
-        description: error?.data?.message || t.value('modal_complete_failed'),
+        description: serverError(error) || t.value('modal_complete_failed'),
         color: 'error'
       })
     } finally {
@@ -1187,7 +1189,7 @@
       console.error('Error marking complete:', error)
       toast.add({
         title: t.value('modal_error'),
-        description: error?.data?.message || t.value('modal_complete_failed'),
+        description: serverError(error) || t.value('modal_complete_failed'),
         color: 'error'
       })
     } finally {
@@ -1228,7 +1230,7 @@
       console.error('Error creating manual workout:', error)
       toast.add({
         title: t.value('modal_error'),
-        description: error?.data?.message || t.value('modal_create_failed'),
+        description: serverError(error) || t.value('modal_create_failed'),
         color: 'error'
       })
     } finally {
@@ -1259,7 +1261,7 @@
       console.error('Error deleting planned workout:', error)
       toast.add({
         title: t.value('modal_error'),
-        description: error?.data?.message || t.value('modal_delete_failed'),
+        description: serverError(error) || t.value('modal_delete_failed'),
         color: 'error'
       })
     } finally {
@@ -1306,7 +1308,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('detail_toast_update_failed'),
-        description: error.data?.message || t.value('detail_toast_schedule_failed'),
+        description: serverError(error) || t.value('detail_toast_schedule_failed'),
         color: 'error'
       })
     } finally {

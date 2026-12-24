@@ -129,6 +129,8 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
 
+  const { serverError } = useServerMessage()
+
   const { t } = useTranslate('public-coach')
   const props = withDefaults(
     defineProps<{
@@ -236,8 +238,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('pp_message_failed'),
-        description:
-          error.data?.message || error.data?.statusMessage || t.value('pp_try_again_shortly'),
+        description: serverError(error) || t.value('pp_try_again_shortly'),
         color: 'error'
       })
     } finally {

@@ -18,7 +18,7 @@
   "chart_scatter": "Grafico a dispersione",
   "chart_series": "ultimo {last}, minimo {min}, massimo {max}",
   "data_scope": "Ambito dei dati",
-  "data_source": "Origine dei dati",
+  "data_source": "Fonte dei dati",
   "effort_band": "Intervallo previsto",
   "end_date": "Data di fine",
   "fueling_strategy": "Strategia di rifornimento",

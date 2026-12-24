@@ -70,7 +70,7 @@
   "detail_duration_minutes": "Длительность (минуты)",
   "detail_intensity": "Интенсивность",
   "detail_feedback": "Отзыв / инструкции",
-  "detail_feedback_placeholder": "например: «Сделай интервалы длиннее», «Хочу больше отдыха», «Акцент на каденс»",
+  "detail_feedback_placeholder": "например: «Сделайте интервалы длиннее», «Хочу больше отдыха», «Акцент на каденс»",
   "detail_cancel": "Отмена",
   "detail_apply_changes": "Применить",
   "detail_messages_title": "Добавить сообщения тренера",
@@ -543,5 +543,7 @@
   "modal_tss_load": "TSS / нагрузка",
   "modal_view_details": "Подробнее",
   "modal_value_side": "{value}/сторона",
-  "view_more": "Другие действия"
+  "view_more": "Другие действия",
+  "steps_default_new": "Новый отрезок",
+  "steps_default_interval": "Интервал"
 }

@@ -124,7 +124,7 @@
   "page_review_title": "Analisi degli obiettivi",
   "page_review_loading": "Valutazione di coerenza e fattibilità dei tuoi obiettivi attivi...",
   "page_reviewed": "{count} analizzati",
-  "page_recommendations": "Raccomandazioni",
+  "page_recommendations": "Consigli",
   "page_risks": "Rischi da monitorare",
   "page_why_goal": "Perché questo obiettivo",
   "page_weeks": "{count, plural, one {# settimana} other {# settimane}}",

@@ -94,6 +94,7 @@
   const isOpen = defineModel<boolean>('open', { default: false })
 
   const { t } = useTranslate('nutrition')
+  const { serverError } = useServerMessage()
   const toast = useToast()
 
   const groceryLoading = ref(false)
@@ -145,7 +146,7 @@
       }
       toast.add({
         title: t.value('grocery_load_failed_title'),
-        description: error?.data?.message || t.value('grocery_load_failed_description'),
+        description: serverError(error) || t.value('grocery_load_failed_description'),
         color: 'error'
       })
     } finally {

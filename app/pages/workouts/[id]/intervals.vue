@@ -213,6 +213,8 @@
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { isRideWorkoutType } from '~/utils/metrics'
+
+  const { serverError } = useServerMessage()
   const { t } = useTranslate('workout')
   const route = useRoute()
   const data = ref<any>(null)
@@ -282,7 +284,7 @@
         `/api/workouts/${route.params.id}/intervals?debug=true`
       )
     } catch (e: any) {
-      error.value = e.data?.message || t.value('intervals_fetch_failed')
+      error.value = serverError(e) || t.value('intervals_fetch_failed')
     } finally {
       loading.value = false
     }

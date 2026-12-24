@@ -146,7 +146,7 @@
   "connect_whoop_perm_sleep": "Чтение данных сна",
   "connect_whoop_perm_workout": "Чтение данных тренировок",
   "connect_whoop_perm_profile": "Чтение данных профиля",
-  "connect_whoop_perm_body": "Чтение измерений тела",
+  "connect_whoop_perm_body": "Чтение замеров тела",
   "connect_withings_get_weight": "Автоматическая синхронизация веса",
   "connect_withings_get_fat": "Отслеживание процента жира",
   "connect_withings_get_muscle": "Показатели мышечной массы и гидратации",
