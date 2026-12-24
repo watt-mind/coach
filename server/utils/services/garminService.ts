@@ -3,7 +3,7 @@ import type { Integration } from '@prisma/client'
 import { registerTaskHandler } from '../task-registry'
 import { prisma } from '../db'
 import { calculateWorkoutStress } from '../calculate-workout-stress'
-import { estimateTSSFromDuration } from '../normalize-tss'
+import { isEstimatedTSS, normalizeTSS } from '../normalize-tss'
 import { writeSyncStatus } from '../integration-sync-status'
 import { GARMIN_HISTORY_NOT_SHARED_MESSAGE } from '../../../shared/garmin'
 import { toPrismaInputJsonValue } from '../prisma-json'
@@ -1399,7 +1399,8 @@ export const GarminService = {
           averageWatts: null,
           maxWatts: null,
           normalizedPower: null,
-          tss: fitMetrics?.tss ?? null
+          tss: fitMetrics?.tss ?? null,
+          hrLoad: null
         }),
       ...(fitDeviceName && { deviceName: fitDeviceName }),
       ...(fitMetrics?.averageWatts && { averageWatts: fitMetrics.averageWatts }),
@@ -1426,25 +1427,17 @@ export const GarminService = {
     try {
       const workout = await prisma.workout.findUnique({
         where: { id: workoutId },
-        select: {
-          tss: true,
-          durationSec: true,
-          averageHr: true,
-          user: { select: { maxHr: true } }
-        }
+        select: { tss: true, tssEstimate: true }
       })
       if (!workout) return
 
-      const estimate = estimateTSSFromDuration(
-        workout.durationSec,
-        workout.averageHr,
-        workout.user.maxHr
-      )
-      const hasStreams = await workoutStreamRepository.existsByWorkoutId(workoutId)
-      if (!workout.tss || (hasStreams && workout.tss === estimate)) {
-        const tss = deviceTss && deviceTss > 0 ? deviceTss : null
-        if (tss !== workout.tss) {
-          await prisma.workout.update({ where: { id: workoutId }, data: { tss } })
+      const isEstimate = isEstimatedTSS(workout)
+      if (!workout.tss || isEstimate) {
+        if (deviceTss && deviceTss > 0) {
+          await prisma.workout.update({ where: { id: workoutId }, data: { tss: deviceTss } })
+        } else {
+          // Forced for an estimate, so that a corrected summary updates it too.
+          await normalizeTSS(workoutId, userId, isEstimate)
         }
       }
       await calculateWorkoutStress(workoutId, userId)

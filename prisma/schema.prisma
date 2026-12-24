@@ -670,6 +670,8 @@ model Workout {
   averageHr                       Int?
   maxHr                           Int?
   tss                             Float?
+  /// Rough value from duration and average heart rate. While tss equals it, tss is an estimate.
+  tssEstimate                     Float?
   kilojoules                      Int?
   tags                            String[]          @default([])
   rawJson                         Json?

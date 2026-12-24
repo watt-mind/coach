@@ -94,10 +94,21 @@ async function calculateHRSSFromHRStream(
 }
 
 /**
+ * Whether the TSS is only the rough estimate from duration and heart rate, which any other value
+ * beats. A TSS from elsewhere differs from the estimate, so writers don't have to reset anything.
+ */
+export function isEstimatedTSS(workout: {
+  tss?: number | null
+  tssEstimate?: number | null
+}): boolean {
+  return Boolean(workout.tss) && workout.tss === workout.tssEstimate
+}
+
+/**
  * Estimate TSS from duration and average heart rate
  * Less accurate but better than nothing
  */
-export function estimateTSSFromDuration(
+function estimateTSSFromDuration(
   durationSeconds: number,
   avgHR: number | null,
   maxHR: number | null
@@ -348,7 +359,7 @@ export async function normalizeTSS(
     if (estimatedTSS > 0 && estimatedTSS < 500) {
       await prisma.workout.update({
         where: { id: workoutId },
-        data: { tss: estimatedTSS }
+        data: { tss: estimatedTSS, tssEstimate: estimatedTSS }
       })
       return {
         tss: estimatedTSS,

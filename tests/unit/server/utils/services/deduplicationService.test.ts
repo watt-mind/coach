@@ -349,6 +349,55 @@ describe('deduplicationService.calculateCompletenessScore', () => {
   })
 })
 
+describe('deduplicationService with an estimated training load (CW-1212)', () => {
+  const ride = (source: string, extra = {}) => ({
+    id: source,
+    source,
+    externalId: source,
+    title: 'Ride',
+    type: 'Ride',
+    date: new Date('2026-05-03T08:00:00Z'),
+    durationSec: 3600,
+    plannedWorkoutId: 'planned-existing',
+    isDuplicate: false,
+    duplicateOf: null,
+    ...extra
+  })
+
+  it('does not count towards completeness', () => {
+    const score = (extra = {}) =>
+      deduplicationService.calculateCompletenessScore(ride('garmin', extra))
+    expect(score({ tss: 54, tssEstimate: 54 })).toBe(score())
+    expect(score({ tss: 90, tssEstimate: 54 })).toBeGreaterThan(score())
+  })
+
+  it.each([
+    ['an estimate', { tss: 54, tssEstimate: 54 }, { tss: 90 }, 90],
+    ['nothing', {}, { tss: 90 }, 90],
+    ['a calculated value', { tss: 60, tssEstimate: 54 }, { tss: 90 }, undefined],
+    [
+      'an estimate, by another estimate',
+      { tss: 54, tssEstimate: 54 },
+      { tss: 50, tssEstimate: 50 },
+      undefined
+    ]
+  ])('replaces %s of the visible copy only by a better one', async (_, best, copy, expected) => {
+    const { tx } = installTransactionDouble({
+      liveWorkoutIds: ['garmin', 'strava'],
+      duplicateHasStreams: false
+    })
+    await deduplicationService.mergeDuplicateGroup({
+      workouts: [ride('garmin', best), ride('strava', copy)],
+      bestWorkoutId: 'garmin',
+      toDelete: ['strava']
+    })
+    const update = tx.workout.update.mock.calls
+      .map(([args]: any) => args)
+      .find(({ where }: any) => where.id === 'garmin')
+    expect(update.data.tss).toBe(expected)
+  })
+})
+
 describe('deduplicationService.findProposedLink', () => {
   beforeEach(() => {
     vi.clearAllMocks()

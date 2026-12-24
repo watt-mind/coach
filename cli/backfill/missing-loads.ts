@@ -5,6 +5,7 @@ import { Prisma, PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
 import { normalizeTSS } from '../../server/utils/normalize-tss'
+import { withoutConsoleLog } from './hidden-duplicates'
 import { recalculateStressAfterDate } from '../../server/utils/calculate-workout-stress'
 
 /** Providers whose imports didn't calculate a training load before CW-1212. */
@@ -17,11 +18,28 @@ function describeError(error: unknown): string {
 }
 
 export async function fillMissingLoads(prisma: PrismaClient, userId: string, apply: boolean) {
+  // Deduplication hides the whole of a triathlon at the next sync. Its parts have the load.
+  const parts = await prisma.workout.findMany({
+    where: {
+      userId,
+      source: 'garmin',
+      rawJson: { path: ['parentSummaryId'], not: Prisma.AnyNull }
+    },
+    select: { rawJson: true }
+  })
+  const partCounts = new Map<string, number>()
+  for (const { rawJson } of parts) {
+    const parentId = String((rawJson as Record<string, any>).parentSummaryId)
+    partCounts.set(parentId, (partCounts.get(parentId) ?? 0) + 1)
+  }
+  const splitWholes = [...partCounts].filter(([, count]) => count > 1).map(([id]) => id)
+
   const workouts = await prisma.workout.findMany({
     where: {
       userId,
       source: { in: SOURCES },
       durationSec: { gt: 0 },
+      NOT: { source: 'garmin', externalId: { in: splitWholes } },
       AND: [
         { OR: [{ tss: null }, { tss: 0 }] },
         { OR: [{ trimp: null }, { trimp: 0 }] },
@@ -37,13 +55,13 @@ export async function fillMissingLoads(prisma: PrismaClient, userId: string, app
     select: { id: true, date: true },
     orderBy: { date: 'asc' }
   })
-  const result = { found: workouts.length, filled: 0, failed: 0 }
+  const result = { found: workouts.length, filled: 0, failed: 0, loadsFailed: false }
   if (!apply) return result
 
   let earliest: Date | null = null
   for (const { id, date } of workouts) {
     try {
-      const { tss } = await normalizeTSS(id, userId)
+      const { tss } = await withoutConsoleLog(() => normalizeTSS(id, userId))
       if (!tss) continue
       result.filled++
       earliest ??= date
@@ -52,7 +70,15 @@ export async function fillMissingLoads(prisma: PrismaClient, userId: string, app
       console.error(chalk.red(`  failed (${describeError(error)}): ${id}`))
     }
   }
-  if (earliest) await recalculateStressAfterDate(userId, earliest)
+  if (earliest) {
+    const from = earliest
+    try {
+      await withoutConsoleLog(() => recalculateStressAfterDate(userId, from))
+    } catch (error) {
+      result.loadsFailed = true
+      console.error(chalk.red(`  fitness and fatigue not recalculated (${describeError(error)})`))
+    }
+  }
   return result
 }
 
@@ -66,11 +92,15 @@ missingLoadsCommand
   .addHelpText(
     'after',
     `
-Run it on production only after the release that contains CW-1178 and CW-1212, or triathlons from
-Garmin count twice until the athlete's next sync.
+Run it on production only after the release that contains CW-1178 and CW-1212, or new workouts keep
+arriving without a load. The whole of a triathlon from Garmin is left out if its parts are stored.
 
-Fitness, fatigue and form of the affected accounts rise, from their first such workout on. A load
-that is already there never changes. Running it again is safe. The output has ids and counts only.
+Fitness and fatigue of the affected accounts rise, from their first such workout on, and form
+changes with them. A load that is already there never changes. The output has ids and counts only.
+
+If a run is interrupted, the last account may keep old fitness and fatigue values, and another run
+does not find it again. This recalculates them for all accounts:
+pnpm exec tsx scripts/recalculate-all-stress.ts [--prod]
 `
   )
   .action(async (options) => {
@@ -105,6 +135,7 @@ that is already there never changes. Running it again is safe. The output has id
       })
 
       const totals = { accounts: 0, found: 0, filled: 0, failed: 0 }
+      const staleLoads: string[] = []
       for (const { id } of users) {
         try {
           const result = await fillMissingLoads(prisma, id, apply)
@@ -113,6 +144,7 @@ that is already there never changes. Running it again is safe. The output has id
           totals.found += result.found
           totals.filled += result.filled
           totals.failed += result.failed
+          if (result.loadsFailed) staleLoads.push(id)
           console.log(`Account ${id}: ${result.found} without a load, ${result.filled} filled`)
         } catch (error) {
           totals.failed++
@@ -123,7 +155,13 @@ that is already there never changes. Running it again is safe. The output has id
       console.log(
         `Accounts: ${totals.accounts}, workouts without a load: ${totals.found}, filled: ${totals.filled}, failed: ${totals.failed}`
       )
-      if (totals.failed > 0) process.exitCode = 1
+      if (staleLoads.length > 0) {
+        console.error(chalk.red(`Fitness still to recalculate: ${staleLoads.join(', ')}`))
+        console.error(
+          `  pnpm exec tsx scripts/recalculate-all-stress.ts${isProd ? ' --prod' : ''}   # all accounts`
+        )
+      }
+      if (totals.failed > 0 || staleLoads.length > 0) process.exitCode = 1
     } catch (error) {
       console.error(chalk.red(`Stopped (${describeError(error)})`))
       process.exitCode = 1

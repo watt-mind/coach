@@ -1,6 +1,7 @@
 import { prisma } from '../db'
 import { logger } from '@trigger.dev/sdk/v3'
 import { findMatchingPlannedWorkoutForWorkout } from '../planned-workout-linking'
+import { isEstimatedTSS } from '../normalize-tss'
 
 export interface DuplicateGroup {
   workouts: Array<any> // Full workout objects
@@ -816,7 +817,7 @@ export const deduplicationService = {
         if (workout.source === 'intervals') score += 10
       }
       if (workout.normalizedPower && workout.normalizedPower > 0) score += 10
-      if (workout.tss && workout.tss > 0) score += 10
+      if (workout.tss && workout.tss > 0 && !isEstimatedTSS(workout)) score += 10
     }
 
     if (isGym && workout.source === 'strava') {
@@ -935,7 +936,13 @@ export const deduplicationService = {
       (w) => w.id !== group.bestWorkoutId && isDonor(w.id)
     )
 
+    const calculatedTss = duplicatesList.find((w) => w.tss > 0 && !isEstimatedTSS(w))?.tss
+    if (calculatedTss && (!bestWorkout.tss || isEstimatedTSS(bestWorkout))) {
+      updates.tss = calculatedTss
+    }
+
     for (const field of mergeFields) {
+      if (field in updates) continue
       // If best workout is missing this field (null, undefined, or 0 for numbers)
       if (
         bestWorkout[field] === null ||

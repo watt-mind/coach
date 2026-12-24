@@ -1041,7 +1041,7 @@ describe('GarminService activity push stream & file ingestion', () => {
     prismaMock.user.findUnique.mockResolvedValue({ dashboardSettings: {} })
     prismaMock.fitFile = { findUnique: vi.fn().mockResolvedValue(null) } as any
     prismaMock.workout = {
-      findUnique: vi.fn().mockResolvedValue({ rawJson: {}, durationSec: 0, user: {} }),
+      findUnique: vi.fn().mockResolvedValue({ rawJson: {}, tss: 40 }),
       update: vi.fn().mockResolvedValue({})
     } as any
 
@@ -1583,7 +1583,9 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
     Object.assign(prismaMock, {
       workout: {
         findFirst: vi.fn(async () => row),
-        findUnique: vi.fn(async () => row && { ...row, user: { maxHr: 200 } }),
+        findUnique: vi.fn(
+          async () => row && { tss: null, trainingLoad: null, trimp: null, hrLoad: null, ...row }
+        ),
         update: vi.fn(async ({ data }: any) => Object.assign(row!, data))
       },
       fitFile: {
@@ -1634,31 +1636,49 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
   })
 
   describe('training load (CW-1212)', () => {
-    // 1800 s without a heart rate are estimated at 18.
-    const load = (streamLoad: number) =>
-      calculateWorkoutStress.mockImplementation(async () => {
-        if (!row!.tss) row!.tss = streamUpsert.mock.calls.length > 0 ? streamLoad : 18
+    // Heart rate for the calculation from streams; the estimate needs only the summary.
+    const bpm = Array.from({ length: 1800 }, () => 150)
+    beforeEach(async () => {
+      prismaMock.user.findUnique.mockResolvedValue({
+        dashboardSettings: {},
+        maxHr: 200,
+        restingHr: 100
       })
-    afterEach(() => calculateWorkoutStress.mockReset())
+      const { workoutStreamRepository } =
+        await import('../../../../../server/utils/repositories/workoutStreamRepository')
+      vi.spyOn(workoutStreamRepository, 'findByWorkoutId').mockImplementation(async () =>
+        streamUpsert.mock.calls.length > 0 ? ({ heartrate: bpm } as any) : null
+      )
+      Object.assign(summary, { averageHeartRateInBeatsPerMinute: 150 })
+    })
+    afterEach(() => {
+      delete (summary as any).averageHeartRateInBeatsPerMinute
+      summary.durationInSeconds = 1800
+    })
+    const estimate = 28
+    const fromStreams = 21
 
     it.each([
       [['summary', 'fit', 'summary']],
       [['fit', 'summary']],
       [['summary', 'summary', 'fit']]
     ] as (keyof typeof steps)[][][])('ends with the one of the streams for %s', async (order) => {
-      load(42)
       for (const step of order) await steps[step]()
-      expect(row).toMatchObject({ tss: 42 })
+      expect(row).toMatchObject({ tss: fromStreams })
+      expect(calculateWorkoutStress).toHaveBeenCalledWith('workout-1', 'user-1')
     })
 
-    it('estimates one while there is only a summary', async () => {
-      load(42)
+    it('updates an estimate with a corrected summary, and still replaces it later', async () => {
       await steps.summary()
-      expect(row).toMatchObject({ tss: 18 })
+      expect(row).toMatchObject({ tss: estimate, tssEstimate: estimate })
+      summary.durationInSeconds = 3600
+      await steps.summary()
+      expect(row).toMatchObject({ tss: 56, tssEstimate: 56 })
+      await steps.fit()
+      expect(row).toMatchObject({ tss: 2 * fromStreams })
     })
 
     it('prefers the one of the device to an estimate', async () => {
-      load(42)
       fit.sessions[0].training_stress_score = 55
       await steps.summary()
       await steps.fit()
@@ -1666,7 +1686,6 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
     })
 
     it('keeps one that came from elsewhere', async () => {
-      load(42)
       await steps.summary()
       row!.tss = 70
       await steps.fit()
