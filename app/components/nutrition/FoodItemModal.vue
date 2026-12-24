@@ -6,7 +6,7 @@
       content: 'z-[9999]',
       overlay: 'z-[9998]'
     }"
-    :description="t('food_modal_desc')"
+    :description="isEditing ? t('food_modal_desc') : t('food_add_desc')"
   >
     <template #body>
       <UForm :id="formId" :schema="schema" :state="state" class="space-y-4" @submit="onSubmit">

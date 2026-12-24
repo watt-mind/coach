@@ -55,14 +55,14 @@
         </div>
 
         <div v-else-if="rec" class="space-y-6 sm:space-y-8">
-          <h1 class="text-2xl font-semibold tracking-tight text-highlighted px-1 sm:px-0">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ rec.title }}
           </h1>
 
           <!-- Main Content Section -->
           <div>
             <div class="space-y-4 sm:space-y-6">
-              <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }">
+              <UCard>
                 <template #header>
                   <div class="flex items-start justify-between gap-3">
                     <div class="flex flex-wrap items-center gap-2">
@@ -70,13 +70,13 @@
                         {{ formatPriority(rec.priority) }}
                       </UBadge>
                       <UBadge color="neutral" variant="soft">
-                        {{ enumLabel(rec.sourceType) }} / {{ metricLabel(rec.metric) }}
+                        {{ recommendationTopic(rec) }}
                       </UBadge>
                       <UBadge v-if="rec.period" color="neutral" variant="soft">
                         {{ t('detail_days', { count: rec.period }) }}
                       </UBadge>
                     </div>
-                    <div class="text-xs text-muted">
+                    <div class="shrink-0 whitespace-nowrap pt-0.5 text-xs text-muted">
                       <span class="hidden sm:inline">{{ t('detail_generated') }}</span>
                       {{ formatShortDate(rec.generatedAt) }}
                     </div>
@@ -143,16 +143,14 @@
 
               <!-- Action Plan / Implementation Guide -->
               <div v-if="rec.implementationGuide" class="space-y-4">
-                <h2
-                  class="text-base font-semibold text-highlighted px-1 sm:px-0 flex items-center gap-2"
-                >
+                <h2 class="text-base font-semibold text-highlighted flex items-center gap-2">
                   <UIcon name="i-ph-clipboard-text-bold" class="w-6 h-6 text-primary" />
                   {{ t('detail_action_plan') }}
                 </h2>
 
                 <div class="grid gap-3 sm:gap-6">
                   <!-- Strategy Summary -->
-                  <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }">
+                  <UCard>
                     <h3 class="text-sm font-semibold text-highlighted mb-2 flex items-center gap-2">
                       <UIcon name="i-ph-lightbulb-bold" class="w-5 h-5 text-primary" />
                       {{ t('detail_strategy') }}
@@ -164,7 +162,7 @@
 
                   <!-- Key Actions -->
                   <div class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
-                    <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }" class="h-full">
+                    <UCard class="h-full">
                       <h3
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
@@ -183,7 +181,7 @@
                       </ul>
                     </UCard>
 
-                    <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }" class="h-full">
+                    <UCard class="h-full">
                       <h3
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
@@ -208,7 +206,7 @@
 
                   <!-- Pitfalls & Metrics -->
                   <div class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
-                    <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }">
+                    <UCard>
                       <h3
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
@@ -227,7 +225,7 @@
                       </ul>
                     </UCard>
 
-                    <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }">
+                    <UCard>
                       <h3
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
@@ -262,7 +260,7 @@
 
               <!-- Evolution History -->
               <div v-if="sortedHistory.length > 0" class="space-y-4">
-                <h2 class="text-base font-semibold text-highlighted px-1 sm:px-0">
+                <h2 class="text-base font-semibold text-highlighted">
                   {{ t('detail_history') }}
                 </h2>
                 <div class="relative ml-4 pl-6 border-l-2 border-default space-y-8">
@@ -320,7 +318,8 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { mobileListCardUi } from '~/utils/mobile-surface-ui'
+
+  const { recommendationTopic } = useRecommendationTopic()
   const { t } = useTranslate('recommendations')
   const { t: tGoals } = useTranslate('goals')
   const route = useRoute()

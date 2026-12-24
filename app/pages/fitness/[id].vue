@@ -81,7 +81,7 @@
 
       <div v-else-if="wellness" class="space-y-4 sm:space-y-6 pb-24">
         <!-- Dashboard Branding -->
-        <div class="px-1 sm:px-0">
+        <div>
           <div class="flex items-center gap-2 text-xs font-medium text-muted mb-1">
             <UIcon name="i-ph-calendar-blank-bold" class="size-3" />
             {{ formatLongDate(wellness.date) }}
@@ -89,9 +89,6 @@
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('detail_report_title') }}
           </h1>
-          <p class="mt-1 text-sm text-muted">
-            {{ t('detail_report_subtitle') }}
-          </p>
           <UiGarminCredit />
         </div>
 
@@ -115,7 +112,7 @@
         </section>
 
         <!-- 2. AI Analysis Section -->
-        <UCard :ui="{ root: 'rounded-xl ', body: 'p-4 sm:p-6' }">
+        <UCard>
           <template #header>
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2">
@@ -286,7 +283,7 @@
 
         <!-- 3. Sleep & Subjective -->
         <div class="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2 lg:[&>:only-child]:col-span-2">
-          <UCard v-if="hasSleep" :ui="{ root: 'rounded-xl ', body: 'p-4 sm:p-6' }">
+          <UCard v-if="hasSleep">
             <template #header>
               <div class="flex items-center justify-between">
                 <h3 class="text-base font-semibold text-highlighted">
@@ -312,7 +309,7 @@
             </div>
           </UCard>
 
-          <UCard v-if="hasSubjective" :ui="{ root: 'rounded-xl ', body: 'p-4 sm:p-6' }">
+          <UCard v-if="hasSubjective">
             <template #header>
               <h3 class="text-base font-semibold text-highlighted">
                 {{ t('detail_subjective_title') }}

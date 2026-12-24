@@ -11,12 +11,12 @@
     <template #body>
       <div class="space-y-4">
         <div>
-          <p class="text-3xl font-semibold tabular-nums" :class="macroInfo.iconColor">
-            {{ Math.round(actual) }}{{ unit }}
+          <p class="text-3xl font-semibold tabular-nums text-highlighted">
+            {{ Math.round(actual) }} <span class="text-base text-muted">{{ unit }}</span>
           </p>
           <div class="mt-3 flex items-center justify-between text-sm">
             <span class="text-muted">{{ t('total_daily_target') }}</span>
-            <span class="font-semibold text-highlighted">{{ Math.round(target) }}{{ unit }}</span>
+            <span class="font-semibold text-highlighted">{{ Math.round(target) }} {{ unit }}</span>
           </div>
           <div class="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-accented">
             <div
@@ -87,17 +87,6 @@
     set: (val) => emit('update:modelValue', val)
   })
 
-  const macroInfo = computed(() => {
-    switch (props.label) {
-      case 'Protein':
-        return { iconColor: 'text-info' }
-      case 'Fat':
-        return { iconColor: 'text-success' }
-      default:
-        return { iconColor: 'text-warning' }
-    }
-  })
-
   const breakdown = computed(() => {
     const items = []
     const s = props.settings || {}
@@ -143,7 +132,7 @@
       items.push({
         label: t.value('item_sensitivity'),
         description: t.value('item_sensitivity_desc'),
-        value: `x${s.fuelingSensitivity || 1.0}`
+        value: `× ${s.fuelingSensitivity || 1.0}`
       })
       if (s.targetAdjustmentPercent !== 0) {
         items.push({

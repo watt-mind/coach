@@ -30,29 +30,29 @@
 
         <!-- Options State -->
         <div v-else-if="recommendations && recommendations.length" class="space-y-4">
-          <div class="rounded-xl border border-default bg-muted p-3">
+          <div class="rounded-lg bg-muted p-3">
             <p class="text-xs font-medium text-muted">
               {{ t('daily_impact') }}
             </p>
             <div class="mt-2 grid grid-cols-3 gap-2 text-xs">
               <div>
                 <p class="text-xs text-muted">{{ t('col_target') }}</p>
-                <p class="font-semibold">{{ dayTargetCarbs }}g</p>
+                <p class="font-semibold">{{ dayTargetCarbs }} g</p>
               </div>
               <div>
                 <p class="text-xs text-muted">{{ t('planned_now') }}</p>
-                <p class="font-semibold">{{ dayPlannedCarbs }}g</p>
+                <p class="font-semibold">{{ dayPlannedCarbs }} g</p>
               </div>
               <div>
                 <p class="text-xs text-muted">
                   {{ t('horizon_legend_projected') }}
                 </p>
-                <p class="font-semibold text-primary">{{ projectedDayCarbs }}g</p>
+                <p class="font-semibold">{{ projectedDayCarbs }} g</p>
               </div>
             </div>
             <p class="mt-1 text-2xs text-muted">
               {{ t('remaining_after') }}
-              <span class="font-semibold">{{ projectedRemainingCarbs }}g</span>
+              <span class="font-semibold">{{ projectedRemainingCarbs }} g</span>
               <span v-if="isMergedAssignment" class="ml-1">{{
                 t('split_across', { count: assignmentCount })
               }}</span>
@@ -62,7 +62,7 @@
             <p class="text-xs text-muted font-medium">
               {{
                 t('scaled_options', {
-                  window: windowType?.replace('_', ' ') || t('current_window'),
+                  window: windowName || t('current_window'),
                   grams: targetCarbs
                 })
               }}
@@ -295,12 +295,26 @@
     Array.isArray(props.windowAssignments) ? props.windowAssignments.length : 0
   )
   const isMergedAssignment = computed(() => assignmentCount.value > 1)
+  /** The window in words. The stored type is `PRE_WORKOUT`, or `DAILY_BASE:lunch` for a named meal. */
+  const windowName = computed(() => {
+    const [type, slot] = (props.windowType ?? '').split(':')
+    const keys: Record<string, string> = {
+      PRE_WORKOUT: 'window_pre',
+      INTRA_WORKOUT: 'window_intra',
+      POST_WORKOUT: 'window_post',
+      TRANSITION: 'window_transition',
+      DAILY_BASE: 'window_daily_base'
+    }
+    const key = keys[type?.replace(/#\d+$/, '') ?? '']
+    if (slot) return upperFirst(slot.replaceAll('-', ' '))
+    return key ? t.value(key) : enumLabel(type)
+  })
   const recommendationSubtitle = computed(() => {
     if (isMergedAssignment.value) {
       return t.value('merged_subtitle', { grams: props.targetCarbs })
     }
     return t.value('window_carbs_subtitle', {
-      window: props.windowType?.replace('_', ' ') || t.value('strategic_meal'),
+      window: windowName.value || t.value('strategic_meal'),
       grams: props.targetCarbs
     })
   })
