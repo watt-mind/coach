@@ -38,6 +38,9 @@
             class="whitespace-nowrap transition-colors hover:text-white"
             >{{ t('footer.docs') }}</NuxtLink
           >
+          <NuxtLink to="/changelog" class="whitespace-nowrap transition-colors hover:text-white">{{
+            t('footer.changelog')
+          }}</NuxtLink>
           <NuxtLink to="/support" class="whitespace-nowrap transition-colors hover:text-white">{{
             t('footer.support')
           }}</NuxtLink>

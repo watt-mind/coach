@@ -230,6 +230,13 @@ export default defineNuxtConfig({
   },
 
   nitro: {
+    // Part of the server bundle: the production image has no `public` folder.
+    serverAssets: [
+      {
+        baseName: 'releases',
+        dir: fileURLToPath(new URL('./public/content/releases', import.meta.url))
+      }
+    ],
     compressPublicAssets: process.env.SOURCEMAP !== 'false',
     // Gzipping every server chunk just to print its size takes ~10s.
     logging: { compressedSizes: process.env.SOURCEMAP !== 'false' },

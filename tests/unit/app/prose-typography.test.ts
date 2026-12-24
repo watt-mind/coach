@@ -17,7 +17,7 @@ describe('prose typography (CW-1140)', () => {
     'app/components/chat/ChatMessageContent.vue',
     'app/components/CalendarNoteModal.vue',
     'app/pages/report/[id].vue',
-    'app/pages/settings/changelog.vue',
+    'app/components/ReleaseNoteContent.vue',
     'app/pages/documentation/[...slug].vue',
     'app/pages/issues/[id].vue',
     'app/pages/admin/issues/[id].vue'

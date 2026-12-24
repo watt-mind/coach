@@ -27,16 +27,6 @@
         </div>
         <div class="flex flex-wrap gap-2">
           <UButton
-            to="/settings/changelog"
-            color="neutral"
-            variant="outline"
-            icon="i-ph-list-bullets-bold"
-            size="sm"
-            class="self-start font-semibold shrink-0 sm:self-auto"
-          >
-            {{ t('dev_button_changelog') }}
-          </UButton>
-          <UButton
             to="/settings/release-notes"
             color="neutral"
             variant="outline"
