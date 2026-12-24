@@ -100,6 +100,7 @@
           :intro="section.intro"
         >
           <PublicRichText
+            v-if="startExperience.startPage.introBody || ownerMode"
             :text="startExperience.startPage.introBody || t('start_default_intro_body')"
           />
         </PublicPageSection>
@@ -727,7 +728,9 @@
   function hasContent(section: any): boolean {
     switch (section.type) {
       case 'intro':
-        return Boolean(startExperience.value?.startPage?.introBody)
+        return Boolean(
+          startExperience.value?.startPage?.introBody || section.headline || section.intro
+        )
       case 'expectations':
         return steps.value.length > 0
       case 'pricing':

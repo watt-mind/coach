@@ -14,7 +14,13 @@
   const { trackPricingView } = useAnalytics()
   const subscriptionsEnabled = useRuntimeConfig().public.subscriptionsEnabled
 
+  const { status } = useAuth()
+  const userStore = useUserStore()
+
   onMounted(() => {
+    // The buttons depend on the plan that somebody signed in already has.
+    if (status.value === 'authenticated') void userStore.fetchUser()
+
     const entryPoint =
       typeof route.query.from === 'string'
         ? route.query.from
@@ -28,8 +34,7 @@
     title: () => t.value('page_meta_title'),
     ogTitle: () => t.value('page_meta_title'),
     description: () => t.value('page_meta_description'),
-    ogDescription: () => t.value('page_meta_description'),
-    ogImage: '/images/og-image.png'
+    ogDescription: () => t.value('page_meta_description')
   })
 </script>
 

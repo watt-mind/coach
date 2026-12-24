@@ -164,6 +164,7 @@
               :weeks="chartWeeks"
               :block-ranges="blockRanges"
               :metric="chartMetric"
+              :label="t('public_progression')"
             />
           </div>
 

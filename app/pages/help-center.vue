@@ -83,7 +83,7 @@
       title: t.value('help_resource_github_title'),
       description: t.value('help_resource_github_desc'),
       icon: 'i-simple-icons-github',
-      to: 'https://github.com/newpush/coach/issues',
+      to: 'https://github.com/watt-mind/coach/issues',
       external: true
     }
   ])

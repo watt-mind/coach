@@ -1,3 +1,4 @@
+import { splitLocalePath } from '#shared/public-locale'
 import {
   ANALYTICS_EVENTS,
   type AcquisitionContext,
@@ -496,6 +497,6 @@ function inferAppSection(path: string): string {
   if (path.startsWith('/analytics')) return 'analytics'
   if (path.startsWith('/coaching')) return 'coaching'
   if (path.startsWith('/profile')) return 'profile'
-  if (path === '/') return 'home'
+  if (splitLocalePath(path).path === '/') return 'home'
   return 'other'
 }

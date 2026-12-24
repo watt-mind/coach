@@ -547,7 +547,8 @@
       .sort((a: any, b: any) => a.order - b.order)
   )
   const canonicalUrl = computed(
-    () => `${runtimeConfig.public.siteUrl || requestUrl.origin}/${props.role}/${slug.value}`
+    () =>
+      `${String(runtimeConfig.public.siteUrl || requestUrl.origin).replace(/\/$/, '')}/${props.role}/${slug.value}`
   )
 
   useSeoMeta({
@@ -654,7 +655,9 @@
           (shows(section, 'showSpecialties') && settings.value.specialties?.length) ||
           (shows(section, 'showCredentials') && settings.value.credentials?.length) ||
           (shows(section, 'showSocialProof') && testimonials.value.length) ||
-          content.trustBullets?.length
+          content.trustBullets?.length ||
+          section.headline ||
+          section.intro
         )
       case 'about':
       case 'story':

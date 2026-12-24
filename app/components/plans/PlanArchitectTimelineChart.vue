@@ -1,6 +1,6 @@
 <template>
   <div class="h-[320px] w-full">
-    <Chart type="bar" :data="chartData" :options="chartOptions" />
+    <Chart type="bar" :aria-label="label" :data="chartData" :options="chartOptions" />
   </div>
 </template>
 
@@ -42,6 +42,8 @@
   type ChartMetric = 'tss' | 'minutes'
 
   const props = defineProps<{
+    /** What the chart shows, for screen readers. */
+    label?: string
     metric: ChartMetric
     selectedWeekId?: string | null
     weeks: Array<{

@@ -114,7 +114,7 @@
     },
     {
       id: 'github',
-      to: 'https://github.com/newpush/coach/issues',
+      to: 'https://github.com/watt-mind/coach/issues',
       external: true,
       icon: 'i-simple-icons-github'
     },

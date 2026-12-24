@@ -22,11 +22,8 @@
     ogTitle: () => t.value('login.seo_og_title'),
     description: () => t.value('login.seo_description'),
     ogDescription: () => t.value('login.seo_description'),
-    ogImage: '/images/og-image.png',
-    twitterCard: 'summary_large_image',
     twitterTitle: () => t.value('login.seo_og_title'),
-    twitterDescription: () => t.value('login.seo_description'),
-    twitterImage: '/images/og-image.png'
+    twitterDescription: () => t.value('login.seo_description')
   })
 
   const pending = ref<AuthProvider | null>(null)

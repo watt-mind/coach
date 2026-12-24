@@ -7,7 +7,7 @@ import {
 } from '#shared/public-locale'
 
 /**
- * Canonical address and language versions of the public page on screen, and a language that
+ * Canonical address, preview picture and language versions of the public page on screen, and a language that
  * follows the address when somebody goes back and forth between two versions.
  * Pages without language versions set their own canonical link.
  */
@@ -34,6 +34,13 @@ export function usePublicPageHead() {
         }))
       ]
     }
+  })
+
+  // Link previews need the whole address. Pages with a picture of their own replace it.
+  useSeoMeta({
+    ogImage: `${origin}/images/og-image.png`,
+    twitterImage: `${origin}/images/og-image.png`,
+    twitterCard: 'summary_large_image'
   })
 
   watch(

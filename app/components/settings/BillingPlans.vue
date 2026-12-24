@@ -3,6 +3,8 @@
     <div class="flex flex-wrap justify-center items-center gap-4">
       <div class="inline-flex items-center gap-1 bg-elevated rounded-xl border border-default p-1">
         <button
+          type="button"
+          :aria-pressed="billingInterval === 'monthly'"
           :class="[
             'min-h-11 rounded-lg px-3 sm:px-5 text-sm font-semibold transition-colors',
             billingInterval === 'monthly'
@@ -18,6 +20,8 @@
           {{ t('billing.monthly') }}
         </button>
         <button
+          type="button"
+          :aria-pressed="billingInterval === 'annual'"
           :class="[
             'min-h-11 rounded-lg px-3 sm:px-5 text-sm font-semibold transition-colors flex items-center gap-2',
             billingInterval === 'annual'
@@ -33,7 +37,7 @@
           {{ t('billing.annual') }}
           <span
             v-if="billingInterval !== 'annual' && toggleSavings"
-            class="max-[359px]:hidden text-2xs bg-primary/10 text-primary px-2 py-0.5 rounded-full border border-primary/25"
+            class="max-[359px]:hidden text-2xs bg-default text-primary px-2 py-0.5 rounded-full border border-primary/25"
           >
             {{ t('billing.save_pct', { pct: toggleSavings }) }}
           </span>
@@ -42,6 +46,8 @@
 
       <div class="inline-flex items-center gap-1 bg-elevated rounded-xl border border-default p-1">
         <button
+          type="button"
+          :aria-pressed="currency === 'usd'"
           :class="[
             'min-h-11 rounded-lg px-3.5 text-sm font-semibold transition-colors',
             currency === 'usd'
@@ -57,6 +63,8 @@
           USD
         </button>
         <button
+          type="button"
+          :aria-pressed="currency === 'eur'"
           :class="[
             'min-h-11 rounded-lg px-3.5 text-sm font-semibold transition-colors',
             currency === 'eur'
@@ -174,7 +182,7 @@
             class="min-h-11"
             :color="isPrimaryPlan(plan) ? 'primary' : 'neutral'"
             :variant="isPrimaryPlan(plan) ? 'solid' : 'outline'"
-            :disabled="isCurrentPlan(plan) || loading"
+            :disabled="isCurrentPlan(plan) || loading || isAccountUnknown"
             @click.stop="handlePlanSelect(plan)"
           >
             {{ getButtonLabel(plan) }}
@@ -356,6 +364,9 @@
       .filter((plan): plan is PricingPlan => Boolean(plan))
   })
 
+  /** Signed in, but which plan they have is not loaded: a button could offer the wrong change. */
+  const isAccountUnknown = computed(() => status.value === 'authenticated' && !userStore.user)
+
   function isCurrentTier(plan: PricingPlan): boolean {
     if (!userStore.user || status.value !== 'authenticated') return false
     return userStore.user.subscriptionTier?.toLowerCase() === plan.key
@@ -425,6 +436,7 @@
         ? translate('btn.downgrade_free')
         : translate('btn.switch_supporter')
     }
+    if (plan.key === 'free') return translate('btn.current_plan')
     // Same tier, different interval — a switch, not a no-op.
     return billingInterval.value === 'annual'
       ? translate('billing.annual')

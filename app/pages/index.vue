@@ -22,11 +22,8 @@
     ogTitle: () => t.value('seo_title'),
     description: () => t.value('seo_description'),
     ogDescription: () => t.value('seo_description'),
-    ogImage: '/images/og-image.png',
-    twitterCard: 'summary_large_image',
     twitterTitle: () => t.value('seo_title'),
-    twitterDescription: () => t.value('seo_description'),
-    twitterImage: '/images/og-image.png'
+    twitterDescription: () => t.value('seo_description')
   })
 
   const route = useRoute()

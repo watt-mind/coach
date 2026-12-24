@@ -22,7 +22,7 @@
     { key: 'docs_index_coach_guides', to: '/documentation/coaches' },
     { key: 'docs_index_api_reference', to: '/documentation/developers/api-reference' },
     { key: 'docs_index_faq', to: '/documentation/help/faq' },
-    { key: 'docs_index_github', to: 'https://github.com/newpush/coach' }
+    { key: 'docs_index_github', to: 'https://github.com/watt-mind/coach' }
   ]
 </script>
 
