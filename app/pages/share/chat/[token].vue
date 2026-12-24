@@ -55,7 +55,10 @@
   })
 
   useHead({
-    title: pageTitle,
+    title: () =>
+      chatData.value
+        ? t.value('chat_meta_title', { name: chatData.value.name || t.value('chat_title_name') })
+        : t.value('chat_meta_title_fallback'),
     meta: [
       { name: 'description', content: pageDescription },
       { property: 'og:title', content: pageTitle },
@@ -68,80 +71,28 @@
 </script>
 
 <template>
-  <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-    <div v-if="loading" class="flex items-center justify-center py-12">
-      <div class="text-center">
-        <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500" />
-        <p class="mt-4 text-sm text-gray-600 dark:text-gray-400">{{ t('chat_loading') }}</p>
-      </div>
-    </div>
+  <div>
+    <SharePageState v-if="loading" loading :message="t('chat_loading')" />
+    <SharePageState v-else-if="error" :message="error" />
 
-    <div v-else-if="error" class="text-center py-12">
-      <div class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-8 max-w-md mx-auto">
-        <UIcon name="i-ph-warning-bold" class="w-12 h-12 text-red-500 mx-auto mb-4" />
-        <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-2">
-          {{ t('common_unavailable') }}
-        </h3>
-        <p class="text-gray-600 dark:text-gray-400 mb-6">{{ error }}</p>
-        <UButton to="/" color="primary" variant="solid">{{ t('common_go_home') }}</UButton>
-      </div>
-    </div>
-
-    <div v-else-if="chatData" class="space-y-6">
-      <div
-        class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-200 dark:border-gray-700"
+    <template v-else-if="chatData">
+      <SharePageHeader
+        :byline="chatData.user?.name || t('common_default_user')"
+        :image="chatData.user?.image || null"
+        :name="chatData.user?.name || t('common_user')"
+        :title="chatData.name || t('chat_default_title')"
       >
-        <div class="flex items-center gap-3 mb-4">
-          <UAvatar
-            :src="chatData.user?.image || undefined"
-            :alt="chatData.user?.name || t('common_user')"
-            size="sm"
-          />
-          <div>
-            <span class="text-sm font-medium text-gray-900 dark:text-white">
-              {{ chatData.user?.name || t('common_default_user') }}
-            </span>
-            <p class="text-xs text-gray-500 dark:text-gray-400">
-              {{ t('chat_shared_from', { date: formatDate(chatData.createdAt) }) }}
-            </p>
-          </div>
-        </div>
-        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">
-          {{ chatData.name || t('chat_default_title') }}
-        </h1>
-      </div>
+        <span>{{ t('chat_shared_from', { date: formatDate(chatData.createdAt) }) }}</span>
+      </SharePageHeader>
 
-      <div class="space-y-8 py-4">
-        <div v-for="message in chatData.messages" :key="message.id" class="flex flex-col">
-          <div
-            :class="[
-              'flex items-start gap-3 max-w-[90%] sm:max-w-[80%]',
-              message.role === 'user' ? 'self-end flex-row-reverse' : 'self-start'
-            ]"
-          >
-            <UAvatar
-              v-if="message.role === 'assistant'"
-              src="/media/logo.webp"
-              alt="Coach Watts"
-              size="sm"
-              class="flex-shrink-0 mt-1"
-            />
-            <UAvatar
-              v-else
-              :src="chatData.user?.image || undefined"
-              :alt="chatData.user?.name || t('common_user')"
-              size="sm"
-              class="flex-shrink-0 mt-1"
-            />
-
+      <div class="public-wrap py-6 lg:py-10">
+        <div class="max-w-3xl space-y-6 rounded-xl border border-default bg-default p-4 sm:p-6">
+          <div v-for="message in chatData.messages" :key="message.id" class="flex flex-col">
             <div
-              :class="[
-                'p-4 rounded-2xl text-sm shadow-sm',
-                message.role === 'user'
-                  ? 'bg-primary-500 text-white rounded-tr-none'
-                  : 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white border border-gray-100 dark:border-gray-700 rounded-tl-none'
-              ]"
+              v-if="message.role === 'user'"
+              class="max-w-[85%] self-end rounded-xl rounded-tr-lg bg-accented px-4 py-2 text-sm text-highlighted"
             >
+              <span class="sr-only">{{ chatData.user?.name || t('common_default_user') }}</span>
               <ChatMessageContent
                 :message="message"
                 :show-tools="false"
@@ -149,9 +100,20 @@
                 :show-approvals="false"
               />
             </div>
+            <div v-else class="flex items-start gap-3">
+              <UAvatar src="/media/logo.webp" alt="Coach Watts" size="sm" class="mt-1 shrink-0" />
+              <div class="min-w-0 flex-1 text-sm text-default">
+                <ChatMessageContent
+                  :message="message"
+                  :show-tools="false"
+                  :show-charts="false"
+                  :show-approvals="false"
+                />
+              </div>
+            </div>
           </div>
         </div>
       </div>
-    </div>
+    </template>
   </div>
 </template>

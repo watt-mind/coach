@@ -341,7 +341,7 @@
 
   const routeParam = computed(() => String(route.params.id || ''))
   const isUuid = computed(() => UUID_RE.test(routeParam.value))
-  const layoutName = computed(() => (isUuid.value ? 'default' : 'home'))
+  const layoutName = computed(() => (isUuid.value ? 'default' : 'public'))
   const campaignSlug = computed(() => {
     const value = route.query.campaign
     return typeof value === 'string' ? value : null
@@ -363,7 +363,7 @@
       return { title: t.value('page_detail_title') }
     }
     return {
-      title: `${event.value.title} | Coach Watts`,
+      title: event.value.title,
       meta: [
         {
           name: 'description',

@@ -1,13 +1,7 @@
 {
-  "coach_output": "Según tu perfil, respondes mejor al descanso cuando la HRV cae por debajo de 40 ms. Hoy descansamos.",
   "context_desc": "La mayoría de las plataformas analizan un entrenamiento de forma aislada. Coach Watts lo analiza en el contexto de todo tu historial, tu nutrición y tu recuperación.",
   "context_title": "El contexto manda.",
-  "data_nutrition": "Nutrición",
-  "data_wellness": "Bienestar",
-  "data_workouts": "Entrenamientos",
-  "description": "No solo contamos pasos. Coach Watts utiliza un proceso de IA multicapa para construir un «gemelo digital» de tu fisiología.",
-  "engine": "MOTOR DE DATOS",
-  "engine_sub": "Unificación y seguridad",
+  "cta": "Crea tu perfil",
   "feat1_desc": "Unificamos los datos de todas tus fuentes conectadas en una vista única y completa. Esto soluciona el problema de los datos fragmentados.",
   "feat1_title": "Vista de datos unificada",
   "feat2_desc": "Nuestro entrenador de IA analiza cada nuevo entrenamiento para extraer información cualitativa (p. ej., «El atleta tuvo dificultades con la potencia en el tercer intervalo debido a una posible fatiga»).",
@@ -16,13 +10,7 @@
   "feat3_title": "Tu gemelo digital",
   "feat4_desc": "Cuando se ejecuta el Daily Coach, lee el perfil del atleta, no solo los datos brutos. Esto le permite decir «Tu recuperación es baja y, según tu historial, enfermas cuando entrenas en este estado», en lugar de simplemente «La HRV es baja».",
   "feat4_title": "Coaching holístico",
-  "headline": "El cerebro detrás del rendimiento",
-  "label": "LO ÚLTIMO",
-  "nutrition_analysis": "ANÁLISIS NUTRICIONAL",
-  "twin_fatigue": "Fatiga: Alta",
-  "twin_fitness": "Forma física: 8,5/10",
-  "twin_title": "GEMELO DIGITAL DEL ATLETA",
-  "twin_trend": "Tendencia: en pico",
-  "updating": "Actualizando estado...",
-  "workout_analysis": "ANÁLISIS DE ENTRENAMIENTO"
+  "headline": "Cómo funciona Coach Watts",
+  "meta_description": "Cómo Coach Watts convierte tus datos de entrenamiento, nutrición y recuperación en coaching.",
+  "meta_title": "Cómo funciona Coach Watts"
 }

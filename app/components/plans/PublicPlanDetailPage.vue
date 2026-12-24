@@ -1,636 +1,254 @@
 <template>
-  <div class="relative overflow-hidden bg-default/50">
-    <div class="absolute inset-x-0 top-0 h-[30rem] border-b border-default/10 bg-default/5"></div>
+  <div>
+    <section class="brand-surface bg-default">
+      <div class="public-wrap py-10 lg:py-16">
+        <USkeleton v-if="pending" class="h-72 rounded-xl" />
 
-    <div class="relative mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-      <div class="mb-6 flex flex-wrap items-center gap-2 text-sm text-muted">
-        <NuxtLink to="/" class="transition-colors hover:text-primary">{{
-          t('public_home')
-        }}</NuxtLink>
-        <span>/</span>
-        <NuxtLink to="/training-plans" class="transition-colors hover:text-primary">
-          {{ t('public_training_plans') }}
-        </NuxtLink>
-        <template v-if="plan?.primarySport && sportBrowsePath">
-          <span>/</span>
-          <NuxtLink :to="sportBrowsePath" class="transition-colors hover:text-primary">
-            {{ sportLabel }}
-          </NuxtLink>
+        <template v-else-if="!plan">
+          <h1 class="public-title">{{ t('public_plan_not_found') }}</h1>
+          <p class="public-lead mt-4">{{ t('public_plan_removed') }}</p>
+          <UButton to="/training-plans" size="lg" class="mt-6 min-h-11">{{
+            t('public_browse_all_plans')
+          }}</UButton>
         </template>
-        <template v-if="plan?.sportSubtype && subtypeBrowsePath">
-          <span>/</span>
-          <NuxtLink :to="subtypeBrowsePath" class="transition-colors hover:text-primary">
-            {{ label('subtype', plan.sportSubtype) }}
-          </NuxtLink>
-        </template>
-        <template v-if="plan?.name">
-          <span>/</span>
-          <span class="text-highlighted">{{ plan.name }}</span>
-        </template>
-      </div>
 
-      <div v-if="pending" class="space-y-6">
-        <USkeleton class="h-28 w-full rounded-[2rem]" />
-        <USkeleton class="h-[520px] w-full rounded-[2rem]" />
-      </div>
+        <template v-else>
+          <PublicBreadcrumbs :items="crumbs" />
+          <h1 class="public-title [overflow-wrap:anywhere]">{{ plan.name }}</h1>
+          <p v-if="plan.publicHeadline" class="public-lead mt-4">{{ plan.publicHeadline }}</p>
 
-      <div
-        v-else-if="!plan"
-        class="rounded-[2rem] border border-default/70 bg-default/80 p-12 text-center"
-      >
-        <h1 class="text-2xl font-black tracking-tight text-highlighted">
-          {{ t('public_plan_not_found') }}
-        </h1>
-        <p class="mt-3 text-sm text-muted">
-          {{ t('public_plan_removed') }}
-        </p>
-        <UButton to="/training-plans" color="primary" class="mt-6">{{
-          t('public_browse_plans')
-        }}</UButton>
-      </div>
+          <component
+            :is="coachPath ? NuxtLink : 'p'"
+            :to="coachPath || undefined"
+            class="mt-4 inline-flex min-h-11 items-center gap-3"
+          >
+            <UAvatar
+              :src="plan.author?.image || undefined"
+              :alt="plan.author?.displayName"
+              size="md"
+            />
+            <span :class="{ 'underline underline-offset-4': coachPath }">{{
+              t('public_by_author', { name: plan.author?.displayName })
+            }}</span>
+          </component>
 
-      <div v-else class="space-y-8">
-        <section
-          class="overflow-hidden rounded-[2.2rem] border border-default/70 bg-default shadow-sm"
-        >
-          <div class="p-6 sm:p-8 lg:p-10">
-            <div class="flex flex-wrap gap-2">
-              <UBadge color="primary" variant="soft">{{ sportLabel }}</UBadge>
-              <UBadge v-if="plan.sportSubtype" color="neutral" variant="soft">{{
-                label('subtype', plan.sportSubtype)
-              }}</UBadge>
-              <UBadge v-if="skillLabel" color="neutral" variant="soft">{{ skillLabel }}</UBadge>
-              <UBadge :color="plan.accessState === 'FREE' ? 'success' : 'warning'" variant="soft">
-                {{
-                  plan.accessState === 'FREE' ? t('public_free') : t('public_restricted_preview')
-                }}
-              </UBadge>
-              <UBadge v-if="plan.goalLabel" color="neutral" variant="soft">{{
-                plan.goalLabel
-              }}</UBadge>
-            </div>
+          <PublicFacts :items="facts" class="mt-6" />
 
-            <h1
-              class="mt-4 max-w-4xl text-3xl font-black tracking-tight text-highlighted sm:text-4xl lg:text-5xl"
+          <div class="mt-8 flex flex-col gap-4 lg:flex-row lg:items-center lg:gap-6">
+            <UButton
+              v-if="plan.fullAccess"
+              :to="startPath"
+              size="lg"
+              class="min-h-12 shrink-0 justify-center px-6 text-base font-semibold"
+              >{{ session ? t('public_open_library') : t('public_start_free') }}</UButton
             >
-              {{ plan.name }}
-            </h1>
-            <p
-              v-if="plan.publicHeadline"
-              class="mt-3 max-w-3xl text-base leading-7 text-muted sm:text-lg"
-            >
-              {{ plan.publicHeadline }}
+            <p class="max-w-[62ch] text-muted">
+              {{
+                plan.fullAccess
+                  ? t(session ? 'public_how_to_start_member' : 'public_how_to_start', {
+                      tab: $t({ key: 'plans_tab_public', ns: 'library' })
+                    })
+                  : t('public_restricted_text')
+              }}
             </p>
+          </div>
+        </template>
+      </div>
+    </section>
 
-            <div class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <div
-                class="rounded-2xl border border-default/60 bg-muted/5 p-3 transition-colors hover:bg-muted/10"
-              >
-                <div
-                  class="text-[9px] font-black uppercase tracking-[0.18em] text-muted leading-none"
+    <template v-if="plan">
+      <section v-if="plan.blocks?.length" class="public-section">
+        <div class="public-wrap">
+          <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+            <h2 class="public-heading">
+              {{ plan.previewMode ? t('public_sample_weeks') : t('public_week_example') }}
+            </h2>
+            <UButton
+              v-if="plan.blocks.length > 1"
+              color="neutral"
+              variant="outline"
+              size="lg"
+              class="min-h-11"
+              @click="allExpanded ? collapseAllBlocks() : expandAllBlocks()"
+            >
+              {{ allExpanded ? t('public_collapse_all') : t('public_expand_all') }}
+            </UButton>
+          </div>
+
+          <div class="mt-8 space-y-4">
+            <div
+              v-for="block in plan.blocks"
+              :key="block.id"
+              class="rounded-xl border border-default bg-default"
+            >
+              <h3>
+                <button
+                  type="button"
+                  class="flex w-full items-center justify-between gap-4 rounded-xl p-5 text-left"
+                  :aria-expanded="isBlockExpanded(block.id)"
+                  @click="toggleBlock(block.id)"
                 >
-                  {{ t('public_length') }}
-                </div>
-                <div class="mt-1.5 text-base font-bold text-highlighted">
-                  {{ t('architect_weeks_lower', { count: plan.lengthWeeks || 0 }) }}
-                </div>
-              </div>
-              <div
-                class="rounded-2xl border border-default/60 bg-muted/5 p-3 transition-colors hover:bg-muted/10"
-              >
+                  <span class="min-w-0">
+                    <span class="block text-xl font-semibold text-highlighted">{{
+                      block.name
+                    }}</span>
+                    <span class="mt-1 block text-sm text-muted tabular-nums">{{
+                      blockSummary(block)
+                    }}</span>
+                  </span>
+                  <UIcon
+                    name="i-ph-caret-down-bold"
+                    class="size-5 shrink-0 text-muted transition-transform"
+                    :class="{ 'rotate-180': isBlockExpanded(block.id) }"
+                  />
+                </button>
+              </h3>
+
+              <div v-if="isBlockExpanded(block.id) && block.weeks.length" class="px-5 pb-5">
                 <div
-                  class="text-[9px] font-black uppercase tracking-[0.18em] text-muted leading-none"
+                  v-if="block.weeks.length > 1"
+                  class="flex flex-wrap gap-2"
+                  role="group"
+                  :aria-label="block.name"
                 >
-                  {{ t('public_days_week') }}
+                  <UButton
+                    v-for="week in block.weeks"
+                    :key="week.id"
+                    color="neutral"
+                    :variant="selectedWeekIdMap[block.id] === week.id ? 'solid' : 'outline'"
+                    :aria-pressed="selectedWeekIdMap[block.id] === week.id"
+                    class="min-h-11 lg:min-h-9"
+                    @click="selectedWeekIdMap[block.id] = week.id"
+                    >{{ t('dashboard_week_number', { number: week.weekNumber }) }}</UButton
+                  >
                 </div>
-                <div class="mt-1.5 text-base font-bold text-highlighted">
-                  {{ plan.daysPerWeek || t('public_flexible') }}
-                </div>
-              </div>
-              <div
-                class="rounded-2xl border border-default/60 bg-muted/5 p-3 transition-colors hover:bg-muted/10"
-              >
-                <div
-                  class="text-[9px] font-black uppercase tracking-[0.18em] text-muted leading-none"
-                >
-                  {{ t('public_skill') }}
-                </div>
-                <div class="mt-1.5 text-base font-bold text-highlighted">
-                  {{ skillLabel || t('public_not_specified') }}
-                </div>
-              </div>
-              <div
-                class="rounded-2xl border border-default/60 bg-muted/5 p-3 transition-colors hover:bg-muted/10"
-              >
-                <div
-                  class="text-[9px] font-black uppercase tracking-[0.18em] text-muted leading-none"
-                >
-                  {{ t('public_language') }}
-                </div>
-                <div class="mt-1.5 text-base font-bold text-highlighted">
-                  {{ label('language', plan.planLanguage || 'English') }}
-                </div>
+
+                <template v-if="getSelectedWeek(block)">
+                  <p class="mt-5 text-sm text-muted tabular-nums">
+                    <span class="font-semibold text-highlighted">{{
+                      t('dashboard_week_number', { number: getSelectedWeek(block).weekNumber })
+                    }}</span>
+                    {{ weekSummary(getSelectedWeek(block)) }}
+                  </p>
+                  <p v-if="getSelectedWeek(block).focus" class="mt-1 max-w-[70ch]">
+                    {{ getSelectedWeek(block).focus }}
+                  </p>
+                  <PublicPlanWeek :week="getSelectedWeek(block)" class="mt-4" />
+                </template>
               </div>
             </div>
           </div>
-        </section>
+        </div>
+      </section>
 
-        <div class="grid gap-8 xl:grid-cols-[minmax(0,1.6fr)_360px]">
-          <div class="space-y-6">
-            <!-- Progression Chart -->
-            <section
-              class="rounded-[2rem] border border-default/70 bg-default p-6 shadow-sm sm:p-8"
-            >
-              <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-6">
-                <div>
-                  <h2 class="text-2xl font-black tracking-tight text-highlighted">
-                    {{ t('public_progression') }}
-                  </h2>
-                  <p class="mt-1 text-sm text-muted">{{ t('public_progression_help') }}</p>
-                </div>
-                <div class="flex rounded-lg border border-default/70 p-1 bg-muted/5">
-                  <button
-                    class="px-3 py-1 text-xs font-bold rounded-md transition-colors"
-                    :class="
-                      chartMetric === 'tss'
-                        ? 'bg-default text-primary shadow-sm'
-                        : 'text-muted hover:text-highlighted'
-                    "
-                    @click="
-                      () => {
-                        chartMetric = 'tss'
-                      }
-                    "
-                  >
-                    TSS
-                  </button>
-                  <button
-                    class="px-3 py-1 text-xs font-bold rounded-md transition-colors"
-                    :class="
-                      chartMetric === 'minutes'
-                        ? 'bg-default text-primary shadow-sm'
-                        : 'text-muted hover:text-highlighted'
-                    "
-                    @click="
-                      () => {
-                        chartMetric = 'minutes'
-                      }
-                    "
-                  >
-                    {{ t('wizard_duration') }}
-                  </button>
-                </div>
-              </div>
-
-              <div class="h-[340px] w-full">
-                <PlanArchitectTimelineChart
-                  v-if="chartWeeks.length"
-                  :weeks="chartWeeks"
-                  :block-ranges="blockRanges"
-                  :metric="chartMetric"
-                />
-              </div>
-            </section>
-
-            <!-- Detailed Schedule -->
-            <section
-              class="rounded-[2rem] border border-default/70 bg-default p-6 shadow-sm sm:p-8"
-            >
-              <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <h2 class="text-2xl font-black tracking-tight text-highlighted">
-                    {{ plan.previewMode ? t('public_sample_weeks') : t('public_plan_structure') }}
-                  </h2>
-                  <p class="mt-1 text-sm text-muted">
-                    {{
-                      plan.previewMode
-                        ? t('public_sample_weeks_help')
-                        : t('public_full_structure_help')
-                    }}
-                  </p>
-                </div>
-                <div class="flex items-center gap-2">
-                  <UButton
-                    size="xs"
-                    color="neutral"
-                    variant="ghost"
-                    @click="
-                      () => {
-                        void expandAllBlocks()
-                      }
-                    "
-                  >
-                    {{ t('public_expand_all') }}
-                  </UButton>
-                  <UButton
-                    size="xs"
-                    color="neutral"
-                    variant="ghost"
-                    @click="
-                      () => {
-                        void collapseAllBlocks()
-                      }
-                    "
-                  >
-                    {{ t('public_collapse_all') }}
-                  </UButton>
-                  <UBadge color="neutral" variant="soft">{{
-                    t('public_weeks_shown', { count: visibleWeekCount })
-                  }}</UBadge>
-                </div>
-              </div>
-
-              <div class="mt-6 space-y-4">
-                <div
-                  v-for="block in plan.blocks"
-                  :key="block.id"
-                  class="overflow-hidden rounded-[1.5rem] border border-default/70"
+      <section v-if="chartWeeks.length" class="public-section bg-default">
+        <div class="public-wrap grid gap-x-16 gap-y-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center justify-between gap-4">
+              <h2 class="public-heading">{{ t('public_progression') }}</h2>
+              <div class="flex gap-2">
+                <UButton
+                  v-for="metric in ['tss', 'minutes'] as const"
+                  :key="metric"
+                  color="neutral"
+                  :variant="chartMetric === metric ? 'solid' : 'outline'"
+                  :aria-pressed="chartMetric === metric"
+                  class="min-h-11 lg:min-h-9"
+                  @click="chartMetric = metric"
+                  >{{ metric === 'tss' ? 'TSS' : t('wizard_duration') }}</UButton
                 >
-                  <button
-                    class="flex w-full items-center justify-between p-5 text-left transition-colors hover:bg-muted/5"
-                    :class="
-                      isBlockExpanded(block.id)
-                        ? 'bg-muted/5 border-b border-default/70'
-                        : 'bg-default'
-                    "
-                    @click="
-                      () => {
-                        void toggleBlock(block.id)
-                      }
-                    "
-                  >
-                    <div class="flex items-center gap-4">
-                      <div
-                        class="h-10 w-1 rounded-full"
-                        :style="{ backgroundColor: getBlockTypeColor(block.type) }"
-                      />
-                      <div>
-                        <h3 class="text-xl font-bold text-highlighted">{{ block.name }}</h3>
-                        <div class="flex items-center gap-2 text-sm text-muted">
-                          <span>{{ blockTypeLabel(block.type) }}</span>
-                          <span>•</span>
-                          <span>{{
-                            t('architect_weeks_lower', { count: block.weeks.length })
-                          }}</span>
-                        </div>
-                      </div>
-                    </div>
-                    <div class="flex items-center gap-4">
-                      <div class="hidden text-right sm:block">
-                        <div class="text-xs font-bold uppercase tracking-wider text-muted">
-                          {{ t('public_block_totals') }}
-                        </div>
-                        <div class="text-sm font-medium text-highlighted">
-                          {{ getBlockTss(block) }} TSS •
-                          {{ formatDuration(getBlockMinutes(block) * 60) }}
-                        </div>
-                      </div>
-                      <UIcon
-                        name="i-ph-caret-down-bold"
-                        class="h-5 w-5 text-muted transition-transform duration-200"
-                        :class="{ 'rotate-180': isBlockExpanded(block.id) }"
-                      />
-                    </div>
-                  </button>
-
-                  <div v-if="isBlockExpanded(block.id)" class="bg-muted/5 p-5">
-                    <UTabs
-                      v-model="selectedWeekIdMap[block.id]"
-                      :items="
-                        block.weeks.map((week: any) => ({
-                          label: t('dashboard_week_number', { number: week.weekNumber }),
-                          value: week.id,
-                          icon: plan.sampleWeekIds.includes(week.id) ? 'i-ph-star-bold' : undefined
-                        }))
-                      "
-                      variant="pill"
-                      color="neutral"
-                      class="w-full"
-                    >
-                      <template #content>
-                        <div
-                          v-if="getSelectedWeek(block)"
-                          class="mt-4 rounded-[1.25rem] border border-default/60 bg-default p-5 shadow-sm"
-                        >
-                          <div class="flex items-center justify-between gap-3">
-                            <div>
-                              <div class="text-lg font-bold text-highlighted">
-                                {{
-                                  t('public_week_overview', {
-                                    number: getSelectedWeek(block).weekNumber
-                                  })
-                                }}
-                              </div>
-                              <div class="mt-1 text-sm text-muted">
-                                {{ weekDateRange(getSelectedWeek(block)) }}
-                              </div>
-                            </div>
-                            <div class="flex items-center gap-3">
-                              <UBadge
-                                v-if="plan.sampleWeekIds.includes(getSelectedWeek(block).id)"
-                                color="warning"
-                                variant="soft"
-                              >
-                                {{ t('public_sample_week') }}
-                              </UBadge>
-                              <div class="text-sm font-black text-primary tabular-nums">
-                                {{ getSelectedWeek(block).tssTarget }} TSS
-                              </div>
-                            </div>
-                          </div>
-
-                          <p
-                            v-if="getSelectedWeek(block).focus"
-                            class="mt-4 text-base leading-7 text-muted border-l-2 border-primary/20 pl-4"
-                          >
-                            {{ getSelectedWeek(block).focus }}
-                          </p>
-
-                          <div class="mt-6 grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-                            <div
-                              v-for="workout in getSelectedWeek(block).workouts"
-                              :key="workout.id"
-                              class="rounded-xl border border-default/50 bg-muted/5 px-4 py-4 transition-colors hover:bg-muted/10"
-                            >
-                              <div class="flex items-center justify-between mb-2.5">
-                                <UiSportIcon :type="workout.type" size="sm" />
-                                <div
-                                  class="text-[10px] font-black uppercase tracking-wider text-muted"
-                                >
-                                  {{ dayLabel(workout.dayIndex) }}
-                                </div>
-                              </div>
-
-                              <div class="font-bold text-highlighted leading-tight mb-2">
-                                {{ workout.title }}
-                              </div>
-
-                              <div class="flex items-center gap-2 text-xs text-muted">
-                                <span class="font-medium">{{
-                                  workout.type ? typeLabel(workout.type) : t('dashboard_workout')
-                                }}</span>
-                                <template v-if="workout.durationSec || workout.tss">
-                                  <span>•</span>
-                                  <span v-if="workout.durationSec">{{
-                                    formatDuration(workout.durationSec)
-                                  }}</span>
-                                  <span v-if="workout.tss">{{ Math.round(workout.tss) }} TSS</span>
-                                </template>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </template>
-                    </UTabs>
-                  </div>
-                </div>
               </div>
-            </section>
-
-            <section
-              class="rounded-[2rem] border border-default/70 bg-default p-6 shadow-sm sm:p-8"
-            >
-              <h2 class="text-2xl font-black tracking-tight text-highlighted">
-                {{ t('dashboard_overview') }}
-              </h2>
-              <p class="mt-4 whitespace-pre-wrap text-base leading-8 text-muted">
-                {{ plan.publicDescription || plan.description }}
-              </p>
-            </section>
-
-            <section
-              v-if="plan.methodology"
-              class="rounded-[2rem] border border-default/70 bg-default p-6 shadow-sm sm:p-8"
-            >
-              <h2 class="text-2xl font-black tracking-tight text-highlighted">
-                {{ t('public_methodology') }}
-              </h2>
-              <p class="mt-4 whitespace-pre-wrap text-base leading-8 text-muted">
-                {{ plan.methodology }}
-              </p>
-            </section>
-
-            <section
-              v-if="plan.whoItsFor || plan.equipmentTags?.length"
-              class="rounded-[2rem] border border-default/70 bg-default p-6 shadow-sm sm:p-8"
-            >
-              <h2 class="text-2xl font-black tracking-tight text-highlighted">
-                {{ t('public_who_this_is_for') }}
-              </h2>
-              <p
-                v-if="plan.whoItsFor"
-                class="mt-4 whitespace-pre-wrap text-base leading-8 text-muted"
-              >
-                {{ plan.whoItsFor }}
-              </p>
-              <div v-if="plan.equipmentTags?.length" class="mt-5 flex flex-wrap gap-2">
-                <UBadge v-for="tag in plan.equipmentTags" :key="tag" color="neutral" variant="soft">
-                  {{ tag }}
-                </UBadge>
-              </div>
-            </section>
-
-            <section
-              v-if="plan.accessState === 'RESTRICTED'"
-              class="rounded-[2rem] border border-warning/40 bg-warning/10 p-6 shadow-sm"
-            >
-              <h2 class="text-xl font-black tracking-tight text-highlighted">
-                {{ t('public_restricted_preview') }}
-              </h2>
-              <p class="mt-3 text-sm leading-7 text-muted">
-                {{ t('public_restricted_text') }}
-              </p>
-            </section>
-
-            <section
-              v-if="plan.faq"
-              class="rounded-[2rem] border border-default/70 bg-default p-6 shadow-sm sm:p-8"
-            >
-              <h2 class="text-2xl font-black tracking-tight text-highlighted">
-                {{ t('public_faq') }}
-              </h2>
-              <p class="mt-4 whitespace-pre-wrap text-base leading-8 text-muted">{{ plan.faq }}</p>
-            </section>
-
-            <section
-              v-if="plan.extraContent"
-              class="rounded-[2rem] border border-default/70 bg-default p-6 shadow-sm sm:p-8"
-            >
-              <h2 class="text-2xl font-black tracking-tight text-highlighted">
-                {{ t('public_more_details') }}
-              </h2>
-              <p class="mt-4 whitespace-pre-wrap text-base leading-8 text-muted">
-                {{ plan.extraContent }}
-              </p>
-            </section>
+            </div>
+            <PlanArchitectTimelineChart
+              class="mt-8"
+              :weeks="chartWeeks"
+              :block-ranges="blockRanges"
+              :metric="chartMetric"
+            />
           </div>
 
-          <aside class="space-y-5 xl:sticky xl:top-24 xl:self-start">
-            <!-- Coach Card -->
-            <component
-              :is="coachPath ? NuxtLink : 'div'"
-              :to="coachPath || undefined"
-              class="group block rounded-[1.75rem] border border-default/70 bg-default p-5 shadow-sm transition-all hover:border-primary/40 hover:shadow-md"
-            >
-              <div
-                class="text-xs font-black uppercase tracking-[0.22em] text-primary group-hover:text-primary-500 transition-colors"
+          <div v-if="weeklySports.length">
+            <h2 class="text-xl font-semibold text-highlighted">{{ t('public_average_week') }}</h2>
+            <ul class="mt-4">
+              <li
+                v-for="sport in weeklySports"
+                :key="sport.type"
+                class="flex items-center gap-3 border-t border-default py-3"
               >
-                {{ t('public_coach') }}
-              </div>
+                <UiSportIcon :type="sport.type" size="sm" />
+                <span class="min-w-0 flex-1 font-medium text-highlighted">{{
+                  typeLabel(sport.type)
+                }}</span>
+                <span class="text-right text-sm text-muted tabular-nums">{{ sport.text }}</span>
+              </li>
+              <li
+                v-if="!plan.previewMode"
+                class="flex justify-between gap-3 border-t border-default py-3 text-sm"
+              >
+                <span class="text-muted">{{ t('public_total_sessions') }}</span>
+                <span class="font-semibold text-highlighted tabular-nums">{{
+                  totalSessionCount
+                }}</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
 
-              <div class="mt-4 flex items-center gap-3">
-                <UAvatar
-                  :src="plan.author?.image || undefined"
-                  :alt="plan.author?.displayName"
-                  size="lg"
-                  class="ring-2 ring-transparent group-hover:ring-primary/20 transition-all"
-                />
-                <div class="min-w-0">
-                  <div
-                    class="truncate text-base font-bold text-highlighted group-hover:text-primary transition-colors"
-                  >
-                    {{ plan.author?.displayName }}
-                  </div>
-                  <div v-if="plan.author?.coachingBrand" class="truncate text-xs text-muted">
-                    {{ plan.author.coachingBrand }}
-                  </div>
-                </div>
-              </div>
+      <section class="public-section">
+        <div class="public-wrap">
+          <div
+            v-for="text in texts"
+            :key="text.title"
+            class="grid gap-x-12 gap-y-3 border-t border-accented py-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"
+          >
+            <h2 class="text-xl font-semibold text-highlighted">{{ text.title }}</h2>
+            <div>
+              <p v-if="text.body" class="max-w-[70ch] whitespace-pre-wrap">{{ text.body }}</p>
+              <p v-if="text.note" class="mt-3 max-w-[70ch] text-muted">{{ text.note }}</p>
+            </div>
+          </div>
 
-              <p v-if="plan.author?.bio" class="mt-4 line-clamp-4 text-xs leading-5 text-muted">
+          <div
+            v-if="hasAuthorDetails"
+            class="grid gap-x-12 gap-y-3 border-t border-accented py-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"
+          >
+            <h2 class="text-xl font-semibold text-highlighted">{{ t('public_about_author') }}</h2>
+            <div>
+              <p class="font-semibold text-highlighted">
+                {{
+                  [plan.author.displayName, plan.author.coachingBrand, plan.author.location]
+                    .filter(Boolean)
+                    .join(' · ')
+                }}
+              </p>
+              <p v-if="plan.author.bio" class="mt-2 max-w-[70ch] whitespace-pre-wrap">
                 {{ plan.author.bio }}
               </p>
-
-              <div class="mt-4 space-y-1.5 text-xs text-muted">
-                <div v-if="plan.author?.location" class="flex items-center gap-1.5">
-                  <UIcon name="i-ph-map-pin-bold" class="h-3.5 w-3.5" />
-                  {{ plan.author.location }}
-                </div>
-                <div
-                  v-if="plan.author?.websiteUrl"
-                  class="flex items-center gap-1.5 truncate text-primary/80 group-hover:text-primary"
-                >
-                  <UIcon name="i-ph-globe-bold" class="h-3.5 w-3.5" />
-                  {{ plan.author.websiteUrl.replace(/^https?:\/\//, '').replace(/\/$/, '') }}
-                </div>
-              </div>
-
-              <div v-if="authorSocialLinks.length" class="mt-4 flex flex-wrap gap-2">
-                <div
-                  v-for="link in authorSocialLinks"
+              <div class="mt-2 flex flex-wrap gap-x-6">
+                <NuxtLink v-if="coachPath" :to="coachPath" :class="linkClass">{{
+                  t('public_view_profile')
+                }}</NuxtLink>
+                <a
+                  v-for="link in authorLinks"
                   :key="`${link.label}-${link.url}`"
-                  class="rounded-full border border-default/60 px-2.5 py-1 text-[10px] font-medium text-muted transition-colors group-hover:border-primary/20"
+                  :href="link.url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  :class="linkClass"
+                  >{{ link.label }}</a
                 >
-                  {{ link.label }}
-                </div>
               </div>
-
-              <div
-                v-if="coachPath"
-                class="mt-5 flex items-center justify-center gap-2 text-xs font-bold text-primary opacity-0 translate-y-2 transition-all group-hover:opacity-100 group-hover:translate-y-0"
-              >
-                <span>{{ t('public_view_profile') }}</span>
-                <UIcon name="i-ph-arrow-right-bold" class="h-3.5 w-3.5" />
-              </div>
-            </component>
-
-            <UCard class="border border-default/70 bg-default shadow-sm">
-              <template #header>
-                <div>
-                  <div class="text-lg font-bold text-highlighted">{{ t('public_snapshot') }}</div>
-                  <p class="mt-1 text-sm text-muted">{{ t('public_snapshot_help') }}</p>
-                </div>
-              </template>
-
-              <dl class="space-y-4">
-                <div class="flex items-center justify-between gap-4">
-                  <dt class="text-xs font-black uppercase tracking-widest text-muted">
-                    {{ t('public_intensity') }}
-                  </dt>
-                  <dd class="text-right text-sm font-bold text-highlighted capitalize">
-                    {{ volumeLabel || t('public_standard') }}
-                  </dd>
-                </div>
-                <div class="flex items-center justify-between gap-4">
-                  <dt class="text-xs font-black uppercase tracking-widest text-muted">
-                    {{ t('public_total_sessions') }}
-                  </dt>
-                  <dd class="text-right text-sm font-bold text-highlighted">
-                    {{ totalSessionCount }}
-                  </dd>
-                </div>
-                <div class="flex items-center justify-between gap-4">
-                  <dt class="text-xs font-black uppercase tracking-widest text-muted">
-                    {{ t('public_weekly_avg') }}
-                  </dt>
-                  <dd class="text-right text-sm font-bold text-highlighted">
-                    {{
-                      t('public_per_week_short', {
-                        value: (totalSessionCount / plan.lengthWeeks).toFixed(1)
-                      })
-                    }}
-                  </dd>
-                </div>
-
-                <div class="pt-4 border-t border-default/10">
-                  <div class="text-[10px] font-black uppercase tracking-[0.2em] text-primary mb-3">
-                    {{ t('public_sport_involvement') }}
-                  </div>
-                  <div class="space-y-2.5">
-                    <div
-                      v-for="sport in sessionBreakdown"
-                      :key="sport.label"
-                      class="flex items-center justify-between group"
-                    >
-                      <div class="flex items-center gap-2">
-                        <UiSportIcon :type="sport.label" size="xs" />
-                        <span
-                          class="text-sm font-medium text-muted group-hover:text-highlighted transition-colors"
-                          >{{ typeLabel(sport.label) }}</span
-                        >
-                      </div>
-                      <div class="flex items-center gap-2">
-                        <div class="text-xs font-bold text-highlighted">{{ sport.count }}</div>
-                        <div class="text-[10px] font-medium text-muted tabular-nums">
-                          ({{ ((sport.count / totalSessionCount) * 100).toFixed(0) }}%)
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </dl>
-            </UCard>
-
-            <UCard class="border border-default/70 bg-default shadow-sm">
-              <template #header>
-                <div>
-                  <div class="text-lg font-bold text-highlighted">
-                    {{ t('public_volume_breakdown') }}
-                  </div>
-                  <p class="mt-1 text-sm text-muted">
-                    {{ t('public_volume_breakdown_help') }}
-                  </p>
-                </div>
-              </template>
-
-              <PlanActivityBreakdownChart
-                v-if="averageWeeklyBreakdown.length"
-                :data="averageWeeklyBreakdown"
-                :metric="chartMetric"
-              />
-              <div v-else class="py-10 text-center text-xs text-muted italic">
-                {{ t('public_breakdown_empty') }}
-              </div>
-            </UCard>
-          </aside>
+            </div>
+          </div>
         </div>
-      </div>
-    </div>
+      </section>
+    </template>
   </div>
 </template>
 
 <script setup lang="ts">
-  import { useTranslate } from '@tolgee/vue'
+  import { useTolgee, useTranslate } from '@tolgee/vue'
   import { NuxtLink } from '#components'
   import { computed, ref, watchEffect } from 'vue'
   import {
@@ -639,19 +257,28 @@
     buildTrainingPlansBrowsePath
   } from '#shared/public-plans'
   import PlanArchitectTimelineChart from './PlanArchitectTimelineChart.vue'
-  import PlanActivityBreakdownChart from './PlanActivityBreakdownChart.vue'
+  import PublicBreadcrumbs from './PublicBreadcrumbs.vue'
+  import PublicFacts from './PublicFacts.vue'
+  import PublicPlanWeek from './PublicPlanWeek.vue'
+  import { enumLabel, chartTypeLabel } from '~/utils/enum-label'
+  import { publicPlanDuration, publicPlanHours } from './publicPlanDuration'
   import { publicPlanLabel } from './publicPlanLabels'
 
   const { t } = useTranslate('plans')
+  const tolgee = useTolgee(['language'])
+  const language = computed(() => tolgee.value.getLanguage() || 'en')
+  const { data: session } = useAuth()
 
   const props = defineProps<{
     overrideSlug?: string
   }>()
 
   const route = useRoute()
-  const runtimeConfig = useRuntimeConfig()
-  const requestUrl = useRequestURL()
-  const { formatLocalizedDate } = useLocalizedDate()
+  const siteOrigin = String(useRuntimeConfig().public.siteUrl || useRequestURL().origin).replace(
+    /\/$/,
+    ''
+  )
+  const { formatLocalizedDateRange } = useLocalizedDate()
 
   const label = (group: string, value?: string | null) =>
     publicPlanLabel((key) => t.value(key), group, value)
@@ -664,12 +291,12 @@
 
   function typeLabel(type: string) {
     const slug = type.replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase()
-    return mappedLabel(`activity_${slug}`, type)
+    return mappedLabel(`activity_${slug}`, chartTypeLabel(type))
   }
 
   function blockTypeLabel(type?: string | null) {
     if (!type) return ''
-    return mappedLabel(`wizard_block_type_${type.toLowerCase()}`, type)
+    return mappedLabel(`wizard_block_type_${type.toLowerCase()}`, enumLabel(type))
   }
   const slug = (props.overrideSlug || route.params.planSlug || route.params.slug) as string
 
@@ -704,13 +331,24 @@
       ) || 0
   )
   const canonicalUrl = computed(() =>
-    canonicalPath.value
-      ? `${runtimeConfig.public.siteUrl || requestUrl.origin}${canonicalPath.value}`
-      : ''
+    canonicalPath.value ? `${siteOrigin}${canonicalPath.value}` : ''
   )
-  const authorSocialLinks = computed(() =>
-    Array.isArray(plan.value?.author?.socialLinks) ? plan.value.author.socialLinks : []
-  )
+  const linkClass = 'inline-flex min-h-11 items-center text-primary underline underline-offset-4'
+  const authorLinks = computed(() => {
+    const { websiteUrl, socialLinks } = plan.value?.author || {}
+    return [
+      ...(websiteUrl
+        ? [{ label: websiteUrl.replace(/^https?:\/\//, '').replace(/\/$/, ''), url: websiteUrl }]
+        : []),
+      ...(Array.isArray(socialLinks) ? socialLinks : [])
+    ]
+  })
+  const hasAuthorDetails = computed(() => {
+    const author = plan.value?.author
+    return Boolean(
+      author?.bio || author?.location || author?.coachingBrand || authorLinks.value.length
+    )
+  })
   const skillLabel = computed(() => formatEnumLabel(plan.value?.skillLevel))
   const volumeLabel = computed(() => formatEnumLabel(plan.value?.weeklyVolumeBand))
 
@@ -730,20 +368,32 @@
       ) || 0
   )
 
-  const sessionBreakdown = computed(() => {
-    const aggregate = new Map<string, number>()
+  const weeklySports = computed(() => {
+    const aggregate = new Map<string, { count: number; seconds: number }>()
     plan.value?.blocks?.forEach((block: any) => {
       block.weeks?.forEach((week: any) => {
         week.workouts?.forEach((w: any) => {
           if (w.type === 'Rest' || w.type === 'Recovery') return
           const type = w.type || 'Other'
-          aggregate.set(type, (aggregate.get(type) || 0) + 1)
+          const entry = aggregate.get(type) || { count: 0, seconds: 0 }
+          entry.count++
+          entry.seconds += w.durationSec || 0
+          aggregate.set(type, entry)
         })
       })
     })
-    return Array.from(aggregate.entries())
-      .map(([label, count]) => ({ label, count }))
-      .sort((a, b) => b.count - a.count)
+    const weeks = visibleWeekCount.value || 1
+    return [...aggregate.entries()]
+      .sort(([, a], [, b]) => b.count - a.count)
+      .map(([type, { count, seconds }]) => ({
+        type,
+        text: [
+          t.value('public_session_count', { count: Number((count / weeks).toFixed(1)) }),
+          seconds && publicPlanDuration(language.value, seconds / weeks)
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      }))
   })
 
   const chartWeeks = computed(() => {
@@ -797,36 +447,64 @@
     return weeks
   })
 
-  const averageWeeklyBreakdown = computed(() => {
-    if (!chartWeeks.value.length) return []
-    const numWeeks = chartWeeks.value.length
-    const aggregate = new Map<
-      string,
-      { label: string; minutes: number; tss: number; count: number }
-    >()
+  const crumbs = computed(() =>
+    [
+      { label: t.value('public_training_plans'), to: '/training-plans' },
+      { label: sportLabel.value, to: sportBrowsePath.value },
+      { label: label('subtype', plan.value?.sportSubtype), to: subtypeBrowsePath.value }
+    ].filter((item): item is { label: string; to: string } => Boolean(item.to))
+  )
 
-    chartWeeks.value.forEach((week) => {
-      week.typeBreakdown?.forEach((type: any) => {
-        const entry = aggregate.get(type.label) || {
-          label: type.label,
-          minutes: 0,
-          tss: 0,
-          count: 0
-        }
-        entry.minutes += type.minutes
-        entry.tss += type.tss
-        entry.count += type.count
-        aggregate.set(type.label, entry)
-      })
-    })
-
-    return Array.from(aggregate.values()).map((d) => ({
-      ...d,
-      minutes: Math.round(d.minutes / numWeeks),
-      tss: Math.round(d.tss / numWeeks),
-      count: Number((d.count / numWeeks).toFixed(1))
-    }))
+  const facts = computed(() => {
+    const { lengthWeeks, daysPerWeek, sportSubtype, planLanguage, goalLabel, previewMode } =
+      plan.value
+    const hours = publicPlanHours(
+      language.value,
+      chartWeeks.value.map((week) => week.scheduledMinutes || week.targetMinutes)
+    )
+    return [
+      {
+        label: t.value('public_sport'),
+        text: sportLabel.value,
+        note: label('subtype', sportSubtype)
+      },
+      {
+        label: t.value('public_length'),
+        text: lengthWeeks ? t.value('architect_weeks_lower', { count: lengthWeeks }) : ''
+      },
+      hours
+        ? {
+            label: t.value(previewMode ? 'public_hours_sample' : 'public_hours_week'),
+            text: hours
+          }
+        : { label: t.value('public_weekly_volume'), text: volumeLabel.value },
+      { label: t.value('public_days_per_week'), text: daysPerWeek ? String(daysPerWeek) : '' },
+      { label: t.value('public_skill_level'), text: skillLabel.value },
+      { label: t.value('public_goal'), text: goalLabel },
+      { label: t.value('public_plan_language'), text: label('language', planLanguage) }
+    ].filter((fact): fact is { label: string; text: string; note?: string } => Boolean(fact.text))
   })
+
+  const texts = computed(() => {
+    const { publicDescription, description, methodology, whoItsFor, equipmentTags } = plan.value
+    return [
+      { title: t.value('dashboard_overview'), body: publicDescription || description },
+      {
+        title: t.value('public_who_this_is_for'),
+        body: whoItsFor,
+        note: equipmentTags?.length
+          ? t.value('public_equipment', { list: equipmentTags.join(', ') })
+          : ''
+      },
+      { title: t.value('public_methodology'), body: methodology },
+      { title: t.value('public_faq'), body: plan.value.faq },
+      { title: t.value('public_more_details'), body: plan.value.extraContent }
+    ].filter((text) => text.body || text.note)
+  })
+
+  const startPath = computed(() =>
+    session.value ? '/library/plans' : `/join?callbackUrl=${encodeURIComponent('/library/plans')}`
+  )
 
   const blockRanges = computed(() => {
     if (!plan.value?.blocks) return []
@@ -897,16 +575,29 @@
     )
   }
 
-  function getBlockTypeColor(type: string) {
-    const colors: Record<string, string> = {
-      PREP: 'rgb(148, 163, 184)',
-      BASE: 'rgb(59, 130, 246)',
-      BUILD: 'rgb(245, 158, 11)',
-      PEAK: 'rgb(239, 68, 68)',
-      RACE: 'rgb(168, 85, 247)',
-      TRANSITION: 'rgb(16, 185, 129)'
-    }
-    return colors[type] || 'rgb(0, 220, 130)'
+  const allExpanded = computed(
+    () => expandedBlockIds.value.length === (plan.value?.blocks?.length || 0)
+  )
+
+  function blockSummary(block: any) {
+    const minutes = getBlockMinutes(block)
+    const tss = getBlockTss(block)
+    const type = blockTypeLabel(block.type)
+    return [
+      type !== block.name && type,
+      t.value('architect_weeks_lower', { count: block.weeks.length }),
+      minutes && publicPlanDuration(language.value, minutes * 60),
+      tss && `${tss} TSS`
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  }
+
+  function weekSummary(week: any) {
+    return [weekDateRange(week), week.tssTarget && `${week.tssTarget} TSS`]
+      .filter(Boolean)
+      .map((part) => ` · ${part}`)
+      .join('')
   }
 
   watchEffect(() => {
@@ -919,8 +610,7 @@
     }
   })
 
-  const pageTitle = () =>
-    `${plan.value ? plan.value.name : t.value('public_training_plan')} | Coach Watts`
+  const pageTitle = () => plan.value?.name || t.value('public_plan_not_found')
   const pageDescription = () =>
     plan.value?.publicDescription ||
     plan.value?.publicHeadline ||
@@ -947,9 +637,7 @@
               provider: {
                 '@type': 'Person',
                 name: plan.value.author?.displayName,
-                url: coachPath.value
-                  ? `${runtimeConfig.public.siteUrl || requestUrl.origin}${coachPath.value}`
-                  : undefined
+                url: coachPath.value ? `${siteOrigin}${coachPath.value}` : undefined
               },
               educationalLevel: plan.value.skillLevel,
               inLanguage: plan.value.planLanguage,
@@ -964,36 +652,15 @@
     if (!value) return null
     const translated = label('level', value)
     if (translated !== value) return translated
-    return value
-      .toLowerCase()
-      .split('_')
-      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-      .join(' ')
-  }
-
-  function dayLabel(dayIndex: number) {
-    if (!(dayIndex >= 0 && dayIndex <= 6)) return t.value('public_day')
-    // Monday first; 2024-01-01 was a Monday
-    return formatLocalizedDate(new Date(Date.UTC(2024, 0, 1 + dayIndex)), {
-      weekday: 'short',
-      timeZone: 'UTC'
-    })
-  }
-
-  function formatDuration(durationSec: number) {
-    const minutes = Math.round((durationSec || 0) / 60)
-    const hours = Math.floor(minutes / 60)
-    const remainder = minutes % 60
-    if (!hours) return `${minutes} min`
-    if (!remainder) return `${hours}h`
-    return `${hours}h ${remainder}m`
+    return enumLabel(value)
   }
 
   function weekDateRange(week: any) {
-    const start = week?.startDate
-    const end = week?.endDate
-    if (!start || !end) return t.value('public_dates_not_set')
-    const options = { month: 'short', day: 'numeric', timeZone: 'UTC' } as const
-    return `${formatLocalizedDate(start, options)} - ${formatLocalizedDate(end, options)}`
+    if (!week?.startDate || !week?.endDate) return ''
+    return formatLocalizedDateRange(week.startDate, week.endDate, {
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC'
+    })
   }
 </script>

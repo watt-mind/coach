@@ -44,7 +44,7 @@
           alt="Coach Watts"
           width="688"
           height="55"
-          class="h-[18px] w-auto lg:h-[22px]"
+          class="h-[15px] w-auto sm:h-[18px] lg:h-[22px]"
         />
       </NuxtLink>
 
@@ -64,7 +64,9 @@
           <ColorModeButton />
         </div>
         <template v-if="!isAuthPage">
-          <UButton v-if="isSignedIn" to="/dashboard" class="px-4">{{ t('nav.dashboard') }}</UButton>
+          <UButton v-if="isSignedIn" to="/dashboard" class="px-4 max-sm:hidden">{{
+            t('nav.dashboard')
+          }}</UButton>
           <template v-else>
             <UButton
               to="/login"
@@ -73,16 +75,23 @@
               class="hidden whitespace-nowrap lg:inline-flex"
               >{{ t('nav.sign_in') }}</UButton
             >
-            <UButton v-if="showsStart" to="/join" class="px-4 font-semibold whitespace-nowrap">{{
-              t('nav.get_started')
-            }}</UButton>
+            <UButton
+              v-if="showsStart"
+              to="/join"
+              class="px-4 font-semibold whitespace-nowrap max-sm:px-3 max-[374px]:hidden"
+              ><span class="max-sm:hidden">{{ t('nav.get_started') }}</span
+              ><span class="sm:hidden">{{ t('nav.get_started_short') }}</span></UButton
+            >
           </template>
         </template>
         <UButton
           color="neutral"
           variant="ghost"
           size="lg"
-          class="lg:hidden"
+          square
+          class="-me-2.5 size-11 justify-center lg:hidden"
+          :icon="isOpen ? 'i-ph-x-bold' : 'i-ph-list-bold'"
+          :aria-label="t('nav.menu')"
           :aria-expanded="isOpen"
           aria-controls="public-menu"
           @click="
@@ -90,8 +99,7 @@
               isOpen = !isOpen
             }
           "
-          >{{ t('nav.menu') }}</UButton
-        >
+        />
       </div>
     </div>
 
@@ -109,10 +117,15 @@
           >{{ link.label }}</NuxtLink
         >
         <NuxtLink
-          v-if="!isSignedIn"
-          to="/login"
+          :to="isSignedIn ? '/dashboard' : '/login'"
           class="border-t border-default py-3 text-lg font-medium"
-          >{{ t('nav.sign_in') }}</NuxtLink
+          >{{ isSignedIn ? t('nav.dashboard') : t('nav.sign_in') }}</NuxtLink
+        >
+        <NuxtLink
+          v-if="!isSignedIn"
+          to="/join"
+          class="border-t border-default py-3 text-lg font-semibold text-primary"
+          >{{ t('nav.get_started') }}</NuxtLink
         >
       </nav>
       <div class="flex items-center justify-between border-t border-default pt-3">

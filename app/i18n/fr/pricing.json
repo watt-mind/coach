@@ -13,7 +13,9 @@
     "per_month": "/ mois",
     "per_year": "/ an",
     "save_pct": "Économisez {pct}%",
-    "price_per_mo": "{price}/mois"
+    "price_per_mo": "{price}/mois",
+    "a_month": "par mois",
+    "or_a_year": "ou {price} par an"
   },
   "btn": {
     "choose_supporter": "Choisir Supporter",
@@ -30,10 +32,9 @@
     "upgrade_pro": "Passer à Pro"
   },
   "cancel_anytime": "Annulez à tout moment. Rétrogradation immédiate vers le forfait gratuit.",
-  "description": "Commencez gratuitement avec 14 jours d'accès complet. Passez à un forfait supérieur quand vous en avez besoin.",
-  "guarantee": "Tous les forfaits incluent une garantie satisfait ou remboursé de 14 jours. Aucune carte de crédit n'est requise pour le forfait gratuit.",
-  "headline": "Des forfaits pour chaque athlète",
-  "label": "TARIFS",
+  "description": "Après 14 jours, votre compte passe à Free. Vous pouvez changer de forfait quand vous voulez. Redemander le même jour, par exemple après avoir noté votre ressenti, compte comme une suggestion de plus.",
+  "guarantee": "Les forfaits payants incluent une garantie satisfait ou remboursé de 14 jours. Aucune carte de crédit n'est requise pour le forfait gratuit.",
+  "headline": "La suggestion du jour est dans tous les forfaits",
   "modal": {
     "cancel": "Annuler",
     "confirm_change": "Confirmer la modification",
@@ -52,29 +53,28 @@
   },
   "plan": {
     "free": {
-      "description": "Le carnet de bord le plus intelligent que vous ayez jamais utilisé.",
-      "feature_1": "Historique des données illimité",
-      "feature_2": "Mode de synchronisation manuelle",
-      "feature_3": "Analyse à la demande",
-      "feature_4": "Analyse IA rapide",
-      "name": "Gratuit"
+      "name": "Free",
+      "description": "À la demande",
+      "feature_1": "Jusqu’à 2 suggestions par jour",
+      "feature_2": "Synchronisation manuelle",
+      "feature_3": "Analyse des séances à la demande",
+      "feature_4": "Tout votre historique d’entraînement"
     },
     "pro": {
-      "description": "Votre jumeau numérique et coach complet.",
-      "feature_1": "Stratégie de course adaptative et planification périodisée",
-      "feature_2": "Coaching IA approfondi avec analyse de scénarios",
-      "feature_3": "Alertes proactives sur la disponibilité et le risque de surmenage",
-      "feature_4": "Intelligence avancée des tendances avec prévisions à long terme",
-      "feature_5": "Traitement et réponse prioritaires",
-      "name": "Pro"
+      "name": "Pro",
+      "description": "Alertes et plans de course",
+      "feature_1": "Jusqu’à 20 suggestions par jour",
+      "feature_2": "Tout ce que contient Supporter",
+      "feature_3": "Alertes quand vous risquez d’en faire trop",
+      "feature_4": "Analyse détaillée des séances"
     },
     "supporter": {
-      "description": "Analyses automatisées pour l'athlète s'entraînant seul.",
-      "feature_1": "Synchronisation automatique des séances et des données de santé",
-      "feature_2": "Analyse par IA en continu après de nouvelles activités",
-      "feature_3": "Traitement prioritaire lors des pics d'utilisation",
-      "feature_4": "Suivi fiable des tendances et résumés hebdomadaires",
-      "name": "Supporter"
+      "name": "Supporter",
+      "description": "Synchronisation et analyses automatiques",
+      "feature_1": "Jusqu’à 5 suggestions par jour",
+      "feature_2": "Synchronisation automatique",
+      "feature_3": "Analyse de chaque séance",
+      "feature_4": "Bilans hebdomadaires"
     }
   },
   "upgrade_modal": {
@@ -94,5 +94,14 @@
   "plan_card_current_plan": "Forfait actuel",
   "plan_card_upgrade": "Passer à l'offre supérieure",
   "page_meta_title": "Tarifs",
-  "page_meta_description": "Choisissez le forfait idéal pour votre entraînement d'endurance, du suivi gratuit au coaching IA professionnel."
+  "page_meta_description": "Choisissez le forfait idéal pour votre entraînement d'endurance, du suivi gratuit au coaching IA professionnel.",
+  "limits": {
+    "title": "Limites de chaque forfait",
+    "activity_recommendation": "Suggestions par jour",
+    "chat": "Messages de chat par 4 heures",
+    "workout_analysis": "Analyses de séances par semaine",
+    "generate_structured_workout": "Séances générées par semaine",
+    "weekly_plan_generation": "Plans hebdomadaires générés par semaine",
+    "nutrition_analysis": "Analyses nutritionnelles par semaine"
+  }
 }

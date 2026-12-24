@@ -1046,7 +1046,7 @@
         </div>
 
         <div class="pb-6 sm:pb-8">
-          <LandingPricingPlans conversion-goal="pro" @close="showPlansModal = false" />
+          <SettingsBillingPlans conversion-goal="pro" @close="showPlansModal = false" />
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3">

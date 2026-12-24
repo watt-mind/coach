@@ -13,12 +13,9 @@ import enWorkout from '../i18n/en/workout.json'
 import enProfile from '../i18n/en/profile.json'
 import enLanding from '../i18n/en/landing.json'
 import enNutrition from '../i18n/en/nutrition.json'
-import enHowItWorks from '../i18n/en/how-it-works.json'
 import enArchitecture from '../i18n/en/architecture.json'
-import enBento from '../i18n/en/bento.json'
 import enGoals from '../i18n/en/goals.json'
 import enEvents from '../i18n/en/events.json'
-import enCommunity from '../i18n/en/community.json'
 import enPricing from '../i18n/en/pricing.json'
 import enAuth from '../i18n/en/auth.json'
 import enSupport from '../i18n/en/support.json'
@@ -27,7 +24,6 @@ import enPartners from '../i18n/en/partners.json'
 import enWorksWith from '../i18n/en/works-with.json'
 import enLegend from '../i18n/en/legend.json'
 import enOnboarding from '../i18n/en/onboarding.json'
-import enHuBento from '../i18n/en/hu-bento.json'
 import enTestDynamic from '../i18n/en/test-dynamic.json'
 import enWorkoutTooltips from '../i18n/en/workout-tooltips.json'
 import enChat from '../i18n/en/chat.json'
@@ -95,12 +91,9 @@ const ENGLISH_MESSAGES = {
   'en:profile': enProfile,
   'en:landing': enLanding,
   'en:nutrition': enNutrition,
-  'en:how-it-works': enHowItWorks,
   'en:architecture': enArchitecture,
-  'en:bento': enBento,
   'en:goals': enGoals,
   'en:events': enEvents,
-  'en:community': enCommunity,
   'en:pricing': enPricing,
   'en:auth': enAuth,
   'en:support': enSupport,
@@ -109,7 +102,6 @@ const ENGLISH_MESSAGES = {
   'en:works-with': enWorksWith,
   'en:legend': enLegend,
   'en:onboarding': enOnboarding,
-  'en:hu-bento': enHuBento,
   'en:test-dynamic': enTestDynamic,
   'en:workout-tooltips': enWorkoutTooltips,
   'en:chat': enChat,

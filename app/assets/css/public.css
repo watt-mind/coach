@@ -36,6 +36,10 @@
   padding-inline: var(--public-gutter);
 }
 
+.public-gutter {
+  padding-inline: var(--public-gutter);
+}
+
 /* Page title (h1), section title (h2) and the paragraph under either. */
 .public-title,
 .public-heading {

@@ -48,6 +48,14 @@ To add a new language (e.g., French - `fr`):
 2. Add `app/locale-messages/fr.ts` (copy another language) and its line in `app/locale-messages/index.ts`.
 3. In `app/components/LanguageSwitcher.vue`: import the locale from `@nuxt/ui/locale` and add it to the `locales` array.
 
+### Language Addresses of Public Pages
+
+The pages in `LOCALIZED_PUBLIC_PATHS` (`shared/public-locale.ts`) have one address per language, so search engines can list each version: English at the bare path (`/pricing`), the others with a prefix (`/de/pricing`). `nuxt.config.ts` adds the prefixed routes. To give another page its own addresses, add its path to that list; the routes, the canonical and `hreflang` links (`usePublicPageHead`) and the sitemap follow.
+
+- Link to these pages with `useLocalePath()`, for example `localePath('/pricing')`, so that visitors keep their language.
+- The address decides the language, before the cookie and the browser's setting.
+- Only add a page whose content is translated.
+
 ## 4. Translating a Page or Component
 
 Follow these steps every time you add i18n to a new page or component.

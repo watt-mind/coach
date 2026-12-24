@@ -1,5 +1,6 @@
 <script setup lang="ts">
-  import { useTranslate, useTolgee } from '@tolgee/vue'
+  import { useTranslate } from '@tolgee/vue'
+  import PublicFacts from '~/components/plans/PublicFacts.vue'
   import { sanitizeCallbackUrl } from '#shared/safe-callback-url'
 
   definePageMeta({
@@ -8,7 +9,8 @@
   })
 
   const { t } = useTranslate('partners')
-  const tolgee = useTolgee(['language'])
+  const { formatLocalizedDate } = useLocalizedDate()
+  const localePath = useLocalePath()
   const route = useRoute()
   const router = useRouter()
   const toast = useToast()
@@ -36,12 +38,8 @@
   const priority = ref<'LOW' | 'MEDIUM' | 'HIGH'>('HIGH')
   const phase = ref('BUILD')
 
-  const dateLocale = computed(() => {
-    const lang = tolgee.value.getLanguage() || 'en'
-    if (lang === 'hu') return 'hu-HU'
-    if (lang === 'zh') return 'zh-CN'
-    return lang
-  })
+  const longDate = { day: 'numeric', month: 'long', year: 'numeric' } as const
+  const formatDate = (iso: string) => formatLocalizedDate(iso, longDate)
 
   const priorityItems = computed(() => [
     { label: t.value('priority_high'), value: 'HIGH' },
@@ -97,7 +95,7 @@
       if (endsAt && tier) {
         return t.value('toast_access_until', {
           tier,
-          date: new Date(endsAt).toLocaleDateString(dateLocale.value)
+          date: formatDate(endsAt)
         })
       }
       if (redemptionResult.value.status === 'ALREADY_REDEEMED') {
@@ -122,6 +120,12 @@
     }
   })
 
+  const facts = computed(() => [
+    { label: t.value('headline_fallback'), text: campaign.value?.campaignName || '' },
+    { label: t.value('payment_label'), text: t.value('payment_value') },
+    { label: t.value('billing_label'), text: t.value('billing_value') }
+  ])
+
   const canRedeem = computed(() => {
     return (
       availability.value === 'AVAILABLE' &&
@@ -140,8 +144,9 @@
     return t.value('cta_unavailable')
   })
 
+  // Event dates are calendar days at UTC midnight.
   function formatEventDate(iso: string) {
-    return new Date(iso).toLocaleDateString(dateLocale.value)
+    return formatLocalizedDate(iso, { ...longDate, timeZone: 'UTC' })
   }
 
   function eventLocation(event: any) {
@@ -211,7 +216,7 @@
           endsAt && tier
             ? t.value('toast_access_until', {
                 tier,
-                date: new Date(endsAt).toLocaleDateString(dateLocale.value)
+                date: formatDate(endsAt)
               })
             : t.value('status_already_redeemed'),
         color: 'success'
@@ -298,277 +303,197 @@
   })
 
   useSeoMeta({
-    title: () => `${headline.value} | Coach Watts`,
+    title: () => (error.value ? t.value('offer_unavailable_title') : headline.value),
     description: () => benefitCopy.value || t.value('meta_partner_fallback'),
     robots: 'noindex, nofollow'
   })
 </script>
 
 <template>
-  <div class="min-h-screen bg-gray-50 dark:bg-gray-950 flex items-center justify-center p-4">
-    <UCard class="w-full max-w-2xl overflow-hidden">
-      <div v-if="loading" class="p-10 text-center space-y-4">
-        <UIcon
-          name="i-ph-circle-notch-bold"
-          class="w-12 h-12 text-primary-500 animate-spin mx-auto"
-        />
-        <p class="text-neutral-500 font-medium">{{ t('loading_offer') }}</p>
-      </div>
-
-      <div v-else-if="error" class="p-10 text-center space-y-6">
-        <UIcon name="i-ph-warning-bold" class="w-12 h-12 text-error-500 mx-auto" />
-        <div class="space-y-2">
-          <h1 class="text-2xl font-black uppercase tracking-tight">
-            {{ t('offer_unavailable_title') }}
-          </h1>
-          <p class="text-neutral-500">{{ error }}</p>
-        </div>
-        <UButton
-          to="/"
-          color="neutral"
-          variant="ghost"
-          :label="t('back_to_home')"
-          block
-          size="lg"
-        />
-      </div>
-
-      <div v-else-if="campaign" class="p-0">
-        <div class="bg-primary-600 p-8 text-white space-y-3">
-          <p class="text-[10px] font-black uppercase tracking-[0.2em] opacity-80">
-            {{ t('partner_offer_label') }}
-          </p>
-          <h1
-            class="text-2xl sm:text-3xl font-black uppercase tracking-tight leading-tight break-words"
-          >
-            {{ headline }}
-          </h1>
-          <p class="text-sm text-primary-50/90">{{ campaign.campaignName }}</p>
+  <div>
+    <section class="brand-surface bg-default">
+      <div class="public-wrap py-10 lg:py-16">
+        <div v-if="loading" role="status" :aria-label="t('loading_offer')">
+          <USkeleton class="h-72 rounded-xl" />
         </div>
 
-        <div class="p-8 space-y-6">
-          <p class="text-neutral-600 dark:text-neutral-300">{{ benefitCopy }}</p>
+        <template v-else-if="error || !campaign">
+          <h1 class="public-title">{{ t('offer_unavailable_title') }}</h1>
+          <p class="public-lead mt-4">{{ error }}</p>
+          <UButton :to="localePath('/')" size="lg" class="mt-6 min-h-11">{{
+            t('back_to_home')
+          }}</UButton>
+        </template>
 
-          <div class="grid gap-3 sm:grid-cols-2">
-            <div class="rounded-xl border border-neutral-200 dark:border-neutral-800 p-4">
-              <p class="text-xs font-bold uppercase tracking-wide text-neutral-500">
-                {{ t('payment_label') }}
-              </p>
-              <p class="mt-1 font-semibold">{{ t('payment_value') }}</p>
-            </div>
-            <div class="rounded-xl border border-neutral-200 dark:border-neutral-800 p-4">
-              <p class="text-xs font-bold uppercase tracking-wide text-neutral-500">
-                {{ t('billing_label') }}
-              </p>
-              <p class="mt-1 font-semibold">{{ t('billing_value') }}</p>
-            </div>
-          </div>
+        <template v-else>
+          <h1 class="public-title max-w-[18ch] [overflow-wrap:anywhere]">{{ headline }}</h1>
+          <p class="public-lead mt-4">{{ benefitCopy }}</p>
+          <PublicFacts :items="facts" class="mt-8" />
 
-          <p class="text-sm text-neutral-500">
-            {{ t('after_days', { days: campaign.accessDurationDays }) }}
-          </p>
-
-          <p v-if="campaign.maxRedemptions" class="text-xs text-neutral-500">
-            {{
-              t('capacity', {
-                max: campaign.maxRedemptions,
-                count: campaign.redemptionCount
-              })
-            }}
-          </p>
-
-          <UAlert
+          <p
             v-if="statusMessage"
-            :color="
-              availability === 'AVAILABLE' && !userState?.alreadyRedeemed ? 'primary' : 'neutral'
-            "
-            variant="subtle"
-            :title="statusMessage"
-          />
+            role="status"
+            class="mt-8 rounded-lg bg-muted px-4 py-3 font-medium"
+          >
+            {{ statusMessage }}
+          </p>
 
-          <div class="space-y-3">
+          <div class="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             <UButton
-              color="primary"
-              size="xl"
-              block
-              class="font-black uppercase tracking-wide"
-              :loading="redeeming || autoRedeeming"
-              :disabled="Boolean(session) && !canRedeem && !hasRedeemed"
-              @click="redeemOffer"
+              v-if="session && hasRedeemed"
+              to="/dashboard"
+              size="lg"
+              class="min-h-12 justify-center px-6 font-semibold"
+              >{{ t('go_to_dashboard') }}</UButton
             >
-              {{ ctaLabel }}
-            </UButton>
-
+            <UButton
+              v-else
+              size="lg"
+              class="min-h-12 justify-center px-6 font-semibold"
+              :loading="redeeming || autoRedeeming"
+              :disabled="Boolean(session) && !canRedeem"
+              @click="redeemOffer"
+              >{{ ctaLabel }}</UButton
+            >
             <UButton
               v-if="!session"
               :to="loginUrl"
               color="neutral"
               variant="ghost"
-              :label="t('already_have_account')"
-              block
-            />
-          </div>
-
-          <div
-            v-if="events.length"
-            class="space-y-4 pt-2 border-t border-neutral-200 dark:border-neutral-800"
-          >
-            <div>
-              <h2 class="text-lg font-black uppercase tracking-tight">
-                {{ hasRedeemed ? t('next_step_add_event') : t('associated_events') }}
-              </h2>
-              <p class="text-sm text-neutral-500 mt-1">
-                {{ t('event_goal_disclaimer') }}
-              </p>
-            </div>
-
-            <div
-              v-for="event in events"
-              :key="event.slug"
-              class="rounded-xl border border-neutral-200 dark:border-neutral-800 p-4 space-y-3"
-              :class="event.isPrimary ? 'ring-1 ring-primary-500/40' : ''"
+              size="lg"
+              class="min-h-12 justify-center"
+              >{{ t('already_have_account') }}</UButton
             >
-              <div class="flex items-start justify-between gap-3">
-                <div>
-                  <p class="font-bold text-lg">{{ event.title }}</p>
-                  <p class="text-sm text-neutral-500">{{ event.organizerName }}</p>
-                </div>
-                <UBadge v-if="event.isPrimary" color="primary" variant="subtle">
-                  {{ t('primary_badge') }}
-                </UBadge>
-              </div>
-
-              <div class="text-sm text-neutral-600 dark:text-neutral-300 space-y-1">
-                <p>{{ formatEventDate(event.date) }} · {{ eventLocation(event) }}</p>
-                <p v-if="event.distance || event.elevation">
-                  <span v-if="event.distance">{{
-                    t('course_distance', { distance: event.distance })
-                  }}</span>
-                  <span v-if="event.distance && event.elevation"> · </span>
-                  <span v-if="event.elevation">{{
-                    t('course_elevation', { elevation: event.elevation })
-                  }}</span>
-                </p>
-              </div>
-
-              <div class="flex flex-col sm:flex-row gap-2">
-                <UButton
-                  v-if="event.registrationUrl"
-                  :to="event.registrationUrl"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  color="neutral"
-                  variant="soft"
-                  size="sm"
-                  @click="trackOfficialEventRegistrationClick(slug, event.slug)"
-                >
-                  {{ t('official_registration') }}
-                </UButton>
-
-                <UButton
-                  v-if="event.enrollment?.enrolled"
-                  to="/profile/goals"
-                  color="primary"
-                  variant="soft"
-                  size="sm"
-                >
-                  {{ t('already_in_goals') }}
-                </UButton>
-
-                <UButton
-                  v-else
-                  color="primary"
-                  size="sm"
-                  :loading="joiningSlug === event.slug"
-                  @click="
-                    () => {
-                      if (session) {
-                        confirmEvent = event
-                        return
-                      }
-                      void navigateTo(loginUrl)
-                    }
-                  "
-                >
-                  {{ session ? t('add_to_goals') : t('log_in_to_add_goal') }}
-                </UButton>
-
-                <UButton
-                  :to="`/events/${event.slug}?campaign=${slug}`"
-                  color="neutral"
-                  variant="ghost"
-                  size="sm"
-                >
-                  {{ t('event_details') }}
-                </UButton>
-              </div>
-            </div>
           </div>
 
-          <UButton
-            v-if="session && hasRedeemed"
-            to="/dashboard"
-            color="neutral"
-            variant="soft"
-            :label="t('go_to_dashboard')"
-            block
-          />
-        </div>
+          <div class="mt-4 max-w-[62ch] space-y-1 text-muted">
+            <p>{{ t('after_days', { days: campaign.accessDurationDays }) }}</p>
+            <p v-if="campaign.maxRedemptions">
+              {{ t('capacity', { max: campaign.maxRedemptions, count: campaign.redemptionCount }) }}
+            </p>
+          </div>
+        </template>
       </div>
-    </UCard>
+    </section>
 
-    <UModal :open="Boolean(confirmEvent)" @update:open="(open) => !open && (confirmEvent = null)">
-      <template #content>
-        <UCard>
-          <template #header>
-            <h3 class="font-bold text-lg">{{ t('confirm_goal_title') }}</h3>
-          </template>
-          <p class="text-sm text-neutral-600 dark:text-neutral-300 mb-4">
-            {{ t('confirm_goal_body', { title: confirmEvent?.title }) }}
-          </p>
-          <div class="grid gap-3 sm:grid-cols-2 mb-6">
-            <UFormField :label="t('priority_label')">
-              <USelect
-                v-model="priority"
-                :items="priorityItems"
-                class="w-full"
-                :ui="{ content: 'min-w-fit' }"
-              />
-            </UFormField>
-            <UFormField :label="t('phase_label')">
-              <USelect
-                v-model="phase"
-                :items="phaseItems"
-                class="w-full"
-                :ui="{ content: 'min-w-fit' }"
-              />
-            </UFormField>
-          </div>
-          <div class="flex gap-2 justify-end">
-            <UButton
-              color="neutral"
-              variant="ghost"
-              @click="
-                () => {
-                  confirmEvent = null
-                }
-              "
-            >
-              {{ t('cancel') }}
-            </UButton>
-            <UButton
-              color="primary"
-              :loading="Boolean(joiningSlug)"
-              @click="
-                () => {
-                  if (confirmEvent) void joinEvent(confirmEvent)
-                }
-              "
-            >
-              {{ t('confirm_and_add') }}
-            </UButton>
-          </div>
-        </UCard>
+    <section v-if="campaign && events.length" class="public-section">
+      <div class="public-wrap">
+        <h2 class="public-heading">
+          {{ hasRedeemed ? t('next_step_add_event') : t('associated_events') }}
+        </h2>
+        <p class="public-lead mt-4">{{ t('event_goal_disclaimer') }}</p>
+
+        <ul class="mt-8 space-y-4">
+          <li
+            v-for="event in events"
+            :key="event.slug"
+            class="rounded-xl border border-default bg-default p-5 sm:p-6"
+          >
+            <div class="flex items-start justify-between gap-3">
+              <h3 class="text-xl font-semibold text-highlighted [overflow-wrap:anywhere]">
+                {{ event.title }}
+              </h3>
+              <UBadge v-if="event.isPrimary && events.length > 1" color="neutral" variant="soft">{{
+                t('primary_badge')
+              }}</UBadge>
+            </div>
+            <p class="mt-1">{{ formatEventDate(event.date) }} · {{ eventLocation(event) }}</p>
+            <p class="mt-1 text-sm text-muted">
+              {{
+                [
+                  event.organizerName,
+                  event.distance && t('course_distance', { distance: event.distance }),
+                  event.elevation && t('course_elevation', { elevation: event.elevation })
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
+              }}
+            </p>
+
+            <div class="mt-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+              <UButton
+                v-if="event.enrollment?.enrolled"
+                to="/profile/goals"
+                color="neutral"
+                variant="outline"
+                class="min-h-11 justify-center"
+                >{{ t('already_in_goals') }}</UButton
+              >
+              <UButton
+                v-else
+                color="neutral"
+                variant="outline"
+                class="min-h-11 justify-center"
+                :loading="joiningSlug === event.slug"
+                @click="session ? (confirmEvent = event) : navigateTo(loginUrl)"
+                >{{ session ? t('add_to_goals') : t('log_in_to_add_goal') }}</UButton
+              >
+              <UButton
+                v-if="event.registrationUrl"
+                :to="event.registrationUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                color="neutral"
+                variant="outline"
+                class="min-h-11 justify-center"
+                @click="trackOfficialEventRegistrationClick(slug, event.slug)"
+                >{{ t('official_registration') }}</UButton
+              >
+              <UButton
+                :to="`/events/${event.slug}?campaign=${slug}`"
+                color="neutral"
+                variant="ghost"
+                class="min-h-11 justify-center"
+                >{{ t('event_details') }}</UButton
+              >
+            </div>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <UModal
+      :open="Boolean(confirmEvent)"
+      :title="t('confirm_goal_title')"
+      @update:open="(open) => !open && (confirmEvent = null)"
+    >
+      <template #body>
+        <p>{{ t('confirm_goal_body', { title: confirmEvent?.title }) }}</p>
+        <div class="mt-5 grid gap-4 sm:grid-cols-2">
+          <UFormField :label="t('priority_label')">
+            <USelect
+              v-model="priority"
+              :items="priorityItems"
+              class="min-h-11 w-full"
+              :ui="{ content: 'min-w-fit' }"
+            />
+          </UFormField>
+          <UFormField :label="t('phase_label')">
+            <USelect
+              v-model="phase"
+              :items="phaseItems"
+              class="min-h-11 w-full"
+              :ui="{ content: 'min-w-fit' }"
+            />
+          </UFormField>
+        </div>
+      </template>
+      <template #footer>
+        <div class="flex w-full flex-wrap justify-end gap-2">
+          <UButton
+            color="neutral"
+            variant="outline"
+            class="min-h-11"
+            @click="confirmEvent = null"
+            >{{ t('cancel') }}</UButton
+          >
+          <UButton
+            class="min-h-11"
+            :loading="Boolean(joiningSlug)"
+            @click="confirmEvent && joinEvent(confirmEvent)"
+            >{{ t('confirm_and_add') }}</UButton
+          >
+        </div>
       </template>
     </UModal>
   </div>

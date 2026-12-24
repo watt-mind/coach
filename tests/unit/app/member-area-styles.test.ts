@@ -46,6 +46,7 @@ const FORBIDDEN_LOOK = new RegExp(
 const OWN_COLOURS = [
   /^components\/ui\/SportIcon\.vue$/, // the one place for the colours of sports
   /^components\/dashboard\/ShareCoachWattsModal\.vue$/, // QR code: black on white
+  /^components\/auth\/AuthProviderButtons\.vue$/, // Strava
   /^components\/profile\/BasicSettings\.vue$/, // Strava
   /^components\/settings\/ConnectedApps\.vue$/ // Telegram
 ]

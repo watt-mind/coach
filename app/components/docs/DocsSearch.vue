@@ -54,8 +54,10 @@
     <UButton
       icon="i-ph-magnifying-glass-bold"
       color="neutral"
-      variant="ghost"
-      class="text-gray-500 hover:text-gray-900 dark:hover:text-white"
+      variant="outline"
+      size="lg"
+      class="min-h-11"
+      :aria-label="t('docs_search_placeholder')"
       @click="
         () => {
           isOpen = true
@@ -63,10 +65,10 @@
       "
     >
       <span class="hidden sm:inline-block">{{ t('docs_search_placeholder') }}</span>
-      <UKbd class="hidden sm:inline-flex ml-2">K</UKbd>
+      <UKbd class="ml-2 hidden sm:inline-flex">K</UKbd>
     </UButton>
 
-    <UModal v-model:open="isOpen">
+    <UModal v-model:open="isOpen" :ui="{ content: 'public-site' }">
       <template #content>
         <UCommandPalette
           v-model:search-query="query"

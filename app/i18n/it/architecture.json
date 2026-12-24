@@ -1,13 +1,7 @@
 {
-  "coach_output": "In base al tuo profilo, rispondi meglio al riposo quando la HRV scende sotto i 40 ms. Oggi riposiamo.",
   "context_desc": "La maggior parte delle piattaforme analizza un allenamento in modo isolato. Coach Watts lo analizza nel contesto della tua intera cronologia, della tua alimentazione e del tuo recupero.",
   "context_title": "Il contesto è tutto.",
-  "data_nutrition": "Nutrizione",
-  "data_wellness": "Benessere",
-  "data_workouts": "Allenamenti",
-  "description": "Non contiamo solo i passi. Coach Watts utilizza una pipeline IA multi-livello per costruire un \"Gemello Digitale\" della tua fisiologia.",
-  "engine": "MOTORE DATI",
-  "engine_sub": "Unificazione e sicurezza",
+  "cta": "Crea il tuo profilo",
   "feat1_desc": "Uniamo i dati da tutte le tue fonti collegate in un'unica vista completa. Questo risolve il problema dei \"dati frammentati\".",
   "feat1_title": "Vista dati unificata",
   "feat2_desc": "Ogni nuovo allenamento viene analizzato dal nostro coach IA per estrarre insight qualitativi (es. \"L'atleta ha avuto difficoltà con la potenza nel terzo intervallo a causa di una potenziale fatica\").",
@@ -16,13 +10,7 @@
   "feat3_title": "Il tuo gemello digitale",
   "feat4_desc": "Quando il Daily Coach si attiva, legge il Profilo Atleta e non solo i dati grezzi. Questo gli permette di dire \"Il tuo recupero è basso e, storicamente, tendi ad ammalarti allenandoti in questo stato\" invece di un semplice \"L'HRV è basso.\"",
   "feat4_title": "Coaching olistico",
-  "headline": "Il cervello dietro le prestazioni",
-  "label": "ALL'AVANGUARDIA",
-  "nutrition_analysis": "ANALISI NUTRIZIONALE",
-  "twin_fatigue": "Fatica: elevata",
-  "twin_fitness": "Fitness: 8,5/10",
-  "twin_title": "GEMELLO DIGITALE DELL'ATLETA",
-  "twin_trend": "Tendenza: verso il picco",
-  "updating": "Aggiornamento dello stato...",
-  "workout_analysis": "ANALISI DELL'ALLENAMENTO"
+  "headline": "Come funziona Coach Watts",
+  "meta_description": "Come Coach Watts trasforma i tuoi dati di allenamento, alimentazione e recupero in coaching.",
+  "meta_title": "Come funziona Coach Watts"
 }

@@ -3,6 +3,7 @@
   import { formatPrice, PRICING_PLANS } from '~/utils/pricing'
 
   const { t } = useTranslate('landing')
+  const { t: tp } = useTranslate('pricing')
   const { currency } = useCurrency()
   const { priceFor } = useLivePricing()
 
@@ -20,23 +21,23 @@
 <template>
   <section id="pricing" class="public-section scroll-mt-16">
     <div class="public-wrap">
-      <h2 class="landing-heading">{{ t('plans_title') }}</h2>
-      <p class="public-lead mt-4.5 max-w-[62ch]">{{ t('plans_text') }}</p>
+      <h2 class="landing-heading">{{ tp('headline') }}</h2>
+      <p class="public-lead mt-4.5 max-w-[62ch]">{{ tp('description') }}</p>
 
       <div class="plans">
         <div v-for="plan in plans" :key="plan.key" class="plan">
           <h3 class="text-xl font-semibold text-highlighted">{{ plan.name }}</h3>
           <p class="price">
-            {{ plan.month }}<small v-if="plan.paid">{{ t('plans_month') }}</small>
+            {{ plan.month }}<small v-if="plan.paid">{{ tp('billing.a_month') }}</small>
           </p>
           <p class="mt-2 min-h-6.5 text-[15.5px] text-muted max-lg:empty:hidden">
-            {{ plan.paid ? t('plans_year', { price: plan.year }) : '' }}
+            {{ plan.paid ? tp('billing.or_a_year', { price: plan.year }) : '' }}
           </p>
           <p class="mt-4.5 mb-2 text-lg font-semibold text-highlighted">
-            {{ t(`plan_${plan.key}_line`) }}
+            {{ tp(`plan.${plan.key}.description`) }}
           </p>
           <ul>
-            <li v-for="n in 4" :key="n">{{ t(`plan_${plan.key}_${n}`) }}</li>
+            <li v-for="n in 4" :key="n">{{ tp(`plan.${plan.key}.feature_${n}`) }}</li>
           </ul>
         </div>
       </div>

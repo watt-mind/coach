@@ -1,13 +1,7 @@
 {
-  "coach_output": "根据你的个人情况，当 HRV 低于 40ms 时，休息的效果最好。今天就休息一天吧。",
   "context_desc": "大多数平台都孤立地分析单次训练。而 Coach Watts 则会结合你的整体训练史、营养状况和恢复情况进行分析。",
   "context_title": "背景决定一切。",
-  "data_nutrition": "营养",
-  "data_wellness": "健康",
-  "data_workouts": "训练",
-  "description": "我们不仅仅统计步数。Coach Watts 使用多层 AI 流程来构建你生理机能的“数字孪生体”。",
-  "engine": "数据引擎",
-  "engine_sub": "统一与安全",
+  "cta": "创建个人档案",
   "feat1_desc": "我们将来自所有已连接数据源的数据整合到一个统一、全面的视图中，从而解决了“数据碎片化”的问题。",
   "feat1_title": "统一数据视图",
   "feat2_desc": "每次新训练都会由我们的 AI 教练分析，提取定性洞察（例如：“运动员可能因为疲劳，在第三组间歇中功率输出吃力”）。",
@@ -16,13 +10,7 @@
   "feat3_title": "你的数字孪生",
   "feat4_desc": "每日教练运行时，会读取运动员档案，而不仅仅是原始数据。这样，它就能给出“你的恢复情况不佳，而且你以往在这种状态下训练容易生病”这样的信息，而不仅仅是“心率变异性低”。",
   "feat4_title": "全面指导",
-  "headline": "表现背后的大脑",
-  "label": "前沿技术",
-  "nutrition_analysis": "营养分析",
-  "twin_fatigue": "疲劳程度：高",
-  "twin_fitness": "体能：8.5/10",
-  "twin_title": "运动员数字孪生",
-  "twin_trend": "趋势：迈向巅峰",
-  "updating": "正在更新状态...",
-  "workout_analysis": "训练分析"
+  "headline": "Coach Watts 的工作原理",
+  "meta_description": "Coach Watts 如何将你的训练、营养和恢复数据转化为训练指导。",
+  "meta_title": "Coach Watts 的工作原理"
 }

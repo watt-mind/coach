@@ -1,5 +1,6 @@
 <script setup lang="ts">
-  import { useTranslate, useTolgee } from '@tolgee/vue'
+  import { useTranslate } from '@tolgee/vue'
+  import { eventTypeLabel } from '~/utils/event-labels'
 
   definePageMeta({
     layout: 'public',
@@ -7,26 +8,21 @@
   })
 
   const { t } = useTranslate('partners')
-  const tolgee = useTolgee(['language'])
-  const runtimeConfig = useRuntimeConfig()
-  const requestUrl = useRequestURL()
+  const { t: tEvents } = useTranslate('events')
+  const { data: session } = useAuth()
+  const { formatLocalizedDate } = useLocalizedDate()
+  const siteOrigin = String(useRuntimeConfig().public.siteUrl || useRequestURL().origin).replace(
+    /\/$/,
+    ''
+  )
 
-  const dateLocale = computed(() => {
-    const lang = tolgee.value.getLanguage() || 'en'
-    if (lang === 'hu') return 'hu-HU'
-    if (lang === 'zh') return 'zh-CN'
-    return lang
-  })
-
-  const { data, pending, error } = await useFetch('/api/public-events', {
+  const { data, pending, error, refresh } = await useFetch('/api/public-events', {
     key: 'public-events-directory'
   })
 
   const events = computed(() => data.value?.events || [])
 
-  const canonicalUrl = computed(
-    () => `${runtimeConfig.public.siteUrl || requestUrl.origin}/calendar`
-  )
+  const canonicalUrl = computed(() => `${siteOrigin}/calendar`)
 
   useSeoMeta({
     title: () => t.value('directory_events_meta_title'),
@@ -41,12 +37,28 @@
     link: [{ rel: 'canonical', href: canonicalUrl.value }]
   }))
 
-  function formatDate(iso: string) {
-    return new Date(iso).toLocaleDateString(dateLocale.value, {
-      year: 'numeric',
+  // Event dates are calendar days at UTC midnight.
+  const dayMonth = (iso: string) =>
+    formatLocalizedDate(iso, {
+      weekday: 'short',
+      day: 'numeric',
       month: 'short',
-      day: 'numeric'
+      timeZone: 'UTC'
     })
+  const year = (iso: string) => formatLocalizedDate(iso, { year: 'numeric', timeZone: 'UTC' })
+
+  const ownEventPath = computed(() =>
+    session.value ? '/events' : `/join?callbackUrl=${encodeURIComponent('/events')}`
+  )
+
+  function details(event: any) {
+    return [
+      event.type && eventTypeLabel(tEvents.value, event.type),
+      event.distance && t.value('course_distance', { distance: event.distance }),
+      event.elevation && t.value('course_elevation', { elevation: event.elevation })
+    ]
+      .filter(Boolean)
+      .join(' · ')
   }
 
   function locationLabel(event: {
@@ -63,73 +75,59 @@
 </script>
 
 <template>
-  <div class="overflow-x-clip py-14 sm:py-20">
-    <UContainer>
-      <div class="max-w-2xl">
-        <h1
-          class="font-athletic text-4xl font-bold uppercase tracking-tight text-white sm:text-5xl"
-        >
-          {{ t('directory_events_title') }}
-        </h1>
-        <p class="mt-5 text-lg text-gray-400">
-          {{ t('directory_events_subtitle') }}
-        </p>
+  <div>
+    <section class="brand-surface bg-default">
+      <div class="public-wrap py-10 lg:py-16">
+        <h1 class="public-title">{{ t('directory_events_title') }}</h1>
+        <p class="public-lead mt-4">{{ t('directory_events_subtitle') }}</p>
       </div>
+    </section>
 
-      <div v-if="pending" class="mt-12 flex justify-center py-16">
-        <UIcon name="i-ph-circle-notch-bold" class="h-10 w-10 animate-spin text-primary-500" />
-      </div>
+    <section class="public-section">
+      <div class="public-wrap">
+        <div v-if="pending" class="space-y-4">
+          <USkeleton v-for="i in 3" :key="i" class="h-28 rounded-xl" />
+        </div>
 
-      <div v-else-if="error" class="mt-12 rounded-2xl border border-white/10 p-8 text-center">
-        <p class="text-gray-400">{{ t('error_event_not_found') }}</p>
-      </div>
+        <template v-else-if="error">
+          <h2 class="public-heading">{{ t('directory_events_error') }}</h2>
+          <UButton size="lg" class="mt-6 min-h-11" @click="() => refresh()">{{
+            t('try_again')
+          }}</UButton>
+        </template>
 
-      <div
-        v-else-if="!events.length"
-        class="mt-12 rounded-2xl border border-white/10 bg-[oklch(16%_0.02_155)] p-10 text-center"
-      >
-        <p class="text-gray-400">{{ t('directory_events_empty') }}</p>
-      </div>
+        <template v-else-if="!events.length">
+          <h2 class="public-heading">{{ t('directory_events_empty') }}</h2>
+          <p class="public-lead mt-4">{{ t('directory_events_empty_text') }}</p>
+          <UButton :to="ownEventPath" size="lg" class="mt-6 min-h-11 px-5 font-semibold">{{
+            t('directory_events_add_own')
+          }}</UButton>
+        </template>
 
-      <ul v-else class="mt-12 space-y-4">
-        <li v-for="event in events" :key="event.slug">
-          <NuxtLink
-            :to="event.publicUrl"
-            class="block rounded-2xl border border-white/10 bg-[oklch(16%_0.02_155)] p-6 transition-colors hover:border-primary-500/40 hover:bg-[oklch(18%_0.02_155)] sm:p-8"
-          >
-            <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-              <div class="min-w-0 space-y-2">
-                <h2 class="text-xl font-bold tracking-tight text-white sm:text-2xl">
+        <ul v-else class="space-y-4">
+          <li v-for="event in events" :key="event.slug">
+            <NuxtLink
+              :to="event.publicUrl"
+              class="flex flex-col gap-3 rounded-xl border border-default bg-default p-5 transition-colors hover:border-primary sm:flex-row sm:gap-8 sm:p-6"
+            >
+              <p class="shrink-0 sm:w-36">
+                <span class="block text-xl font-semibold text-highlighted">{{
+                  dayMonth(event.date)
+                }}</span>
+                <span class="text-sm text-muted">{{ year(event.date) }}</span>
+              </p>
+              <div class="min-w-0 flex-1">
+                <h2 class="text-xl font-semibold text-highlighted [overflow-wrap:anywhere]">
                   {{ event.title }}
                 </h2>
-                <p class="text-sm text-gray-400">{{ event.organizerName }}</p>
-                <p class="text-sm text-gray-300">
-                  {{ formatDate(event.date) }} · {{ locationLabel(event) }}
-                </p>
-                <p
-                  v-if="event.type || event.distance || event.elevation"
-                  class="text-sm text-gray-400"
-                >
-                  <span v-if="event.type">{{ event.type }}</span>
-                  <span v-if="event.type && (event.distance || event.elevation)"> · </span>
-                  <span v-if="event.distance">{{
-                    t('course_distance', { distance: event.distance })
-                  }}</span>
-                  <span v-if="event.distance && event.elevation"> · </span>
-                  <span v-if="event.elevation">{{
-                    t('course_elevation', { elevation: event.elevation })
-                  }}</span>
-                </p>
+                <p class="mt-1">{{ locationLabel(event) }}</p>
+                <p v-if="details(event)" class="mt-1 text-sm text-muted">{{ details(event) }}</p>
               </div>
-              <span
-                class="shrink-0 text-sm font-bold uppercase tracking-wide text-primary-400 sm:pt-1"
-              >
-                {{ t('directory_events_view') }}
-              </span>
-            </div>
-          </NuxtLink>
-        </li>
-      </ul>
-    </UContainer>
+              <p class="text-sm text-muted sm:max-w-56 sm:text-right">{{ event.organizerName }}</p>
+            </NuxtLink>
+          </li>
+        </ul>
+      </div>
+    </section>
   </div>
 </template>

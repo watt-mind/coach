@@ -1,13 +1,7 @@
 {
-  "coach_output": "D'après votre profil, vous réagissez mieux au repos quand votre HRV descend sous les 40 ms. Prenons une journée de repos aujourd'hui.",
   "context_desc": "La plupart des plateformes analysent une séance de manière isolée. Coach Watts l'analyse au regard de tout votre historique, de votre nutrition et de votre récupération.",
   "context_title": "Le contexte est roi.",
-  "data_nutrition": "Nutrition",
-  "data_wellness": "Bien-être",
-  "data_workouts": "Séances",
-  "description": "Nous ne nous contentons pas de compter les pas. Coach Watts utilise un pipeline d'IA multicouche pour construire un \"jumeau numérique\" de votre physiologie.",
-  "engine": "MOTEUR DE DONNÉES",
-  "engine_sub": "Unification & Sécurité",
+  "cta": "Créer votre profil",
   "feat1_desc": "Nous unifions les données de toutes vos sources connectées en une vue unique et complète. Cela résout le problème de \"fragmentation des données\".",
   "feat1_title": "Vue unifiée des données",
   "feat2_desc": "Chaque nouvelle séance est analysée par notre Coach IA pour en tirer des observations qualitatives (ex. : « L'athlète a peiné à tenir la puissance sur le troisième intervalle, sans doute à cause de la fatigue »).",
@@ -16,13 +10,7 @@
   "feat3_title": "Votre jumeau numérique",
   "feat4_desc": "Lorsque le Daily Coach s'exécute, il lit le profil de l'athlète, pas seulement les données brutes. Il peut ainsi dire « Votre récupération est faible, et par le passé vous êtes tombé malade en vous entraînant dans cet état » plutôt que simplement « La HRV est basse. »",
   "feat4_title": "Coaching holistique",
-  "headline": "Le cerveau derrière la performance",
-  "label": "À LA POINTE DE LA TECHNOLOGIE",
-  "nutrition_analysis": "ANALYSE NUTRITIONNELLE",
-  "twin_fatigue": "Fatigue : élevée",
-  "twin_fitness": "Condition : 8,5/10",
-  "twin_title": "JUMEAU NUMÉRIQUE DE L'ATHLÈTE",
-  "twin_trend": "Tendance : pic",
-  "updating": "Mise à jour de l'état...",
-  "workout_analysis": "ANALYSE DE LA SÉANCE"
+  "headline": "Comment fonctionne Coach Watts",
+  "meta_description": "Comment Coach Watts transforme vos données d’entraînement, de nutrition et de récupération en coaching.",
+  "meta_title": "Comment fonctionne Coach Watts"
 }

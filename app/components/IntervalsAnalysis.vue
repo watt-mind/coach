@@ -268,6 +268,7 @@
     isChartActive.value = false
   })
 
+  const theme = useTheme()
   const props = defineProps<{
     workoutId: string
     publicToken?: string

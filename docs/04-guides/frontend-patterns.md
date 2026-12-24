@@ -47,6 +47,16 @@ Change a value there, not in a page.
 - Data (charts, zones, sports) uses `data-*` classes such as `bg-data-blue`, or `chartColors.blue` in scripts. Fills under lines use `chartAlpha('blue', 0.22)`.
 - Never write a fixed palette step (`text-gray-500`, `bg-blue-100`) or a hex or rgba value in a page or component.
 
+## Public Pages
+
+Signed-out pages follow the same text, surface, colour and icon rules, in light and dark mode. They use the `public` layout (or `share`, `docs`, `simple`) and the classes in `app/assets/css/public.css`:
+
+- `.public-wrap` sets the width and the side margins, `.public-section` the space above and below.
+- `.public-title` is the one `h1`, `.public-heading` an `h2`, `.public-lead` the paragraph under either.
+- A page opens with a dark green band (`<section class="brand-surface bg-default">`) that joins the header. `.brand-surface` redefines the theme tokens, so ordinary classes work inside it.
+- A page with its own "Start free" at the top sets `startInPage: true` in `definePageMeta`, and the header leaves out its button.
+- Say only what the code backs. The limits on `/pricing` are tested against the server's quotas.
+
 ## Nuxt UI Modals
 
 When implementing modals using Nuxt UI (`<UModal>`), follow these best practices to ensure consistent behavior and visibility.

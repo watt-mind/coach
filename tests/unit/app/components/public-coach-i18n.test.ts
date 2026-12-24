@@ -75,7 +75,6 @@ describe('public coach pages translations (CW-540)', () => {
     const wrapper = await mountSuspended(CoachJoinPage, { props })
     const text = wrapper.text()
 
-    expect(text).toContain('[join_badge]')
     expect(text).toContain('[what_happens_next]')
     expect(text).toContain('[specialties]')
     expect(text).toContain('Jane headline')

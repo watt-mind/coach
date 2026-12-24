@@ -7,8 +7,8 @@ export interface PricingPlan {
   name: string
   monthlyPrice: number
   annualPrice: number | null
-  description: string
-  features: string[]
+  /** Name, description and `feature_1` up to this number are in the `pricing` texts. */
+  featureCount: number
   popular: boolean
   stripePriceIds?: {
     monthly?: string
@@ -22,13 +22,7 @@ export const PRICING_PLANS: PricingPlan[] = [
     name: 'Free',
     monthlyPrice: 0,
     annualPrice: null,
-    description: "The smartest logbook you've ever used.",
-    features: [
-      'Unlimited data history',
-      'Manual sync mode',
-      'On-demand analysis',
-      'Quick AI analysis'
-    ],
+    featureCount: 4,
     popular: false
   },
   {
@@ -36,13 +30,7 @@ export const PRICING_PLANS: PricingPlan[] = [
     name: 'Supporter',
     monthlyPrice: 8.99,
     annualPrice: 89.99,
-    description: 'Automated insights for the self-coached athlete.',
-    features: [
-      'Automatic sync for workouts and health metrics',
-      'Always-on AI analysis after new activities',
-      'Priority processing during peak usage',
-      'Reliable trend tracking and weekly summaries'
-    ],
+    featureCount: 4,
     popular: true
   },
   {
@@ -50,14 +38,7 @@ export const PRICING_PLANS: PricingPlan[] = [
     name: 'Pro',
     monthlyPrice: 14.99,
     annualPrice: 119.0,
-    description: 'Your full-service Digital Twin and Coach.',
-    features: [
-      'Adaptive race strategy and periodized planning',
-      'Thoughtful AI coaching with scenario analysis',
-      'Proactive alerts for readiness and overreaching risk',
-      'Advanced trend intelligence with long-horizon forecasting',
-      'Fast-lane priority processing and response'
-    ],
+    featureCount: 4,
     popular: false
   }
 ]

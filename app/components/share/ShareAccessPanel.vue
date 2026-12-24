@@ -7,15 +7,10 @@
     <div v-else-if="link" class="space-y-6">
       <div v-if="isWorkoutShare && imageVariants.length > 0" class="space-y-4">
         <div class="flex items-center justify-between gap-3">
-          <p
-            class="text-[10px] font-black text-gray-400 dark:text-gray-500 uppercase tracking-[0.2em] ml-1"
-          >
+          <p class="text-xs font-medium text-muted">
             {{ t('panel_images') }}
           </p>
-          <div
-            v-if="loading"
-            class="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400"
-          >
+          <div v-if="loading" class="flex items-center gap-2 text-xs text-muted">
             <UIcon name="i-ph-circle-notch-bold" class="h-4 w-4 animate-spin" />
             {{ t('panel_refreshing') }}
           </div>
@@ -25,7 +20,7 @@
           <div
             v-for="imageVariant in imageVariants"
             :key="imageVariant.id"
-            class="w-[82%] shrink-0 snap-center rounded-3xl border border-gray-200 bg-white/90 p-3 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md sm:w-[320px] dark:border-white/10 dark:bg-gray-900/70"
+            class="w-[82%] shrink-0 snap-center rounded-lg border border-default p-3 transition-colors hover:border-accented sm:w-[320px]"
           >
             <button
               type="button"
@@ -37,7 +32,7 @@
               "
             >
               <div
-                class="overflow-hidden rounded-2xl border border-gray-200 bg-gray-100 dark:border-white/10 dark:bg-gray-950"
+                class="overflow-hidden rounded-lg border border-default"
                 :class="imageVariant.previewClass"
               >
                 <img
@@ -49,12 +44,8 @@
               </div>
 
               <div class="mt-3">
-                <p class="text-sm font-semibold text-gray-900 dark:text-white">
-                  {{ imageVariant.label }}
-                </p>
-                <p class="mt-2 text-[11px] font-medium text-primary-600 dark:text-primary-400">
-                  {{ t('panel_tap') }}
-                </p>
+                <p class="text-sm font-semibold text-highlighted">{{ imageVariant.label }}</p>
+                <p class="mt-1 text-xs font-medium text-primary">{{ t('panel_tap') }}</p>
               </div>
             </button>
           </div>
@@ -63,15 +54,10 @@
 
       <div class="space-y-2">
         <div class="flex items-center justify-between gap-3">
-          <p
-            class="text-[10px] font-black text-gray-400 dark:text-gray-500 uppercase tracking-[0.2em] ml-1"
-          >
+          <p class="text-xs font-medium text-muted">
             {{ t('panel_link') }}
           </p>
-          <p
-            v-if="isGeneratedMode"
-            class="text-[10px] font-black text-gray-400 dark:text-gray-500 uppercase tracking-[0.2em] mr-1"
-          >
+          <p v-if="isGeneratedMode" class="text-xs font-medium text-muted">
             {{ t('panel_expiry') }}
           </p>
         </div>
@@ -81,10 +67,8 @@
               :model-value="link"
               readonly
               size="xl"
-              class="w-full font-medium"
-              :ui="{
-                base: 'rounded-2xl pr-20 focus:ring-primary-500/50'
-              }"
+              class="w-full"
+              :ui="{ base: 'pr-24' }"
               @focus="handleFocus"
             >
               <template #trailing>
@@ -94,7 +78,6 @@
                     :color="copied ? 'success' : 'neutral'"
                     variant="ghost"
                     size="sm"
-                    class="rounded-xl transition-all duration-300"
                     @click="
                       () => {
                         void handleCopy()
@@ -120,22 +103,16 @@
       </div>
 
       <div class="space-y-4">
-        <p
-          class="text-[10px] font-black text-gray-400 dark:text-gray-500 uppercase tracking-[0.2em] ml-1"
-        >
+        <p class="text-xs font-medium text-muted">
           {{ t('panel_direct') }}
         </p>
-        <p
-          v-if="resourceLabel === 'workout'"
-          class="text-[9px] text-gray-500 italic ml-1 -mt-3 mb-2"
-        >
+        <p v-if="resourceLabel === 'workout'" class="text-xs text-muted">
           {{ t('panel_preview_note') }}
         </p>
-        <div class="grid grid-cols-4 sm:grid-cols-8 gap-3">
+        <div class="grid grid-cols-4 gap-2 sm:grid-cols-7">
           <div
             v-for="network in networks"
             :key="network"
-            class="group/share-item"
             @click="
               () => {
                 void emitNetworkClick(network)
@@ -148,14 +125,10 @@
               :title="shareTitle"
               :styled="false"
               :label="false"
-              class="flex flex-col items-center justify-center gap-2 p-3 rounded-2xl border border-gray-100 dark:border-white/5 bg-gray-50/50 dark:bg-gray-900/40 transition-all duration-300 hover:scale-105 active:scale-95 hover:shadow-lg hover:shadow-primary-500/5 group-hover/share-item:border-primary-500/20"
+              class="flex min-h-11 items-center justify-center rounded-lg border border-default p-3 text-highlighted transition-colors hover:border-accented hover:bg-muted"
             >
               <template #default="{ icon }">
-                <UIcon
-                  :name="icon"
-                  class="w-6 h-6 transition-all duration-300 opacity-80 group-hover/share-item:opacity-100 group-hover/share-item:scale-110"
-                  :style="{ color: getNetworkColor(network) }"
-                />
+                <UIcon :name="icon" class="size-5" />
               </template>
             </SocialShare>
           </div>
@@ -177,8 +150,7 @@
           @update:model-value="updateExpiryValue"
         />
       </UFormField>
-      <UIcon name="i-ph-link-bold" class="mb-2 h-8 w-8 text-gray-400" />
-      <p class="mb-4 text-sm text-gray-600 dark:text-gray-400">
+      <p class="mb-4 text-sm text-muted">
         {{ isGeneratedMode ? t('panel_create_hint') : t('panel_load_failed') }}
       </p>
       <UButton
@@ -245,75 +217,58 @@
         id: 'default',
         label: t.value('panel_variant_standard'),
         previewUrl: buildImageUrl({ variant: 'default', style: 'map' }),
-        previewClass: ''
+        previewClass: 'bg-default'
       },
       {
         id: 'flat',
         label: t.value('panel_variant_flat'),
         previewUrl: buildImageUrl({ variant: 'flat', style: 'map' }),
-        previewClass: ''
+        previewClass: 'bg-default'
       },
       {
         id: 'transparent',
         label: t.value('panel_variant_transparent'),
         previewUrl: buildImageUrl({ variant: 'transparent', style: 'map' }),
-        previewClass:
-          'bg-[linear-gradient(45deg,#f3f4f6_25%,transparent_25%,transparent_75%,#f3f4f6_75%,#f3f4f6),linear-gradient(45deg,#f3f4f6_25%,transparent_25%,transparent_75%,#f3f4f6_75%,#f3f4f6)] bg-[length:24px_24px] bg-[position:0_0,12px_12px] dark:bg-[linear-gradient(45deg,rgba(255,255,255,0.06)_25%,transparent_25%,transparent_75%,rgba(255,255,255,0.06)_75%,rgba(255,255,255,0.06)),linear-gradient(45deg,rgba(255,255,255,0.06)_25%,transparent_25%,transparent_75%,rgba(255,255,255,0.06)_75%,rgba(255,255,255,0.06))] dark:bg-[length:24px_24px] dark:bg-[position:0_0,12px_12px]'
+        previewClass: 'bg-muted'
       },
       {
         id: 'poster',
         label: t.value('panel_variant_poster'),
         previewUrl: buildImageUrl({ variant: 'default', style: 'poster' }),
-        previewClass: ''
+        previewClass: 'bg-default'
       },
       {
         id: 'poster-transparent',
         label: t.value('panel_variant_poster_clear'),
         previewUrl: buildImageUrl({ variant: 'transparent', style: 'poster' }),
-        previewClass:
-          'bg-[linear-gradient(45deg,#f3f4f6_25%,transparent_25%,transparent_75%,#f3f4f6_75%,#f3f4f6),linear-gradient(45deg,#f3f4f6_25%,transparent_25%,transparent_75%,#f3f4f6_75%,#f3f4f6)] bg-[length:24px_24px] bg-[position:0_0,12px_12px] dark:bg-[linear-gradient(45deg,rgba(255,255,255,0.06)_25%,transparent_25%,transparent_75%,rgba(255,255,255,0.06)_75%,rgba(255,255,255,0.06)),linear-gradient(45deg,rgba(255,255,255,0.06)_25%,transparent_25%,transparent_75%,rgba(255,255,255,0.06)_75%,rgba(255,255,255,0.06))] dark:bg-[length:24px_24px] dark:bg-[position:0_0,12px_12px]'
+        previewClass: 'bg-muted'
       },
       {
         id: 'crest',
         label: t.value('panel_variant_crest'),
         previewUrl: buildImageUrl({ variant: 'default', style: 'crest' }),
-        previewClass: ''
+        previewClass: 'bg-default'
       },
       {
         id: 'crest-transparent',
         label: t.value('panel_variant_crest_clear'),
         previewUrl: buildImageUrl({ variant: 'transparent', style: 'crest' }),
-        previewClass:
-          'bg-[linear-gradient(45deg,#f3f4f6_25%,transparent_25%,transparent_75%,#f3f4f6_75%,#f3f4f6),linear-gradient(45deg,#f3f4f6_25%,transparent_25%,transparent_75%,#f3f4f6_75%,#f3f4f6)] bg-[length:24px_24px] bg-[position:0_0,12px_12px] dark:bg-[linear-gradient(45deg,rgba(255,255,255,0.06)_25%,transparent_25%,transparent_75%,rgba(255,255,255,0.06)_75%,rgba(255,255,255,0.06)),linear-gradient(45deg,rgba(255,255,255,0.06)_25%,transparent_25%,transparent_75%,rgba(255,255,255,0.06)_75%,rgba(255,255,255,0.06))] dark:bg-[length:24px_24px] dark:bg-[position:0_0,12px_12px]'
+        previewClass: 'bg-muted'
       },
       {
         id: 'pulse',
         label: t.value('panel_variant_pulse'),
         previewUrl: buildImageUrl({ variant: 'default', style: 'pulse' }),
-        previewClass: ''
+        previewClass: 'bg-default'
       },
       {
         id: 'pulse-transparent',
         label: t.value('panel_variant_pulse_clear'),
         previewUrl: buildImageUrl({ variant: 'transparent', style: 'pulse' }),
-        previewClass:
-          'bg-[linear-gradient(45deg,#f3f4f6_25%,transparent_25%,transparent_75%,#f3f4f6_75%,#f3f4f6),linear-gradient(45deg,#f3f4f6_25%,transparent_25%,transparent_75%,#f3f4f6_75%,#f3f4f6)] bg-[length:24px_24px] bg-[position:0_0,12px_12px] dark:bg-[linear-gradient(45deg,rgba(255,255,255,0.06)_25%,transparent_25%,transparent_75%,rgba(255,255,255,0.06)_75%,rgba(255,255,255,0.06)),linear-gradient(45deg,rgba(255,255,255,0.06)_25%,transparent_25%,transparent_75%,rgba(255,255,255,0.06)_75%,rgba(255,255,255,0.06))] dark:bg-[length:24px_24px] dark:bg-[position:0_0,12px_12px]'
+        previewClass: 'bg-muted'
       }
     ]
   })
-  const getNetworkColor = (network: string) => {
-    const colors: Record<string, string> = {
-      x: '#000000',
-      facebook: '#1877F2',
-      linkedin: '#0A66C2',
-      reddit: '#FF4500',
-      whatsapp: '#25D366',
-      telegram: '#26A5E4',
-      email: '#6366F1'
-    }
-    return colors[network] || '#6366F1'
-  }
-
   const handleCopy = () => {
     emit('copy')
     copied.value = true

@@ -4,14 +4,23 @@ test.describe('public pages', () => {
   test('landing page renders', async ({ page }) => {
     await page.goto('/', { waitUntil: 'domcontentloaded' })
 
-    await expect(page).toHaveTitle(/AI Endurance Coaching/i)
-    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
+    await expect(page).toHaveTitle(/AI endurance coach/i)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
+  })
+
+  test('landing page has an address in each language', async ({ page }) => {
+    await page.goto('/de', { waitUntil: 'domcontentloaded' })
+
+    await expect(page.locator('html')).toHaveAttribute('lang', 'de')
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/de$/)
+    await expect(page.locator('link[rel="alternate"][hreflang="x-default"]')).toHaveCount(1)
   })
 
   test('pricing page renders', async ({ page }) => {
     await page.goto('/pricing', { waitUntil: 'domcontentloaded' })
 
     await expect(page).toHaveTitle(/Pricing/i)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
   })
 
   test('login page redirects unauthenticated dashboard access', async ({ page }) => {
