@@ -2,12 +2,14 @@ import { prisma } from '../../../utils/db'
 import { deleteIntervalsPlannedWorkout } from '../../../utils/intervals'
 import { getUserLocalDate, getUserTimezone } from '../../../utils/date'
 import { getServerSession } from '../../../utils/session'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
   if (!session?.user) {
     throw createError({ statusCode: 401, message: 'Unauthorized' })
   }
+  rejectWhileActingAsAthlete(session)
 
   const userId = (session.user as any).id
   // PlannedWorkout.date is a calendar date, so the cutoff is the athlete's local day.

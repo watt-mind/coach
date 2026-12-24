@@ -1,4 +1,5 @@
 import { getServerSession } from '../../utils/session'
+import { rejectWhileActingAsAthlete } from '../../utils/acting-as-athlete'
 import { prisma } from '../../utils/db'
 import { Prisma } from '@prisma/client'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
@@ -49,6 +50,7 @@ export default defineEventHandler(async (event) => {
       message: 'Unauthorized'
     })
   }
+  rejectWhileActingAsAthlete(session)
 
   const userId: string = (session.user as any).id
 

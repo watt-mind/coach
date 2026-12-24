@@ -1,5 +1,6 @@
 import { isPlanRestrictedPublic, isPlanFullyPublic } from '../../shared/public-plans'
 import { canViewPublicPage, resolveCoachPublicProfile } from './public-presence'
+import { sanitizeSharedPlanWorkout } from './share-response'
 
 function sortWeeks(weeks: any[]) {
   return [...(weeks || [])].sort((a, b) => a.weekNumber - b.weekNumber)
@@ -94,7 +95,9 @@ export function buildPublicPlanDetail(plan: any, accessMode: 'preview' | 'full' 
         .filter((week) => fullAccess || !restrictedPublic || sampleWeekIdSet.has(week.id))
         .map((week) => ({
           ...week,
-          workouts: sortWorkouts(week.workouts || [])
+          workouts: sortWorkouts(week.workouts || []).map((workout) =>
+            sanitizeSharedPlanWorkout({ ...workout, shareToken: undefined })
+          )
         }))
     }))
     .filter((block) => block.weeks.length > 0 || fullAccess)

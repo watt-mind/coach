@@ -81,6 +81,22 @@ describe('GET /api/share/workouts/[token]/streams pace unit handling', () => {
     expect(result.lapSplits[0].pace).toBe('5:00/km')
   })
 
+  it.each([{}, { lapSplits: [{ lap: 1, distance: 1000, time: 300, pace: '5:00/km' }] }])(
+    'leaves the coordinates out of the shared streams (%j)',
+    async (extra) => {
+      workoutFindUnique.mockResolvedValue(makeRawSplitsWorkout('Kilometers'))
+      findByWorkoutId.mockResolvedValue({ time: [0, 1], latlng: [[47.5, 19]], ...extra })
+
+      const mod = await import('../../../../../server/api/share/workouts/[token]/streams.get')
+      const result: any = await mod.default({
+        context: { params: { token: 'share-token' } }
+      } as any)
+
+      expect(result.time).toEqual([0, 1])
+      expect(result).not.toHaveProperty('latlng')
+    }
+  )
+
   it('converts stored lap splits, which carry per-km text, for a Miles-preference athlete', async () => {
     workoutFindUnique.mockResolvedValue(makeRawSplitsWorkout('Miles'))
     findByWorkoutId.mockResolvedValue({

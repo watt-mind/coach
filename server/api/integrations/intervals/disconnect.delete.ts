@@ -1,4 +1,5 @@
 import { getServerSession } from '../../../utils/session'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -9,6 +10,7 @@ export default defineEventHandler(async (event) => {
       message: 'Unauthorized'
     })
   }
+  rejectWhileActingAsAthlete(session)
 
   // Find the user
   const user = await prisma.user.findUnique({

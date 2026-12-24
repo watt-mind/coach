@@ -7,6 +7,7 @@ import { registerTaskHandler } from '../task-registry'
 import { deRegisterGarminUser } from '../garmin'
 import { getAppleTokens, revokeAppleTokens } from '../apple-revoke'
 import { getEmailTemplateDefinition } from '../email-template-registry'
+import { revokeCredentials } from './accountDeactivationService'
 import { EmailDeliveryService } from './emailDeliveryService'
 import { getPriceProductId } from '../subscription-tier'
 import { REDACTED_LLM_USAGE } from '../llm-usage-redaction'
@@ -98,11 +99,9 @@ export async function scheduleAccountDeletion(options: ScheduleAccountDeletionOp
   })
 
   try {
-    await prisma.session.deleteMany({
-      where: { userId }
-    })
+    await prisma.$transaction(revokeCredentials(userId))
   } catch (error) {
-    console.error('Failed to clear sessions immediately', { userId, error })
+    console.error('Failed to revoke sessions, tokens and API keys immediately', { userId, error })
   }
 
   // Here and not in the job, because a worker can run without the Apple key.

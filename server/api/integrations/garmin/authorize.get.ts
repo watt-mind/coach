@@ -1,5 +1,6 @@
 import { startOAuthConnection } from '../../../utils/oauth/state'
 import { getServerSession } from '../../../utils/session'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { generateCodeVerifier, generateCodeChallenge } from '../../../utils/pkce'
 
 defineRouteMeta({
@@ -18,6 +19,7 @@ defineRouteMeta({
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
   if (!session?.user?.email) throw createError({ statusCode: 401, message: 'Unauthorized' })
+  rejectWhileActingAsAthlete(session)
 
   let config: any
   try {
