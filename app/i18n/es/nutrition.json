@@ -59,7 +59,7 @@
   "hydration_advice_moderate": "Deuda moderada de líquidos. Aumente la ingesta en 500 ml sobre su ingesta basal hoy.",
   "hydration_advice_optimal": "El equilibrio hídrico es óptimo. Mantenga un patrón de hidratación estándar.",
   "hydration_advice_severe": "Riesgo de deshidratación grave. Beba 250 ml cada 30 minutos hasta recuperar el equilibrio.",
-  "hydration_advice_unavailable": "Datos de estrategia no disponibles. Usa Actualizar para volver a intentarlo.",
+  "hydration_advice_unavailable": "Datos de estrategia no disponibles. Usa Refrescar para volver a intentarlo.",
   "load_error_wave": "No se ha podido cargar el horizonte metabólico.",
   "load_error_strategy": "No se ha podido cargar la estrategia de nutrición.",
   "load_error_feed": "No se ha podido cargar el feed de nutrición activa.",

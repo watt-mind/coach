@@ -45,7 +45,7 @@
   "automation_workouts_upgrade_desc": "Actualice a Supporter para habilitar el análisis automático del entrenamiento.",
   "banner_exit": "Salida",
   "billing_access_expires": "El acceso expira",
-  "billing_activation_pending_desc": "Hemos recibido tu pago, pero la activación de la cuenta está tardando un poco. Si tu plan aún no se ha actualizado, haz clic en Sincronizar para actualizar el estado.",
+  "billing_activation_pending_desc": "Hemos recibido tu pedido, pero la activación de la cuenta está tardando un poco. Si tu plan aún no se ha actualizado, haz clic en Sincronizar para actualizar el estado.",
   "billing_activation_pending_title": "Activación de la suscripción pendiente",
   "billing_active_subscription": "Suscripción activa",
   "billing_amount": "Amount",

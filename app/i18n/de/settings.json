@@ -45,7 +45,7 @@
   "automation_workouts_upgrade_desc": "Upgrade auf Supporter, um die automatische Workout-Analyse zu aktivieren.",
   "banner_exit": "Beenden",
   "billing_access_expires": "Zugriff läuft ab",
-  "billing_activation_pending_desc": "Dein Bezahlvorgang ist eingegangen, aber die Kontoaktivierung dauert noch einen Moment. Wenn sich dein Tarif noch nicht geändert hat, klicke auf „Sync“, um den Status zu aktualisieren.",
+  "billing_activation_pending_desc": "Dein Bezahlvorgang ist eingegangen, aber die Kontoaktivierung dauert noch einen Moment. Wenn sich dein Tarif noch nicht geändert hat, klicke auf „Synchronisieren“, um den Status zu aktualisieren.",
   "billing_activation_pending_title": "Abo-Aktivierung ausstehend",
   "billing_active_subscription": "Aktives Abonnement",
   "billing_amount": "Amount",

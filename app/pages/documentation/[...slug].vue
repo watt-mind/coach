@@ -15,8 +15,8 @@
     { watch: [docPath] }
   )
 
-  // Going back to the overview changes the route before this page is gone; that isn't a missing page.
-  if (!page.value && docPath.value !== '/documentation') {
+  // Leaving the docs changes the route before this page is gone; that isn't a missing page.
+  if (!page.value && docPath.value.startsWith('/documentation/')) {
     throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
   }
 

@@ -45,7 +45,7 @@
   "automation_workouts_upgrade_desc": "Passez à Supporter pour activer l'analyse automatique des entraînements.",
   "banner_exit": "Quitter",
   "billing_access_expires": "L'accès expire",
-  "billing_activation_pending_desc": "Votre paiement a été reçu, mais l'activation du compte prend un instant. Si votre offre n'est pas encore à jour, cliquez sur Synchroniser pour actualiser le statut.",
+  "billing_activation_pending_desc": "Votre commande a été reçue, mais l'activation du compte prend un instant. Si votre offre n'est pas encore à jour, cliquez sur Synchroniser pour actualiser le statut.",
   "billing_activation_pending_title": "Activation de l'abonnement en attente",
   "billing_active_subscription": "Abonnement actif",
   "billing_amount": "Amount",

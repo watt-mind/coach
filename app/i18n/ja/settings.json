@@ -45,7 +45,7 @@
   "automation_workouts_upgrade_desc": "自動ワークアウト分析を有効にするには、Supporterにアップグレードしてください。",
   "banner_exit": "出口",
   "billing_access_expires": "アクセス期限切れ",
-  "billing_activation_pending_desc": "決済を受け付けましたが、アカウントの有効化に少し時間がかかっています。プランがまだ更新されていない場合は、「同期」をクリックして状態を更新してください。",
+  "billing_activation_pending_desc": "ご注文を受け付けましたが、アカウントの有効化に少し時間がかかっています。プランがまだ更新されていない場合は、「同期」をクリックして状態を更新してください。",
   "billing_activation_pending_title": "サブスクリプション有効化の処理中",
   "billing_active_subscription": "アクティブなサブスクリプション",
   "billing_amount": "Amount",
