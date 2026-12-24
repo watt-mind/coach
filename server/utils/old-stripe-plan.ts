@@ -6,6 +6,7 @@ import {
   ensureLegacyStripeSubscription,
   isKeptOldStripeRow,
   OLD_STRIPE_ACCOUNT_STATUS,
+  recomputeCanonicalSubscription,
   withUserLock,
   writeCanonicalSubscription
 } from './provider-subscriptions'
@@ -75,10 +76,18 @@ export function findStoredStripePlan(user: StoredPlanUser, knownIds?: string[]):
   const { subscriptionTier: tier, subscriptionStatus: status, providerSubscriptions } = user
   if (status === 'CONTRIBUTOR') return null
 
+  // The user's own fields, and a row copied from them, may show an app store plan instead. That
+  // plan ends with its store row, also while the store has not reported its end yet.
+  const isStoreTier = (rowTier: SubscriptionTier) =>
+    providerSubscriptions.some((row) => row.provider !== 'STRIPE' && row.tier === rowTier)
+  const isCopiedStorePlan = (row: ProviderSubscription) =>
+    row.productId.startsWith('legacy:') && !isKeptOldStripeRow(row) && isStoreTier(row.tier)
+
   const rows = providerSubscriptions
     .filter(
       (row) =>
         row.provider === 'STRIPE' &&
+        !isCopiedStorePlan(row) &&
         row.externalId.startsWith('sub_') &&
         !knownIds?.includes(row.externalId)
     )
@@ -103,14 +112,7 @@ export function findStoredStripePlan(user: StoredPlanUser, knownIds?: string[]):
   if (tier === 'FREE') return null
   if (subscriptionId ? knownIds?.includes(subscriptionId) : knownIds) return null
   if (rows.some((row) => row.externalId === subscriptionId)) return null
-  const isStorePlan = providerSubscriptions.some(
-    (row) =>
-      row.provider !== 'STRIPE' &&
-      isProviderSubscriptionEntitled(row) &&
-      row.tier === tier &&
-      row.entitlementEnd?.getTime() === user.subscriptionPeriodEnd?.getTime()
-  )
-  if (isStorePlan) return null
+  if (isStoreTier(tier)) return null
   if (status === 'ACTIVE') return { plan: 'kept', subscriptionId, tier }
   const end = user.subscriptionPeriodEnd
   return end && end > new Date() ? { plan: 'running', subscriptionId, tier } : null
@@ -213,7 +215,7 @@ export async function keepOldStripePlan(
       const isPaid = ['active', 'trialing', 'past_due'].includes(subscription.status)
       if (write) {
         // Known after all, for example after a wrong Stripe key was corrected.
-        await prisma.providerSubscription.updateMany({
+        const { count } = await prisma.providerSubscription.updateMany({
           where: {
             userId,
             provider: 'STRIPE',
@@ -225,6 +227,7 @@ export async function keepOldStripePlan(
             ...(isPaid ? {} : { status: 'EXPIRED' as const, autoRenew: false })
           }
         })
+        if (count > 0 && !isPaid) await recomputeCanonicalSubscription(userId)
       }
       return isPaid ? { plan: 'live', subscription } : null
     }

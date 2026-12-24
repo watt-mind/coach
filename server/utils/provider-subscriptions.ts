@@ -413,7 +413,7 @@ export async function ensureLegacyStripeSubscription(userId: string) {
       subscriptionTier: true,
       subscriptionStatus: true,
       subscriptionPeriodEnd: true,
-      providerSubscriptions: { select: { tier: true, entitlementEnd: true } }
+      providerSubscriptions: { select: { provider: true, tier: true, entitlementEnd: true } }
     }
   })
   if (!user?.stripeSubscriptionId || user.subscriptionTier === 'FREE') return
@@ -448,9 +448,13 @@ export async function ensureLegacyStripeSubscription(userId: string) {
       skipDuplicates: true
     })
   }
-  if (user.subscriptionStatus === 'ACTIVE') {
-    // An active user has access whatever the stored end date. A copied row must say the same, or
-    // the next recompute ends a plan that Stripe never reported as over.
+  const isStoreTier = user.providerSubscriptions.some(
+    (row) => row.provider !== 'STRIPE' && row.tier === user.subscriptionTier
+  )
+  const end = user.subscriptionPeriodEnd
+  if (user.subscriptionStatus === 'ACTIVE' && !isStoreTier && end && end < new Date()) {
+    // An active user has access whatever the stored end date. A row copied from that plan must
+    // say the same, or the next recompute ends a plan that Stripe never reported as over.
     await prisma.providerSubscription.updateMany({
       where: {
         userId,
@@ -459,7 +463,8 @@ export async function ensureLegacyStripeSubscription(userId: string) {
         productId: { startsWith: 'legacy:' },
         status: 'ACTIVE',
         lastEventAt: null,
-        entitlementEnd: { lt: new Date() }
+        tier: user.subscriptionTier,
+        entitlementEnd: end
       },
       data: { entitlementEnd: null }
     })

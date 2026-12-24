@@ -112,6 +112,8 @@ const syncCommand = new Command('sync')
       const results: any[] = []
       const keptUserIds: string[] = []
       let fixCount = 0
+      let knownCustomerCount = 0
+      const keptPlanMarks: (() => Promise<unknown>)[] = []
 
       const reportOldPlan = (userId: string, plan: OldStripePlanResult['plan']) => {
         if (plan === 'kept') {
@@ -148,11 +150,13 @@ const syncCommand = new Command('sync')
               return null
             })
           if (!subscriptions) {
-            const oldPlan = await keepOldStripePlan(stripe, u.id, { write: Boolean(fix) })
+            const oldPlan = await keepOldStripePlan(stripe, u.id, { write: false })
+            if (oldPlan) keptPlanMarks.push(() => keepOldStripePlan(stripe, u.id))
             if (oldPlan) reportOldPlan(u.id, oldPlan.plan)
             else console.log(chalk.yellow('customer unknown to Stripe, no plan to keep'))
             continue
           }
+          knownCustomerCount++
 
           const current = findCurrentStripeSubscription(subscriptions.data)
           const { state, paymentSettled } = current
@@ -170,11 +174,10 @@ const syncCommand = new Command('sync')
           const endedIds = endedStripeSubscriptionIds(subscriptions.data)
 
           if (others.length === 0 && !(state && isProviderSubscriptionEntitled(state))) {
-            const oldPlan = await keepOldStripePlan(stripe, u.id, {
-              knownIds: subscriptions.data.map((item) => item.id),
-              write: Boolean(fix)
-            })
+            const knownIds = subscriptions.data.map((item) => item.id)
+            const oldPlan = await keepOldStripePlan(stripe, u.id, { knownIds, write: false })
             if (oldPlan) {
+              keptPlanMarks.push(() => keepOldStripePlan(stripe, u.id, { knownIds }))
               reportOldPlan(u.id, oldPlan.plan)
               continue
             }
@@ -221,6 +224,16 @@ const syncCommand = new Command('sync')
         } catch (err: any) {
           console.log(chalk.yellow(`ERROR: ${err.message}`))
         }
+      }
+
+      if (fix && knownCustomerCount === 0 && keptPlanMarks.length > 1) {
+        console.warn(
+          chalk.yellow(
+            'Stripe knows none of these customers. Check that its key belongs to this database; no plan was marked and all plans stay.'
+          )
+        )
+      } else if (fix) {
+        for (const mark of keptPlanMarks) await mark()
       }
 
       if (keptUserIds.length > 0) {

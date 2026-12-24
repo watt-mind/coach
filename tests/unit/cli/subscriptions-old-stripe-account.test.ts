@@ -99,6 +99,15 @@ describe('subscriptions sync', () => {
     }
   })
 
+  it('marks nothing when Stripe knows none of several customers', async () => {
+    db.users.push({ ...user, id: 'user_2', stripeCustomerId: 'c2', stripeSubscriptionId: 'sub_2' })
+
+    await sync(true)
+
+    expect(output.join('\n')).toContain('Stripe knows none of these customers')
+    expect(db.rows).toEqual([])
+  })
+
   it('still ends a subscription that ended in the current account', async () => {
     mocks.list.mockResolvedValue({ data: [{ id: 'sub_old', status: 'canceled', created: 1 }] })
 

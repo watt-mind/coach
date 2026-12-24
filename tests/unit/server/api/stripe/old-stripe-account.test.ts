@@ -333,6 +333,20 @@ describe('a wrong Stripe key', () => {
     expect(db.rows[0]!.rawStatus).not.toBe(OLD_STRIPE_ACCOUNT_STATUS)
   })
 
+  it('does not keep a plan whose customer was deleted before the key was corrected', async () => {
+    await sync()
+    expect(db.users[0]).toMatchObject(active)
+
+    stripeHas(
+      [customer('cus_old', { deleted: true })],
+      [subscription('sub_old', 'canceled', { customer: 'cus_old' })]
+    )
+    vi.mocked(stripe.customers.list).mockResolvedValue({ data: [] } as any)
+    await sync()
+
+    expect(db.users[0]).toMatchObject(none)
+  })
+
   it('changes nothing on any other Stripe error', async () => {
     const error = Object.assign(new Error('Bad request'), { type: 'StripeInvalidRequestError' })
     vi.mocked(stripe.customers.retrieve).mockRejectedValue(error)
@@ -373,6 +387,26 @@ describe('a plan that is over', () => {
     expect(db.users[0]).toMatchObject({ subscriptionTier: 'PRO', ...canceled })
     expect(db.rows[0]).toMatchObject({ status: 'CANCELED', entitlementEnd: future })
   })
+
+  const store = (entitlementEnd: Date) =>
+    row({ provider: 'APPLE', externalId: 'apple_1', productId: 'store_pro', entitlementEnd })
+  it.each([
+    ['no Stripe id', { stripeCustomerId: null, stripeSubscriptionId: null }, [store(past)]],
+    ['a Stripe customer', {}, [store(past)]],
+    ['a copied row', {}, [store(new Date(past.getTime() - DAY)), row()]]
+  ])(
+    'is not kept for an app store plan whose end was not reported yet, %s',
+    async (_n, u, rows) => {
+      db.seed({ ...user, ...u }, rows)
+
+      await sync()
+
+      expect(db.rows.some((item) => item.rawStatus === OLD_STRIPE_ACCOUNT_STATUS)).toBe(false)
+      expect(db.rows.some((item) => item.entitlementEnd === null && item.status === 'ACTIVE')).toBe(
+        false
+      )
+    }
+  )
 
   it('ends with a customer deleted in the current account', async () => {
     stripeHas([customer('cus_old', { deleted: true })])

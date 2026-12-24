@@ -120,8 +120,13 @@ export async function ensureStripeCustomerForUser(
   }
 
   // A plan that Stripe has no record of comes from the old account and stays as it is stored.
+  // One kept earlier is checked again when its customer was deleted: it may have been marked
+  // while a wrong Stripe key was in use.
   let oldPlan: OldStripePlanResult | null =
-    stored === 'unknown' ? await keepOldStripePlan(stripe, user.id) : null
+    stored === 'unknown' || (await findKeptOldStripeRow(user.id))
+      ? await keepOldStripePlan(stripe, user.id)
+      : null
+  if (stored === 'deleted' && oldPlan?.plan !== 'live') oldPlan = null
 
   if (oldPlan?.plan === 'live') {
     const { customer } = oldPlan.subscription

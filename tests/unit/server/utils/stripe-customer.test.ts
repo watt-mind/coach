@@ -111,6 +111,7 @@ describe('ensureStripeCustomerForUser', () => {
       const plan = {
         provider: 'STRIPE',
         externalId: 'sub_old',
+        productId: 'price_pro',
         tier: 'PRO',
         status: 'ACTIVE',
         entitlementEnd: future
