@@ -725,6 +725,28 @@ describe('write repair prompt helpers', () => {
     ).toBe(false)
   })
 
+  it('names a change that failed after another one was saved', () => {
+    const created = {
+      toolName: 'create_planned_workout',
+      result: { message: 'Planned workout created.', success: true }
+    }
+    const refused = {
+      toolName: 'set_planned_workout_structure',
+      result: { error: 'No known units.', success: false }
+    }
+    const saved = {
+      toolName: 'set_planned_workout_structure',
+      result: { message: 'Workout structure updated.', success: true }
+    }
+
+    expect(buildEmptyResponseFallbackFromToolResults([created, refused])).toBe(
+      'Planned workout created.\n\nThis part was not saved: set planned workout structure. Ask me to try it again.'
+    )
+    expect(buildEmptyResponseFallbackFromToolResults([created, refused, saved])).toBe(
+      'Workout structure updated.'
+    )
+  })
+
   it('treats structure mutations as successful writes for empty-response retry guards', () => {
     const setStructure = [
       {

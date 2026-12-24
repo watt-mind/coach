@@ -31,6 +31,20 @@ function unitLabel(metric: Metric, { units, mode }: Record<string, any>) {
   return String(units || mode || '')
 }
 
+/** The unit that follows the same number in the text of the step, as in "8 min at 95% FTP". */
+function unitFromText(metric: Metric, text: string, highest: number): string {
+  const number = String(highest).replace('.', '\\.')
+  const match = new RegExp(
+    `(?<![\\d.])${number}\\s*(%[^\\d,;.()]*|w(?:atts?)?\\b|bpm\\b)`,
+    'i'
+  ).exec(text)
+  const unit = match?.[1]?.trim() ?? ''
+  if (!unit.startsWith('%')) return unit
+  const isHeartRate = /hr|heart|max|threshold/i.test(unit) && !/ftp/i.test(unit)
+  if (metric === 'power') return isHeartRate ? '' : '%'
+  return isHeartRate ? unit : ''
+}
+
 /** Other ways to write `{ value }` and `{ range: { start, end } }`. */
 function readTarget(raw: unknown): Record<string, any> | null {
   const input = toNumber(raw)
@@ -71,9 +85,9 @@ const UNITS_HELP = {
  * The model names the unit of a target in its own words, such as `mode: "percentFtp"`, or leaves
  * it out. Saved like that, 95 % of FTP becomes 95 watts for an athlete without an FTP. Writes the
  * unit the app knows into the power and heart rate of a step, and returns an error when a number
- * could mean several things. Pace has its own rules in `workout-targeting.ts`.
+ * could mean several things and `text`, the words around the step, doesn't say which. Pace has its own rules in `workout-targeting.ts`.
  */
-export function labelStepTargetUnits(step: any): string | null {
+export function labelStepTargetUnits(step: any, text = ''): string | null {
   if (!step || typeof step !== 'object') return null
   for (const metric of ['power', 'heartRate'] as const) {
     const target = readTarget(step[metric])
@@ -84,7 +98,8 @@ export function labelStepTargetUnits(step: any): string | null {
     )
     if (numbers.length === 0) continue
     const highest = Math.max(...numbers)
-    const units = canonicalUnits(metric, unitLabel(metric, target), highest)
+    const label = unitLabel(metric, target) || unitFromText(metric, text, highest)
+    const units = canonicalUnits(metric, label, highest)
     if (units) {
       target.units = units
       delete target.mode
@@ -99,9 +114,10 @@ export function labelStepTargetUnits(step: any): string | null {
 }
 
 /** `labelStepTargetUnits` for all steps of a structure, nested ones included. */
-export function labelTargetUnits(structure: any): string | null {
+export function labelTargetUnits(structure: any, parentText = ''): string | null {
   for (const step of Array.isArray(structure?.steps) ? structure.steps : []) {
-    const error = labelStepTargetUnits(step) || labelTargetUnits(step)
+    const text = [step?.name, step?.description, parentText].filter(Boolean).join('; ')
+    const error = labelStepTargetUnits(step, text) || labelTargetUnits(step, text)
     if (error) return error
   }
   return null
