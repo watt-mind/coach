@@ -89,7 +89,7 @@
               <button
                 v-for="curr in ['usd', 'eur'] as const"
                 :key="curr"
-                class="px-3 py-1.5 rounded-md text-xs font-semibold uppercase transition-all"
+                class="px-3 py-1.5 rounded-md text-xs font-semibold transition-all"
                 :class="
                   currency === curr
                     ? 'bg-default shadow-sm text-primary-600 dark:text-primary-400'
@@ -101,7 +101,7 @@
                   }
                 "
               >
-                {{ curr }}
+                {{ curr.toUpperCase() }}
               </button>
             </div>
           </div>
