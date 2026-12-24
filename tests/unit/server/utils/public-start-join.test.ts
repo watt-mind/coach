@@ -82,6 +82,16 @@ describe('public start and join payloads (CW-1144)', () => {
     expect(join({ settings: { coachingBrand: 'Peak' } }).coach.headlineName).toBe('Peak')
   })
 
+  it('names a coach without a name by brand', () => {
+    const nameless = { id: 'coach-1', name: null, email: 'coach@example.com' }
+    const pages = (profile: any) => [
+      buildCoachStartExperience({ user: nameless, profile }).coach.name,
+      buildCoachJoinExperience({ user: nameless, profile, activeInviteAvailable: false }).coach.name
+    ]
+    expect(pages({ settings: { coachingBrand: 'Peak' } })).toEqual(['Peak', 'Peak'])
+    expect(pages({ settings: {} })).toEqual(['Coach', 'Coach'])
+  })
+
   it('passes on the picture the coach chose for the start page', () => {
     const heroImageUrl = 'https://example.com/coach.jpg'
     const page = start({ startPage: { settings: { heroImageUrl } } })
