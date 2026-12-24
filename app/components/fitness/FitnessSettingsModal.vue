@@ -4,77 +4,55 @@
     :title="t('settings_title')"
     :description="t('settings_description')"
   >
-    <template #content>
-      <UCard>
-        <template #header>
-          <div class="flex items-center justify-between">
-            <h3 class="text-base font-semibold text-highlighted">
-              {{ t('settings_heading') }}
-            </h3>
-            <UButton
-              :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-              icon="i-ph-x-bold"
-              color="neutral"
-              variant="ghost"
-              @click="
-                () => {
-                  isOpen = false
-                }
-              "
-            />
-          </div>
-        </template>
-
-        <div class="space-y-6">
-          <p class="text-xs text-muted">
+    <template #body>
+      <div class="space-y-6">
+        <UFormField
+          :label="t('settings_load_display')"
+          :description="t('settings_load_display_help')"
+        >
+          <USelect v-model="trainingLoadDisplayMode" :items="trainingLoadDisplayOptions" />
+        </UFormField>
+        <div class="divide-y divide-default">
+          <p class="pb-3 text-xs text-muted">
             {{ t('settings_help') }}
           </p>
-          <UFormField
-            :label="t('settings_load_display')"
-            :description="t('settings_load_display_help')"
+          <div
+            v-for="chart in chartOptions"
+            :key="chart.key"
+            class="flex items-center justify-between gap-4 py-3"
           >
-            <USelect v-model="trainingLoadDisplayMode" :items="trainingLoadDisplayOptions" />
-          </UFormField>
-          <div class="space-y-4">
-            <div
-              v-for="chart in chartOptions"
-              :key="chart.key"
-              class="flex items-center justify-between"
-            >
-              <div class="text-sm font-medium text-highlighted">
-                {{ chart.label }}
-              </div>
-              <USwitch v-model="settings[chart.key].visible" :aria-label="chart.label" />
+            <div class="text-sm font-medium text-highlighted">
+              {{ chart.label }}
             </div>
+            <USwitch v-model="settings[chart.key].visible" :aria-label="chart.label" />
           </div>
         </div>
+      </div>
+    </template>
 
-        <template #footer>
-          <div class="flex justify-end gap-3">
-            <UButton
-              color="neutral"
-              variant="ghost"
-              @click="
-                () => {
-                  void resetDefaults()
-                }
-              "
-            >
-              {{ t('settings_reset') }}
-            </UButton>
-            <UButton
-              color="primary"
-              @click="
-                () => {
-                  isOpen = false
-                }
-              "
-            >
-              {{ t('settings_done') }}
-            </UButton>
-          </div>
-        </template>
-      </UCard>
+    <template #footer>
+      <UButton
+        color="neutral"
+        variant="ghost"
+        class="me-auto"
+        @click="
+          () => {
+            void resetDefaults()
+          }
+        "
+      >
+        {{ t('settings_reset') }}
+      </UButton>
+      <UButton
+        color="primary"
+        @click="
+          () => {
+            isOpen = false
+          }
+        "
+      >
+        {{ t('settings_done') }}
+      </UButton>
     </template>
   </UModal>
 </template>

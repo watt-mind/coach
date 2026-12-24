@@ -260,17 +260,19 @@ export default defineAppConfig({
         content: 'app-sidebar bg-default dark:bg-canvas'
       }
     },
+    // Fields fill their form field; main.css has the rule.
+    formField: { slots: { container: 'field-control' } },
     modal: {
       slots: {
         overlay: 'backdrop-blur-sm',
         content: 'rounded-xl shadow-xl ring-1 ring-default',
-        // Leaves room for the close button.
-        header: 'pe-14',
+        // Leaves room for the close button; never squeezed by a long body.
+        header: 'shrink-0 pe-14',
         footer: 'justify-end gap-2'
       }
     },
     slideover: {
-      slots: { header: 'pe-14', footer: 'justify-end gap-2' }
+      slots: { header: 'shrink-0 pe-14', footer: 'justify-end gap-2' }
     },
     dashboardNavbar: {
       slots: {

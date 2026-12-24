@@ -340,7 +340,7 @@
               }
             "
           >
-            {{ t('quick_dismiss') }}
+            {{ $t({ key: 'common_close', ns: 'common' }) }}
           </UButton>
           <UButton
             color="primary"

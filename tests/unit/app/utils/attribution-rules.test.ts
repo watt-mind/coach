@@ -16,7 +16,7 @@ describe('data source attribution', () => {
   it('names Garmin when its data came through another service', () => {
     const viaStrava = { source: 'strava', deviceName: 'Garmin Forerunner 965' }
     expect(getGarminCredit(viaStrava)).toBe('Garmin Forerunner 965')
-    expect(getWorkoutCredit(viaStrava)).toBe('strava · Garmin Forerunner 965')
+    expect(getWorkoutCredit(viaStrava)).toBe('Strava · Garmin Forerunner 965')
     expect(getWorkoutCredit({ source: 'garmin', deviceName: 'Edge 840' })).toBe('Garmin Edge 840')
     expect(getGarminCredit({ source: 'wahoo', deviceName: 'ELEMNT BOLT' })).toBeNull()
   })

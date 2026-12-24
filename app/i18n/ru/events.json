@@ -15,7 +15,7 @@
   "page_add_desc": "Добавьте новую гонку или старт.",
   "page_cancel": "Отмена",
   "page_delete_title": "Удалить старт",
-  "page_delete_desc": "Точно удалить этот старт? Это действие нельзя отменить.",
+  "page_delete_desc": "Это действие нельзя отменить.",
   "page_delete_confirm": "Точно удалить {title}?",
   "page_detail_title": "О старте",
   "page_detail_target_event": "Целевой старт",

@@ -27,14 +27,6 @@
           class="bg-muted rounded-xl p-4 border border-default"
         >
           <div class="grid grid-cols-2 gap-4">
-            <div v-if="milestone.metric">
-              <div class="text-xs font-medium text-muted mb-1">
-                {{ t('milestone_metric') }}
-              </div>
-              <div class="text-sm font-semibold text-highlighted">
-                {{ milestone.metric }}
-              </div>
-            </div>
             <div v-if="milestone.sportProfileName">
               <div class="text-xs font-medium text-muted mb-1">
                 {{ t('milestone_sport_profile') }}
@@ -86,26 +78,6 @@
           <UIcon name="i-ph-calendar-blank-bold" class="w-3.5 h-3.5" />
           <span>{{ t('milestone_recorded', { date: recordedDate }) }}</span>
         </div>
-      </div>
-    </template>
-
-    <template #footer>
-      <div class="flex justify-between items-center w-full">
-        <div class="text-xs text-muted font-medium">
-          {{ t('milestone_brand') }}
-        </div>
-        <UButton
-          color="neutral"
-          variant="outline"
-          class="font-semibold text-xs"
-          @click="
-            () => {
-              isOpen = false
-            }
-          "
-        >
-          {{ t('milestone_dismiss') }}
-        </UButton>
       </div>
     </template>
   </UModal>

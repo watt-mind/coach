@@ -246,6 +246,7 @@
   "navigation_settings_release_notes": "版本说明",
   "navigation_settings_title": "设置",
   "navigation_tab_coach": "教练",
+  "navigation_tab_activities": "活动",
   "navigation_todays_wellness": "今日健康",
   "navigation_training_plan": "训练计划",
   "navigation_workouts": "训练",
@@ -367,7 +368,6 @@
   "issues_form_reported": "问题提交成功",
   "issues_form_error": "错误",
   "issues_form_something_wrong": "出了点问题",
-  "issues_form_report_issue": "报告问题",
   "issues_form_intro": "填写下面的表单以报告错误或提出功能需求。",
   "issues_form_edit_heading": "编辑问题",
   "issues_form_new_heading": "报告一个问题",
@@ -550,5 +550,7 @@
   "error_page_home": "返回首页",
   "share_link_failed": "无法创建分享链接，请重试。",
   "quick_capture_error_desc": "无法连接到教练，请重试。",
-  "please_try_again": "请重试。"
+  "please_try_again": "请重试。",
+  "common_cancel": "取消",
+  "common_close": "关闭"
 }

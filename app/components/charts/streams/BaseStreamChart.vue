@@ -331,7 +331,7 @@
         x: {
           type: props.xAxisType as 'linear' | 'category',
           display: props.showXAxis && hasLabels.value,
-          ...(hasLabels.value
+          ...(hasLabels.value && props.xAxisType === 'linear'
             ? {
                 min: safeLabels.value[0],
                 max: safeLabels.value[safeLabels.value.length - 1]
@@ -340,6 +340,7 @@
           bounds: 'ticks',
           ticks: {
             callback: (value: any) => {
+              if (props.xAxisType === 'category') return safeLabels.value[value] ?? value
               const seconds = Number(value)
               const h = Math.floor(seconds / 3600)
               const m = Math.floor((seconds % 3600) / 60)

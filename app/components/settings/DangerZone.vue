@@ -301,7 +301,7 @@
                 isClearScheduleModalOpen = false
               }
             "
-            >{{ t('banner_exit') }}</UButton
+            >{{ $t({ key: 'common_cancel', ns: 'common' }) }}</UButton
           >
           <UButton
             color="warning"
@@ -339,7 +339,7 @@
                 isClearPastScheduleModalOpen = false
               }
             "
-            >{{ t('banner_exit') }}</UButton
+            >{{ $t({ key: 'common_cancel', ns: 'common' }) }}</UButton
           >
           <UButton
             color="warning"
@@ -377,7 +377,7 @@
                 isClearOrphanedScheduleModalOpen = false
               }
             "
-            >{{ t('banner_exit') }}</UButton
+            >{{ $t({ key: 'common_cancel', ns: 'common' }) }}</UButton
           >
           <UButton
             color="warning"
@@ -414,7 +414,7 @@
                 isWipeProfilesModalOpen = false
               }
             "
-            >{{ t('banner_exit') }}</UButton
+            >{{ $t({ key: 'common_cancel', ns: 'common' }) }}</UButton
           >
           <UButton
             color="warning"
@@ -451,7 +451,7 @@
                 isWipeAnalysisModalOpen = false
               }
             "
-            >{{ t('banner_exit') }}</UButton
+            >{{ $t({ key: 'common_cancel', ns: 'common' }) }}</UButton
           >
           <UButton
             color="warning"
@@ -491,7 +491,7 @@
                 isWipeSyncedActivitiesModalOpen = false
               }
             "
-            >{{ t('banner_exit') }}</UButton
+            >{{ $t({ key: 'common_cancel', ns: 'common' }) }}</UButton
           >
           <UButton
             color="warning"
@@ -531,7 +531,7 @@
                 isWipeWellnessModalOpen = false
               }
             "
-            >{{ t('banner_exit') }}</UButton
+            >{{ $t({ key: 'common_cancel', ns: 'common' }) }}</UButton
           >
           <UButton
             color="warning"
@@ -571,7 +571,7 @@
                 isWipeNutritionModalOpen = false
               }
             "
-            >{{ t('banner_exit') }}</UButton
+            >{{ $t({ key: 'common_cancel', ns: 'common' }) }}</UButton
           >
           <UButton
             color="warning"
@@ -618,7 +618,7 @@
                 isDeleteAccountModalOpen = false
               }
             "
-            >{{ t('banner_exit') }}</UButton
+            >{{ $t({ key: 'common_cancel', ns: 'common' }) }}</UButton
           >
           <UButton
             color="error"

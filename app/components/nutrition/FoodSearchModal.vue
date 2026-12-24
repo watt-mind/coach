@@ -8,26 +8,6 @@
     }"
     :description="t('search_modal_desc')"
   >
-    <template #header>
-      <div class="flex items-center justify-between w-full">
-        <div class="flex items-center gap-2">
-          <UIcon name="i-ph-magnifying-glass-bold" class="w-6 h-6 text-muted" />
-          <h3 class="text-base font-semibold text-highlighted">{{ t('search_title') }}</h3>
-        </div>
-        <UButton
-          :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-          color="neutral"
-          variant="ghost"
-          icon="i-ph-x-bold"
-          @click="
-            () => {
-              isOpen = false
-            }
-          "
-        />
-      </div>
-    </template>
-
     <template #body>
       <div class="space-y-4">
         <!-- Search mode tabs -->
@@ -128,7 +108,7 @@
                 {{ t('serving', { serving: item.serving_description }) }}
               </p>
             </div>
-            <div class="flex items-center gap-2 text-xs font-mono">
+            <div class="flex items-center gap-2 text-xs tabular-nums">
               <span class="px-2 py-1 rounded bg-warning/10 text-warning font-semibold">
                 {{ Math.round(item.nutrients_per_100g.calories_kcal) }} kcal
               </span>
@@ -230,27 +210,25 @@
     </template>
 
     <template #footer>
-      <div class="flex justify-end gap-2 w-full">
-        <UButton
-          color="neutral"
-          variant="outline"
-          @click="
-            () => {
-              isOpen = false
-            }
-          "
-        >
-          {{ $t({ key: 'library_cancel', ns: 'common' }) }}
-        </UButton>
-        <UButton
-          color="primary"
-          icon="i-ph-plus-bold"
-          :disabled="!selectedItem"
-          @click="confirmSelection"
-        >
-          {{ t('use_food_item') }}
-        </UButton>
-      </div>
+      <UButton
+        color="neutral"
+        variant="outline"
+        @click="
+          () => {
+            isOpen = false
+          }
+        "
+      >
+        {{ $t({ key: 'library_cancel', ns: 'common' }) }}
+      </UButton>
+      <UButton
+        color="primary"
+        icon="i-ph-plus-bold"
+        :disabled="!selectedItem"
+        @click="confirmSelection"
+      >
+        {{ t('use_food_item') }}
+      </UButton>
     </template>
   </UModal>
 </template>

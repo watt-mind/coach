@@ -488,20 +488,6 @@
         @copy="copyToClipboard"
       />
     </template>
-    <template #footer>
-      <UButton
-        :label="t('detail_dismiss')"
-        color="neutral"
-        variant="outline"
-        block
-        class="font-semibold text-xs"
-        @click="
-          () => {
-            isShareModalOpen = false
-          }
-        "
-      />
-    </template>
   </UModal>
 
   <FitnessWellnessEditModal

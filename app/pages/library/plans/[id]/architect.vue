@@ -387,82 +387,76 @@
 
   <!-- Modals -->
   <USlideover v-model:open="isPlanEditorOpen" :title="t('architect_plan_details')">
-    <template #content>
-      <div v-if="draftPlan" class="flex flex-col h-full">
-        <div class="flex-1 overflow-y-auto p-6 space-y-8">
-          <!-- General Info Section -->
-          <section class="space-y-4">
-            <div class="text-xs font-medium text-muted">
-              {{ t('architect_general') }}
-            </div>
-            <UFormField :label="t('architect_name')" :help="t('architect_name_help')">
-              <UInput
-                v-model="draftPlan.name"
-                :placeholder="t('architect_name_placeholder')"
-                class="w-full"
-              />
-            </UFormField>
-            <UFormField :label="t('architect_description')" :help="t('architect_description_help')">
-              <UTextarea
-                v-model="draftPlan.description"
-                :rows="3"
-                :placeholder="t('architect_description_placeholder')"
-                class="w-full"
-              />
-            </UFormField>
-          </section>
+    <template #body>
+      <div v-if="draftPlan" class="space-y-8">
+        <!-- General Info Section -->
+        <section class="space-y-4">
+          <div class="text-xs font-medium text-muted">
+            {{ t('architect_general') }}
+          </div>
+          <UFormField :label="t('architect_name')" :help="t('architect_name_help')">
+            <UInput
+              v-model="draftPlan.name"
+              :placeholder="t('architect_name_placeholder')"
+              class="w-full"
+            />
+          </UFormField>
+          <UFormField :label="t('architect_description')" :help="t('architect_description_help')">
+            <UTextarea
+              v-model="draftPlan.description"
+              :rows="3"
+              :placeholder="t('architect_description_placeholder')"
+              class="w-full"
+            />
+          </UFormField>
+        </section>
 
-          <!-- Strategy & Methodology Section -->
-          <section class="space-y-4 pt-4 border-t border-default">
-            <div class="text-xs font-medium text-muted">
-              {{ t('architect_methodology') }}
-            </div>
-            <div class="grid gap-4 sm:grid-cols-2">
-              <UFormField :label="t('architect_strategy')" :help="t('architect_strategy_help')">
-                <USelect v-model="draftPlan.strategy" :items="strategyItems" />
-              </UFormField>
-              <UFormField :label="t('architect_rhythm')" :help="t('architect_rhythm_help')">
-                <UInput v-model.number="draftPlan.recoveryRhythm" type="number" min="1" max="6" />
-              </UFormField>
-            </div>
-            <UFormField :label="t('architect_difficulty')" :help="t('architect_difficulty_help')">
-              <div class="flex items-center gap-4">
-                <USlider v-model.number="draftPlan.difficulty" :min="1" :max="10" class="flex-1" />
-                <span class="text-sm font-semibold text-highlighted w-4 text-center">{{
-                  draftPlan.difficulty
-                }}</span>
-              </div>
+        <!-- Strategy & Methodology Section -->
+        <section class="space-y-4 pt-4 border-t border-default">
+          <div class="text-xs font-medium text-muted">
+            {{ t('architect_methodology') }}
+          </div>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <UFormField :label="t('architect_strategy')" :help="t('architect_strategy_help')">
+              <USelect v-model="draftPlan.strategy" :items="strategyItems" />
             </UFormField>
-          </section>
+            <UFormField :label="t('architect_rhythm')" :help="t('architect_rhythm_help')">
+              <UInput v-model.number="draftPlan.recoveryRhythm" type="number" min="1" max="6" />
+            </UFormField>
+          </div>
+          <UFormField :label="t('architect_difficulty')" :help="t('architect_difficulty_help')">
+            <div class="flex items-center gap-4">
+              <USlider v-model.number="draftPlan.difficulty" :min="1" :max="10" class="flex-1" />
+              <span class="text-sm font-semibold text-highlighted w-4 text-center">{{
+                draftPlan.difficulty
+              }}</span>
+            </div>
+          </UFormField>
+        </section>
 
-          <PlanPublicationSettings
-            v-model:plan="draftPlan"
-            :week-options="publicationWeekOptions"
-          />
-        </div>
-
-        <div class="p-6 border-t border-default bg-muted flex justify-end gap-3">
-          <UButton
-            color="neutral"
-            variant="outline"
-            @click="
-              () => {
-                isPlanEditorOpen = false
-              }
-            "
-            >{{ t('architect_cancel') }}</UButton
-          >
-          <UButton
-            color="primary"
-            @click="
-              () => {
-                isPlanEditorOpen = false
-              }
-            "
-            >{{ t('architect_apply_changes') }}</UButton
-          >
-        </div>
+        <PlanPublicationSettings v-model:plan="draftPlan" :week-options="publicationWeekOptions" />
       </div>
+    </template>
+    <template v-if="draftPlan" #footer>
+      <UButton
+        color="neutral"
+        variant="outline"
+        @click="
+          () => {
+            isPlanEditorOpen = false
+          }
+        "
+        >{{ t('architect_cancel') }}</UButton
+      >
+      <UButton
+        color="primary"
+        @click="
+          () => {
+            isPlanEditorOpen = false
+          }
+        "
+        >{{ t('architect_apply_changes') }}</UButton
+      >
     </template>
   </USlideover>
 
@@ -474,10 +468,12 @@
         /></UFormField>
         <div class="grid gap-4 sm:grid-cols-2">
           <UFormField :label="t('architect_block_type')"
-            ><USelect v-model="editingBlock.type" :items="blockTypeOptions"
+            ><USelect
+              v-model="editingBlock.type"
+              :items="blockTypeOptions.map((value) => ({ label: enumLabel(value), value }))"
           /></UFormField>
           <UFormField :label="t('architect_primary_focus')"
-            ><UInput v-model="editingBlock.primaryFocus"
+            ><USelect v-model="editingBlock.primaryFocus" :items="focusOptions"
           /></UFormField>
         </div>
       </div>
@@ -719,16 +715,19 @@
     </template>
   </UModal>
 
-  <USlideover v-model:open="isUtilityPanelOpen" :title="t('architect_utility_panel')" side="right">
-    <template #content>
-      <div class="h-full overflow-y-auto p-0 sm:p-4">
-        <PlanArchitectUtilityPanel
-          v-if="draftPlan"
-          v-model:coach-notes="draftPlan.coachNotes"
-          v-model:athlete-notes="draftPlan.athleteNotes"
-          :stats="utilityPanelStats"
-        />
-      </div>
+  <USlideover
+    v-model:open="isUtilityPanelOpen"
+    :title="t('architect_utility_panel')"
+    side="right"
+    :ui="{ body: 'p-0 sm:p-4' }"
+  >
+    <template #body>
+      <PlanArchitectUtilityPanel
+        v-if="draftPlan"
+        v-model:coach-notes="draftPlan.coachNotes"
+        v-model:athlete-notes="draftPlan.athleteNotes"
+        :stats="utilityPanelStats"
+      />
     </template>
   </USlideover>
 
@@ -834,6 +833,17 @@
     findBlock,
     orderedWeeks
   } = usePlanArchitect(planId)
+
+  /** The usual focuses, plus the block's own value when it is a different one. */
+  const focusOptions = computed(() => {
+    const current = editingBlock.value?.primaryFocus
+    return [
+      ...new Set([
+        ...TRAINING_BLOCK_FOCUSES.map((focus) => focus.value),
+        ...(current ? [current] : [])
+      ])
+    ].map((value) => ({ label: enumLabel(value), value }))
+  })
 
   async function importPlanToLibrary() {
     if (isImportingPlan.value) return

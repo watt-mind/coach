@@ -246,6 +246,7 @@
   "navigation_settings_release_notes": "Примечания к выпуску",
   "navigation_settings_title": "Настройки",
   "navigation_tab_coach": "Тренер",
+  "navigation_tab_activities": "Активности",
   "navigation_todays_wellness": "Сегодняшнее самочувствие",
   "navigation_training_plan": "План тренировок",
   "navigation_workouts": "Тренировки",
@@ -367,7 +368,6 @@
   "issues_form_reported": "Обращение успешно отправлено",
   "issues_form_error": "Ошибка",
   "issues_form_something_wrong": "Что-то пошло не так",
-  "issues_form_report_issue": "Сообщить о проблеме",
   "issues_form_intro": "Заполните форму, чтобы сообщить об ошибке или предложить функцию.",
   "issues_form_edit_heading": "Изменить обращение",
   "issues_form_new_heading": "Сообщить о проблеме",
@@ -550,5 +550,7 @@
   "error_page_home": "На главную",
   "share_link_failed": "Не удалось создать ссылку для доступа. Попробуйте ещё раз.",
   "quick_capture_error_desc": "Не удалось связаться с тренером. Попробуйте ещё раз.",
-  "please_try_again": "Попробуйте ещё раз."
+  "please_try_again": "Попробуйте ещё раз.",
+  "common_cancel": "Отмена",
+  "common_close": "Закрыть"
 }

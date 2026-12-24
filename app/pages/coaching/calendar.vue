@@ -567,10 +567,13 @@
         v-model:open="mobilePanelOpen"
         :title="mobilePanelTitle"
         side="left"
-        :ui="{ content: 'max-w-[min(100vw,24rem)]' }"
+        :ui="{
+          content: 'max-w-[min(100vw,24rem)]',
+          body: 'flex min-h-0 flex-col overflow-hidden p-0 sm:p-0'
+        }"
       >
-        <template #content>
-          <div class="flex h-full min-h-0 flex-col overflow-hidden p-3">
+        <template #body>
+          <div class="flex min-h-0 flex-1 flex-col overflow-hidden p-3">
             <div
               class="mb-3 inline-flex w-full shrink-0 items-center rounded-xl border border-default bg-muted p-1"
             >

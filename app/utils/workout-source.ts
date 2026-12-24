@@ -1,5 +1,23 @@
 import { getGarminCredit } from '#shared/garmin'
 
+/** Services are names, so they read the same in every language. */
+const SOURCE_NAMES: Record<string, string> = {
+  strava: 'Strava',
+  intervals: 'Intervals.icu',
+  garmin: 'Garmin',
+  wahoo: 'Wahoo',
+  polar: 'Polar',
+  whoop: 'WHOOP',
+  oura: 'Oura',
+  withings: 'Withings',
+  fitbit: 'Fitbit',
+  hevy: 'Hevy',
+  liftosaur: 'Liftosaur',
+  rouvy: 'ROUVY',
+  ultrahuman: 'Ultrahuman',
+  fit_file: 'FIT'
+}
+
 /**
  * Source label for lists and shared pages, which show no other credit. Garmin is named with the
  * device model, also when its data came through another service.
@@ -44,5 +62,5 @@ export function getWorkoutSourceLabel(
     }
   }
 
-  return source
+  return SOURCE_NAMES[source] || source
 }

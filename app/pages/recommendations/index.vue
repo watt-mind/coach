@@ -183,63 +183,31 @@
         <!-- Clear Confirmation Modal -->
         <UModal
           v-model:open="showClearModal"
-          :title="t('page_clear_modal_title')"
-          :description="t('page_clear_modal_description')"
+          :title="t('page_clear_modal_heading')"
+          :description="t('page_clear_modal_body')"
         >
-          <template #content>
-            <UCard :ui="{ root: 'divide-y divide-default' }">
-              <template #header>
-                <div class="flex items-center justify-between">
-                  <h3 class="text-base font-semibold text-highlighted">
-                    {{ t('page_clear_modal_heading') }}
-                  </h3>
-                  <UButton
-                    :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-                    color="neutral"
-                    variant="ghost"
-                    icon="i-ph-x-bold"
-                    class="-my-1"
-                    @click="
-                      () => {
-                        showClearModal = false
-                      }
-                    "
-                  />
-                </div>
-              </template>
-
-              <div class="p-4">
-                <p class="text-sm text-muted">
-                  {{ t('page_clear_modal_body') }}
-                </p>
-              </div>
-
-              <template #footer>
-                <div class="flex justify-end gap-3">
-                  <UButton
-                    color="neutral"
-                    variant="outline"
-                    @click="
-                      () => {
-                        showClearModal = false
-                      }
-                    "
-                    >{{ t('page_cancel') }}</UButton
-                  >
-                  <UButton
-                    color="error"
-                    variant="solid"
-                    :loading="clearing"
-                    @click="
-                      () => {
-                        void confirmClearAll()
-                      }
-                    "
-                    >{{ t('page_confirm_clear') }}</UButton
-                  >
-                </div>
-              </template>
-            </UCard>
+          <template #footer>
+            <UButton
+              color="neutral"
+              variant="outline"
+              @click="
+                () => {
+                  showClearModal = false
+                }
+              "
+              >{{ t('page_cancel') }}</UButton
+            >
+            <UButton
+              color="error"
+              variant="solid"
+              :loading="clearing"
+              @click="
+                () => {
+                  void confirmClearAll()
+                }
+              "
+              >{{ t('page_confirm_clear') }}</UButton
+            >
           </template>
         </UModal>
       </div>

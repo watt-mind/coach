@@ -246,6 +246,7 @@
   "navigation_settings_release_notes": "Versionshinweise",
   "navigation_settings_title": "Einstellungen",
   "navigation_tab_coach": "Coach",
+  "navigation_tab_activities": "Aktivität",
   "navigation_todays_wellness": "Wellness heute",
   "navigation_training_plan": "Trainingsplan",
   "navigation_workouts": "Workouts",
@@ -367,7 +368,6 @@
   "issues_form_reported": "Problem erfolgreich gemeldet",
   "issues_form_error": "Fehler",
   "issues_form_something_wrong": "Etwas ist schiefgelaufen",
-  "issues_form_report_issue": "Problem melden",
   "issues_form_intro": "Fülle das Formular aus, um einen Fehler zu melden oder eine Funktion vorzuschlagen.",
   "issues_form_edit_heading": "Meldung bearbeiten",
   "issues_form_new_heading": "Ein Problem melden",
@@ -550,5 +550,7 @@
   "error_page_home": "Zur Startseite",
   "share_link_failed": "Der Freigabelink konnte nicht erstellt werden. Bitte versuche es erneut.",
   "quick_capture_error_desc": "Keine Verbindung zum Coach möglich. Bitte versuche es erneut.",
-  "please_try_again": "Bitte versuche es erneut."
+  "please_try_again": "Bitte versuche es erneut.",
+  "common_cancel": "Abbrechen",
+  "common_close": "Schließen"
 }

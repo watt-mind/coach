@@ -1,22 +1,20 @@
 <template>
   <div v-if="status" class="space-y-8">
-    <div class="text-center space-y-4 py-4 sm:py-8">
-      <div
-        class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary/10 mb-4"
-      >
-        <UIcon name="i-ph-rocket-launch-bold" class="w-8 h-8 text-muted" />
+    <div class="grid items-center gap-x-10 gap-y-6 sm:grid-cols-2">
+      <div class="space-y-3 max-sm:order-last">
+        <h1 class="text-2xl font-semibold tracking-tight text-highlighted sm:text-3xl">
+          {{ heroTitle }}
+        </h1>
+        <p class="max-w-prose text-base text-toned">
+          {{ heroDescription }}
+        </p>
       </div>
-      <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
-        {{ heroTitle }}
-      </h1>
-      <p class="max-w-2xl mx-auto text-sm text-muted">
-        {{ heroDescription }}
-      </p>
+      <DashboardOnboardingIllustration class="mx-auto max-w-60 sm:max-w-md" />
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
       <div class="lg:col-span-2 space-y-6">
-        <UCard v-if="showImportPanel" class="border-2 border-primary/25">
+        <UCard v-if="showImportPanel">
           <div class="space-y-4">
             <div class="flex items-start gap-3">
               <UIcon
@@ -35,9 +33,9 @@
                 class="w-6 h-6 text-success shrink-0 mt-1"
               />
               <div>
-                <h3 class="text-base font-semibold text-highlighted">
+                <h2 class="text-base font-semibold text-highlighted">
                   {{ importPanelTitle }}
-                </h3>
+                </h2>
                 <p class="text-sm text-toned mt-1">
                   {{ importPanelDescription }}
                 </p>
@@ -60,102 +58,49 @@
           </div>
         </UCard>
 
-        <template v-else>
-          <UCard
-            v-if="showPrimaryProviderCard"
-            class="border-2 border-primary/25 relative overflow-hidden"
-          >
-            <div class="relative z-10 space-y-6">
-              <div class="flex items-start gap-4">
-                <div
-                  class="w-12 h-12 bg-elevated rounded-lg flex items-center justify-center flex-shrink-0 overflow-hidden"
+        <UCard v-else>
+          <div class="space-y-6">
+            <section v-for="group in providerGroups" :key="group.titleKey">
+              <h2 class="text-base font-semibold text-highlighted">{{ t(group.titleKey) }}</h2>
+              <ul class="mt-1 grid gap-x-8 md:grid-cols-2">
+                <li
+                  v-for="provider in group.providers"
+                  :key="provider.id"
+                  class="flex items-center gap-3 border-b border-muted py-3"
                 >
-                  <img
-                    :src="primaryProviderLogo"
-                    :alt="primaryProviderLabel"
-                    class="w-8 h-8 object-contain"
-                  />
-                </div>
-                <div>
-                  <h3 class="text-base font-semibold text-highlighted">
-                    {{ primaryProviderTitle }}
-                  </h3>
-                  <p class="text-toned mt-1">
-                    {{ primaryProviderDescription }}
-                  </p>
-                </div>
-              </div>
-
-              <div class="flex flex-wrap items-center gap-4">
-                <UButton
-                  size="lg"
-                  color="primary"
-                  class="font-semibold px-8"
-                  icon="i-ph-link-bold"
-                  @click="connectPrimaryProvider"
-                >
-                  {{ t('connect_now') }}
-                </UButton>
-                <a
-                  v-if="status.primaryProvider === 'intervals'"
-                  href="https://intervals.icu"
-                  target="_blank"
-                  class="text-sm font-medium text-muted hover:text-default underline decoration-dotted"
-                >
-                  {{ t('what_is_intervals') }}
-                </a>
-              </div>
-            </div>
-          </UCard>
-
-          <div>
-            <p class="text-sm font-semibold text-muted mb-3">
-              {{ t('more_ways_to_connect') }}
-            </p>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <UCard v-for="provider in secondaryProviders" :key="provider.id" class="h-full">
-                <div class="flex items-center gap-3 mb-3">
-                  <div
-                    class="w-8 h-8 bg-white rounded-md flex items-center justify-center overflow-hidden ring-1 ring-default"
+                  <span
+                    class="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white ring-1 ring-default"
                   >
                     <img
-                      v-if="provider.logo"
                       :src="provider.logo"
-                      :alt="provider.label"
-                      class="w-5 h-5 object-contain"
+                      alt=""
+                      :class="provider.padded ? 'size-7 object-contain' : 'size-full object-cover'"
                     />
-                    <span v-else class="text-2xs font-semibold text-success">
-                      {{ provider.label }}
-                    </span>
+                  </span>
+                  <div class="min-w-0 flex-1">
+                    <h3 class="text-sm font-semibold text-highlighted">{{ provider.label }}</h3>
+                    <p class="text-xs text-muted">{{ provider.description }}</p>
                   </div>
-                  <h4 class="text-sm font-semibold text-highlighted">{{ provider.label }}</h4>
-                </div>
-                <p class="text-xs text-muted mb-2 min-h-10">
-                  {{ t(provider.descriptionKey) }}
-                </p>
-                <p v-if="provider.disabledReason" class="text-xs text-warning mb-3">
-                  {{ provider.disabledReason }}
-                </p>
-                <UButton
-                  variant="soft"
-                  :color="provider.color"
-                  size="xs"
-                  block
-                  icon="i-ph-plus-bold"
-                  :disabled="provider.disabled"
-                  @click="connectSecondaryProvider(provider)"
-                >
-                  {{ provider.disabled ? provider.disabledLabel : t('connect_button') }}
-                </UButton>
-              </UCard>
-            </div>
+                  <UButton
+                    color="neutral"
+                    variant="outline"
+                    size="sm"
+                    class="shrink-0"
+                    :aria-label="`${t('connect_button')}: ${provider.label}`"
+                    @click="connect(provider)"
+                  >
+                    {{ t('connect_button') }}
+                  </UButton>
+                </li>
+              </ul>
+            </section>
           </div>
-        </template>
+        </UCard>
 
         <UCard>
           <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h3 class="text-base font-semibold text-highlighted">{{ t('fallback_title') }}</h3>
+              <h2 class="text-base font-semibold text-highlighted">{{ t('fallback_title') }}</h2>
               <p class="text-sm text-toned mt-1">{{ t('fallback_desc') }}</p>
             </div>
             <div class="flex flex-wrap gap-2">
@@ -178,9 +123,9 @@
       <div class="lg:col-span-1">
         <UCard class="sticky top-4">
           <template #header>
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('getting_started_header') }}
-            </h3>
+            </h2>
           </template>
           <DashboardOnboardingChecklist :steps="status.steps" />
         </UCard>
@@ -203,6 +148,7 @@
   }>()
 
   const { t } = useTranslate('onboarding')
+  const { t: ts } = useTranslate('settings')
   const { signIn } = useAuth()
   const { trackSetupHubViewed, trackIntegrationConnectStart } = useAnalytics()
 
@@ -222,8 +168,6 @@
         props.status.importState === 'empty' ||
         (props.status.signupMethod !== 'google' && !props.status.hasUsableData))
   )
-
-  const showPrimaryProviderCard = computed(() => !showImportPanel.value)
 
   const heroTitle = computed(() => {
     if (showImportPanel.value) return t.value('import_hero_title')
@@ -250,145 +194,159 @@
     return t.value('setup_progress_importing_desc')
   })
 
-  const primaryProviderTitle = computed(() => {
-    if (props.status.primaryProvider === 'strava') return 'Strava'
-    return t.value('intervals_title')
-  })
-
-  const primaryProviderDescription = computed(() => {
-    if (props.status.primaryProvider === 'strava') return t.value('strava_description')
-    return t.value('intervals_description')
-  })
-
-  const primaryProviderLabel = computed(() =>
-    props.status.primaryProvider === 'strava' ? 'Strava' : 'Intervals.icu'
-  )
-
-  const primaryProviderLogo = computed(() =>
-    props.status.primaryProvider === 'strava'
-      ? '/images/logos/strava.svg'
-      : '/images/logos/intervals.png'
-  )
-
-  type SecondaryProvider = {
+  type Provider = {
     id: string
     label: string
-    descriptionKey: string
-    logo?: string
-    color: 'warning' | 'error' | 'success' | 'neutral' | 'primary'
+    description: string
+    logo: string
+    /** The picture is a bare mark, not a full app tile. */
+    padded?: boolean
     path?: string
-    oauth?: 'intervals' | 'strava'
-    disabled?: boolean
-    disabledReason?: string
-    disabledLabel?: string
+    /** Starts at the service itself, without a page of ours in between. */
+    external?: boolean
   }
 
-  const isStravaDisabled = computed(() => {
-    const config = useRuntimeConfig()
-    return config.public.stravaEnabled === false
-  })
+  const config = useRuntimeConfig()
 
+  // WHOOP takes no new connections on the live site.
   const isWhoopDisabled = computed(() => {
     const hostname = import.meta.client ? window.location.hostname : useRequestURL().hostname
     return hostname === 'coachwatts.com' || hostname === 'www.coachwatts.com'
   })
 
-  const secondaryProviders = computed<SecondaryProvider[]>(() => {
-    const primary = props.status.primaryProvider
-    const providers: SecondaryProvider[] = [
+  const authorizePath = (id: string) => `/api/integrations/${id}/authorize`
+
+  const providerGroups = computed<{ titleKey: string; providers: Provider[] }[]>(() => {
+    const training: Provider[] = [
+      {
+        id: 'garmin',
+        label: 'Garmin',
+        description: t.value('garmin_description'),
+        logo: '/images/logos/Garmin_Connect_app_1024x1024.png',
+        path: authorizePath('garmin'),
+        external: true
+      },
+      {
+        id: 'intervals',
+        label: 'Intervals.icu',
+        description: ts.value('apps_card_intervals_desc'),
+        logo: '/images/logos/intervals.png'
+      },
       {
         id: 'strava',
         label: 'Strava',
-        descriptionKey: 'strava_description',
+        description: ts.value('apps_card_strava_desc'),
         logo: '/images/logos/strava.svg',
-        color: 'warning',
-        path: '/connect-strava',
-        disabled: isStravaDisabled.value,
-        disabledReason: isStravaDisabled.value ? t.value('strava_disabled') : undefined,
-        disabledLabel: t.value('strava_disabled')
-      },
-      {
-        id: 'whoop',
-        label: 'WHOOP',
-        descriptionKey: 'whoop_description',
-        logo: '/images/logos/whoop_square.svg',
-        color: 'error',
-        path: '/connect-whoop',
-        disabled: isWhoopDisabled.value,
-        disabledReason: isWhoopDisabled.value ? t.value('whoop_disabled') : undefined,
-        disabledLabel: t.value('whoop_temp_unavailable')
-      },
-      {
-        id: 'yazio',
-        label: 'Yazio',
-        descriptionKey: 'yazio_description',
-        logo: '/images/logos/yazio_square.webp',
-        color: 'success',
-        path: '/connect-yazio'
-      },
-      {
-        id: 'fitbit',
-        label: 'Fitbit',
-        descriptionKey: 'fitbit_description',
-        color: 'success',
-        path: '/connect-fitbit'
+        padded: true,
+        path: '/connect-strava'
       },
       {
         id: 'wahoo',
         label: 'Wahoo',
-        descriptionKey: 'wahoo_description',
+        description: ts.value('apps_card_wahoo_desc'),
         logo: '/images/logos/wahoo_logo_square.jpeg',
-        color: 'neutral',
-        path: '/connect-wahoo'
+        path: authorizePath('wahoo'),
+        external: true
+      },
+      {
+        id: 'polar',
+        label: 'Polar',
+        description: ts.value('apps_card_polar_desc'),
+        logo: '/images/logos/polar_logo_square.png',
+        path: authorizePath('polar'),
+        external: true
+      },
+      {
+        id: 'rouvy',
+        label: 'ROUVY',
+        description: ts.value('apps_card_rouvy_desc'),
+        logo: '/images/logos/rouvy-symbol-rgb.svg',
+        padded: true,
+        path: authorizePath('rouvy'),
+        external: true
+      },
+      {
+        id: 'hevy',
+        label: 'Hevy',
+        description: ts.value('apps_card_hevy_desc'),
+        logo: '/images/logos/hevy-icon.png',
+        path: '/connect-hevy'
+      },
+      {
+        id: 'liftosaur',
+        label: 'Liftosaur',
+        description: ts.value('apps_card_liftosaur_desc'),
+        logo: '/images/logos/liftosaur.svg',
+        padded: true,
+        path: '/connect-liftosaur'
       }
     ]
+    const recovery: Provider[] = [
+      {
+        id: 'oura',
+        label: 'Oura',
+        description: ts.value('apps_card_oura_desc'),
+        logo: '/images/logos/oura.svg',
+        padded: true,
+        path: '/connect-oura'
+      },
+      {
+        id: 'whoop',
+        label: 'WHOOP',
+        description: ts.value('apps_card_whoop_desc'),
+        logo: '/images/logos/whoop_square.svg',
+        path: '/connect-whoop'
+      },
+      {
+        id: 'withings',
+        label: 'Withings',
+        description: ts.value('apps_card_withings_desc'),
+        logo: '/images/logos/withings.png',
+        padded: true,
+        path: '/connect-withings'
+      },
+      {
+        id: 'ultrahuman',
+        label: 'Ultrahuman',
+        description: ts.value('apps_card_ultrahuman_desc'),
+        logo: '/images/logos/ultrahuman_logo.png',
+        path: authorizePath('ultrahuman'),
+        external: true
+      },
+      {
+        id: 'fitbit',
+        label: 'Fitbit',
+        description: ts.value('apps_card_fitbit_desc'),
+        logo: '/images/logos/fitbit_square.png',
+        path: '/connect-fitbit'
+      },
+      {
+        id: 'yazio',
+        label: 'Yazio',
+        description: ts.value('apps_card_yazio_desc'),
+        logo: '/images/logos/yazio_square.webp',
+        path: '/connect-yazio'
+      }
+    ]
+    // A service that takes no new connections is left out, not shown as a dead end.
+    const isOpen = (provider: Provider) =>
+      !(provider.id === 'strava' && config.public.stravaEnabled === false) &&
+      !(provider.id === 'whoop' && isWhoopDisabled.value)
 
-    if (primary !== 'intervals') {
-      providers.unshift({
-        id: 'intervals',
-        label: 'Intervals.icu',
-        descriptionKey: 'intervals_description',
-        logo: '/images/logos/intervals.png',
-        color: 'primary',
-        oauth: 'intervals'
-      })
-    }
-
-    return providers.filter((provider) => provider.id !== primary)
+    return [
+      { titleKey: 'connect_group_training', providers: training.filter(isOpen) },
+      { titleKey: 'connect_group_recovery', providers: recovery.filter(isOpen) }
+    ]
   })
 
-  function connectFromSetupHub(provider: string, connect: () => unknown) {
-    trackIntegrationConnectStart(provider, { surface: 'setup_hub' })
-    void connect()
-  }
-
-  const intervalsOauthEnabled = useRuntimeConfig().public.intervalsOauthEnabled !== false
-
-  function connectIntervals() {
-    connectFromSetupHub('intervals', () =>
-      intervalsOauthEnabled
-        ? signIn('intervals', { callbackUrl: window.location.href, link: true })
-        : navigateTo('/connect-intervals')
-    )
-  }
-
-  function connectPrimaryProvider() {
-    const provider = props.status.primaryProvider ?? 'intervals'
-    if (provider === 'strava') {
-      connectFromSetupHub('strava', () => navigateTo('/connect-strava'))
-      return
-    }
-    connectIntervals()
-  }
-
-  function connectSecondaryProvider(provider: SecondaryProvider) {
-    if (provider.disabled) return
-    if (provider.oauth === 'intervals') {
-      connectIntervals()
-      return
-    }
+  function connect(provider: Provider) {
+    trackIntegrationConnectStart(provider.id, { surface: 'setup_hub' })
     if (provider.path) {
-      connectFromSetupHub(provider.id, () => navigateTo(provider.path!))
+      void navigateTo(provider.path, { external: provider.external })
+    } else if (config.public.intervalsOauthEnabled !== false) {
+      void signIn('intervals', { callbackUrl: window.location.href, link: true })
+    } else {
+      void navigateTo('/connect-intervals')
     }
   }
 </script>

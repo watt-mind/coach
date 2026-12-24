@@ -13,7 +13,7 @@
     "events": "Events",
     "features": "Features",
     "legal": "Legal",
-    "login": "Login",
+    "login": "Sign in",
     "partners": "Partners",
     "pricing": "Pricing",
     "privacy": "Privacy",
@@ -29,7 +29,7 @@
   "footer_docs": "Docs",
   "footer_features": "Features",
   "footer_legal": "Legal",
-  "footer_login": "Login",
+  "footer_login": "Sign in",
   "footer_pricing": "Pricing",
   "footer_privacy": "Privacy",
   "footer_product": "Product",
@@ -366,7 +366,6 @@
   "issues_form_reported": "Issue reported successfully",
   "issues_form_error": "Error",
   "issues_form_something_wrong": "Something went wrong",
-  "issues_form_report_issue": "Report issue",
   "issues_form_intro": "Fill out the form below to report a bug or request a feature.",
   "issues_form_edit_heading": "Edit issue",
   "issues_form_new_heading": "Report an issue",
@@ -542,6 +541,7 @@
   "enum_sick": "Sick",
   "enum_injured": "Injured",
   "navigation_tab_coach": "Coach",
+  "navigation_tab_activities": "Activity",
   "error_page_missing_title": "This page does not exist",
   "error_page_missing_text": "The address may have a typo, or the page has moved.",
   "error_page_failed_title": "This page could not be loaded",
@@ -550,5 +550,7 @@
   "error_page_home": "Go to the start page",
   "share_link_failed": "The share link could not be created. Please try again.",
   "quick_capture_error_desc": "Could not connect to the coach. Please try again.",
-  "please_try_again": "Please try again."
+  "please_try_again": "Please try again.",
+  "common_cancel": "Cancel",
+  "common_close": "Close"
 }

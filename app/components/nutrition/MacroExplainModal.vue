@@ -5,54 +5,35 @@
       content: 'sm:max-w-md z-[9999]',
       overlay: 'z-[9998]'
     }"
-    :title="t('macro_modal_title')"
+    :title="t('state_analysis_title', { state: t(`history_table_${label.toLowerCase()}`) })"
     :description="t('macro_modal_desc')"
   >
-    <template #content>
-      <div class="p-6 space-y-6">
-        <!-- Header -->
-        <div class="flex items-center justify-between">
-          <div class="flex items-center gap-2">
-            <UIcon :name="macroInfo.icon" class="w-6 h-6" :class="macroInfo.iconColor" />
-            <h3 class="text-base font-semibold text-highlighted">
-              {{ t('state_analysis_title', { state: t(`history_table_${label.toLowerCase()}`) }) }}
-            </h3>
-          </div>
-          <div class="text-2xl font-semibold" :class="macroInfo.iconColor">
+    <template #body>
+      <div class="space-y-4">
+        <div>
+          <p class="text-3xl font-semibold tabular-nums" :class="macroInfo.iconColor">
             {{ Math.round(actual) }}{{ unit }}
+          </p>
+          <div class="mt-3 flex items-center justify-between text-sm">
+            <span class="text-muted">{{ t('total_daily_target') }}</span>
+            <span class="font-semibold text-highlighted">{{ Math.round(target) }}{{ unit }}</span>
           </div>
-        </div>
-
-        <!-- Target Summary -->
-        <div class="bg-muted p-4 rounded-xl border border-default">
-          <div class="flex justify-between items-center mb-1">
-            <span class="text-xs font-medium text-muted">{{ t('total_daily_target') }}</span>
-            <span class="text-sm font-semibold text-highlighted"
-              >{{ Math.round(target) }}{{ unit }}</span
-            >
-          </div>
-          <div class="h-1.5 w-full bg-accented rounded-full overflow-hidden mt-2">
+          <div class="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-accented">
             <div
-              class="h-full bg-primary rounded-full"
+              class="h-full rounded-full bg-primary"
               :style="{ width: `${Math.min((actual / target) * 100, 100)}%` }"
             />
           </div>
         </div>
 
-        <!-- Logic Breakdown -->
-        <div class="space-y-4">
-          <h4 class="text-sm font-semibold text-highlighted flex items-center gap-1">
-            <UIcon name="i-ph-calculator-bold" class="w-3.5 h-3.5" />
-            {{ t('calc_logic') }}
-          </h4>
-
+        <div class="divide-y divide-default">
           <div
             v-for="item in breakdown"
             :key="item.label"
-            class="flex items-start justify-between py-2 border-b border-default last:border-0"
+            class="flex items-start justify-between gap-3 py-3"
           >
-            <div class="space-y-0.5">
-              <div class="text-sm font-semibold text-default flex items-center gap-1.5">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 text-sm font-semibold text-default">
                 <span>{{ item.label }}</span>
                 <UTooltip v-if="item.badgeLabel && item.badgeTooltip" :text="item.badgeTooltip">
                   <UBadge
@@ -66,40 +47,16 @@
                   </UBadge>
                 </UTooltip>
               </div>
-              <div class="text-2xs text-muted font-medium leading-tight max-w-[220px]">
-                {{ item.description }}
-              </div>
+              <p class="text-xs text-muted">{{ item.description }}</p>
             </div>
-            <div class="text-sm font-semibold text-highlighted whitespace-nowrap">
-              {{ item.value }}
-            </div>
+            <p class="whitespace-nowrap text-sm font-semibold text-highlighted">{{ item.value }}</p>
           </div>
         </div>
 
-        <!-- Coach Tip -->
-        <div class="bg-muted p-4 rounded-xl">
-          <p class="text-sm font-semibold text-primary flex items-center gap-2">
-            <UIcon name="i-ph-lightbulb-bold" class="w-4 h-4" />
-            {{ t('coach_insight') }}
-          </p>
-          <p class="text-xs text-primary mt-1 leading-relaxed">
-            {{ coachTip }}
-          </p>
+        <div class="rounded-lg bg-primary/10 p-3">
+          <p class="text-xs font-semibold text-primary">{{ t('coach_insight') }}</p>
+          <p class="mt-1 text-sm leading-relaxed text-default">{{ coachTip }}</p>
         </div>
-
-        <UButton
-          color="neutral"
-          variant="outline"
-          block
-          class="font-semibold text-xs"
-          @click="
-            () => {
-              isOpen = false
-            }
-          "
-        >
-          {{ $t({ key: 'a11y_close', ns: 'common' }) }}
-        </UButton>
       </div>
     </template>
   </UModal>
@@ -132,14 +89,12 @@
 
   const macroInfo = computed(() => {
     switch (props.label) {
-      case 'Carbs':
-        return { icon: 'i-ph-bread-bold', iconColor: 'text-warning' }
       case 'Protein':
-        return { icon: 'i-ph-egg-bold', iconColor: 'text-info' }
+        return { iconColor: 'text-info' }
       case 'Fat':
-        return { icon: 'i-ph-drop-bold', iconColor: 'text-success' }
+        return { iconColor: 'text-success' }
       default:
-        return { icon: 'i-ph-fire-bold', iconColor: 'text-warning' }
+        return { iconColor: 'text-warning' }
     }
   })
 

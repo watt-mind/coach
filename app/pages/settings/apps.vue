@@ -236,7 +236,7 @@
       <template #footer>
         <div class="flex justify-end gap-3">
           <UButton
-            :label="t('banner_exit')"
+            :label="$t({ key: 'common_cancel', ns: 'common' })"
             color="neutral"
             variant="outline"
             @click="
@@ -295,7 +295,7 @@
               }
             "
           >
-            {{ t('banner_exit') }}
+            {{ $t({ key: 'common_cancel', ns: 'common' }) }}
           </UButton>
           <UButton
             color="primary"

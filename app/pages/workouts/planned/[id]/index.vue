@@ -757,18 +757,6 @@
         />
       </div>
     </template>
-    <template #footer>
-      <UButton
-        :label="t('detail_close')"
-        color="neutral"
-        variant="outline"
-        @click="
-          () => {
-            showDownloadModal = false
-          }
-        "
-      />
-    </template>
   </UModal>
 
   <UModal
@@ -988,18 +976,6 @@
         @update:expiry-value="shareExpiryValue = $event"
         @generate="generateShareLink"
         @copy="copyToClipboard"
-      />
-    </template>
-    <template #footer>
-      <UButton
-        :label="t('detail_close')"
-        color="neutral"
-        variant="outline"
-        @click="
-          () => {
-            isShareModalOpen = false
-          }
-        "
       />
     </template>
   </UModal>

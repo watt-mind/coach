@@ -15,7 +15,7 @@
   "page_add_desc": "创建新的比赛或赛事记录。",
   "page_cancel": "取消",
   "page_delete_title": "删除赛事",
-  "page_delete_desc": "确定要删除此赛事吗？此操作无法撤销。",
+  "page_delete_desc": "此操作无法撤销。",
   "page_delete_confirm": "确定要删除 {title} 吗？",
   "page_detail_title": "赛事详情",
   "page_detail_target_event": "目标赛事",

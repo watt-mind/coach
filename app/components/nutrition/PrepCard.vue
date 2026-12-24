@@ -155,117 +155,65 @@
       content: 'sm:max-w-lg z-[9999]',
       overlay: 'z-[9998]'
     }"
-    :title="t('breakdown_title')"
+    :title="t('breakdown_heading', { state: fuelState })"
     :description="t('breakdown_desc')"
   >
-    <template #content>
-      <div class="p-6 space-y-5">
-        <div class="flex items-start justify-between gap-3">
-          <div>
-            <h3 class="text-base font-semibold text-highlighted">
-              {{ t('breakdown_heading', { state: fuelState }) }}
-            </h3>
-            <p class="text-xs text-muted mt-1">
-              {{ t('breakdown_how') }}
+    <template #body>
+      <div class="space-y-4">
+        <p class="text-3xl font-semibold text-highlighted">{{ stateLabel }}</p>
+
+        <div class="divide-y divide-default">
+          <div class="flex items-start justify-between gap-3 py-3">
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-default">{{ t('workout_intensity') }}</p>
+              <p class="text-xs text-muted">{{ t('intensity_desc') }}</p>
+            </div>
+            <p class="whitespace-pre-line text-right text-sm font-semibold text-highlighted">
+              IF {{ intensityDisplay }}
             </p>
           </div>
-          <UBadge color="primary" variant="soft" class="font-semibold text-xs">
-            {{ stateLabel }}
-          </UBadge>
-        </div>
-
-        <div class="space-y-3">
-          <div class="flex items-start justify-between gap-3 py-2 border-b border-default">
-            <div>
-              <p class="text-sm font-semibold text-default">
-                {{ t('workout_intensity') }}
-              </p>
-              <p class="text-2xs text-muted">
-                {{ t('intensity_desc') }}
-              </p>
+          <div class="flex items-start justify-between gap-3 py-3">
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-default">{{ t('your_thresholds') }}</p>
+              <p class="text-xs text-muted">{{ t('thresholds_desc') }}</p>
             </div>
-            <p class="text-sm font-semibold text-highlighted">IF {{ intensityDisplay }}</p>
-          </div>
-
-          <div class="flex items-start justify-between gap-3 py-2 border-b border-default">
-            <div>
-              <p class="text-sm font-semibold text-default">
-                {{ t('your_thresholds') }}
-              </p>
-              <p class="text-2xs text-muted">
-                {{ t('thresholds_desc') }}
-              </p>
-            </div>
-            <p class="text-sm font-semibold text-highlighted whitespace-pre-line">
+            <p class="whitespace-pre-line text-right text-sm font-semibold text-highlighted">
               {{ thresholdsDisplay }}
             </p>
           </div>
-
-          <div class="flex items-start justify-between gap-3 py-2 border-b border-default">
-            <div>
-              <p class="text-sm font-semibold text-default">
-                {{ t('selected_rule') }}
-              </p>
-              <p class="text-2xs text-muted">
-                {{ t('selected_rule_desc') }}
-              </p>
+          <div class="flex items-start justify-between gap-3 py-3">
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-default">{{ t('selected_rule') }}</p>
+              <p class="text-xs text-muted">{{ t('selected_rule_desc') }}</p>
             </div>
-            <p class="text-sm font-semibold text-highlighted text-right whitespace-pre-line">
+            <p class="whitespace-pre-line text-right text-sm font-semibold text-highlighted">
               {{ selectedRule }}
             </p>
           </div>
-
-          <div class="flex items-start justify-between gap-3 py-2 border-b border-default">
-            <div>
-              <p class="text-sm font-semibold text-default">
-                {{ t('workout_context') }}
-              </p>
-              <p class="text-2xs text-muted">
-                {{ t('workout_context_desc') }}
-              </p>
+          <div class="flex items-start justify-between gap-3 py-3">
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-default">{{ t('workout_context') }}</p>
+              <p class="text-xs text-muted">{{ t('workout_context_desc') }}</p>
             </div>
-            <p class="text-sm font-semibold text-highlighted text-right">
+            <p class="whitespace-pre-line text-right text-sm font-semibold text-highlighted">
               {{ workoutContextDisplay }}
             </p>
           </div>
-
-          <div class="flex items-start justify-between gap-3 py-2 border-b border-default">
-            <div>
-              <p class="text-sm font-semibold text-default">
-                {{ t('intra_target') }}
-              </p>
-              <p class="text-2xs text-muted">
-                {{ t('intra_target_desc') }}
-              </p>
+          <div class="flex items-start justify-between gap-3 py-3">
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-default">{{ t('intra_target') }}</p>
+              <p class="text-xs text-muted">{{ t('intra_target_desc') }}</p>
             </div>
-            <p class="text-sm font-semibold text-highlighted text-right">
+            <p class="whitespace-pre-line text-right text-sm font-semibold text-highlighted">
               {{ intraTargetDisplay }}
             </p>
           </div>
         </div>
 
-        <div class="bg-muted p-4 rounded-xl">
-          <p class="text-xs font-semibold text-primary">
-            {{ t('what_to_change') }}
-          </p>
-          <p class="text-xs text-primary mt-1 leading-relaxed">
-            {{ t('what_to_change_desc') }}
-          </p>
+        <div class="rounded-lg bg-primary/10 p-3">
+          <p class="text-xs font-semibold text-primary">{{ t('what_to_change') }}</p>
+          <p class="mt-1 text-sm leading-relaxed text-default">{{ t('what_to_change_desc') }}</p>
         </div>
-
-        <UButton
-          color="neutral"
-          variant="outline"
-          block
-          class="font-semibold text-xs"
-          @click="
-            () => {
-              showFuelStateModal = false
-            }
-          "
-        >
-          {{ $t({ key: 'a11y_close', ns: 'common' }) }}
-        </UButton>
       </div>
     </template>
   </UModal>

@@ -354,8 +354,8 @@
 
   const formatValue = (val: number) => {
     if (val === null || val === undefined) return '0'
-    // Round for pts, elevation, count, duration, AND distance.
-    return Math.round(val).toLocaleString()
+    // Whole numbers, except for small ones: a month with little training still needs its scale.
+    return val.toLocaleString(undefined, { maximumFractionDigits: Math.abs(val) < 10 ? 1 : 0 })
   }
 
   // Chart Logic
