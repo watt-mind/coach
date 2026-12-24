@@ -8,8 +8,11 @@ const members = vi.hoisted(() => new Map<string, any>())
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     $transaction: vi.fn(async (steps: any[]) => Promise.all(steps)),
+    athleteGroup: { findMany: vi.fn() },
+    coachingRelationship: { findMany: vi.fn(async () => [{ athleteId: 'coached' }]) },
     athleteGroupMember: { deleteMany: vi.fn(async () => ({ count: 1 })) },
     teamMember: {
+      findMany: vi.fn(async () => [{ userId: 'member' }]),
       delete: vi.fn(async ({ where }: any) => {
         const member = members.get(where.teamId_userId.userId)
         members.delete(where.teamId_userId.userId)
@@ -85,5 +88,23 @@ describe('teamRepository.removeTeamMember', () => {
     expect(prisma.athleteGroupMember.deleteMany).toHaveBeenCalledWith({
       where: { athleteId: 'target', group: { teamId: 'team-1' } }
     })
+  })
+})
+
+describe('teamRepository group lists', () => {
+  it('leaves out athletes who left the team and counts the rest', async () => {
+    const rows = (...ids: string[]) => ({
+      members: ids.map((athleteId) => ({ athleteId })),
+      _count: { members: ids.length }
+    })
+    vi.mocked((prisma as any).athleteGroup.findMany).mockResolvedValue([
+      { id: 'group-1', teamId: 'team-1', ...rows('member', 'removed', 'coached') },
+      { id: 'private', teamId: null, ...rows('removed') }
+    ])
+
+    await expect(teamRepository.getGroupsForCoach('coach-1')).resolves.toEqual([
+      { id: 'group-1', teamId: 'team-1', ...rows('member', 'coached') },
+      { id: 'private', teamId: null, ...rows('removed') }
+    ])
   })
 })

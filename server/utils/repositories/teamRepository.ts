@@ -141,6 +141,7 @@ export const teamRepository = {
 
     return {
       ...team,
+      groups: await this.withCurrentGroupMembers(team.groups),
       members: team.members.map((member: any) =>
         sanitizeTeamMemberEmail(member, options.viewerId!, options.isStaff ?? false)
       )
@@ -230,6 +231,26 @@ export const teamRepository = {
       ...relationships.map((relationship) => relationship.athleteId)
     ])
     return athleteIds.filter((id) => allowed.has(id))
+  },
+
+  /** Member lists and counts of groups, without athletes who left their team. */
+  async withCurrentGroupMembers(groups: any[]) {
+    const allowedByTeam = new Map<string, Set<string>>()
+    for (const teamId of new Set(groups.map((group) => group.teamId).filter(Boolean))) {
+      const athleteIds = groups
+        .filter((group) => group.teamId === teamId)
+        .flatMap((group) => group.members.map((member: any) => member.athleteId))
+      allowedByTeam.set(
+        teamId,
+        new Set(await this.filterTeamGroupAthletes(teamId, [...new Set<string>(athleteIds)]))
+      )
+    }
+    return groups.map((group) => {
+      const allowed = allowedByTeam.get(group.teamId)
+      if (!allowed) return group
+      const members = group.members.filter((member: any) => allowed.has(member.athleteId))
+      return { ...group, members, _count: { ...group._count, members: members.length } }
+    })
   },
 
   /**
@@ -548,7 +569,7 @@ export const teamRepository = {
   },
 
   async getGroupsForCoach(coachId: string, teamId?: string) {
-    return await (prisma as any).athleteGroup.findMany({
+    const groups = await (prisma as any).athleteGroup.findMany({
       where: {
         coachId,
         ...(teamId ? { teamId } : {})
@@ -558,10 +579,11 @@ export const teamRepository = {
         _count: { select: { members: true } }
       }
     })
+    return await this.withCurrentGroupMembers(groups)
   },
 
   async getTeamGroups(teamId: string) {
-    return await (prisma as any).athleteGroup.findMany({
+    const groups = await (prisma as any).athleteGroup.findMany({
       where: { teamId },
       include: {
         coach: { select: { id: true, name: true } },
@@ -569,6 +591,7 @@ export const teamRepository = {
         _count: { select: { members: true } }
       }
     })
+    return await this.withCurrentGroupMembers(groups)
   },
 
   async getGroupDetails(groupId: string) {
