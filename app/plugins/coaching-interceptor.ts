@@ -11,10 +11,10 @@ export default defineNuxtPlugin(() => {
   globalThis.$fetch = $fetch.create({
     onRequest({ options }) {
       if (coachingStore.actingAsUserId) {
-        // ofetch passes a Headers object here, which an object spread would empty
-        const headers = new Headers(options.headers)
-        headers.set('x-act-as-user', coachingStore.actingAsUserId)
-        options.headers = headers
+        options.headers = {
+          ...(options.headers as any),
+          'x-act-as-user': coachingStore.actingAsUserId
+        }
       }
     }
   })
