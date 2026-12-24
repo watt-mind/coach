@@ -151,6 +151,7 @@ export const wellnessRepository = {
     updateData: Prisma.WellnessUncheckedUpdateInput,
     source: string = 'unknown',
     options: {
+      /** Set to null when the provider's last record had a value and this one has none. */
       clearFields?: string[]
       replaceRawJson?: boolean
     } = {}
@@ -181,7 +182,9 @@ export const wellnessRepository = {
       const clearFields = new Set(options.clearFields || [])
       const replaceRawJson = options.replaceRawJson === true
       for (const [key, value] of Object.entries(sanitizedUpdateData)) {
-        const shouldClearField = clearFields.has(key)
+        // A value the provider never had was entered in Coach Watts and stays.
+        const shouldClearField =
+          clearFields.has(key) && (existing.rawJson as Record<string, any> | null)?.[key] != null
         if (value !== null && value !== undefined) {
           // Special handling for rawJson: merge instead of replace if possible
           if (

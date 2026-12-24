@@ -2495,10 +2495,14 @@ model IntervalsNutritionExport {
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   date      DateTime @db.Date
-  /// The logged totals this row was last checked with.
-  logged    Json
-  /// The values in Intervals.icu that came from Coach Watts.
+  /// The Intervals.icu athlete the values went to.
+  athleteId String?
+  /// The logged totals this day was last checked with.
+  logged    Json     @default("{}")
+  /// The values that Intervals.icu confirmed.
   sent      Json     @default("{}")
+  /// The values of a request that has not been confirmed, saved before it goes out.
+  pending   Json     @default("{}")
   updatedAt DateTime @updatedAt
 
   @@unique([userId, date])

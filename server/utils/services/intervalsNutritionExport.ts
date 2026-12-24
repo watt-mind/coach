@@ -1,6 +1,7 @@
-import type { Integration, Prisma } from '@prisma/client'
+import type { Integration } from '@prisma/client'
 import { prisma } from '../db'
 import { formatDateUTC, getUserLocalDate, getUserTimezone } from '../date'
+import { IntegrationAuthError } from '../integration-errors'
 import { fetchIntervalsWellness, updateIntervalsWellness } from '../intervals'
 
 /** Days back from the athlete's today whose log is kept in step with Intervals.icu. */
@@ -46,8 +47,8 @@ function loggedValues(day?: {
  * Sends the days whose logged totals changed since the last run. A day that holds a calorie or
  * macro value from another source, or that is locked, is left as it is.
  */
-async function exportForUser(integration: Integration): Promise<number> {
-  const { userId } = integration
+async function exportForUser(integration: Integration): Promise<{ sent: number; failed: number }> {
+  const { userId, externalUserId: athleteId } = integration
   const today = getUserLocalDate(await getUserTimezone(userId))
   const range = { gte: new Date(today.getTime() - EXPORT_DAYS * DAY_MS), lte: today }
 
@@ -56,7 +57,8 @@ async function exportForUser(integration: Integration): Promise<number> {
       where: { userId, date: range },
       select: { date: true, calories: true, carbs: true, protein: true, fat: true }
     }),
-    prisma.intervalsNutritionExport.findMany({ where: { userId, date: range } })
+    // After a change to another Intervals.icu account, nothing has been sent there yet.
+    prisma.intervalsNutritionExport.findMany({ where: { userId, athleteId, date: range } })
   ])
   const dayByDate = new Map(days.map((day) => [formatDateUTC(day.date), day]))
   const exportByDate = new Map(exports.map((entry) => [formatDateUTC(entry.date), entry]))
@@ -69,7 +71,7 @@ async function exportForUser(integration: Integration): Promise<number> {
       previous: exportByDate.get(date)
     }))
     .filter(({ logged, previous }) => !sameValues(logged, readValues(previous?.logged)))
-  if (changed.length === 0) return 0
+  if (changed.length === 0) return { sent: 0, failed: 0 }
 
   const records = await fetchIntervalsWellness(
     integration,
@@ -78,44 +80,72 @@ async function exportForUser(integration: Integration): Promise<number> {
   )
   const recordByDate = new Map(records.map((record) => [record.id, record]))
 
-  let sentDays = 0
+  const save = (date: string, state: { logged?: Values; sent: Values; pending: Values }) => {
+    const data = { athleteId, ...state }
+    return prisma.intervalsNutritionExport.upsert({
+      where: { userId_date: { userId, date: new Date(date) } },
+      create: { userId, date: new Date(date), ...data },
+      // Without `logged` the day stays due, also when the row was for another account.
+      update: { ...data, logged: state.logged ?? {} }
+    })
+  }
+
+  const result = { sent: 0, failed: 0 }
   for (const { date, logged, previous } of changed) {
     const record = recordByDate.get(date)
+    // A locked day is tried again until it is unlocked.
+    if (record?.locked) continue
+
     const current = readValues(record)
-    const ours = readValues(previous?.sent)
+    const sent = readValues(previous?.sent)
+    const pending = readValues(previous?.pending)
     const isForeign = FIELDS.some(
       (field) =>
         current[field] !== undefined &&
-        !sameNumber(current[field], ours[field]) &&
-        // Also ours when a run stopped after sending and before saving what it sent.
-        !sameNumber(current[field], logged[field])
+        !sameNumber(current[field], sent[field]) &&
+        !sameNumber(current[field], pending[field])
     )
 
-    let sent: Values = {}
-    if (!isForeign && !record?.locked) {
+    try {
+      if (isForeign) {
+        await save(date, { logged, sent, pending })
+        continue
+      }
+
       const update: Values = {}
       for (const field of FIELDS) {
-        if (sameNumber(logged[field], current[field])) continue
-        update[field] = logged[field] ?? CLEAR
+        if (!sameNumber(logged[field], current[field])) update[field] = logged[field] ?? CLEAR
       }
-      sent = current
-      if (Object.keys(update).length > 0) {
-        sent = readValues(await updateIntervalsWellness(integration, date, update))
-        sentDays++
+      if (Object.keys(update).length === 0) {
+        await save(date, { logged, sent: current, pending: {} })
+        continue
       }
-    }
 
-    const state = {
-      logged: logged as Prisma.InputJsonObject,
-      sent: sent as Prisma.InputJsonObject
+      // Saved first, so that the values are known as ours if the run stops after sending them.
+      await save(date, { sent: current, pending: logged })
+      const confirmed = readValues(await updateIntervalsWellness(integration, date, update))
+      if (!sameValues(confirmed, logged)) {
+        console.warn('[Intervals nutrition] Intervals.icu did not take over every value:', {
+          integrationId: integration.id,
+          fields: FIELDS.filter((field) => !sameNumber(confirmed[field], logged[field]))
+        })
+      }
+      await save(date, { logged, sent: confirmed, pending: {} })
+      result.sent++
+    } catch (error) {
+      if (error instanceof IntegrationAuthError) throw error
+      result.failed++
+      logFailure(integration, error)
     }
-    await prisma.intervalsNutritionExport.upsert({
-      where: { userId_date: { userId, date: new Date(date) } },
-      create: { userId, date: new Date(date), ...state },
-      update: state
-    })
   }
-  return sentDays
+  return result
+}
+
+function logFailure(integration: Integration, error: unknown) {
+  console.error('[Intervals nutrition] Could not send logged nutrition:', {
+    integrationId: integration.id,
+    error: error instanceof Error ? error.message : String(error)
+  })
 }
 
 /** Sends logged calories and macros for every athlete who turned it on. */
@@ -134,13 +164,12 @@ export async function exportNutritionToIntervals() {
   let failed = 0
   for (const integration of integrations) {
     try {
-      days += await exportForUser(integration)
+      const result = await exportForUser(integration)
+      days += result.sent
+      if (result.failed > 0) failed++
     } catch (error) {
       failed++
-      console.error('[Intervals nutrition] Could not send logged nutrition:', {
-        integrationId: integration.id,
-        error: error instanceof Error ? error.message : String(error)
-      })
+      logFailure(integration, error)
     }
   }
   return { athletes: integrations.length, days, failed }

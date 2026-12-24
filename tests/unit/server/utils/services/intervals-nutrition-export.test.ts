@@ -13,10 +13,16 @@ vi.mock('../../../../../server/utils/db', () => ({
     integration: { findMany: vi.fn(async () => db.integrations) },
     nutrition: { findMany: vi.fn(async () => db.days) },
     intervalsNutritionExport: {
-      findMany: vi.fn(async () => [...db.exports.values()]),
+      findMany: vi.fn(async ({ where }: any) =>
+        [...db.exports.values()].filter((row) => row.athleteId === where.athleteId)
+      ),
       upsert: vi.fn(async ({ where, create, update }: any) => {
         const key = where.userId_date.date.toISOString()
-        db.exports.set(key, { ...(db.exports.get(key) || create), ...update })
+        const existing = db.exports.get(key)
+        db.exports.set(
+          key,
+          existing ? { ...existing, ...update } : { logged: {}, pending: {}, ...create }
+        )
       })
     }
   }
@@ -27,29 +33,32 @@ vi.mock('../../../../../server/utils/date', async (original) => ({
   getUserLocalDate: () => new Date('2026-12-24T00:00:00Z')
 }))
 const fetchWellness = vi.hoisted(() => vi.fn())
+const put = vi.hoisted(() => vi.fn())
 vi.mock('../../../../../server/utils/intervals', () => ({
   fetchIntervalsWellness: fetchWellness,
-  updateIntervalsWellness: vi.fn(async (_integration: any, date: string, values: any) => {
-    remote.puts.push([date, values])
-    const day = { ...(remote.days[date] || { id: date }), ...values }
-    for (const key of Object.keys(values)) if (values[key] === -1) day[key] = null
-    remote.days[date] = day
-    return day
-  })
+  updateIntervalsWellness: put
 }))
 
 const DATE = '2026-12-23'
+const applyPut = async (_integration: any, date: string, values: any) => {
+  remote.puts.push([date, values])
+  const day = { ...(remote.days[date] || { id: date }), ...values }
+  for (const key of Object.keys(values)) if (values[key] === -1) day[key] = null
+  remote.days[date] = day
+  return day
+}
 const log = (calories: number, carbs = 0, protein = 0, fat = 0) => {
   db.days = [{ date: new Date(DATE), calories, carbs, protein, fat }]
 }
 
 describe('exportNutritionToIntervals (CW-1188)', () => {
   beforeEach(() => {
-    db.integrations = [{ id: 'integration-1', userId: 'user-1' }]
+    db.integrations = [{ id: 'integration-1', userId: 'user-1', externalUserId: 'i1' }]
     db.days = []
     db.exports.clear()
     remote.days = {}
     remote.puts = []
+    put.mockReset().mockImplementation(applyPut)
     fetchWellness.mockReset().mockImplementation(async () => Object.values(remote.days))
   })
 
@@ -93,11 +102,29 @@ describe('exportNutritionToIntervals (CW-1188)', () => {
     expect(remote.days[DATE].kcalConsumed).toBe(1850)
   })
 
-  it('leaves a locked day alone', async () => {
-    remote.days[DATE] = { id: DATE, locked: true }
+  it('leaves a locked day alone until it is unlocked', async () => {
     log(2100)
     await exportNutritionToIntervals()
-    expect(remote.puts).toEqual([])
+    remote.days[DATE].locked = true
+    log(2300)
+    await exportNutritionToIntervals()
+    expect(remote.puts).toHaveLength(1)
+
+    remote.days[DATE].locked = false
+    await exportNutritionToIntervals()
+    expect(remote.puts[1]).toEqual([DATE, { kcalConsumed: 2300 }])
+  })
+
+  it('goes on once a value from another source is gone', async () => {
+    log(2100, 250)
+    await exportNutritionToIntervals()
+    remote.days[DATE].kcalConsumed = 1850
+    log(2300, 250)
+    await exportNutritionToIntervals()
+    remote.days[DATE].kcalConsumed = null
+    log(2400, 250)
+    await exportNutritionToIntervals()
+    expect(remote.puts[1]).toEqual([DATE, { kcalConsumed: 2400 }])
   })
 
   it('clears the values it sent when the food log is emptied', async () => {
@@ -110,13 +137,45 @@ describe('exportNutritionToIntervals (CW-1188)', () => {
     expect(remote.puts).toHaveLength(2)
   })
 
-  it('goes on with values it had sent before a run was cut off', async () => {
+  it('does not take over an equal value from another source', async () => {
     remote.days[DATE] = { id: DATE, kcalConsumed: 2100 }
     log(2100)
     await exportNutritionToIntervals()
     log(2300)
     await exportNutritionToIntervals()
-    expect(remote.puts).toEqual([[DATE, { kcalConsumed: 2300 }]])
+    db.days = []
+    await exportNutritionToIntervals()
+    expect(remote.puts).toEqual([])
+  })
+
+  it('knows a value as its own when the answer to the request was lost', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    put.mockImplementationOnce(async (...args: [any, string, any]) => {
+      await applyPut(...args)
+      throw new Error('timeout')
+    })
+    log(2100)
+    expect(await exportNutritionToIntervals()).toMatchObject({ days: 0, failed: 1 })
+    log(2300)
+    await exportNutritionToIntervals()
+    expect(remote.puts[1]).toEqual([DATE, { kcalConsumed: 2300 }])
+  })
+
+  it('sends the other days when Intervals.icu refuses one', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    log(2100)
+    db.days.push({ ...db.days[0], date: new Date('2026-12-24') })
+    put.mockRejectedValueOnce(new Error('Intervals API error: 422'))
+    expect(await exportNutritionToIntervals()).toEqual({ athletes: 1, days: 1, failed: 1 })
+  })
+
+  it('starts over after a change to another Intervals.icu account', async () => {
+    log(2100)
+    await exportNutritionToIntervals()
+    remote.days = {}
+    db.integrations[0].externalUserId = 'i2'
+    await exportNutritionToIntervals()
+    expect(remote.puts).toHaveLength(2)
   })
 
   it('tries a failed athlete again and still handles the others', async () => {
