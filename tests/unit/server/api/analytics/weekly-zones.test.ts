@@ -245,3 +245,15 @@ it('has no power zones without an FTP (CW-1160)', async () => {
   expect(response.zoneLabels.power).toEqual([])
   expect(response.zoneLabels.hr).not.toEqual([])
 })
+
+describe('weekly zones of a skiing type (CW-1189)', () => {
+  it('uses the ski profile for the general type Ski', async () => {
+    const skiZones = [{ name: 'Ski easy', min: 0, max: 300 }]
+    mocks.query = { weeks: '12', sport: 'Ski' }
+    mocks.settings.mockResolvedValue([
+      { isDefault: false, types: ['NordicSki'], powerZones: skiZones, hrZones: skiZones }
+    ])
+
+    expect(JSON.stringify(await handler(event))).toContain('Ski easy')
+  })
+})

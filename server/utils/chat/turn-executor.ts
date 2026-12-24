@@ -966,8 +966,22 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
     processId: process.pid
   }
 
+  const readHistoryMessages = async () =>
+    stripAssistantToolOutputsWhenCanonicalToolMessagesExist(
+      normalizeMessagesForSdk(await denyCancelledApproval(turn.roomId, submittedMessages))
+    )
+
+  // The request that prepared an action already used an allowance, so carrying out the approved
+  // action needs none. It then ends without a new answer from the model.
+  let quotaError: unknown
   try {
-    await checkQuota(turn.userId, 'chat')
+    try {
+      await checkQuota(turn.userId, 'chat')
+    } catch (error: any) {
+      if (error?.statusCode !== 429) throw error
+      if (!findApprovedToolContinuation(await readHistoryMessages())) throw error
+      quotaError = error
+    }
   } catch (error: any) {
     const reason =
       error?.statusCode === 429
@@ -1182,9 +1196,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         })
       }
 
-      let historyMessages = stripAssistantToolOutputsWhenCanonicalToolMessagesExist(
-        normalizeMessagesForSdk(await denyCancelledApproval(turn.roomId, submittedMessages))
-      )
+      let historyMessages = await readHistoryMessages()
 
       const approvedContinuation = findApprovedToolContinuation(historyMessages)
       if (
@@ -1246,7 +1258,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           }
         ]
 
-        if (isMutatingChatTool(approvedContinuation.toolName)) {
+        if (isMutatingChatTool(approvedContinuation.toolName) || quotaError) {
           currentPhase = 'completed'
           await markFirstVisibleOutput('tool_step', {
             toolCallCount: 1,
@@ -1347,6 +1359,8 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           }
         }
       }
+
+      if (quotaError) throw quotaError
 
       historyMessages = boundMessagesForModel(historyMessages)
       Object.assign(skillSelectionMetadata, {
@@ -1478,6 +1492,68 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           })
         } catch (error) {
           console.error('[ChatTurn] Attempt usage log failed:', error)
+        }
+      }
+
+      /**
+       * The row that counts against the chat allowance. It records this attempt's tokens and cost.
+       * A `chat_attempt` row is only for the attempts that produced no answer, so no generation
+       * counts twice.
+       */
+      async function logTurnUsage(params: {
+        usage: any
+        success: boolean
+        errorType: string | null
+        errorMessage: string | null
+        durationMs: number
+        attemptIndex: number
+        repairPromptUsed: boolean
+      }) {
+        try {
+          const promptTokens = params.usage.inputTokens || 0
+          const completionTokens = params.usage.outputTokens || 0
+          const cachedTokens = params.usage.inputTokenDetails?.cacheReadTokens || 0
+          const reasoningTokens = params.usage?.outputTokenDetails?.reasoningTokens || 0
+          const estimatedCost = calculateLlmCost(
+            modelName,
+            promptTokens,
+            completionTokens + reasoningTokens,
+            cachedTokens
+          )
+
+          await prisma.llmUsage.create({
+            data: {
+              userId: activeTurn.userId,
+              turnId: activeTurn.id,
+              provider: 'gemini',
+              model: modelName,
+              modelType: aiSettings.aiModelPreference === 'flash' ? 'flash' : 'pro',
+              operation: 'chat',
+              entityType: 'ChatMessage',
+              entityId: draft.id,
+              promptTokens,
+              completionTokens,
+              cachedTokens,
+              reasoningTokens,
+              totalTokens: promptTokens + completionTokens,
+              estimatedCost,
+              durationMs: params.durationMs,
+              ttft: firstOutputLatencyMs,
+              retryCount: params.attemptIndex,
+              success: params.success,
+              errorType: params.errorType,
+              errorMessage: params.errorMessage,
+              promptPreview: (content || '').substring(0, 500),
+              responsePreview: assistantText.substring(0, 500),
+              promptFull: JSON.stringify({
+                skillSelection: skillSelectionMetadata,
+                attemptIndex: params.attemptIndex,
+                repairPromptUsed: params.repairPromptUsed
+              }).substring(0, 2000)
+            }
+          })
+        } catch (error) {
+          console.error('[ChatTurn] LLM usage log failed:', error)
         }
       }
 
@@ -1761,7 +1837,13 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           onEnd: (event) =>
             keepEndError(async () => {
               responseEnded = true
-              const { text, toolResults: finalStepResults, usage, toolCalls: finalCalls } = event
+              const {
+                text,
+                toolResults: finalStepResults,
+                usage,
+                toolCalls: finalCalls,
+                finishReason
+              } = event
               latestUsage = usage
               assistantText = text || assistantText
               currentPhase = 'completed'
@@ -1812,19 +1894,38 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
                 return
               }
 
+              const answerCutOff =
+                providerError === undefined &&
+                hasMeaningfulText &&
+                pendingApprovals.length === 0 &&
+                (finishReason === 'length' || finishReason === 'content-filter')
+              if (answerCutOff) {
+                terminalFailureReason =
+                  'This answer was cut off before it was complete. Please try again or ask for a shorter answer.'
+                providerError = new Error(`The answer was cut off (${finishReason}).`)
+              }
+
               // The SDK also ends the response when the provider fails after a tool step. The attempt
               // is thrown as failed below; text that already reached the athlete stays.
               if (providerError !== undefined) {
-                await logAttemptUsage({
+                const failure = {
                   attemptIndex,
                   usage,
-                  success: false,
-                  errorType: 'PROVIDER_ERROR',
+                  errorType: answerCutOff ? 'ANSWER_CUT_OFF' : 'PROVIDER_ERROR',
                   errorMessage: 'The provider failed before the answer was complete.',
-                  responsePreview: assistantText,
                   durationMs: Math.max(0, Date.now() - startedAt.getTime()),
                   repairPromptUsed
-                })
+                }
+                // An answer that ran to the length limit was generated in full, so it counts.
+                if (answerCutOff && finishReason === 'length') {
+                  await logTurnUsage({ ...failure, success: true })
+                } else {
+                  await logAttemptUsage({
+                    ...failure,
+                    success: false,
+                    responsePreview: assistantText
+                  })
+                }
                 return
               }
 
@@ -1957,8 +2058,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
                 })
                 .catch(() => null)
 
-              await logAttemptUsage({
-                attemptIndex,
+              await logTurnUsage({
                 usage,
                 success: !shouldFallbackForEmptyResponse || recoveredEmptyResponse,
                 errorType: shouldFallbackForEmptyResponse
@@ -1969,59 +2069,10 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
                 errorMessage: shouldFallbackForEmptyResponse
                   ? 'LLM response finished with empty text.'
                   : null,
-                responsePreview: assistantText,
                 durationMs: executionDurationMs,
+                attemptIndex,
                 repairPromptUsed
               })
-
-              try {
-                const promptTokens = usage.inputTokens || 0
-                const completionTokens = usage.outputTokens || 0
-                const cachedTokens = usage.inputTokenDetails?.cacheReadTokens || 0
-                const reasoningTokens = usage?.outputTokenDetails?.reasoningTokens || 0
-                const estimatedCost = calculateLlmCost(
-                  modelName,
-                  promptTokens,
-                  completionTokens + reasoningTokens,
-                  cachedTokens
-                )
-
-                await prisma.llmUsage.create({
-                  data: {
-                    userId: turn.userId,
-                    turnId: activeTurn.id,
-                    provider: 'gemini',
-                    model: modelName,
-                    modelType: aiSettings.aiModelPreference === 'flash' ? 'flash' : 'pro',
-                    operation: 'chat',
-                    entityType: 'ChatMessage',
-                    entityId: draft.id,
-                    promptTokens,
-                    completionTokens,
-                    cachedTokens,
-                    reasoningTokens,
-                    totalTokens: promptTokens + completionTokens,
-                    estimatedCost,
-                    durationMs: executionDurationMs,
-                    ttft: firstOutputLatencyMs,
-                    retryCount: 0,
-                    success: !shouldFallbackForEmptyResponse || recoveredEmptyResponse,
-                    errorType: shouldFallbackForEmptyResponse
-                      ? recoveredEmptyResponse
-                        ? 'EMPTY_RESPONSE_RECOVERED'
-                        : 'EMPTY_RESPONSE'
-                      : null,
-                    errorMessage: shouldFallbackForEmptyResponse
-                      ? 'LLM response finished with empty text.'
-                      : null,
-                    promptPreview: (content || '').substring(0, 500),
-                    responsePreview: assistantText.substring(0, 500),
-                    promptFull: JSON.stringify(skillSelectionMetadata).substring(0, 2000)
-                  }
-                })
-              } catch (error) {
-                console.error('[ChatTurn] LLM usage log failed:', error)
-              }
 
               await scheduleChatRoomSummaryIfNeeded({
                 roomId: turn.roomId,

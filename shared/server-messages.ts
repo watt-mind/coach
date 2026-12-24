@@ -8,6 +8,7 @@ export const SERVER_MESSAGES = {
   forbidden: 'Forbidden',
   access_denied: 'Access denied',
   account_deactivated: 'Account deactivated',
+  account_changed: 'The active account has changed since this page was loaded',
   athlete_access_denied: 'You do not have permission to access this athlete.',
   workout_not_found: 'Workout not found',
   planned_workout_not_found: 'Planned workout not found',
@@ -27,6 +28,8 @@ export const SERVER_MESSAGES = {
   chat_resume_interrupted_only: 'Only interrupted turns can be resumed.',
   chat_draft_cancelled:
     'This draft was cancelled by a later message. Ask for it again if you still need it.',
+  chat_answer_cut_off:
+    'This answer was cut off before it was complete. Please try again or ask for a shorter answer.',
   chat_approval_not_found: 'Approval request not found for this chat room.',
   chat_uncertain_change:
     'This response stopped while saving a change, so the change may already be saved. Check your data, then send a new message if it is missing.',

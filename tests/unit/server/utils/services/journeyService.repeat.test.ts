@@ -43,7 +43,8 @@ vi.mock('../../../../../server/utils/services/metabolicService', () => ({
 }))
 
 const record = (extra: Record<string, unknown> = {}) =>
-  journeyTools('user-1', 'UTC').record_wellness_event.execute!(
+  journeyTools('user-1', 'UTC', { aiRequireToolApproval: false } as any).record_wellness_event
+    .execute!(
     { event_type: 'SYMPTOM', category: 'CRAMPING', severity: 6, ...extra } as any,
     {} as any
   ) as Promise<any>

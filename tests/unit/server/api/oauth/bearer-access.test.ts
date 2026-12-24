@@ -16,8 +16,7 @@ const { getAccessToken, revokeAppAccess, validateApiKey, consents, planned, coun
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: async ({ where }: any) => ({ id: where.id, deactivatedAt: null }) },
-    oAuthToken: { update: vi.fn().mockResolvedValue({}) },
-    oAuthConsent: { findMany: consents }
+    oAuthToken: { update: vi.fn().mockResolvedValue({}) }
   }
 }))
 vi.mock('../../../../../server/utils/repositories/coachingRepository', () => ({
@@ -26,7 +25,7 @@ vi.mock('../../../../../server/utils/repositories/coachingRepository', () => ({
   }
 }))
 vi.mock('../../../../../server/utils/repositories/oauthRepository', () => ({
-  oauthRepository: { getAccessToken, revokeAppAccess }
+  oauthRepository: { getAccessToken, revokeAppAccess, listConsents: consents }
 }))
 vi.mock('../../../../../server/utils/repositories/plannedWorkoutRepository', () => ({
   plannedWorkoutRepository: { list: planned }
@@ -55,7 +54,7 @@ const routes = [
     name: 'GET /api/oauth/consents',
     actingAs: true,
     load: () => import('../../../../../server/api/oauth/consents.get'),
-    readFor: () => consents.mock.calls[0]?.[0].where.userId,
+    readFor: () => consents.mock.calls[0]?.[0],
     scope: null
   },
   {

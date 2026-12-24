@@ -132,7 +132,27 @@ export function normalizeWhoopSport(sportId: number): string {
   return WHOOP_SPORT_MAP[sportId] || 'Other'
 }
 
+/**
+ * The skiing or snowboarding type of a provider's sport name, such as `CROSS_COUNTRY_SKIING_WS`,
+ * `downhillSkiing` or `snowboarding`. Null for any other sport.
+ */
+export function normalizeSnowSport(name: string): string | null {
+  const key = name.toUpperCase().replace(/[^A-Z]/g, '')
+  // Water and jet skiing are other sports, and "skipping" has no snow in it.
+  if (/WATER|JET/.test(key)) return null
+  if (!/SKIING|SKI(WS)?$/.test(key)) return key.includes('SNOWBOARD') ? 'Snowboard' : null
+
+  if (key.includes('ROLLER')) return 'RollerSki'
+  if (/VIRTUAL|INDOOR/.test(key)) return 'VirtualSki'
+  if (/CROSSCOUNTRY|XC|NORDIC|SKATE/.test(key)) return 'NordicSki'
+  if (/BACKCOUNTRY|TOURING/.test(key)) return 'BackcountrySki'
+  return 'AlpineSki'
+}
+
 export function normalizePolarSport(sport: string, detailed?: string): string {
+  const snowSport = normalizeSnowSport(detailed || sport)
+  if (snowSport) return snowSport
+
   // Use detailed info if available for better mapping
   if (detailed) {
     const d = detailed.toUpperCase()
@@ -146,10 +166,6 @@ export function normalizePolarSport(sport: string, detailed?: string): string {
     if (d.includes('STRENGTH')) return 'WeightTraining'
     if (d.includes('WALKING')) return 'Walk'
     if (d.includes('HIKING')) return 'Hike'
-    if (d.includes('SKIING')) {
-      if (d.includes('CROSS_COUNTRY')) return 'NordicSki'
-      return 'AlpineSki'
-    }
     if (d.includes('TENNIS')) return 'Tennis'
     if (d.includes('SOCCER')) return 'Soccer'
     if (d.includes('BASKETBALL')) return 'Basketball'
@@ -204,6 +220,9 @@ export function normalizeGarminActivityType(activityType: string | null | undefi
   }
 
   if (exactMap[type]) return exactMap[type]
+
+  const snowSport = normalizeSnowSport(type)
+  if (snowSport) return snowSport
 
   // The change between two sports of a triathlon, such as SWIM_TO_BIKE_TRANSITION.
   if (type.includes('TRANSITION')) return 'Other'

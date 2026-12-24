@@ -470,6 +470,8 @@
   const customFieldDefinitions = ref<any[]>([])
 
   const activityOptions = computed(() => [
+    // Only offered for a workout that an older import stored as `Ski`.
+    ...(props.workout?.type === 'Ski' ? [{ label: t.value('editor_type_ski'), value: 'Ski' }] : []),
     { label: t.value('editor_type_ride'), value: 'Ride' },
     { label: t.value('editor_type_virtual_ride'), value: 'VirtualRide' },
     { label: t.value('editor_type_mtb'), value: 'MountainBikeRide' },
@@ -481,6 +483,13 @@
     { label: t.value('editor_type_walk'), value: 'Walk' },
     { label: t.value('editor_type_hike'), value: 'Hike' },
     { label: t.value('editor_type_swim'), value: 'Swim' },
+    { label: t.value('editor_type_nordic_ski'), value: 'NordicSki' },
+    { label: t.value('editor_type_alpine_ski'), value: 'AlpineSki' },
+    { label: t.value('editor_type_backcountry_ski'), value: 'BackcountrySki' },
+    { label: t.value('editor_type_roller_ski'), value: 'RollerSki' },
+    { label: t.value('editor_type_virtual_ski'), value: 'VirtualSki' },
+    { label: t.value('editor_type_snowboard'), value: 'Snowboard' },
+    { label: t.value('editor_type_hyrox'), value: 'Hyrox' },
     { label: t.value('editor_type_strength'), value: 'WeightTraining' },
     { label: t.value('editor_type_yoga'), value: 'Yoga' },
     { label: t.value('editor_type_pilates'), value: 'Pilates' },

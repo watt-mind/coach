@@ -478,12 +478,19 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         .number()
         .optional()
         .describe(
-          'Only without an item ID: the volume in ml of the one entry to remove. If both are omitted, ALL hydration for the day is cleared.'
+          'Only without an item ID: the volume in ml (above 0) of the one entry to remove. If both are omitted, ALL hydration for the day is cleared.'
         )
     }),
+    needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async ({ date, item_id, volume_ml }) => {
       const parsedDate = parseToolDateInput('date', date, { date, item_id, volume_ml })
       if ('error' in parsedDate) return parsedDate.error
+      if (!item_id && volume_ml !== undefined && !(volume_ml > 0)) {
+        return {
+          message:
+            'volume_ml must be above 0. Nothing was deleted. Pass the item_id of the entry to remove.'
+        }
+      }
 
       const dateUtc = parsedDate.date
       let removedCount = 0
