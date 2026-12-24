@@ -29,6 +29,7 @@ import {
   buildInvalidCalendarDateResult
 } from '../../utils/date'
 import { checkQuota, isQuotaExceededError } from '../../utils/quotas/engine'
+import { isStrengthWorkoutType } from '../../../trigger/utils/structure-generation-prompt'
 import { resolveWorkoutTargeting } from '../../../trigger/utils/workout-targeting'
 import { buildToolIdempotencyKey, hashToolArgs, type ChatToolExecutionContext } from '../chat/turns'
 import {
@@ -287,13 +288,47 @@ function buildStructuredStepSchema(depth: number): z.ZodType<any> {
 // remains accepted by passthrough and is validated by the canonical contract.
 const structuredStepSchema = buildStructuredStepSchema(3)
 
+type StepLike = Record<string, unknown>
+
+/**
+ * The model sometimes sends the intervals of a ride, run or swim inside `exercises`, which only
+ * strength workouts use. Saved like that, the workout shows no intervals and gets almost no load.
+ */
+function moveExerciseStepsToSteps<T extends StepLike>(structure: T, workoutType: unknown): T {
+  const steps = structure.steps
+  const exercises = structure.exercises
+  if (isStrengthWorkoutType(workoutType)) return structure
+  if (Array.isArray(steps) && steps.length > 0) return structure
+  if (!Array.isArray(exercises) || exercises.length === 0) return structure
+  if (!exercises.every((entry) => Array.isArray(entry?.steps) && entry.steps.length > 0)) {
+    return structure
+  }
+
+  const { exercises: _exercises, ...rest } = structure
+  return {
+    ...rest,
+    steps: exercises.flatMap((entry: StepLike) => {
+      const repeats = Number(entry.reps ?? entry.repeat ?? entry.intervals ?? 1)
+      return repeats > 1 ? [entry] : (entry.steps as StepLike[])
+    })
+  } as unknown as T
+}
+
 const structuredWorkoutSchema = z
   .object({
     description: z.string().optional(),
     coachInstructions: z.string().optional(),
     messages: z.array(structuredMessageSchema).optional(),
-    steps: z.array(structuredStepSchema).optional(),
-    exercises: z.array(z.record(z.string(), z.unknown())).optional()
+    steps: z
+      .array(structuredStepSchema)
+      .optional()
+      .describe(
+        'Intervals of a ride, run, swim or other endurance workout. Give every step a duration or distance and a target (power, heartRate, pace or rpe).'
+      ),
+    exercises: z
+      .array(z.record(z.string(), z.unknown()))
+      .optional()
+      .describe('Strength workouts only. Never put endurance intervals here.')
   })
   .passthrough()
   .refine(
@@ -833,14 +868,15 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
         )
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
-    execute: async ({ workout_id, structured_workout, rebase_zones }) => {
-      const limitError = getStructuredWorkoutLimitError(structured_workout)
+    execute: async ({ workout_id, structured_workout: requestedStructure, rebase_zones }) => {
+      const limitError = getStructuredWorkoutLimitError(requestedStructure)
       if (limitError) return { success: false, error: limitError }
       const existing = (await plannedWorkoutRepository.getById(workout_id, userId, {
         select: structureEditWorkoutSelect
       })) as any
 
       if (!existing) return { error: 'Planned workout not found' }
+      const structured_workout = moveExerciseStepsToSteps(requestedStructure, existing.type)
       if (await hasActiveStructureGenerationRun(workout_id)) {
         return {
           success: false,

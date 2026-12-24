@@ -453,6 +453,53 @@ describe('planningTools', () => {
       ])
     })
 
+    it.each([
+      ['Ride', 'steps'],
+      ['WeightTraining', 'exercises']
+    ])('stores intervals sent as exercises of a %s under %s', async (type, key) => {
+      const interval = { type: 'Active', durationSeconds: 480, power: { value: 0.8, units: '%' } }
+      const recovery = { type: 'Rest', durationSeconds: 240, power: { value: 0.5, units: '%' } }
+      vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
+        id: 'pw-1',
+        syncStatus: 'LOCAL_ONLY',
+        type,
+        durationSec: 3600,
+        structuredWorkout: null,
+        user: { ftp: 250, lthr: 168, maxHr: 185 }
+      } as any)
+      vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({
+        workout: { id: 'pw-1', type, structuredWorkout: {} }
+      } as any)
+      vi.mocked(syncManualPlannedWorkoutStructureToIntervalsIfSynced).mockResolvedValue({
+        synced: false,
+        sync_status: 'LOCAL_ONLY'
+      })
+
+      await tools.set_planned_workout_structure.execute(
+        {
+          workout_id: 'pw-1',
+          structured_workout: {
+            exercises: [
+              { type: 'Active', steps: [{ type: 'Warmup', durationSeconds: 600 }] },
+              { type: 'Active', reps: 3, steps: [interval, recovery] }
+            ]
+          }
+        },
+        { toolCallId: '1', messages: [] }
+      )
+
+      const { structure } = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock
+        .lastCall![0] as any
+      expect(structure[key]).toHaveLength(2)
+      if (key === 'steps') {
+        expect(structure.steps[0]).toMatchObject({ type: 'Warmup' })
+        expect(structure.steps[1]).toMatchObject({ reps: 3 })
+        expect(structure.steps[1].steps).toHaveLength(2)
+      } else {
+        expect(structure.steps ?? []).toHaveLength(0)
+      }
+    })
+
     it('updates structure and marks sync pending for synced workouts', async () => {
       vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
         id: 'pw-1',
