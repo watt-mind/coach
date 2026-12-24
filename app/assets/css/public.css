@@ -13,6 +13,15 @@
   --ui-text-muted: #b9d3c5;
 }
 
+/* On the green band the main button stays bright; the app's dark mode would sink it into the green. */
+.dark .public-site .brand-surface .bg-primary {
+  color: var(--ui-text-inverted);
+  background-color: var(--ui-primary);
+}
+.dark .public-site .brand-surface .bg-primary:hover {
+  background-color: var(--color-green-300);
+}
+
 .public-wrap {
   width: 100%;
   max-width: 1440px;
