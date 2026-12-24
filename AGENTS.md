@@ -83,6 +83,7 @@ pnpm dev              # dev server (port 3099 in the main checkout)
 pnpm build            # production build
 pnpm typecheck        # tsc
 pnpm test             # unit tests
+pnpm test:db          # tests in tests/db, for SQL that has to run on a real Postgres (needs Docker)
 pnpm lint             # eslint
 pnpm format           # prettier; CI fails on unformatted files
 pnpm exec prisma migrate deploy   # apply committed migrations (never 'migrate dev' in an agent shell)
