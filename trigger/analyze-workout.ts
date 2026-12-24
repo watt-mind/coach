@@ -27,6 +27,7 @@ import {
 } from '../server/utils/services/workout-analysis-prompt'
 import { generateWorkoutAnalysis } from '../server/utils/services/workout-analysis-generation'
 import { BACKGROUND_AI_RETRY, isRetryAttempt } from '../server/utils/task-retry'
+import { allowsAutomaticAi } from '../server/utils/ai-consent'
 import {
   ANALYSIS_RESULT_STATUSES,
   getFailedAttemptStatus,
@@ -121,7 +122,8 @@ export const analyzeWorkoutTask = task({
             language: true,
             temperatureUnits: true,
             distanceUnits: true,
-            aiAutoAnalyzeWorkouts: true
+            aiAutoAnalyzeWorkouts: true,
+            aiConsentGranted: true
           }
         }),
         prisma.emailPreference.findUnique({
@@ -162,7 +164,7 @@ export const analyzeWorkoutTask = task({
       }
 
       // Logic Check: If AUTOMATIC, ensure aiAutoAnalyzeWorkouts is enabled
-      if (source === 'AUTOMATIC' && !user?.aiAutoAnalyzeWorkouts) {
+      if (source === 'AUTOMATIC' && !(user?.aiAutoAnalyzeWorkouts && allowsAutomaticAi(user))) {
         logger.log('EXIT: Auto-analyze workouts disabled for user.')
         await prisma.workout.updateMany({
           where: {

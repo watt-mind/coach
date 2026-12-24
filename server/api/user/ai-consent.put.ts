@@ -37,7 +37,7 @@ const bodySchema = z.object({
 })
 
 export default defineEventHandler(async (event) => {
-  const { id } = await requireAuth(event, ['profile:write'])
+  const { id } = await requireAuth(event, ['profile:write'], { allowOAuth: 'official' })
 
   if (event.context.authType === 'session' && event.context.session?.user?.isCoaching) {
     throw createError({

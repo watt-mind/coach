@@ -377,7 +377,8 @@ export const ingestAllTask = task({
             'generate-athlete-profile',
             {
               userId,
-              reportId: report.id
+              reportId: report.id,
+              source: 'AUTOMATIC'
             },
             {
               concurrencyKey: userId,
@@ -421,7 +422,7 @@ export const ingestAllTask = task({
             for (const record of unanalyzedNutrition) {
               await dispatchTask(
                 'analyze-nutrition',
-                { nutritionId: record.id },
+                { nutritionId: record.id, source: 'AUTOMATIC' },
                 { tags: [`user:${userId}`] }
               )
               // Log the action

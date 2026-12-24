@@ -663,5 +663,5 @@
   "ai_consent_withdrawn_title": "KI-Erlaubnis widerrufen",
   "ai_consent_withdrawn_desc": "Du hast die Erlaubnis widerrufen, deine Daten mit Google Gemini, unserem KI-Anbieter, zu teilen. Automatische Analysen sind pausiert. Wenn du selbst eine KI-Funktion startest, werden deine Daten weiterhin gesendet.",
   "ai_consent_allow_again": "Wieder erlauben",
-  "ai_consent_allowed_toast": "Automatische Analysen laufen wieder"
+  "ai_consent_allowed_toast": "KI-Erlaubnis erteilt"
 }

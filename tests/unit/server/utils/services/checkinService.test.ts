@@ -6,6 +6,7 @@ import {
 } from '../../../../../server/utils/services/checkin-service'
 import { dailyCheckinRepository } from '../../../../../server/utils/repositories/dailyCheckinRepository'
 import { hasTaskHandler, getTaskHandler } from '../../../../../server/utils/task-registry'
+import { prisma } from '../../../../../server/utils/db'
 import * as dispatcher from '../../../../../server/utils/task-dispatcher'
 
 vi.mock('../../../../../server/utils/repositories/dailyCheckinRepository', () => ({
@@ -69,6 +70,18 @@ describe('Daily Check-in Service', () => {
       expect.objectContaining({ userId: 'u123', source: 'auto' }),
       expect.objectContaining({ concurrencyKey: 'u123' })
     )
+  })
+
+  it('starts and generates no automatic check-in after the AI permission was withdrawn', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ aiConsentGranted: false } as any)
+
+    await expect(triggerDailyCheckinIfNeeded('u123')).resolves.toMatchObject({ triggered: false })
+    expect(dispatcher.dispatchTask).not.toHaveBeenCalled()
+
+    await expect(
+      runGenerateDailyCheckin({ userId: 'u123', source: 'auto' } as any)
+    ).resolves.toMatchObject({ skipped: true })
+    expect(dailyCheckinRepository.create).not.toHaveBeenCalled()
   })
 
   it('formats past check-in history context properly', async () => {

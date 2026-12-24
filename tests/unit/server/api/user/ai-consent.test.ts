@@ -44,7 +44,9 @@ describe('/api/user/ai-consent', () => {
     })
 
     expect(answer).toEqual({ granted, version: '1', updatedAt: expect.any(Date) })
-    expect(requireAuth).toHaveBeenCalledWith(expect.anything(), ['profile:write'])
+    expect(requireAuth).toHaveBeenCalledWith(expect.anything(), ['profile:write'], {
+      allowOAuth: 'official'
+    })
     expect(vi.mocked(prisma.user.update).mock.calls[0]![0].where).toEqual({ id: 'user-1' })
   })
 

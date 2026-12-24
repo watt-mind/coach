@@ -37,6 +37,7 @@ import {
 import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 
 import { registerTaskHandler } from '../server/utils/task-registry'
+import { userAllowsAutomaticAi } from '../server/utils/ai-consent'
 import { BACKGROUND_AI_RETRY, type TaskAttemptContext } from '../server/utils/task-retry'
 import {
   failReportAttempt,
@@ -448,12 +449,21 @@ export const athleteProfileSchema = {
 }
 
 export async function runGenerateAthleteProfile(
-  payload: { userId: string; reportId: string },
+  payload: { userId: string; reportId: string; source?: 'AUTOMATIC' },
   context?: TaskAttemptContext
 ) {
   const { userId, reportId } = payload
 
   logger.log('Starting athlete profile generation', { userId, reportId })
+
+  if (payload.source === 'AUTOMATIC' && !(await userAllowsAutomaticAi(userId))) {
+    logger.log('Skipping athlete profile generation: AI permission withdrawn', { userId })
+    // The empty report that was created when this run was queued.
+    await prisma.report.deleteMany({
+      where: { id: reportId, userId, status: { in: ['QUEUED', 'PROCESSING'] } }
+    })
+    return { success: true, skipped: true, reason: 'AI_PERMISSION_WITHDRAWN' }
+  }
 
   // Check Quota
   try {
@@ -995,7 +1005,7 @@ export const generateAthleteProfileTask = task({
   retry: BACKGROUND_AI_RETRY,
   maxDuration: 600,
   queue: userReportsQueue,
-  run: async (payload: { userId: string; reportId: string }, context) => {
+  run: async (payload: { userId: string; reportId: string; source?: 'AUTOMATIC' }, context) => {
     return runGenerateAthleteProfile(payload, context)
   }
 })

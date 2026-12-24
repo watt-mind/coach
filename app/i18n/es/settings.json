@@ -663,5 +663,5 @@
   "ai_consent_withdrawn_title": "Permiso de IA retirado",
   "ai_consent_withdrawn_desc": "Has retirado el permiso para compartir tus datos con Google Gemini, nuestro proveedor de IA. Los análisis automáticos están en pausa. Si inicias tú una función de IA, tus datos se siguen enviando.",
   "ai_consent_allow_again": "Permitir de nuevo",
-  "ai_consent_allowed_toast": "Los análisis automáticos vuelven a estar activos"
+  "ai_consent_allowed_toast": "Permiso de IA concedido"
 }

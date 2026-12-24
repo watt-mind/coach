@@ -52,7 +52,7 @@
     </UCard>
 
     <UAlert
-      v-if="aiConsent?.granted === false"
+      v-if="aiConsent?.granted === false && !coachingStore.isCoachingMode"
       color="warning"
       variant="subtle"
       icon="i-heroicons-shield-exclamation"
@@ -132,6 +132,7 @@
   )
 
   const userStore = useUserStore()
+  const coachingStore = useCoachingStore()
   const showUpgradeBanner = useLocalStorage('ai-settings-upgrade-banner', true)
   const hasSuccessBypass = computed(() => route.query.success === 'true')
 
