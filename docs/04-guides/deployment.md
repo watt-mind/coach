@@ -143,6 +143,14 @@ Checks that Cloudflare stops are listed as a warning and never make a release go
 
 The answers about Redis, storage and the worker come from `/api/health?deep=1`. They never change the status code of the health page.
 
+### GitHub release
+
+Every release of `master` that reached visitors is published under [Releases](https://github.com/watt-mind/coach/releases) by the job **GitHub release**. Going back to an earlier version changes nothing there.
+
+In the pull request to `master`, raise `version` in `package.json` and describe the changes for users in `public/content/releases/v<version>.md`. The app shows the same file under Settings > Release notes. The notes are public: no user data, and nothing about a security problem that is still open.
+
+Without a new version, the job takes the next patch number, and without that file GitHub lists the merged pull requests. If the job fails, the deployment is not affected: run that job again.
+
 ### Rolling back
 
 Run the workflow **Build and Deploy to Dokploy** on the branch with the action `rollback`. It starts the previous version again, checks it and switches, without a new build. This takes a minute or two, plus the time to download the image if the server no longer has it. The action `status` shows what runs.
