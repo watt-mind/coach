@@ -37,7 +37,7 @@
           {{ recoveryMetric.value }}
         </div>
         <div class="text-[10px] font-bold uppercase tracking-wider text-primary-400 mt-1">
-          Recovery
+          {{ t('activity_card_recovery') }}
         </div>
       </div>
     </div>
@@ -68,12 +68,15 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { computed } from 'vue'
 
   const props = defineProps<{
     item: any
     dateLabel: string
   }>()
+
+  const { t } = useTranslate('dashboard')
 
   defineEmits(['click'])
 

@@ -1,3 +1,4 @@
+import { useTranslate } from '@tolgee/vue'
 import { useStorage } from '@vueuse/core'
 import type { Ref } from 'vue'
 
@@ -18,6 +19,7 @@ export function useWorkoutTemplateFolders(
   storageKey = 'default',
   options?: { librarySource?: Ref<'athlete' | 'coach' | 'all'> }
 ) {
+  const { t } = useTranslate('library')
   const tree = useState<FolderNode[]>('workout-template-folders:tree', () => [])
   const flat = useState<FolderNode[]>('workout-template-folders:flat', () => [])
   const counts = useState<{ total: number; unfiled: number }>(
@@ -79,9 +81,12 @@ export function useWorkoutTemplateFolders(
   )
 
   const selectedFolderLabel = computed(() => {
-    if (selectedScope.value === 'all') return 'All workouts'
-    if (selectedScope.value === 'unfiled') return 'Unfiled'
-    return selectedFolderPath.value.map((folder) => folder.name).join(' / ') || 'All workouts'
+    if (selectedScope.value === 'all') return t.value('folders_all_workouts')
+    if (selectedScope.value === 'unfiled') return t.value('folders_unfiled')
+    return (
+      selectedFolderPath.value.map((folder) => folder.name).join(' / ') ||
+      t.value('folders_all_workouts')
+    )
   })
 
   const descendantIdsByFolder = computed(() => {
@@ -120,7 +125,7 @@ export function useWorkoutTemplateFolders(
       loaded.value = true
     } catch (err) {
       console.error('Failed to load workout folders:', err)
-      error.value = 'Failed to load folders'
+      error.value = t.value('folders_load_failed')
       throw err
     } finally {
       loading.value = false

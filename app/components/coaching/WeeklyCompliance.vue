@@ -3,24 +3,24 @@
     <template #header>
       <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h3 class="text-sm font-black uppercase tracking-widest text-neutral-500">
-          Weekly Compliance Overview
+          {{ t('compliance_title') }}
         </h3>
         <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] font-bold uppercase">
           <div class="flex items-center gap-1">
             <div class="w-2 h-2 rounded-full bg-green-500" />
-            <span>Completed</span>
+            <span>{{ t('compliance_completed') }}</span>
           </div>
           <div class="flex items-center gap-1">
             <div class="w-2 h-2 rounded-full bg-orange-500" />
-            <span>Missed</span>
+            <span>{{ t('compliance_missed') }}</span>
           </div>
           <div class="flex items-center gap-1">
             <div class="w-2 h-2 rounded-full bg-yellow-500" />
-            <span>Partial</span>
+            <span>{{ t('compliance_partial') }}</span>
           </div>
           <div class="flex items-center gap-1">
             <div class="w-2 h-2 rounded-full bg-blue-500" />
-            <span>Planned</span>
+            <span>{{ t('compliance_planned') }}</span>
           </div>
         </div>
       </div>
@@ -35,20 +35,28 @@
             <th
               class="py-3 px-4 text-[10px] font-black uppercase tracking-wider text-neutral-400 min-w-[132px] sm:min-w-[160px] sticky left-0 bg-white dark:bg-gray-900 z-10 shadow-[2px_0_5px_rgba(0,0,0,0.05)]"
             >
-              Athlete
+              {{ t('team_role_athlete') }}
             </th>
             <th
               v-for="day in weekDays"
               :key="day.date"
               class="py-3 px-2 text-center text-[10px] font-black uppercase tracking-wider text-neutral-400 min-w-[80px]"
             >
-              <div>{{ day.label }}</div>
-              <div class="text-[9px] opacity-50">{{ formatDate(day.date, 'MMM d') }}</div>
+              <div>{{ weekdayLabel(day.label) }}</div>
+              <div class="text-[9px] opacity-50">
+                {{
+                  formatLocalizedDate(day.date, {
+                    month: 'short',
+                    day: 'numeric',
+                    timeZone: timezone
+                  })
+                }}
+              </div>
             </th>
             <th
               class="py-3 px-4 text-right text-[10px] font-black uppercase tracking-wider text-neutral-400"
             >
-              Actions
+              {{ t('compliance_actions') }}
             </th>
           </tr>
         </thead>
@@ -100,7 +108,7 @@
                   variant="outline"
                   icon="i-heroicons-user-circle"
                   size="xs"
-                  label="Profile"
+                  :label="t('compliance_profile')"
                   class="font-bold"
                   @click.stop="goToProfile(athlete.id)"
                 />
@@ -126,6 +134,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
   const props = defineProps<{
@@ -133,7 +142,9 @@
     weekDays: any[]
   }>()
 
-  const { formatDate } = useFormat()
+  const { timezone } = useFormat()
+  const { formatLocalizedDate } = useLocalizedDate()
+  const { t } = useTranslate('coaching')
   const router = useRouter()
   const expandedAthleteId = ref<string | null>(null)
 
@@ -147,6 +158,22 @@
 
   function goToProfile(id: string) {
     router.push(`/coaching/athletes/${id}`)
+  }
+
+  // The API names weekdays in English; any date with that weekday gives the local name.
+  const WEEKDAY_DATES: Record<string, string> = {
+    Mon: '2024-01-01',
+    Tue: '2024-01-02',
+    Wed: '2024-01-03',
+    Thu: '2024-01-04',
+    Fri: '2024-01-05',
+    Sat: '2024-01-06',
+    Sun: '2024-01-07'
+  }
+
+  function weekdayLabel(label: string) {
+    const date = WEEKDAY_DATES[label]
+    return date ? formatLocalizedDate(date, { weekday: 'short', timeZone: 'UTC' }) : label
   }
 
   function getStatusIcon(status: string) {
@@ -184,11 +211,11 @@
   }
 
   function getStatusTooltip(day: any) {
-    if (day.status === 'completed') return 'Completed as planned'
-    if (day.status === 'partially_completed') return 'Partially completed'
-    if (day.status === 'unscheduled_completed') return 'Unscheduled workout completed'
-    if (day.status === 'missed') return 'Missed planned workout'
-    if (day.status === 'planned') return 'Planned workout'
-    return 'No activity'
+    if (day.status === 'completed') return t.value('compliance_completed_as_planned')
+    if (day.status === 'partially_completed') return t.value('compliance_partially_completed')
+    if (day.status === 'unscheduled_completed') return t.value('compliance_unscheduled')
+    if (day.status === 'missed') return t.value('compliance_missed_workout')
+    if (day.status === 'planned') return t.value('compliance_planned_workout')
+    return t.value('compliance_no_activity')
   }
 </script>

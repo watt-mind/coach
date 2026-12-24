@@ -1,0 +1,10 @@
+{
+  "meter_used_calendar_day": "Ma {used}/{limit} felhasználva",
+  "meter_used_window": "{used}/{limit} felhasználva",
+  "meter_resets_at": "visszaáll: {time}",
+  "meter_resets_midnight": "éjfélkor visszaáll",
+  "meter_next_tier_supporter": "Supporter: {limit} / {window}",
+  "meter_next_tier_pro": "Pro: {limit} / {window}",
+  "meter_exhausted": "Elérted a mai korlátot",
+  "meter_upgrade_link": "Válts többért"
+}

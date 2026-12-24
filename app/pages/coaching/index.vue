@@ -204,9 +204,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { mobileStatCardUi } from '~/utils/mobile-surface-ui'
 
   const { tr } = useCoachingI18n()
+  const { t } = useTranslate('coaching')
 
   definePageMeta({
     middleware: 'auth'
@@ -279,7 +281,7 @@
       }
     } catch (e) {
       console.error(e)
-      toast.add({ title: 'Failed to load coaching overview', color: 'error' })
+      toast.add({ title: t.value('index_toast_load_failed'), color: 'error' })
     } finally {
       loading.value = false
     }

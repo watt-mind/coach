@@ -1,0 +1,10 @@
+{
+  "meter_used_calendar_day": "Сегодня использовано {used} из {limit}",
+  "meter_used_window": "Использовано {used} из {limit}",
+  "meter_resets_at": "сброс {time}",
+  "meter_resets_midnight": "сброс в полночь",
+  "meter_next_tier_supporter": "Supporter: {limit} за {window}",
+  "meter_next_tier_pro": "Pro: {limit} за {window}",
+  "meter_exhausted": "Лимит на сегодня исчерпан",
+  "meter_upgrade_link": "Повысить лимит"
+}

@@ -8,7 +8,9 @@ const { tolgee, ready } = vi.hoisted(() => ({
   tolgee: {
     run: vi.fn(() => Promise.resolve()),
     getLanguage: vi.fn(() => 'hu'),
-    changeLanguage: vi.fn(() => Promise.resolve())
+    changeLanguage: vi.fn(() => Promise.resolve()),
+    on: vi.fn(),
+    addStaticData: vi.fn()
   },
   ready: [] as Array<() => void>
 }))
@@ -42,7 +44,7 @@ describe('tolgee plugin start-up (CW-530)', () => {
     const { default: plugin } = await import('../../../../app/plugins/tolgee')
     ready.length = 0
 
-    ;(plugin as any)({
+    await (plugin as any)({
       hook: (name: string, callback: () => void) => {
         hooks[name] = callback
       },

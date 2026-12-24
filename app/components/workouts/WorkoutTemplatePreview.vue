@@ -57,7 +57,7 @@
             <div class="flex items-center gap-6">
               <div>
                 <div class="text-[9px] font-black uppercase tracking-[0.18em] text-muted">
-                  Duration
+                  {{ t('preview_duration') }}
                 </div>
                 <div class="text-base font-bold text-highlighted leading-none mt-1">
                   {{ formatDuration(template.durationSec) }}
@@ -71,7 +71,7 @@
             <div v-if="template.tss" class="flex items-center gap-6">
               <div>
                 <div class="text-[9px] font-black uppercase tracking-[0.18em] text-muted">
-                  Stress
+                  {{ t('preview_stress') }}
                 </div>
                 <div class="text-base font-bold text-highlighted leading-none mt-1">
                   {{ Math.round(template.tss) }}
@@ -86,11 +86,13 @@
             <div class="flex items-center gap-6">
               <div>
                 <div class="text-[9px] font-black uppercase tracking-[0.18em] text-muted">
-                  Usage
+                  {{ t('preview_usage') }}
                 </div>
                 <div class="text-base font-bold text-highlighted leading-none mt-1">
                   {{ template.usageCount || 0 }}
-                  <span class="text-[10px] text-muted ml-0.5">times</span>
+                  <span class="text-[10px] text-muted ml-0.5">{{
+                    t('preview_times', { count: template.usageCount || 0 })
+                  }}</span>
                 </div>
               </div>
             </div>
@@ -109,7 +111,9 @@
     <!-- Execution Plan (Full Width) -->
     <div v-if="template" class="space-y-4">
       <div class="flex items-center justify-between px-1">
-        <h3 class="text-sm font-black uppercase tracking-[0.15em] text-muted">Execution Plan</h3>
+        <h3 class="text-sm font-black uppercase tracking-[0.15em] text-muted">
+          {{ t('preview_execution_plan') }}
+        </h3>
       </div>
 
       <component
@@ -136,10 +140,10 @@
           <UIcon name="i-heroicons-chart-bar" class="w-6 h-6 text-muted" />
         </div>
         <h3 class="text-sm font-bold text-highlighted uppercase tracking-widest mb-1">
-          Structure Pending
+          {{ t('preview_structure_pending') }}
         </h3>
         <p class="text-xs text-muted max-w-xs mx-auto">
-          This template doesn't have a structured execution plan yet.
+          {{ t('preview_structure_pending_desc') }}
         </p>
       </div>
     </div>
@@ -147,10 +151,13 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import RideView from '~/components/workouts/planned/RideView.vue'
   import RunView from '~/components/workouts/planned/RunView.vue'
   import SwimView from '~/components/workouts/planned/SwimView.vue'
   import StrengthView from '~/components/workouts/planned/StrengthView.vue'
+
+  const { t } = useTranslate('workout')
 
   const props = defineProps<{
     template: any

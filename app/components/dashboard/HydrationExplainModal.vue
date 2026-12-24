@@ -2,8 +2,8 @@
   <UModal
     v-model:open="isOpen"
     :ui="{ content: 'sm:max-w-md' }"
-    title="Hydration Analysis"
-    description="Scientific breakdown of your daily fluid targets based on baseline needs and workout-induced sweat rates."
+    :title="t('hydration_modal_title')"
+    :description="t('hydration_modal_description')"
   >
     <template #content>
       <div class="p-6 space-y-6">
@@ -11,12 +11,14 @@
           <div class="flex items-center gap-2">
             <UIcon name="i-tabler-droplet" class="w-6 h-6 text-blue-500" />
             <h3 class="text-lg font-black uppercase tracking-tight text-gray-900 dark:text-white">
-              Hydration Analysis
+              {{ t('hydration_modal_title') }}
             </h3>
           </div>
           <div class="text-right">
             <div class="text-2xl font-black text-blue-500">{{ actualLiters.toFixed(1) }}L</div>
-            <div class="text-[10px] font-bold uppercase text-gray-400">Logged</div>
+            <div class="text-[10px] font-bold uppercase text-gray-400">
+              {{ t('hydration_modal_logged') }}
+            </div>
           </div>
         </div>
 
@@ -24,9 +26,9 @@
           class="bg-gray-50 dark:bg-gray-900/50 p-4 rounded-xl border border-gray-100 dark:border-gray-800"
         >
           <div class="flex justify-between items-center mb-1">
-            <span class="text-xs font-bold text-gray-400 uppercase tracking-widest"
-              >Daily Fluid Target</span
-            >
+            <span class="text-xs font-bold text-gray-400 uppercase tracking-widest">{{
+              t('hydration_modal_daily_target')
+            }}</span>
             <span class="text-sm font-black text-gray-900 dark:text-white"
               >{{ targetLiters.toFixed(1) }}L</span
             >
@@ -44,7 +46,7 @@
             class="text-[10px] font-black uppercase text-gray-400 tracking-widest flex items-center gap-1"
           >
             <UIcon name="i-heroicons-cpu-chip" class="w-3.5 h-3.5" />
-            Calculation logic
+            {{ t('hydration_modal_logic') }}
           </h4>
 
           <div
@@ -71,7 +73,7 @@
             class="text-sm font-bold text-primary-700 dark:text-primary-300 flex items-center gap-2"
           >
             <UIcon name="i-heroicons-light-bulb" class="w-4 h-4" />
-            Coach Insight
+            {{ t('hydration_modal_insight') }}
           </p>
           <p class="text-xs text-primary-600 dark:text-primary-400 mt-1 leading-relaxed italic">
             {{ coachTip }}
@@ -89,7 +91,7 @@
             }
           "
         >
-          Close
+          {{ t('common_close') }}
         </UButton>
       </div>
     </template>
@@ -97,6 +99,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('dashboard')
   const props = defineProps<{
     modelValue: boolean
     nutrition: any
@@ -164,34 +169,36 @@
   const breakdown = computed(() => {
     const items = [
       {
-        label: 'Daily Baseline',
-        description: 'Base daily hydration target used on all days.',
+        label: t.value('hydration_modal_baseline'),
+        description: t.value('hydration_modal_baseline_desc'),
         value: `+${(baseHydrationMl / 1000).toFixed(1)}L`
       }
     ]
 
     if (workoutReplacementMl.value > 0) {
       items.push({
-        label: 'Workout Fluid Replacement',
+        label: t.value('hydration_modal_replacement'),
         description:
           sweatRateSource.value === 'manual'
-            ? 'Added from your configured sweat rate setting.'
-            : 'Estimated from planned workout intensity and temperature via sweat-rate table.',
+            ? t.value('hydration_modal_replacement_manual')
+            : t.value('hydration_modal_replacement_estimated'),
         value: `+${(workoutReplacementMl.value / 1000).toFixed(1)}L`
       })
     }
 
     if (impliedSweatRate.value != null) {
       items.push({
-        label: 'Implied Sweat Rate',
-        description: `Replacement / planned training duration (${workoutDurationHours.value.toFixed(1)}h).`,
+        label: t.value('hydration_modal_sweat_rate'),
+        description: t.value('hydration_modal_sweat_rate_desc', {
+          hours: workoutDurationHours.value.toFixed(1)
+        }),
         value: `${impliedSweatRate.value.toFixed(2)} L/hr`
       })
     }
 
     items.push({
-      label: 'Current Logged Intake',
-      description: 'Hydration logged from meals, AI capture, and manual fluid entries.',
+      label: t.value('hydration_modal_intake'),
+      description: t.value('hydration_modal_intake_desc'),
       value: `${actualLiters.value.toFixed(1)}L`
     })
 
@@ -200,11 +207,11 @@
 
   const coachTip = computed(() => {
     if (progressPercent.value < 50) {
-      return 'You are behind on today’s fluid target. Add 500ml over your next meal window.'
+      return t.value('hydration_modal_tip_behind')
     }
     if (progressPercent.value > 110) {
-      return 'You are ahead of the target. Keep electrolytes in line with intake during longer sessions.'
+      return t.value('hydration_modal_tip_ahead')
     }
-    return 'Hydration is on track. Keep steady intake across the day rather than large single boluses.'
+    return t.value('hydration_modal_tip_on_track')
   })
 </script>

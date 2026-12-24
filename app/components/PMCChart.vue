@@ -22,9 +22,9 @@
           "
         >
           <div class="flex items-center justify-between mb-1">
-            <span class="text-[10px] font-black uppercase tracking-widest text-gray-400 italic"
-              >Fitness (CTL)</span
-            >
+            <span class="text-[10px] font-black uppercase tracking-widest text-gray-400 italic">{{
+              t('pmc_card_fitness')
+            }}</span>
             <UIcon name="i-heroicons-bolt" class="w-3.5 h-3.5 text-blue-500" />
           </div>
           <div
@@ -44,7 +44,7 @@
               class="text-[10px] font-bold uppercase tracking-tighter"
               :class="ctlChange > 0 ? 'text-green-600' : 'text-red-600'"
             >
-              {{ ctlChange > 0 ? '+' : '' }}{{ ctlChange.toFixed(1) }} Change
+              {{ t('pmc_change', { change: (ctlChange > 0 ? '+' : '') + ctlChange.toFixed(1) }) }}
             </span>
           </div>
         </div>
@@ -58,9 +58,9 @@
           "
         >
           <div class="flex items-center justify-between mb-1">
-            <span class="text-[10px] font-black uppercase tracking-widest text-gray-400 italic"
-              >Fatigue (ATL)</span
-            >
+            <span class="text-[10px] font-black uppercase tracking-widest text-gray-400 italic">{{
+              t('pmc_card_fatigue')
+            }}</span>
             <UIcon name="i-heroicons-fire" class="w-3.5 h-3.5 text-orange-500" />
           </div>
           <div
@@ -80,7 +80,7 @@
               class="text-[10px] font-bold uppercase tracking-tighter"
               :class="atlChange > 0 ? 'text-red-600' : 'text-green-600'"
             >
-              {{ atlChange > 0 ? '+' : '' }}{{ atlChange.toFixed(1) }} Change
+              {{ t('pmc_change', { change: (atlChange > 0 ? '+' : '') + atlChange.toFixed(1) }) }}
             </span>
           </div>
         </div>
@@ -94,9 +94,9 @@
           "
         >
           <div class="flex items-center justify-between mb-1">
-            <span class="text-[10px] font-black uppercase tracking-widest text-gray-400 italic"
-              >Form (TSB)</span
-            >
+            <span class="text-[10px] font-black uppercase tracking-widest text-gray-400 italic">{{
+              t('pmc_card_form')
+            }}</span>
             <div
               class="w-1.5 h-1.5 rounded-full"
               :class="getFormStatusBg(pmcData.summary?.currentTSB ?? 0)"
@@ -123,9 +123,9 @@
           "
         >
           <div class="flex items-center justify-between mb-1">
-            <span class="text-[10px] font-black uppercase tracking-widest text-gray-400 italic"
-              >Avg TSS</span
-            >
+            <span class="text-[10px] font-black uppercase tracking-widest text-gray-400 italic">{{
+              t('pmc_card_avg_tss')
+            }}</span>
             <UIcon name="i-heroicons-calculator" class="w-3.5 h-3.5 text-gray-400" />
           </div>
           <div
@@ -134,7 +134,7 @@
             {{ (pmcData.summary?.avgTSS ?? 0).toFixed(1) }}
           </div>
           <div class="mt-1 text-[10px] font-bold uppercase tracking-tighter text-gray-500">
-            Per session
+            {{ t('pmc_per_session') }}
           </div>
         </div>
       </div>
@@ -156,15 +156,21 @@
       >
         <div class="flex items-center gap-2">
           <div class="w-1.5 h-1.5 rounded-full bg-blue-500" />
-          <span class="text-[10px] font-bold uppercase tracking-widest text-gray-500">Fitness</span>
+          <span class="text-[10px] font-bold uppercase tracking-widest text-gray-500">{{
+            t('pmc_fitness')
+          }}</span>
         </div>
         <div class="flex items-center gap-2">
           <div class="w-1.5 h-1.5 rounded-full bg-[#f97316]" />
-          <span class="text-[10px] font-bold uppercase tracking-widest text-gray-400">Fatigue</span>
+          <span class="text-[10px] font-bold uppercase tracking-widest text-gray-400">{{
+            t('pmc_fatigue')
+          }}</span>
         </div>
         <div class="flex items-center gap-2">
           <div class="w-1.5 h-1.5 rounded-full bg-[#fbbf24]" />
-          <span class="text-[10px] font-bold uppercase tracking-widest text-gray-500">Form</span>
+          <span class="text-[10px] font-bold uppercase tracking-widest text-gray-500">{{
+            t('pmc_form')
+          }}</span>
         </div>
       </div>
     </div>
@@ -173,8 +179,8 @@
     <UModal
       v-model:open="showExplanation"
       :ui="{ content: 'sm:max-w-lg' }"
-      title="Performance Metric Insight"
-      description="Scientific explanation of training load metrics and their impact on your fitness, fatigue, and form."
+      :title="t('pmc_modal_title')"
+      :description="t('pmc_modal_description')"
     >
       <template #content>
         <div class="p-6 space-y-4">
@@ -193,7 +199,7 @@
                 {{ activeExplanation.title }}
               </h3>
               <p class="text-[10px] text-gray-500 font-bold uppercase italic">
-                Performance Metric Explanation
+                {{ t('pmc_modal_subtitle') }}
               </p>
             </div>
           </div>
@@ -208,9 +214,9 @@
             </div>
 
             <div v-if="activeExplanation.formula" class="space-y-1.5">
-              <span class="text-[10px] font-black uppercase tracking-widest text-gray-400"
-                >Calculation Method</span
-              >
+              <span class="text-[10px] font-black uppercase tracking-widest text-gray-400">{{
+                t('pmc_modal_formula')
+              }}</span>
               <div
                 class="p-3 bg-blue-50/50 dark:bg-blue-900/10 rounded-lg border border-blue-100/50 dark:border-blue-800/30"
               >
@@ -221,9 +227,9 @@
             </div>
 
             <div class="space-y-1.5">
-              <span class="text-[10px] font-black uppercase tracking-widest text-gray-400"
-                >Strategic Tip</span
-              >
+              <span class="text-[10px] font-black uppercase tracking-widest text-gray-400">{{
+                t('pmc_modal_tip')
+              }}</span>
               <p class="text-xs text-gray-600 dark:text-gray-400 leading-relaxed italic">
                 {{ activeExplanation.tip }}
               </p>
@@ -241,7 +247,7 @@
                 }
               "
             >
-              Close
+              {{ t('pmc_modal_close') }}
             </UButton>
           </div>
         </div>
@@ -252,6 +258,7 @@
 
 <script setup lang="ts">
   import { Line } from 'vue-chartjs'
+  import { useTranslate } from '@tolgee/vue'
   import ChartDataLabels from 'chartjs-plugin-datalabels'
   import {
     getWellnessEventsForDate,
@@ -287,6 +294,8 @@
     settings?: any
   }>()
 
+  const { t } = useTranslate('performance')
+  const { formatLocalizedDate } = useLocalizedDate()
   const userStore = useUserStore()
   const theme = useTheme()
   const loading = ref(true)
@@ -337,46 +346,42 @@
   const showExplanation = ref(false)
   const explanationType = ref<'fitness' | 'fatigue' | 'form' | 'tss'>('fitness')
 
-  const explanations = {
+  const explanations = computed(() => ({
     fitness: {
-      title: 'Fitness (CTL)',
+      title: t.value('pmc_card_fitness'),
       icon: 'i-heroicons-bolt',
       color: 'text-blue-500',
-      description:
-        'Chronic Training Load (CTL) represents your long-term training volume and intensity. It is a weighted average of your training stress over the last 42 days.',
-      formula: 'CTL = Exponential Moving Average of TSS (42-day time constant)',
-      tip: 'A steady increase in CTL indicates improving aerobic capacity and durability. Avoid increasing CTL by more than 5-8 points per week to minimize injury risk.'
+      description: t.value('pmc_fitness_description'),
+      formula: t.value('pmc_fitness_formula'),
+      tip: t.value('pmc_fitness_tip')
     },
     fatigue: {
-      title: 'Fatigue (ATL)',
+      title: t.value('pmc_card_fatigue'),
       icon: 'i-heroicons-fire',
       color: 'text-orange-500',
-      description:
-        'Acute Training Load (ATL) represents your short-term training stress over the last 7 days. It reflects the immediate physiological strain on your system.',
-      formula: 'ATL = Exponential Moving Average of TSS (7-day time constant)',
-      tip: 'High fatigue is normal during hard training blocks, but prolonged high ATL without recovery can lead to overtraining.'
+      description: t.value('pmc_fatigue_description'),
+      formula: t.value('pmc_fatigue_formula'),
+      tip: t.value('pmc_fatigue_tip')
     },
     form: {
-      title: 'Form (TSB)',
+      title: t.value('pmc_card_form'),
       icon: 'i-heroicons-scale',
       color: 'text-amber-500',
-      description:
-        'Training Stress Balance (TSB) represents your readiness to perform. It is the difference between your long-term fitness and short-term fatigue.',
-      formula: "Form (TSB) = Yesterday's CTL - Yesterday's ATL",
-      tip: 'An "Optimal" form range for racing is usually between +5 and +25. A very negative TSB (below -20) indicates high fatigue and a need for recovery.'
+      description: t.value('pmc_form_description'),
+      formula: t.value('pmc_form_formula'),
+      tip: t.value('pmc_form_tip')
     },
     tss: {
-      title: 'Training Stress Score',
+      title: t.value('pmc_tss_title'),
       icon: 'i-heroicons-calculator',
       color: 'text-gray-400',
-      description:
-        'TSS is a standardized way to measure the physiological cost of a single workout based on its duration and intensity relative to your threshold.',
+      description: t.value('pmc_tss_description'),
       formula: 'TSS = (sec * NP * IF) / (FTP * 3600) * 100',
-      tip: '100 TSS is equivalent to riding at your functional threshold power (FTP) for exactly one hour.'
+      tip: t.value('pmc_tss_tip')
     }
-  }
+  }))
 
-  const activeExplanation = computed(() => explanations[explanationType.value])
+  const activeExplanation = computed(() => explanations.value[explanationType.value])
 
   function openExplanation(type: 'fitness' | 'fatigue' | 'form' | 'tss') {
     explanationType.value = type
@@ -402,7 +407,7 @@
       wellnessEvents.value = (eventData as WellnessOverlayEvent[]) || []
     } catch (e: any) {
       console.error('Error fetching PMC data:', e)
-      error.value = e.data?.message || e.message || 'Failed to load performance metrics'
+      error.value = e.data?.message || e.message || t.value('pmc_load_error')
     } finally {
       loading.value = false
     }
@@ -426,7 +431,7 @@
 
     const data = pmcData.value.data
     const labels = data.map((d: any) =>
-      new Date(d.date).toLocaleDateString('en-US', {
+      formatLocalizedDate(new Date(d.date), {
         month: 'short',
         day: 'numeric',
         timeZone: 'UTC'
@@ -438,7 +443,7 @@
       dates: data.map((d: any) => d.date),
       datasets: [
         {
-          label: 'CTL (Fitness)',
+          label: t.value('pmc_dataset_ctl'),
           data: data.map((d: any) => d.ctl),
           borderColor: theme.colors.value.get('blue', 500),
           backgroundColor: 'transparent',
@@ -450,7 +455,7 @@
           zIndex: 10
         },
         {
-          label: 'ATL (Fatigue)',
+          label: t.value('pmc_dataset_atl'),
           data: data.map((d: any) => d.atl),
           borderColor: theme.colors.value.get('orange', 500),
           backgroundColor: 'transparent',
@@ -462,7 +467,7 @@
           zIndex: 8
         },
         {
-          label: 'TSB (Form)',
+          label: t.value('pmc_dataset_tsb'),
           data: data.map((d: any) => d.tsb),
           borderColor: theme.colors.value.get('amber', 400),
           backgroundColor: 'transparent',
@@ -527,7 +532,9 @@
             const pointDate = chartData.value?.dates?.[items[0]?.dataIndex]
             const events = getWellnessEventsForDate(filteredWellnessEvents.value, pointDate)
             if (!events.length) return ''
-            return `Recovery Context: ${events.map((event) => event.label).join(', ')}`
+            return t.value('pmc_recovery_context', {
+              events: events.map((event) => event.label).join(', ')
+            })
           }
         }
       },

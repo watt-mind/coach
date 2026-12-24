@@ -3,7 +3,7 @@
     <template #header>
       <div class="flex items-center gap-2">
         <UIcon name="i-heroicons-chat-bubble-left-right" class="w-5 h-5 text-primary" />
-        <h3 class="font-semibold text-lg">Workout Cues & Motivation</h3>
+        <h3 class="font-semibold text-lg">{{ t('messages_title') }}</h3>
       </div>
     </template>
 
@@ -60,6 +60,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('workout')
   const props = defineProps<{
     workout: any // structuredWorkout JSON
   }>()

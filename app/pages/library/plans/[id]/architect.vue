@@ -23,7 +23,7 @@
           <ClientOnly>
             <span v-if="draftPlan">{{ draftPlan.name }}</span>
             <template #fallback>
-              <span>Plan Architect</span>
+              <span>{{ t('architect_title') }}</span>
             </template>
           </ClientOnly>
         </template>
@@ -42,12 +42,12 @@
                   }
                 "
               >
-                <span class="sm:hidden">Tools</span>
-                <span class="hidden sm:inline">Utility panel</span>
+                <span class="sm:hidden">{{ t('architect_tools') }}</span>
+                <span class="hidden sm:inline">{{ t('architect_utility_panel') }}</span>
               </UButton>
-              <UBadge v-if="hasUnsavedChanges" color="warning" variant="soft" size="sm"
-                >Unsaved</UBadge
-              >
+              <UBadge v-if="hasUnsavedChanges" color="warning" variant="soft" size="sm">{{
+                t('architect_unsaved')
+              }}</UBadge>
               <UButton
                 color="neutral"
                 variant="outline"
@@ -59,8 +59,8 @@
                   }
                 "
               >
-                <span class="sm:hidden">Edit</span>
-                <span class="hidden sm:inline">Edit details</span>
+                <span class="sm:hidden">{{ t('architect_edit') }}</span>
+                <span class="hidden sm:inline">{{ t('architect_edit_details') }}</span>
               </UButton>
               <UButton
                 color="primary"
@@ -74,8 +74,8 @@
                   }
                 "
               >
-                <span class="sm:hidden">Save</span>
-                <span class="hidden sm:inline">Save changes</span>
+                <span class="sm:hidden">{{ t('architect_save') }}</span>
+                <span class="hidden sm:inline">{{ t('architect_save_changes') }}</span>
               </UButton>
             </div>
           </ClientOnly>
@@ -98,8 +98,8 @@
                 <UAlert
                   color="error"
                   variant="soft"
-                  title="Blueprint not found"
-                  description="The requested training plan could not be loaded."
+                  :title="t('architect_not_found')"
+                  :description="t('architect_not_found_desc')"
                 />
                 <div class="flex flex-wrap gap-3">
                   <UButton
@@ -112,7 +112,7 @@
                       }
                     "
                   >
-                    Add to my library
+                    {{ t('architect_add_to_library') }}
                   </UButton>
                   <UButton
                     color="neutral"
@@ -123,7 +123,7 @@
                       }
                     "
                   >
-                    Back to library
+                    {{ t('architect_back_to_library') }}
                   </UButton>
                 </div>
               </div>
@@ -212,7 +212,7 @@
                               chartMetric = 'minutes'
                             }
                           "
-                          >Minutes</UButton
+                          >{{ t('architect_minutes') }}</UButton
                         >
                       </div>
 
@@ -234,8 +234,8 @@
                             }
                           "
                         >
-                          <span class="sm:hidden">Board</span>
-                          <span class="hidden sm:inline">Weekly board</span>
+                          <span class="sm:hidden">{{ t('architect_board') }}</span>
+                          <span class="hidden sm:inline">{{ t('architect_weekly_board') }}</span>
                         </UButton>
                         <UButton
                           :color="viewMode === 'table' ? 'primary' : 'neutral'"
@@ -249,8 +249,8 @@
                             }
                           "
                         >
-                          <span class="sm:hidden">Table</span>
-                          <span class="hidden sm:inline">Plan table</span>
+                          <span class="sm:hidden">{{ t('architect_table') }}</span>
+                          <span class="hidden sm:inline">{{ t('architect_plan_table') }}</span>
                         </UButton>
                       </div>
                     </div>
@@ -298,7 +298,7 @@
                           <div
                             class="text-[10px] font-black uppercase tracking-[0.22em] text-muted"
                           >
-                            Selected week
+                            {{ t('architect_selected_week') }}
                           </div>
                           <div
                             class="mt-2 text-xl font-black tracking-tight text-highlighted line-clamp-2"
@@ -306,8 +306,12 @@
                             {{ selectedWeekAnalytics.focus || selectedWeekAnalytics.weekFocus }}
                           </div>
                           <div class="mt-1 text-sm text-muted">
-                            {{ selectedWeekAnalytics.blockName }} • Week
-                            {{ selectedWeekAnalytics.weekNumber }}
+                            {{
+                              t('architect_block_week', {
+                                block: selectedWeekAnalytics.blockName,
+                                week: selectedWeekAnalytics.weekNumber
+                              })
+                            }}
                           </div>
                         </div>
                         <UButton
@@ -323,7 +327,7 @@
                             }
                           "
                         >
-                          Board
+                          {{ t('architect_board') }}
                         </UButton>
                       </div>
 
@@ -332,7 +336,7 @@
                           <div
                             class="text-[10px] font-black uppercase tracking-[0.18em] text-muted"
                           >
-                            Minutes
+                            {{ t('architect_minutes') }}
                           </div>
                           <div class="mt-1 text-sm font-bold text-highlighted">
                             {{ formatMinutes(selectedWeekAnalytics.scheduledMinutes) }} /
@@ -356,7 +360,7 @@
                         <div
                           class="text-[10px] font-black uppercase tracking-[0.18em] text-muted mb-4"
                         >
-                          Weekly composition
+                          {{ t('architect_weekly_composition') }}
                         </div>
                         <div class="space-y-4">
                           <div
@@ -365,9 +369,11 @@
                             class="space-y-1.5"
                           >
                             <div class="flex items-center justify-between gap-3 text-[12px]">
-                              <div class="font-bold text-highlighted">{{ bucket.label }}</div>
+                              <div class="font-bold text-highlighted">
+                                {{ bucketLabel(bucket.label) }}
+                              </div>
                               <div class="text-muted font-medium">
-                                {{ bucket.count }} item{{ bucket.count === 1 ? '' : 's' }} •
+                                {{ t('architect_items', { count: bucket.count }) }} •
                                 {{ formatMinutes(bucket.minutes) }}
                               </div>
                             </div>
@@ -392,7 +398,7 @@
                     >
                       <UIcon name="i-heroicons-calendar" class="w-8 h-8 text-muted/40 mb-3" />
                       <div class="text-xs font-bold text-muted uppercase tracking-widest">
-                        No week selected
+                        {{ t('architect_no_week') }}
                       </div>
                     </div>
                   </div>
@@ -445,27 +451,27 @@
   </UDashboardPanel>
 
   <!-- Modals -->
-  <USlideover v-model:open="isPlanEditorOpen" title="Plan details">
+  <USlideover v-model:open="isPlanEditorOpen" :title="t('architect_plan_details')">
     <template #content>
       <div v-if="draftPlan" class="flex flex-col h-full">
         <div class="flex-1 overflow-y-auto p-6 space-y-8">
           <!-- General Info Section -->
           <section class="space-y-4">
             <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
-              General Identity
+              {{ t('architect_general') }}
             </div>
-            <UFormField label="Blueprint name" help="Give your plan a clear, searchable name.">
+            <UFormField :label="t('architect_name')" :help="t('architect_name_help')">
               <UInput
                 v-model="draftPlan.name"
-                placeholder="e.g. 12-Week Polarized Base"
+                :placeholder="t('architect_name_placeholder')"
                 class="w-full"
               />
             </UFormField>
-            <UFormField label="Description" help="Briefly explain the goal and methodology.">
+            <UFormField :label="t('architect_description')" :help="t('architect_description_help')">
               <UTextarea
                 v-model="draftPlan.description"
                 :rows="3"
-                placeholder="Describe the progression..."
+                :placeholder="t('architect_description_placeholder')"
                 class="w-full"
               />
             </UFormField>
@@ -474,20 +480,17 @@
           <!-- Strategy & Methodology Section -->
           <section class="space-y-4 pt-4 border-t border-default/60">
             <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
-              Methodology
+              {{ t('architect_methodology') }}
             </div>
             <div class="grid gap-4 sm:grid-cols-2">
-              <UFormField label="Training Strategy" help="Method used for progression.">
-                <USelect
-                  v-model="draftPlan.strategy"
-                  :items="['LINEAR', 'POLARIZED', 'PYRAMIDAL', 'BASE_BUILD_PEAK', 'REVERSE_LINEAR']"
-                />
+              <UFormField :label="t('architect_strategy')" :help="t('architect_strategy_help')">
+                <USelect v-model="draftPlan.strategy" :items="strategyItems" />
               </UFormField>
-              <UFormField label="Recovery Rhythm" help="Weeks between recovery phases.">
+              <UFormField :label="t('architect_rhythm')" :help="t('architect_rhythm_help')">
                 <UInput v-model.number="draftPlan.recoveryRhythm" type="number" min="1" max="6" />
               </UFormField>
             </div>
-            <UFormField label="Difficulty (1-10)" help="Perceived exertion over the entire plan.">
+            <UFormField :label="t('architect_difficulty')" :help="t('architect_difficulty_help')">
               <div class="flex items-center gap-4">
                 <USlider v-model.number="draftPlan.difficulty" :min="1" :max="10" class="flex-1" />
                 <span class="text-sm font-bold text-highlighted w-4 text-center">{{
@@ -512,7 +515,7 @@
                 isPlanEditorOpen = false
               }
             "
-            >Cancel</UButton
+            >{{ t('architect_cancel') }}</UButton
           >
           <UButton
             color="primary"
@@ -521,22 +524,24 @@
                 isPlanEditorOpen = false
               }
             "
-            >Apply changes</UButton
+            >{{ t('architect_apply_changes') }}</UButton
           >
         </div>
       </div>
     </template>
   </USlideover>
 
-  <UModal v-model:open="isBlockEditorOpen" title="Edit block">
+  <UModal v-model:open="isBlockEditorOpen" :title="t('architect_edit_block')">
     <template #body>
       <div v-if="editingBlock" class="space-y-4">
-        <UFormField label="Block name"><UInput v-model="editingBlock.name" /></UFormField>
+        <UFormField :label="t('architect_block_name')"
+          ><UInput v-model="editingBlock.name"
+        /></UFormField>
         <div class="grid gap-4 sm:grid-cols-2">
-          <UFormField label="Block type"
+          <UFormField :label="t('architect_block_type')"
             ><USelect v-model="editingBlock.type" :items="blockTypeOptions"
           /></UFormField>
-          <UFormField label="Primary focus"
+          <UFormField :label="t('architect_primary_focus')"
             ><UInput v-model="editingBlock.primaryFocus"
           /></UFormField>
         </div>
@@ -551,21 +556,23 @@
               void applyBlockEditor()
             }
           "
-          >Apply</UButton
+          >{{ t('architect_apply') }}</UButton
         >
       </div>
     </template>
   </UModal>
 
-  <UModal v-model:open="isWeekEditorOpen" title="Edit week">
+  <UModal v-model:open="isWeekEditorOpen" :title="t('architect_edit_week')">
     <template #body>
       <div v-if="editingWeek" class="space-y-4">
-        <UFormField label="Week title / focus"><UInput v-model="editingWeek.focus" /></UFormField>
+        <UFormField :label="t('architect_week_focus')"
+          ><UInput v-model="editingWeek.focus"
+        /></UFormField>
         <div class="grid gap-4 sm:grid-cols-2">
-          <UFormField label="Volume target (min)"
+          <UFormField :label="t('architect_volume_target')"
             ><UInput v-model.number="editingWeek.volumeTargetMinutes" type="number"
           /></UFormField>
-          <UFormField label="TSS target"
+          <UFormField :label="t('architect_tss_target')"
             ><UInput v-model.number="editingWeek.tssTarget" type="number"
           /></UFormField>
         </div>
@@ -580,7 +587,7 @@
               void applyWeekEditor()
             }
           "
-          >Apply</UButton
+          >{{ t('architect_apply') }}</UButton
         >
       </div>
     </template>
@@ -588,7 +595,9 @@
 
   <UModal
     v-model:open="isWorkoutEditorOpen"
-    :title="editingWorkout?.category === 'Note' ? 'Edit note' : 'Edit workout'"
+    :title="
+      editingWorkout?.category === 'Note' ? t('architect_edit_note') : t('architect_edit_workout')
+    "
   >
     <template #body>
       <div v-if="editingWorkout" class="space-y-6">
@@ -607,14 +616,10 @@
           </div>
           <div class="min-w-0">
             <div class="text-sm font-bold text-highlighted">
-              {{ isEditingNote ? 'Plan note' : 'Planned workout' }}
+              {{ isEditingNote ? t('architect_plan_note') : t('architect_planned_workout') }}
             </div>
             <div class="mt-1 text-[12px] leading-5 text-muted">
-              {{
-                isEditingNote
-                  ? 'Use notes for reminders, logistics, race cues, or coach instructions that should sit beside workouts in the week.'
-                  : 'Edit the scheduled workout details, training load, and activity metadata for this day.'
-              }}
+              {{ isEditingNote ? t('architect_note_hint') : t('architect_workout_hint') }}
             </div>
           </div>
         </div>
@@ -623,15 +628,18 @@
           v-if="isEditingNote"
           class="-mx-4 space-y-4 rounded-none border-y border-default/70 bg-default/70 px-4 py-4 sm:mx-0 sm:rounded-2xl sm:border sm:bg-default sm:p-4"
         >
-          <UFormField label="Title" help="Keep it short so it scans well in the week view.">
-            <UInput v-model="editingWorkout.title" placeholder="Race week reminder" />
+          <UFormField :label="t('architect_field_title')" :help="t('architect_title_help')">
+            <UInput
+              v-model="editingWorkout.title"
+              :placeholder="t('architect_note_title_placeholder')"
+            />
           </UFormField>
-          <UFormField label="Body" help="This text is shown directly on the note card.">
+          <UFormField :label="t('architect_body')" :help="t('architect_body_help')">
             <UTextarea
               v-model="editingWorkout.description"
               :rows="8"
               autoresize
-              placeholder="Add context, reminders, travel details, cues, or coaching notes..."
+              :placeholder="t('architect_body_placeholder')"
             />
           </UFormField>
         </div>
@@ -640,16 +648,24 @@
           <section
             class="-mx-4 space-y-4 rounded-none border-y border-default/70 bg-default/70 px-4 py-4 sm:mx-0 sm:rounded-2xl sm:border sm:bg-default sm:p-4"
           >
-            <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">Identity</div>
-            <UFormField label="Workout title" help="This is what appears on the weekly board.">
-              <UInput v-model="editingWorkout.title" placeholder="Tempo builder" />
+            <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
+              {{ t('architect_identity') }}
+            </div>
+            <UFormField
+              :label="t('architect_workout_title')"
+              :help="t('architect_workout_title_help')"
+            >
+              <UInput
+                v-model="editingWorkout.title"
+                :placeholder="t('architect_workout_title_placeholder')"
+              />
             </UFormField>
-            <UFormField label="Description" help="Optional context or execution notes.">
+            <UFormField :label="t('architect_description')" :help="t('architect_optional_context')">
               <UTextarea
                 v-model="editingWorkout.description"
                 :rows="4"
                 autoresize
-                placeholder="Add focus, interval goals, or execution notes..."
+                :placeholder="t('architect_focus_placeholder')"
               />
             </UFormField>
           </section>
@@ -657,13 +673,18 @@
           <section
             class="-mx-4 space-y-4 rounded-none border-y border-default/70 bg-default/70 px-4 py-4 sm:mx-0 sm:rounded-2xl sm:border sm:bg-default sm:p-4"
           >
-            <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">Metadata</div>
+            <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
+              {{ t('architect_metadata') }}
+            </div>
             <div class="grid gap-4 sm:grid-cols-2">
-              <UFormField label="Type">
+              <UFormField :label="t('architect_type')">
                 <USelect v-model="editingWorkout.type" :items="workoutTypeItems" />
               </UFormField>
-              <UFormField label="Category">
-                <UInput v-model="editingWorkout.category" placeholder="Workout" />
+              <UFormField :label="t('architect_category')">
+                <UInput
+                  v-model="editingWorkout.category"
+                  :placeholder="t('architect_category_placeholder')"
+                />
               </UFormField>
             </div>
           </section>
@@ -671,9 +692,11 @@
           <section
             class="-mx-4 space-y-4 rounded-none border-y border-default/70 bg-default/70 px-4 py-4 sm:mx-0 sm:rounded-2xl sm:border sm:bg-default sm:p-4"
           >
-            <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">Load</div>
+            <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
+              {{ t('architect_load') }}
+            </div>
             <div class="grid gap-4 sm:grid-cols-2">
-              <UFormField label="Minutes">
+              <UFormField :label="t('architect_minutes')">
                 <UInput
                   v-model.number="editingWorkout.durationMinutes"
                   type="number"
@@ -707,7 +730,7 @@
             }
           "
         >
-          {{ isEditingNote ? 'Delete note' : 'Remove workout' }}
+          {{ isEditingNote ? t('architect_delete_note') : t('architect_remove_workout') }}
         </UButton>
         <div v-else />
 
@@ -721,7 +744,7 @@
               }
             "
           >
-            Cancel
+            {{ t('architect_cancel') }}
           </UButton>
           <UButton
             v-if="workoutEditorMode === 'edit'"
@@ -733,7 +756,9 @@
               }
             "
           >
-            {{ isEditingNote ? 'Save note to library' : 'Save workout to library' }}
+            {{
+              isEditingNote ? t('architect_save_note_library') : t('architect_save_workout_library')
+            }}
           </UButton>
           <UButton
             color="primary"
@@ -747,11 +772,11 @@
             {{
               workoutEditorMode === 'create'
                 ? isEditingNote
-                  ? 'Add note'
-                  : 'Add workout'
+                  ? t('architect_add_note')
+                  : t('architect_add_workout')
                 : isEditingNote
-                  ? 'Save note'
-                  : 'Save workout'
+                  ? t('architect_save_note')
+                  : t('architect_save_workout')
             }}
           </UButton>
         </div>
@@ -759,7 +784,7 @@
     </template>
   </UModal>
 
-  <USlideover v-model:open="isUtilityPanelOpen" title="Utility panel" side="right">
+  <USlideover v-model:open="isUtilityPanelOpen" :title="t('architect_utility_panel')" side="right">
     <template #content>
       <div class="h-full overflow-y-auto p-0 sm:p-4">
         <PlanArchitectUtilityPanel
@@ -788,6 +813,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
   import PlanArchitectTimelineChart from '~/components/plans/PlanArchitectTimelineChart.vue'
   import PlanArchitectWorkoutDrawer from '~/components/plans/PlanArchitectWorkoutDrawer.vue'
   import PlanArchitectBlockTable from '~/components/plans/PlanArchitectBlockTable.vue'
@@ -797,10 +824,12 @@
   import { usePlanArchitect } from '~/composables/usePlanArchitect'
   import { useLibrarySource } from '~/composables/useLibrarySource'
 
+  const { t } = useTranslate('library')
+
   const route = useRoute()
   const planId = route.params.id as string
 
-  useHead({ title: 'Plan architect' })
+  useHead(computed(() => ({ title: t.value('architect_meta_title') })))
   const toast = useToast()
   const { isCoachingMode: isCoachingLibraryMode } = useLibrarySource(`plan-architect:${planId}`)
   const isImportingPlan = ref(false)
@@ -870,14 +899,16 @@
         method: 'POST'
       })
       toast.add({
-        title: imported.imported ? 'Plan added to your library' : 'Plan opened from your library',
+        title: imported.imported
+          ? t.value('architect_toast_added')
+          : t.value('architect_toast_opened'),
         color: 'success'
       })
       await navigateTo(`/library/plans/${imported.planId}/architect`)
     } catch (error: any) {
       toast.add({
-        title: 'Could not add plan to library',
-        description: error?.data?.message || 'Please try again.',
+        title: t.value('architect_toast_add_failed'),
+        description: error?.data?.message || t.value('architect_try_again'),
         color: 'error'
       })
     } finally {
@@ -885,8 +916,20 @@
     }
   }
 
+  const STRATEGIES = ['LINEAR', 'POLARIZED', 'PYRAMIDAL', 'BASE_BUILD_PEAK', 'REVERSE_LINEAR']
+
+  const strategyItems = computed(() =>
+    STRATEGIES.map((value) => ({
+      value,
+      label: t.value(`architect_strategy_option_${value.toLowerCase()}`)
+    }))
+  )
+
   function formatStrategy(strategy?: string | null) {
-    if (!strategy) return 'Not set'
+    if (!strategy) return t.value('architect_not_set')
+    if (STRATEGIES.includes(strategy)) {
+      return t.value(`architect_strategy_${strategy.toLowerCase()}`)
+    }
     return (strategy.charAt(0) + strategy.slice(1).toLowerCase()).replaceAll('_', ' ')
   }
 
@@ -903,7 +946,29 @@
     () => editingWorkout.value?.category === 'Note' || editingWorkout.value?.type === 'Note'
   )
 
-  const workoutTypeItems = ['Ride', 'Run', 'Swim', 'WeightTraining', 'Workout', 'Recovery']
+  const workoutTypeItems = computed(() =>
+    [
+      ['Ride', 'architect_type_ride'],
+      ['Run', 'architect_type_run'],
+      ['Swim', 'architect_type_swim'],
+      ['WeightTraining', 'architect_type_weights'],
+      ['Workout', 'architect_type_workout'],
+      ['Recovery', 'architect_type_recovery']
+    ].map(([value, key]) => ({ value: value!, label: t.value(key!) }))
+  )
+
+  // Buckets are grouped by their English name; only the display is translated.
+  function bucketLabel(bucket: string) {
+    const keys: Record<string, string> = {
+      Run: 'architect_type_run',
+      Ride: 'architect_type_ride',
+      Gym: 'architect_bucket_gym',
+      'Rest/Recovery': 'architect_bucket_rest',
+      Notes: 'architect_bucket_notes',
+      Other: 'architect_bucket_other'
+    }
+    return keys[bucket] ? t.value(keys[bucket]) : bucket
+  }
 
   // Page Specific Analytics & Helpers
   const classifyWorkout = (w: any) => {
@@ -951,7 +1016,7 @@
           weekId: week.id,
           weekNumber: globalWeek++,
           focus: week.focus,
-          weekFocus: week.focus || 'Untitled',
+          weekFocus: week.focus || t.value('architect_untitled'),
           blockId: block.id,
           blockName: block.name,
           blockType: block.type,
@@ -1026,12 +1091,15 @@
   })
 
   const headlineMetrics = computed(() => [
-    { label: 'Blocks', value: sortedBlocks.value.length },
-    { label: 'Weeks', value: totalWeeks.value },
-    { label: 'Items', value: totalWorkouts.value },
-    { label: 'Difficulty', value: draftPlan.value?.difficulty || 1 },
-    { label: 'Strategy', value: formatStrategy(draftPlan.value?.strategy) },
-    { label: 'Time', value: formatMinutes(totalTargetMinutes.value) },
+    { label: t.value('architect_metric_blocks'), value: sortedBlocks.value.length },
+    { label: t.value('architect_metric_weeks'), value: totalWeeks.value },
+    { label: t.value('architect_metric_items'), value: totalWorkouts.value },
+    { label: t.value('architect_metric_difficulty'), value: draftPlan.value?.difficulty || 1 },
+    {
+      label: t.value('architect_metric_strategy'),
+      value: formatStrategy(draftPlan.value?.strategy)
+    },
+    { label: t.value('architect_metric_time'), value: formatMinutes(totalTargetMinutes.value) },
     { label: 'TSS', value: totalTargetTss.value }
   ])
 
@@ -1080,7 +1148,9 @@
     sortedBlocks.value.flatMap((block: any) =>
       orderedWeeks(block).map((week: any) => ({
         id: week.id,
-        label: `Week ${week.weekNumber}${week.focus ? ` - ${week.focus}` : ''}`,
+        label: week.focus
+          ? t.value('architect_week_option_focus', { week: week.weekNumber, focus: week.focus })
+          : t.value('architect_week_option', { week: week.weekNumber }),
         blockName: block.name
       }))
     )
@@ -1155,9 +1225,9 @@
         }
       })
       await refreshWorkoutTemplates()
-      toast.add({ title: 'Copied to library', color: 'success' })
+      toast.add({ title: t.value('architect_toast_copied'), color: 'success' })
     } catch (e) {
-      toast.add({ title: 'Copy failed', color: 'error' })
+      toast.add({ title: t.value('architect_toast_copy_failed'), color: 'error' })
     }
   }
 
@@ -1184,9 +1254,9 @@
         }
       })
       await refreshWorkoutTemplates()
-      toast.add({ title: 'Saved to library', color: 'success' })
+      toast.add({ title: t.value('architect_toast_saved'), color: 'success' })
     } catch (error) {
-      toast.add({ title: 'Save to library failed', color: 'error' })
+      toast.add({ title: t.value('architect_toast_save_failed'), color: 'error' })
     }
   }
 

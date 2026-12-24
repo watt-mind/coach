@@ -5,6 +5,23 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import EventForm from '../../../../app/components/events/EventForm.vue'
 
+// Resolve keys against the English messages.
+vi.mock('@tolgee/vue', async () => {
+  const { ref } = await import('vue')
+  const messages: Record<string, Record<string, string>> = {
+    events: (await import('../../../../app/i18n/en/events.json')).default,
+    goals: (await import('../../../../app/i18n/en/goals.json')).default
+  }
+  return {
+    useTranslate: (ns: string) => ({
+      t: ref((key: string, params: Record<string, unknown> = {}) =>
+        (messages[ns]?.[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => String(params[name]))
+      )
+    }),
+    useTolgee: () => ref({ getLanguage: () => 'en' })
+  }
+})
+
 mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
 mockNuxtImport('useFormat', () => () => ({
   formatUserDate: (date: string) => date.slice(0, 10),

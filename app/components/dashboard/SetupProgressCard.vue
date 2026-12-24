@@ -35,7 +35,7 @@
             size="sm"
             icon="i-heroicons-x-mark"
             class="shrink-0 -mt-1 -mr-1 sm:hidden"
-            aria-label="Dismiss setup progress"
+            :aria-label="t('setup_progress_dismiss')"
             @click="emit('dismiss')"
           />
         </div>
@@ -92,7 +92,7 @@
           size="sm"
           icon="i-heroicons-x-mark"
           class="hidden sm:inline-flex"
-          aria-label="Dismiss setup progress"
+          :aria-label="t('setup_progress_dismiss')"
           @click="emit('dismiss')"
         />
       </div>

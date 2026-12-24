@@ -1,0 +1,10 @@
+{
+  "meter_used_calendar_day": "{used} van {limit} vandaag gebruikt",
+  "meter_used_window": "{used} van {limit} gebruikt",
+  "meter_resets_at": "reset {time}",
+  "meter_resets_midnight": "reset om middernacht",
+  "meter_next_tier_supporter": "Supporter: {limit} per {window}",
+  "meter_next_tier_pro": "Pro: {limit} per {window}",
+  "meter_exhausted": "Limiet voor vandaag bereikt",
+  "meter_upgrade_link": "Upgrade voor meer"
+}

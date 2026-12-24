@@ -70,5 +70,6 @@
   "setup_progress_view_insight": "Посмотреть рекомендацию",
   "setup_progress_retry_sync": "Повторить синхронизацию",
   "setup_progress_connect_apps": "Подключить приложения",
-  "setup_progress_data_summary": "На данный момент найдено тренировок: {workouts}, записей о самочувствии: {wellness}."
+  "setup_progress_data_summary": "На данный момент найдено тренировок: {workouts}, записей о самочувствии: {wellness}.",
+  "setup_progress_dismiss": "Скрыть ход настройки"
 }

@@ -1,15 +1,15 @@
 <template>
   <UModal
     v-model:open="isOpen"
-    title="Calendar Configuration"
-    description="Configure the appearance and data layers of your activity calendar, such as metabolic waves and fuel states."
+    :title="t('calendar_settings_title')"
+    :description="t('calendar_settings_desc')"
   >
     <template #content>
       <UCard>
         <template #header>
           <div class="flex items-center justify-between">
             <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
-              Customize Activity Calendar
+              {{ t('calendar_settings_heading') }}
             </h3>
             <UButton
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
@@ -27,23 +27,27 @@
 
         <div class="space-y-6">
           <div class="space-y-4">
-            <h4 class="font-medium text-gray-900 dark:text-white text-sm">Visual Elements</h4>
+            <h4 class="font-medium text-gray-900 dark:text-white text-sm">
+              {{ t('calendar_settings_visual') }}
+            </h4>
 
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
                 <div class="text-sm font-medium text-gray-900 dark:text-white">
-                  Metabolic Horizon
+                  {{ t('calendar_settings_horizon') }}
                 </div>
-                <div class="text-xs text-muted">Show the weekly energy availability wave.</div>
+                <div class="text-xs text-muted">{{ t('calendar_settings_horizon_desc') }}</div>
               </div>
               <USwitch v-model="settings.showMetabolicWave" />
             </div>
 
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">Fuel State Dot</div>
+                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                  {{ t('calendar_settings_fuel_dot') }}
+                </div>
                 <div class="text-xs text-muted">
-                  Show the color-coded daily fuel state indicator.
+                  {{ t('calendar_settings_fuel_dot_desc') }}
                 </div>
               </div>
               <USwitch v-model="settings.showFuelState" />
@@ -51,8 +55,10 @@
 
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">Week Separator</div>
-                <div class="text-xs text-muted">Add visual space between calendar weeks.</div>
+                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                  {{ t('calendar_settings_separator') }}
+                </div>
+                <div class="text-xs text-muted">{{ t('calendar_settings_separator_desc') }}</div>
               </div>
               <USwitch v-model="settings.showWeekSeparator" />
             </div>
@@ -60,9 +66,9 @@
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
                 <div class="text-sm font-medium text-gray-900 dark:text-white">
-                  Current Week at Top
+                  {{ t('calendar_settings_current_top') }}
                 </div>
-                <div class="text-xs text-muted">Show the most recent week first.</div>
+                <div class="text-xs text-muted">{{ t('calendar_settings_current_top_desc') }}</div>
               </div>
               <USwitch v-model="settings.reverseWeekOrder" />
             </div>
@@ -70,10 +76,10 @@
             <div class="flex items-center justify-between">
               <div class="space-y-0.5">
                 <div class="text-sm font-medium text-gray-900 dark:text-white">
-                  Time-Aligned Layout
+                  {{ t('calendar_settings_time_aligned') }}
                 </div>
                 <div class="text-xs text-muted">
-                  Position activities based on time of day (Morning/Eve).
+                  {{ t('calendar_settings_time_aligned_desc') }}
                 </div>
               </div>
               <USwitch v-model="settings.alignActivitiesByTime" />
@@ -83,21 +89,27 @@
           <div class="border-t border-gray-200 dark:border-gray-800" />
 
           <div class="space-y-4">
-            <h4 class="font-medium text-gray-900 dark:text-white text-sm">Cell Information</h4>
+            <h4 class="font-medium text-gray-900 dark:text-white text-sm">
+              {{ t('calendar_settings_cell_info') }}
+            </h4>
 
             <div class="flex items-center justify-between">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">Wellness Metrics</div>
+              <div class="text-sm font-medium text-gray-900 dark:text-white">
+                {{ t('calendar_settings_wellness') }}
+              </div>
               <USwitch v-model="settings.showWellness" />
             </div>
 
             <div class="flex items-center justify-between">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">Nutrition Summary</div>
+              <div class="text-sm font-medium text-gray-900 dark:text-white">
+                {{ t('calendar_settings_nutrition') }}
+              </div>
               <USwitch v-model="settings.showNutrition" />
             </div>
 
             <div class="flex items-center justify-between">
               <div class="text-sm font-medium text-gray-900 dark:text-white">
-                Training Stress (TSB)
+                {{ t('calendar_settings_tsb') }}
               </div>
               <USwitch v-model="settings.showTrainingStress" />
             </div>
@@ -115,7 +127,7 @@
                 }
               "
             >
-              Reset Defaults
+              {{ t('calendar_settings_reset') }}
             </UButton>
             <UButton
               color="primary"
@@ -125,7 +137,7 @@
                 }
               "
             >
-              Done
+              {{ t('calendar_settings_done') }}
             </UButton>
           </div>
         </template>
@@ -135,7 +147,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
   import { useDebounceFn } from '@vueuse/core'
+
+  const { t } = useTranslate('activities')
 
   const isOpen = defineModel<boolean>('open', { default: false })
   const userStore = useUserStore()

@@ -331,7 +331,7 @@
                 () => {
                   void handleLockedAction({
                     operation: 'daily_checkin',
-                    featureTitle: 'Daily Coach Check-In',
+                    featureTitle: tr('daily_checkin_title', 'Daily Coach Check-In'),
                     onAllowed: () => generate(true)
                   })
                 }
@@ -631,8 +631,8 @@
         )
         await showQuotaPaywall({
           operation: 'daily_checkin',
-          title: 'Usage Quota Reached',
-          featureTitle: 'Daily Coach Check-In',
+          title: tr('daily_checkin_quota_title', 'Usage Quota Reached'),
+          featureTitle: tr('daily_checkin_title', 'Daily Coach Check-In'),
           reason: 'quota_exceeded'
         })
       } else {

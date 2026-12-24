@@ -1,8 +1,8 @@
 <template>
   <div class="space-y-4">
     <div class="flex justify-between items-center mb-4">
-      <h3 class="text-lg font-semibold">Match Workouts</h3>
-      <p class="text-sm text-muted">Link completed activities to your training plan.</p>
+      <h3 class="text-lg font-semibold">{{ t('matcher_title') }}</h3>
+      <p class="text-sm text-muted">{{ t('matcher_desc') }}</p>
     </div>
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6 h-[500px]">
@@ -11,7 +11,7 @@
         <div
           class="p-3 bg-gray-50 dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 font-medium"
         >
-          Completed (Unlinked)
+          {{ t('matcher_completed') }}
         </div>
         <div class="flex-1 overflow-y-auto p-2 space-y-2">
           <div
@@ -31,13 +31,13 @@
           >
             <div class="font-bold">{{ workout.title }}</div>
             <div class="text-xs text-muted flex gap-2 mt-1">
-              <span>{{ formatDateTime(workout.date, 'MMM d, h:mm a') }}</span>
+              <span>{{ formatDayTime(workout.date) }}</span>
               <span>•</span>
               <span>{{ Math.round(workout.tss || 0) }} TSS</span>
             </div>
           </div>
           <div v-if="completedWorkouts.length === 0" class="text-center py-10 text-muted text-sm">
-            No unlinked workouts found.
+            {{ t('matcher_no_completed') }}
           </div>
         </div>
       </div>
@@ -47,7 +47,7 @@
         <div
           class="p-3 bg-gray-50 dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 font-medium"
         >
-          Planned (Pending)
+          {{ t('matcher_planned') }}
         </div>
         <div class="flex-1 overflow-y-auto p-2 space-y-2">
           <div
@@ -67,14 +67,14 @@
           >
             <div class="font-bold">{{ planned.title }}</div>
             <div class="text-xs text-muted flex gap-2 mt-1">
-              <span>{{ formatDateTime(planned.date, 'MMM d, h:mm a') }}</span>
+              <span>{{ formatDayTime(planned.date) }}</span>
               <span>•</span>
               <span>{{ planned.tss }} TSS</span>
             </div>
             <div class="text-xs text-primary mt-1">{{ planned.type }}</div>
           </div>
           <div v-if="plannedWorkouts.length === 0" class="text-center py-10 text-muted text-sm">
-            No planned workouts found.
+            {{ t('matcher_no_planned') }}
           </div>
         </div>
       </div>
@@ -92,14 +92,26 @@
           }
         "
       >
-        Link Workouts
+        {{ t('matcher_link') }}
       </UButton>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-  const { formatDateTime } = useFormat()
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('workout')
+  const { timezone } = useFormat()
+  const { formatLocalizedDate } = useLocalizedDate()
+  const formatDayTime = (date: string | Date) =>
+    formatLocalizedDate(date, {
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: timezone.value
+    })
   const toast = useToast()
 
   const props = defineProps<{
@@ -131,8 +143,8 @@
     } catch (error) {
       console.error('Failed to link workouts', error)
       toast.add({
-        title: 'Failed to link workouts',
-        description: 'Please try again.',
+        title: t.value('matcher_link_failed'),
+        description: t.value('map_try_again'),
         color: 'error'
       })
     } finally {

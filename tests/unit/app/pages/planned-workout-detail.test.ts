@@ -7,6 +7,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import PlannedWorkoutDetailPage from '../../../../app/pages/workouts/planned/[id]/index.vue'
 
+vi.mock('@tolgee/vue', async () => {
+  const en: Record<string, string> = (await import('../../../../app/i18n/en/planned-workout.json'))
+    .default
+  // Templates call t(key); the script calls t.value(key).
+  const translate = (key: string) => en[key] ?? key
+  return {
+    useTranslate: () => ({ t: Object.assign(translate, { value: translate }) }),
+    useTolgee: () => ({ value: { getLanguage: () => 'en' } })
+  }
+})
+
 // Reactive stand-in for the global Trigger.dev runs list. Each test seeds this
 // before mounting so we can simulate the page mounting (e.g. after a reload)
 // while a structure generation/adjustment run is already in flight.

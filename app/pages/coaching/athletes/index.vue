@@ -186,7 +186,9 @@
                   <div class="flex items-center gap-3">
                     <UAvatar
                       :src="request.athlete?.image || undefined"
-                      :alt="request.athlete?.name || request.athlete?.email || 'Athlete'"
+                      :alt="
+                        request.athlete?.name || request.athlete?.email || t('team_role_athlete')
+                      "
                     />
                     <div class="min-w-0">
                       <div class="text-sm font-bold text-gray-900 dark:text-white">
@@ -194,11 +196,11 @@
                           request.athlete?.name ||
                           request.athlete?.email ||
                           request.athleteSnapshot?.email ||
-                          'Athlete request'
+                          t('athletes_request_fallback')
                         }}
                       </div>
                       <div class="text-xs text-neutral-500">
-                        Submitted {{ formatRelative(request.createdAt) }}
+                        {{ t('athletes_submitted', { when: formatRelative(request.createdAt) }) }}
                       </div>
                     </div>
                   </div>
@@ -444,7 +446,7 @@
               color="neutral"
               variant="outline"
               icon="i-heroicons-plus"
-              label="New Invite"
+              :label="t('athletes_new_invite')"
               size="xs"
               class="font-bold"
               @click="
@@ -464,7 +466,7 @@
               <div class="space-y-2">
                 <div class="flex items-center gap-2 flex-wrap">
                   <span class="text-sm font-bold text-gray-900 dark:text-white">
-                    {{ invite.email || 'Public Share Link' }}
+                    {{ invite.email || t('athletes_public_link') }}
                   </span>
                   <UBadge
                     :color="invite.email ? 'primary' : 'neutral'"
@@ -472,11 +474,11 @@
                     size="xs"
                     class="uppercase font-bold"
                   >
-                    {{ invite.email ? 'Email Invite' : 'Share Link' }}
+                    {{ invite.email ? t('athletes_email_invite') : t('athletes_share_link') }}
                   </UBadge>
                 </div>
                 <p class="text-[10px] font-bold uppercase tracking-[0.15em] text-neutral-400">
-                  Expires {{ formatRelative(invite.expiresAt) }}
+                  {{ t('team_detail_expires', { when: formatRelative(invite.expiresAt) }) }}
                 </p>
                 <CoachingInviteLink
                   :code="invite.code"
@@ -490,7 +492,9 @@
                   variant="outline"
                   size="xs"
                   :icon="invite.email ? 'i-heroicons-envelope' : 'i-heroicons-link'"
-                  :label="invite.email ? 'Invite Another' : 'New Share Link'"
+                  :label="
+                    invite.email ? t('athletes_invite_another') : t('athletes_new_share_link')
+                  "
                   @click="
                     () => {
                       invite.email ? prefillInviteEmail(invite.email) : openInviteModal('share')
@@ -521,14 +525,14 @@
   <!-- Connect Athlete Modal -->
   <UModal
     v-model:open="isConnectModalOpen"
-    title="Add Athlete"
-    description="Send a private email invite, create a public share link, or connect instantly with an athlete-generated invite code."
+    :title="t('team_detail_add_athlete')"
+    :description="t('athletes_modal_desc')"
   >
     <template #body>
       <div class="space-y-4">
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <UButton
-            label="Share Link"
+            :label="t('athletes_share_link')"
             icon="i-heroicons-link"
             :color="inviteTab === 'share' ? 'primary' : 'neutral'"
             :variant="inviteTab === 'share' ? 'solid' : 'outline'"
@@ -539,7 +543,7 @@
             "
           />
           <UButton
-            label="Invite by Email"
+            :label="t('athletes_invite_email')"
             icon="i-heroicons-envelope"
             :color="inviteTab === 'email' ? 'primary' : 'neutral'"
             :variant="inviteTab === 'email' ? 'solid' : 'outline'"
@@ -550,7 +554,7 @@
             "
           />
           <UButton
-            label="Connect by Code"
+            :label="t('athletes_connect_code')"
             icon="i-heroicons-ticket"
             :color="inviteTab === 'code' ? 'primary' : 'neutral'"
             :variant="inviteTab === 'code' ? 'solid' : 'outline'"
@@ -564,30 +568,27 @@
 
         <div v-if="inviteTab === 'share'" class="space-y-4 pt-2">
           <p class="text-sm text-neutral-500">
-            Create one open join link you can post in a Facebook group, newsletter, or community
-            chat. Anyone with an account can join under you from this link.
+            {{ t('athletes_modal_share_desc') }}
           </p>
           <div
             class="rounded-xl border border-dashed border-gray-200 dark:border-gray-800 bg-neutral-50 dark:bg-neutral-900/50 p-4"
           >
             <p class="text-[10px] font-bold uppercase tracking-[0.15em] text-neutral-400">
-              Best For
+              {{ t('athletes_modal_best_for') }}
             </p>
             <p class="mt-2 text-sm text-neutral-600 dark:text-neutral-400">
-              Facebook groups, WhatsApp communities, website CTAs, and onboarding posts for athletes
-              who already use Coach Watts.
+              {{ t('athletes_modal_best_for_desc') }}
             </p>
           </div>
         </div>
 
         <div v-else-if="inviteTab === 'email'" class="space-y-4 pt-2">
           <p class="text-sm text-neutral-500">
-            We’ll send a secure join link to your athlete so they can connect their account to you
-            directly.
+            {{ t('athletes_modal_email_desc') }}
           </p>
           <UFormField
-            label="Athlete Email"
-            help="The athlete must accept the invite with the same email address."
+            :label="t('athletes_modal_email_label')"
+            :help="t('athletes_modal_email_help')"
           >
             <UInput
               v-model="inviteEmail"
@@ -600,16 +601,12 @@
 
         <div v-else class="space-y-4 pt-2">
           <p class="text-sm text-neutral-500">
-            Use this when an athlete already shared their personal coach code from their My Team
-            page.
+            {{ t('athletes_modal_code_desc') }}
           </p>
-          <UFormField
-            label="Athlete Invite Code"
-            help="Codes are 10 characters (e.g. AB12CD34EF) and are generated by the athlete. You can paste a full /join/… link."
-          >
+          <UFormField :label="t('athletes_modal_code_label')" :help="t('athletes_modal_code_help')">
             <UInput
               v-model="connectCode"
-              placeholder="ENTER-CODE"
+              :placeholder="t('athletes_modal_code_placeholder')"
               class="font-mono uppercase text-center text-xl w-full"
               maxlength="64"
               @update:model-value="normalizeConnectCode"
@@ -620,7 +617,7 @@
     </template>
     <template #footer>
       <UButton
-        label="Cancel"
+        :label="t('team_action_cancel')"
         color="neutral"
         variant="ghost"
         @click="
@@ -631,7 +628,7 @@
       />
       <UButton
         v-if="inviteTab === 'share'"
-        label="Create Share Link"
+        :label="t('athletes_create_share_link')"
         color="primary"
         icon="i-heroicons-link"
         :loading="creatingInvite"
@@ -643,7 +640,7 @@
       />
       <UButton
         v-else-if="inviteTab === 'email'"
-        label="Send Invitation"
+        :label="t('athletes_modal_send')"
         color="primary"
         icon="i-heroicons-envelope"
         :loading="creatingInvite"
@@ -656,7 +653,7 @@
       />
       <UButton
         v-else
-        label="Connect Athlete"
+        :label="t('athletes_modal_connect')"
         color="primary"
         icon="i-heroicons-ticket"
         :loading="connecting"
@@ -672,10 +669,12 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
-  const { formatRelativeTime } = useFormat()
+  const { formatRelative } = useCoachingRelativeTime()
   const { tr } = useCoachingI18n()
+  const { t } = useTranslate('coaching')
 
   definePageMeta({
     middleware: 'auth'
@@ -724,7 +723,7 @@
 
   function actAsAthlete(athlete: any) {
     if (!athlete?.id) return
-    const name = athlete.name || athlete.email || 'Athlete'
+    const name = athlete.name || athlete.email || t.value('team_role_athlete')
     coachingStore.startActingAs(athlete.id, name)
   }
 
@@ -873,7 +872,7 @@
       groups.value = (await ($fetch as any)('/api/coaching/groups')) as any[]
     } catch (e) {
       console.error(e)
-      toast.add({ title: 'Failed to refresh groups', color: 'error' })
+      toast.add({ title: t.value('athletes_toast_groups_failed'), color: 'error' })
     }
   }
 
@@ -887,13 +886,15 @@
         method: 'POST',
         body: { code }
       })
-      toast.add({ title: 'Athlete connected successfully!', color: 'success' })
+      toast.add({ title: t.value('athletes_toast_connected'), color: 'success' })
       await fetchData()
       isConnectModalOpen.value = false
       connectCode.value = ''
     } catch (err: any) {
       toast.add({
-        title: 'Failed to connect: ' + (err.data?.message || 'Invalid code'),
+        title: t.value('athletes_toast_connect_failed', {
+          message: err.data?.message || t.value('team_detail_toast_invalid_code')
+        }),
         color: 'error'
       })
     } finally {
@@ -908,13 +909,13 @@
         method: 'POST',
         body: { email: inviteEmail.value.trim() }
       })
-      toast.add({ title: 'Invitation email sent!', color: 'success' })
+      toast.add({ title: t.value('athletes_toast_invite_sent'), color: 'success' })
       inviteEmail.value = ''
       isConnectModalOpen.value = false
       await fetchData()
     } catch (err: any) {
       toast.add({
-        title: err.data?.message || 'Failed to send invitation email',
+        title: err.data?.message || t.value('athletes_toast_invite_failed'),
         color: 'error'
       })
     } finally {
@@ -928,11 +929,11 @@
       await $fetch<any, string & {}>(`/api/coaching/athletes/invites/${inviteId}`, {
         method: 'DELETE'
       })
-      toast.add({ title: 'Invite revoked', color: 'success' })
+      toast.add({ title: t.value('team_detail_toast_invite_revoked'), color: 'success' })
       pendingInvites.value = pendingInvites.value.filter((invite) => invite.id !== inviteId)
     } catch (err: any) {
       toast.add({
-        title: err.data?.message || 'Failed to revoke invite',
+        title: err.data?.message || t.value('team_detail_toast_invite_revoke_failed'),
         color: 'error'
       })
     } finally {
@@ -947,12 +948,12 @@
         method: 'POST',
         body: {}
       })
-      toast.add({ title: 'Share link created!', color: 'success' })
+      toast.add({ title: t.value('athletes_toast_link_created'), color: 'success' })
       isConnectModalOpen.value = false
       await fetchData()
     } catch (err: any) {
       toast.add({
-        title: err.data?.message || 'Failed to create share link',
+        title: err.data?.message || t.value('athletes_toast_link_failed'),
         color: 'error'
       })
     } finally {
@@ -962,12 +963,12 @@
 
   function formatRequestAnswer(value: unknown) {
     if (typeof value === 'boolean') {
-      return value ? 'Yes' : 'No'
+      return value ? t.value('athletes_answer_yes') : t.value('athletes_answer_no')
     }
     if (typeof value === 'string' && value.trim()) {
       return value
     }
-    return 'No answer provided'
+    return t.value('athletes_answer_none')
   }
 
   async function approveRequest(requestId: string) {
@@ -977,11 +978,11 @@
       await $fetch<any, string & {}>(`/api/coaching/athletes/requests/${requestId}/approve`, {
         method: 'POST'
       })
-      toast.add({ title: 'Coaching request approved', color: 'success' })
+      toast.add({ title: t.value('athletes_toast_approved'), color: 'success' })
       await fetchData()
     } catch (err: any) {
       toast.add({
-        title: err.data?.message || 'Failed to approve request',
+        title: err.data?.message || t.value('athletes_toast_approve_failed'),
         color: 'error'
       })
     } finally {
@@ -997,11 +998,11 @@
       await $fetch<any, string & {}>(`/api/coaching/athletes/requests/${requestId}/decline`, {
         method: 'POST'
       })
-      toast.add({ title: 'Coaching request declined', color: 'success' })
+      toast.add({ title: t.value('athletes_toast_declined'), color: 'success' })
       pendingRequests.value = pendingRequests.value.filter((request) => request.id !== requestId)
     } catch (err: any) {
       toast.add({
-        title: err.data?.message || 'Failed to decline request',
+        title: err.data?.message || t.value('athletes_toast_decline_failed'),
         color: 'error'
       })
     } finally {
@@ -1020,10 +1021,6 @@
   function prefillInviteEmail(email: string) {
     inviteEmail.value = email
     openInviteModal('email')
-  }
-
-  function formatRelative(date: string) {
-    return formatRelativeTime(date)
   }
 
   function viewAthlete(athlete: any) {

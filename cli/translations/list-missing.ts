@@ -119,9 +119,7 @@ const listMissingCommand = new Command('list-missing')
 
     console.log(
       chalk.bold(`${totalMissing} key(s) missing from local JSON.\n`) +
-        chalk.gray(
-          'Add them to the en/*.json file, then run `cw:cli translations push-values --namespace <ns>`.'
-        )
+        chalk.gray('Add them to the en/*.json file and to the same file of every other language.')
     )
   })
 

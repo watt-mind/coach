@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-6 p-1">
     <div class="flex items-center justify-between">
-      <h3 class="text-lg font-bold">Edit Plan Structure</h3>
+      <h3 class="text-lg font-bold">{{ t('dashboard_edit_plan_structure') }}</h3>
       <UButton
         color="primary"
         variant="soft"
@@ -13,7 +13,7 @@
           }
         "
       >
-        Add Block
+        {{ t('editor_add_block') }}
       </UButton>
     </div>
 
@@ -56,17 +56,12 @@
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <UFormField label="Block Name">
+          <UFormField :label="t('editor_block_name')">
             <UInput v-model="block.name" class="w-full" />
           </UFormField>
 
-          <UFormField label="Type">
-            <USelect
-              v-model="block.type"
-              :items="TRAINING_BLOCK_TYPES"
-              value-key="value"
-              class="w-full"
-            />
+          <UFormField :label="t('dashboard_type')">
+            <USelect v-model="block.type" :items="typeOptions" value-key="value" class="w-full" />
             <template #help>
               <div class="text-[10px] italic leading-tight text-muted mt-1 whitespace-normal">
                 {{ getTypeDescription(block.type) }}
@@ -74,10 +69,10 @@
             </template>
           </UFormField>
 
-          <UFormField label="Primary Focus">
+          <UFormField :label="t('editor_primary_focus')">
             <USelect
               v-model="block.primaryFocus"
-              :items="TRAINING_BLOCK_FOCUSES"
+              :items="focusOptions"
               value-key="value"
               class="w-full"
             />
@@ -88,7 +83,7 @@
             </template>
           </UFormField>
 
-          <UFormField label="Duration (Weeks)">
+          <UFormField :label="t('editor_duration_weeks')">
             <UInputNumber v-model="block.durationWeeks" :min="1" :max="12" class="w-full" />
           </UFormField>
         </div>
@@ -97,7 +92,7 @@
           class="mt-4 flex justify-between items-center border-t border-gray-100 dark:border-gray-700 pt-3"
         >
           <div class="text-[10px] text-muted uppercase font-bold tracking-widest">
-            Starts: {{ formatDateUTC(calculateBlockStartDate(index)) }}
+            {{ t('wizard_starts', { date: formatStartDate(calculateBlockStartDate(index)) }) }}
           </div>
           <UButton
             color="error"
@@ -110,7 +105,7 @@
               }
             "
           >
-            Delete
+            {{ t('index_delete') }}
           </UButton>
         </div>
       </div>
@@ -125,7 +120,7 @@
             void emit('cancel')
           }
         "
-        >Cancel</UButton
+        >{{ t('dashboard_cancel') }}</UButton
       >
       <UButton
         color="primary"
@@ -135,15 +130,18 @@
             void saveChanges()
           }
         "
-        >Save Plan Structure</UButton
+        >{{ t('editor_save_structure') }}</UButton
       >
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { addWeeks } from 'date-fns'
   import { TRAINING_BLOCK_TYPES, TRAINING_BLOCK_FOCUSES } from '~/utils/training-constants'
+
+  const { t } = useTranslate('plans')
 
   const props = defineProps<{
     planId: string
@@ -152,7 +150,7 @@
   }>()
 
   const emit = defineEmits(['save', 'cancel'])
-  const { formatDateUTC } = useFormat()
+  const { formatLocalizedDate } = useLocalizedDate()
   const toast = useToast()
 
   const localBlocks = ref<any[]>(
@@ -160,12 +158,38 @@
   )
   const saving = ref(false)
 
+  const typeOptions = computed(() =>
+    TRAINING_BLOCK_TYPES.map((type) => ({
+      value: type.value,
+      label: t.value(`editor_type_${type.value.toLowerCase()}`)
+    }))
+  )
+  const focusOptions = computed(() =>
+    TRAINING_BLOCK_FOCUSES.map((focus) => ({
+      value: focus.value,
+      label: t.value(`dashboard_focus_option_${focus.value.toLowerCase()}`)
+    }))
+  )
+
   function getTypeDescription(value: string) {
-    return TRAINING_BLOCK_TYPES.find((t) => t.value === value)?.description || ''
+    return TRAINING_BLOCK_TYPES.some((type) => type.value === value)
+      ? t.value(`editor_type_${value.toLowerCase()}_desc`)
+      : ''
   }
 
   function getFocusDescription(value: string) {
-    return TRAINING_BLOCK_FOCUSES.find((f) => f.value === value)?.description || ''
+    return TRAINING_BLOCK_FOCUSES.some((focus) => focus.value === value)
+      ? t.value(`editor_focus_${value.toLowerCase()}_desc`)
+      : ''
+  }
+
+  function formatStartDate(date: Date) {
+    return formatLocalizedDate(date, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC'
+    })
   }
 
   function calculateBlockStartDate(index: number) {
@@ -190,7 +214,7 @@
 
   function removeBlock(index: number) {
     if (localBlocks.value.length <= 1) {
-      toast.add({ title: 'Plan must have at least one block', color: 'error' })
+      toast.add({ title: t.value('editor_min_one_block'), color: 'error' })
       return
     }
     localBlocks.value.splice(index, 1)
@@ -218,12 +242,12 @@
         }
       })
 
-      toast.add({ title: 'Plan structure updated', color: 'success' })
+      toast.add({ title: t.value('editor_structure_updated'), color: 'success' })
       emit('save')
     } catch (error: any) {
       toast.add({
-        title: 'Failed to update plan',
-        description: error.data?.message || 'Unknown error',
+        title: t.value('editor_update_failed'),
+        description: error.data?.message || t.value('wizard_unknown_error'),
         color: 'error'
       })
     } finally {

@@ -6,7 +6,7 @@
     <template #header>
       <div class="px-4 py-4 sm:px-6 flex items-center gap-2">
         <UIcon name="i-heroicons-clock" class="w-5 h-5 text-primary-500" />
-        <h3 class="font-bold text-sm tracking-tight uppercase">Recent Athlete Activity</h3>
+        <h3 class="font-bold text-sm tracking-tight uppercase">{{ t('feed_title') }}</h3>
       </div>
     </template>
 
@@ -22,7 +22,7 @@
 
     <div v-else-if="feed.length === 0" class="text-center py-12 px-4">
       <UIcon name="i-heroicons-calendar" class="w-12 h-12 mx-auto text-neutral-300 mb-3" />
-      <p class="text-sm text-neutral-500">No recent activity from your athletes.</p>
+      <p class="text-sm text-neutral-500">{{ t('feed_empty') }}</p>
     </div>
 
     <div v-else class="flex-1 overflow-y-auto max-h-[600px] scrollbar-hide">
@@ -79,6 +79,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
   const props = defineProps<{
@@ -86,7 +87,9 @@
     loading?: boolean
   }>()
 
-  const { formatDate, getUserLocalDate } = useFormat()
+  const { formatDate, getUserLocalDate, timezone } = useFormat()
+  const { formatLocalizedDate } = useLocalizedDate()
+  const { t } = useTranslate('coaching')
 
   const groupedFeed = computed(() => {
     const groups: Record<string, any[]> = {}
@@ -120,8 +123,13 @@
     const todayStr = formatDate(today, 'yyyy-MM-dd')
     const yesterdayStr = formatDate(yesterday, 'yyyy-MM-dd')
 
-    if (dateStr === todayStr) return 'Today'
-    if (dateStr === yesterdayStr) return 'Yesterday'
-    return formatDate(d, 'EEEE, MMM d')
+    if (dateStr === todayStr) return t.value('calendar_today')
+    if (dateStr === yesterdayStr) return t.value('feed_yesterday')
+    return formatLocalizedDate(d, {
+      weekday: 'long',
+      month: 'short',
+      day: 'numeric',
+      timeZone: timezone.value
+    })
   }
 </script>

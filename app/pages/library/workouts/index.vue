@@ -1,13 +1,13 @@
 <template>
   <UDashboardPanel id="workout-library">
     <template #header>
-      <UDashboardNavbar title="Workouts">
+      <UDashboardNavbar :title="tl('workouts_title')">
         <template #leading><UDashboardSidebarCollapse /></template>
         <template #right>
           <UButton
             color="primary"
             icon="i-heroicons-plus"
-            label="New Workout"
+            :label="tl('workouts_new')"
             @click="
               () => {
                 void createNewTemplate()
@@ -22,9 +22,9 @@
       <div class="space-y-6 px-0 py-4 sm:p-6">
         <div class="flex flex-col justify-between gap-4 px-4 md:flex-row md:items-center sm:px-0">
           <div>
-            <h1 class="text-3xl font-black uppercase tracking-tight">Workouts</h1>
+            <h1 class="text-3xl font-black uppercase tracking-tight">{{ tl('workouts_title') }}</h1>
             <p class="text-xs font-bold text-muted uppercase tracking-[0.2em] mt-1 italic">
-              Your Repository of Reusable Structured Sessions
+              {{ tl('workouts_subtitle') }}
             </p>
           </div>
           <div class="flex flex-col items-stretch gap-2 md:items-end">
@@ -58,12 +58,12 @@
                   }
                 "
               >
-                Folders
+                {{ tl('workouts_folders') }}
               </UButton>
               <UInput
                 v-model="searchQuery"
                 icon="i-heroicons-magnifying-glass"
-                placeholder="Search library..."
+                :placeholder="tl('workouts_search')"
                 class="w-full md:w-64"
               />
             </div>
@@ -79,7 +79,7 @@
                 variant="soft"
                 icon="i-heroicons-exclamation-circle"
                 :title="folderError"
-                description="Workout folders could not be loaded."
+                :description="tl('workouts_folders_load_failed')"
                 class="mb-4"
               >
                 <template #actions>
@@ -94,12 +94,12 @@
                       }
                     "
                   >
-                    Retry
+                    {{ tl('workouts_retry') }}
                   </UButton>
                 </template>
               </UAlert>
               <WorkoutFolderSelector
-                title="Library"
+                :title="tl('workouts_library_title')"
                 :tree="folderTree"
                 :counts="folderCounts"
                 :selected-scope="selectedScope"
@@ -124,13 +124,13 @@
               class="flex flex-col gap-3 rounded-none border-y border-default/70 bg-muted/10 px-4 py-4 md:flex-row md:flex-wrap md:items-center sm:rounded-2xl sm:border sm:p-4"
             >
               <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                <UTooltip text="All Types">
+                <UTooltip :text="tl('workouts_all_types')">
                   <UButton
                     size="xs"
                     :color="selectedType === 'all' ? 'primary' : 'neutral'"
                     :variant="selectedType === 'all' ? 'solid' : 'ghost'"
                     icon="i-heroicons-squares-2x2"
-                    aria-label="All workout types"
+                    :aria-label="tl('workouts_all_types_aria')"
                     class="size-11 min-h-11 min-w-11 md:size-auto md:min-h-0 md:min-w-0"
                     @click="
                       () => {
@@ -180,7 +180,7 @@
 
               <div class="flex items-center gap-2 md:ml-auto">
                 <span class="text-[10px] font-black uppercase tracking-[0.16em] text-muted">
-                  Sort
+                  {{ tl('workouts_sort') }}
                 </span>
                 <USelect v-model="sortBy" :items="sortOptions" size="xs" class="min-w-[150px]" />
               </div>
@@ -191,10 +191,7 @@
               class="flex flex-wrap items-center justify-between gap-3 rounded-none border-y border-primary/20 bg-primary/5 px-4 py-4 sm:rounded-2xl sm:border sm:p-4"
             >
               <div class="text-sm font-medium text-highlighted">
-                {{ selectedTemplateIds.length }} workout{{
-                  selectedTemplateIds.length === 1 ? '' : 's'
-                }}
-                selected
+                {{ tl('workouts_selected', { count: selectedTemplateIds.length }) }}
               </div>
               <div class="flex items-center gap-2">
                 <UButton
@@ -208,7 +205,7 @@
                     }
                   "
                 >
-                  Move to folder
+                  {{ tl('workouts_move_to_folder_button') }}
                 </UButton>
                 <UButton
                   size="sm"
@@ -220,7 +217,7 @@
                     }
                   "
                 >
-                  Clear
+                  {{ tl('workouts_clear') }}
                 </UButton>
               </div>
             </div>
@@ -245,17 +242,13 @@
             >
               <UIcon name="i-heroicons-bookmark-slash" class="w-12 h-12 text-gray-300 mb-4" />
               <h3 class="text-lg font-bold">
-                {{
-                  templateItems.length
-                    ? 'No workouts match this folder or filter'
-                    : 'Your library is empty'
-                }}
+                {{ templateItems.length ? tl('workouts_empty_filtered') : tl('workouts_empty') }}
               </h3>
               <p class="text-sm text-muted max-w-xs mx-auto mb-6">
                 {{
                   templateItems.length
-                    ? 'Try a different folder, search, or filter combination.'
-                    : 'Save any workout from your calendar or create a new session to start building your library.'
+                    ? tl('workouts_empty_filtered_desc')
+                    : tl('workouts_empty_desc')
                 }}
               </p>
               <UButton
@@ -267,7 +260,7 @@
                   }
                 "
               >
-                Create First Template
+                {{ tl('workouts_create_first') }}
               </UButton>
             </div>
 
@@ -313,7 +306,11 @@
                             size="xs"
                             class="font-medium"
                           >
-                            {{ template.ownerScope === 'coach' ? 'Coach' : 'Athlete' }}
+                            {{
+                              template.ownerScope === 'coach'
+                                ? tl('workouts_owner_coach')
+                                : tl('workouts_owner_athlete')
+                            }}
                           </UBadge>
                           <UBadge
                             v-if="template.folder?.name"
@@ -342,14 +339,14 @@
                         :items="[
                           [
                             {
-                              label: 'Move to folder',
+                              label: tl('workouts_move_to_folder_button'),
                               icon: 'i-heroicons-folder-open',
                               onSelect: () => openMoveTemplatesModal([template.id])
                             }
                           ],
                           [
                             {
-                              label: 'Delete',
+                              label: tl('workouts_delete'),
                               icon: 'i-heroicons-trash',
                               color: 'error',
                               onSelect: () => confirmDelete(template)
@@ -369,7 +366,7 @@
                         />
                       </UDropdownMenu>
                       <UCheckbox
-                        :aria-label="`Select ${template.title}`"
+                        :aria-label="tl('workouts_select_item', { title: template.title })"
                         :model-value="selectedTemplateIds.includes(template.id)"
                         @click.stop
                         @update:model-value="toggleTemplateSelection(template.id)"
@@ -389,7 +386,7 @@
                     v-else
                     class="mx-1.5 flex h-12 items-center justify-center rounded-lg bg-gray-50 text-[10px] italic text-muted dark:bg-gray-900"
                   >
-                    No structure defined
+                    {{ tl('workouts_no_structure') }}
                   </div>
                 </div>
 
@@ -409,7 +406,7 @@
                       </div>
                       <div class="flex items-center gap-1 whitespace-nowrap">
                         <UIcon name="i-heroicons-calendar" class="h-3.5 w-3.5" />
-                        {{ template.usageCount || 0 }} uses
+                        {{ tl('workouts_uses', { count: template.usageCount || 0 }) }}
                       </div>
                     </div>
 
@@ -433,8 +430,8 @@
               <UAlert
                 color="neutral"
                 variant="soft"
-                title="No templates available"
-                description="Neither the coach nor athlete library has matching items."
+                :title="tl('workouts_none_available')"
+                :description="tl('workouts_none_available_desc')"
               />
             </div>
 
@@ -444,7 +441,7 @@
                   <div>
                     <h2 class="text-lg font-bold text-highlighted">{{ group.label }}</h2>
                     <p class="text-xs uppercase tracking-[0.16em] text-muted">
-                      {{ group.items.length }} item{{ group.items.length === 1 ? '' : 's' }}
+                      {{ tl('workouts_items', { count: group.items.length }) }}
                     </p>
                   </div>
                 </div>
@@ -492,7 +489,11 @@
                                 size="xs"
                                 class="font-medium"
                               >
-                                {{ template.ownerScope === 'coach' ? 'Coach' : 'Athlete' }}
+                                {{
+                                  template.ownerScope === 'coach'
+                                    ? tl('workouts_owner_coach')
+                                    : tl('workouts_owner_athlete')
+                                }}
                               </UBadge>
                               <UBadge
                                 v-if="template.folder?.name"
@@ -520,7 +521,7 @@
                         v-else
                         class="mx-1.5 flex h-12 items-center justify-center rounded-lg bg-gray-50 text-[10px] italic text-muted dark:bg-gray-900"
                       >
-                        No structure defined
+                        {{ tl('workouts_no_structure') }}
                       </div>
                     </div>
 
@@ -566,8 +567,8 @@
   <!-- Editor Modal -->
   <UModal
     v-model:open="isEditorOpen"
-    :title="editingTemplate?.id ? 'Edit Workout Template' : 'New Workout Template'"
-    description="Define your reusable workout structure here."
+    :title="editingTemplate?.id ? tl('workouts_edit_template') : tl('workouts_new_template')"
+    :description="tl('workouts_template_desc')"
   >
     <template #body>
       <div class="p-6">
@@ -625,8 +626,8 @@
   <!-- Delete Confirmation -->
   <UModal
     v-model:open="isDeleteModalOpen"
-    title="Delete Template"
-    description="Are you sure you want to delete this workout template? This cannot be undone."
+    :title="tl('workouts_delete_template')"
+    :description="tl('workouts_delete_template_desc')"
   >
     <template #footer>
       <div class="flex justify-end gap-3 w-full">
@@ -638,7 +639,7 @@
               isDeleteModalOpen = false
             }
           "
-          >Cancel</UButton
+          >{{ tl('workouts_cancel') }}</UButton
         >
         <UButton
           color="error"
@@ -648,7 +649,7 @@
               void deleteTemplate()
             }
           "
-          >Delete Template</UButton
+          >{{ tl('workouts_delete_template') }}</UButton
         >
       </div>
     </template>
@@ -656,12 +657,12 @@
 
   <UModal
     v-model:open="isFolderModalOpen"
-    :title="folderModalMode === 'rename' ? 'Rename Folder' : 'New Folder'"
+    :title="folderModalMode === 'rename' ? tl('workouts_rename_folder') : tl('workouts_new_folder')"
   >
     <template #body>
       <div class="space-y-4 p-4">
-        <UFormField label="Folder Name">
-          <UInput v-model="folderFormName" placeholder="Base, VO2, Race Week..." />
+        <UFormField :label="tl('workouts_folder_name')">
+          <UInput v-model="folderFormName" :placeholder="tl('workouts_folder_placeholder')" />
         </UFormField>
       </div>
     </template>
@@ -675,7 +676,7 @@
               isFolderModalOpen = false
             }
           "
-          >Cancel</UButton
+          >{{ tl('workouts_cancel') }}</UButton
         >
         <UButton
           color="primary"
@@ -686,7 +687,7 @@
             }
           "
         >
-          {{ folderModalMode === 'rename' ? 'Save' : 'Create Folder' }}
+          {{ folderModalMode === 'rename' ? tl('workouts_save') : tl('workouts_create_folder') }}
         </UButton>
       </div>
     </template>
@@ -694,8 +695,8 @@
 
   <UModal
     v-model:open="isDeleteFolderModalOpen"
-    title="Delete Folder"
-    description="Child folders move up one level and workouts in this folder become Unfiled."
+    :title="tl('workouts_delete_folder')"
+    :description="tl('workouts_delete_folder_desc')"
   >
     <template #footer>
       <div class="flex w-full justify-end gap-3">
@@ -707,7 +708,7 @@
               isDeleteFolderModalOpen = false
             }
           "
-          >Cancel</UButton
+          >{{ tl('workouts_cancel') }}</UButton
         >
         <UButton
           color="error"
@@ -717,17 +718,17 @@
               void deleteFolder()
             }
           "
-          >Delete Folder</UButton
+          >{{ tl('workouts_delete_folder') }}</UButton
         >
       </div>
     </template>
   </UModal>
 
-  <UModal v-model:open="isMoveTemplatesModalOpen" title="Move to Folder">
+  <UModal v-model:open="isMoveTemplatesModalOpen" :title="tl('workouts_move_to_folder_title')">
     <template #body>
       <div class="p-4">
         <WorkoutFolderSelector
-          title="Choose Destination"
+          :title="tl('workouts_choose_destination')"
           :tree="folderTree"
           :counts="folderCounts"
           :selected-scope="moveTemplatesTargetScope"
@@ -747,7 +748,7 @@
               isMoveTemplatesModalOpen = false
             }
           "
-          >Cancel</UButton
+          >{{ tl('workouts_cancel') }}</UButton
         >
         <UButton
           color="primary"
@@ -758,7 +759,7 @@
             }
           "
         >
-          Move
+          {{ tl('workouts_move') }}
         </UButton>
       </div>
     </template>
@@ -768,12 +769,12 @@
     v-if="librarySource !== 'all'"
     v-model:open="showFolderSlideover"
     side="left"
-    title="Folders"
+    :title="tl('workouts_folders')"
   >
     <template #body>
       <div class="p-4">
         <WorkoutFolderSelector
-          title="Library"
+          :title="tl('workouts_library_title')"
           :tree="folderTree"
           :counts="folderCounts"
           :selected-scope="selectedScope"
@@ -810,10 +811,6 @@
   import { getWorkoutIcon } from '~/utils/activity-types'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
-  useHead({
-    title: 'Workouts'
-  })
-
   const {
     source: librarySource,
     options: librarySourceOptions,
@@ -844,6 +841,8 @@
   const sortBy = ref('updated')
   const toast = useToast()
   const { t } = useTranslate('common')
+  const { t: tl } = useTranslate('library')
+  useHead(computed(() => ({ title: tl.value('workouts_title') })))
   const coachingStore = useCoachingStore()
   const { getUserLocalDate } = useFormat()
 
@@ -936,26 +935,26 @@
     librarySource
   })
 
-  const workoutTypes = [
-    { label: 'Ride', value: 'Ride', icon: 'i-tabler-bike' },
-    { label: 'Run', value: 'Run', icon: 'i-tabler-run' },
-    { label: 'Swim', value: 'Swim', icon: 'i-tabler-swimming' },
-    { label: 'Gym', value: 'WeightTraining', icon: 'i-tabler-barbell' }
-  ]
+  const workoutTypes = computed(() => [
+    { label: tl.value('workouts_type_ride'), value: 'Ride', icon: 'i-tabler-bike' },
+    { label: tl.value('workouts_type_run'), value: 'Run', icon: 'i-tabler-run' },
+    { label: tl.value('workouts_type_swim'), value: 'Swim', icon: 'i-tabler-swimming' },
+    { label: tl.value('workouts_type_gym'), value: 'WeightTraining', icon: 'i-tabler-barbell' }
+  ])
 
-  const durationRanges = [
-    { label: 'All', value: 'all' },
+  const durationRanges = computed(() => [
+    { label: tl.value('workouts_duration_all'), value: 'all' },
     { label: '<30m', value: 'short' },
     { label: '30-60m', value: 'medium' },
     { label: '60m+', value: 'long' }
-  ]
+  ])
 
-  const sortOptions = [
-    { label: 'Recently Updated', value: 'updated' },
-    { label: 'Title', value: 'title' },
-    { label: 'Duration', value: 'duration' },
+  const sortOptions = computed(() => [
+    { label: tl.value('workouts_sort_updated'), value: 'updated' },
+    { label: tl.value('workouts_sort_title'), value: 'title' },
+    { label: tl.value('workouts_sort_duration'), value: 'duration' },
     { label: 'TSS', value: 'tss' }
-  ]
+  ])
 
   const templateItems = computed(() => {
     if (Array.isArray(templates.value)) {
@@ -1035,12 +1034,12 @@
     return [
       {
         key: 'coach',
-        label: 'Coach library',
+        label: tl.value('workouts_group_coach'),
         items: applyTemplateFilters(templates.value?.coach || [])
       },
       {
         key: 'athlete',
-        label: 'Athlete library',
+        label: tl.value('workouts_group_athlete'),
         items: applyTemplateFilters(templates.value?.athlete || [])
       }
     ].filter((group) => group.items.length > 0)
@@ -1085,7 +1084,7 @@
           scope: editingTemplate.value.ownerScope
         }
       })
-      toast.add({ title: 'Template deleted', color: 'success' })
+      toast.add({ title: tl.value('workouts_toast_deleted'), color: 'success' })
       isDeleteModalOpen.value = false
       selectedTemplateIds.value = selectedTemplateIds.value.filter(
         (id) => id !== editingTemplate.value.id
@@ -1093,7 +1092,7 @@
       refresh()
       refreshFolders()
     } catch (error: any) {
-      toast.add({ title: 'Delete failed', color: 'error' })
+      toast.add({ title: tl.value('workouts_toast_delete_failed'), color: 'error' })
     } finally {
       deleting.value = false
     }
@@ -1165,8 +1164,8 @@
       isFolderModalOpen.value = false
     } catch (error: any) {
       toast.add({
-        title: 'Folder save failed',
-        description: error.data?.message || 'Could not save folder.',
+        title: tl.value('workouts_toast_folder_save_failed'),
+        description: error.data?.message || tl.value('workouts_toast_folder_save_desc'),
         color: 'error'
       })
     } finally {
@@ -1190,8 +1189,8 @@
       isDeleteFolderModalOpen.value = false
     } catch (error: any) {
       toast.add({
-        title: 'Folder delete failed',
-        description: error.data?.message || 'Could not delete folder.',
+        title: tl.value('workouts_toast_folder_delete_failed'),
+        description: error.data?.message || tl.value('workouts_toast_folder_delete_desc'),
         color: 'error'
       })
     } finally {
@@ -1217,8 +1216,8 @@
       await refreshFolders()
     } catch (error: any) {
       toast.add({
-        title: 'Folder move failed',
-        description: error.data?.message || 'Could not move folder.',
+        title: tl.value('workouts_toast_folder_move_failed'),
+        description: error.data?.message || tl.value('workouts_toast_folder_move_desc'),
         color: 'error'
       })
     }
@@ -1233,8 +1232,8 @@
   async function moveSelectedTemplates() {
     if (moveTemplatesTargetScope.value === 'all') {
       toast.add({
-        title: 'Choose a destination',
-        description: 'Select a folder or Unfiled as the move target.',
+        title: tl.value('workouts_toast_choose'),
+        description: tl.value('workouts_toast_choose_desc'),
         color: 'warning'
       })
       return
@@ -1259,8 +1258,8 @@
       await refreshFolders()
     } catch (error: any) {
       toast.add({
-        title: 'Move failed',
-        description: error.data?.message || 'Could not move templates.',
+        title: tl.value('workouts_toast_move_failed'),
+        description: error.data?.message || tl.value('workouts_toast_move_desc'),
         color: 'error'
       })
     } finally {
@@ -1309,13 +1308,13 @@
       await refresh()
       await refreshFolders()
       toast.add({
-        title: folderId ? 'Moved to folder' : 'Moved to Unfiled',
+        title: folderId ? tl.value('workouts_toast_moved') : tl.value('workouts_toast_unfiled'),
         color: 'success'
       })
     } catch (error: any) {
       toast.add({
-        title: 'Move failed',
-        description: error.data?.message || 'Could not move templates.',
+        title: tl.value('workouts_toast_move_failed'),
+        description: error.data?.message || tl.value('workouts_toast_move_desc'),
         color: 'error'
       })
     }

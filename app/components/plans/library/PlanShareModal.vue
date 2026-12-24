@@ -1,26 +1,26 @@
 <template>
   <UModal
     v-model:open="isOpen"
-    title="Share Plan"
-    description="Manage who can see and use this training blueprint."
+    :title="t('library_share_title')"
+    :description="t('library_share_description')"
   >
     <template #body>
       <div class="space-y-6 p-4">
-        <UFormField label="Visibility">
+        <UFormField :label="t('library_visibility')">
           <USelectMenu v-model="visibility" value-key="value" :items="visibilityOptions" />
         </UFormField>
 
         <UFormField
           v-if="visibility === 'TEAM'"
-          label="Select Team"
-          hint="The plan will be visible to all coaches and athletes in this team."
+          :label="t('library_select_team')"
+          :hint="t('library_team_hint')"
         >
           <USelectMenu
             v-model="teamId"
             value-key="id"
             :items="teams"
             :loading="loadingTeams"
-            placeholder="Choose a team..."
+            :placeholder="t('library_choose_team')"
           />
         </UFormField>
 
@@ -29,8 +29,8 @@
           color="info"
           variant="soft"
           icon="i-heroicons-globe-alt"
-          title="Public Store"
-          description="Public plans are listed in the marketplace. You can configure full public details in the Plan Architect."
+          :title="t('library_public_store')"
+          :description="t('library_public_description')"
         />
 
         <UAlert
@@ -38,8 +38,8 @@
           color="neutral"
           variant="soft"
           icon="i-heroicons-lock-closed"
-          title="Private"
-          description="Only you (and your coach if assigned) can see this plan."
+          :title="t('library_private')"
+          :description="t('library_private_description')"
         />
       </div>
     </template>
@@ -54,7 +54,7 @@
               isOpen = false
             }
           "
-          >Cancel</UButton
+          >{{ t('dashboard_cancel') }}</UButton
         >
         <UButton
           color="primary"
@@ -66,7 +66,7 @@
             }
           "
         >
-          Save Changes
+          {{ t('library_save_changes') }}
         </UButton>
       </div>
     </template>
@@ -74,6 +74,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('plans')
   const props = defineProps<{
     plan: any
   }>()
@@ -89,19 +92,20 @@
   const teams = ref<any[]>([])
   const loadingTeams = ref(false)
 
-  const visibilityOptions = [
-    { label: 'Private (Only me)', value: 'PRIVATE' },
-    { label: 'Team (Shared with specific team)', value: 'TEAM' },
-    { label: 'Public (Marketplace)', value: 'PUBLIC' }
-  ]
+  const visibilityOptions = computed(() =>
+    ['PRIVATE', 'TEAM', 'PUBLIC'].map((value) => ({
+      label: t.value(`library_visibility_${value.toLowerCase()}`),
+      value
+    }))
+  )
 
   async function fetchTeams() {
     loadingTeams.value = true
     try {
       const data: any = await $fetch<any, string & {}>('/api/coaching/teams')
-      teams.value = data.map((t: any) => ({
-        id: t.id,
-        label: t.name
+      teams.value = data.map((team: any) => ({
+        id: team.id,
+        label: team.name
       }))
     } catch (e) {
       console.error('Failed to fetch teams', e)
@@ -124,8 +128,8 @@
       isOpen.value = false
     } catch (error: any) {
       useToast().add({
-        title: 'Save failed',
-        description: error.data?.message || 'Could not update visibility.',
+        title: t.value('library_save_failed'),
+        description: error.data?.message || t.value('library_visibility_failed'),
         color: 'error'
       })
     } finally {

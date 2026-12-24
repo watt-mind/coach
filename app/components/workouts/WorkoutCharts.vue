@@ -6,7 +6,7 @@
         <h3
           class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest px-1"
         >
-          Activity Distribution
+          {{ t('charts_activity_distribution') }}
         </h3>
       </template>
       <div v-if="loading" class="flex items-center justify-center h-[300px]">
@@ -25,7 +25,7 @@
         <h3
           class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest px-1"
         >
-          Workout Scores (30d)
+          {{ t('charts_scores_30d') }}
         </h3>
       </template>
       <div v-if="loading" class="flex items-center justify-center h-[300px] px-4">
@@ -44,7 +44,7 @@
         <h3
           class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest px-1"
         >
-          Training Load (30d)
+          {{ t('charts_load_30d') }}
         </h3>
       </template>
       <div v-if="loading" class="flex items-center justify-center h-[300px] px-4">
@@ -63,7 +63,7 @@
         <h3
           class="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest px-1"
         >
-          Weekly Volume (8w)
+          {{ t('charts_volume_8w') }}
         </h3>
       </template>
       <div v-if="loading" class="flex items-center justify-center h-[300px] px-4">
@@ -79,6 +79,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { Doughnut, Line, Bar } from 'vue-chartjs'
   import {
     Chart as ChartJS,
@@ -92,6 +93,8 @@
     Tooltip,
     Legend
   } from 'chart.js'
+
+  const { t } = useTranslate('workout')
 
   // Register Chart.js components
   ChartJS.register(

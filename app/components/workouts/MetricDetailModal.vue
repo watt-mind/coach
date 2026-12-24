@@ -11,7 +11,7 @@
         <div class="flex items-center justify-between">
           <div class="flex flex-col">
             <span class="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400 mb-1">
-              Current Session Value
+              {{ t('metric_modal_current_value') }}
             </span>
             <div
               class="text-4xl font-black text-gray-900 dark:text-white tabular-nums tracking-tighter"
@@ -29,7 +29,7 @@
                 class="rounded-lg border border-gray-200 dark:border-gray-700 px-3 py-2 bg-gray-50/70 dark:bg-gray-800/40"
               >
                 <div class="text-[10px] font-black uppercase tracking-widest text-gray-500">
-                  7d Avg
+                  {{ t('metric_modal_avg_7d') }}
                 </div>
                 <div class="mt-1 flex items-center gap-2">
                   <span class="text-sm font-black text-gray-900 dark:text-white">
@@ -48,7 +48,7 @@
                 class="rounded-lg border border-gray-200 dark:border-gray-700 px-3 py-2 bg-gray-50/70 dark:bg-gray-800/40"
               >
                 <div class="text-[10px] font-black uppercase tracking-widest text-gray-500">
-                  45d Avg
+                  {{ t('metric_modal_avg_45d') }}
                 </div>
                 <div class="mt-1 flex items-center gap-2">
                   <span class="text-sm font-black text-gray-900 dark:text-white">
@@ -67,7 +67,7 @@
                 class="rounded-lg border border-gray-200 dark:border-gray-700 px-3 py-2 bg-gray-50/70 dark:bg-gray-800/40"
               >
                 <div class="text-[10px] font-black uppercase tracking-widest text-gray-500">
-                  45d Min
+                  {{ t('metric_modal_min_45d') }}
                 </div>
                 <div class="mt-1 flex items-center gap-2">
                   <span class="text-sm font-black text-gray-900 dark:text-white">
@@ -79,7 +79,7 @@
                 class="rounded-lg border border-gray-200 dark:border-gray-700 px-3 py-2 bg-gray-50/70 dark:bg-gray-800/40"
               >
                 <div class="text-[10px] font-black uppercase tracking-widest text-gray-500">
-                  45d Max
+                  {{ t('metric_modal_max_45d') }}
                 </div>
                 <div class="mt-1 flex items-center gap-2">
                   <span class="text-sm font-black text-gray-900 dark:text-white">
@@ -99,7 +99,7 @@
               {{ rating }}
             </UBadge>
             <div class="text-[9px] font-bold text-gray-400 uppercase tracking-widest mt-2">
-              Qualitative Assessment
+              {{ t('metric_modal_assessment') }}
             </div>
           </div>
         </div>
@@ -112,7 +112,7 @@
             class="text-[10px] font-black uppercase tracking-widest text-primary-500 mb-3 flex items-center gap-2"
           >
             <UIcon name="i-heroicons-information-circle" class="w-4 h-4" />
-            Understanding this metric
+            {{ t('metric_modal_understanding') }}
           </h4>
           <p class="text-sm font-medium text-gray-700 dark:text-gray-300 leading-relaxed">
             {{ metricInfo.description }}
@@ -137,7 +137,7 @@
             class="text-[10px] font-black uppercase tracking-widest text-gray-400 flex items-center gap-2"
           >
             <UIcon name="i-heroicons-chart-bar" class="w-4 h-4" />
-            Session Timeline
+            {{ t('metric_modal_timeline') }}
           </h4>
           <div
             class="h-[280px] w-full bg-white dark:bg-gray-900 rounded-xl border border-gray-100 dark:border-gray-800 p-4"
@@ -150,12 +150,12 @@
                 :color="chartColor"
                 :y-axis-label="chartUnit"
                 height-class="h-full"
-                x-axis-label="Elapsed time"
+                :x-axis-label="t('metric_modal_elapsed_time')"
               />
             </ClientOnly>
           </div>
           <p class="text-[9px] text-gray-400 font-bold uppercase tracking-widest text-center">
-            Detailed distribution of this metric across the entire session duration
+            {{ t('metric_modal_distribution_hint') }}
           </p>
         </div>
 
@@ -165,7 +165,11 @@
             class="text-[10px] font-black uppercase tracking-widest text-gray-400 flex items-center gap-2"
           >
             <UIcon name="i-heroicons-clock" class="w-4 h-4" />
-            Previous {{ history.activityType || 'Same Type' }} Sessions
+            {{
+              history.activityType
+                ? t('metric_modal_previous', { type: history.activityType })
+                : t('metric_modal_previous_same_type')
+            }}
           </h4>
           <div class="space-y-4">
             <div
@@ -173,13 +177,13 @@
             >
               <ClientOnly>
                 <BaseStreamChart
-                  :label="`${metricInfo.label} Trend`"
+                  :label="t('metric_modal_trend', { metric: metricInfo.label })"
                   :data-points="historyChartValues"
                   :labels="historyChartLabels"
                   :color="chartColor"
                   :y-axis-label="chartUnit"
                   height-class="h-full"
-                  x-axis-label="Date"
+                  :x-axis-label="t('metric_modal_date')"
                   x-axis-type="category"
                 />
               </ClientOnly>
@@ -207,7 +211,7 @@
                     {{ formatHistoryValue(point.value) }}
                   </div>
                   <div class="text-[10px] text-primary-500 uppercase font-black tracking-widest">
-                    Open
+                    {{ t('metric_modal_open') }}
                   </div>
                 </div>
               </NuxtLink>
@@ -218,7 +222,7 @@
     </template>
     <template #footer>
       <UButton
-        label="Close Audit"
+        :label="t('metric_modal_close')"
         color="neutral"
         variant="ghost"
         class="font-black uppercase tracking-widest text-[10px]"
@@ -233,19 +237,26 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import {
     convertVelocity,
     getVelocityUnitLabel,
     isRideWorkoutType,
     metricDefinitions
   } from '~/utils/metrics'
-  import { metricTooltips } from '~/utils/tooltips'
+  import { metricTooltipKeys, metricTooltips } from '~/utils/tooltips'
   import BaseStreamChart from '../charts/streams/BaseStreamChart.vue'
+  const { t } = useTranslate('workout')
+  const { t: tt } = useTranslate('workout-tooltips')
+  const { formatLocalizedDate } = useLocalizedDate()
   const userStore = useUserStore()
 
   const props = defineProps<{
     modelValue: boolean
+    /** Stable identifier: selects the history, the definition and the stream. */
     metricKey: string
+    /** Translated name to show in place of the definition's label. */
+    label?: string
     value: string | number
     unit?: string
     rating?: string
@@ -280,7 +291,7 @@
       normalizedMetricKey.value === 'power hr ratio'
   )
 
-  const metricInfo = computed(() => {
+  const metricDefinition = computed(() => {
     const direct = metricDefinitions[props.metricKey]
     if (direct) return direct
 
@@ -292,17 +303,22 @@
       }
     }
 
-    const fallbackDescription =
-      metricTooltips[props.metricKey] || (aliasKey ? metricTooltips[aliasKey] : undefined)
+    const tooltipName = metricTooltips[props.metricKey] ? props.metricKey : aliasKey
+    const tooltipKey = tooltipName ? metricTooltipKeys[tooltipName] : undefined
 
     return {
-      label: props.metricKey || 'Metric Detail',
-      description: fallbackDescription || 'Additional context for this metric is not available yet.'
+      label: props.metricKey || t.value('metric_modal_fallback_label'),
+      description: tooltipKey ? tt.value(tooltipKey) : t.value('metric_modal_no_context')
     }
   })
 
-  const modalDescription = computed(
-    () => `${metricInfo.value.label} explanation and session chart.`
+  const metricInfo = computed(() => ({
+    ...metricDefinition.value,
+    label: props.label || metricDefinition.value.label
+  }))
+
+  const modalDescription = computed(() =>
+    t.value('metric_modal_description', { metric: metricInfo.value.label })
   )
 
   const streamKey = computed(() => {
@@ -425,14 +441,12 @@
   )
   const historyChartLabels = computed(() =>
     historyChartPoints.value.map((p) => {
-      const d = new Date(p.date)
-      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+      return formatLocalizedDate(p.date, { month: 'short', day: 'numeric' })
     })
   )
 
   function formatHistoryDate(value: string) {
-    const date = new Date(value)
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+    return formatLocalizedDate(value, { month: 'short', day: 'numeric', year: 'numeric' })
   }
 
   function formatHistoryValue(value: number) {

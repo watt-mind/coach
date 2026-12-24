@@ -1,8 +1,8 @@
 <template>
   <UModal
     v-model:open="isOpen"
-    title="Recovery Status Interpretation"
-    description="Reference guide for interpreting your recovery status based on heart rate metrics and rolling baselines."
+    :title="t('status_guide_title')"
+    :description="t('status_guide_description')"
   >
     <template #content>
       <UCard>
@@ -17,9 +17,9 @@
                 size="sm"
                 class="font-black uppercase text-[10px]"
               >
-                {{ status }}
+                {{ statusLabel }}
               </UBadge>
-              Recovery Status Guide
+              {{ t('status_guide_heading') }}
             </h3>
             <UButton
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
@@ -39,7 +39,7 @@
           <!-- Status Interpretation -->
           <div class="space-y-3">
             <h4 class="font-bold text-sm text-gray-900 dark:text-white uppercase tracking-wider">
-              What your status means
+              {{ t('status_guide_meaning') }}
             </h4>
             <div class="p-3 rounded-lg border" :class="statusBgClass">
               <p class="text-sm font-medium leading-relaxed">
@@ -51,7 +51,7 @@
           <!-- How to Read the Chart -->
           <div class="space-y-4">
             <h4 class="font-bold text-sm text-gray-900 dark:text-white uppercase tracking-wider">
-              How to read this chart
+              {{ t('status_guide_how_to_read') }}
             </h4>
 
             <div class="grid grid-cols-1 gap-4">
@@ -59,11 +59,10 @@
                 <div class="size-2 rounded-full bg-purple-500 mt-1.5 shrink-0" />
                 <div class="space-y-1">
                   <div class="text-sm font-bold text-gray-900 dark:text-white">
-                    Heart Rate Variability (HRV)
+                    {{ t('status_guide_hrv_title') }}
                   </div>
                   <p class="text-xs text-muted leading-normal text-gray-500 dark:text-gray-400">
-                    Measures the variation in time between heartbeats. Higher HRV relative to your
-                    baseline indicates a well-rested nervous system (Parasympathetic dominance).
+                    {{ t('status_guide_hrv_text') }}
                   </p>
                 </div>
               </div>
@@ -74,12 +73,10 @@
                 />
                 <div class="space-y-1">
                   <div class="text-sm font-bold text-gray-900 dark:text-white">
-                    Resting Heart Rate (RHR)
+                    {{ t('status_guide_rhr_title') }}
                   </div>
                   <p class="text-xs text-muted leading-normal text-gray-500 dark:text-gray-400">
-                    The number of times your heart beats per minute while at rest. An elevated RHR
-                    often correlates with lower HRV and indicates physical strain or impending
-                    illness.
+                    {{ t('status_guide_rhr_text') }}
                   </p>
                 </div>
               </div>
@@ -88,11 +85,10 @@
                 <div class="size-2 rounded-md bg-gray-200 dark:bg-gray-800 mt-1.5 shrink-0" />
                 <div class="space-y-1">
                   <div class="text-sm font-bold text-gray-900 dark:text-white">
-                    The Normal Range (Shaded Area)
+                    {{ t('status_guide_range_title') }}
                   </div>
                   <p class="text-xs text-muted leading-normal text-gray-500 dark:text-gray-400">
-                    This is your "Green Zone" based on your {{ baselineDays }}d rolling average.
-                    Trends staying within or above this band are ideal.
+                    {{ t('status_guide_range_text', { days: baselineDays }) }}
                   </p>
                 </div>
               </div>
@@ -105,13 +101,12 @@
           >
             <div class="flex items-center gap-2 mb-1">
               <UIcon name="i-heroicons-light-bulb" class="size-4 text-blue-500" />
-              <span class="text-xs font-black uppercase text-blue-700 dark:text-blue-400"
-                >Pro Interpretation</span
-              >
+              <span class="text-xs font-black uppercase text-blue-700 dark:text-blue-400">{{
+                t('status_guide_pro_title')
+              }}</span>
             </div>
             <p class="text-xs text-blue-800 dark:text-blue-300 italic">
-              Look for the "Scissors" pattern: HRV trending up while RHR trends down. This is the
-              gold standard for improving cardiovascular fitness and recovery integrity.
+              {{ t('status_guide_pro_text') }}
             </p>
           </div>
         </div>
@@ -126,7 +121,7 @@
                 }
               "
             >
-              Got it
+              {{ t('status_guide_ack') }}
             </UButton>
           </div>
         </template>
@@ -136,6 +131,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('fitness')
+
   const props = defineProps<{
     status: string
     statusColor: 'error' | 'info' | 'success' | 'primary' | 'secondary' | 'warning' | 'neutral'
@@ -154,13 +153,23 @@
     return 'bg-yellow-50 dark:bg-yellow-900/10 border-yellow-100 dark:border-yellow-800/50 text-yellow-800 dark:text-yellow-300'
   })
 
+  const statusLabel = computed(() => {
+    const labels: Record<string, string> = {
+      Balanced: t.value('status_balanced'),
+      Optimal: t.value('status_optimal'),
+      Strained: t.value('status_strained')
+    }
+    return labels[props.status] || props.status
+  })
+
   const statusExplanation = computed(() => {
+    const values = { hrv: props.hrv, days: props.baselineDays, baseline: props.baseline }
     if (props.status === 'Optimal') {
-      return `Your HRV (${props.hrv}ms) is currently above your ${props.baselineDays}-day baseline (${props.baseline}ms). This indicates strong parasympathetic nervous system activity and high readiness for intense training.`
+      return t.value('status_guide_explain_optimal', values)
     }
     if (props.status === 'Strained') {
-      return `Your HRV (${props.hrv}ms) has dropped significantly below your ${props.baselineDays}-day baseline (${props.baseline}ms). This suggests sympathetic dominance—often caused by high training load, poor sleep, alcohol, or early signs of sickness. Consider a recovery day.`
+      return t.value('status_guide_explain_strained', values)
     }
-    return `Your recovery is currently balanced within your normal range. Your autonomic nervous system is stable and handling your current training load appropriately.`
+    return t.value('status_guide_explain_balanced')
   })
 </script>

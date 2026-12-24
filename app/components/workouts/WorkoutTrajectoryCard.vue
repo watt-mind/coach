@@ -9,10 +9,10 @@
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-0">
         <div>
           <h3 class="text-base font-black uppercase tracking-widest text-gray-400">
-            Performance Trajectory
+            {{ t('index_performance_trajectory') }}
           </h3>
           <p class="text-[10px] text-gray-500 uppercase font-medium mt-0.5">
-            30-day cross-metric integrity trend
+            {{ t('card_trajectory_subtitle') }}
           </p>
         </div>
         <UButton
@@ -42,8 +42,12 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
   import TrendChart from '~/components/TrendChart.vue'
   import ChartDataLabels from 'chartjs-plugin-datalabels'
+
+  const { t } = useTranslate('workout')
 
   defineProps<{
     loading: boolean

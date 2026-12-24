@@ -4,13 +4,13 @@
       <h3
         class="text-base font-black text-gray-900 dark:text-white uppercase tracking-tight truncate"
       >
-        Planned Workout
+        {{ t('detail_meta_title') }}
       </h3>
     </template>
 
     <template #description>
       <p class="text-[11px] text-gray-500 dark:text-gray-400 font-medium line-clamp-1">
-        View and manage details for your scheduled training sessions.
+        {{ t('modal_subtitle') }}
       </p>
     </template>
 
@@ -22,16 +22,16 @@
         <!-- Workout Details -->
         <div class="space-y-4">
           <h4 class="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400">
-            Workout Details
+            {{ t('detail_title') }}
           </h4>
           <div
             class="bg-white dark:bg-gray-900 rounded-xl border border-gray-100 dark:border-gray-800 overflow-hidden"
           >
             <div class="divide-y divide-gray-50 dark:divide-gray-800">
               <div class="px-5 py-3.5 flex justify-between items-center group">
-                <span class="text-[10px] font-black uppercase tracking-widest text-gray-500"
-                  >Title</span
-                >
+                <span class="text-[10px] font-black uppercase tracking-widest text-gray-500">{{
+                  t('modal_field_title')
+                }}</span>
                 <div class="flex items-center gap-2">
                   <span
                     class="text-sm font-black text-gray-900 dark:text-white uppercase tracking-tight"
@@ -55,9 +55,9 @@
               </div>
 
               <div class="px-5 py-3.5 flex justify-between items-center group">
-                <span class="text-[10px] font-black uppercase tracking-widest text-gray-500"
-                  >Type</span
-                >
+                <span class="text-[10px] font-black uppercase tracking-widest text-gray-500">{{
+                  t('modal_field_type')
+                }}</span>
                 <div class="flex items-center gap-2">
                   <UIcon
                     :name="getActivityIcon(plannedWorkout.type)"
@@ -65,7 +65,7 @@
                   />
                   <span
                     class="text-sm font-black text-gray-900 dark:text-white uppercase tracking-tight"
-                    >{{ plannedWorkout.type || 'Activity' }}</span
+                    >{{ plannedWorkout.type || t('modal_activity') }}</span
                   >
                 </div>
               </div>
@@ -78,9 +78,9 @@
                   }
                 "
               >
-                <span class="text-[10px] font-black uppercase tracking-widest text-gray-500"
-                  >Scheduled Date</span
-                >
+                <span class="text-[10px] font-black uppercase tracking-widest text-gray-500">{{
+                  t('detail_scheduled_date')
+                }}</span>
                 <div class="flex items-center gap-2">
                   <UIcon
                     name="i-heroicons-pencil"
@@ -88,7 +88,7 @@
                   />
                   <span
                     class="text-sm font-black text-gray-900 dark:text-white uppercase tracking-tight"
-                    >{{ formatDateUTC(plannedWorkout.date, 'EEEE, MMMM d, yyyy') }}</span
+                    >{{ formatScheduledDate(plannedWorkout.date) }}</span
                   >
                 </div>
               </div>
@@ -101,16 +101,16 @@
                   }
                 "
               >
-                <span class="text-[10px] font-black uppercase tracking-widest text-gray-500"
-                  >Start Time</span
-                >
+                <span class="text-[10px] font-black uppercase tracking-widest text-gray-500">{{
+                  t('detail_start_time')
+                }}</span>
                 <div class="flex items-center gap-2">
                   <UIcon
                     name="i-heroicons-pencil"
                     class="w-3.5 h-3.5 text-primary-500 opacity-0 group-hover:opacity-100 transition-opacity"
                   />
                   <span class="text-sm font-black text-gray-900 dark:text-white tabular-nums">{{
-                    plannedWorkout.startTime || 'SET TIME'
+                    plannedWorkout.startTime || t('modal_set_time')
                   }}</span>
                 </div>
               </div>
@@ -119,9 +119,9 @@
                 v-if="plannedWorkout.durationSec"
                 class="px-5 py-3.5 flex justify-between items-center group"
               >
-                <span class="text-[10px] font-black uppercase tracking-widest text-gray-500"
-                  >Duration</span
-                >
+                <span class="text-[10px] font-black uppercase tracking-widest text-gray-500">{{
+                  t('detail_col_duration')
+                }}</span>
                 <span
                   class="text-sm font-black text-gray-900 dark:text-white tabular-nums tracking-tight"
                   >{{ formatDuration(plannedWorkout.durationSec) }}</span
@@ -132,9 +132,9 @@
                 v-if="plannedWorkout.distanceMeters"
                 class="px-5 py-3.5 flex justify-between items-center group"
               >
-                <span class="text-[10px] font-black uppercase tracking-widest text-gray-500"
-                  >Distance</span
-                >
+                <span class="text-[10px] font-black uppercase tracking-widest text-gray-500">{{
+                  t('modal_distance')
+                }}</span>
                 <span
                   class="text-sm font-black text-gray-900 dark:text-white tabular-nums tracking-tight"
                   >{{ distanceValue(plannedWorkout.distanceMeters, 2)
@@ -148,18 +148,18 @@
                 v-if="plannedWorkout.tss"
                 class="px-5 py-3.5 flex justify-between items-center group"
               >
-                <span class="text-[10px] font-black uppercase tracking-widest text-gray-500"
-                  >Intensity (TSS)</span
-                >
+                <span class="text-[10px] font-black uppercase tracking-widest text-gray-500">{{
+                  t('modal_intensity_tss')
+                }}</span>
                 <span class="text-sm font-black text-green-600 dark:text-green-400 tabular-nums">{{
                   Math.round(plannedWorkout.tss)
                 }}</span>
               </div>
 
               <div class="px-5 py-3 flex justify-between items-center group">
-                <span class="text-[10px] font-black uppercase tracking-widest text-gray-500"
-                  >Fueling Strategy</span
-                >
+                <span class="text-[10px] font-black uppercase tracking-widest text-gray-500">{{
+                  t('modal_fueling_strategy')
+                }}</span>
                 <USelectMenu
                   v-model="fuelingStrategy"
                   :items="fuelingStrategies"
@@ -181,7 +181,7 @@
 
         <div v-if="plannedWorkout.description" class="space-y-4">
           <h4 class="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400">
-            Workout Description
+            {{ t('modal_description') }}
           </h4>
           <div
             class="bg-gray-50 dark:bg-gray-950 rounded-xl p-5 border border-gray-100 dark:border-gray-800"
@@ -210,7 +210,7 @@
               <h4
                 class="text-[10px] font-black uppercase tracking-widest text-blue-900 dark:text-blue-300 mb-1"
               >
-                Coach's Notes
+                {{ t('modal_coach_notes') }}
               </h4>
               <p
                 class="text-sm text-blue-800 dark:text-blue-200 font-medium leading-relaxed italic"
@@ -228,7 +228,7 @@
         >
           <div class="flex justify-between items-center mb-6">
             <h4 class="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400">
-              Workout Structure
+              {{ t('modal_structure') }}
             </h4>
             <UButton
               v-if="showStructureActions"
@@ -244,7 +244,7 @@
                 }
               "
             >
-              Regenerate
+              {{ t('detail_regenerate') }}
             </UButton>
           </div>
           <div v-if="isStrengthWorkout && strengthBlocks.length" class="space-y-4">
@@ -253,7 +253,7 @@
                 class="rounded-xl border border-gray-100 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-950"
               >
                 <div class="text-[10px] font-black uppercase tracking-widest text-gray-400">
-                  Blocks
+                  {{ t('strength_blocks') }}
                 </div>
                 <div class="mt-1 text-lg font-black text-gray-900 dark:text-white">
                   {{ strengthSummary.blockCount }}
@@ -263,7 +263,7 @@
                 class="rounded-xl border border-gray-100 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-950"
               >
                 <div class="text-[10px] font-black uppercase tracking-widest text-gray-400">
-                  Exercises
+                  {{ t('strength_exercises') }}
                 </div>
                 <div class="mt-1 text-lg font-black text-gray-900 dark:text-white">
                   {{ strengthSummary.exerciseCount }}
@@ -273,7 +273,7 @@
                 class="rounded-xl border border-gray-100 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-950"
               >
                 <div class="text-[10px] font-black uppercase tracking-widest text-gray-400">
-                  Sets
+                  {{ t('strength_sets') }}
                 </div>
                 <div class="mt-1 text-lg font-black text-gray-900 dark:text-white">
                   {{ strengthSummary.totalSets }}
@@ -283,7 +283,7 @@
                 class="rounded-xl border border-gray-100 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-950"
               >
                 <div class="text-[10px] font-black uppercase tracking-widest text-gray-400">
-                  Duration
+                  {{ t('detail_col_duration') }}
                 </div>
                 <div class="mt-1 text-lg font-black text-gray-900 dark:text-white">
                   {{ formatDuration(plannedWorkout.durationSec || strengthSummary.durationSec) }}
@@ -308,7 +308,7 @@
                         {{ strengthBlockTypeLabel(block.type) }}
                       </div>
                       <div class="text-sm font-black text-gray-900 dark:text-white">
-                        {{ block.title || `Block ${blockIndex + 1}` }}
+                        {{ block.title || t('modal_block_number', { number: blockIndex + 1 }) }}
                       </div>
                       <div v-if="block.notes" class="mt-1 text-xs text-gray-500 dark:text-gray-400">
                         {{ block.notes }}
@@ -330,8 +330,10 @@
                         {{ blockIndex + 1 }}{{ alphabet(stepIndex) }}. {{ step.name }}
                       </div>
                       <div class="mt-1 text-xs font-medium text-gray-500 dark:text-gray-400">
-                        {{ step.setRows.length }} sets
-                        <span v-if="step.defaultRest"> • Rest {{ step.defaultRest }}</span>
+                        {{ t('strength_set_count', { count: step.setRows.length }) }}
+                        <span v-if="step.defaultRest">
+                          {{ t('modal_step_rest', { value: step.defaultRest }) }}</span
+                        >
                       </div>
                       <div
                         v-if="step.notes"
@@ -386,7 +388,7 @@
             class="font-black uppercase tracking-widest text-[10px] px-3"
           >
             <UIcon name="i-heroicons-check-circle" class="w-4 h-4 mr-1.5" />
-            Workout Completed
+            {{ t('modal_completed') }}
           </UBadge>
         </div>
 
@@ -407,7 +409,7 @@
             "
           >
             <UIcon name="i-heroicons-check" class="w-4 h-4 mr-2" />
-            Mark as Done (No Activity)
+            {{ t('modal_mark_done_no_activity') }}
           </UButton>
 
           <UButton
@@ -423,7 +425,7 @@
             "
           >
             <UIcon name="i-heroicons-link" class="w-4 h-4 mr-2" />
-            Link to Activity
+            {{ t('modal_link_activity') }}
           </UButton>
         </div>
 
@@ -434,24 +436,23 @@
         >
           <div>
             <h4 class="font-semibold text-sm text-gray-500 dark:text-gray-400 mb-2">
-              Select Completed Workout
+              {{ t('modal_select_completed') }}
             </h4>
             <p class="text-xs text-gray-500 dark:text-gray-400 mb-3">
-              Choose which workout on
-              {{ formatDateUTC(plannedWorkout.date, 'EEEE, MMMM d, yyyy') }} completed this plan
+              {{ t('modal_choose_workout', { date: formatScheduledDate(plannedWorkout.date) }) }}
             </p>
           </div>
 
           <!-- Loading State -->
           <div v-if="loadingWorkouts" class="flex items-center justify-center py-4">
             <UIcon name="i-heroicons-arrow-path" class="w-5 h-5 animate-spin" />
-            <span class="ml-2 text-sm text-gray-500">Loading workouts...</span>
+            <span class="ml-2 text-sm text-gray-500">{{ t('modal_loading_workouts') }}</span>
           </div>
 
           <!-- No Workouts -->
           <div v-else-if="availableWorkouts.length === 0" class="text-center py-4">
             <p class="text-sm text-gray-500 dark:text-gray-400 mb-3">
-              No workouts found for this date.
+              {{ t('modal_no_workouts') }}
             </p>
             <div class="flex gap-2 justify-center">
               <UButton
@@ -463,7 +464,7 @@
                   }
                 "
               >
-                Create Manual Entry
+                {{ t('modal_create_manual_entry') }}
               </UButton>
               <UButton
                 color="neutral"
@@ -475,7 +476,7 @@
                   }
                 "
               >
-                Cancel
+                {{ t('detail_cancel') }}
               </UButton>
             </div>
           </div>
@@ -510,7 +511,7 @@
                       variant="subtle"
                       size="xs"
                     >
-                      Already linked
+                      {{ t('modal_already_linked') }}
                     </UBadge>
                   </div>
                   <div class="flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
@@ -543,7 +544,7 @@
                 }
               "
             >
-              Confirm Complete
+              {{ t('modal_confirm_complete') }}
             </UButton>
             <UButton
               color="neutral"
@@ -555,7 +556,7 @@
                 }
               "
             >
-              Cancel
+              {{ t('detail_cancel') }}
             </UButton>
           </div>
 
@@ -565,7 +566,7 @@
               <div class="w-full border-t border-gray-200 dark:border-gray-700" />
             </div>
             <div class="relative flex justify-center text-xs">
-              <span class="bg-white dark:bg-gray-900 px-2 text-gray-500">or</span>
+              <span class="bg-white dark:bg-gray-900 px-2 text-gray-500">{{ t('modal_or') }}</span>
             </div>
           </div>
 
@@ -582,7 +583,7 @@
               }
             "
           >
-            Create Manual Entry Instead
+            {{ t('modal_create_manual_instead') }}
           </UButton>
         </div>
 
@@ -590,7 +591,7 @@
         <div v-if="showManualEntry" class="space-y-3">
           <div class="flex items-center justify-between mb-2">
             <h4 class="font-semibold text-sm text-gray-500 dark:text-gray-400">
-              Create Manual Workout
+              {{ t('modal_create_manual_workout') }}
             </h4>
             <UButton
               color="neutral"
@@ -602,27 +603,27 @@
                 }
               "
             >
-              Back
+              {{ t('detail_back') }}
             </UButton>
           </div>
 
           <div class="space-y-2">
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">
-              Title <span class="text-red-500">*</span>
+              {{ t('modal_field_title') }} <span class="text-red-500">*</span>
             </label>
-            <UInput v-model="manualWorkout.title" placeholder="e.g., Morning Run" />
+            <UInput v-model="manualWorkout.title" :placeholder="t('modal_title_placeholder')" />
           </div>
 
           <div class="space-y-2">
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">
-              Duration (minutes) <span class="text-red-500">*</span>
+              {{ t('detail_duration_minutes') }} <span class="text-red-500">*</span>
             </label>
             <UInput v-model="manualWorkout.durationMinutes" type="number" placeholder="60" />
           </div>
 
           <div class="space-y-2">
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">
-              Distance ({{ distanceUnit }})
+              {{ t('modal_distance_unit', { unit: distanceUnit }) }}
             </label>
             <UInput
               v-model="manualWorkout.distanceKm"
@@ -634,25 +635,25 @@
 
           <div class="space-y-2">
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">
-              TSS / Load
+              {{ t('modal_tss_load') }}
             </label>
             <UInput v-model="manualWorkout.tss" type="number" placeholder="85" />
           </div>
 
           <div class="space-y-2">
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">
-              RPE (1-10)
+              {{ t('modal_rpe') }}
             </label>
             <UInput v-model="manualWorkout.rpe" type="number" min="1" max="10" placeholder="7" />
           </div>
 
           <div class="space-y-2">
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">
-              Notes
+              {{ t('modal_notes') }}
             </label>
             <UTextarea
               v-model="manualWorkout.description"
-              placeholder="How did it feel?"
+              :placeholder="t('modal_notes_placeholder')"
               :rows="3"
             />
           </div>
@@ -669,7 +670,7 @@
                 }
               "
             >
-              Create & Mark Complete
+              {{ t('modal_create_complete') }}
             </UButton>
             <UButton
               color="neutral"
@@ -681,7 +682,7 @@
                 }
               "
             >
-              Cancel
+              {{ t('detail_cancel') }}
             </UButton>
           </div>
         </div>
@@ -702,7 +703,7 @@
           "
         >
           <UIcon name="i-heroicons-trash" class="w-4 h-4" />
-          Delete
+          {{ t('detail_menu_delete') }}
         </UButton>
         <div class="flex-1" />
         <div class="flex gap-2">
@@ -717,7 +718,7 @@
               }
             "
           >
-            Save to Library
+            {{ t('detail_save_library') }}
           </UButton>
           <UButton
             v-if="showViewDetails && plannedWorkout"
@@ -728,7 +729,7 @@
               }
             "
           >
-            View Details
+            {{ t('modal_view_details') }}
           </UButton>
           <UButton
             color="neutral"
@@ -740,7 +741,7 @@
               }
             "
           >
-            Close
+            {{ t('detail_close') }}
           </UButton>
         </div>
       </div>
@@ -750,8 +751,8 @@
   <!-- Confirm Mark Complete Modal -->
   <UModal
     v-model:open="showMarkCompleteConfirm"
-    title="Mark as Done"
-    description="Confirm that you have completed this workout, even without a linked activity file."
+    :title="t('modal_mark_done_title')"
+    :description="t('modal_mark_done_desc')"
   >
     <template #footer>
       <div class="flex justify-end gap-2">
@@ -764,7 +765,7 @@
             }
           "
         >
-          Cancel
+          {{ t('detail_cancel') }}
         </UButton>
         <UButton
           color="success"
@@ -775,7 +776,7 @@
             }
           "
         >
-          Confirm
+          {{ t('modal_confirm') }}
         </UButton>
       </div>
     </template>
@@ -784,8 +785,8 @@
   <!-- Delete Confirmation Modal -->
   <UModal
     v-model:open="showDeleteConfirm"
-    title="Delete Planned Workout"
-    description="Confirm if you want to permanently remove this planned workout from your training schedule."
+    :title="t('detail_delete_title')"
+    :description="t('modal_delete_desc')"
   >
     <template #footer>
       <div class="flex justify-end gap-2">
@@ -798,7 +799,7 @@
             }
           "
         >
-          Cancel
+          {{ t('detail_cancel') }}
         </UButton>
         <UButton
           color="error"
@@ -809,7 +810,7 @@
             }
           "
         >
-          Delete
+          {{ t('detail_menu_delete') }}
         </UButton>
       </div>
     </template>
@@ -819,22 +820,22 @@
   <UModal
     v-if="showTimeModal"
     v-model:open="showTimeModal"
-    title="Set Schedule"
-    description="Adjust the scheduled date and start time for this planned workout."
+    :title="t('detail_set_schedule')"
+    :description="t('modal_schedule_desc')"
   >
     <template #body>
       <div class="p-6 flex flex-col gap-5">
         <div class="w-full">
-          <label class="block text-sm font-medium mb-1.5 text-gray-700 dark:text-gray-200"
-            >Scheduled Date</label
-          >
+          <label class="block text-sm font-medium mb-1.5 text-gray-700 dark:text-gray-200">{{
+            t('detail_scheduled_date')
+          }}</label>
           <UInput v-model="timeForm.date" type="date" class="w-full" />
         </div>
 
         <div class="w-full">
-          <label class="block text-sm font-medium mb-1.5 text-gray-700 dark:text-gray-200"
-            >Start Time</label
-          >
+          <label class="block text-sm font-medium mb-1.5 text-gray-700 dark:text-gray-200">{{
+            t('detail_start_time')
+          }}</label>
           <UInput v-model="timeForm.startTime" type="time" class="w-full" />
         </div>
 
@@ -846,7 +847,7 @@
                 showTimeModal = false
               }
             "
-            >Cancel</UButton
+            >{{ t('detail_cancel') }}</UButton
           >
           <UButton
             color="primary"
@@ -856,7 +857,7 @@
                 void submitTime()
               }
             "
-            >Update Schedule</UButton
+            >{{ t('detail_update_schedule') }}</UButton
           >
         </div>
       </div>
@@ -865,6 +866,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
   import WorkoutChart from '~/components/workouts/WorkoutChart.vue'
   import WorkoutRunChart from '~/components/workouts/WorkoutRunChart.vue'
   import { distanceInputToKm } from '~/utils/display-units'
@@ -883,6 +886,9 @@
     getWorkoutChartPreference,
     resolveWorkoutChartSportSettings
   } from '~/utils/workoutChartContext'
+
+  const { t } = useTranslate('planned-workout')
+  const { formatLocalizedDate } = useLocalizedDate()
 
   const { units, distanceText, distanceValue, distanceUnit } = useDistanceUnits()
 
@@ -948,11 +954,21 @@
     startTime: ''
   })
 
-  const fuelingStrategies = [
-    { label: 'Standard', value: 'STANDARD' },
-    { label: 'Train Low', value: 'TRAIN_LOW' },
-    { label: 'High Carb', value: 'HIGH_CARB' }
-  ]
+  const fuelingStrategies = computed(() => [
+    { label: t.value('modal_fuel_standard'), value: 'STANDARD' },
+    { label: t.value('modal_fuel_low'), value: 'TRAIN_LOW' },
+    { label: t.value('modal_fuel_high'), value: 'HIGH_CARB' }
+  ])
+
+  function formatScheduledDate(value: string | Date) {
+    return formatLocalizedDate(value, {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC'
+    })
+  }
 
   const fuelingStrategy = computed({
     get: () => props.plannedWorkout?.fuelingStrategy || 'STANDARD',
@@ -970,16 +986,16 @@
         )
 
         toast.add({
-          title: 'Strategy Updated',
-          description: `Fueling set to ${val.replace('_', ' ')}. AI will regenerate your plan.`,
+          title: t.value('detail_toast_strategy_updated'),
+          description: t.value('modal_fueling_set', { strategy: val.replace('_', ' ') }),
           color: 'success'
         })
 
         emit('completed') // Trigger refresh
       } catch (error: any) {
         toast.add({
-          title: 'Update Failed',
-          description: error?.data?.message || 'Failed to update strategy',
+          title: t.value('detail_toast_update_failed'),
+          description: error?.data?.message || t.value('detail_toast_strategy_failed'),
           color: 'error'
         })
       } finally {
@@ -1063,8 +1079,8 @@
     } catch (error: any) {
       console.error('Error generating workout structure:', error)
       toast.add({
-        title: 'Generation Failed',
-        description: error?.data?.message || 'Failed to generate structure',
+        title: t.value('detail_generation_failed'),
+        description: error?.data?.message || t.value('detail_toast_generate_failed'),
         color: 'error',
         duration: 6000
       })
@@ -1164,8 +1180,8 @@
     } catch (error: any) {
       console.error('Error marking complete:', error)
       toast.add({
-        title: 'Error',
-        description: error?.data?.message || 'Failed to mark workout complete',
+        title: t.value('modal_error'),
+        description: error?.data?.message || t.value('modal_complete_failed'),
         color: 'error'
       })
     } finally {
@@ -1193,8 +1209,8 @@
     } catch (error: any) {
       console.error('Error marking complete:', error)
       toast.add({
-        title: 'Error',
-        description: error?.data?.message || 'Failed to mark workout complete',
+        title: t.value('modal_error'),
+        description: error?.data?.message || t.value('modal_complete_failed'),
         color: 'error'
       })
     } finally {
@@ -1234,8 +1250,8 @@
     } catch (error: any) {
       console.error('Error creating manual workout:', error)
       toast.add({
-        title: 'Error',
-        description: error?.data?.message || 'Failed to create manual workout',
+        title: t.value('modal_error'),
+        description: error?.data?.message || t.value('modal_create_failed'),
         color: 'error'
       })
     } finally {
@@ -1265,8 +1281,8 @@
     } catch (error: any) {
       console.error('Error deleting planned workout:', error)
       toast.add({
-        title: 'Error',
-        description: error?.data?.message || 'Failed to delete planned workout',
+        title: t.value('modal_error'),
+        description: error?.data?.message || t.value('modal_delete_failed'),
         color: 'error'
       })
     } finally {
@@ -1304,16 +1320,16 @@
       // However, PlannedWorkoutModal uses the prop directly.
       // Many other actions here call emit('completed') to trigger a parent refresh.
       toast.add({
-        title: 'Schedule Updated',
-        description: 'The workout schedule has been updated.',
+        title: t.value('detail_toast_schedule_updated'),
+        description: t.value('detail_toast_schedule_updated_desc'),
         color: 'success'
       })
       showTimeModal.value = false
       emit('completed') // Refresh parent data
     } catch (error: any) {
       toast.add({
-        title: 'Update Failed',
-        description: error.data?.message || 'Failed to update schedule',
+        title: t.value('detail_toast_update_failed'),
+        description: error.data?.message || t.value('detail_toast_schedule_failed'),
         color: 'error'
       })
     } finally {
@@ -1338,11 +1354,11 @@
   }
 
   function strengthBlockTypeLabel(value: StrengthBlockType) {
-    if (value === 'warmup') return 'Warm Up'
-    if (value === 'cooldown') return 'Cooldown'
-    if (value === 'superset') return 'Superset'
-    if (value === 'circuit') return 'Circuit'
-    return 'Single Exercise'
+    if (value === 'warmup') return t.value('strength_block_warmup')
+    if (value === 'cooldown') return t.value('strength_block_cooldown')
+    if (value === 'superset') return t.value('strength_block_superset')
+    if (value === 'circuit') return t.value('strength_block_circuit')
+    return t.value('strength_block_single')
   }
 
   function alphabet(index: number) {
@@ -1350,16 +1366,17 @@
   }
 
   function formatStrengthSet(step: StrengthBlockStep, setRow: StrengthSetRow) {
-    const parts = [`Set ${setRow.index + 1}`]
+    const parts = [t.value('modal_set_number', { number: setRow.index + 1 })]
 
     if (setRow.value) {
       if (step.prescriptionMode === 'duration') parts.push(`${setRow.value}s`)
-      else if (step.prescriptionMode === 'reps_per_side') parts.push(`${setRow.value}/side`)
+      else if (step.prescriptionMode === 'reps_per_side')
+        parts.push(t.value('modal_value_side', { value: setRow.value }))
       else parts.push(setRow.value)
     }
 
     if (setRow.loadValue) parts.push(`@ ${setRow.loadValue}`)
-    if (setRow.restOverride) parts.push(`Rest ${setRow.restOverride}`)
+    if (setRow.restOverride) parts.push(t.value('modal_set_rest', { value: setRow.restOverride }))
 
     return parts.join(' • ')
   }

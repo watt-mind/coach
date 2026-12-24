@@ -6,7 +6,7 @@
       class="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400 mb-8 flex items-center gap-2"
     >
       <UIcon name="i-heroicons-cpu-chip" class="w-4 h-4 text-blue-500" />
-      Physiological Efficiency Audit
+      {{ t('efficiency_title') }}
     </h3>
 
     <div v-if="hasMetrics" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -18,6 +18,7 @@
           () => {
             emit('open-metric', {
               key: 'Variability Index',
+              label: t('efficiency_vi'),
               value: metrics.variabilityIndex!.toFixed(3),
               rating: getVIRating(metrics.variabilityIndex),
               ratingColor: getVIColor(metrics.variabilityIndex)
@@ -33,10 +34,10 @@
           >
             <span
               class="text-[9px] font-black uppercase tracking-widest text-gray-500 border-b border-dashed border-gray-300 dark:border-gray-700 cursor-help"
-              >Variability Index</span
+              >{{ t('efficiency_vi') }}</span
             >
             <template #content>
-              <div class="text-left text-sm">{{ metricTooltips['Variability Index'] }}</div>
+              <div class="text-left text-sm">{{ tt('variability_index') }}</div>
             </template>
           </UTooltip>
           <div class="flex items-center gap-2">
@@ -60,7 +61,7 @@
           {{ metrics.variabilityIndex.toFixed(3) }}
         </div>
         <p class="text-[10px] text-gray-400 font-bold uppercase tracking-widest mt-2">
-          Steady state variance factor
+          {{ t('efficiency_vi_hint') }}
         </p>
       </div>
 
@@ -72,6 +73,7 @@
           () => {
             emit('open-metric', {
               key: 'Efficiency Factor',
+              label: t('efficiency_ef'),
               value: metrics.efficiencyFactor!.toFixed(2),
               rating: getEFRating(metrics.efficiencyFactor),
               ratingColor: getEFColor(metrics.efficiencyFactor)
@@ -87,10 +89,10 @@
           >
             <span
               class="text-[9px] font-black uppercase tracking-widest text-gray-500 border-b border-dashed border-gray-300 dark:border-gray-700 cursor-help"
-              >Efficiency Factor</span
+              >{{ t('efficiency_ef') }}</span
             >
             <template #content>
-              <div class="text-left text-sm">{{ metricTooltips['Efficiency Factor'] }}</div>
+              <div class="text-left text-sm">{{ tt('efficiency_factor') }}</div>
             </template>
           </UTooltip>
           <div class="flex items-center gap-2">
@@ -114,7 +116,7 @@
           {{ metrics.efficiencyFactor.toFixed(2) }}
         </div>
         <p class="text-[10px] text-gray-400 font-bold uppercase tracking-widest mt-2">
-          Power relative to heart rate
+          {{ t('efficiency_ef_hint') }}
         </p>
       </div>
 
@@ -126,6 +128,7 @@
           () => {
             emit('open-metric', {
               key: 'Aerobic Decoupling',
+              label: t('efficiency_decoupling'),
               value: metrics.decoupling!.toFixed(1),
               unit: '%',
               rating: getDecouplingRating(metrics.decoupling),
@@ -142,10 +145,10 @@
           >
             <span
               class="text-[9px] font-black uppercase tracking-widest text-gray-500 border-b border-dashed border-gray-300 dark:border-gray-700 cursor-help"
-              >Aerobic Decoupling</span
+              >{{ t('efficiency_decoupling') }}</span
             >
             <template #content>
-              <div class="text-left text-sm">{{ metricTooltips['Aerobic Decoupling'] }}</div>
+              <div class="text-left text-sm">{{ tt('aerobic_decoupling') }}</div>
             </template>
           </UTooltip>
           <div class="flex items-center gap-2">
@@ -170,7 +173,7 @@
           }}<span class="text-xs font-bold text-gray-400 uppercase">%</span>
         </div>
         <p class="text-[10px] text-gray-400 font-bold uppercase tracking-widest mt-2">
-          Cardiac drift percentage
+          {{ t('efficiency_decoupling_hint') }}
         </p>
       </div>
 
@@ -180,7 +183,11 @@
         class="bg-gray-50 dark:bg-gray-950 border border-gray-100 dark:border-gray-800 rounded-xl p-5 group transition-all hover:border-primary-500/30 cursor-pointer active:scale-[0.98]"
         @click="
           () => {
-            emit('open-metric', { key: 'Power/HR Ratio', value: metrics.powerHrRatio!.toFixed(2) })
+            emit('open-metric', {
+              key: 'Power/HR Ratio',
+              label: t('efficiency_phr'),
+              value: metrics.powerHrRatio!.toFixed(2)
+            })
           }
         "
       >
@@ -192,10 +199,10 @@
           >
             <span
               class="text-[9px] font-black uppercase tracking-widest text-gray-500 border-b border-dashed border-gray-300 dark:border-gray-700 cursor-help"
-              >Power/HR Ratio</span
+              >{{ t('efficiency_phr') }}</span
             >
             <template #content>
-              <div class="text-left text-sm">{{ metricTooltips['Power/HR Ratio'] }}</div>
+              <div class="text-left text-sm">{{ tt('power_hr_ratio') }}</div>
             </template>
           </UTooltip>
           <UIcon
@@ -209,7 +216,7 @@
           {{ metrics.powerHrRatio.toFixed(2) }}
         </div>
         <p class="text-[10px] text-gray-400 font-bold uppercase tracking-widest mt-2">
-          Watts generated per bpm
+          {{ t('efficiency_phr_hint') }}
         </p>
       </div>
 
@@ -221,6 +228,7 @@
           () => {
             emit('open-metric', {
               key: 'Polarization Index',
+              label: t('efficiency_pi'),
               value: metrics.polarizationIndex!.toFixed(2)
             })
           }
@@ -234,10 +242,10 @@
           >
             <span
               class="text-[9px] font-black uppercase tracking-widest text-gray-500 border-b border-dashed border-gray-300 dark:border-gray-700 cursor-help"
-              >Polarization Index</span
+              >{{ t('efficiency_pi') }}</span
             >
             <template #content>
-              <div class="text-left text-sm">{{ metricTooltips['Polarization Index'] }}</div>
+              <div class="text-left text-sm">{{ tt('polarization_index') }}</div>
             </template>
           </UTooltip>
           <UIcon
@@ -251,7 +259,7 @@
           {{ metrics.polarizationIndex.toFixed(2) }}
         </div>
         <p class="text-[10px] text-gray-400 font-bold uppercase tracking-widest mt-2">
-          Distribution profile density
+          {{ t('efficiency_pi_hint') }}
         </p>
       </div>
 
@@ -263,6 +271,7 @@
           () => {
             emit('open-metric', {
               key: 'L/R Balance',
+              label: t('efficiency_lr'),
               value: metrics.lrBalance!.toFixed(1),
               unit: '%',
               rating: getLRBalanceRating(metrics.lrBalance),
@@ -279,10 +288,10 @@
           >
             <span
               class="text-[9px] font-black uppercase tracking-widest text-gray-500 border-b border-dashed border-gray-300 dark:border-gray-700 cursor-help"
-              >L/R Balance</span
+              >{{ t('efficiency_lr') }}</span
             >
             <template #content>
-              <div class="text-left text-sm">{{ metricTooltips['L/R Balance'] }}</div>
+              <div class="text-left text-sm">{{ tt('lr_balance') }}</div>
             </template>
           </UTooltip>
           <div class="flex items-center gap-2">
@@ -307,7 +316,7 @@
           }}<span class="text-xs font-bold text-gray-400 uppercase">%</span>
         </div>
         <p class="text-[10px] text-gray-400 font-bold uppercase tracking-widest mt-2">
-          Biomechanical symmetry audit
+          {{ t('efficiency_lr_hint') }}
         </p>
       </div>
     </div>
@@ -319,10 +328,10 @@
         <UIcon name="i-heroicons-cpu-chip" class="w-8 h-8 text-gray-400 opacity-40" />
       </div>
       <p class="text-sm font-black uppercase tracking-widest text-gray-500">
-        Efficiency Telemetry Pending
+        {{ t('efficiency_pending') }}
       </p>
       <p class="text-xs text-gray-400 mt-2 max-w-xs mx-auto uppercase font-bold tracking-widest">
-        Insufficient synchronized data found to audit physiological metrics.
+        {{ t('efficiency_pending_desc') }}
       </p>
     </div>
 
@@ -334,35 +343,35 @@
       <h4
         class="text-[10px] font-black uppercase tracking-[0.2em] text-blue-900 dark:text-blue-300 mb-4"
       >
-        Audit Logic & Methodology
+        {{ t('efficiency_method') }}
       </h4>
       <ul class="text-xs font-medium text-blue-800 dark:text-blue-200 space-y-3">
         <li class="flex gap-2">
           <span class="font-black opacity-40">01</span>
           <span
-            ><strong>VI (Variability Index):</strong> Ideal value is 1.0 (steady). Values > 1.05
-            indicate variable pacing and increased metabolic cost.</span
+            ><strong>{{ t('efficiency_method_vi_name') }}</strong>
+            {{ t('efficiency_method_vi') }}</span
           >
         </li>
         <li class="flex gap-2">
           <span class="font-black opacity-40">02</span>
           <span
-            ><strong>EF (Efficiency Factor):</strong> Tracks long-term aerobic fitness gains by
-            normalizing power output against heart rate cost.</span
+            ><strong>{{ t('efficiency_method_ef_name') }}</strong>
+            {{ t('efficiency_method_ef') }}</span
           >
         </li>
         <li class="flex gap-2">
           <span class="font-black opacity-40">03</span>
           <span
-            ><strong>Decoupling:</strong> Excellent aerobic stability is &lt; 5%. Values &gt; 10%
-            signal acute fatigue or systemic metabolic drift.</span
+            ><strong>{{ t('efficiency_method_decoupling_name') }}</strong>
+            {{ t('efficiency_method_decoupling') }}</span
           >
         </li>
         <li class="flex gap-2">
           <span class="font-black opacity-40">04</span>
           <span
-            ><strong>L/R Balance:</strong> Optimal biomechanical symmetry is 48-52%. Consistent
-            imbalance may require professional fitting.</span
+            ><strong>{{ t('efficiency_method_lr_name') }}</strong>
+            {{ t('efficiency_method_lr') }}</span
           >
         </li>
       </ul>
@@ -371,6 +380,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('workout')
+  const { t: tt } = useTranslate('workout-tooltips')
   const props = defineProps<{
     metrics: {
       variabilityIndex?: number | null
@@ -404,10 +417,10 @@
   }
 
   function getVIRating(vi: number | null | undefined): string {
-    if (vi == null) return 'N/A'
-    if (vi <= 1.05) return 'Excellent'
-    if (vi <= 1.1) return 'Good'
-    return 'Variable'
+    if (vi == null) return t.value('rating_na')
+    if (vi <= 1.05) return t.value('rating_excellent')
+    if (vi <= 1.1) return t.value('rating_good')
+    return t.value('rating_variable')
   }
 
   // Efficiency Factor ratings (rough guidelines)
@@ -419,10 +432,10 @@
   }
 
   function getEFRating(ef: number | null | undefined): string {
-    if (ef == null) return 'N/A'
-    if (ef >= 2.0) return 'Excellent'
-    if (ef >= 1.5) return 'Good'
-    return 'Fair'
+    if (ef == null) return t.value('rating_na')
+    if (ef >= 2.0) return t.value('rating_excellent')
+    if (ef >= 1.5) return t.value('rating_good')
+    return t.value('rating_fair')
   }
 
   // Decoupling ratings
@@ -436,10 +449,10 @@
   }
 
   function getDecouplingRating(dec: number | null | undefined): string {
-    if (dec == null) return 'N/A'
-    if (dec <= 5) return 'Excellent'
-    if (dec <= 10) return 'Good'
-    return 'High'
+    if (dec == null) return t.value('rating_na')
+    if (dec <= 5) return t.value('rating_excellent')
+    if (dec <= 10) return t.value('rating_good')
+    return t.value('rating_high')
   }
 
   // L/R Balance ratings
@@ -454,11 +467,11 @@
   }
 
   function getLRBalanceRating(balance: number | null | undefined): string {
-    if (balance == null) return 'N/A'
+    if (balance == null) return t.value('rating_na')
     const deviation = Math.abs(balance - 50)
-    if (deviation <= 2) return 'Balanced'
-    if (deviation <= 4) return 'Fair'
-    return 'Imbalanced'
+    if (deviation <= 2) return t.value('rating_balanced')
+    if (deviation <= 4) return t.value('rating_fair')
+    return t.value('rating_imbalanced')
   }
 </script>
 

@@ -10,7 +10,7 @@
         <div class="flex items-center gap-2">
           <UIcon name="i-heroicons-chart-pie" class="size-4 text-emerald-500" />
           <h3 class="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider">
-            Volume Distribution
+            {{ t('index_volume_distribution') }}
           </h3>
         </div>
         <UButton
@@ -45,7 +45,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
   import { Doughnut } from 'vue-chartjs'
+
+  const { t } = useTranslate('workout')
 
   defineProps<{
     loading: boolean

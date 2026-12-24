@@ -4,7 +4,7 @@
     <div v-if="pending" class="flex items-center justify-center py-12">
       <div class="text-center">
         <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500" />
-        <p class="mt-4 text-sm text-gray-600 dark:text-gray-400">Loading shared training plan...</p>
+        <p class="mt-4 text-sm text-gray-600 dark:text-gray-400">{{ t('plan_loading') }}</p>
       </div>
     </div>
 
@@ -15,11 +15,13 @@
           name="i-heroicons-exclamation-triangle"
           class="w-12 h-12 text-red-500 mx-auto mb-4"
         />
-        <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-2">Unavailable</h3>
+        <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+          {{ t('common_unavailable') }}
+        </h3>
         <p class="text-gray-600 dark:text-gray-400 mb-6">
-          {{ error.message || 'This shared plan link is invalid or expired.' }}
+          {{ error.message || t('plan_invalid_link') }}
         </p>
-        <UButton to="/" color="primary" variant="solid">Go Home</UButton>
+        <UButton to="/" color="primary" variant="solid">{{ t('common_go_home') }}</UButton>
       </div>
     </div>
 
@@ -35,28 +37,32 @@
               <UAvatar
                 v-if="user?.image"
                 :src="user.image"
-                :alt="user.displayName || user.name || 'User'"
+                :alt="user.displayName || user.name || t('common_user')"
                 size="xs"
               />
               <span class="text-sm text-gray-500 dark:text-gray-400">
-                {{ user?.displayName || user?.name || 'Coach Wattz User' }} shared a training plan
+                {{
+                  t('plan_shared_by', {
+                    name: user?.displayName || user?.name || t('common_default_user')
+                  })
+                }}
               </span>
             </div>
             <h1 class="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-              {{ plan.name || 'Training Plan' }}
+              {{ plan.name || t('plan_default_name') }}
             </h1>
             <div class="flex flex-wrap gap-3 text-sm text-gray-600 dark:text-gray-400">
               <div v-if="plan.goal?.title" class="flex items-center gap-1">
                 <UIcon name="i-heroicons-trophy" class="w-4 h-4 text-amber-500" />
-                Goal: {{ plan.goal.title }}
+                {{ t('plan_goal', { goal: plan.goal.title }) }}
               </div>
               <div v-if="plan.startDate" class="flex items-center gap-1">
                 <UIcon name="i-heroicons-calendar" class="w-4 h-4" />
-                Starts {{ formatDate(plan.startDate) }}
+                {{ t('plan_starts', { date: formatDate(plan.startDate) }) }}
               </div>
               <div v-if="plan.blocks?.length" class="flex items-center gap-1">
                 <UIcon name="i-heroicons-squares-2x2" class="w-4 h-4" />
-                {{ plan.blocks.length }} Blocks
+                {{ t('plan_blocks', { count: plan.blocks.length }) }}
               </div>
             </div>
           </div>
@@ -64,7 +70,7 @@
             <span
               class="px-3 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200"
             >
-              Training Plan
+              {{ t('plan_default_name') }}
             </span>
           </div>
         </div>
@@ -83,7 +89,9 @@
             <UIcon name="i-heroicons-cube-transparent" class="w-6 h-6 text-primary-500" />
             {{ block.name }}
           </h2>
-          <UBadge color="neutral" variant="soft">{{ block.weeks?.length || 0 }} Weeks</UBadge>
+          <UBadge color="neutral" variant="soft">{{
+            t('plan_weeks', { count: block.weeks?.length || 0 })
+          }}</UBadge>
         </div>
 
         <div class="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
@@ -96,24 +104,24 @@
               class="px-4 py-3 bg-gray-50 dark:bg-gray-900/50 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center"
             >
               <h3 class="font-semibold text-gray-900 dark:text-white">
-                Week {{ week.weekNumber }}
+                {{ t('plan_week_number', { number: week.weekNumber }) }}
               </h3>
               <span class="text-xs text-gray-500 dark:text-gray-400">
-                {{ formatDateUTC(week.startDate, 'MMM d') }} -
-                {{ formatDateUTC(week.endDate, 'MMM d') }}
+                {{ formatMonthDay(week.startDate) }} -
+                {{ formatMonthDay(week.endDate) }}
               </span>
             </div>
 
             <div class="p-4 flex-1 space-y-3">
               <div v-if="week.focus" class="text-sm text-gray-600 dark:text-gray-400 italic mb-2">
-                Focus: {{ week.focus }}
+                {{ t('plan_focus', { focus: week.focus }) }}
               </div>
 
               <div
                 v-if="week.workouts?.length === 0"
                 class="text-sm text-gray-500 text-center py-4"
               >
-                No workouts planned
+                {{ t('plan_no_workouts') }}
               </div>
 
               <NuxtLink
@@ -178,9 +186,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
 
-  const { formatDate: baseFormatDate, formatDateUTC, formatShortDate } = useFormat()
+  const { t } = useTranslate('share')
+  const { formatLocalizedDate } = useLocalizedDate()
 
   definePageMeta({
     layout: 'share'
@@ -199,18 +209,20 @@
   // Meta tags
   const pageTitle = computed(() => {
     if (plan.value?.name) {
-      return `${plan.value.name} - Shared Training Plan | Coach Wattz`
+      return `${t.value('plan_meta_title', { name: plan.value.name })} | Coach Wattz`
     }
-    return 'Shared Training Plan | Coach Wattz'
+    return `${t.value('plan_meta_title_fallback')} | Coach Wattz`
   })
   const pageDescription = computed(() => {
     if (plan.value) {
-      return `Check out this training plan: ${plan.value.name}. ${plan.value.description || ''}`.substring(
-        0,
-        160
-      )
+      return t
+        .value('plan_meta_description', {
+          name: plan.value.name,
+          description: plan.value.description || ''
+        })
+        .substring(0, 160)
     }
-    return 'View shared training plan details on Coach Wattz.'
+    return t.value('plan_meta_description_fallback')
   })
 
   useHead({
@@ -226,17 +238,22 @@
 
   function formatDate(d: string | Date) {
     if (!d) return ''
-    return formatDateUTC(d)
+    return formatLocalizedDate(d, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC'
+    })
+  }
+
+  function formatMonthDay(d: string | Date) {
+    if (!d) return ''
+    return formatLocalizedDate(d, { month: 'short', day: 'numeric', timeZone: 'UTC' })
   }
 
   function formatDay(d: string | Date) {
     if (!d) return ''
-    return formatDateUTC(d, 'EEE')
-  }
-
-  function formatDateRange(start: string | Date, end: string | Date) {
-    if (!start || !end) return ''
-    return `${formatDateUTC(start, 'MMM d')} - ${formatDateUTC(end, 'MMM d')}`
+    return formatLocalizedDate(d, { weekday: 'short', timeZone: 'UTC' })
   }
 
   function formatDuration(seconds: number) {

@@ -1,0 +1,87 @@
+// @vitest-environment nuxt
+
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { flushPromises } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import WorkoutPage from '../../../../app/pages/workouts/[id]/index.vue'
+import MetricDetailModal from '../../../../app/components/workouts/MetricDetailModal.vue'
+
+// Every translation differs from its key and from the English wording, as in another language.
+vi.mock('@tolgee/vue', async () => {
+  const { ref } = await import('vue')
+  return {
+    useTranslate: () => ({ t: ref((key: string) => `translated:${key}`) }),
+    useTolgee: () => ref({ getLanguage: () => 'de', on: () => ({ unsubscribe: () => {} }) })
+  }
+})
+
+mockNuxtImport('useRoute', () => () => ({
+  path: '/workouts/w1',
+  fullPath: '/workouts/w1',
+  params: { id: 'w1' },
+  query: {},
+  hash: '',
+  meta: {},
+  matched: []
+}))
+
+describe('workout metric rows (CW-1165)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it.each([
+    ['metrics_tss', 'TSS (Load)'],
+    ['metrics_avg_hr', 'Avg HR'],
+    ['metrics_avg_power', 'Avg Power'],
+    ['metrics_np', 'Norm Power']
+  ])('opens the %s row with the identifier %s', async (labelKey, metricKey) => {
+    const fetch = vi.fn(async (url: string) =>
+      url === '/api/workouts/w1'
+        ? {
+            id: 'w1',
+            title: 'Ride',
+            type: 'Ride',
+            date: '2026-06-01T10:00:00Z',
+            durationSec: 3600,
+            tss: 80,
+            trainingLoad: 80,
+            averageHr: 140,
+            averageWatts: 200,
+            normalizedPower: 220
+          }
+        : url.endsWith('/definitions')
+          ? []
+          : { points: [] }
+    )
+    vi.stubGlobal('$fetch', fetch)
+
+    const wrapper = await mountSuspended(WorkoutPage, {
+      global: { stubs: { ClientOnly: true, UTooltip: { template: '<div><slot /></div>' } } }
+    })
+    await flushPromises()
+
+    // The metrics section renders after the first paint.
+    const row = await vi.waitFor(
+      () => {
+        const found = wrapper
+          .findAll('div.cursor-pointer')
+          .find((element) => element.text().startsWith(`translated:${labelKey}`))
+        expect(found).toBeDefined()
+        return found!
+      },
+      { timeout: 4000 }
+    )
+    await row.trigger('click')
+    await flushPromises()
+
+    const modal = wrapper.findComponent(MetricDetailModal)
+    expect(modal.props('metricKey')).toBe(metricKey)
+    expect(modal.props('label')).toBe(`translated:${labelKey}`)
+    expect(fetch).toHaveBeenCalledWith('/api/workouts/w1/metric-history', {
+      query: { metricKey, limit: 12 }
+    })
+    wrapper.unmount()
+  })
+})

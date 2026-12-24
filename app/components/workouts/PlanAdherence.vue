@@ -12,7 +12,7 @@
         class="text-xl sm:text-2xl font-black uppercase tracking-tighter text-zinc-900 dark:text-white flex items-center gap-3"
       >
         <UIcon name="i-heroicons-shield-check" class="w-6 h-6 text-primary-500" />
-        Prescribed Plan Adherence
+        {{ t('adherence_title') }}
       </h2>
       <div v-if="!readOnly" class="flex flex-wrap gap-2">
         <UButton
@@ -24,7 +24,7 @@
           class="font-black uppercase tracking-widest text-[10px] hidden sm:flex text-zinc-600 dark:text-zinc-400"
           :to="`/workouts/planned/${plannedWorkout.id}`"
         >
-          View Plan
+          {{ t('adherence_view_plan') }}
         </UButton>
         <UButton
           icon="i-heroicons-arrow-path"
@@ -39,7 +39,7 @@
             }
           "
         >
-          {{ adherence ? 'Regenerate' : 'Analyze' }}
+          {{ adherence ? t('analysis_button_regenerate') : t('analysis_button_analyze') }}
         </UButton>
         <UButton
           v-if="plannedWorkout?.id"
@@ -55,7 +55,7 @@
             }
           "
         >
-          Unlink
+          {{ t('detail_unlink') }}
         </UButton>
       </div>
     </div>
@@ -78,13 +78,13 @@
             />
             <span
               class="font-mono text-[9px] font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-[0.3em]"
-              >Target Objectives</span
+              >{{ t('adherence_objectives') }}</span
             >
           </div>
           <h3
             class="text-xl sm:text-2xl font-black text-zinc-900 dark:text-white uppercase tracking-tighter whitespace-normal break-words sm:truncate"
           >
-            {{ plannedWorkout?.title || 'No Prescribed Plan' }}
+            {{ plannedWorkout?.title || t('adherence_no_plan') }}
           </h3>
         </div>
 
@@ -97,7 +97,7 @@
             <div class="flex flex-col items-end">
               <span
                 class="font-mono text-[8px] font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-widest"
-                >Compliance</span
+                >{{ t('adherence_compliance') }}</span
               >
               <span class="text-sm font-black text-zinc-900 dark:text-white uppercase mt-0.5">{{
                 getScoreLabel(adherence.overallScore)
@@ -153,7 +153,7 @@
           />
           <span
             class="font-mono text-[9px] font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-[0.2em]"
-            >Coach's Briefing</span
+            >{{ t('adherence_briefing') }}</span
           >
         </div>
         <p class="text-base text-zinc-700 dark:text-zinc-200 leading-relaxed font-medium">
@@ -166,7 +166,7 @@
         <h3
           class="font-mono text-[10px] font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-[0.3em]"
         >
-          Technical Deviations Detected
+          {{ t('adherence_deviations') }}
         </h3>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div
@@ -197,7 +197,7 @@
                 <div class="flex flex-col">
                   <span
                     class="text-zinc-400 dark:text-zinc-600 uppercase text-[8px] tracking-widest mb-0.5"
-                    >Planned</span
+                    >{{ t('adherence_planned') }}</span
                   >
                   <span class="text-zinc-600 dark:text-zinc-400">{{ dev.planned }}</span>
                 </div>
@@ -205,7 +205,7 @@
                 <div class="flex flex-col">
                   <span
                     class="text-zinc-400 dark:text-zinc-600 uppercase text-[8px] tracking-widest mb-0.5"
-                    >Actual</span
+                    >{{ t('adherence_actual') }}</span
                   >
                   <span
                     class="text-zinc-900 dark:text-white drop-shadow-[0_0_8px_rgba(255,255,255,0.1)]"
@@ -231,7 +231,7 @@
         <h3
           class="font-mono text-[10px] font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-[0.3em] mb-6"
         >
-          Strategic Course Corrections
+          {{ t('adherence_corrections') }}
         </h3>
         <div class="space-y-5">
           <div
@@ -251,7 +251,7 @@
         v-if="adherence.analyzedAt"
         class="font-mono text-[9px] font-black text-zinc-400 dark:text-zinc-600 text-center pt-4 uppercase tracking-[0.3em]"
       >
-        Audit Synchronized • {{ formatShortDate(adherence.analyzedAt) }}
+        {{ t('adherence_synced', { date: formatDay(adherence.analyzedAt) }) }}
       </div>
     </div>
 
@@ -271,12 +271,12 @@
       <p
         class="text-sm font-black uppercase tracking-[0.3em] text-zinc-900 dark:text-white animate-pulse"
       >
-        Executing Adherence Audit...
+        {{ t('adherence_running') }}
       </p>
       <p
         class="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 uppercase mt-2 tracking-widest"
       >
-        Scanning telemetry patterns
+        {{ t('adherence_scanning') }}
       </p>
     </div>
 
@@ -294,11 +294,10 @@
         />
       </div>
       <h3 class="text-lg font-black uppercase tracking-widest text-zinc-900 dark:text-white mb-2">
-        Audit Data Pending
+        {{ t('adherence_pending') }}
       </h3>
       <p class="text-xs text-zinc-500 mt-1 max-w-sm mx-auto leading-relaxed">
-        Initialize performance auditing to discover how well this session adhered to your prescribed
-        metabolic goals.
+        {{ t('adherence_pending_desc') }}
       </p>
       <UButton
         v-if="!readOnly"
@@ -312,13 +311,16 @@
           }
         "
       >
-        Analyze Adherence
+        {{ t('adherence_analyze') }}
       </UButton>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('workout')
   const props = defineProps<{
     adherence: any | null
     regenerating: boolean
@@ -346,7 +348,10 @@
   }
 
   const { formatDuration } = useFormatters()
-  const { formatShortDate } = useFormat()
+  const { timezone } = useFormat()
+  const { formatLocalizedDate } = useLocalizedDate()
+  const formatDay = (date: string | Date) =>
+    formatLocalizedDate(date, { month: 'short', day: 'numeric', timeZone: timezone.value })
 
   function getScoreBorderColor(score: number) {
     if (score >= 90) return 'border-[#00DC82]/40 shadow-[#00DC82]/10'
@@ -367,9 +372,9 @@
   }
 
   function getScoreLabel(score: number) {
-    if (score >= 90) return 'High Integrity'
-    if (score >= 75) return 'Functional Sync'
-    if (score >= 60) return 'Partial Slippage'
-    return 'Critical Deviation'
+    if (score >= 90) return t.value('adherence_score_high')
+    if (score >= 75) return t.value('adherence_score_functional')
+    if (score >= 60) return t.value('adherence_score_partial')
+    return t.value('adherence_score_critical')
   }
 </script>

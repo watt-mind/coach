@@ -3,7 +3,7 @@
     <div class="flex items-center justify-between">
       <h2 class="text-lg font-semibold flex items-center gap-2">
         <UIcon name="i-heroicons-trophy" class="w-5 h-5 text-primary" />
-        Goals
+        {{ t('goals_settings_title') }}
       </h2>
       <UButton
         v-if="!showWizard"
@@ -16,7 +16,7 @@
           }
         "
       >
-        Add Goal
+        {{ t('goals_settings_add') }}
       </UButton>
     </div>
 
@@ -24,7 +24,7 @@
       <UCard>
         <template #header>
           <div class="flex items-center justify-between">
-            <h3 class="font-semibold">Create New Goal</h3>
+            <h3 class="font-semibold">{{ t('goals_settings_create_title') }}</h3>
             <UButton
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
               icon="i-heroicons-x-mark"
@@ -60,9 +60,11 @@
       >
         <UIcon name="i-heroicons-trophy" class="w-6 h-6 text-gray-400" />
       </div>
-      <h3 class="text-lg font-medium text-gray-900 dark:text-gray-100">No goals set</h3>
+      <h3 class="text-lg font-medium text-gray-900 dark:text-gray-100">
+        {{ t('goals_settings_empty_title') }}
+      </h3>
       <p class="text-gray-500 dark:text-gray-400 mt-1 mb-6">
-        Create a goal to get personalized AI coaching advice.
+        {{ t('goals_settings_empty_description') }}
       </p>
       <UButton
         color="primary"
@@ -71,7 +73,7 @@
             showWizard = true
           }
         "
-        >Create First Goal</UButton
+        >{{ t('goals_settings_create_first') }}</UButton
       >
     </div>
 
@@ -88,13 +90,13 @@
     <!-- Delete Confirmation Modal -->
     <UModal
       v-model:open="showDeleteModal"
-      title="Delete Goal?"
-      description="Are you sure you want to delete this goal? This action cannot be undone."
+      :title="t('goals_settings_delete_title')"
+      :description="t('goals_settings_delete_description')"
       :ui="{ footer: 'justify-end' }"
     >
       <template #footer="{ close }">
         <UButton
-          label="Cancel"
+          :label="t('goals_settings_cancel')"
           variant="outline"
           color="neutral"
           @click="
@@ -104,7 +106,7 @@
           "
         />
         <UButton
-          label="Delete Goal"
+          :label="t('goals_settings_delete')"
           color="error"
           @click="
             () => {
@@ -118,6 +120,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import GoalWizard from '~/components/goals/GoalWizard.vue'
   import GoalCard from '~/components/goals/GoalCard.vue'
 
@@ -126,6 +129,7 @@
   const showDeleteModal = ref(false)
   const goalToDelete = ref<string | null>(null)
   const toast = useToast()
+  const { t } = useTranslate('profile')
 
   const { data, pending: loading, refresh } = await useFetch('/api/goals')
 
@@ -159,13 +163,13 @@
       })
       refreshGoals()
       toast.add({
-        title: 'Goal Deleted',
+        title: t.value('goals_settings_toast_deleted'),
         color: 'success'
       })
     } catch (error) {
       toast.add({
-        title: 'Error',
-        description: 'Failed to delete goal',
+        title: t.value('goals_settings_toast_error'),
+        description: t.value('goals_settings_toast_delete_failed'),
         color: 'error'
       })
     } finally {

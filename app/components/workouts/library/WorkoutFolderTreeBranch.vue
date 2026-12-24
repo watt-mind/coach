@@ -59,21 +59,21 @@
           :items="[
             [
               {
-                label: 'Add Subfolder',
+                label: t('folder_add_subfolder'),
                 icon: 'i-heroicons-folder-plus',
                 onSelect: () => $emit('create-folder', node.id)
               }
             ],
             [
               {
-                label: 'Rename',
+                label: t('folder_rename'),
                 icon: 'i-heroicons-pencil-square',
                 onSelect: () => $emit('rename-folder', node)
               }
             ],
             [
               {
-                label: 'Delete',
+                label: t('folder_delete'),
                 icon: 'i-heroicons-trash',
                 color: 'error',
                 onSelect: () => $emit('delete-folder', node)
@@ -125,6 +125,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('workout')
   defineOptions({
     name: 'WorkoutFolderTreeBranch'
   })

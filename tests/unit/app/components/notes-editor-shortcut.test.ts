@@ -8,6 +8,14 @@ import NotesEditor from '../../../../app/components/NotesEditor.vue'
 
 const patch = vi.fn()
 
+vi.mock('@tolgee/vue', async () => {
+  const { ref } = await import('vue')
+  return {
+    useTranslate: () => ({ t: ref((key: string) => key) }),
+    useTolgee: () => ref({ getLanguage: () => 'en' })
+  }
+})
+
 async function openEditor() {
   const wrapper = await mountSuspended(NotesEditor, {
     props: { modelValue: 'Heavy legs', apiEndpoint: '/api/workouts/w1/notes' },
@@ -15,7 +23,7 @@ async function openEditor() {
   })
   await wrapper
     .findAll('button')
-    .find((button) => button.text() === 'Edit')!
+    .find((button) => button.text() === 'notes_edit')!
     .trigger('click')
   await flushPromises()
   return wrapper

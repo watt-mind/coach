@@ -135,12 +135,12 @@
 
             <div v-if="leftRailTab === 'roster'" class="space-y-1 shrink-0">
               <div class="text-[10px] font-black uppercase tracking-[0.24em] text-muted">
-                Athlete roster
+                {{ t('calendar_athlete_roster') }}
               </div>
               <UInput
                 v-model="athleteSearch"
                 icon="i-heroicons-magnifying-glass"
-                placeholder="Search athletes"
+                :placeholder="t('calendar_search_athletes')"
                 size="sm"
               />
             </div>
@@ -180,7 +180,7 @@
                     :variant="primaryAthleteId === rel.athleteId ? 'solid' : 'soft'"
                     @click.stop="setPrimaryAthlete(rel.athleteId)"
                   >
-                    Primary
+                    {{ t('calendar_primary') }}
                   </UButton>
                   <UButton
                     size="xs"
@@ -189,7 +189,7 @@
                     :disabled="!isSplitView && secondaryAthleteId !== rel.athleteId"
                     @click.stop="setSecondaryAthlete(rel.athleteId)"
                   >
-                    Compare
+                    {{ t('calendar_compare') }}
                   </UButton>
                 </div>
               </button>
@@ -265,7 +265,7 @@
                       void goToToday()
                     }
                   "
-                  >Today</UButton
+                  >{{ t('calendar_today') }}</UButton
                 >
                 <span class="truncate text-sm font-bold text-highlighted">{{ toolbarLabel }}</span>
               </div>
@@ -294,7 +294,7 @@
                       }
                     "
                   >
-                    Week board
+                    {{ t('calendar_view_week') }}
                   </UButton>
                   <UButton
                     size="sm"
@@ -307,7 +307,7 @@
                       }
                     "
                   >
-                    Month grid
+                    {{ t('calendar_view_month') }}
                   </UButton>
                 </div>
 
@@ -325,7 +325,7 @@
                     }
                   "
                 >
-                  {{ isSplitView ? 'Split on' : 'Split off' }}
+                  {{ isSplitView ? t('calendar_split_on') : t('calendar_split_off') }}
                 </UButton>
 
                 <UButton
@@ -341,7 +341,7 @@
                     }
                   "
                 >
-                  {{ isNavigationSynced ? 'Synced' : 'Unlocked' }}
+                  {{ isNavigationSynced ? t('calendar_synced') : t('calendar_unlocked') }}
                 </UButton>
 
                 <UButton
@@ -357,7 +357,7 @@
                     }
                   "
                 >
-                  Swap
+                  {{ t('calendar_swap') }}
                 </UButton>
               </div>
             </div>
@@ -372,7 +372,7 @@
                 :athlete="primaryAthlete"
                 :athlete-options="athletePickerOptions"
                 :selected-athlete-id="primaryAthleteId"
-                placeholder="Choose athlete"
+                :placeholder="t('calendar_choose_athlete')"
                 :view-mode="viewMode"
                 :current-date="panelDates.primary"
                 :data="panelState.primary.data"
@@ -391,7 +391,7 @@
                 :athlete="secondaryAthlete"
                 :athlete-options="comparisonAthletePickerOptions"
                 :selected-athlete-id="secondaryAthleteId"
-                placeholder="Choose compare athlete"
+                :placeholder="t('calendar_choose_compare_athlete')"
                 :view-mode="viewMode"
                 :current-date="panelDates.secondary"
                 :data="panelState.secondary.data"
@@ -418,7 +418,7 @@
                   }
                 "
               >
-                Add athlete lane
+                {{ t('calendar_add_lane') }}
               </UButton>
             </div>
           </div>
@@ -447,8 +447,8 @@
 
       <UModal
         v-model:open="showTemplateCalendarPicker"
-        title="Schedule Workout"
-        description="Choose the athlete and day for this library item."
+        :title="t('calendar_schedule_title')"
+        :description="t('calendar_schedule_desc')"
       >
         <template #body>
           <div class="space-y-4 p-4">
@@ -456,7 +456,7 @@
               v-model="calendarPickerAthleteId"
               value-key="value"
               :items="athletePickerOptions"
-              placeholder="Choose athlete"
+              :placeholder="t('calendar_choose_athlete')"
             />
             <div class="flex justify-center">
               <UCalendar v-model="calendarPickerDate" />
@@ -474,7 +474,7 @@
                 }
               "
             >
-              Cancel
+              {{ t('team_action_cancel') }}
             </UButton>
             <UButton
               color="primary"
@@ -485,7 +485,7 @@
                 }
               "
             >
-              Schedule
+              {{ t('calendar_schedule') }}
             </UButton>
           </div>
         </template>
@@ -504,22 +504,22 @@
 
       <UModal
         v-model:open="showWorkoutPreviewModal"
-        title="Workout Overview"
-        description="A quick coach-facing summary of the completed session."
+        :title="t('preview_title')"
+        :description="t('preview_description')"
       >
         <template #body>
           <div v-if="selectedWorkout" class="space-y-4 p-2">
             <div>
               <div class="text-lg font-black">{{ selectedWorkout.title }}</div>
               <div class="text-xs uppercase tracking-widest text-muted">
-                {{ selectedWorkout.type || 'Workout' }} •
-                {{ formatDateUTC(selectedWorkout.date, 'MMM d, yyyy') }}
+                {{ selectedWorkout.type || t('preview_workout_fallback') }} •
+                {{ formatDay(selectedWorkout.date, { year: 'numeric' }) }}
               </div>
             </div>
             <div class="grid grid-cols-2 gap-3">
               <div class="rounded-xl border border-default/70 p-3">
                 <div class="text-[10px] font-black uppercase tracking-wider text-muted">
-                  Duration
+                  {{ t('preview_duration') }}
                 </div>
                 <div class="mt-1 text-base font-black">
                   {{ formatDuration(selectedWorkout.durationSec) }}
@@ -532,7 +532,9 @@
                 </div>
               </div>
               <div class="rounded-xl border border-default/70 p-3">
-                <div class="text-[10px] font-black uppercase tracking-wider text-muted">Avg HR</div>
+                <div class="text-[10px] font-black uppercase tracking-wider text-muted">
+                  {{ t('preview_avg_hr') }}
+                </div>
                 <div class="mt-1 text-base font-black">{{ selectedWorkout.averageHr || '--' }}</div>
               </div>
               <div class="rounded-xl border border-default/70 p-3">
@@ -609,7 +611,7 @@
               <UInput
                 v-model="athleteSearch"
                 icon="i-heroicons-magnifying-glass"
-                placeholder="Search athletes"
+                :placeholder="t('calendar_search_athletes')"
                 size="sm"
               />
               <div class="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
@@ -678,6 +680,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { CalendarDate, getLocalTimeZone } from '@internationalized/date'
   import { useMediaQuery } from '@vueuse/core'
   import PlanArchitectWorkoutDrawer from '~/components/plans/PlanArchitectWorkoutDrawer.vue'
@@ -691,7 +694,9 @@
 
   const { formatDateUTC, getUserLocalDate } = useFormat()
   const toast = useToast()
+  const { formatLocalizedDate } = useLocalizedDate()
   const { tr } = useCoachingI18n()
+  const { t } = useTranslate('coaching')
 
   useHead({
     title: computed(() => tr('calendar_page_title', 'Coaching Calendar'))
@@ -903,10 +908,18 @@
     mobilePanelOpen.value = true
   }
 
+  function formatDay(date: string | Date, extra: Intl.DateTimeFormatOptions = {}) {
+    return formatLocalizedDate(date, { month: 'short', day: 'numeric', timeZone: 'UTC', ...extra })
+  }
+
   const toolbarLabel = computed(() => {
     return viewMode.value === 'week-board'
-      ? `${formatDateUTC(panelDates.value.primary, 'MMM d')} - ${formatDateUTC(addDays(panelDates.value.primary, 6), 'MMM d, yyyy')}`
-      : formatDateUTC(panelDates.value.primary, 'MMMM yyyy')
+      ? `${formatDay(panelDates.value.primary)} - ${formatDay(addDays(panelDates.value.primary, 6), { year: 'numeric' })}`
+      : formatLocalizedDate(panelDates.value.primary, {
+          month: 'long',
+          year: 'numeric',
+          timeZone: 'UTC'
+        })
   })
 
   function addDays(date: Date, days: number) {
@@ -965,7 +978,7 @@
         setSecondaryAthlete(athletes.value[1].athleteId)
       }
     } catch (error) {
-      toast.add({ title: 'Failed to load athletes', color: 'error' })
+      toast.add({ title: t.value('calendar_toast_athletes_failed'), color: 'error' })
     } finally {
       loadingAthletes.value = false
     }
@@ -979,16 +992,16 @@
 
     comparisonStore.toggleWorkout({
       id: activity.id,
-      title: activity.title || 'Workout',
+      title: activity.title || t.value('preview_workout_fallback'),
       type: activity.type || null,
       date: activity.date || null,
-      athleteName: athlete?.name || athlete?.email || 'Athlete'
+      athleteName: athlete?.name || athlete?.email || t.value('team_role_athlete')
     })
 
     toast.add({
       title: comparisonStore.isSelected(activity.id)
-        ? 'Workout added to comparison'
-        : 'Workout removed from comparison',
+        ? t.value('calendar_toast_compare_added')
+        : t.value('calendar_toast_compare_removed'),
       color: 'success'
     })
   }
@@ -1067,8 +1080,8 @@
   }) {
     if (!template?.title) {
       toast.add({
-        title: 'Scheduling failed',
-        description: 'This library item is missing required workout details.',
+        title: t.value('calendar_toast_schedule_failed'),
+        description: t.value('calendar_toast_missing_details'),
         color: 'error'
       })
       return
@@ -1092,14 +1105,17 @@
 
       await refreshAffectedPanel(athleteId)
       toast.add({
-        title: 'Workout scheduled',
-        description: `"${template.title}" added to ${formatDateUTC(date, 'MMM d')}.`,
+        title: t.value('calendar_toast_scheduled'),
+        description: t.value('calendar_toast_scheduled_desc', {
+          title: template.title,
+          date: formatDay(date)
+        }),
         color: 'success'
       })
     } catch (error: any) {
       toast.add({
-        title: 'Scheduling failed',
-        description: error.data?.message || 'Could not schedule workout.',
+        title: t.value('calendar_toast_schedule_failed'),
+        description: error.data?.message || t.value('calendar_toast_schedule_failed_desc'),
         color: 'error'
       })
     }
@@ -1142,14 +1158,17 @@
 
       await refreshAffectedPanel(targetAthleteId)
       toast.add({
-        title: 'Workout copied',
-        description: `"${sourceWorkout.title}" copied to ${formatDateUTC(date, 'MMM d')}.`,
+        title: t.value('calendar_toast_copied'),
+        description: t.value('calendar_toast_copied_desc', {
+          title: sourceWorkout.title,
+          date: formatDay(date)
+        }),
         color: 'success'
       })
     } catch (error: any) {
       toast.add({
-        title: 'Copy failed',
-        description: error.data?.message || 'Could not copy workout to this athlete.',
+        title: t.value('calendar_toast_copy_failed'),
+        description: error.data?.message || t.value('calendar_toast_copy_failed_desc'),
         color: 'error'
       })
     }
@@ -1173,11 +1192,11 @@
         }
       )
       await refreshAffectedPanel(athleteId)
-      toast.add({ title: 'Workout moved', color: 'success' })
+      toast.add({ title: t.value('calendar_toast_moved'), color: 'success' })
     } catch (error: any) {
       toast.add({
-        title: 'Move failed',
-        description: error.data?.message || 'Could not move workout.',
+        title: t.value('calendar_toast_move_failed'),
+        description: error.data?.message || t.value('calendar_toast_move_failed_desc'),
         color: 'error'
       })
     }
@@ -1294,7 +1313,7 @@
         const nextDate = addDays(start, index)
         targets.push({
           athleteId: entry.athlete.id,
-          label: `${entry.athlete.name} • ${formatDateUTC(nextDate, 'EEE, MMM d')}`,
+          label: `${entry.athlete.name} • ${formatDay(nextDate, { weekday: 'short' })}`,
           date: formatDateUTC(nextDate, 'yyyy-MM-dd')
         })
       }

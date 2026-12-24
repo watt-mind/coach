@@ -21,8 +21,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { getZoneColor } from '~/utils/zone-colors'
   import { getPreferredMetric } from '~/utils/sportSettings'
+
+  const { t } = useTranslate('workout')
 
   interface Props {
     workoutId: string
@@ -55,7 +58,7 @@
     const zone = zones[segment.zone - 1]
     if (!zone) return ''
 
-    const suffix = zoneType.value === 'hr' ? ' (HR)' : ' (Power)'
+    const suffix = ` ${t.value(zoneType.value === 'hr' ? 'zone_suffix_hr' : 'zone_suffix_power')}`
     return `${zone.name}: ${segment.percentage.toFixed(1)}%${suffix}`
   }
 
@@ -271,28 +274,38 @@
     }
   }
 
+  function defaultZone(key: string, min: number, max: number) {
+    return {
+      get name() {
+        return t.value(key)
+      },
+      min,
+      max
+    }
+  }
+
   function getDefaultHrZones() {
     return [
-      { name: 'Z1 Recovery', min: 0, max: 120 },
-      { name: 'Z2 Aerobic', min: 121, max: 145 },
-      { name: 'Z3 Tempo', min: 146, max: 160 },
-      { name: 'Z4 SubThreshold', min: 161, max: 175 },
-      { name: 'Z5 SuperThreshold', min: 176, max: 185 },
-      { name: 'Z6 Aerobic Capacity', min: 186, max: 200 },
-      { name: 'Z7 Anaerobic', min: 201, max: 220 }
+      defaultZone('zone_name_recovery', 0, 120),
+      defaultZone('zone_name_aerobic', 121, 145),
+      defaultZone('zone_name_tempo', 146, 160),
+      defaultZone('zone_name_sub_threshold', 161, 175),
+      defaultZone('zone_name_super_threshold', 176, 185),
+      defaultZone('zone_name_aerobic_capacity', 186, 200),
+      defaultZone('zone_name_anaerobic_hr', 201, 220)
     ]
   }
 
   function getDefaultPowerZones() {
     return [
-      { name: 'Z1 Active Recovery', min: 0, max: 137 },
-      { name: 'Z2 Endurance', min: 138, max: 187 },
-      { name: 'Z3 Tempo', min: 188, max: 225 },
-      { name: 'SS Sweet Spot', min: 226, max: 240 },
-      { name: 'Z4 Threshold', min: 241, max: 262 },
-      { name: 'Z5 VO2 Max', min: 263, max: 300 },
-      { name: 'Z6 Anaerobic', min: 301, max: 400 },
-      { name: 'Z7 Neuromuscular', min: 401, max: 999 }
+      defaultZone('zone_name_active_recovery', 0, 137),
+      defaultZone('zone_name_endurance', 138, 187),
+      defaultZone('zone_name_tempo', 188, 225),
+      defaultZone('zone_name_sweet_spot', 226, 240),
+      defaultZone('zone_name_threshold', 241, 262),
+      defaultZone('zone_name_vo2max', 263, 300),
+      defaultZone('zone_name_anaerobic_power', 301, 400),
+      defaultZone('zone_name_neuromuscular', 401, 999)
     ]
   }
 

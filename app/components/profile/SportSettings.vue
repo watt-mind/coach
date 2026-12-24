@@ -170,7 +170,7 @@
                         }
                       "
                     >
-                      Detect from Workouts
+                      {{ t('sports_detect_button') }}
                     </UButton>
 
                     <UButton
@@ -199,7 +199,7 @@
                         }
                       "
                     >
-                      Cancel
+                      {{ t('sports_cancel') }}
                     </UButton>
                     <UButton
                       icon="i-lucide-check"
@@ -336,8 +336,8 @@
                     <template v-if="editingIndex === index">
                       <div class="space-y-3">
                         <UFormField
-                          label="Targeting Policy"
-                          help="Controls how workout steps choose HR/Power/Pace targets."
+                          :label="t('sports_targeting_policy')"
+                          :help="t('sports_targeting_policy_help')"
                         >
                           <USelectMenu
                             v-model="editForm.targetPolicy.primaryMetric"
@@ -349,8 +349,8 @@
                         </UFormField>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <UFormField
-                            label="Default Target Style"
-                            help="Choose how targets are written by default. 'range' creates a min-max zone (recommended for steady work); 'value' creates a single fixed target."
+                            :label="t('sports_default_target_style')"
+                            :help="t('sports_default_target_style_help')"
                           >
                             <USelectMenu
                               v-model="editForm.targetPolicy.defaultTargetStyle"
@@ -360,32 +360,32 @@
                             />
                           </UFormField>
                           <UFormField
-                            label="Prefer Ranges for Steady Work"
-                            help="For endurance/steady blocks, prefer ranges (for example 70-80%) instead of single-point targets."
+                            :label="t('sports_prefer_ranges')"
+                            :help="t('sports_prefer_ranges_help')"
                           >
                             <div class="h-8 flex items-center">
                               <USwitch v-model="editForm.targetPolicy.preferRangesForSteady" />
                             </div>
                           </UFormField>
                           <UFormField
-                            label="Strict Primary Metric"
-                            help="Force generation to use only the primary metric when possible, instead of falling back to other metrics."
+                            :label="t('sports_strict_primary')"
+                            :help="t('sports_strict_primary_help')"
                           >
                             <div class="h-8 flex items-center">
                               <USwitch v-model="editForm.targetPolicy.strictPrimary" />
                             </div>
                           </UFormField>
                           <UFormField
-                            label="Allow Mixed Targets Per Step"
-                            help="Allow a single step to include multiple metrics (for example HR + Pace). Disable to keep one metric per step."
+                            :label="t('sports_mixed_targets')"
+                            :help="t('sports_mixed_targets_help')"
                           >
                             <div class="h-8 flex items-center">
                               <USwitch v-model="editForm.targetPolicy.allowMixedTargetsPerStep" />
                             </div>
                           </UFormField>
                           <UFormField
-                            label="HR Target Format"
-                            help="How HR targets are represented in steps."
+                            :label="t('sports_hr_format')"
+                            :help="t('sports_hr_format_help')"
                           >
                             <USelectMenu
                               v-model="editForm.targetFormatPolicy.heartRate.mode"
@@ -395,8 +395,8 @@
                             />
                           </UFormField>
                           <UFormField
-                            label="Power Target Format"
-                            help="How power targets are represented in steps."
+                            :label="t('sports_power_format')"
+                            :help="t('sports_power_format_help')"
                           >
                             <USelectMenu
                               v-model="editForm.targetFormatPolicy.power.mode"
@@ -406,8 +406,8 @@
                             />
                           </UFormField>
                           <UFormField
-                            label="Pace Target Format"
-                            help="How pace targets are represented in steps."
+                            :label="t('sports_pace_format')"
+                            :help="t('sports_pace_format_help')"
                           >
                             <USelectMenu
                               v-model="editForm.targetFormatPolicy.pace.mode"
@@ -417,8 +417,8 @@
                             />
                           </UFormField>
                           <UFormField
-                            label="Cadence Target Format"
-                            help="Choose if cadence is omitted, single RPM, or RPM range."
+                            :label="t('sports_cadence_format')"
+                            :help="t('sports_cadence_format_help')"
                           >
                             <USelectMenu
                               v-model="editForm.targetFormatPolicy.cadence.mode"
@@ -432,44 +432,48 @@
                     </template>
                     <template v-else>
                       <div class="text-xs text-gray-500 uppercase tracking-wider mb-1">
-                        Targeting Policy
+                        {{ t('sports_targeting_policy') }}
                       </div>
                       <div class="space-y-2 text-xs text-gray-600 dark:text-gray-300">
                         <div class="grid grid-cols-[120px_1fr] gap-x-2 items-center">
-                          <div class="text-gray-500">Primary</div>
+                          <div class="text-gray-500">{{ t('sports_primary') }}</div>
                           <div class="font-semibold">
                             {{ formatMetricTarget(item.content.targetPolicy?.primaryMetric) }}
                           </div>
                         </div>
                         <div class="grid grid-cols-[120px_1fr] gap-x-2 items-center">
-                          <div class="text-gray-500">Style</div>
+                          <div class="text-gray-500">{{ t('sports_style') }}</div>
                           <div class="font-semibold">
                             {{ formatTargetStyle(item.content.targetPolicy?.defaultTargetStyle) }}
                           </div>
                         </div>
                         <div class="grid grid-cols-[120px_1fr] gap-x-2 items-center">
-                          <div class="text-gray-500">Strict Primary</div>
+                          <div class="text-gray-500">{{ t('sports_strict_primary_short') }}</div>
                           <div class="font-semibold">
-                            {{ item.content.targetPolicy?.strictPrimary ? 'Yes' : 'No' }}
+                            {{
+                              item.content.targetPolicy?.strictPrimary
+                                ? t('sports_yes')
+                                : t('sports_no')
+                            }}
                           </div>
                         </div>
                         <div class="grid grid-cols-[120px_1fr] gap-x-2 items-center">
-                          <div class="text-gray-500">Mixed Targets</div>
+                          <div class="text-gray-500">{{ t('sports_mixed_short') }}</div>
                           <div class="font-semibold">
                             {{
                               item.content.targetPolicy?.allowMixedTargetsPerStep
-                                ? 'Allowed'
-                                : 'Single Metric'
+                                ? t('sports_allowed')
+                                : t('sports_single_metric')
                             }}
                           </div>
                         </div>
                         <div class="grid grid-cols-[120px_1fr] gap-x-2 items-start">
-                          <div class="text-gray-500 pt-0.5">Formats</div>
+                          <div class="text-gray-500 pt-0.5">{{ t('sports_formats') }}</div>
                           <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                             <div
                               class="rounded bg-white dark:bg-gray-900 px-2 py-1 border border-gray-200 dark:border-gray-700"
                             >
-                              <span class="text-gray-500">HR:</span>
+                              <span class="text-gray-500">{{ t('sports_label_hr') }}</span>
                               <span class="font-semibold ml-1">{{
                                 formatTargetFormat(
                                   'hr',
@@ -480,7 +484,7 @@
                             <div
                               class="rounded bg-white dark:bg-gray-900 px-2 py-1 border border-gray-200 dark:border-gray-700"
                             >
-                              <span class="text-gray-500">Power:</span>
+                              <span class="text-gray-500">{{ t('sports_label_power') }}</span>
                               <span class="font-semibold ml-1">{{
                                 formatTargetFormat(
                                   'power',
@@ -491,7 +495,7 @@
                             <div
                               class="rounded bg-white dark:bg-gray-900 px-2 py-1 border border-gray-200 dark:border-gray-700"
                             >
-                              <span class="text-gray-500">Pace:</span>
+                              <span class="text-gray-500">{{ t('sports_label_pace') }}</span>
                               <span class="font-semibold ml-1">{{
                                 formatTargetFormat(
                                   'pace',
@@ -502,7 +506,7 @@
                             <div
                               class="rounded bg-white dark:bg-gray-900 px-2 py-1 border border-gray-200 dark:border-gray-700"
                             >
-                              <span class="text-gray-500">Cadence:</span>
+                              <span class="text-gray-500">{{ t('sports_label_cadence') }}</span>
                               <span class="font-semibold ml-1">{{
                                 formatTargetFormat(
                                   'cadence',
@@ -708,7 +712,7 @@
                 <div v-if="editingIndex === index" class="mt-4">
                   <ProfileZoneEditor
                     v-model="editForm.powerZones"
-                    title="Power Zones"
+                    :title="t('zones_title_power')"
                     units="W"
                     icon="i-lucide-zap"
                     icon-color="text-yellow-500"
@@ -722,7 +726,7 @@
                             void recalculateZones('power', 'edit')
                           }
                         "
-                        >Calculate Default</UButton
+                        >{{ t('sports_calculate_default') }}</UButton
                       >
                     </template>
                   </ProfileZoneEditor>
@@ -955,7 +959,7 @@
                         <div class="flex gap-2">
                           <UInput
                             :model-value="editThresholdPaceInput"
-                            placeholder="e.g. 4:10"
+                            :placeholder="t('sports_example', { value: '4:10' })"
                             size="xs"
                             class="w-full"
                             @update:model-value="
@@ -989,7 +993,7 @@
                 <div v-if="editingIndex === index" class="mt-4">
                   <ProfileZoneEditor
                     v-model="editForm.paceZones"
-                    title="Pace Zones"
+                    :title="t('sports_pace_zones')"
                     units="m/s"
                     :display-units="formatPaceUnitSuffix(getPaceUnitForForm(editForm))"
                     icon="i-lucide-gauge"
@@ -1032,7 +1036,7 @@
                   class="p-4 bg-gray-50/50 dark:bg-gray-800/20 rounded-xl"
                 >
                   <div class="text-xs font-bold uppercase text-gray-400 mb-3">
-                    Pace Zones
+                    {{ t('sports_pace_zones') }}
                     <span class="normal-case tracking-normal">
                       ({{ formatPaceUnitSuffix(getPaceUnitForForm(item.content)) }})
                     </span>
@@ -1098,22 +1102,22 @@
                   >
                 </div>
                 <div v-if="sport.maxHr" class="flex justify-between">
-                  <span>Max HR:</span>
+                  <span>{{ t('sports_max_hr_label') }}</span>
                   <span class="font-mono font-medium text-gray-900 dark:text-gray-200"
                     >{{ sport.maxHr }}bpm</span
                   >
                 </div>
                 <div v-if="sport.powerZones" class="flex justify-between col-span-2">
-                  <span>Power Zones:</span>
-                  <span class="font-medium text-primary"
-                    >{{ sport.powerZones.length }} zones detected</span
-                  >
+                  <span>{{ t('sports_power_zones_label') }}</span>
+                  <span class="font-medium text-primary">{{
+                    t('sports_zones_detected', { count: sport.powerZones.length })
+                  }}</span>
                 </div>
                 <div v-if="sport.hrZones" class="flex justify-between col-span-2">
-                  <span>HR Zones:</span>
-                  <span class="font-medium text-primary"
-                    >{{ sport.hrZones.length }} zones detected</span
-                  >
+                  <span>{{ t('sports_hr_zones_label') }}</span>
+                  <span class="font-medium text-primary">{{
+                    t('sports_zones_detected', { count: sport.hrZones.length })
+                  }}</span>
                 </div>
               </div>
             </li>
@@ -1131,7 +1135,7 @@
                 showConfirmModal = false
               }
             "
-            >Cancel</UButton
+            >{{ t('sports_cancel') }}</UButton
           >
           <UButton
             color="primary"
@@ -1140,7 +1144,7 @@
                 void confirmAutodetect()
               }
             "
-            >Apply Changes</UButton
+            >{{ t('sports_apply_changes') }}</UButton
           >
         </div>
       </template>
@@ -1148,14 +1152,18 @@
 
     <UModal
       v-model:open="showWorkoutDetectModal"
-      title="Detect from Workouts"
-      description="Review detected threshold updates from recent workouts before applying."
+      :title="t('sports_detect_button')"
+      :description="t('sports_detect_description')"
     >
       <template #body>
         <div v-if="workoutDetectionResult" class="space-y-4">
           <div class="text-xs text-gray-500 dark:text-gray-400">
-            Analyzed {{ workoutDetectionResult.workoutsAnalyzed }} workouts in last
-            {{ workoutDetectionResult.lookbackDays }} days.
+            {{
+              t('sports_analyzed', {
+                workouts: workoutDetectionResult.workoutsAnalyzed,
+                days: workoutDetectionResult.lookbackDays
+              })
+            }}
           </div>
 
           <div class="space-y-3">
@@ -1189,7 +1197,7 @@
             <div class="border rounded-lg p-3 border-gray-200 dark:border-gray-700">
               <div class="flex items-start justify-between gap-3">
                 <div>
-                  <div class="text-sm font-medium">Max HR</div>
+                  <div class="text-sm font-medium">{{ t('sports_max_hr') }}</div>
                   <div class="text-xs text-gray-500 dark:text-gray-400">
                     {{ formatDetectedDelta('maxHr') }}
                   </div>
@@ -1204,7 +1212,7 @@
             <div class="border rounded-lg p-3 border-gray-200 dark:border-gray-700">
               <div class="flex items-start justify-between gap-3">
                 <div>
-                  <div class="text-sm font-medium">Threshold Pace</div>
+                  <div class="text-sm font-medium">{{ t('sports_threshold_pace') }}</div>
                   <div class="text-xs text-gray-500 dark:text-gray-400">
                     {{ formatDetectedDelta('thresholdPace') }}
                   </div>
@@ -1220,11 +1228,11 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t pt-3 dark:border-gray-800">
             <UCheckbox
               v-model="workoutDetectApply.recalculatePowerZones"
-              label="Recalculate Power Zones from FTP"
+              :label="t('sports_recalculate_power')"
             />
             <UCheckbox
               v-model="workoutDetectApply.recalculateHrZones"
-              label="Recalculate HR Zones from LTHR/Max HR"
+              :label="t('sports_recalculate_hr')"
             />
           </div>
         </div>
@@ -1240,7 +1248,7 @@
               }
             "
           >
-            Cancel
+            {{ t('sports_cancel') }}
           </UButton>
           <UButton
             color="primary"
@@ -1249,7 +1257,7 @@
                 void applyWorkoutDetection()
               }
             "
-            >Apply Selected</UButton
+            >{{ t('sports_apply_selected') }}</UButton
           >
         </div>
       </template>
@@ -1317,7 +1325,7 @@
                   <UInput
                     v-model.number="addForm.ftp"
                     type="number"
-                    placeholder="e.g. 229"
+                    :placeholder="t('sports_example', { value: '229' })"
                     @update:model-value="handleThresholdChange('power', 'add')"
                   />
                 </UFormField>
@@ -1334,7 +1342,7 @@
               <div class="mt-4">
                 <ProfileZoneEditor
                   v-model="addForm.powerZones"
-                  title="Power Zones"
+                  :title="t('zones_title_power')"
                   units="W"
                   icon="i-lucide-zap"
                   icon-color="text-yellow-500"
@@ -1374,7 +1382,7 @@
                   <UInput
                     v-model.number="addForm.lthr"
                     type="number"
-                    placeholder="e.g. 168"
+                    :placeholder="t('sports_example', { value: '168' })"
                     @update:model-value="handleThresholdChange('hr', 'add')"
                   />
                 </UFormField>
@@ -1386,7 +1394,7 @@
                   <UInput
                     v-model.number="addForm.maxHr"
                     type="number"
-                    placeholder="e.g. 185"
+                    :placeholder="t('sports_example', { value: '185' })"
                     @update:model-value="handleThresholdChange('hr', 'add')"
                   />
                 </UFormField>
@@ -1488,7 +1496,7 @@
                     <div class="flex gap-2">
                       <UInput
                         :model-value="addThresholdPaceInput"
-                        placeholder="e.g. 4:10"
+                        :placeholder="t('sports_example', { value: '4:10' })"
                         @update:model-value="onThresholdPaceInputChange('add', $event as string)"
                       />
                       <USelectMenu
@@ -1504,9 +1512,9 @@
                     </div>
                   </UFormField>
                   <UFormField
-                    label="Primary Target Metric"
+                    :label="t('sports_primary_metric')"
                     name="targetPolicy.primaryMetric"
-                    help="Preferred metric for step targeting."
+                    :help="t('sports_primary_metric_help')"
                   >
                     <USelectMenu
                       v-model="addForm.targetPolicy.primaryMetric"
@@ -1516,9 +1524,9 @@
                     />
                   </UFormField>
                   <UFormField
-                    label="Default Target Style"
+                    :label="t('sports_default_target_style')"
                     name="targetPolicy.defaultTargetStyle"
-                    help="Choose how targets are written by default. 'range' creates a min-max zone (recommended for steady work); 'value' creates a single fixed target."
+                    :help="t('sports_default_target_style_help')"
                   >
                     <USelectMenu
                       v-model="addForm.targetPolicy.defaultTargetStyle"
@@ -1527,36 +1535,36 @@
                     />
                   </UFormField>
                   <UFormField
-                    label="Strict Primary Metric"
+                    :label="t('sports_strict_primary')"
                     name="targetPolicy.strictPrimary"
-                    help="Force generation to use only the primary metric when possible, instead of falling back to other metrics."
+                    :help="t('sports_strict_primary_help')"
                   >
                     <div class="h-10 flex items-center">
                       <USwitch v-model="addForm.targetPolicy.strictPrimary" />
                     </div>
                   </UFormField>
                   <UFormField
-                    label="Allow Mixed Targets Per Step"
+                    :label="t('sports_mixed_targets')"
                     name="targetPolicy.allowMixedTargetsPerStep"
-                    help="Allow a single step to include multiple metrics (for example HR + Pace). Disable to keep one metric per step."
+                    :help="t('sports_mixed_targets_help')"
                   >
                     <div class="h-10 flex items-center">
                       <USwitch v-model="addForm.targetPolicy.allowMixedTargetsPerStep" />
                     </div>
                   </UFormField>
                   <UFormField
-                    label="Prefer Ranges for Steady Work"
+                    :label="t('sports_prefer_ranges')"
                     name="targetPolicy.preferRangesForSteady"
-                    help="For endurance/steady blocks, prefer ranges (for example 70-80%) instead of single-point targets."
+                    :help="t('sports_prefer_ranges_help')"
                   >
                     <div class="h-10 flex items-center">
                       <USwitch v-model="addForm.targetPolicy.preferRangesForSteady" />
                     </div>
                   </UFormField>
                   <UFormField
-                    label="HR Target Format"
+                    :label="t('sports_hr_format')"
                     name="targetFormatPolicy.heartRate.mode"
-                    help="How HR targets are represented in steps."
+                    :help="t('sports_hr_format_help')"
                   >
                     <USelectMenu
                       v-model="addForm.targetFormatPolicy.heartRate.mode"
@@ -1565,9 +1573,9 @@
                     />
                   </UFormField>
                   <UFormField
-                    label="Power Target Format"
+                    :label="t('sports_power_format')"
                     name="targetFormatPolicy.power.mode"
-                    help="How power targets are represented in steps."
+                    :help="t('sports_power_format_help')"
                   >
                     <USelectMenu
                       v-model="addForm.targetFormatPolicy.power.mode"
@@ -1576,9 +1584,9 @@
                     />
                   </UFormField>
                   <UFormField
-                    label="Pace Target Format"
+                    :label="t('sports_pace_format')"
                     name="targetFormatPolicy.pace.mode"
-                    help="How pace targets are represented in steps."
+                    :help="t('sports_pace_format_help')"
                   >
                     <USelectMenu
                       v-model="addForm.targetFormatPolicy.pace.mode"
@@ -1587,9 +1595,9 @@
                     />
                   </UFormField>
                   <UFormField
-                    label="Cadence Target Format"
+                    :label="t('sports_cadence_format')"
                     name="targetFormatPolicy.cadence.mode"
-                    help="Choose if cadence is omitted, single RPM, or RPM range."
+                    :help="t('sports_cadence_format_help')"
                   >
                     <USelectMenu
                       v-model="addForm.targetFormatPolicy.cadence.mode"
@@ -1627,7 +1635,7 @@
                 <div class="pt-4">
                   <ProfileZoneEditor
                     v-model="addForm.paceZones"
-                    title="Pace Zones"
+                    :title="t('sports_pace_zones')"
                     units="m/s"
                     :display-units="formatPaceUnitSuffix(getPaceUnitForForm(addForm))"
                     icon="i-lucide-gauge"
@@ -1677,7 +1685,7 @@
                     showAddModal = false
                   }
                 "
-                >Cancel</UButton
+                >{{ t('sports_cancel') }}</UButton
               >
               <UButton type="submit" color="primary">{{ t('sports_button_create') }}</UButton>
             </div>
@@ -1784,7 +1792,7 @@
     })
 
     return sorted.map((s, i) => ({
-      label: s.name || (s.isDefault ? 'Default Profile' : s.types.join(', ')),
+      label: s.name || (s.isDefault ? t.value('sports_default_profile') : s.types.join(', ')),
       icon: isImplausibleThresholdPace(s)
         ? 'i-lucide-triangle-alert'
         : s.isDefault
@@ -2030,11 +2038,11 @@
 
     const itemToDelete = item.content
     if (itemToDelete.isDefault) {
-      alert('Cannot delete the default profile.')
+      alert(t.value('sports_error_delete_default'))
       return
     }
 
-    if (confirm('Are you sure you want to remove this sport profile?')) {
+    if (confirm(t.value('sports_confirm_delete'))) {
       const newSettings = props.settings.filter(
         (s) =>
           s !== itemToDelete &&
@@ -2094,10 +2102,11 @@
     })
 
     toast.add({
-      title: 'Settings Copied',
-      description: `Copied settings from ${
-        sourceProfile.name || sourceProfile.types?.join(', ') || 'another profile'
-      }. Review and save changes.`,
+      title: t.value('sports_toast_settings_copied_title'),
+      description: t.value('sports_toast_settings_copied_desc', {
+        name:
+          sourceProfile.name || sourceProfile.types?.join(', ') || t.value('sports_another_profile')
+      }),
       color: 'primary'
     })
   }
@@ -2114,7 +2123,7 @@
 
     return [
       otherSports.map((s) => ({
-        label: s.name || (s.isDefault ? 'Default Profile' : s.types.join(', ')),
+        label: s.name || (s.isDefault ? t.value('sports_default_profile') : s.types.join(', ')),
         icon: isImplausibleThresholdPace(s)
           ? 'i-lucide-triangle-alert'
           : s.isDefault
@@ -2388,36 +2397,36 @@
   }
 
   function formatMetricTarget(metric?: string): string {
-    if (metric === 'heartRate') return 'Heart Rate'
-    if (metric === 'power') return 'Power'
-    if (metric === 'pace') return 'Pace'
+    if (metric === 'heartRate') return t.value('sports_metric_heart_rate')
+    if (metric === 'power') return t.value('sports_metric_power')
+    if (metric === 'pace') return t.value('sports_metric_pace')
     if (metric === 'rpe') return 'RPE'
-    return 'Power'
+    return t.value('sports_metric_power')
   }
 
   function formatTargetStyle(style?: string): string {
-    return style === 'value' ? 'Single Value' : 'Range'
+    return style === 'value' ? t.value('sports_style_value') : t.value('sports_style_range')
   }
 
   function formatTargetFormat(kind: 'hr' | 'power' | 'pace' | 'cadence', mode?: string): string {
     if (kind === 'hr') {
-      if (mode === 'percentMaxHr') return '% Max HR'
-      if (mode === 'zone') return 'Zone'
+      if (mode === 'percentMaxHr') return t.value('sports_format_max_hr')
+      if (mode === 'zone') return t.value('sports_format_zone')
       if (mode === 'bpm') return 'BPM'
       return '% LTHR'
     }
     if (kind === 'power') {
-      if (mode === 'zone') return 'Zone'
-      if (mode === 'watts') return 'Watts'
+      if (mode === 'zone') return t.value('sports_format_zone')
+      if (mode === 'watts') return t.value('sports_format_watts')
       return '% FTP'
     }
     if (kind === 'pace') {
-      if (mode === 'zone') return 'Zone'
-      if (mode === 'absolutePace') return 'Absolute Pace'
-      return '% Pace'
+      if (mode === 'zone') return t.value('sports_format_zone')
+      if (mode === 'absolutePace') return t.value('sports_format_absolute_pace')
+      return t.value('sports_format_pace_pct')
     }
-    if (mode === 'none') return 'None'
-    if (mode === 'rpmRange') return 'RPM Range'
+    if (mode === 'none') return t.value('sports_format_none')
+    if (mode === 'rpmRange') return t.value('sports_format_rpm_range')
     return 'RPM'
   }
 
@@ -2445,18 +2454,20 @@
 
   function formatDetectedDelta(metric: 'ftp' | 'lthr' | 'maxHr' | 'thresholdPace') {
     const d = workoutDetectionResult.value?.detections?.[metric]
-    if (!d) return 'No data'
+    if (!d) return t.value('sports_detect_no_data')
 
-    if (!d.available) return d.reason || 'No suitable data found.'
+    if (!d.available) return d.reason || t.value('sports_detect_not_found')
 
     const oldText = formatDetectedMetricValue(metric, d.oldValue)
     const newText = formatDetectedMetricValue(metric, d.newValue)
     const confidence =
-      typeof d.confidence === 'number' ? ` (${Math.round(d.confidence * 100)}% confidence)` : ''
+      typeof d.confidence === 'number'
+        ? ` ${t.value('sports_detect_confidence', { percent: Math.round(d.confidence * 100) })}`
+        : ''
 
     if (!d.detected) {
       if (d.reason) return d.reason
-      return `No improvement detected: ${oldText} -> ${newText}${confidence}`
+      return `${t.value('sports_detect_no_improvement', { oldValue: oldText, newValue: newText })}${confidence}`
     }
 
     return `${oldText} -> ${newText}${confidence}`
@@ -2465,8 +2476,8 @@
   async function detectFromWorkouts(sport: any) {
     if (!sport?.id) {
       toast.add({
-        title: 'Save Profile First',
-        description: 'Save this sport profile before running workout-based detection.',
+        title: t.value('sports_toast_save_first_title'),
+        description: t.value('sports_toast_save_first_desc'),
         color: 'warning'
       })
       return
@@ -2494,16 +2505,15 @@
 
       if (!result?.detectedAny) {
         toast.add({
-          title: 'No Updates Found',
-          description:
-            'No stronger workout-derived thresholds were detected in the lookback window.',
+          title: t.value('sports_toast_no_updates_title'),
+          description: t.value('sports_toast_no_updates_desc'),
           color: 'neutral'
         })
       }
     } catch (error: any) {
       toast.add({
-        title: 'Detection Failed',
-        description: error.message || 'Could not detect thresholds from workouts.',
+        title: t.value('sports_toast_detect_failed_title'),
+        description: error.message || t.value('sports_toast_detect_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -2560,8 +2570,8 @@
 
     if (!appliedAny) {
       toast.add({
-        title: 'Nothing Applied',
-        description: 'No detected updates were selected.',
+        title: t.value('sports_toast_nothing_title'),
+        description: t.value('sports_toast_nothing_desc'),
         color: 'warning'
       })
       return
@@ -2570,8 +2580,8 @@
     emit('update:settings', newSettings)
     showWorkoutDetectModal.value = false
     toast.add({
-      title: 'Detected Updates Applied',
-      description: 'Sport profile thresholds were updated from workout-derived detections.',
+      title: t.value('sports_toast_applied_title'),
+      description: t.value('sports_toast_applied_desc'),
       color: 'success'
     })
   }
@@ -2596,28 +2606,27 @@
         // Detected changes in basic settings but not sport settings
         // Notify user to check Basic Settings tab
         toast.add({
-          title: 'Basic Settings Found',
-          description:
-            'Updates found for basic profile stats. Switch to the Basic Settings tab to review.',
+          title: t.value('sports_toast_autodetect_basic_title'),
+          description: t.value('sports_toast_autodetect_basic_desc'),
           color: 'primary',
           actions: [
             {
-              label: 'Switch Tab',
+              label: t.value('sports_toast_autodetect_basic_action'),
               onClick: () => emit('autodetect', null) // Signal parent to maybe switch tab? Or just let user do it
             }
           ]
         })
       } else {
         toast.add({
-          title: 'No Updates Found',
-          description: response.message || 'Your sport profiles are already in sync.',
+          title: t.value('sports_toast_autodetect_none_title'),
+          description: response.message || t.value('sports_toast_autodetect_none_desc'),
           color: 'neutral'
         })
       }
     } catch (error: any) {
       toast.add({
-        title: 'Autodetect Failed',
-        description: error.message || 'Failed to sync with apps.',
+        title: t.value('sports_toast_autodetect_failed_title'),
+        description: error.message || t.value('sports_toast_autodetect_failed_desc'),
         color: 'error'
       })
     } finally {

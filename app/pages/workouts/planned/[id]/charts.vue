@@ -15,12 +15,12 @@
                   }
                 "
               >
-                Back
+                {{ t('detail_back') }}
               </UButton>
             </div>
           </template>
           <template #title>
-            <span>{{ workout?.title || 'Planned Workout Charts' }}</span>
+            <span>{{ workout?.title || t('charts_title') }}</span>
           </template>
           <template #right>
             <UButton
@@ -35,7 +35,7 @@
                 }
               "
             >
-              View
+              {{ t('charts_view') }}
             </UButton>
           </template>
         </UDashboardNavbar>
@@ -56,15 +56,15 @@
             <h3 class="text-lg font-semibold text-gray-900 dark:text-white">
               {{
                 loadError?.statusCode === 404 || (!loadError && !workout)
-                  ? 'Workout not found'
-                  : 'Failed to load workout'
+                  ? t('charts_not_found')
+                  : t('charts_load_failed')
               }}
             </h3>
             <p class="text-sm text-gray-500 dark:text-gray-400 max-w-md mx-auto">
               {{
                 loadError?.statusCode === 404 || (!loadError && !workout)
-                  ? "The planned workout you're looking for doesn't exist."
-                  : loadError?.message || 'Something went wrong while loading this workout.'
+                  ? t('detail_missing')
+                  : loadError?.message || t('detail_load_error')
               }}
             </p>
             <div class="flex items-center justify-center gap-3">
@@ -77,7 +77,7 @@
                   }
                 "
               >
-                Retry
+                {{ t('detail_retry') }}
               </UButton>
               <UButton
                 color="neutral"
@@ -88,7 +88,7 @@
                   }
                 "
               >
-                Go Back
+                {{ t('detail_go_back') }}
               </UButton>
             </div>
           </div>
@@ -119,12 +119,19 @@
                     class="px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-950 border border-gray-100 dark:border-gray-800 text-center min-w-[132px]"
                   >
                     <div class="text-[10px] font-black uppercase tracking-[0.2em] text-primary-500">
-                      {{ formatDateUTC(workout.date, 'EEEE') }}
+                      {{ formatLocalizedDate(workout.date, { weekday: 'long', timeZone: 'UTC' }) }}
                     </div>
                     <div
                       class="text-sm font-black text-gray-900 dark:text-white uppercase tracking-tight"
                     >
-                      {{ formatDateUTC(workout.date, 'MMMM d, yyyy') }}
+                      {{
+                        formatLocalizedDate(workout.date, {
+                          month: 'long',
+                          day: 'numeric',
+                          year: 'numeric',
+                          timeZone: 'UTC'
+                        })
+                      }}
                     </div>
                   </div>
                   <UButton
@@ -149,10 +156,18 @@
                   {{ workout.type }}
                 </UBadge>
                 <UBadge color="primary" variant="subtle" class="font-bold uppercase tracking-wide">
-                  Preference: {{ preference }}
+                  {{ t('charts_preference') }} {{ t(`charts_pref_${preference}`) }}
                 </UBadge>
                 <UBadge color="neutral" variant="subtle" class="font-bold uppercase tracking-wide">
-                  {{ formatDateUTC(workout.date, 'EEEE, MMMM d, yyyy') }}
+                  {{
+                    formatLocalizedDate(workout.date, {
+                      weekday: 'long',
+                      month: 'long',
+                      day: 'numeric',
+                      year: 'numeric',
+                      timeZone: 'UTC'
+                    })
+                  }}
                 </UBadge>
               </div>
 
@@ -170,7 +185,7 @@
             >
               <div class="mb-4">
                 <div class="text-xs font-black uppercase tracking-[0.18em] text-gray-400">
-                  Mini Charts
+                  {{ t('charts_mini') }}
                 </div>
               </div>
 
@@ -182,7 +197,7 @@
                     <div class="flex items-center gap-2">
                       <UIcon name="i-heroicons-light-bulb" class="w-5 h-5 text-primary-500" />
                       <div class="text-sm font-bold tracking-tight uppercase">
-                        Training Recommendation
+                        {{ t('charts_recommendation') }}
                       </div>
                     </div>
                   </div>
@@ -195,14 +210,14 @@
                         <span
                           class="text-[10px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest"
                         >
-                          Today&apos;s Plan
+                          {{ t('charts_todays_plan') }}
                         </span>
                         <UButton
                           size="xs"
                           color="neutral"
                           variant="ghost"
                           icon="i-heroicons-sparkles"
-                          label="New"
+                          :label="t('charts_new')"
                           class="-my-1 h-6 text-[10px]"
                           disabled
                         />
@@ -270,7 +285,7 @@
                   <div
                     class="text-[10px] font-black uppercase tracking-[0.18em] text-gray-400 mb-3"
                   >
-                    Today&apos;s Plan
+                    {{ t('charts_todays_plan') }}
                   </div>
                   <div
                     class="relative w-32 h-12 opacity-15 dark:opacity-25 pointer-events-none -mb-1 translate-y-1"
@@ -289,7 +304,7 @@
                   <div
                     class="text-[10px] font-black uppercase tracking-[0.18em] text-gray-400 mb-3"
                   >
-                    Calendar Size
+                    {{ t('charts_calendar_size') }}
                   </div>
                   <MiniWorkoutChart
                     :workout="workout"
@@ -305,7 +320,7 @@
                   <div
                     class="text-[10px] font-black uppercase tracking-[0.18em] text-gray-400 mb-3"
                   >
-                    Card Size
+                    {{ t('charts_card_size') }}
                   </div>
                   <MiniWorkoutChart
                     :workout="workout"
@@ -321,7 +336,7 @@
                   <div
                     class="text-[10px] font-black uppercase tracking-[0.18em] text-gray-400 mb-3"
                   >
-                    Wide Preview
+                    {{ t('charts_wide') }}
                   </div>
                   <MiniWorkoutChart
                     :workout="workout"
@@ -338,7 +353,7 @@
             >
               <div class="mb-4">
                 <div class="text-xs font-black uppercase tracking-[0.18em] text-gray-400">
-                  Full Chart
+                  {{ t('charts_full') }}
                 </div>
               </div>
 
@@ -363,8 +378,8 @@
     <UModal
       v-if="showViewModal"
       v-model:open="showViewModal"
-      title="Workout View"
-      description="Preview the Intervals.icu description and inspect the raw planned workout JSON."
+      :title="t('detail_view_title')"
+      :description="t('detail_view_desc')"
     >
       <template #body>
         <div class="p-6 space-y-4">
@@ -386,7 +401,7 @@
             <pre
               v-else
               class="text-xs whitespace-pre-wrap break-words max-h-[60vh] overflow-auto rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 p-3 text-gray-800 dark:text-gray-100"
-              >{{ intervalsPreviewText || 'No Intervals.icu description available.' }}</pre>
+              >{{ intervalsPreviewText || t('detail_no_description') }}</pre>
             <div class="flex justify-end">
               <UButton
                 size="xs"
@@ -400,7 +415,7 @@
                   }
                 "
               >
-                Copy Text
+                {{ t('detail_copy_text') }}
               </UButton>
             </div>
           </div>
@@ -421,7 +436,7 @@
                   }
                 "
               >
-                Copy JSON
+                {{ t('detail_copy_json') }}
               </UButton>
             </div>
           </div>
@@ -442,6 +457,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import WorkoutChart from '~/components/workouts/WorkoutChart.vue'
   import WorkoutRunChart from '~/components/workouts/WorkoutRunChart.vue'
@@ -452,6 +468,9 @@
     resolveWorkoutChartSportSettings
   } from '~/utils/workoutChartContext'
 
+  const { t } = useTranslate('planned-workout')
+  const { formatLocalizedDate } = useLocalizedDate()
+
   definePageMeta({
     middleware: 'auth',
     layout: 'default'
@@ -459,7 +478,6 @@
 
   const route = useRoute()
   const toast = useToast()
-  const { formatDateUTC } = useFormat()
 
   // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
   const requestFetch = useRequestFetch() as any
@@ -487,7 +505,7 @@
 
   const workout = computed(() => workoutResponse.value?.workout || null)
 
-  useHead({ title: () => workout.value?.title || 'Planned workout charts' })
+  useHead({ title: () => workout.value?.title || t.value('charts_meta_title') })
 
   const allSportSettings = computed(() => profile.value?.profile?.sportSettings || [])
   const { previousWorkout, nextWorkout } = usePlannedWorkoutNeighbors(
@@ -498,10 +516,10 @@
   const intervalsPreviewText = ref('')
   const viewPreviewError = ref('')
   const viewTab = ref('intervals')
-  const viewTabs = [
+  const viewTabs = computed(() => [
     { label: 'Intervals.icu', value: 'intervals' },
-    { label: 'Raw JSON', value: 'raw' }
-  ]
+    { label: t.value('detail_raw_json'), value: 'raw' }
+  ])
   const plannedWorkoutRawJson = computed(() => JSON.stringify(workout.value || {}, null, 2))
 
   const applicableSettings = computed(() => {
@@ -554,7 +572,7 @@
       )) as { intervalsDescription: string }
       intervalsPreviewText.value = response?.intervalsDescription || ''
     } catch (error: any) {
-      viewPreviewError.value = error?.data?.message || 'Failed to load Intervals.icu preview.'
+      viewPreviewError.value = error?.data?.message || t.value('detail_preview_load_failed')
     } finally {
       loadingViewPreview.value = false
     }
@@ -566,17 +584,20 @@
     try {
       await navigator.clipboard.writeText(text)
       toast.add({
-        title: kind === 'intervals' ? 'Text Copied' : 'JSON Copied',
+        title:
+          kind === 'intervals'
+            ? t.value('detail_toast_text_copied')
+            : t.value('detail_toast_json_copied'),
         description:
           kind === 'intervals'
-            ? 'Intervals.icu description copied to clipboard.'
-            : 'Raw planned workout JSON copied to clipboard.',
+            ? t.value('detail_toast_text_copied_desc')
+            : t.value('detail_toast_json_copied_desc'),
         color: 'success'
       })
     } catch {
       toast.add({
-        title: 'Copy Failed',
-        description: 'Unable to copy to clipboard.',
+        title: t.value('detail_toast_copy_failed'),
+        description: t.value('detail_toast_copy_failed_desc'),
         color: 'error'
       })
     }

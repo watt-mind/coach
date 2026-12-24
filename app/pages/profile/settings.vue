@@ -11,7 +11,7 @@
         <LayoutMobileToolbarTabs
           :items="tabs"
           :active-id="activeTab"
-          select-label="Profile settings sections"
+          :select-label="t('settings_page_sections_label')"
           @select="setActiveTab"
         />
       </UDashboardToolbar>
@@ -75,16 +75,13 @@
                 color="warning"
                 variant="soft"
                 icon="i-heroicons-exclamation-triangle"
-                title="Overlapping sport profiles detected"
+                :title="t('settings_page_overlap_title')"
                 :close="{ color: 'warning', variant: 'link' }"
                 @update:open="dismissSportOverlapAlert"
               >
                 <template #description>
                   <p>
-                    More than one sport-specific profile matches the same activity types:
-                    <span class="font-semibold">{{ sportOverlapSummary }}</span
-                    >. This can lead to unexpected zone or targeting choices during workout
-                    generation and sync.
+                    {{ t('settings_page_overlap_description', { summary: sportOverlapSummary }) }}
                   </p>
                 </template>
               </UAlert>
@@ -125,8 +122,8 @@
 
   <UModal
     v-model:open="showSportSettingsWarningModal"
-    title="Check Sport Settings"
-    description="Some sport profiles are missing values that can affect workout target generation."
+    :title="t('settings_page_warning_title')"
+    :description="t('settings_page_warning_description')"
   >
     <template #body>
       <div class="p-6 space-y-4">
@@ -134,8 +131,8 @@
           color="warning"
           variant="soft"
           icon="i-heroicons-exclamation-triangle"
-          title="You can still save these settings"
-          description="These are warnings, not blocking errors. Continue editing to fix them now, or save anyway and update them later."
+          :title="t('settings_page_warning_alert_title')"
+          :description="t('settings_page_warning_alert_description')"
         />
 
         <div class="space-y-3">
@@ -172,7 +169,7 @@
             }
           "
         >
-          Continue Editing
+          {{ t('settings_page_continue_editing') }}
         </UButton>
         <UButton
           color="warning"
@@ -183,7 +180,7 @@
             }
           "
         >
-          Save Anyway
+          {{ t('settings_page_save_anyway') }}
         </UButton>
       </div>
     </template>
@@ -439,15 +436,15 @@
         body: { availability: updatedAvailability }
       })
       toast.add({
-        title: 'Schedule Saved',
-        description: 'Your training availability has been updated',
+        title: t.value('settings_page_toast_schedule_title'),
+        description: t.value('settings_page_toast_schedule_description'),
         color: 'success'
       })
       await refreshAvailability()
     } catch (error: any) {
       toast.add({
-        title: 'Error',
-        description: error.data?.message || 'Failed to save availability',
+        title: t.value('settings_page_toast_error'),
+        description: error.data?.message || t.value('settings_page_toast_availability_failed'),
         color: 'error'
       })
     } finally {
@@ -504,8 +501,8 @@
       await userStore.fetchProfile(true)
 
       toast.add({
-        title: 'Profile Updated',
-        description: 'Your settings have been saved.',
+        title: t.value('settings_page_toast_profile_title'),
+        description: t.value('settings_page_toast_profile_description'),
         color: 'success'
       })
     } catch (error: any) {
@@ -519,14 +516,16 @@
       })
 
       const errorMessage =
-        error.data?.statusMessage || error.message || 'Failed to save profile settings.'
+        error.data?.statusMessage || error.message || t.value('settings_page_toast_profile_failed')
       const validationErrors = error.data?.data
         ?.map((e: any) => `${e.path.join('.')}: ${e.message}`)
         .join(', ')
 
       toast.add({
-        title: 'Update Failed',
-        description: validationErrors ? `Invalid input: ${validationErrors}` : errorMessage,
+        title: t.value('settings_page_toast_update_failed'),
+        description: validationErrors
+          ? t.value('settings_page_toast_invalid_input', { errors: validationErrors })
+          : errorMessage,
         color: 'error'
       })
     } finally {
@@ -554,8 +553,8 @@
       })
 
       toast.add({
-        title: 'Profile Updated',
-        description: 'Your settings and sport-specific zones have been synced.',
+        title: t.value('settings_page_toast_profile_title'),
+        description: t.value('settings_page_toast_synced_description'),
         color: 'success'
       })
 
@@ -572,8 +571,8 @@
         payload: updatePayload
       })
       toast.add({
-        title: 'Update Failed',
-        description: 'Failed to save synced settings.',
+        title: t.value('settings_page_toast_update_failed'),
+        description: t.value('settings_page_toast_sync_failed'),
         color: 'error'
       })
     }
@@ -657,7 +656,7 @@
     sportOverlapGroups.value
       .map((group) => {
         const profileNames = group.settings
-          .map((setting: any) => setting.name || 'Unnamed profile')
+          .map((setting: any) => setting.name || t.value('settings_page_unnamed_profile'))
           .join(', ')
         return `${group.type} (${profileNames})`
       })
@@ -679,7 +678,7 @@
     if (metric === 'power') return 'power'
     if (metric === 'heartRate') return 'heart rate'
     if (metric === 'rpe') return 'RPE'
-    return 'target'
+    return t.value('settings_page_metric_target')
   }
 
   function buildSportSettingsWarnings(updatedSettings: any[]) {
@@ -691,8 +690,8 @@
           (Array.isArray(setting?.types) && setting.types.length > 0
             ? setting.types.join(', ')
             : setting?.isDefault
-              ? 'Default Profile'
-              : `Sport Profile ${index + 1}`)
+              ? t.value('settings_page_default_profile')
+              : t.value('settings_page_numbered_profile', { number: index + 1 }))
 
         const primaryMetric = setting?.targetPolicy?.primaryMetric || null
         const paceMode = setting?.targetFormatPolicy?.pace?.mode || null
@@ -707,42 +706,30 @@
         const hasHrZones = Array.isArray(setting?.hrZones) && setting.hrZones.length > 0
 
         if (primaryMetric === 'pace' && !hasThresholdPace) {
-          issues.push(
-            'Primary target metric is pace, but threshold pace is missing. Pace-based generation and zones may be inaccurate.'
-          )
+          issues.push(t.value('settings_page_issue_pace_missing'))
         }
 
         if (
           (primaryMetric === 'pace' || paceMode === 'zone' || paceMode === 'absolutePace') &&
           !hasThresholdPace
         ) {
-          issues.push(
-            'Pace targets are enabled, but threshold pace is not set. Add a threshold pace if you want reliable pace prescriptions.'
-          )
+          issues.push(t.value('settings_page_issue_pace_targets'))
         }
 
         if ((primaryMetric === 'pace' || paceMode === 'zone') && !hasPaceZones) {
-          issues.push(
-            'Pace zones are missing. Zone-based pace targets may not behave the way you expect until pace zones are configured.'
-          )
+          issues.push(t.value('settings_page_issue_pace_zones'))
         }
 
         if (primaryMetric === 'power' && !hasFtp) {
-          issues.push(
-            'Primary target metric is power, but FTP is missing. Power-based workout targets will not be calibrated correctly.'
-          )
+          issues.push(t.value('settings_page_issue_ftp_missing'))
         }
 
         if ((primaryMetric === 'power' || powerMode === 'zone') && !hasPowerZones) {
-          issues.push(
-            'Power zones are missing. If you use zone-based power targets, add FTP or power zones first.'
-          )
+          issues.push(t.value('settings_page_issue_power_zones'))
         }
 
         if (primaryMetric === 'heartRate' && !hasLthr && !hasMaxHr) {
-          issues.push(
-            'Primary target metric is heart rate, but both LTHR and max HR are missing. Heart-rate targets will be weak or fallback-based.'
-          )
+          issues.push(t.value('settings_page_issue_hr_missing'))
         }
 
         if (
@@ -751,13 +738,15 @@
           !hasLthr &&
           !hasMaxHr
         ) {
-          issues.push(
-            'Heart-rate zones are missing. Add LTHR or max HR if you want reliable HR-based targets.'
-          )
+          issues.push(t.value('settings_page_issue_hr_zones'))
         }
 
         if (primaryMetric && !['pace', 'power', 'heartRate', 'rpe'].includes(primaryMetric)) {
-          issues.push(`Primary metric "${normalizeMetricLabel(primaryMetric)}" is not recognized.`)
+          issues.push(
+            t.value('settings_page_issue_unknown_metric', {
+              metric: normalizeMetricLabel(primaryMetric)
+            })
+          )
         }
 
         if (!issues.length) return null
@@ -784,8 +773,10 @@
 
     for (const [type, settings] of overlapGroups.entries()) {
       if (settings.length <= 1) continue
-      const names = settings.map((setting: any) => setting?.name || 'Unnamed profile').join(', ')
-      const overlapMessage = `${type} is covered by multiple sport profiles (${names}). This can lead to unexpected zone or target-policy selection during generation and sync.`
+      const names = settings
+        .map((setting: any) => setting?.name || t.value('settings_page_unnamed_profile'))
+        .join(', ')
+      const overlapMessage = t.value('settings_page_issue_overlap', { type, names })
 
       for (const setting of settings) {
         const warningId = String(
@@ -805,7 +796,7 @@
             setting?.name ||
             (Array.isArray(setting?.types) && setting.types.length > 0
               ? setting.types.join(', ')
-              : 'Sport Profile'),
+              : t.value('settings_page_sport_profile')),
           issues: [overlapMessage]
         })
       }
@@ -841,8 +832,8 @@
       await userStore.fetchProfile(true)
 
       toast.add({
-        title: 'Settings Saved',
-        description: 'Sport settings updated successfully.',
+        title: t.value('settings_page_toast_sports_title'),
+        description: t.value('settings_page_toast_sports_description'),
         color: 'success'
       })
       pendingSportSettingsSave.value = null
@@ -857,8 +848,8 @@
         payload: { sportSettings: updatedSettings }
       })
       toast.add({
-        title: 'Update Failed',
-        description: 'Failed to save sport settings.',
+        title: t.value('settings_page_toast_update_failed'),
+        description: t.value('settings_page_toast_sports_failed'),
         color: 'error'
       })
     } finally {
@@ -888,13 +879,13 @@
     await persistSportSettings(updatedSettings)
   }
 
-  useHead({
-    title: 'Profile Settings',
+  useHead(() => ({
+    title: t.value('settings_page_meta_title'),
     meta: [
       {
         name: 'description',
-        content: 'Manage your personal details, physical metrics, and custom training zones.'
+        content: t.value('settings_page_meta_description')
       }
     ]
-  })
+  }))
 </script>

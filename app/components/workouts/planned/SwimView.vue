@@ -8,7 +8,7 @@
     ]"
   >
     <div class="flex justify-between items-center mb-4">
-      <h3 class="text-lg font-semibold">Swim Session</h3>
+      <h3 class="text-lg font-semibold">{{ t('view_swim_session') }}</h3>
       <div class="flex gap-2">
         <UButton
           size="sm"
@@ -21,7 +21,7 @@
             }
           "
         >
-          View
+          {{ t('view_view') }}
         </UButton>
         <UButton
           size="sm"
@@ -34,7 +34,7 @@
             }
           "
         >
-          Adjust
+          {{ t('view_adjust') }}
         </UButton>
         <UButton
           size="sm"
@@ -48,7 +48,7 @@
             }
           "
         >
-          Edit
+          {{ t('view_edit') }}
         </UButton>
         <UButton
           size="sm"
@@ -62,7 +62,7 @@
             }
           "
         >
-          Regenerate
+          {{ t('detail_regenerate') }}
         </UButton>
       </div>
     </div>
@@ -72,8 +72,8 @@
         <UTabs
           v-model="activeTab"
           :items="[
-            { label: 'Steps', value: 'view', icon: 'i-heroicons-list-bullet' },
-            { label: 'Edit', value: 'edit', icon: 'i-heroicons-pencil-square' }
+            { label: t('view_tab_steps'), value: 'view', icon: 'i-heroicons-list-bullet' },
+            { label: t('view_edit'), value: 'edit', icon: 'i-heroicons-pencil-square' }
           ]"
           size="xs"
           :ui="{ list: 'w-auto' }"
@@ -99,7 +99,7 @@
                 formatDuration(step.durationSeconds || step.duration)
               }}</span>
               <span class="mx-2">•</span>
-              <span>{{ step.description || 'Steady' }}</span>
+              <span>{{ step.description || t('view_steady') }}</span>
             </div>
           </div>
         </div>
@@ -111,13 +111,17 @@
           @cancel="activeTab = 'view'"
         />
       </div>
-      <div v-else class="text-center py-8 text-muted">No structured swim steps available.</div>
+      <div v-else class="text-center py-8 text-muted">{{ t('view_no_swim_steps') }}</div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
   import WorkoutStepsEditor from './WorkoutStepsEditor.vue'
+
+  const { t } = useTranslate('planned-workout')
   const props = defineProps<{
     workout: any
     generating?: boolean

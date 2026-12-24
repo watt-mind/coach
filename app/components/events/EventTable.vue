@@ -4,12 +4,12 @@
   >
     <div v-if="loading" class="p-8 text-center text-gray-600 dark:text-gray-400">
       <UIcon name="i-lucide-loader-2" class="size-8 animate-spin mx-auto mb-2" />
-      Loading events...
+      {{ t('table_loading') }}
     </div>
 
     <div v-else-if="events.length === 0" class="p-8 text-center text-gray-600 dark:text-gray-400">
       <UIcon name="i-lucide-flag" class="size-12 mx-auto mb-4 opacity-20" />
-      <p>No events found. Add your first race or event to get started.</p>
+      <p>{{ t('table_empty') }}</p>
       <UButton
         class="mt-4 font-bold"
         color="primary"
@@ -22,7 +22,7 @@
           }
         "
       >
-        Add Event
+        {{ t('table_add') }}
       </UButton>
     </div>
 
@@ -34,47 +34,47 @@
               <th
                 class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
               >
-                Date
+                {{ t('table_date') }}
               </th>
               <th
                 class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
               >
-                Event
+                {{ t('table_event') }}
               </th>
               <th
                 class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
               >
-                Days
+                {{ t('table_days') }}
               </th>
               <th
                 class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
               >
-                Type
+                {{ t('table_type') }}
               </th>
               <th
                 class="px-6 py-3 text-center text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
               >
-                Priority
+                {{ t('table_priority') }}
               </th>
               <th
                 class="hidden md:table-cell px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
               >
-                Profile
+                {{ t('table_profile') }}
               </th>
               <th
                 class="hidden lg:table-cell px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
               >
-                Location
+                {{ t('table_location') }}
               </th>
               <th
                 class="hidden xl:table-cell px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
               >
-                Goals
+                {{ t('table_goals') }}
               </th>
               <th
                 class="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
               >
-                Actions
+                {{ t('table_actions') }}
               </th>
             </tr>
           </thead>
@@ -119,25 +119,27 @@
                   v-if="daysUntil(event.date) > 0"
                   class="font-mono font-bold text-amber-600 dark:text-amber-400"
                 >
-                  {{ daysUntil(event.date) }}d
+                  {{ t('table_days_left', { count: daysUntil(event.date) }) }}
                 </span>
                 <span
                   v-else
                   class="text-green-600 dark:text-green-400 flex items-center gap-1 text-xs"
                 >
                   <UIcon name="i-heroicons-check-circle" class="w-4 h-4" />
-                  Done
+                  {{ t('table_done') }}
                 </span>
               </td>
               <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
                 <div class="flex flex-col">
-                  <span>{{ event.type }}</span>
-                  <span v-if="event.subType" class="text-xs text-muted">{{ event.subType }}</span>
+                  <span>{{ eventTypeLabel(t, event.type) }}</span>
+                  <span v-if="event.subType" class="text-xs text-muted">{{
+                    eventTypeLabel(t, event.subType)
+                  }}</span>
                 </div>
                 <span
                   v-if="event.isVirtual"
                   class="mt-1 inline-block text-[10px] bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200 px-1 rounded uppercase font-bold w-fit"
-                  >Virtual</span
+                  >{{ t('table_virtual') }}</span
                 >
               </td>
               <td class="px-6 py-4 whitespace-nowrap text-center">
@@ -152,9 +154,12 @@
                   <span v-if="event.distance" class="font-medium text-gray-900 dark:text-white"
                     >{{ eventDistanceValue(event.distance) }} {{ distanceUnit }}</span
                   >
-                  <span v-if="event.elevation" class="text-xs"
-                    >{{ elevationValue(event.elevation) }} {{ elevationUnit }} elev.</span
-                  >
+                  <span v-if="event.elevation" class="text-xs">{{
+                    t('table_elevation', {
+                      value: elevationValue(event.elevation),
+                      unit: elevationUnit
+                    })
+                  }}</span>
                   <span v-if="event.expectedDuration" class="text-xs"
                     >{{ event.expectedDuration }} h</span
                   >
@@ -177,7 +182,7 @@
                   <span
                     v-if="!event.goals || event.goals.length === 0"
                     class="text-xs text-gray-400 italic"
-                    >No goals linked</span
+                    >{{ t('table_no_goals') }}</span
                   >
                 </div>
               </td>
@@ -189,7 +194,7 @@
                     variant="ghost"
                     size="sm"
                     class="size-11 min-h-11 min-w-11"
-                    aria-label="Edit event"
+                    :aria-label="t('table_edit_aria')"
                     @click="
                       () => {
                         void $emit('edit', event)
@@ -202,7 +207,7 @@
                     variant="ghost"
                     size="sm"
                     class="size-11 min-h-11 min-w-11"
-                    aria-label="Delete event"
+                    :aria-label="t('table_delete_aria')"
                     @click="
                       () => {
                         void $emit('delete', event)
@@ -239,16 +244,17 @@
               </p>
               <h3 class="mt-1 font-bold text-gray-900 dark:text-white">{{ event.title }}</h3>
               <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
-                {{ event.type }}<span v-if="event.subType"> · {{ event.subType }}</span>
+                {{ eventTypeLabel(t, event.type)
+                }}<span v-if="event.subType"> · {{ eventTypeLabel(t, event.subType) }}</span>
               </p>
             </div>
             <span :class="getPriorityBadgeClass(event.priority)">{{ event.priority }}</span>
           </div>
           <div class="flex flex-wrap items-center gap-2 text-xs text-gray-500">
             <span v-if="daysUntil(event.date) > 0" class="font-mono font-bold text-amber-600">
-              {{ daysUntil(event.date) }}d
+              {{ t('table_days_left', { count: daysUntil(event.date) }) }}
             </span>
-            <span v-else class="text-green-600">Done</span>
+            <span v-else class="text-green-600">{{ t('table_done') }}</span>
             <span v-if="event.distance"
               >{{ eventDistanceValue(event.distance) }} {{ distanceUnit }}</span
             >
@@ -261,14 +267,14 @@
               variant="outline"
               size="sm"
               class="min-h-11"
-              aria-label="Edit event"
+              :aria-label="t('table_edit_aria')"
               @click="
                 () => {
                   void $emit('edit', event)
                 }
               "
             >
-              Edit
+              {{ $t({ key: 'a11y_edit', ns: 'common' }) }}
             </UButton>
             <UButton
               icon="i-heroicons-trash"
@@ -276,14 +282,14 @@
               variant="outline"
               size="sm"
               class="min-h-11"
-              aria-label="Delete event"
+              :aria-label="t('table_delete_aria')"
               @click="
                 () => {
                   void $emit('delete', event)
                 }
               "
             >
-              Delete
+              {{ $t({ key: 'a11y_delete', ns: 'common' }) }}
             </UButton>
           </div>
         </UCard>
@@ -299,10 +305,13 @@
         <div
           class="text-[10px] font-black uppercase tracking-widest text-gray-400 text-center sm:text-left"
         >
-          Showing {{ (currentPage - 1) * itemsPerPage + 1 }}-{{
-            Math.min(currentPage * itemsPerPage, totalEvents)
+          {{
+            t('table_showing', {
+              from: (currentPage - 1) * itemsPerPage + 1,
+              to: Math.min(currentPage * itemsPerPage, totalEvents),
+              total: totalEvents
+            })
           }}
-          of {{ totalEvents }} entries
         </div>
         <UPagination
           :page="currentPage"
@@ -316,6 +325,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+  import { eventTypeLabel } from '~/utils/event-labels'
+
   const { distanceUnit, elevationUnit, eventDistanceValue, elevationValue } = useDistanceUnits()
   const props = defineProps<{
     events: any[]
@@ -326,20 +338,26 @@
 
   defineEmits(['update:currentPage', 'navigate', 'create', 'edit', 'delete'])
 
-  const { formatDate: baseFormatDate, getUserLocalDate } = useFormat()
+  const { getUserLocalDate } = useFormat()
+  const { t } = useTranslate('events')
+  const { formatLocalizedDate } = useLocalizedDate()
+
+  // Event dates are calendar days at UTC midnight.
+  const formatDate = (date: string, options: Intl.DateTimeFormatOptions) =>
+    formatLocalizedDate(date, { ...options, timeZone: 'UTC' })
 
   const itemsPerPage = 20
 
   function formatDayName(date: string) {
-    return baseFormatDate(date, 'EEEE')
+    return formatDate(date, { weekday: 'long' })
   }
 
   function formatMonthDay(date: string) {
-    return baseFormatDate(date, 'MMM d')
+    return formatDate(date, { month: 'short', day: 'numeric' })
   }
 
   function formatYear(date: string) {
-    return baseFormatDate(date, 'yyyy')
+    return formatDate(date, { year: 'numeric' })
   }
 
   function daysUntil(dateString: string) {

@@ -10,14 +10,14 @@
           <p
             class="text-[10px] font-black text-gray-400 dark:text-gray-500 uppercase tracking-[0.2em] ml-1"
           >
-            Share Images
+            {{ t('panel_images') }}
           </p>
           <div
             v-if="loading"
             class="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400"
           >
             <UIcon name="i-heroicons-arrow-path" class="h-4 w-4 animate-spin" />
-            Refreshing link
+            {{ t('panel_refreshing') }}
           </div>
         </div>
 
@@ -53,7 +53,7 @@
                   {{ imageVariant.label }}
                 </p>
                 <p class="mt-2 text-[11px] font-medium text-primary-600 dark:text-primary-400">
-                  Tap to share or open
+                  {{ t('panel_tap') }}
                 </p>
               </div>
             </button>
@@ -66,13 +66,13 @@
           <p
             class="text-[10px] font-black text-gray-400 dark:text-gray-500 uppercase tracking-[0.2em] ml-1"
           >
-            Share Link
+            {{ t('panel_link') }}
           </p>
           <p
             v-if="isGeneratedMode"
             class="text-[10px] font-black text-gray-400 dark:text-gray-500 uppercase tracking-[0.2em] mr-1"
           >
-            Link Expiry
+            {{ t('panel_expiry') }}
           </p>
         </div>
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -101,7 +101,7 @@
                       }
                     "
                   >
-                    {{ copied ? 'Copied' : 'Copy' }}
+                    {{ copied ? t('panel_copied') : t('panel_copy') }}
                   </UButton>
                 </div>
               </template>
@@ -123,13 +123,13 @@
         <p
           class="text-[10px] font-black text-gray-400 dark:text-gray-500 uppercase tracking-[0.2em] ml-1"
         >
-          Direct Share
+          {{ t('panel_direct') }}
         </p>
         <p
           v-if="resourceLabel === 'workout'"
           class="text-[9px] text-gray-500 italic ml-1 -mt-3 mb-2"
         >
-          Note: Link previews on Facebook/X will automatically include your workout image.
+          {{ t('panel_preview_note') }}
         </p>
         <div class="grid grid-cols-4 sm:grid-cols-8 gap-3">
           <div
@@ -164,7 +164,11 @@
     </div>
 
     <div v-else class="flex flex-col items-center justify-center py-8 text-center">
-      <UFormField v-if="isGeneratedMode" label="Link expiry" class="mb-3 w-full max-w-xs text-left">
+      <UFormField
+        v-if="isGeneratedMode"
+        :label="t('panel_expiry_field')"
+        class="mb-3 w-full max-w-xs text-left"
+      >
         <USelect
           :model-value="expiryValue"
           :items="expiryOptions"
@@ -175,11 +179,7 @@
       </UFormField>
       <UIcon name="i-heroicons-link" class="mb-2 h-8 w-8 text-gray-400" />
       <p class="mb-4 text-sm text-gray-600 dark:text-gray-400">
-        {{
-          isGeneratedMode
-            ? 'Create a share link, then post it or send it directly.'
-            : 'Could not load the share link. Please try again.'
-        }}
+        {{ isGeneratedMode ? t('panel_create_hint') : t('panel_load_failed') }}
       </p>
       <UButton
         color="primary"
@@ -190,13 +190,17 @@
           }
         "
       >
-        {{ isGeneratedMode ? 'Generate Link' : 'Retry' }}
+        {{ isGeneratedMode ? t('panel_generate') : t('panel_retry') }}
       </UButton>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('share')
+
   interface Props {
     link: string
     loading: boolean
@@ -216,13 +220,13 @@
   }>()
 
   const copied = ref(false)
-  const expiryOptions = [
-    { label: '1 day', value: '86400' },
-    { label: '7 days', value: '604800' },
-    { label: '30 days', value: '2592000' },
-    { label: '90 days', value: '7776000' },
-    { label: 'Never', value: 'never' }
-  ]
+  const expiryOptions = computed(() => [
+    { label: t.value('panel_expiry_1d'), value: '86400' },
+    { label: t.value('panel_expiry_7d'), value: '604800' },
+    { label: t.value('panel_expiry_30d'), value: '2592000' },
+    { label: t.value('panel_expiry_90d'), value: '7776000' },
+    { label: t.value('panel_expiry_never'), value: 'never' }
+  ])
 
   const networks = ['x', 'facebook', 'linkedin', 'reddit', 'whatsapp', 'telegram', 'email']
   const isGeneratedMode = computed(() => props.mode !== 'static')
@@ -239,58 +243,58 @@
     return [
       {
         id: 'default',
-        label: 'Standard',
+        label: t.value('panel_variant_standard'),
         previewUrl: buildImageUrl({ variant: 'default', style: 'map' }),
         previewClass: ''
       },
       {
         id: 'flat',
-        label: 'Flat',
+        label: t.value('panel_variant_flat'),
         previewUrl: buildImageUrl({ variant: 'flat', style: 'map' }),
         previewClass: ''
       },
       {
         id: 'transparent',
-        label: 'Transparent',
+        label: t.value('panel_variant_transparent'),
         previewUrl: buildImageUrl({ variant: 'transparent', style: 'map' }),
         previewClass:
           'bg-[linear-gradient(45deg,#f3f4f6_25%,transparent_25%,transparent_75%,#f3f4f6_75%,#f3f4f6),linear-gradient(45deg,#f3f4f6_25%,transparent_25%,transparent_75%,#f3f4f6_75%,#f3f4f6)] bg-[length:24px_24px] bg-[position:0_0,12px_12px] dark:bg-[linear-gradient(45deg,rgba(255,255,255,0.06)_25%,transparent_25%,transparent_75%,rgba(255,255,255,0.06)_75%,rgba(255,255,255,0.06)),linear-gradient(45deg,rgba(255,255,255,0.06)_25%,transparent_25%,transparent_75%,rgba(255,255,255,0.06)_75%,rgba(255,255,255,0.06))] dark:bg-[length:24px_24px] dark:bg-[position:0_0,12px_12px]'
       },
       {
         id: 'poster',
-        label: 'Poster',
+        label: t.value('panel_variant_poster'),
         previewUrl: buildImageUrl({ variant: 'default', style: 'poster' }),
         previewClass: ''
       },
       {
         id: 'poster-transparent',
-        label: 'Poster Clear',
+        label: t.value('panel_variant_poster_clear'),
         previewUrl: buildImageUrl({ variant: 'transparent', style: 'poster' }),
         previewClass:
           'bg-[linear-gradient(45deg,#f3f4f6_25%,transparent_25%,transparent_75%,#f3f4f6_75%,#f3f4f6),linear-gradient(45deg,#f3f4f6_25%,transparent_25%,transparent_75%,#f3f4f6_75%,#f3f4f6)] bg-[length:24px_24px] bg-[position:0_0,12px_12px] dark:bg-[linear-gradient(45deg,rgba(255,255,255,0.06)_25%,transparent_25%,transparent_75%,rgba(255,255,255,0.06)_75%,rgba(255,255,255,0.06)),linear-gradient(45deg,rgba(255,255,255,0.06)_25%,transparent_25%,transparent_75%,rgba(255,255,255,0.06)_75%,rgba(255,255,255,0.06))] dark:bg-[length:24px_24px] dark:bg-[position:0_0,12px_12px]'
       },
       {
         id: 'crest',
-        label: 'Crest',
+        label: t.value('panel_variant_crest'),
         previewUrl: buildImageUrl({ variant: 'default', style: 'crest' }),
         previewClass: ''
       },
       {
         id: 'crest-transparent',
-        label: 'Crest Clear',
+        label: t.value('panel_variant_crest_clear'),
         previewUrl: buildImageUrl({ variant: 'transparent', style: 'crest' }),
         previewClass:
           'bg-[linear-gradient(45deg,#f3f4f6_25%,transparent_25%,transparent_75%,#f3f4f6_75%,#f3f4f6),linear-gradient(45deg,#f3f4f6_25%,transparent_25%,transparent_75%,#f3f4f6_75%,#f3f4f6)] bg-[length:24px_24px] bg-[position:0_0,12px_12px] dark:bg-[linear-gradient(45deg,rgba(255,255,255,0.06)_25%,transparent_25%,transparent_75%,rgba(255,255,255,0.06)_75%,rgba(255,255,255,0.06)),linear-gradient(45deg,rgba(255,255,255,0.06)_25%,transparent_25%,transparent_75%,rgba(255,255,255,0.06)_75%,rgba(255,255,255,0.06))] dark:bg-[length:24px_24px] dark:bg-[position:0_0,12px_12px]'
       },
       {
         id: 'pulse',
-        label: 'Pulse',
+        label: t.value('panel_variant_pulse'),
         previewUrl: buildImageUrl({ variant: 'default', style: 'pulse' }),
         previewClass: ''
       },
       {
         id: 'pulse-transparent',
-        label: 'Pulse Clear',
+        label: t.value('panel_variant_pulse_clear'),
         previewUrl: buildImageUrl({ variant: 'transparent', style: 'pulse' }),
         previewClass:
           'bg-[linear-gradient(45deg,#f3f4f6_25%,transparent_25%,transparent_75%,#f3f4f6_75%,#f3f4f6),linear-gradient(45deg,#f3f4f6_25%,transparent_25%,transparent_75%,#f3f4f6_75%,#f3f4f6)] bg-[length:24px_24px] bg-[position:0_0,12px_12px] dark:bg-[linear-gradient(45deg,rgba(255,255,255,0.06)_25%,transparent_25%,transparent_75%,rgba(255,255,255,0.06)_75%,rgba(255,255,255,0.06)),linear-gradient(45deg,rgba(255,255,255,0.06)_25%,transparent_25%,transparent_75%,rgba(255,255,255,0.06)_75%,rgba(255,255,255,0.06))] dark:bg-[length:24px_24px] dark:bg-[position:0_0,12px_12px]'

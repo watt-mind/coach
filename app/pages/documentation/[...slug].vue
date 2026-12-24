@@ -15,13 +15,14 @@
     { watch: [docPath] }
   )
 
-  if (!page.value) {
+  // Leaving the docs changes the route before this page is gone; that isn't a missing page.
+  if (!page.value && docPath.value.startsWith('/documentation/')) {
     throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
   }
 
   useSeoMeta({
-    title: page.value.title,
-    description: page.value.description
+    title: page.value?.title,
+    description: page.value?.description
   })
 
   function scrollToTop() {

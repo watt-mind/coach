@@ -7,7 +7,7 @@
         class="text-base font-black uppercase tracking-widest text-gray-900 dark:text-white flex items-center gap-2"
       >
         <UIcon name="i-heroicons-document-text" class="w-5 h-5 text-primary-500" />
-        Personal Session Notes
+        {{ t('notes_title') }}
       </h2>
       <UButton
         v-if="!isEditing"
@@ -22,7 +22,7 @@
           }
         "
       >
-        {{ hasNotes ? 'Edit' : 'Add Notes' }}
+        {{ t(hasNotes ? 'notes_edit' : 'notes_add') }}
       </UButton>
       <div v-else class="flex gap-2">
         <UButton
@@ -38,7 +38,7 @@
             }
           "
         >
-          Save
+          {{ t('notes_save') }}
         </UButton>
         <UButton
           icon="i-heroicons-x-mark"
@@ -53,7 +53,7 @@
             }
           "
         >
-          Cancel
+          {{ t('notes_cancel') }}
         </UButton>
       </div>
     </div>
@@ -70,10 +70,10 @@
           <UIcon name="i-heroicons-document-text" class="w-8 h-8 opacity-30" />
         </div>
         <p class="text-sm font-black uppercase tracking-widest text-gray-500">
-          Telemetry Log Empty
+          {{ t('notes_empty_title') }}
         </p>
         <p class="text-xs mt-2 text-gray-400 max-w-xs mx-auto uppercase font-bold tracking-widest">
-          Capture your subjective insights, equipment notes, or metabolic observations.
+          {{ t('notes_empty_hint') }}
         </p>
         <UButton
           size="xs"
@@ -86,7 +86,7 @@
             }
           "
         >
-          Initialize Note
+          {{ t('notes_initialize') }}
         </UButton>
       </div>
     </div>
@@ -108,7 +108,7 @@
         class="flex items-center justify-center gap-2 text-[9px] font-black text-gray-400 uppercase tracking-widest pt-2"
       >
         <UIcon name="i-heroicons-clock" class="w-3 h-3" />
-        <span>Log Synchronized • {{ formatDate(notesUpdatedAt) }}</span>
+        <span>{{ t('notes_synchronized', { date: formatDate(notesUpdatedAt) }) }}</span>
       </div>
     </div>
 
@@ -252,13 +252,13 @@
           <p
             class="text-[10px] font-black uppercase tracking-widest text-blue-900 dark:text-blue-300"
           >
-            Format Instructions
+            {{ t('notes_format_title') }}
           </p>
           <p class="text-[10px] font-medium text-blue-800 dark:text-blue-200 leading-relaxed">
-            Use standard markdown or the toolbar above. Keyboard shortcuts supported:
-            <span class="font-black">CMD+B</span> (Bold),
-            <span class="font-black">CMD+I</span> (Italic),
-            <span class="font-black">CMD/CTRL+ENTER</span> (Save).
+            {{ t('notes_format_intro') }}
+            <span class="font-black">CMD+B</span> {{ t('notes_shortcut_bold') }},
+            <span class="font-black">CMD+I</span> {{ t('notes_shortcut_italic') }},
+            <span class="font-black">CMD/CTRL+ENTER</span> {{ t('notes_shortcut_save') }}.
           </p>
         </div>
       </div>
@@ -267,13 +267,17 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { useEditor, EditorContent } from '@tiptap/vue-3'
   import StarterKit from '@tiptap/starter-kit'
   import Placeholder from '@tiptap/extension-placeholder'
   import TurndownService from 'turndown'
   import { marked } from 'marked'
 
-  const { formatDateTime } = useFormat()
+  const { t } = useTranslate('workout')
+
+  const { formatDateTime, timezone } = useFormat()
+  const { formatLocalizedDate } = useLocalizedDate()
 
   const props = defineProps<{
     modelValue?: string | null
@@ -311,7 +315,7 @@
     extensions: [
       StarterKit,
       Placeholder.configure({
-        placeholder: 'Add your personal notes, observations, or insights here...'
+        placeholder: () => t.value('notes_placeholder')
       })
     ],
     content: '',
@@ -379,8 +383,8 @@
         isEditing.value = false
 
         toast.add({
-          title: 'Notes Saved',
-          description: 'Your notes have been saved successfully',
+          title: t.value('notes_saved_title'),
+          description: t.value('notes_saved_description'),
           color: 'success',
           icon: 'i-heroicons-check-circle'
         })
@@ -388,8 +392,8 @@
     } catch (e: any) {
       console.error('Error saving notes:', e)
       toast.add({
-        title: 'Save Failed',
-        description: e.data?.message || e.message || 'Failed to save notes',
+        title: t.value('notes_save_failed_title'),
+        description: e.data?.message || e.message || t.value('notes_save_failed'),
         color: 'error',
         icon: 'i-heroicons-exclamation-circle'
       })
@@ -399,7 +403,13 @@
   }
 
   function formatDate(date: string | Date) {
-    return formatDateTime(date, 'MMMM d, yyyy h:mm a')
+    const day = formatLocalizedDate(date, {
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: timezone.value
+    })
+    return `${day} ${formatDateTime(date, 'h:mm a')}`
   }
 
   onBeforeUnmount(() => {

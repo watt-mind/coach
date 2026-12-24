@@ -11,6 +11,7 @@
   },
   "form": {
     "email": "E-mail",
+    "email_placeholder": "te@email.hu",
     "message": "Üzenet",
     "message_placeholder": "Írja le a problémáját vagy visszajelzését...",
     "name": "Név",
@@ -28,10 +29,13 @@
   },
   "subtitle": "Segítségére vagyunk. Válassza az Önnek legmegfelelőbb csatornát.",
   "title": "Támogatás",
+  "meta_title": "Ügyfélszolgálat | Coach Watts",
+  "meta_description": "Kérj segítséget a Coach Wattshoz. Csatlakozz Discord-közösségünkhöz, vagy lépj kapcsolatba ügyfélszolgálatunkkal.",
   "toast": {
     "error": "Az üzenet küldése sikertelen",
     "missing_content": "Tárgy és Üzenet megadása kötelező",
     "missing_fields": "Név és E-mail megadása kötelező",
-    "success": "Az üzenet sikeresen elküldve!"
+    "success": "Az üzenet sikeresen elküldve!",
+    "unknown_error": "Ismeretlen hiba"
   }
 }

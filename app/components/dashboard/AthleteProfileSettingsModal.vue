@@ -1,15 +1,15 @@
 <template>
   <UModal
     v-model:open="isOpen"
-    title="Customize Athlete Profile"
-    description="Select and reorder metrics for your athlete profile dashboard card."
+    :title="t('athlete_profile_customize_title')"
+    :description="t('athlete_profile_customize_description')"
   >
     <template #content>
       <UCard :ui="{ body: 'p-0 sm:p-6' }">
         <template #header>
           <div class="flex items-center justify-between">
             <h3 class="text-base font-semibold leading-6 text-gray-900 dark:text-white">
-              Customize Athlete Profile
+              {{ t('athlete_profile_customize_title') }}
             </h3>
             <UButton
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
@@ -27,11 +27,13 @@
 
         <div class="p-4 sm:p-0 space-y-6 overflow-y-auto max-h-[70vh]">
           <p class="text-sm text-muted">
-            Choose metrics to display and drag to reorder. Max 3 metrics per row.
+            {{ t('athlete_profile_customize_help') }}
           </p>
 
           <div class="space-y-3">
-            <h4 class="font-bold text-xs uppercase tracking-wider text-gray-500">Sections</h4>
+            <h4 class="font-bold text-xs uppercase tracking-wider text-gray-500">
+              {{ t('athlete_profile_sections') }}
+            </h4>
             <div
               class="border rounded-lg border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-hidden"
             >
@@ -42,10 +44,10 @@
                   <UIcon name="i-tabler-droplet" class="w-4 h-4 text-blue-500" />
                   <div class="flex flex-col">
                     <span class="text-sm font-medium text-gray-900 dark:text-white">
-                      Hydration
+                      {{ t('athlete_profile_hydration') }}
                     </span>
                     <span class="text-[10px] text-muted font-mono">
-                      Show hydration progress and quick logging in athlete profile
+                      {{ t('athlete_profile_hydration_help') }}
                     </span>
                   </div>
                 </div>
@@ -58,10 +60,10 @@
                   <UIcon name="i-heroicons-calendar-days" class="w-4 h-4 text-cyan-500" />
                   <div class="flex flex-col">
                     <span class="text-sm font-medium text-gray-900 dark:text-white">
-                      Upcoming Events
+                      {{ t('athlete_profile_upcoming_events') }}
                     </span>
                     <span class="text-[10px] text-muted font-mono">
-                      Show upcoming events below wellness
+                      {{ t('athlete_profile_events_help') }}
                     </span>
                   </div>
                 </div>
@@ -104,10 +106,14 @@
                       />
                       <div class="flex flex-col">
                         <span class="text-sm font-medium text-gray-900 dark:text-white">
-                          {{ metric.label }}
+                          {{ metricLabels[metric.key] || metric.label }}
                         </span>
                         <span class="text-[10px] text-muted font-mono">
-                          Current: {{ getFormattedValue(metric.key) }}
+                          {{
+                            t('athlete_profile_current_value', {
+                              value: getFormattedValue(metric.key)
+                            })
+                          }}
                         </span>
                       </div>
                     </div>
@@ -130,7 +136,7 @@
                 }
               "
             >
-              Reset Defaults
+              {{ t('athlete_profile_reset_defaults') }}
             </UButton>
             <UButton
               color="primary"
@@ -140,7 +146,7 @@
                 }
               "
             >
-              Done
+              {{ t('athlete_profile_done') }}
             </UButton>
           </div>
         </template>
@@ -150,24 +156,64 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { normalizeStressScore } from '~/utils/wellness'
 
   import draggable from 'vuedraggable'
   import { useDebounceFn } from '@vueuse/core'
   import { formatHeight } from '~/utils/metrics'
 
+  const { t } = useTranslate('dashboard')
   const isOpen = defineModel<boolean>('open', { default: false })
   const userStore = useUserStore()
   const trainingLoadDisplayMode = computed(
     () => userStore.user?.dashboardSettings?.trainingLoad?.displayMode || 'adjusted'
   )
 
-  const sections = [
-    { key: 'profileInfo', label: "Athlete's Profile" },
-    { key: 'trainingLoad', label: 'Training Load & Form' },
-    { key: 'corePerformance', label: 'Core Performance' },
-    { key: 'wellness', label: 'Latest Wellness' }
-  ] as const
+  const sections = computed(
+    () =>
+      [
+        { key: 'profileInfo', label: t.value('athlete_profile_section_profile') },
+        { key: 'trainingLoad', label: t.value('athlete_profile_training_load_form') },
+        { key: 'corePerformance', label: t.value('athlete_profile_core_performance') },
+        { key: 'wellness', label: t.value('athlete_profile_section_wellness') }
+      ] as const
+  )
+
+  // Saved settings keep their English labels, so display names are looked up by key.
+  const metricLabels = computed<Record<string, string>>(() => ({
+    maxHr: t.value('athlete_profile_max_hr'),
+    restingHr: t.value('athlete_profile_resting_hr'),
+    lthr: t.value('athlete_profile_metric_lthr'),
+    age: t.value('athlete_profile_age'),
+    height: t.value('athlete_profile_height'),
+    ctl: t.value('athlete_profile_metric_ctl'),
+    atl: t.value('score_label_atl'),
+    tsb: t.value('score_label_tsb'),
+    ftp: t.value('athlete_profile_default_ftp'),
+    rideFtp: t.value('athlete_profile_ride_ftp'),
+    runFtp: t.value('athlete_profile_run_ftp'),
+    swimFtp: t.value('athlete_profile_swim_ftp'),
+    skiFtp: t.value('athlete_profile_ski_ftp'),
+    weight: t.value('athlete_profile_weight'),
+    wKg: t.value('athlete_profile_default_wkg'),
+    wPrime: t.value('athlete_profile_metric_w_prime'),
+    thresholdPace: t.value('athlete_profile_metric_threshold_pace'),
+    sleep: t.value('athlete_profile_short_sleep'),
+    hrv: t.value('athlete_profile_metric_hrv'),
+    rhr: t.value('athlete_profile_metric_rhr'),
+    bodyFat: t.value('athlete_profile_metric_body_fat'),
+    recovery: t.value('athlete_profile_metric_recovery'),
+    readiness: t.value('athlete_profile_readiness'),
+    fatigue: t.value('athlete_profile_metric_fatigue'),
+    stress: t.value('athlete_profile_metric_stress'),
+    mood: t.value('athlete_profile_metric_mood'),
+    spO2: t.value('athlete_profile_metric_spo2'),
+    bloodPressure: t.value('athlete_profile_metric_blood_pressure'),
+    respiration: t.value('athlete_profile_metric_respiration'),
+    skinTemp: t.value('athlete_profile_metric_skin_temp'),
+    vo2max: t.value('athlete_profile_metric_vo2max')
+  }))
 
   const defaultSettings = {
     profileInfo: {
@@ -376,7 +422,8 @@
       return (userStore.currentMaxHr || userStore.profile.estimatedMaxHR || '?') + ' bpm'
     if (key === 'restingHr') return (userStore.profile.restingHr || '?') + ' bpm'
     if (key === 'lthr') return (userStore.currentLthr || '?') + ' bpm'
-    if (key === 'age') return (userStore.profile.age || '?') + ' yrs'
+    if (key === 'age')
+      return `${userStore.profile.age || '?'} ${t.value('athlete_profile_years_short')}`
     if (key === 'height')
       return formatHeight(userStore.profile.height, userStore.profile.heightUnits)
 

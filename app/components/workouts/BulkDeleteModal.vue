@@ -1,27 +1,26 @@
 <template>
   <UModal
     v-model:open="isOpen"
-    title="Bulk Delete Workouts"
-    description="Permanently delete multiple selected items."
+    :title="t('bulk_delete_title')"
+    :description="t('bulk_delete_description')"
   >
     <template #body>
       <div class="space-y-4">
         <div v-if="step === 'filter'" class="space-y-4">
           <p class="text-sm text-gray-500 dark:text-gray-400">
-            Select criteria to remove planned workouts, events, and notes. This action cannot be
-            undone.
+            {{ t('bulk_delete_intro') }}
           </p>
 
           <div class="grid grid-cols-2 gap-4">
-            <UFormField label="Start Date">
+            <UFormField :label="t('bulk_delete_start_date')">
               <UInput v-model="filters.startDate" type="date" class="w-full" />
             </UFormField>
-            <UFormField label="End Date">
+            <UFormField :label="t('bulk_delete_end_date')">
               <UInput v-model="filters.endDate" type="date" class="w-full" />
             </UFormField>
           </div>
 
-          <UFormField label="Source">
+          <UFormField :label="t('bulk_delete_source')">
             <USelectMenu
               v-model="filters.source"
               :items="sourceOptions"
@@ -30,10 +29,10 @@
             />
           </UFormField>
 
-          <UFormField label="Keyword (Optional)">
+          <UFormField :label="t('bulk_delete_keyword')">
             <UInput
               v-model="filters.keyword"
-              placeholder="e.g. 'Rest', 'Zwift'"
+              :placeholder="t('bulk_delete_keyword_placeholder')"
               icon="i-heroicons-magnifying-glass"
               class="w-full"
             />
@@ -45,27 +44,27 @@
             icon="i-heroicons-exclamation-triangle"
             color="warning"
             variant="soft"
-            title="Confirm Deletion"
-            description="Are you sure you want to delete these items?"
+            :title="t('bulk_delete_confirm_title')"
+            :description="t('bulk_delete_confirm_description')"
           />
 
           <div class="bg-gray-50 dark:bg-gray-800 rounded-lg p-4 space-y-2">
             <div class="flex justify-between items-center">
-              <span class="text-sm font-medium">Planned Workouts</span>
+              <span class="text-sm font-medium">{{ t('bulk_delete_planned') }}</span>
               <span class="text-sm font-bold">{{ previewCounts?.plannedWorkouts || 0 }}</span>
             </div>
             <div class="flex justify-between items-center">
-              <span class="text-sm font-medium">Events</span>
+              <span class="text-sm font-medium">{{ t('bulk_delete_events') }}</span>
               <span class="text-sm font-bold">{{ previewCounts?.events || 0 }}</span>
             </div>
             <div class="flex justify-between items-center">
-              <span class="text-sm font-medium">Notes</span>
+              <span class="text-sm font-medium">{{ t('bulk_delete_notes') }}</span>
               <span class="text-sm font-bold">{{ previewCounts?.notes || 0 }}</span>
             </div>
             <div
               class="pt-2 border-t border-gray-200 dark:border-gray-700 flex justify-between items-center"
             >
-              <span class="font-bold">Total Items</span>
+              <span class="font-bold">{{ t('bulk_delete_total') }}</span>
               <span class="font-bold text-red-500">{{ previewCounts?.total || 0 }}</span>
             </div>
           </div>
@@ -84,7 +83,7 @@
             }
           "
         >
-          Cancel
+          {{ t('bulk_delete_cancel') }}
         </UButton>
 
         <div class="flex gap-2">
@@ -98,7 +97,7 @@
               }
             "
           >
-            Back
+            {{ t('bulk_delete_back') }}
           </UButton>
 
           <UButton
@@ -111,7 +110,7 @@
               }
             "
           >
-            Preview Deletion
+            {{ t('bulk_delete_preview') }}
           </UButton>
 
           <UButton
@@ -124,7 +123,7 @@
               }
             "
           >
-            Delete {{ previewCounts?.total || 0 }} Items
+            {{ t('bulk_delete_delete_count', { count: previewCounts?.total || 0 }) }}
           </UButton>
         </div>
       </div>
@@ -133,7 +132,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { format, addDays } from 'date-fns'
+
+  const { t } = useTranslate('workout')
 
   const props = defineProps<{
     modelValue: boolean
@@ -171,11 +173,11 @@
     keyword: ''
   })
 
-  const sourceOptions = [
-    { label: 'All Sources', value: 'all' },
-    { label: 'Intervals.icu (Synced)', value: 'intervals' },
-    { label: 'Coach Wattz (Local)', value: 'coach-wattz' }
-  ]
+  const sourceOptions = computed(() => [
+    { label: t.value('bulk_delete_source_all'), value: 'all' },
+    { label: t.value('bulk_delete_source_intervals'), value: 'intervals' },
+    { label: t.value('bulk_delete_source_local'), value: 'coach-wattz' }
+  ])
 
   function closeModal() {
     isOpen.value = false
@@ -206,8 +208,8 @@
       }
     } catch (err: any) {
       toast.add({
-        title: 'Preview Failed',
-        description: err.message || 'Could not fetch deletion preview',
+        title: t.value('bulk_delete_preview_failed'),
+        description: err.message || t.value('bulk_delete_preview_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -231,8 +233,8 @@
       }
       if (res.deleted) {
         toast.add({
-          title: 'Deletion Complete',
-          description: `Removed ${res.deleted.total} items.`,
+          title: t.value('bulk_delete_done'),
+          description: t.value('bulk_delete_done_desc', { count: res.deleted.total }),
           color: 'success'
         })
 
@@ -241,8 +243,8 @@
       }
     } catch (err: any) {
       toast.add({
-        title: 'Deletion Failed',
-        description: err.message || 'Could not delete items',
+        title: t.value('bulk_delete_failed'),
+        description: err.message || t.value('bulk_delete_failed_desc'),
         color: 'error'
       })
     } finally {

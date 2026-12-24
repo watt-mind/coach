@@ -2,8 +2,8 @@
   <UModal
     v-model:open="isOpen"
     :ui="{ content: 'sm:max-w-md' }"
-    title="Fuel Tank Analysis"
-    description="Technical breakdown of your current glycogen levels based on recent nutrition and training depletion."
+    :title="t('glycogen_modal_title')"
+    :description="t('glycogen_modal_description')"
   >
     <template #content>
       <div class="p-6 space-y-6">
@@ -19,7 +19,7 @@
               }"
             />
             <h3 class="text-lg font-black uppercase tracking-tight text-gray-900 dark:text-white">
-              Fuel Tank Analysis
+              {{ t('glycogen_modal_title') }}
             </h3>
           </div>
           <div class="text-2xl font-black" :class="tankColorClass">{{ percentage }}%</div>
@@ -32,7 +32,7 @@
             class="text-sm font-bold text-primary-700 dark:text-primary-300 flex items-center gap-2"
           >
             <UIcon name="i-heroicons-light-bulb" class="w-4 h-4" />
-            Coach Tip
+            {{ t('glycogen_modal_coach_tip') }}
           </p>
           <p class="text-xs text-primary-600 dark:text-primary-400 mt-1 leading-relaxed">
             {{ actionableTip }}
@@ -48,10 +48,10 @@
             <div class="flex items-center gap-2 text-sm font-medium">
               <UIcon name="i-heroicons-moon" class="w-4 h-4 text-indigo-500" />
               <div class="flex flex-col">
-                <span>Midnight Restoration</span>
-                <span class="text-[9px] text-gray-400 font-bold uppercase tracking-tighter"
-                  >Source: Circadian Baseline</span
-                >
+                <span>{{ t('glycogen_modal_midnight') }}</span>
+                <span class="text-[9px] text-gray-400 font-bold uppercase tracking-tighter">{{
+                  t('glycogen_modal_source_circadian')
+                }}</span>
               </div>
             </div>
             <div class="text-sm font-bold text-gray-900 dark:text-white">
@@ -67,10 +67,10 @@
             <div class="flex items-center gap-2 text-sm font-medium">
               <UIcon name="i-heroicons-clock" class="w-4 h-4 text-gray-400" />
               <div class="flex flex-col">
-                <span>Resting Metabolism</span>
-                <span class="text-[9px] text-gray-400 font-bold uppercase tracking-tighter"
-                  >Source: Basal Metabolic Rate</span
-                >
+                <span>{{ t('glycogen_modal_resting') }}</span>
+                <span class="text-[9px] text-gray-400 font-bold uppercase tracking-tighter">{{
+                  t('glycogen_modal_source_bmr')
+                }}</span>
               </div>
             </div>
             <div class="text-sm font-bold text-red-400">-{{ breakdown.restingMetabolism }}%</div>
@@ -82,10 +82,10 @@
               <div class="flex items-center gap-2 text-sm font-medium">
                 <UIcon name="i-tabler-bread" class="w-4 h-4 text-yellow-500" />
                 <div class="flex flex-col">
-                  <span>Nutrition Replenishment</span>
-                  <span class="text-[9px] text-gray-400 font-bold uppercase tracking-tighter"
-                    >Source: Nutrition Journal</span
-                  >
+                  <span>{{ t('glycogen_modal_replenishment') }}</span>
+                  <span class="text-[9px] text-gray-400 font-bold uppercase tracking-tighter">{{
+                    t('glycogen_modal_source_journal')
+                  }}</span>
                 </div>
               </div>
               <div class="text-sm font-bold text-green-500">
@@ -95,11 +95,13 @@
             <div
               class="flex items-center justify-between text-[10px] text-gray-500 font-bold uppercase tracking-wider pl-6"
             >
-              <span
-                >Carbs: {{ Math.round(breakdown.replenishment.actualCarbs) }}g /
-                {{ Math.round(breakdown.replenishment.targetCarbs) }}g</span
-              >
-              <span>{{ replenishmentPct }}% of Goal</span>
+              <span>{{
+                t('glycogen_modal_carbs', {
+                  actual: Math.round(breakdown.replenishment.actualCarbs),
+                  target: Math.round(breakdown.replenishment.targetCarbs)
+                })
+              }}</span>
+              <span>{{ t('glycogen_modal_of_goal', { percent: replenishmentPct }) }}</span>
             </div>
           </div>
 
@@ -109,10 +111,10 @@
               <div class="flex items-center gap-2 text-sm font-medium">
                 <UIcon name="i-tabler-bolt" class="w-4 h-4 text-orange-500" />
                 <div class="flex flex-col">
-                  <span>Training Depletion</span>
-                  <span class="text-[9px] text-gray-400 font-bold uppercase tracking-tighter"
-                    >Source: Training History</span
-                  >
+                  <span>{{ t('glycogen_modal_depletion') }}</span>
+                  <span class="text-[9px] text-gray-400 font-bold uppercase tracking-tighter">{{
+                    t('glycogen_modal_source_history')
+                  }}</span>
                 </div>
               </div>
               <div class="text-sm font-bold text-red-500">-{{ totalDepletion }}%</div>
@@ -122,7 +124,7 @@
               v-if="breakdown.depletion.length === 0"
               class="pl-6 text-[10px] text-gray-400 italic"
             >
-              No training sessions recorded today.
+              {{ t('glycogen_modal_no_sessions') }}
             </div>
             <div v-else class="space-y-2 pl-6">
               <div
@@ -134,10 +136,12 @@
                   <span class="text-gray-700 dark:text-gray-300 font-bold truncate max-w-[180px]">{{
                     event.title
                   }}</span>
-                  <span class="text-gray-400 uppercase tracking-tighter"
-                    >{{ event.durationMin }}m @ {{ Math.round(event.intensity * 100) }}%
-                    Intensity</span
-                  >
+                  <span class="text-gray-400 uppercase tracking-tighter">{{
+                    t('glycogen_modal_session', {
+                      minutes: event.durationMin,
+                      percent: Math.round(event.intensity * 100)
+                    })
+                  }}</span>
                 </div>
                 <div class="text-red-400 font-black">-{{ event.value }}%</div>
               </div>
@@ -153,13 +157,10 @@
             class="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1 flex items-center gap-1"
           >
             <UIcon name="i-heroicons-information-circle" class="w-3 h-3" />
-            Calculation Logic
+            {{ t('glycogen_modal_logic') }}
           </h4>
           <p class="text-[10px] leading-relaxed text-gray-500 italic">
-            Muscle glycogen is your body's primary high-intensity fuel. Today's start was
-            {{ breakdown.midnightBaseline }}% (carryover chain baseline). Logged carbohydrates
-            refill over time via absorption curves, while resting metabolism and training reduce the
-            tank. Staying above ~35% lowers the risk of metabolic crashes during hard efforts.
+            {{ t('glycogen_modal_logic_text', { baseline: breakdown.midnightBaseline }) }}
           </p>
           <p v-if="projectionNote" class="text-[10px] leading-relaxed text-gray-500 mt-2">
             {{ projectionNote }}
@@ -177,7 +178,7 @@
             }
           "
         >
-          Got it
+          {{ t('release_modal_ack') }}
         </UButton>
       </div>
     </template>
@@ -185,7 +186,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import type { GlycogenBreakdown } from '~/types/nutrition'
+
+  const { t } = useTranslate('dashboard')
 
   const props = defineProps<{
     modelValue: boolean
@@ -227,14 +231,16 @@
     if (props.coachTip) return props.coachTip
 
     if (props.percentage < 35) {
-      return `Your glycogen stores are critical. Consume ${Math.max(40, Math.round(props.breakdown.replenishment.targetCarbs * 0.2))}g of fast-acting carbohydrates (e.g., fruit, energy bar, oats) immediately to stabilize energy levels.`
+      return t.value('glycogen_modal_tip_critical', {
+        grams: Math.max(40, Math.round(props.breakdown.replenishment.targetCarbs * 0.2))
+      })
     }
     if (props.percentage < 70) {
       if (props.breakdown.depletion.length > 0) {
-        return "You've drained some fuel during your session. Focus on your post-workout window to top off your tank for tomorrow."
+        return t.value('glycogen_modal_tip_drained')
       }
-      return "You're at a good maintenance level, but consider adding a carbohydrate-rich snack if you have a hard session planned for later."
+      return t.value('glycogen_modal_tip_maintenance')
     }
-    return 'Your fuel levels are optimal. You are fully prepared for high-intensity efforts. Maintain your base fueling plan.'
+    return t.value('glycogen_modal_tip_optimal')
   })
 </script>

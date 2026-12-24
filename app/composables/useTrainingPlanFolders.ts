@@ -1,3 +1,4 @@
+import { useTranslate } from '@tolgee/vue'
 import { useStorage } from '@vueuse/core'
 import type { Ref } from 'vue'
 
@@ -18,6 +19,7 @@ export function useTrainingPlanFolders(
   storageKey = 'default',
   options?: { librarySource?: Ref<'athlete' | 'coach' | 'all'> }
 ) {
+  const { t } = useTranslate('library')
   const tree = useState<FolderNode[]>('training-plan-folders:tree', () => [])
   const flat = useState<FolderNode[]>('training-plan-folders:flat', () => [])
   const counts = useState<{ total: number; unfiled: number }>(
@@ -72,9 +74,12 @@ export function useTrainingPlanFolders(
   )
 
   const selectedFolderLabel = computed(() => {
-    if (selectedScope.value === 'all') return 'All plans'
-    if (selectedScope.value === 'unfiled') return 'Unfiled'
-    return selectedFolderPath.value.map((folder) => folder.name).join(' / ') || 'All plans'
+    if (selectedScope.value === 'all') return t.value('folders_all_plans')
+    if (selectedScope.value === 'unfiled') return t.value('folders_unfiled')
+    return (
+      selectedFolderPath.value.map((folder) => folder.name).join(' / ') ||
+      t.value('folders_all_plans')
+    )
   })
 
   const descendantIdsByFolder = computed(() => {

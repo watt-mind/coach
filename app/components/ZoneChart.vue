@@ -8,7 +8,7 @@
         class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500 mb-4"
       />
       <p class="text-xs font-black uppercase tracking-widest text-gray-500">
-        Mapping Intensity Zones...
+        {{ t('zone_loading') }}
       </p>
     </div>
 
@@ -29,15 +29,13 @@
         name="i-heroicons-chart-bar"
         class="w-12 h-12 text-gray-300 dark:text-gray-700 mx-auto mb-4"
       />
-      <p class="text-sm font-black text-gray-500 uppercase tracking-widest">Zone Data Pending</p>
+      <p class="text-sm font-black text-gray-500 uppercase tracking-widest">
+        {{ t('zone_pending') }}
+      </p>
       <p
         class="text-[10px] text-gray-400 uppercase font-bold tracking-widest mt-2 max-w-xs mx-auto leading-relaxed"
       >
-        {{
-          !hasStreamData
-            ? 'Intensity data streams were not detected for this session.'
-            : 'Insufficient data points found to generate distribution.'
-        }}
+        {{ !hasStreamData ? t('zone_no_streams') : t('zone_insufficient') }}
       </p>
     </div>
 
@@ -58,7 +56,7 @@
             }
           "
         >
-          {{ type === 'hr' ? 'Heart Rate' : 'Power Output' }}
+          {{ t(type === 'hr' ? 'zone_heart_rate' : 'zone_power_output') }}
         </UButton>
       </div>
 
@@ -68,7 +66,7 @@
         <div v-if="chartData.datasets.length > 0">
           <div class="mb-6">
             <h3 class="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">
-              {{ selectedZoneType === 'hr' ? 'Heart Rate' : 'Power' }} Intensity Timeline
+              {{ t(selectedZoneType === 'hr' ? 'zone_timeline_hr' : 'zone_timeline_power') }}
             </h3>
           </div>
           <div style="height: 120px; position: relative">
@@ -106,7 +104,7 @@
         <!-- Training Distribution Profile -->
         <div v-if="trainingProfile" class="pt-8 border-t border-gray-100 dark:border-gray-800">
           <h3 class="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-4">
-            Zone Profile
+            {{ t('zone_profile_title') }}
           </h3>
           <div
             :class="getProfileBadgeClass(trainingProfile.type)"
@@ -121,7 +119,11 @@
               </div>
               <div class="flex-1">
                 <h5 class="text-xl font-black uppercase tracking-tight mb-1">
-                  {{ trainingProfile.type }} Profile
+                  {{
+                    t('zone_profile_name', {
+                      type: t(`zone_type_${trainingProfile.type.toLowerCase()}`)
+                    })
+                  }}
                 </h5>
                 <p class="text-sm font-medium opacity-90 leading-relaxed max-w-2xl">
                   {{ trainingProfile.description }}
@@ -130,7 +132,7 @@
                   class="mt-4 flex items-center gap-2 text-[10px] font-black uppercase tracking-widest opacity-80"
                 >
                   <UIcon name="i-heroicons-chart-pie" class="size-3.5" />
-                  Distribution Breakdown: {{ trainingProfile.distribution }}
+                  {{ t('zone_distribution', { distribution: trainingProfile.distribution }) }}
                 </div>
               </div>
             </div>
@@ -143,7 +145,7 @@
           class="pt-8 border-t border-gray-100 dark:border-gray-800"
         >
           <h3 class="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-6">
-            Time in Zones
+            {{ t('zone_time_in_zones') }}
           </h3>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-6">
             <div v-for="(zone, index) in currentZones" :key="index" class="relative">
@@ -184,6 +186,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { Bar } from 'vue-chartjs'
   import {
     Chart as ChartJS,
@@ -197,6 +200,8 @@
   } from 'chart.js'
   import { getZoneColor } from '~/utils/zone-colors'
   import { getPreferredMetric } from '~/utils/sportSettings'
+
+  const { t } = useTranslate('workout')
 
   ChartJS.register(Title, Tooltip, Legend, BarElement, CategoryScale, LinearScale)
 
@@ -296,8 +301,12 @@
     if (z4z5 > 30 && z1z2 < 50) {
       profile = {
         type: 'HIIT',
-        description: 'High-intensity interval training with significant time at maximum effort',
-        distribution: `${z4z5.toFixed(0)}% high intensity, ${z3.toFixed(0)}% tempo, ${z1z2.toFixed(0)}% easy`,
+        description: t.value('zone_desc_hiit'),
+        distribution: t.value('zone_dist_hiit', {
+          high: z4z5.toFixed(0),
+          tempo: z3.toFixed(0),
+          easy: z1z2.toFixed(0)
+        }),
         confidence: Math.min(100, z4z5 * 2)
       }
     }
@@ -305,8 +314,12 @@
     else if (z3 + (percentages[3] || 0) > 40) {
       profile = {
         type: 'Threshold',
-        description: 'Sustained effort at or near lactate threshold, building race-pace endurance',
-        distribution: `${(z3 + (percentages[3] || 0)).toFixed(0)}% tempo/threshold, ${z1z2.toFixed(0)}% easy, ${(percentages[4] || 0).toFixed(0)}% hard`,
+        description: t.value('zone_desc_threshold'),
+        distribution: t.value('zone_dist_threshold', {
+          tempo: (z3 + (percentages[3] || 0)).toFixed(0),
+          easy: z1z2.toFixed(0),
+          hard: (percentages[4] || 0).toFixed(0)
+        }),
         confidence: Math.min(100, (z3 + (percentages[3] || 0)) * 1.5)
       }
     }
@@ -314,9 +327,12 @@
     else if (z1z2 > 70 && z4z5 > 15 && z3 < 15) {
       profile = {
         type: 'Polarized',
-        description:
-          'Optimal training distribution: easy base work with intense intervals, avoiding moderate zones',
-        distribution: `${z1z2.toFixed(0)}% easy, ${z3.toFixed(0)}% tempo, ${z4z5.toFixed(0)}% hard`,
+        description: t.value('zone_desc_polarized'),
+        distribution: t.value('zone_dist_standard', {
+          easy: z1z2.toFixed(0),
+          tempo: z3.toFixed(0),
+          hard: z4z5.toFixed(0)
+        }),
         confidence: Math.min(100, (z1z2 + z4z5) / 2)
       }
     }
@@ -324,9 +340,12 @@
     else if (z1z2 > 80) {
       profile = {
         type: 'Base',
-        description:
-          'Aerobic base building with easy, sustainable effort for endurance development',
-        distribution: `${z1z2.toFixed(0)}% easy aerobic, ${z3.toFixed(0)}% tempo, ${z4z5.toFixed(0)}% hard`,
+        description: t.value('zone_desc_base'),
+        distribution: t.value('zone_dist_base', {
+          easy: z1z2.toFixed(0),
+          tempo: z3.toFixed(0),
+          hard: z4z5.toFixed(0)
+        }),
         confidence: Math.min(100, z1z2)
       }
     }
@@ -337,9 +356,12 @@
     ) {
       profile = {
         type: 'Pyramidal',
-        description:
-          'Traditional volume-based training with most time at moderate intensity, tapering to high intensity',
-        distribution: `${z1z2.toFixed(0)}% easy, ${z3.toFixed(0)}% tempo, ${z4z5.toFixed(0)}% hard`,
+        description: t.value('zone_desc_pyramidal'),
+        distribution: t.value('zone_dist_standard', {
+          easy: z1z2.toFixed(0),
+          tempo: z3.toFixed(0),
+          hard: z4z5.toFixed(0)
+        }),
         confidence: 70
       }
     }
@@ -347,9 +369,12 @@
     else {
       profile = {
         type: 'Mixed',
-        description:
-          'Varied intensity distribution across multiple zones, typical of group rides or races',
-        distribution: `${z1z2.toFixed(0)}% easy, ${z3.toFixed(0)}% tempo, ${z4z5.toFixed(0)}% hard`,
+        description: t.value('zone_desc_mixed'),
+        distribution: t.value('zone_dist_standard', {
+          easy: z1z2.toFixed(0),
+          tempo: z3.toFixed(0),
+          hard: z4z5.toFixed(0)
+        }),
         confidence: 60
       }
     }
@@ -460,7 +485,7 @@
         tooltip: {
           callbacks: {
             title: (context: any) => {
-              return `Time: ${context[0].label}`
+              return t.value('zone_tooltip_time', { time: context[0].label })
             },
             label: (context: any) => {
               if (context.parsed.y === 1) {
@@ -471,7 +496,7 @@
             footer: (contexts: any) => {
               const activeZones = contexts.filter((c: any) => c.parsed.y === 1)
               if (activeZones.length > 0) {
-                return `Active Zone: ${activeZones[0].dataset.label}`
+                return t.value('zone_tooltip_active', { zone: activeZones[0].dataset.label })
               }
               return ''
             }
@@ -620,34 +645,44 @@
       }
     } catch (e: any) {
       console.error('Error fetching zone data:', e)
-      error.value = e.data?.message || 'Failed to load zone data'
+      error.value = e.data?.message || t.value('zone_load_failed')
     } finally {
       loading.value = false
     }
   }
 
+  function defaultZone(key: string, min: number, max: number) {
+    return {
+      get name() {
+        return t.value(key)
+      },
+      min,
+      max
+    }
+  }
+
   function getDefaultHrZones() {
     return [
-      { name: 'Z1 Recovery', min: 0, max: 120 },
-      { name: 'Z2 Aerobic', min: 121, max: 145 },
-      { name: 'Z3 Tempo', min: 146, max: 160 },
-      { name: 'Z4 SubThreshold', min: 161, max: 175 },
-      { name: 'Z5 SuperThreshold', min: 176, max: 185 },
-      { name: 'Z6 Aerobic Capacity', min: 186, max: 200 },
-      { name: 'Z7 Anaerobic', min: 201, max: 220 }
+      defaultZone('zone_name_recovery', 0, 120),
+      defaultZone('zone_name_aerobic', 121, 145),
+      defaultZone('zone_name_tempo', 146, 160),
+      defaultZone('zone_name_sub_threshold', 161, 175),
+      defaultZone('zone_name_super_threshold', 176, 185),
+      defaultZone('zone_name_aerobic_capacity', 186, 200),
+      defaultZone('zone_name_anaerobic_hr', 201, 220)
     ]
   }
 
   function getDefaultPowerZones() {
     return [
-      { name: 'Z1 Active Recovery', min: 0, max: 137 },
-      { name: 'Z2 Endurance', min: 138, max: 187 },
-      { name: 'Z3 Tempo', min: 188, max: 225 },
-      { name: 'SS Sweet Spot', min: 226, max: 240 },
-      { name: 'Z4 Threshold', min: 241, max: 262 },
-      { name: 'Z5 VO2 Max', min: 263, max: 300 },
-      { name: 'Z6 Anaerobic', min: 301, max: 400 },
-      { name: 'Z7 Neuromuscular', min: 401, max: 999 }
+      defaultZone('zone_name_active_recovery', 0, 137),
+      defaultZone('zone_name_endurance', 138, 187),
+      defaultZone('zone_name_tempo', 188, 225),
+      defaultZone('zone_name_sweet_spot', 226, 240),
+      defaultZone('zone_name_threshold', 241, 262),
+      defaultZone('zone_name_vo2max', 263, 300),
+      defaultZone('zone_name_anaerobic_power', 301, 400),
+      defaultZone('zone_name_neuromuscular', 401, 999)
     ]
   }
 

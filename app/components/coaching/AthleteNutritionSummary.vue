@@ -10,15 +10,17 @@
       v-else-if="error"
       color="error"
       icon="i-heroicons-exclamation-triangle"
-      title="Error loading nutrition summary"
-      :description="error.message || 'Could not load fueling strategy for this athlete.'"
+      :title="t('nutrition_error_title')"
+      :description="error.message || t('nutrition_error_desc')"
     />
 
     <template v-else-if="nutrition">
       <div class="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-4 gap-4">
         <UCard :ui="mobileListCardUi">
           <template #header>
-            <h3 class="font-bold text-xs text-gray-500 uppercase">Goal Profile</h3>
+            <h3 class="font-bold text-xs text-gray-500 uppercase">
+              {{ t('nutrition_goal_profile') }}
+            </h3>
           </template>
           <p class="text-2xl font-black capitalize">
             {{ formatGoalProfile(nutrition.targets.goalProfile) }}
@@ -27,19 +29,27 @@
 
         <UCard :ui="mobileListCardUi">
           <template #header>
-            <h3 class="font-bold text-xs text-gray-500 uppercase">Carb Target (g/hr)</h3>
+            <h3 class="font-bold text-xs text-gray-500 uppercase">
+              {{ t('nutrition_carb_target') }}
+            </h3>
           </template>
           <p class="text-2xl font-black">
             {{ nutrition.targets.currentCarbMaxPerHour ?? '--' }}
             <span class="text-sm font-normal text-gray-500">
-              / {{ nutrition.targets.ultimateCarbGoalPerHour ?? '--' }} goal
+              {{
+                t('nutrition_goal_value', {
+                  value: nutrition.targets.ultimateCarbGoalPerHour ?? '--'
+                })
+              }}
             </span>
           </p>
         </UCard>
 
         <UCard :ui="mobileListCardUi">
           <template #header>
-            <h3 class="font-bold text-xs text-gray-500 uppercase">Sodium Target</h3>
+            <h3 class="font-bold text-xs text-gray-500 uppercase">
+              {{ t('nutrition_sodium_target') }}
+            </h3>
           </template>
           <p class="text-2xl font-black">
             {{ nutrition.targets.sodiumTargetMgPerHour ?? '--' }}
@@ -49,7 +59,9 @@
 
         <UCard :ui="mobileListCardUi">
           <template #header>
-            <h3 class="font-bold text-xs text-gray-500 uppercase">Protein / Fat per kg</h3>
+            <h3 class="font-bold text-xs text-gray-500 uppercase">
+              {{ t('nutrition_protein_fat') }}
+            </h3>
           </template>
           <p class="text-2xl font-black">
             {{ nutrition.targets.proteinPerKg ?? '--' }}g
@@ -63,11 +75,9 @@
       <UCard :ui="mobileListCardUi">
         <template #header>
           <div>
-            <h3 class="font-bold">Upcoming Fueling Plan</h3>
+            <h3 class="font-bold">{{ t('nutrition_plan_title') }}</h3>
             <p class="text-xs text-gray-500">
-              Carb targets and fueling intensity for the next
-              {{ nutrition.upcomingFuelingPlan.length }}
-              days. Read-only strategy view - does not include logged meals.
+              {{ t('nutrition_plan_desc', { count: nutrition.upcomingFuelingPlan.length }) }}
             </p>
           </div>
         </template>
@@ -85,17 +95,19 @@
               {{ formatDayShort(day.date) }}
             </p>
             <UBadge :color="getFuelStateColor(day.state)" variant="subtle" class="mt-1 font-bold">
-              {{ day.label }}
+              {{ fuelLabel(day.label) }}
             </UBadge>
             <p class="mt-2 text-lg font-black">
               {{ day.carbsTarget ?? '--' }}
-              <span class="text-xs font-normal text-gray-500">g carbs</span>
+              <span class="text-xs font-normal text-gray-500">{{ t('nutrition_g_carbs') }}</span>
             </p>
-            <p v-if="day.isRest" class="text-[10px] text-gray-400 uppercase mt-1">Rest day</p>
+            <p v-if="day.isRest" class="text-[10px] text-gray-400 uppercase mt-1">
+              {{ t('nutrition_rest_day') }}
+            </p>
           </div>
         </div>
         <div v-else class="text-center py-8 text-gray-500 italic">
-          No upcoming fueling plan available.
+          {{ t('nutrition_no_plan') }}
         </div>
       </UCard>
     </template>
@@ -103,6 +115,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
   interface NutritionSummary {
@@ -133,7 +146,8 @@
     athleteId: string
   }>()
 
-  const { formatDateUTC } = useFormat()
+  const { formatLocalizedDate } = useLocalizedDate()
+  const { t } = useTranslate('coaching')
 
   // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
   const requestFetch = useRequestFetch() as any
@@ -148,12 +162,30 @@
   ) as any
 
   function formatDayShort(date: string) {
-    return formatDateUTC(date, 'EEE')
+    return formatLocalizedDate(date, { weekday: 'short', timeZone: 'UTC' })
   }
 
   function formatGoalProfile(profile: string | null) {
     if (!profile) return '--'
-    return profile.toLowerCase().replace(/_/g, ' ')
+    const key = GOAL_PROFILE_KEYS[profile]
+    return key ? t.value(key) : profile.toLowerCase().replace(/_/g, ' ')
+  }
+
+  const GOAL_PROFILE_KEYS: Record<string, string> = {
+    LOSE: 'nutrition_profile_lose',
+    MAINTAIN: 'nutrition_profile_maintain',
+    GAIN: 'nutrition_profile_gain'
+  }
+
+  const FUEL_LABEL_KEYS: Record<string, string> = {
+    Performance: 'status_form_performance',
+    Steady: 'nutrition_fuel_steady',
+    Eco: 'nutrition_fuel_eco'
+  }
+
+  function fuelLabel(label: string) {
+    const key = FUEL_LABEL_KEYS[label]
+    return key ? t.value(key) : label
   }
 
   function getFuelStateColor(state: number) {

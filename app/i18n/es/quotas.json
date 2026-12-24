@@ -1,0 +1,10 @@
+{
+  "meter_used_calendar_day": "{used} de {limit} usados hoy",
+  "meter_used_window": "{used} de {limit} usados",
+  "meter_resets_at": "se restablece {time}",
+  "meter_resets_midnight": "se restablece a medianoche",
+  "meter_next_tier_supporter": "Supporter: {limit} por {window}",
+  "meter_next_tier_pro": "Pro: {limit} por {window}",
+  "meter_exhausted": "Límite de hoy alcanzado",
+  "meter_upgrade_link": "Mejora para tener más"
+}

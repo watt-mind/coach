@@ -23,13 +23,13 @@
 
           <div class="mt-3 flex flex-wrap gap-2">
             <UBadge v-if="goal.priority" :color="priorityColor" variant="subtle" size="xs">
-              {{ goal.priority.charAt(0) + goal.priority.slice(1).toLowerCase() }} priority
+              {{ priorityLabel }}
             </UBadge>
             <UBadge v-if="goal.targetDate" color="neutral" variant="subtle" size="xs">
-              Due {{ formatStoredDay(goal.targetDate, timezone) }}
+              {{ t('card_due', { date: formatStoredDate(goal.targetDate) }) }}
             </UBadge>
             <UBadge v-if="effectiveEventDate" color="neutral" variant="subtle" size="xs">
-              Event: {{ formatDateUTC(effectiveEventDate) }}
+              {{ t('card_event_date', { date: formatDay(effectiveEventDate) }) }}
             </UBadge>
           </div>
         </div>
@@ -51,7 +51,9 @@
       <div v-if="goal.metric === 'weight_kg'" class="space-y-2">
         <div class="flex justify-between text-xs font-medium">
           <span class="text-gray-700 dark:text-gray-300">{{ goal.currentValue }}kg</span>
-          <span class="text-gray-500">Target: {{ goal.targetValue }}kg</span>
+          <span class="text-gray-500">{{
+            t('card_target_weight', { value: goal.targetValue })
+          }}</span>
         </div>
         <UProgress
           :model-value="calculateGoalProgress(goal.startValue, goal.currentValue, goal.targetValue)"
@@ -72,21 +74,21 @@
               <span class="text-gray-700 dark:text-gray-300">{{ event.title }}</span>
             </div>
             <div v-if="daysUntil(event.date) > 0" class="text-gray-500">
-              {{ daysUntil(event.date) }}d left
+              {{ t('card_days_left', { count: daysUntil(event.date) }) }}
             </div>
             <div v-else class="text-green-600 dark:text-green-400 flex items-center gap-1">
               <UIcon name="i-heroicons-check" class="w-3 h-3" />
-              Done
+              {{ t('card_done') }}
             </div>
           </div>
         </template>
         <div v-else-if="effectiveEventDate">
           <p v-if="daysUntil(effectiveEventDate) > 0" class="text-gray-600 dark:text-gray-400">
-            {{ daysUntil(effectiveEventDate) }} days until event
+            {{ t('card_days_until_event', { count: daysUntil(effectiveEventDate) }) }}
           </p>
           <p v-else class="text-green-600 dark:text-green-400 flex items-center gap-1">
             <UIcon name="i-heroicons-check-circle" class="w-4 h-4" />
-            Event Completed!
+            {{ t('card_event_completed') }}
           </p>
         </div>
       </div>
@@ -99,9 +101,18 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
   const { formatDateUTC, getUserLocalDate, timezone } = useFormat()
+  const { t } = useTranslate('goals')
+  const { formatLocalizedDate } = useLocalizedDate()
+
+  // `date` is a calendar day or UTC midnight.
+  const formatDay = (date: string) =>
+    formatLocalizedDate(date, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+  const formatStoredDate = (date: string) =>
+    formatDay(formatStoredDay(date, timezone.value, 'yyyy-MM-dd'))
 
   const props = defineProps<{
     goal: any
@@ -142,15 +153,15 @@
   const typeLabel = computed(() => {
     switch (props.goal.type) {
       case 'BODY_COMPOSITION':
-        return 'Body Composition'
+        return t.value('type_body_composition')
       case 'EVENT':
-        return 'Event Preparation'
+        return t.value('type_event')
       case 'PERFORMANCE':
-        return 'Performance'
+        return t.value('type_performance')
       case 'CONSISTENCY':
-        return 'Consistency'
+        return t.value('type_consistency')
       default:
-        return 'Goal'
+        return t.value('type_goal')
     }
   })
 
@@ -165,6 +176,16 @@
       default:
         return 'neutral'
     }
+  })
+
+  const priorityLabel = computed(() => {
+    const { priority } = props.goal
+    if (['HIGH', 'MEDIUM', 'LOW'].includes(priority)) {
+      return t.value(`card_priority_${priority.toLowerCase()}`)
+    }
+    return t.value('card_priority_other', {
+      priority: priority.charAt(0) + priority.slice(1).toLowerCase()
+    })
   })
 
   // As YYYY-MM-DD. Unlike the goal's own dates, linked events carry their local time read as UTC.
@@ -187,20 +208,20 @@
     )
   })
 
-  const actions = [
+  const actions = computed(() => [
     [
       {
-        label: 'Edit Goal',
+        label: t.value('card_edit'),
         icon: 'i-heroicons-pencil',
         onSelect: () => emit('edit', props.goal)
       },
       {
-        label: 'Delete Goal',
+        label: t.value('card_delete'),
         icon: 'i-heroicons-trash',
         onSelect: () => emit('delete', props.goal.id)
       }
     ]
-  ]
+  ])
 
   function daysUntil(dateString: string) {
     if (!dateString) return 0

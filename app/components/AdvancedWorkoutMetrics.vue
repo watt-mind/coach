@@ -8,7 +8,7 @@
         class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500 mb-4"
       />
       <p class="text-xs font-black uppercase tracking-widest text-gray-500">
-        Executing Scientific Audit...
+        {{ t('advanced_loading') }}
       </p>
     </div>
 
@@ -24,6 +24,7 @@
               data.advanced.decoupling !== null &&
                 emit('open-metric', {
                   key: 'Aerobic Decoupling',
+                  label: t('advanced_decoupling'),
                   value: data.advanced.decoupling.toFixed(1),
                   unit: '%'
                 })
@@ -32,7 +33,7 @@
         >
           <div class="flex items-center justify-between mb-6">
             <h3 class="text-[10px] font-black uppercase tracking-widest text-gray-500">
-              Aerobic Decoupling
+              {{ t('advanced_decoupling') }}
             </h3>
             <div class="flex items-center gap-2">
               <UPopover mode="hover">
@@ -44,8 +45,7 @@
                   <div
                     class="p-3 text-[10px] uppercase font-bold tracking-widest leading-relaxed max-w-xs"
                   >
-                    Measures the drift between Power and Heart Rate. &lt; 5% is optimal aerobic
-                    stability. &gt; 5% indicates acute fatigue.
+                    {{ t('advanced_decoupling_info') }}
                   </div>
                 </template>
               </UPopover>
@@ -64,11 +64,11 @@
               <span
                 v-if="data.advanced.decoupling < 5"
                 class="text-emerald-600 dark:text-emerald-400"
-                >High Integrity Finish</span
+                >{{ t('advanced_finish_good') }}</span
               >
-              <span v-else class="text-amber-600 dark:text-amber-400"
-                >Significant Metabolic Drift</span
-              >
+              <span v-else class="text-amber-600 dark:text-amber-400">{{
+                t('advanced_finish_drift')
+              }}</span>
             </div>
 
             <!-- EF Decay Chart -->
@@ -79,7 +79,7 @@
               <Line
                 v-if="isChartActive"
                 :data="getEfChartData()"
-                :options="getSparklineOptions('Efficiency Factor', 2)"
+                :options="getSparklineOptions(t('advanced_ef'), 2)"
                 :height="80"
                 :destroy-delay="0"
               />
@@ -89,7 +89,7 @@
             v-else
             class="text-gray-400 text-[10px] uppercase font-black tracking-widest italic py-4"
           >
-            Insufficient steady state telemetry.
+            {{ t('advanced_decoupling_empty') }}
           </div>
         </div>
 
@@ -100,6 +100,7 @@
             () => {
               emit('open-metric', {
                 key: 'W\' Bal Depletion',
+                label: t('advanced_wprime_depletion'),
                 value: Math.round(data.advanced.wPrime?.minWPrimeBalance / 1000) || 0,
                 unit: 'kJ'
               })
@@ -109,13 +110,13 @@
           <div class="flex items-center justify-between mb-6">
             <div class="flex flex-col">
               <h3 class="text-[10px] font-black uppercase tracking-widest text-gray-500">
-                Anaerobic Capacity (W')
+                {{ t('advanced_wprime_title') }}
               </h3>
               <div
                 v-if="data.advanced.ftpUsed"
                 class="text-[8px] text-purple-500/70 font-black uppercase tracking-widest mt-0.5"
               >
-                Model Based on {{ data.advanced.ftpUsed }}W FTP
+                {{ t('advanced_wprime_model', { ftp: data.advanced.ftpUsed }) }}
               </div>
             </div>
             <div class="flex items-center gap-2">
@@ -128,8 +129,7 @@
                   <div
                     class="p-3 text-[10px] uppercase font-bold tracking-widest leading-relaxed max-w-xs"
                   >
-                    Your "matchbook". Shows how much anaerobic energy you have left. Drains above
-                    FTP, recharges below.
+                    {{ t('advanced_wprime_info') }}
                   </div>
                 </template>
               </UPopover>
@@ -148,7 +148,7 @@
               <span class="text-xs font-bold text-gray-400 uppercase">kJ</span>
             </div>
             <div class="text-[9px] font-black text-purple-500 uppercase tracking-widest mt-2">
-              Peak Depletion Event
+              {{ t('advanced_wprime_peak') }}
             </div>
 
             <!-- W' Balance Chart -->
@@ -159,7 +159,7 @@
               <Line
                 v-if="isChartActive"
                 :data="getWPrimeChartData()"
-                :options="getSparklineOptions('W\' Balance (J)', 0)"
+                :options="getSparklineOptions(t('advanced_wprime_balance_j'), 0)"
                 :height="80"
                 :destroy-delay="0"
               />
@@ -169,7 +169,7 @@
             v-else
             class="text-gray-400 text-[10px] uppercase font-black tracking-widest italic py-4"
           >
-            Requires Power and FTP telemetry.
+            {{ t('advanced_wprime_empty') }}
           </div>
         </div>
 
@@ -178,13 +178,17 @@
           class="bg-gray-50 dark:bg-gray-950 rounded-xl p-5 border border-gray-100 dark:border-gray-800 border-l-4 border-orange-500 cursor-pointer hover:border-orange-500/50 transition-all active:scale-[0.98] group"
           @click="
             () => {
-              void emit('open-metric', { key: 'Force / Velocity Profile', value: '' })
+              void emit('open-metric', {
+                key: 'Force / Velocity Profile',
+                label: t('advanced_quadrant_title'),
+                value: ''
+              })
             }
           "
         >
           <div class="flex items-center justify-between mb-6">
             <h3 class="text-[10px] font-black uppercase tracking-widest text-gray-500">
-              Force / Velocity Profile
+              {{ t('advanced_quadrant_title') }}
             </h3>
             <div class="flex items-center gap-2">
               <UPopover mode="hover">
@@ -196,7 +200,7 @@
                   <div
                     class="p-3 text-[10px] uppercase font-bold tracking-widest leading-relaxed max-w-xs"
                   >
-                    Distribution of pedaling style based on Power and Cadence.
+                    {{ t('advanced_quadrant_info') }}
                   </div>
                 </template>
               </UPopover>
@@ -214,7 +218,7 @@
             <!-- Q1: Sprint -->
             <div class="space-y-1.5">
               <div class="flex justify-between text-[9px] font-black uppercase tracking-widest">
-                <span class="text-gray-500">Sprint (Hi Force / Hi Vel)</span>
+                <span class="text-gray-500">{{ t('advanced_quadrant_sprint') }}</span>
                 <span class="text-gray-900 dark:text-white"
                   >{{ (data.advanced.quadrants.distribution.q1 || 0).toFixed(1) }}%</span
                 >
@@ -230,7 +234,7 @@
             <!-- Q2: Grind -->
             <div class="space-y-1.5">
               <div class="flex justify-between text-[9px] font-black uppercase tracking-widest">
-                <span class="text-gray-500">Grind (Hi Force / Lo Vel)</span>
+                <span class="text-gray-500">{{ t('advanced_quadrant_grind') }}</span>
                 <span class="text-gray-900 dark:text-white"
                   >{{ (data.advanced.quadrants.distribution.q2 || 0).toFixed(1) }}%</span
                 >
@@ -246,7 +250,7 @@
             <!-- Q4: Spin -->
             <div class="space-y-1.5">
               <div class="flex justify-between text-[9px] font-black uppercase tracking-widest">
-                <span class="text-gray-500">Spin (Lo Force / Hi Vel)</span>
+                <span class="text-gray-500">{{ t('advanced_quadrant_spin') }}</span>
                 <span class="text-gray-900 dark:text-white"
                   >{{ (data.advanced.quadrants.distribution.q4 || 0).toFixed(1) }}%</span
                 >
@@ -262,14 +266,18 @@
             <div
               class="text-[9px] font-black text-gray-400 uppercase tracking-widest text-right pt-2"
             >
-              Recovery/Coast: {{ (data.advanced.quadrants.distribution.q3 || 0).toFixed(1) }}%
+              {{
+                t('advanced_quadrant_recovery', {
+                  value: (data.advanced.quadrants.distribution.q3 || 0).toFixed(1)
+                })
+              }}
             </div>
           </div>
           <div
             v-else
             class="text-gray-400 text-[10px] uppercase font-black tracking-widest italic py-4"
           >
-            Requires Power and Velocity telemetry.
+            {{ t('advanced_quadrant_empty') }}
           </div>
         </div>
 
@@ -282,6 +290,7 @@
                 data.advanced.coasting.percentTime !== null &&
                 emit('open-metric', {
                   key: 'Coasting Efficiency',
+                  label: t('advanced_coasting_title'),
                   value: data.advanced.coasting.percentTime.toFixed(1),
                   unit: '%'
                 })
@@ -290,7 +299,7 @@
         >
           <div class="flex items-center justify-between mb-6">
             <h3 class="text-[10px] font-black uppercase tracking-widest text-gray-500">
-              Coasting Efficiency
+              {{ t('advanced_coasting_title') }}
             </h3>
             <div class="flex items-center gap-2">
               <UPopover mode="hover">
@@ -302,8 +311,7 @@
                   <div
                     class="p-3 text-[10px] uppercase font-bold tracking-widest leading-relaxed max-w-xs"
                   >
-                    Time spent moving but not pedaling. Higher percentages in group rides or
-                    descents indicate better energy management.
+                    {{ t('advanced_coasting_info') }}
                   </div>
                 </template>
               </UPopover>
@@ -334,14 +342,14 @@
             </div>
 
             <div class="text-[9px] font-black text-gray-400 uppercase tracking-widest mt-4">
-              {{ data.advanced.coasting.eventCount }} Micro-Rest Events detected
+              {{ t('advanced_coasting_events', { count: data.advanced.coasting.eventCount }) }}
             </div>
           </div>
           <div
             v-else
             class="text-gray-400 text-[10px] uppercase font-black tracking-widest italic py-4"
           >
-            No Power or Velocity streams detected.
+            {{ t('advanced_coasting_empty') }}
           </div>
         </div>
 
@@ -352,6 +360,7 @@
             () => {
               void emit('open-metric', {
                 key: 'Sustained Surges',
+                label: t('advanced_surges_metric'),
                 value: data.advanced.surges.length
               })
             }
@@ -359,7 +368,7 @@
         >
           <div class="flex items-center justify-between mb-6">
             <h3 class="text-[10px] font-black uppercase tracking-widest text-gray-500">
-              Sustained Surges (>120% FTP)
+              {{ t('advanced_surges_title') }}
             </h3>
             <div class="flex items-center gap-2">
               <UPopover mode="hover">
@@ -371,8 +380,7 @@
                   <div
                     class="p-3 text-[10px] uppercase font-bold tracking-widest leading-relaxed max-w-xs"
                   >
-                    "Burning a match": Sustained efforts far above threshold that cause
-                    disproportionate physiological fatigue.
+                    {{ t('advanced_surges_info') }}
                   </div>
                 </template>
               </UPopover>
@@ -391,7 +399,7 @@
                 {{ data.advanced.surges.length }}
               </div>
               <div class="text-[10px] font-black text-red-500 uppercase tracking-widest">
-                Matches Burnt
+                {{ t('advanced_surges_matches') }}
               </div>
             </div>
 
@@ -399,7 +407,7 @@
               v-if="data.advanced.surges.length > 0"
               class="mt-4 text-[9px] font-black text-gray-400 uppercase tracking-widest"
             >
-              Mean Duration:
+              {{ t('advanced_surges_mean_duration') }}
               <span class="text-gray-900 dark:text-white tabular-nums"
                 >{{
                   Math.round(
@@ -414,7 +422,7 @@
             v-else
             class="text-gray-400 text-[10px] uppercase font-black tracking-widest italic py-4"
           >
-            No surge events identified.
+            {{ t('advanced_surges_empty') }}
           </div>
         </div>
 
@@ -428,6 +436,7 @@
                 data.advanced.fatigueSensitivity.decay !== null &&
                 emit('open-metric', {
                   key: 'Durability (Late Fade)',
+                  label: t('advanced_fade_title'),
                   value: data.advanced.fatigueSensitivity.decay.toFixed(1),
                   unit: '%'
                 })
@@ -436,7 +445,7 @@
         >
           <div class="flex items-center justify-between mb-6">
             <h3 class="text-[10px] font-black uppercase tracking-widest text-gray-500">
-              Durability (Late Fade)
+              {{ t('advanced_fade_title') }}
             </h3>
             <div class="flex items-center gap-2">
               <UPopover mode="hover">
@@ -448,8 +457,7 @@
                   <div
                     class="p-3 text-[10px] uppercase font-bold tracking-widest leading-relaxed max-w-xs"
                   >
-                    Efficiency loss comparing the first 20% vs the last 20% of the session. Lower
-                    values indicate better metabolic durability.
+                    {{ t('advanced_fade_info') }}
                   </div>
                 </template>
               </UPopover>
@@ -470,21 +478,23 @@
               <span
                 v-if="data.advanced.fatigueSensitivity.decay < 5"
                 class="text-emerald-600 dark:text-emerald-400"
-                >Elite Durability Profile</span
+                >{{ t('advanced_fade_elite') }}</span
               >
               <span
                 v-else-if="data.advanced.fatigueSensitivity.decay < 10"
                 class="text-amber-600 dark:text-amber-400"
-                >Moderate Systemic Fatigue</span
+                >{{ t('advanced_fade_moderate') }}</span
               >
-              <span v-else class="text-red-600 dark:text-red-400">Critical Efficiency Loss</span>
+              <span v-else class="text-red-600 dark:text-red-400">{{
+                t('advanced_fade_critical')
+              }}</span>
             </div>
           </div>
           <div
             v-else
             class="text-gray-400 text-[10px] uppercase font-black tracking-widest italic py-4"
           >
-            Requires Power and HR telemetry over 1hr.
+            {{ t('advanced_fade_empty') }}
           </div>
         </div>
       </div>
@@ -498,7 +508,7 @@
         >
           <div class="flex items-center justify-between mb-8">
             <h3 class="text-[10px] font-black uppercase tracking-widest text-gray-500">
-              Execution Discipline (Stability)
+              {{ t('advanced_stability_title') }}
             </h3>
             <UPopover mode="hover">
               <UIcon
@@ -509,8 +519,7 @@
                 <div
                   class="p-3 text-[10px] uppercase font-bold tracking-widest leading-relaxed max-w-xs"
                 >
-                  Coefficient of Variation in effort. Lower values indicate more stable and
-                  disciplined target adherence.
+                  {{ t('advanced_stability_info') }}
                 </div>
               </template>
             </UPopover>
@@ -525,7 +534,7 @@
                   {{ data.advanced.powerStability.overallCoV.toFixed(1) }}%
                 </div>
                 <div class="text-[9px] font-black text-gray-400 uppercase tracking-widest mt-1">
-                  Power Variation
+                  {{ t('advanced_stability_power') }}
                 </div>
               </div>
               <div v-if="data.advanced.paceStability">
@@ -535,7 +544,7 @@
                   {{ data.advanced.paceStability.overallCoV.toFixed(1) }}%
                 </div>
                 <div class="text-[9px] font-black text-gray-400 uppercase tracking-widest mt-1">
-                  Pace Variation
+                  {{ t('advanced_stability_pace') }}
                 </div>
               </div>
             </div>
@@ -548,18 +557,18 @@
                 :key="i.index"
                 class="flex-1 rounded-sm shadow-sm transition-all hover:scale-y-110 cursor-help"
                 :class="i.cov < 5 ? 'bg-emerald-500' : i.cov < 10 ? 'bg-amber-500' : 'bg-red-500'"
-                :title="`${i.label}: ${i.cov.toFixed(1)}% variation`"
+                :title="t('advanced_stability_bar', { label: i.label, value: i.cov.toFixed(1) })"
               />
             </div>
             <div class="text-[9px] font-bold text-gray-400 uppercase tracking-widest mt-3">
-              Work Interval Stability Spectrum
+              {{ t('advanced_stability_spectrum') }}
             </div>
           </div>
           <div
             v-else
             class="text-gray-400 text-[10px] uppercase font-black tracking-widest italic py-4"
           >
-            Insufficient interval structure data.
+            {{ t('advanced_stability_empty') }}
           </div>
         </div>
 
@@ -570,7 +579,7 @@
         >
           <div class="flex items-center justify-between mb-8">
             <h3 class="text-[10px] font-black uppercase tracking-widest text-gray-500">
-              HR Recovery (60s Post-Interval)
+              {{ t('advanced_recovery_title') }}
             </h3>
             <UPopover mode="hover">
               <UIcon
@@ -581,8 +590,7 @@
                 <div
                   class="p-3 text-[10px] uppercase font-bold tracking-widest leading-relaxed max-w-xs"
                 >
-                  Measures autonomic nervous system reactivity. Consistent or improving drops
-                  indicate high systemic fitness.
+                  {{ t('advanced_recovery_info') }}
                 </div>
               </template>
             </UPopover>
@@ -614,7 +622,7 @@
         >
           <div class="flex items-center gap-2">
             <h3 class="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">
-              Anaerobic Impact Ledger
+              {{ t('advanced_ledger_title') }}
             </h3>
             <UIcon
               :name="showMatches ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'"
@@ -633,27 +641,27 @@
                 <th
                   class="px-5 py-3 text-left text-[9px] font-black text-gray-400 uppercase tracking-widest"
                 >
-                  Start
+                  {{ t('advanced_ledger_start') }}
                 </th>
                 <th
                   class="px-5 py-3 text-left text-[9px] font-black text-gray-400 uppercase tracking-widest"
                 >
-                  Duration
+                  {{ t('advanced_ledger_duration') }}
                 </th>
                 <th
                   class="px-5 py-3 text-left text-[9px] font-black text-gray-400 uppercase tracking-widest"
                 >
-                  Mean Power
+                  {{ t('advanced_ledger_mean_power') }}
                 </th>
                 <th
                   class="px-5 py-3 text-left text-[9px] font-black text-gray-400 uppercase tracking-widest"
                 >
-                  Max Power
+                  {{ t('advanced_ledger_max_power') }}
                 </th>
                 <th
                   class="px-5 py-3 text-left text-[9px] font-black text-gray-400 uppercase tracking-widest"
                 >
-                  Metabolic Cost
+                  {{ t('advanced_ledger_cost') }}
                 </th>
               </tr>
             </thead>
@@ -690,7 +698,8 @@
                   class="px-5 py-4 whitespace-nowrap text-xs text-gray-500 font-medium tabular-nums"
                 >
                   {{ surge.cost_avg_power
-                  }}<span class="text-[9px] ml-0.5 opacity-50 font-bold uppercase">W</span> avg
+                  }}<span class="text-[9px] ml-0.5 opacity-50 font-bold uppercase">W</span>
+                  {{ t('advanced_ledger_avg') }}
                 </td>
               </tr>
             </tbody>
@@ -702,6 +711,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
   import {
     Chart as ChartJS,
@@ -715,6 +725,8 @@
     Filler
   } from 'chart.js'
   import { ensureChartJsAnnotationDefaults } from '~/utils/chartjs-annotation'
+
+  const { t } = useTranslate('workout')
 
   ChartJS.register(
     CategoryScale,
@@ -836,7 +848,7 @@
       labels,
       datasets: [
         {
-          label: "W' Balance",
+          label: t.value('advanced_wprime_balance'),
           data: values,
           borderColor: 'rgb(168, 85, 247)', // Purple
           backgroundColor: 'rgba(168, 85, 247, 0.1)',
@@ -857,7 +869,7 @@
       labels,
       datasets: [
         {
-          label: 'Efficiency Factor',
+          label: t.value('advanced_ef'),
           data: values,
           borderColor: 'rgb(34, 197, 94)', // Green
           backgroundColor: 'rgba(34, 197, 94, 0.1)',
@@ -872,14 +884,16 @@
     if (!data.value?.advanced?.recoveryTrend) return { labels: [], datasets: [] }
 
     const trends = data.value.advanced.recoveryTrend
-    const labels = trends.map((t: any) => `Interval ${t.intervalIndex + 1}`)
-    const drops = trends.map((t: any) => t.drop60s)
+    const labels = trends.map((trend: any) =>
+      t.value('advanced_interval_number', { number: trend.intervalIndex + 1 })
+    )
+    const drops = trends.map((trend: any) => trend.drop60s)
 
     return {
       labels,
       datasets: [
         {
-          label: 'HR Drop (60s)',
+          label: t.value('advanced_recovery_drop'),
           data: drops,
           borderColor: 'rgb(34, 197, 94)',
           backgroundColor: 'rgba(34, 197, 94, 0.1)',
@@ -902,7 +916,7 @@
         legend: { display: false },
         tooltip: {
           callbacks: {
-            label: (ctx: any) => `Recovery: -${ctx.parsed.y} bpm`
+            label: (ctx: any) => t.value('advanced_recovery_tooltip', { value: ctx.parsed.y })
           }
         }
       },
@@ -917,7 +931,7 @@
           grid: { color: isDark ? 'rgba(75, 85, 99, 0.2)' : 'rgba(209, 213, 219, 0.4)' },
           title: {
             display: true,
-            text: 'BPM Drop',
+            text: t.value('advanced_recovery_axis'),
             color: isDark ? '#9CA3AF' : '#4B5563'
           }
         }

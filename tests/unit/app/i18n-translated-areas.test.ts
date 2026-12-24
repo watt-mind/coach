@@ -8,9 +8,45 @@ const read = (locale: string, ns: string): Record<string, string> =>
 
 // Areas whose hard-coded English was moved to translation keys.
 const AREAS = [
+  ['coaching', ''],
+  ['fitness', ''],
   ['dashboard', 'recovery_context_'],
   ['dashboard', 'monthly_comparison_'],
-  ['activities', 'page_']
+  ['dashboard', 'athlete_profile_'],
+  ['dashboard', 'glycogen_modal_'],
+  ['dashboard', 'hydration_modal_'],
+  ['dashboard', 'hydration_card_'],
+  ['dashboard', 'nutrition_fueling_'],
+  ['dashboard', 'performance_scores_'],
+  ['performance', 'pmc_'],
+  ['performance', 'ftp_'],
+  ['dashboard', 'recommendation_modal_'],
+  ['dashboard', 'training_recommendation_'],
+  ['dashboard', 'analysis_progress_'],
+  ['dashboard', 'activity_card_'],
+  ['dashboard', 'wellness_modal_'],
+  ['dashboard', 'feed_'],
+  ['profile', 'trophy_'],
+  ['recommendations', ''],
+  ['share', ''],
+  ['profile', 'athlete_'],
+  ['profile', 'settings_'],
+  ['profile', 'goals_'],
+  ['profile', 'sports_'],
+  ['report', 'config_'],
+  ['report', 'priority_'],
+  ['activities', 'page_'],
+  ['activities', 'metabolic_'],
+  ['activities', 'calendar_settings_'],
+  ['activities', 'dedup_'],
+  ['activities', 'milestone_'],
+  ['goals', ''],
+  ['events', ''],
+  ['plans', ''],
+  ['planned-workout', ''],
+  ['library', ''],
+  ['workout', ''],
+  ['workout-tooltips', '']
 ] as const
 
 describe('translated areas', () => {

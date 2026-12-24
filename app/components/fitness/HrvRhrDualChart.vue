@@ -4,10 +4,10 @@
       <div class="flex items-center justify-between w-full">
         <div class="space-y-1">
           <h3 class="text-base font-black uppercase tracking-widest text-gray-900 dark:text-white">
-            HRV & RHR Correlation
+            {{ t('hrv_chart_title') }}
           </h3>
           <p class="text-[10px] text-muted font-bold uppercase tracking-tighter italic">
-            Recovery Integrity Insight
+            {{ t('hrv_chart_subtitle') }}
           </p>
         </div>
         <div class="flex items-center gap-4">
@@ -22,7 +22,7 @@
             </div>
             <div class="text-center">
               <div class="text-[10px] font-black text-gray-400 uppercase">
-                {{ settings.baselineDays }}d Base
+                {{ t('hrv_chart_base_days', { days: settings.baselineDays }) }}
               </div>
               <div class="text-sm font-black text-gray-600 dark:text-gray-300">
                 {{ latestStats.baseline }}ms
@@ -33,7 +33,9 @@
               <div class="text-sm font-black text-red-500">{{ latestStats.rhr }}bpm</div>
             </div>
             <div v-if="latestStats.sleep" class="text-center">
-              <div class="text-[10px] font-black text-gray-400 uppercase">Sleep</div>
+              <div class="text-[10px] font-black text-gray-400 uppercase">
+                {{ t('chart_label_sleep') }}
+              </div>
               <div class="text-sm font-black text-blue-500">{{ latestStats.sleep }}h</div>
             </div>
             <UBadge
@@ -47,7 +49,7 @@
                 }
               "
             >
-              {{ latestStats.status }}
+              {{ statusLabel(latestStats.status) }}
             </UBadge>
           </div>
           <UButton
@@ -95,6 +97,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
   import { getWellnessEventsForDate, type WellnessOverlayEvent } from '~/utils/wellness-events'
 
@@ -107,7 +110,18 @@
 
   defineEmits(['settings'])
 
+  const { t } = useTranslate('fitness')
+  const { formatLocalizedDate } = useLocalizedDate()
   const userStore = useUserStore()
+
+  function statusLabel(status: string) {
+    const labels: Record<string, string> = {
+      Balanced: t.value('status_balanced'),
+      Optimal: t.value('status_optimal'),
+      Strained: t.value('status_strained')
+    }
+    return labels[status] || status
+  }
   const theme = useTheme()
 
   const showStatusModal = ref(false)
@@ -157,9 +171,7 @@
   const chartData = computed(() => {
     const data = chartWellnessData.value
 
-    const labels = data.map((w) =>
-      new Date(w.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-    )
+    const labels = data.map((w) => formatLocalizedDate(w.date, { month: 'short', day: 'numeric' }))
 
     // Advanced Baseline & Std Dev logic
     const baselineWindow = settings.value.baselineDays || 7
@@ -194,7 +206,7 @@
     const datasets: any[] = [
       {
         type: 'bar',
-        label: 'Sleep Duration',
+        label: t.value('chart_sleep_title'),
         data: data.map((w) => w.sleepHours || 0),
         backgroundColor: theme.isDark.value
           ? 'rgba(59, 130, 246, 0.1)'
@@ -209,7 +221,7 @@
       },
       {
         type: settings.value.type || 'line',
-        label: 'Heart Rate Variability',
+        label: t.value('chart_hrv_title'),
         data: data.map((w) => Math.round(w.hrv)),
         borderColor: 'rgb(168, 85, 247)',
         backgroundColor: `rgba(168, 85, 247, ${settings.value.opacity ?? 0.15})`,
@@ -229,22 +241,22 @@
             settings.value.showAlcohol &&
             (w.tags?.toLowerCase().includes('alcohol') || w.rawJson?.alcohol > 0)
           )
-            events.push('🍺 Alcohol')
+            events.push(`🍺 ${t.value('hrv_chart_event_alcohol')}`)
           if (
             settings.value.showIllness &&
             (w.tags?.toLowerCase().includes('sick') ||
               w.tags?.toLowerCase().includes('illness') ||
               w.injury?.toLowerCase().includes('sick'))
           )
-            events.push('🤒 Sickness')
+            events.push(`🤒 ${t.value('hrv_chart_event_sickness')}`)
           if (settings.value.showSleep && w.sleepHours > 0 && w.sleepHours < 6)
-            events.push('😴 Poor Sleep')
+            events.push(`😴 ${t.value('hrv_chart_event_poor_sleep')}`)
 
           // High Strain: Check if TSS is high relative to baseline (CTL)
           if (settings.value.showStrain && w.ctl > 0) {
             // If this record has a high TSS activity on same day
             // Since Wellness only has summary, we can check if ATL > CTL by significant margin
-            if (w.atl > w.ctl * 1.3) events.push('⚡ High Strain')
+            if (w.atl > w.ctl * 1.3) events.push(`⚡ ${t.value('hrv_chart_event_high_strain')}`)
           }
 
           return events
@@ -252,7 +264,7 @@
       },
       {
         type: 'line',
-        label: 'Resting Heart Rate',
+        label: t.value('chart_rhr_title'),
         data: data.map((w) => Math.round(w.restingHr)),
         borderColor: 'rgb(239, 68, 68)',
         backgroundColor: 'transparent',
@@ -268,7 +280,7 @@
     // Normal Range Shaded Area
     if (settings.value.showBand) {
       datasets.push({
-        label: 'Range Upper',
+        label: t.value('overview_range_upper'),
         data: upperBands,
         borderColor: 'transparent',
         backgroundColor: theme.isDark.value ? 'rgba(255, 255, 255, 0.03)' : 'rgba(0, 0, 0, 0.03)',
@@ -279,7 +291,7 @@
         zIndex: 1
       })
       datasets.push({
-        label: 'Normal Range',
+        label: t.value('overview_normal_range'),
         data: lowerBands,
         borderColor: 'transparent',
         backgroundColor: theme.isDark.value ? 'rgba(255, 255, 255, 0.03)' : 'rgba(0, 0, 0, 0.03)',
@@ -355,7 +367,10 @@
         display: true,
         position: 'bottom' as const,
         labels: {
-          filter: (item: any) => !item.text.includes('Range') && item.text !== 'Sleep Duration',
+          filter: (item: any) =>
+            item.text !== t.value('overview_range_upper') &&
+            item.text !== t.value('overview_normal_range') &&
+            item.text !== t.value('chart_sleep_title'),
           color: '#94a3b8',
           font: { size: 10, weight: 'bold' as const },
           usePointStyle: true,
@@ -386,7 +401,12 @@
         padding: 12,
         callbacks: {
           label: (context: any) => {
-            if (context.dataset.label.includes('Range')) return ''
+            if (
+              context.dataset.label === t.value('overview_range_upper') ||
+              context.dataset.label === t.value('overview_normal_range')
+            ) {
+              return ''
+            }
             let unit = ''
             if (context.dataset.yAxisID === 'y') unit = 'ms'
             else if (context.dataset.yAxisID === 'y1') unit = ' bpm'
@@ -394,7 +414,7 @@
             return `${context.dataset.label}: ${context.parsed.y.toFixed(context.dataset.yAxisID === 'y2' ? 1 : 0)}${unit}`
           },
           afterBody: (items: any[]) => {
-            const hrvItem = items.find((i) => i.dataset.label === 'Heart Rate Variability')
+            const hrvItem = items.find((i) => i.dataset.label === t.value('chart_hrv_title'))
             if (!hrvItem) return ''
 
             const hrv = hrvItem.parsed.y
@@ -402,15 +422,17 @@
             const datasets = hrvItem.chart.data.datasets as any[]
             const hrvDataset = datasets[1] // HRV is now at index 1 due to sleep bars at index 0
 
-            const upper = datasets.find((d: any) => d.label === 'Range Upper')?.data?.[dataIndex]
-            const lower = datasets.find((d: any) => d.label === 'Normal Range')?.data?.[dataIndex]
+            const upper = datasets.find((d: any) => d.label === t.value('overview_range_upper'))
+              ?.data?.[dataIndex]
+            const lower = datasets.find((d: any) => d.label === t.value('overview_normal_range'))
+              ?.data?.[dataIndex]
 
             const lines = []
 
             // 1. Contextual Events
             const events = hrvDataset.metadata?.[dataIndex] || []
             if (events.length > 0) {
-              lines.push(`Context: ${events.join(', ')}`)
+              lines.push(t.value('hrv_chart_context', { events: events.join(', ') }))
             }
 
             const pointDate = chartWellnessData.value[dataIndex]?.date
@@ -420,15 +442,17 @@
             )
             if (overlayEvents.length > 0) {
               lines.push(
-                `Recovery Context: ${overlayEvents.map((event) => event.label).join(', ')}`
+                t.value('overview_recovery_context', {
+                  events: overlayEvents.map((event) => event.label).join(', ')
+                })
               )
             }
 
             // 2. Recovery Insight
             if (upper !== undefined && lower !== undefined) {
-              if (hrv > upper) lines.push('Insight: Optimal Recovery')
-              else if (hrv < lower) lines.push('Insight: System Strained')
-              else lines.push('Insight: Recovery Balanced')
+              if (hrv > upper) lines.push(t.value('hrv_chart_insight_optimal'))
+              else if (hrv < lower) lines.push(t.value('hrv_chart_insight_strained'))
+              else lines.push(t.value('hrv_chart_insight_balanced'))
             }
 
             return lines.join('\n')

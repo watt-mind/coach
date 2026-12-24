@@ -238,7 +238,7 @@
                 <div class="space-y-4">
                   <div v-if="report.analysisJson.recovery_profile.recovery_pattern">
                     <h4 class="font-semibold text-gray-900 dark:text-white mb-2">
-                      Recovery Pattern
+                      {{ tr('recovery_pattern', 'Recovery Pattern') }}
                     </h4>
                     <p class="text-gray-700 dark:text-gray-300">
                       {{ report.analysisJson.recovery_profile.recovery_pattern }}
@@ -246,14 +246,18 @@
                   </div>
 
                   <div v-if="report.analysisJson.recovery_profile.hrv_trend">
-                    <h4 class="font-semibold text-gray-900 dark:text-white mb-2">HRV Trend</h4>
+                    <h4 class="font-semibold text-gray-900 dark:text-white mb-2">
+                      {{ tr('hrv_trend', 'HRV Trend') }}
+                    </h4>
                     <p class="text-gray-700 dark:text-gray-300">
                       {{ report.analysisJson.recovery_profile.hrv_trend }}
                     </p>
                   </div>
 
                   <div v-if="report.analysisJson.recovery_profile.sleep_quality">
-                    <h4 class="font-semibold text-gray-900 dark:text-white mb-2">Sleep Quality</h4>
+                    <h4 class="font-semibold text-gray-900 dark:text-white mb-2">
+                      {{ tr('sleep_quality', 'Sleep Quality') }}
+                    </h4>
                     <p class="text-gray-700 dark:text-gray-300">
                       {{ report.analysisJson.recovery_profile.sleep_quality }}
                     </p>
@@ -261,7 +265,7 @@
 
                   <div v-if="report.analysisJson.recovery_profile.key_observations?.length">
                     <h4 class="font-semibold text-gray-900 dark:text-white mb-2">
-                      Key Observations
+                      {{ tr('key_observations', 'Key Observations') }}
                     </h4>
                     <div class="space-y-2">
                       <div
@@ -291,7 +295,7 @@
                 <div class="space-y-4">
                   <div v-if="report.analysisJson.nutrition_profile.nutrition_pattern">
                     <h4 class="font-semibold text-gray-900 dark:text-white mb-2">
-                      Nutrition Pattern
+                      {{ tr('nutrition_pattern', 'Nutrition Pattern') }}
                     </h4>
                     <p class="text-gray-700 dark:text-gray-300">
                       {{ report.analysisJson.nutrition_profile.nutrition_pattern }}
@@ -300,7 +304,7 @@
 
                   <div v-if="report.analysisJson.nutrition_profile.caloric_balance">
                     <h4 class="font-semibold text-gray-900 dark:text-white mb-2">
-                      Caloric Balance
+                      {{ tr('caloric_balance', 'Caloric Balance') }}
                     </h4>
                     <p class="text-gray-700 dark:text-gray-300">
                       {{ report.analysisJson.nutrition_profile.caloric_balance }}
@@ -309,7 +313,7 @@
 
                   <div v-if="report.analysisJson.nutrition_profile.macro_distribution">
                     <h4 class="font-semibold text-gray-900 dark:text-white mb-2">
-                      Macro Distribution
+                      {{ tr('macro_distribution', 'Macro Distribution') }}
                     </h4>
                     <p class="text-gray-700 dark:text-gray-300">
                       {{ report.analysisJson.nutrition_profile.macro_distribution }}
@@ -318,7 +322,7 @@
 
                   <div v-if="report.analysisJson.nutrition_profile.key_observations?.length">
                     <h4 class="font-semibold text-gray-900 dark:text-white mb-2">
-                      Key Observations
+                      {{ tr('key_observations', 'Key Observations') }}
                     </h4>
                     <div class="space-y-2">
                       <div
@@ -358,7 +362,9 @@
 
                 <div class="space-y-4">
                   <div v-if="report.analysisJson.recent_performance.patterns?.length">
-                    <h4 class="font-semibold text-gray-900 dark:text-white mb-2">Patterns</h4>
+                    <h4 class="font-semibold text-gray-900 dark:text-white mb-2">
+                      {{ tr('patterns', 'Patterns') }}
+                    </h4>
                     <div class="space-y-2">
                       <div
                         v-for="(pattern, idx) in report.analysisJson.recent_performance.patterns"
@@ -376,7 +382,7 @@
 
                   <div v-if="report.analysisJson.recent_performance.notable_workouts?.length">
                     <h4 class="font-semibold text-gray-900 dark:text-white mb-2">
-                      Notable Workouts
+                      {{ tr('notable_workouts', 'Notable Workouts') }}
                     </h4>
                     <div class="space-y-3">
                       <div
@@ -412,14 +418,18 @@
 
                 <div class="space-y-4">
                   <div v-if="report.analysisJson.planning_context.current_focus">
-                    <h4 class="font-semibold text-gray-900 dark:text-white mb-2">Current Focus</h4>
+                    <h4 class="font-semibold text-gray-900 dark:text-white mb-2">
+                      {{ tr('current_focus', 'Current Focus') }}
+                    </h4>
                     <p class="text-gray-700 dark:text-gray-300">
                       {{ report.analysisJson.planning_context.current_focus }}
                     </p>
                   </div>
 
                   <div v-if="report.analysisJson.planning_context.limitations?.length">
-                    <h4 class="font-semibold text-gray-900 dark:text-white mb-2">Limitations</h4>
+                    <h4 class="font-semibold text-gray-900 dark:text-white mb-2">
+                      {{ tr('limitations', 'Limitations') }}
+                    </h4>
                     <div class="space-y-2">
                       <div
                         v-for="(limitation, idx) in report.analysisJson.planning_context
@@ -437,7 +447,9 @@
                   </div>
 
                   <div v-if="report.analysisJson.planning_context.opportunities?.length">
-                    <h4 class="font-semibold text-gray-900 dark:text-white mb-2">Opportunities</h4>
+                    <h4 class="font-semibold text-gray-900 dark:text-white mb-2">
+                      {{ tr('opportunities', 'Opportunities') }}
+                    </h4>
                     <div class="space-y-2">
                       <div
                         v-for="(opp, idx) in report.analysisJson.planning_context.opportunities"
@@ -466,7 +478,9 @@
 
                 <div class="space-y-4">
                   <div v-if="report.analysisJson.recommendations_summary.action_items?.length">
-                    <h4 class="font-semibold text-gray-900 dark:text-white mb-3">Action Items</h4>
+                    <h4 class="font-semibold text-gray-900 dark:text-white mb-3">
+                      {{ tr('action_items', 'Action Items') }}
+                    </h4>
                     <div class="space-y-3">
                       <div
                         v-for="(item, idx) in report.analysisJson.recommendations_summary
@@ -478,7 +492,7 @@
                         <div class="flex items-start justify-between gap-4 mb-1">
                           <p class="text-gray-900 dark:text-white">{{ item.action }}</p>
                           <UBadge :color="getPriorityBadgeColor(item.priority) as any">
-                            {{ item.priority }}
+                            {{ priorityLabel(item.priority) }}
                           </UBadge>
                         </div>
                       </div>
@@ -487,7 +501,7 @@
 
                   <div v-if="report.analysisJson.recommendations_summary.recurring_themes?.length">
                     <h4 class="font-semibold text-gray-900 dark:text-white mb-2">
-                      Recurring Themes
+                      {{ tr('recurring_themes', 'Recurring Themes') }}
                     </h4>
                     <div class="space-y-2">
                       <div
@@ -565,7 +579,11 @@
                   <div class="flex items-start justify-between gap-4 mb-2">
                     <h4 class="font-semibold text-lg">{{ rec.title }}</h4>
                     <UBadge :color="getPriorityBadgeColor(rec.priority) as any">
-                      {{ rec.priority }} priority
+                      {{
+                        tr('priority_badge', '{priority} priority', {
+                          priority: priorityLabel(rec.priority)
+                        })
+                      }}
                     </UBadge>
                   </div>
                   <p class="text-gray-700 dark:text-gray-300">{{ rec.description }}</p>
@@ -589,7 +607,9 @@
                   <div class="text-2xl font-bold text-primary">
                     {{ Math.round(report.analysisJson.metrics_summary.total_duration_minutes) }}
                   </div>
-                  <div class="text-sm text-gray-600 dark:text-gray-400 mt-1">Minutes</div>
+                  <div class="text-sm text-gray-600 dark:text-gray-400 mt-1">
+                    {{ tr('minutes', 'Minutes') }}
+                  </div>
                 </div>
 
                 <div
@@ -599,7 +619,9 @@
                   <div class="text-2xl font-bold text-primary">
                     {{ Math.round(report.analysisJson.metrics_summary.total_tss) }}
                   </div>
-                  <div class="text-sm text-gray-600 dark:text-gray-400 mt-1">Total TSS</div>
+                  <div class="text-sm text-gray-600 dark:text-gray-400 mt-1">
+                    {{ tr('total_tss', 'Total TSS') }}
+                  </div>
                 </div>
 
                 <div
@@ -609,7 +631,9 @@
                   <div class="text-2xl font-bold text-primary">
                     {{ Math.round(report.analysisJson.metrics_summary.avg_power) }}W
                   </div>
-                  <div class="text-sm text-gray-600 dark:text-gray-400 mt-1">Avg Power</div>
+                  <div class="text-sm text-gray-600 dark:text-gray-400 mt-1">
+                    {{ tr('avg_power', 'Avg Power') }}
+                  </div>
                 </div>
 
                 <div
@@ -619,7 +643,9 @@
                   <div class="text-2xl font-bold text-primary">
                     {{ Math.round(report.analysisJson.metrics_summary.avg_heart_rate) }}
                   </div>
-                  <div class="text-sm text-gray-600 dark:text-gray-400 mt-1">Avg HR</div>
+                  <div class="text-sm text-gray-600 dark:text-gray-400 mt-1">
+                    {{ tr('avg_hr', 'Avg HR') }}
+                  </div>
                 </div>
 
                 <div
@@ -631,7 +657,9 @@
                       formatDistance(report.analysisJson.metrics_summary.total_distance_km * 1000)
                     }}
                   </div>
-                  <div class="text-sm text-gray-600 dark:text-gray-400 mt-1">Distance</div>
+                  <div class="text-sm text-gray-600 dark:text-gray-400 mt-1">
+                    {{ tr('distance', 'Distance') }}
+                  </div>
                 </div>
               </div>
             </UCard>
@@ -679,7 +707,7 @@
                     <span
                       class="px-2 py-1 bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200 text-xs font-medium rounded"
                     >
-                      Nutrition
+                      {{ tr('nutrition_label', 'Nutrition') }}
                     </span>
                     <span class="text-sm text-gray-600 dark:text-gray-400">
                       {{ formatDate(rn.nutrition.date) }}
@@ -689,7 +717,9 @@
                     class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-2 text-sm text-gray-600 dark:text-gray-400"
                   >
                     <span v-if="rn.nutrition.calories">
-                      {{ rn.nutrition.calories }} cal
+                      {{
+                        tr('nutrition_calories', '{value} cal', { value: rn.nutrition.calories })
+                      }}
                       <span v-if="rn.nutrition.caloriesGoal" class="text-xs">
                         ({{
                           Math.round((rn.nutrition.calories / rn.nutrition.caloriesGoal) * 100)
@@ -697,13 +727,19 @@
                       </span>
                     </span>
                     <span v-if="rn.nutrition.protein">
-                      {{ rn.nutrition.protein }}g protein
+                      {{
+                        tr('nutrition_protein', '{value}g protein', { value: rn.nutrition.protein })
+                      }}
                       <span v-if="rn.nutrition.proteinGoal" class="text-xs">
                         ({{ Math.round((rn.nutrition.protein / rn.nutrition.proteinGoal) * 100) }}%)
                       </span>
                     </span>
-                    <span v-if="rn.nutrition.carbs"> {{ rn.nutrition.carbs }}g carbs </span>
-                    <span v-if="rn.nutrition.fat"> {{ rn.nutrition.fat }}g fat </span>
+                    <span v-if="rn.nutrition.carbs">
+                      {{ tr('nutrition_carbs', '{value}g carbs', { value: rn.nutrition.carbs }) }}
+                    </span>
+                    <span v-if="rn.nutrition.fat">
+                      {{ tr('nutrition_fat', '{value}g fat', { value: rn.nutrition.fat }) }}
+                    </span>
                   </div>
                 </div>
                 <UIcon name="i-heroicons-chevron-right" class="w-5 h-5 text-gray-400" />
@@ -751,9 +787,17 @@
                   <h4 class="font-medium text-gray-900 dark:text-white">{{ rw.workout.title }}</h4>
                   <div class="flex gap-4 mt-2 text-sm text-gray-600 dark:text-gray-400">
                     <span v-if="rw.workout.durationSec">
-                      {{ Math.round(rw.workout.durationSec / 60) }} min
+                      {{
+                        tr('workout_minutes', '{value} min', {
+                          value: Math.round(rw.workout.durationSec / 60)
+                        })
+                      }}
                     </span>
-                    <span v-if="rw.workout.averageWatts"> {{ rw.workout.averageWatts }}W avg </span>
+                    <span v-if="rw.workout.averageWatts">
+                      {{
+                        tr('workout_avg_watts', '{value}W avg', { value: rw.workout.averageWatts })
+                      }}
+                    </span>
                     <span v-if="rw.workout.tss"> {{ Math.round(rw.workout.tss) }} TSS </span>
                     <span v-if="rw.workout.distanceMeters">
                       {{ formatDistance(rw.workout.distanceMeters) }}
@@ -787,7 +831,7 @@
                 class="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-lg"
               >
                 <p class="text-sm font-medium text-blue-900 dark:text-blue-200 mb-1">
-                  Recommended Modification:
+                  {{ tr('recommended_modification', 'Recommended Modification:') }}
                 </p>
                 <p class="text-blue-800 dark:text-blue-300">
                   {{ report.suggestions.modification }}
@@ -797,8 +841,12 @@
               <div
                 class="flex items-center justify-between text-sm text-gray-600 dark:text-gray-400"
               >
-                <span>Confidence: {{ (report.suggestions.confidence * 100).toFixed(0) }}%</span>
-                <span>Model: {{ report.modelVersion }}</span>
+                <span>{{
+                  tr('confidence', 'Confidence: {value}%', {
+                    value: (report.suggestions.confidence * 100).toFixed(0)
+                  })
+                }}</span>
+                <span>{{ tr('model', 'Model: {version}', { version: report.modelVersion }) }}</span>
               </div>
             </div>
           </UCard>
@@ -998,6 +1046,15 @@
   })
 
   const getStatusBadgeClass = (status?: string | null) => getAnalysisStatusClass(status)
+
+  const priorityLabel = (priority: string) => {
+    const labels: Record<string, string> = {
+      high: tr('priority_high', 'high'),
+      medium: tr('priority_medium', 'medium'),
+      low: tr('priority_low', 'low')
+    }
+    return labels[priority] || priority
+  }
 
   const getPriorityBadgeColor = (priority: string) => {
     const colors: Record<string, string> = {

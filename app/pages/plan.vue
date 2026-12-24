@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="training-plan-page">
     <template #header>
-      <UDashboardNavbar title="Training Plan">
+      <UDashboardNavbar :title="t('page_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -12,7 +12,7 @@
             </ClientOnly>
             <UButton
               v-if="activePlan"
-              aria-label="Share"
+              :aria-label="t('page_share')"
               color="neutral"
               variant="outline"
               size="sm"
@@ -24,11 +24,11 @@
                 }
               "
             >
-              <span class="hidden sm:inline">Share</span>
+              <span class="hidden sm:inline">{{ t('page_share') }}</span>
             </UButton>
             <UButton
               v-if="activePlan"
-              aria-label="My Plans"
+              :aria-label="t('page_my_plans')"
               color="neutral"
               variant="outline"
               size="sm"
@@ -40,7 +40,7 @@
                 }
               "
             >
-              <span class="hidden sm:inline">My Plans</span>
+              <span class="hidden sm:inline">{{ t('page_my_plans') }}</span>
             </UButton>
             <UButton
               v-if="activePlan"
@@ -55,8 +55,8 @@
                 }
               "
             >
-              <span class="hidden sm:inline">New Plan</span>
-              <span class="sm:hidden">New</span>
+              <span class="hidden sm:inline">{{ t('page_new_plan') }}</span>
+              <span class="sm:hidden">{{ t('page_new') }}</span>
             </UButton>
           </div>
         </template>
@@ -68,12 +68,12 @@
         <!-- Dashboard Branding -->
         <div class="px-4 sm:px-0">
           <h1 class="text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tight">
-            Training Plan
+            {{ t('page_title') }}
           </h1>
           <p
             class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-[0.2em] mt-1 italic"
           >
-            Periodized Progression & Physiological Alignment
+            {{ t('page_subtitle') }}
           </p>
         </div>
 
@@ -123,13 +123,12 @@
             >
               <UIcon name="i-heroicons-trophy" class="w-8 h-8 sm:w-10 sm:h-10 text-primary" />
             </div>
-            <h2 class="text-2xl sm:text-3xl font-bold mb-3">Start Your Goal-Driven Plan</h2>
+            <h2 class="text-2xl sm:text-3xl font-bold mb-3">{{ t('page_empty_title') }}</h2>
             <p class="text-base sm:text-lg text-muted mb-8 max-w-lg mx-auto">
-              Select a race or fitness goal, and let our AI build a periodized training plan
-              tailored to your schedule and physiology.
+              {{ t('page_empty_description') }}
             </p>
             <UButton size="xl" color="primary" @click.stop="openWizard">
-              Create Training Plan
+              {{ t('page_create_training_plan') }}
             </UButton>
           </div>
         </div>
@@ -140,8 +139,8 @@
           v-if="showWizard"
           v-model:open="showWizard"
           :ui="{ content: 'w-full sm:max-w-4xl' }"
-          title="Create Training Plan"
-          description="Follow the steps to configure your personalized training plan."
+          :title="t('page_create_training_plan')"
+          :description="t('page_wizard_description')"
         >
           <template #body>
             <div class="p-6">
@@ -153,19 +152,19 @@
         <!-- Share Plan Modal -->
         <UModal
           v-model:open="isShareModalOpen"
-          title="Share Training Plan"
-          description="Create a read-only link to your training plan and share it directly to social platforms."
+          :title="t('page_share_title')"
+          :description="t('page_share_description')"
         >
           <template #body>
             <ShareAccessPanel
               :link="shareLink"
               :loading="generatingShareLink"
               :expiry-value="shareExpiryValue"
-              resource-label="training plan"
+              :resource-label="t('page_share_resource')"
               :share-title="
                 activePlan?.goal?.title
-                  ? `Training Plan: ${activePlan.goal.title}`
-                  : 'Training plan shared from Coach Wattz'
+                  ? t('page_share_text_goal', { title: activePlan.goal.title })
+                  : t('page_share_text_default')
               "
               @update:expiry-value="shareExpiryValue = $event"
               @generate="generateShareLink"
@@ -174,7 +173,7 @@
           </template>
           <template #footer>
             <UButton
-              label="Close"
+              :label="t('page_close')"
               color="neutral"
               variant="ghost"
               @click="
@@ -189,8 +188,8 @@
         <!-- New Plan Confirmation Modal -->
         <UModal
           v-model:open="isArchiveModalOpen"
-          title="Create New Plan"
-          description="Create a new plan? This will archive your current active plan."
+          :title="t('page_create_new_plan')"
+          :description="t('page_archive_description')"
         >
           <template #footer>
             <div class="flex justify-end gap-2 w-full">
@@ -203,7 +202,7 @@
                   }
                 "
               >
-                Cancel
+                {{ t('page_cancel') }}
               </UButton>
               <UButton
                 color="primary"
@@ -215,7 +214,7 @@
                   }
                 "
               >
-                Create Plan
+                {{ t('page_create_plan') }}
               </UButton>
             </div>
           </template>
@@ -226,16 +225,17 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import PlanWizard from '~/components/plans/PlanWizard.vue'
   import PlanDashboard from '~/components/plans/PlanDashboard.vue'
+
+  const { t } = useTranslate('plans')
 
   definePageMeta({
     middleware: 'auth'
   })
 
-  useHead({
-    title: 'Training Plan'
-  })
+  useHead(computed(() => ({ title: t.value('page_title') })))
 
   const showWizard = ref(false)
   const isPolling = ref(false)
@@ -262,8 +262,8 @@
 
     navigator.clipboard.writeText(shareLink.value)
     toast.add({
-      title: 'Copied',
-      description: 'Share link copied to clipboard.',
+      title: t.value('page_copied'),
+      description: t.value('page_link_copied'),
       color: 'success'
     })
   }
@@ -303,8 +303,8 @@
     } catch (error) {
       console.error('Failed to abandon plan:', error)
       toast.add({
-        title: 'Error',
-        description: 'Failed to archive current plan.',
+        title: t.value('page_error'),
+        description: t.value('page_archive_failed'),
         color: 'error'
       })
     }
@@ -322,8 +322,8 @@
     showWizard.value = false
 
     toast.add({
-      title: 'Plan Created',
-      description: 'AI is generating your workouts. This may take a moment.',
+      title: t.value('page_plan_created'),
+      description: t.value('page_generating_workouts'),
       color: 'info'
     })
 
@@ -353,8 +353,8 @@
         isPolling.value = false
         if (hasWorkouts) {
           toast.add({
-            title: 'Workouts Ready',
-            description: 'Your training plan has been populated.',
+            title: t.value('page_workouts_ready'),
+            description: t.value('page_plan_populated'),
             color: 'success'
           })
 
@@ -362,9 +362,8 @@
           autoTriggerStructure.value = true
         } else {
           toast.add({
-            title: 'Generation Still In Progress',
-            description:
-              'Workout generation is taking longer than expected. Refresh the page or check back shortly.',
+            title: t.value('page_still_generating'),
+            description: t.value('page_still_generating_description'),
             color: 'warning'
           })
         }

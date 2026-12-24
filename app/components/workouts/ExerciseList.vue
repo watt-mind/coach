@@ -58,17 +58,17 @@
             class="text-[9px] font-black text-gray-400 uppercase tracking-[0.2em] bg-gray-50/50 dark:bg-gray-950/50"
           >
             <tr>
-              <th scope="col" class="px-6 py-3 w-16">Set</th>
-              <th scope="col" class="px-6 py-3">Protocol</th>
-              <th scope="col" class="px-6 py-3 text-right">Load</th>
-              <th scope="col" class="px-6 py-3 text-right">Volume</th>
+              <th scope="col" class="px-6 py-3 w-16">{{ t('exercise_set') }}</th>
+              <th scope="col" class="px-6 py-3">{{ t('exercise_protocol') }}</th>
+              <th scope="col" class="px-6 py-3 text-right">{{ t('detail_load') }}</th>
+              <th scope="col" class="px-6 py-3 text-right">{{ t('index_volume') }}</th>
               <th v-if="hasDistance(workoutExercise)" scope="col" class="px-6 py-3 text-right">
-                Dist
+                {{ t('map_dist') }}
               </th>
               <th v-if="hasDuration(workoutExercise)" scope="col" class="px-6 py-3 text-right">
-                Time
+                {{ t('detail_time') }}
               </th>
-              <th scope="col" class="px-6 py-3 text-right">Intensity</th>
+              <th scope="col" class="px-6 py-3 text-right">{{ t('exercise_intensity') }}</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-gray-50 dark:divide-gray-800/50">
@@ -88,8 +88,10 @@
                 >
                   {{ set.type }}
                 </span>
-                <span v-else class="text-[10px] font-bold text-gray-400 uppercase tracking-widest"
-                  >Standard</span
+                <span
+                  v-else
+                  class="text-[10px] font-bold text-gray-400 uppercase tracking-widest"
+                  >{{ t('share_variant_standard') }}</span
                 >
               </td>
               <td
@@ -108,9 +110,9 @@
               >
                 <span v-if="set.reps"
                   >{{ set.reps
-                  }}<span class="text-[9px] ml-0.5 text-gray-400 font-bold uppercase"
-                    >reps</span
-                  ></span
+                  }}<span class="text-[9px] ml-0.5 text-gray-400 font-bold uppercase">{{
+                    t('exercise_reps')
+                  }}</span></span
                 >
                 <span v-else class="text-gray-300 dark:text-gray-700">—</span>
               </td>
@@ -148,6 +150,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('workout')
   const props = defineProps<{
     exercises: any[]
   }>()

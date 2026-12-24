@@ -1,21 +1,20 @@
 <template>
   <div class="space-y-8">
     <section class="space-y-4">
-      <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">Publishing</div>
+      <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
+        {{ t('public_publishing') }}
+      </div>
       <div class="grid gap-4 sm:grid-cols-2">
-        <UFormField label="Visibility" help="Public plans appear in browse and search.">
+        <UFormField :label="t('library_visibility')" :help="t('public_visibility_help')">
           <USelect v-model="plan.visibility" :items="visibilityOptions" class="w-full" />
         </UFormField>
-        <UFormField
-          label="Access"
-          help="Restricted plans show selected sample weeks publicly, but private links unlock the full plan."
-        >
+        <UFormField :label="t('public_access')" :help="t('public_access_help')">
           <USelect v-model="plan.accessState" :items="accessStateOptions" class="w-full" />
         </UFormField>
       </div>
 
       <div class="space-y-3">
-        <UFormField label="Slug" help="Canonical public URL slug for SEO and direct linking.">
+        <UFormField :label="t('public_slug')" :help="t('public_slug_help')">
           <UInput v-model="plan.slug" placeholder="8-week-marathon-base" class="w-full" />
         </UFormField>
         <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
@@ -29,7 +28,7 @@
               }
             "
           >
-            Generate from name
+            {{ t('public_generate_from_name') }}
           </UButton>
           <UButton
             :to="publicPageUrl"
@@ -40,40 +39,46 @@
             :disabled="!publicPageUrl"
             target="_blank"
           >
-            Visit public page
+            {{ t('public_visit_page') }}
           </UButton>
         </div>
       </div>
     </section>
 
     <section class="space-y-4 pt-4 border-t border-default/60">
-      <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">Discovery</div>
+      <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
+        {{ t('public_discovery') }}
+      </div>
       <div class="grid gap-4 sm:grid-cols-2">
-        <UFormField label="Primary sport">
+        <UFormField :label="t('public_primary_sport')">
           <USelect v-model="plan.primarySport" :items="sportOptions" class="w-full" />
         </UFormField>
-        <UFormField label="Sport subtype">
+        <UFormField :label="t('public_sport_subtype')">
           <USelect v-model="plan.sportSubtype" :items="subtypeOptions" class="w-full" />
         </UFormField>
-        <UFormField label="Skill level">
+        <UFormField :label="t('public_skill_level')">
           <USelect v-model="plan.skillLevel" :items="skillLevelOptions" class="w-full" />
         </UFormField>
-        <UFormField label="Plan language">
+        <UFormField :label="t('public_plan_language')">
           <USelect v-model="plan.planLanguage" :items="languageOptions" class="w-full" />
         </UFormField>
-        <UFormField label="Days per week">
+        <UFormField :label="t('public_days_per_week')">
           <UInput v-model.number="plan.daysPerWeek" type="number" min="1" max="14" class="w-full" />
         </UFormField>
-        <UFormField label="Weekly volume band">
+        <UFormField :label="t('public_volume_band')">
           <USelect v-model="plan.weeklyVolumeBand" :items="volumeBandOptions" class="w-full" />
         </UFormField>
-        <UFormField label="Goal label">
-          <UInput v-model="plan.goalLabel" placeholder="First marathon" class="w-full" />
+        <UFormField :label="t('public_goal_label')">
+          <UInput
+            v-model="plan.goalLabel"
+            :placeholder="t('public_goal_placeholder')"
+            class="w-full"
+          />
         </UFormField>
-        <UFormField label="Equipment tags" help="Comma-separated, e.g. treadmill, HR strap">
+        <UFormField :label="t('public_equipment_tags')" :help="t('public_equipment_help')">
           <UInput
             v-model="plan.equipmentTags"
-            placeholder="trainer, treadmill, heart-rate strap"
+            :placeholder="t('public_equipment_placeholder')"
             class="w-full"
           />
         </UFormField>
@@ -81,27 +86,29 @@
     </section>
 
     <section class="space-y-4 pt-4 border-t border-default/60">
-      <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">Public Story</div>
-      <UFormField label="Headline" help="Short hook shown in catalog cards and page header.">
+      <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
+        {{ t('public_story') }}
+      </div>
+      <UFormField :label="t('public_headline')" :help="t('public_headline_help')">
         <UInput
           v-model="plan.publicHeadline"
-          placeholder="Build your first confident 10K block"
+          :placeholder="t('public_headline_placeholder')"
           class="w-full"
         />
       </UFormField>
-      <UFormField label="Public description" help="Required for public plans.">
+      <UFormField :label="t('public_description')" :help="t('public_description_help')">
         <UTextarea v-model="plan.publicDescription" :rows="5" class="w-full" />
       </UFormField>
-      <UFormField label="Methodology">
+      <UFormField :label="t('public_methodology')">
         <UTextarea v-model="plan.methodology" :rows="4" class="w-full" />
       </UFormField>
-      <UFormField label="Who it's for">
+      <UFormField :label="t('public_who_its_for')">
         <UTextarea v-model="plan.whoItsFor" :rows="3" class="w-full" />
       </UFormField>
-      <UFormField label="FAQ">
+      <UFormField :label="t('public_faq')">
         <UTextarea v-model="plan.faq" :rows="4" class="w-full" />
       </UFormField>
-      <UFormField label="Extra content">
+      <UFormField :label="t('public_extra_content')">
         <UTextarea v-model="plan.extraContent" :rows="4" class="w-full" />
       </UFormField>
     </section>
@@ -110,14 +117,15 @@
       <div class="flex items-center justify-between gap-3">
         <div>
           <div class="text-[10px] font-black uppercase tracking-[0.2em] text-muted">
-            Restricted Preview
+            {{ t('public_restricted_preview_title') }}
           </div>
           <p class="text-xs text-muted mt-1">
-            Choose exactly which weeks anonymous visitors can inspect when this plan is public and
-            restricted.
+            {{ t('public_restricted_preview_help') }}
           </p>
         </div>
-        <UBadge color="neutral" variant="soft">{{ selectedCount }} selected</UBadge>
+        <UBadge color="neutral" variant="soft">{{
+          t('public_selected_count', { count: selectedCount })
+        }}</UBadge>
       </div>
 
       <div class="grid gap-3 sm:grid-cols-2">
@@ -145,6 +153,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { computed } from 'vue'
   import {
     PLAN_LANGUAGE_OPTIONS,
@@ -157,22 +166,34 @@
     getSportSubtypeOptions,
     slugifyPublicName
   } from '#shared/public-plans'
+  import { publicPlanLabel } from './publicPlanLabels'
+
+  const { t } = useTranslate('plans')
 
   const { weekOptions } = defineProps<{
     weekOptions: Array<{ id: string; label: string; blockName: string }>
   }>()
   const plan = defineModel<any>('plan', { required: true })
 
-  const visibilityOptions = [...PLAN_VISIBILITY_OPTIONS]
-  const accessStateOptions = [...PLAN_ACCESS_STATE_OPTIONS]
-  const languageOptions = [...PLAN_LANGUAGE_OPTIONS]
-  const skillLevelOptions = [...PLAN_SKILL_LEVEL_OPTIONS]
-  const volumeBandOptions = [...PLAN_VOLUME_BAND_OPTIONS]
-  const sportOptions = PUBLIC_PLAN_SPORTS.map((sport) => ({
-    label: sport.label,
-    value: sport.value
-  }))
-  const subtypeOptions = computed(() => getSportSubtypeOptions(plan.value.primarySport))
+  const label = (group: string, value: string) =>
+    publicPlanLabel((key) => t.value(key), group, value)
+  const toOptions = (group: string, values: readonly string[]) =>
+    values.map((value) => ({ label: label(group, value), value }))
+
+  const visibilityOptions = computed(() => toOptions('option', PLAN_VISIBILITY_OPTIONS))
+  const accessStateOptions = computed(() => toOptions('option', PLAN_ACCESS_STATE_OPTIONS))
+  const languageOptions = computed(() => toOptions('language', PLAN_LANGUAGE_OPTIONS))
+  const skillLevelOptions = computed(() => toOptions('option', PLAN_SKILL_LEVEL_OPTIONS))
+  const volumeBandOptions = computed(() => toOptions('option', PLAN_VOLUME_BAND_OPTIONS))
+  const sportOptions = computed(() =>
+    PUBLIC_PLAN_SPORTS.map((sport) => ({
+      label: label('sport', sport.value),
+      value: sport.value
+    }))
+  )
+  const subtypeOptions = computed(() =>
+    toOptions('subtype', getSportSubtypeOptions(plan.value.primarySport))
+  )
   const selectedWeekIdSet = computed(() => new Set(plan.value.sampleWeekIds || []))
   const selectedCount = computed(() => selectedWeekIdSet.value.size)
   const publicPageUrl = computed(() => {

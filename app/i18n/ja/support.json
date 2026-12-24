@@ -11,6 +11,7 @@
   },
   "form": {
     "email": "メール",
+    "email_placeholder": "your@email.com",
     "message": "メッセージ",
     "message_placeholder": "問題またはフィードバックについて説明してください...",
     "name": "名前",
@@ -28,10 +29,13 @@
   },
   "subtitle": "お手伝いいたします。ご自分に最適なチャネルをお選びください。",
   "title": "サポート",
+  "meta_title": "サポート | Coach Watts",
+  "meta_description": "Coach Wattsのサポートはこちら。Discordコミュニティに参加するか、サポートチームにお問い合わせください。",
   "toast": {
     "error": "メッセージを送信できませんでした",
     "missing_content": "件名とメッセージは必須です",
     "missing_fields": "名前とメールアドレスは必須です",
-    "success": "メッセージは正常に送信されました。"
+    "success": "メッセージは正常に送信されました。",
+    "unknown_error": "不明なエラー"
   }
 }

@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="workouts">
     <template #header>
-      <UDashboardNavbar title="Workouts">
+      <UDashboardNavbar :title="t('index_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -21,7 +21,7 @@
             />
 
             <UButton
-              aria-label="Analyze Last 10"
+              :aria-label="t('index_analyze_last_10')"
               :loading="analyzingWorkouts"
               color="neutral"
               variant="outline"
@@ -34,7 +34,7 @@
                 }
               "
             >
-              <span class="hidden md:inline">Analyze Last 10</span>
+              <span class="hidden md:inline">{{ t('index_analyze_last_10') }}</span>
             </UButton>
 
             <UButton
@@ -50,14 +50,14 @@
                 }
               "
             >
-              <span class="hidden md:inline">Generate Insights</span>
-              <span class="md:hidden">AI</span>
+              <span class="hidden md:inline">{{ t('index_generate_insights') }}</span>
+              <span class="md:hidden">{{ t('index_ai') }}</span>
             </UButton>
 
             <template #mobile>
               <LayoutNavbarIconButton
                 icon="i-heroicons-sparkles"
-                label="Generate Insights"
+                :label="t('index_generate_insights')"
                 color="primary"
                 variant="solid"
                 :loading="generatingExplanations"
@@ -83,7 +83,7 @@
             <span
               class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest"
             >
-              Dashboard may include data from
+              {{ t('index_garmin_notice') }}
             </span>
             <img
               src="/images/logos/Garmin-Tag-black-high-res.png"
@@ -101,12 +101,12 @@
         <!-- Dashboard Branding -->
         <div class="px-4 sm:px-0">
           <h1 class="text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tight">
-            Workouts
+            {{ t('index_title') }}
           </h1>
           <p
             class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-[0.2em] mt-1 italic"
           >
-            Performance Integrity & Root Cause Analysis
+            {{ t('index_subtitle') }}
           </p>
         </div>
 
@@ -130,7 +130,7 @@
               :data="workoutTrendsData?.workouts || []"
               :settings="chartSettings.performance"
               @settings="
-                openChartSettings('performance', 'Performance Trajectory', {
+                openChartSettings('performance', t('index_performance_trajectory'), {
                   max: 10,
                   step: 1,
                   showOverlays: false
@@ -147,7 +147,7 @@
                 :settings="chartSettings.trainingLoad"
                 :stats="trainingLoadStats"
                 @settings="
-                  openChartSettings('trainingLoad', 'Training Load', {
+                  openChartSettings('trainingLoad', t('detail_training_load'), {
                     unit: ' pts',
                     max: 500,
                     step: 10,
@@ -164,7 +164,7 @@
                 :settings="chartSettings.weeklyVolume"
                 :stats="weeklyVolumeStats"
                 @settings="
-                  openChartSettings('weeklyVolume', 'Weekly Volume', {
+                  openChartSettings('weeklyVolume', t('index_weekly_volume'), {
                     unit: 'h',
                     max: 50,
                     step: 1,
@@ -189,7 +189,7 @@
               :band-label="relativeEffortBandLabel"
               :band-options="relativeEffortBandOptions"
               @settings="
-                openChartSettings('relativeEffort', 'Relative Effort', {
+                openChartSettings('relativeEffort', t('index_relative_effort'), {
                   unit: ' pts',
                   max: 500,
                   step: 10,
@@ -215,7 +215,7 @@
                   <h3
                     class="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider"
                   >
-                    Execution Balance
+                    {{ t('index_execution_balance') }}
                   </h3>
                 </div>
               </template>
@@ -244,16 +244,16 @@
               <div class="flex items-center gap-2 px-1">
                 <UIcon name="i-heroicons-presentation-chart-line" class="size-4 text-amber-500" />
                 <h3 class="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">
-                  Performance Scoreboard
+                  {{ t('index_scoreboard') }}
                 </h3>
               </div>
               <ScoreCard
-                title="Overall Quality"
+                :title="t('index_overall_quality')"
                 :score="workoutTrendsData?.summary?.avgOverall ?? null"
                 icon="i-heroicons-star"
                 color="yellow"
                 compact
-                explanation="Cross-metric average"
+                :explanation="t('index_cross_metric_average')"
                 @click="
                   () => {
                     void openWorkoutModal(
@@ -265,12 +265,12 @@
                 "
               />
               <ScoreCard
-                title="Technical Precision"
+                :title="t('index_technical_precision')"
                 :score="workoutTrendsData?.summary?.avgTechnical ?? null"
                 icon="i-heroicons-cog"
                 color="blue"
                 compact
-                explanation="Efficiency & Form"
+                :explanation="t('index_efficiency_form')"
                 @click="
                   () => {
                     void openWorkoutModal(
@@ -282,12 +282,12 @@
                 "
               />
               <ScoreCard
-                title="Effort Discipline"
+                :title="t('index_effort_discipline')"
                 :score="workoutTrendsData?.summary?.avgEffort ?? null"
                 icon="i-heroicons-fire"
                 color="red"
                 compact
-                explanation="Intensity vs Plan"
+                :explanation="t('index_intensity_vs_plan')"
                 @click="
                   () => {
                     void openWorkoutModal(
@@ -299,12 +299,12 @@
                 "
               />
               <ScoreCard
-                title="Execution Accuracy"
+                :title="t('index_execution_accuracy')"
                 :score="workoutTrendsData?.summary?.avgExecution ?? null"
                 icon="i-heroicons-check-circle"
                 color="purple"
                 compact
-                explanation="Target adherence"
+                :explanation="t('index_target_adherence')"
                 @click="
                   () => {
                     void openWorkoutModal(
@@ -325,7 +325,9 @@
               :settings="chartSettings.distribution"
               :plugins="chartSettings.distribution.showLabels ? [ChartDataLabels] : []"
               @settings="
-                openChartSettings('distribution', 'Volume Distribution', { showOverlays: false })
+                openChartSettings('distribution', t('index_volume_distribution'), {
+                  showOverlays: false
+                })
               "
             />
           </div>
@@ -343,7 +345,7 @@
                 <USelect
                   v-model="filterType"
                   :items="activityTypeOptions"
-                  placeholder="Filter Sport"
+                  :placeholder="t('index_filter_sport')"
                   size="sm"
                   color="neutral"
                   variant="outline"
@@ -351,7 +353,7 @@
                 <USelect
                   v-model="filterAnalysis"
                   :items="analysisStatusOptions"
-                  placeholder="Filter Status"
+                  :placeholder="t('index_filter_status')"
                   size="sm"
                   color="neutral"
                   variant="outline"
@@ -359,7 +361,7 @@
                 <USelect
                   v-model="filterSource"
                   :items="sourceOptions"
-                  placeholder="Filter Source"
+                  :placeholder="t('index_filter_source')"
                   size="sm"
                   color="neutral"
                   variant="outline"
@@ -373,7 +375,7 @@
                   multiple
                   searchable
                   clear
-                  placeholder="Filter Tags"
+                  :placeholder="t('index_filter_tags')"
                   size="sm"
                   color="neutral"
                   variant="outline"
@@ -419,8 +421,8 @@
         <UModal
           v-model:open="showRelativeEffortExplain"
           :ui="{ content: 'sm:max-w-lg' }"
-          title="Relative Effort Explained"
-          description="Learn how relative effort is calculated based on your historical training volume and intensity."
+          :title="t('index_effort_explained')"
+          :description="t('index_effort_explained_desc')"
         >
           <template #content>
             <div class="p-5 space-y-4">
@@ -437,13 +439,17 @@
 
               <div class="space-y-2">
                 <div class="rounded-md border border-gray-200 dark:border-gray-700 p-3">
-                  <p class="text-[10px] uppercase tracking-wider text-gray-500">Computation</p>
+                  <p class="text-[10px] uppercase tracking-wider text-gray-500">
+                    {{ t('index_computation') }}
+                  </p>
                   <p class="text-sm text-gray-800 dark:text-gray-100 mt-1">
                     {{ relativeEffortExplainComputation }}
                   </p>
                 </div>
                 <div class="rounded-md border border-gray-200 dark:border-gray-700 p-3">
-                  <p class="text-[10px] uppercase tracking-wider text-gray-500">Data Window</p>
+                  <p class="text-[10px] uppercase tracking-wider text-gray-500">
+                    {{ t('index_data_window') }}
+                  </p>
                   <p class="text-sm text-gray-800 dark:text-gray-100 mt-1">
                     {{ relativeEffortExplainWindow }}
                   </p>
@@ -460,7 +466,7 @@
                     }
                   "
                 >
-                  Close
+                  {{ t('index_close') }}
                 </UButton>
               </div>
             </div>
@@ -470,8 +476,8 @@
         <UModal
           v-model:open="showSummaryMetricModal"
           :ui="{ content: 'sm:max-w-lg' }"
-          title="Metric Comparison Detail"
-          description="Detailed comparison of your training metrics between the current and previous periods."
+          :title="t('index_comparison_detail')"
+          :description="t('index_comparison_detail_desc')"
         >
           <template #content>
             <div class="p-5 space-y-4">
@@ -488,13 +494,17 @@
 
               <div class="grid grid-cols-2 gap-2">
                 <div class="rounded-md border border-gray-200 dark:border-gray-700 p-3">
-                  <p class="text-[10px] uppercase tracking-wider text-gray-500">Current Period</p>
+                  <p class="text-[10px] uppercase tracking-wider text-gray-500">
+                    {{ t('index_current_period') }}
+                  </p>
                   <p class="text-lg font-black text-gray-900 dark:text-white mt-1">
                     {{ selectedSummaryMetricComparison.currentLabel }}
                   </p>
                 </div>
                 <div class="rounded-md border border-gray-200 dark:border-gray-700 p-3">
-                  <p class="text-[10px] uppercase tracking-wider text-gray-500">Previous Period</p>
+                  <p class="text-[10px] uppercase tracking-wider text-gray-500">
+                    {{ t('index_previous_period') }}
+                  </p>
                   <p class="text-lg font-black text-gray-900 dark:text-white mt-1">
                     {{ selectedSummaryMetricComparison.previousLabel }}
                   </p>
@@ -503,20 +513,24 @@
 
               <div class="space-y-2">
                 <div class="rounded-md border border-gray-200 dark:border-gray-700 p-3">
-                  <p class="text-[10px] uppercase tracking-wider text-gray-500">Trend</p>
+                  <p class="text-[10px] uppercase tracking-wider text-gray-500">
+                    {{ t('index_trend') }}
+                  </p>
                   <p class="text-sm text-gray-800 dark:text-gray-100 mt-1">
                     {{ selectedSummaryMetricComparison.percentDeltaLabel }}
                   </p>
                 </div>
                 <div class="rounded-md border border-gray-200 dark:border-gray-700 p-3">
-                  <p class="text-[10px] uppercase tracking-wider text-gray-500">Absolute Delta</p>
+                  <p class="text-[10px] uppercase tracking-wider text-gray-500">
+                    {{ t('index_absolute_delta') }}
+                  </p>
                   <p class="text-sm text-gray-800 dark:text-gray-100 mt-1">
                     {{ selectedSummaryMetricComparison.absoluteDeltaLabel }}
                   </p>
                 </div>
                 <div class="rounded-md border border-gray-200 dark:border-gray-700 p-3">
                   <p class="text-[10px] uppercase tracking-wider text-gray-500">
-                    Comparison Window
+                    {{ t('index_comparison_window') }}
                   </p>
                   <p class="text-sm text-gray-800 dark:text-gray-100 mt-1">
                     {{ summaryWindowLabel }}
@@ -534,7 +548,7 @@
                     }
                   "
                 >
-                  Close
+                  {{ t('index_close') }}
                 </UButton>
               </div>
             </div>
@@ -546,6 +560,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
   import { Bar, Doughnut, Line } from 'vue-chartjs'
   import {
     Chart as ChartJS,
@@ -613,22 +629,22 @@
   )
 
   const { formatDate, getUserLocalDate, timezone } = useFormat()
+  const { t } = useTranslate('workout')
+  const { formatLocalizedDate } = useLocalizedDate()
+  const formatMonthDay = (date: Date) =>
+    formatLocalizedDate(date, { month: 'short', day: 'numeric', timeZone: timezone.value })
 
   definePageMeta({
     middleware: 'auth',
     layout: 'default'
   })
 
-  useHead({
-    title: 'Workouts',
-    meta: [
-      {
-        name: 'description',
-        content:
-          'View and analyze your training sessions with AI-powered insights for every workout.'
-      }
-    ]
-  })
+  useHead(
+    computed(() => ({
+      title: t.value('index_title'),
+      meta: [{ name: 'description', content: t.value('index_meta_description') }]
+    }))
+  )
 
   const toast = useToast()
   const colorMode = useColorMode()
@@ -696,8 +712,8 @@
     await fetchWorkouts()
     analyzingWorkouts.value = false
     toast.add({
-      title: 'Analysis Complete',
-      description: 'Workout analysis has been updated.',
+      title: t.value('index_analysis_complete'),
+      description: t.value('index_analysis_updated'),
       color: 'success',
       icon: 'i-heroicons-check-circle'
     })
@@ -707,8 +723,8 @@
     await refreshNuxtData('workout-trends')
     generatingExplanations.value = false
     toast.add({
-      title: 'Insights Ready',
-      description: 'Workout insights have been generated.',
+      title: t.value('index_insights_ready'),
+      description: t.value('index_insights_generated'),
       color: 'success',
       icon: 'i-heroicons-sparkles'
     })
@@ -717,8 +733,8 @@
   onTaskFailed('analyze-workout', async (run) => {
     analyzingWorkouts.value = false
     toast.add({
-      title: 'Analysis Failed',
-      description: run.error?.message || 'Workout analysis failed',
+      title: t.value('analyzing_failed_title'),
+      description: run.error?.message || t.value('index_analysis_failed_desc'),
       color: 'error',
       icon: 'i-heroicons-exclamation-circle'
     })
@@ -727,8 +743,8 @@
   onTaskFailed('generate-score-explanations', async (run) => {
     generatingExplanations.value = false
     toast.add({
-      title: 'Insights Failed',
-      description: run.error?.message || 'Failed to generate workout insights',
+      title: t.value('index_insights_failed'),
+      description: run.error?.message || t.value('index_insights_failed_desc'),
       color: 'error',
       icon: 'i-heroicons-exclamation-circle'
     })
@@ -741,29 +757,29 @@
   const selectedWorkoutTags = ref<string[]>([])
 
   // Filter options
-  const activityTypeOptions = [
-    { label: 'All Sports', value: undefined },
-    { label: 'Run', value: 'Run' },
-    { label: 'Ride', value: 'Ride' },
-    { label: 'Swim', value: 'Swim' },
-    { label: 'Other', value: 'Other' }
-  ]
+  const activityTypeOptions = computed(() => [
+    { label: t.value('index_all_sports'), value: undefined },
+    { label: t.value('index_sport_run'), value: 'Run' },
+    { label: t.value('index_sport_ride'), value: 'Ride' },
+    { label: t.value('index_sport_swim'), value: 'Swim' },
+    { label: t.value('index_other'), value: 'Other' }
+  ])
 
-  const analysisStatusOptions = [
-    { label: 'All Analysis', value: undefined },
-    { label: 'Completed', value: 'COMPLETED' },
-    { label: 'Pending', value: 'PENDING' },
-    { label: 'Processing', value: 'PROCESSING' },
-    { label: 'Not Started', value: 'NOT_STARTED' }
-  ]
+  const analysisStatusOptions = computed(() => [
+    { label: t.value('index_all_analysis'), value: undefined },
+    { label: t.value('index_status_completed'), value: 'COMPLETED' },
+    { label: t.value('index_status_pending'), value: 'PENDING' },
+    { label: t.value('index_status_processing'), value: 'PROCESSING' },
+    { label: t.value('index_status_not_started'), value: 'NOT_STARTED' }
+  ])
 
-  const sourceOptions = [
-    { label: 'All Sources', value: undefined },
+  const sourceOptions = computed(() => [
+    { label: t.value('index_all_sources'), value: undefined },
     { label: 'Intervals.icu', value: 'intervals' },
     { label: 'Strava', value: 'strava' },
     { label: 'Whoop', value: 'whoop' },
     { label: 'Garmin', value: 'garmin' }
-  ]
+  ])
 
   // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
   const requestFetch = useRequestFetch() as any
@@ -798,8 +814,8 @@
       if (fetchId !== latestFetch) return
       console.error('Error fetching workouts:', error)
       toast.add({
-        title: 'Error',
-        description: 'Failed to load workouts',
+        title: t.value('detail_error'),
+        description: t.value('index_load_failed'),
         color: 'error'
       })
     } finally {
@@ -890,32 +906,32 @@
   const avgScore = computed(() => calcAvgScore(workoutsInCurrentPeriod.value))
   const totalHours = computed(() => calcTotalHours(workoutsInCurrentPeriod.value))
 
-  const summaryMetricConfigs = {
+  const summaryMetricConfigs = computed(() => ({
     totalWorkouts: {
-      title: 'Total Workouts',
-      description: 'Count of workouts completed during the selected period.',
+      title: t.value('metrics_total_workouts'),
+      description: t.value('index_total_workouts_desc'),
       trendType: 'higher-is-better' as const,
       unit: ''
     },
     analyzedWorkouts: {
-      title: 'AI Analyzed',
-      description: 'How many workouts in this period have completed AI analysis.',
+      title: t.value('metrics_ai_analyzed'),
+      description: t.value('index_ai_analyzed_desc'),
       trendType: 'higher-is-better' as const,
       unit: ''
     },
     avgScore: {
-      title: 'Average Score',
-      description: 'Average workout quality score for sessions with a score in this period.',
+      title: t.value('index_average_score'),
+      description: t.value('index_average_score_desc'),
       trendType: 'higher-is-better' as const,
       unit: 'pts'
     },
     totalHours: {
-      title: 'Total Volume',
-      description: 'Total completed training time in hours during this period.',
+      title: t.value('metrics_total_volume'),
+      description: t.value('index_total_volume_desc'),
       trendType: 'higher-is-better' as const,
       unit: 'h'
     }
-  }
+  }))
 
   const previousTotalWorkouts = computed(() => workoutsInPreviousPeriod.value.length)
   const previousAnalyzedWorkouts = computed(
@@ -938,17 +954,17 @@
 
   function formatPercentDeltaLabel(current: number, previous: number): string {
     const delta = percentDelta(current, previous)
-    if (delta === null) return 'No prior baseline'
+    if (delta === null) return t.value('index_no_prior_baseline')
     const sign = delta > 0 ? '+' : ''
-    if (Math.abs(delta) < 0.1) return '0% vs previous period'
-    return `${sign}${delta.toFixed(0)}% vs previous period`
+    if (Math.abs(delta) < 0.1) return t.value('index_zero_vs_previous')
+    return t.value('index_percent_vs_previous', { percent: `${sign}${delta.toFixed(0)}` })
   }
 
   function formatSummaryValue(
     metric: 'totalWorkouts' | 'analyzedWorkouts' | 'avgScore' | 'totalHours',
     value: number | null
   ): string {
-    if (value === null || Number.isNaN(value)) return 'N/A'
+    if (value === null || Number.isNaN(value)) return t.value('index_na')
     if (metric === 'avgScore') return `${value.toFixed(1)}`
     if (metric === 'totalHours') return `${Math.round(value)}h`
     return `${Math.round(value)}`
@@ -963,9 +979,9 @@
 
   const summaryWindowLabel = computed(() => {
     const { currentStart, currentEnd, previousStart, previousEnd } = summaryPeriodWindow.value
-    const currentLabel = `${formatDate(currentStart, 'MMM d')} - ${formatDate(currentEnd, 'MMM d')}`
-    const previousLabel = `${formatDate(previousStart, 'MMM d')} - ${formatDate(previousEnd, 'MMM d')}`
-    return `Current: ${currentLabel} vs Previous: ${previousLabel}`
+    const currentLabel = `${formatMonthDay(currentStart)} - ${formatMonthDay(currentEnd)}`
+    const previousLabel = `${formatMonthDay(previousStart)} - ${formatMonthDay(previousEnd)}`
+    return t.value('index_window', { current: currentLabel, previous: previousLabel })
   })
 
   const summaryComparisons = computed(() => {
@@ -982,7 +998,9 @@
           totalWorkouts.value,
           previousTotalWorkouts.value
         ),
-        absoluteDeltaLabel: `${formatNumericDelta(totalWorkouts.value, previousTotalWorkouts.value)} workouts`
+        absoluteDeltaLabel: t.value('index_delta_workouts', {
+          delta: formatNumericDelta(totalWorkouts.value, previousTotalWorkouts.value)
+        })
       },
       analyzedWorkouts: {
         current: analyzedWorkouts.value,
@@ -993,7 +1011,9 @@
           analyzedWorkouts.value,
           previousAnalyzedWorkouts.value
         ),
-        absoluteDeltaLabel: `${formatNumericDelta(analyzedWorkouts.value, previousAnalyzedWorkouts.value)} analyzed workouts`
+        absoluteDeltaLabel: t.value('index_delta_analyzed', {
+          delta: formatNumericDelta(analyzedWorkouts.value, previousAnalyzedWorkouts.value)
+        })
       },
       avgScore: {
         current: avgCurrent,
@@ -1003,11 +1023,11 @@
         percentDeltaLabel:
           avgCurrent !== null && avgPrevious !== null
             ? formatPercentDeltaLabel(avgCurrent, avgPrevious)
-            : 'No prior baseline',
+            : t.value('index_no_prior_baseline'),
         absoluteDeltaLabel:
           avgCurrent !== null && avgPrevious !== null
             ? `${formatNumericDelta(avgCurrent, avgPrevious, 'pts')}`
-            : 'No prior baseline'
+            : t.value('index_no_prior_baseline')
       },
       totalHours: {
         current: totalHours.value,
@@ -1023,24 +1043,24 @@
   const summaryTrends = computed(() => ({
     totalWorkouts: {
       previous: previousTotalWorkouts.value,
-      type: summaryMetricConfigs.totalWorkouts.trendType
+      type: summaryMetricConfigs.value.totalWorkouts.trendType
     },
     analyzedWorkouts: {
       previous: previousAnalyzedWorkouts.value,
-      type: summaryMetricConfigs.analyzedWorkouts.trendType
+      type: summaryMetricConfigs.value.analyzedWorkouts.trendType
     },
     avgScore: {
       previous: previousAvgScore.value ?? 0,
-      type: summaryMetricConfigs.avgScore.trendType
+      type: summaryMetricConfigs.value.avgScore.trendType
     },
     totalHours: {
       previous: previousTotalHours.value,
-      type: summaryMetricConfigs.totalHours.trendType
+      type: summaryMetricConfigs.value.totalHours.trendType
     }
   }))
 
   const selectedSummaryMetricConfig = computed(
-    () => summaryMetricConfigs[selectedSummaryMetric.value]
+    () => summaryMetricConfigs.value[selectedSummaryMetric.value]
   )
   const selectedSummaryMetricComparison = computed(
     () => summaryComparisons.value[selectedSummaryMetric.value]
@@ -1088,7 +1108,7 @@
       refreshRuns()
 
       toast.add({
-        title: 'Analysis Started',
+        title: t.value('analyzing_started_title'),
         description: response.message,
         color: 'success',
         icon: 'i-heroicons-check-circle'
@@ -1096,8 +1116,8 @@
     } catch (error: any) {
       analyzingWorkouts.value = false
       toast.add({
-        title: 'Analysis Failed',
-        description: error.data?.message || error.message || 'Failed to start analysis',
+        title: t.value('analyzing_failed_title'),
+        description: error.data?.message || error.message || t.value('index_start_failed'),
         color: 'error',
         icon: 'i-heroicons-exclamation-circle'
       })
@@ -1152,21 +1172,28 @@
       refreshRuns()
 
       toast.add({
-        title: 'Generating Insights',
-        description:
-          response.message || 'AI is analyzing your workout data. This may take a few minutes.',
+        title: t.value('index_generating'),
+        description: response.message || t.value('index_generating_desc'),
         color: 'success',
         icon: 'i-heroicons-sparkles'
       })
     } catch (error: any) {
       generatingExplanations.value = false
       toast.add({
-        title: 'Generation Failed',
-        description: error.data?.message || error.message || 'Failed to generate insights',
+        title: t.value('index_generation_failed'),
+        description: error.data?.message || error.message || t.value('index_generate_failed_desc'),
         color: 'error',
         icon: 'i-heroicons-exclamation-circle'
       })
     }
+  }
+
+  // The English title picks the metric; the modal shows its translation.
+  const modalTitles: Record<string, string> = {
+    'Overall Workout Performance': 'index_overall_performance',
+    'Technical Execution': 'index_technical_execution',
+    'Effort Management': 'index_effort_management',
+    'Workout Execution': 'index_workout_execution'
   }
 
   // Open workout modal with AI insights
@@ -1176,17 +1203,16 @@
     const metricName = getWorkoutMetricName(title)
 
     modalData.value = {
-      title,
+      title: modalTitles[title] ? t.value(modalTitles[title]) : title,
       score,
-      explanation: 'Loading insights...',
+      explanation: t.value('index_loading_insights'),
       analysisData: undefined,
       color: color as any
     }
     showModal.value = true
 
     if (selectedWorkoutTags.value.length > 0) {
-      modalData.value.explanation =
-        'Detailed AI insights are currently unavailable for tag-filtered subsets.'
+      modalData.value.explanation = t.value('index_tags_unavailable')
       return
     }
 
@@ -1213,15 +1239,14 @@
         modalData.value.explanation = null
       } else if (response.cached === false && !response.generating) {
         // Not cached and not generating (manual trigger required)
-        modalData.value.explanation =
-          response.message || 'No insights available. Click "Insights" to create them.'
+        modalData.value.explanation = response.message || t.value('index_no_insights')
       } else {
         modalData.value.analysisData = response.analysis
         modalData.value.explanation = null
       }
     } catch (error) {
       console.error('Error fetching workout explanation:', error)
-      modalData.value.explanation = 'Failed to load explanation. Please try again.'
+      modalData.value.explanation = t.value('index_explanation_failed')
     }
   }
 
@@ -1241,7 +1266,7 @@
   const activityDistributionData = computed(() => {
     const typeCounts: Record<string, number> = {}
     allWorkouts.value.forEach((w) => {
-      const type = w.type || 'Other'
+      const type = w.type || t.value('index_other')
       typeCounts[type] = (typeCounts[type] || 0) + 1
     })
 
@@ -1326,18 +1351,18 @@
   }
 
   function formatDeltaLabel(current: number, previous: number, unit = ''): string {
-    if (!Number.isFinite(previous) || previous <= 0) return 'No baseline'
+    if (!Number.isFinite(previous) || previous <= 0) return t.value('index_no_baseline')
     const delta = ((current - previous) / previous) * 100
     const sign = delta >= 0 ? '+' : ''
     return `${sign}${delta.toFixed(0)}%${unit}`
   }
 
-  const relativeEffortBandOptions = [
+  const relativeEffortBandOptions = computed(() => [
     { label: 'P20-P80', value: 'P20_P80' },
     { label: 'P25-P75', value: 'P25_P75' },
     { label: 'P30-P70', value: 'P30_P70' },
-    { label: 'Avg ±20%', value: 'AVG_20' }
-  ]
+    { label: t.value('index_avg_band'), value: 'AVG_20' }
+  ])
 
   function openRelativeEffortExplain(target: 'week' | 'range') {
     relativeEffortExplainTarget.value = target
@@ -1359,7 +1384,7 @@
     for (let i = 0; i < 30; i++) {
       const date = new Date(startDate)
       date.setDate(startDate.getDate() + i)
-      labels.push(formatDate(date, 'MMM d'))
+      labels.push(formatMonthDay(date))
       const key = toDateKey(date)
       keys.push(key)
       values.push(0)
@@ -1393,7 +1418,7 @@
       return {
         start,
         key: toDateKey(start),
-        label: formatDate(start, 'MMM d'),
+        label: formatMonthDay(start),
         score: 0,
         volumeHours: 0
       }
@@ -1419,7 +1444,7 @@
     datasets: [
       {
         type: 'bar',
-        label: 'Daily Load',
+        label: t.value('index_daily_load'),
         data: dailyLoadSeries.value.values,
         backgroundColor: 'rgba(34, 197, 94, 0.65)',
         borderColor: 'rgba(34, 197, 94, 1)',
@@ -1428,7 +1453,7 @@
       },
       {
         type: 'line',
-        label: '7d Average',
+        label: t.value('index_7d_average'),
         data: dailyLoadSeries.value.average,
         borderColor: 'rgba(16, 185, 129, 1)',
         backgroundColor: 'rgba(16, 185, 129, 0.2)',
@@ -1450,7 +1475,7 @@
       datasets: [
         {
           type: 'bar',
-          label: 'Weekly Hours',
+          label: t.value('index_weekly_hours'),
           data: hours,
           backgroundColor: 'rgba(99, 102, 241, 0.65)',
           borderColor: 'rgba(99, 102, 241, 1)',
@@ -1459,7 +1484,7 @@
         },
         {
           type: 'line',
-          label: '4w Average',
+          label: t.value('index_4w_average'),
           data: avg,
           borderColor: 'rgba(79, 70, 229, 1)',
           borderWidth: 2,
@@ -1474,8 +1499,9 @@
 
   const relativeEffortBandLabel = computed(() => {
     return (
-      relativeEffortBandOptions.find((option) => option.value === relativeEffortBandPreset.value)
-        ?.label || 'P25-P75'
+      relativeEffortBandOptions.value.find(
+        (option) => option.value === relativeEffortBandPreset.value
+      )?.label || 'P25-P75'
     )
   })
 
@@ -1526,23 +1552,23 @@
   const hasRelativeEffortRange = computed(() => Math.round(relativeEffortRange.value.high) > 0)
 
   const relativeEffortStatusTitle = computed(() => {
-    if (!hasRelativeEffortRange.value) return 'Not enough data yet'
-    if (relativeEffortStatus.value === 'below') return 'Below weekly range'
-    if (relativeEffortStatus.value === 'above') return 'Above weekly range'
-    return 'Within weekly range'
+    if (!hasRelativeEffortRange.value) return t.value('index_not_enough_data')
+    if (relativeEffortStatus.value === 'below') return t.value('index_below_range')
+    if (relativeEffortStatus.value === 'above') return t.value('index_above_range')
+    return t.value('index_within_range')
   })
 
   const relativeEffortStatusMessage = computed(() => {
     if (!hasRelativeEffortRange.value) {
-      return 'Your weekly range appears after a few weeks of workouts with training load.'
+      return t.value('index_range_pending')
     }
     if (relativeEffortStatus.value === 'below') {
-      return 'A lighter block can support recovery before the next build cycle.'
+      return t.value('index_below_message')
     }
     if (relativeEffortStatus.value === 'above') {
-      return 'This week is above baseline. Prioritize sleep and recovery quality.'
+      return t.value('index_above_message')
     }
-    return 'Workload is in your normal zone. This is a strong consistency signal.'
+    return t.value('index_within_message')
   })
 
   const relativeEffortStatusClass = computed(() => {
@@ -1553,32 +1579,37 @@
   })
 
   const relativeEffortExplainTitle = computed(() =>
-    relativeEffortExplainTarget.value === 'week' ? 'This Week Score' : 'Expected Range'
+    relativeEffortExplainTarget.value === 'week'
+      ? t.value('index_this_week_score')
+      : t.value('index_expected_range')
   )
 
   const relativeEffortExplainSummary = computed(() => {
     if (relativeEffortExplainTarget.value === 'week') {
-      return `This week score is ${relativeEffortCurrentScore.value}. It represents your total workload for the current Monday-Sunday week.`
+      return t.value('index_week_score_summary', { score: relativeEffortCurrentScore.value })
     }
-    return `Expected range is ${relativeEffortRangeLabel.value} using ${relativeEffortBandLabel.value}. It reflects your recent workload distribution, not a fixed target.`
+    return t.value('index_range_summary', {
+      range: relativeEffortRangeLabel.value,
+      band: relativeEffortBandLabel.value
+    })
   })
 
   const relativeEffortExplainComputation = computed(() => {
     if (relativeEffortExplainTarget.value === 'week') {
-      return 'Score = sum(trainingLoad) for workouts in the current week, with TSS used when trainingLoad is missing.'
+      return t.value('index_week_score_computation')
     }
     if (
       relativeEffortBandPreset.value === 'AVG_20' ||
       relativeEffortBaselineScores.value.length < 4
     ) {
-      return 'Range = average of baseline weekly scores ± 20%. This fallback is used when data is limited or Avg ±20% is selected.'
+      return t.value('index_avg_computation')
     }
-    return `Range = ${relativeEffortBandLabel.value} percentiles of baseline weekly scores. Lower and upper bounds are computed from your historical weekly distribution.`
+    return t.value('index_percentile_computation', { band: relativeEffortBandLabel.value })
   })
 
   const relativeEffortExplainWindow = computed(() => {
     const baselineCount = relativeEffortBaselineScores.value.length
-    return `Baseline uses ${baselineCount} prior week${baselineCount === 1 ? '' : 's'} out of the last 8 weeks. Current week is excluded from baseline to avoid self-influence.`
+    return t.value('index_baseline_window', { count: baselineCount })
   })
 
   const relativeEffortData = computed(() => {
@@ -1593,7 +1624,7 @@
       datasets: [
         {
           type: 'line',
-          label: 'Range Low',
+          label: t.value('index_range_low'),
           data: low,
           borderWidth: 0,
           pointRadius: 0,
@@ -1601,7 +1632,7 @@
         },
         {
           type: 'line',
-          label: 'Expected Range',
+          label: t.value('index_expected_range'),
           data: high,
           borderWidth: 0,
           pointRadius: 0,
@@ -1612,7 +1643,7 @@
         },
         {
           type: 'line',
-          label: 'Weekly Score',
+          label: t.value('index_weekly_score'),
           data: scores,
           borderColor: 'rgba(75, 85, 99, 0.45)',
           borderWidth: 1.5,
@@ -1769,10 +1800,10 @@
       ...opts.plugins.tooltip,
       callbacks: {
         label: (context: any) => {
-          if (context.dataset.label === '7d Average') {
-            return `7d avg: ${context.parsed.y.toFixed(0)} load`
+          if (context.dataset.label === t.value('index_7d_average')) {
+            return t.value('index_7d_avg_tooltip', { value: context.parsed.y.toFixed(0) })
           }
-          return `Load: ${context.parsed.y.toFixed(0)}`
+          return t.value('index_load_tooltip', { value: context.parsed.y.toFixed(0) })
         }
       }
     }
@@ -1803,7 +1834,10 @@
       ...opts.plugins.tooltip,
       callbacks: {
         label: (context: any) => {
-          const label = context.dataset.label === '4w Average' ? '4w avg' : 'Volume'
+          const label =
+            context.dataset.label === t.value('index_4w_average')
+              ? t.value('index_4w_avg')
+              : t.value('index_volume')
           return `${label}: ${formatHoursMinutes(context.parsed.y)}`
         }
       }
@@ -1820,7 +1854,7 @@
         display: false
       },
       datalabels: {
-        display: (context: any) => context.dataset.label === 'Weekly Score',
+        display: (context: any) => context.dataset.label === t.value('index_weekly_score'),
         color: theme.isDark.value ? '#94a3b8' : '#64748b',
         align: 'top' as const,
         anchor: 'end' as const,
@@ -1836,12 +1870,12 @@
         borderWidth: 1,
         callbacks: {
           label: (context: any) => {
-            if (context.dataset.label !== 'Weekly Score') return null
-            return `Score: ${Math.round(context.parsed.y)}`
+            if (context.dataset.label !== t.value('index_weekly_score')) return null
+            return t.value('index_score_tooltip', { value: Math.round(context.parsed.y) })
           },
           afterLabel: (context: any) => {
-            if (context.dataset.label !== 'Weekly Score') return null
-            return `Range: ${relativeEffortRangeLabel.value}`
+            if (context.dataset.label !== t.value('index_weekly_score')) return null
+            return t.value('index_range_tooltip', { range: relativeEffortRangeLabel.value })
           }
         }
       },
@@ -1889,32 +1923,32 @@
     }
   }))
 
-  const periodOptions = [
-    { label: '7 Days', value: 7 },
-    { label: '14 Days', value: 14 },
-    { label: '30 Days', value: 30 },
-    { label: '90 Days', value: 90 },
-    { label: 'Year to Date', value: 'YTD' },
-    { label: 'All Time', value: 3650 }
-  ]
+  const periodOptions = computed(() => [
+    { label: t.value('index_7_days'), value: 7 },
+    { label: t.value('index_14_days'), value: 14 },
+    { label: t.value('index_30_days'), value: 30 },
+    { label: t.value('index_90_days'), value: 90 },
+    { label: t.value('index_year_to_date'), value: 'YTD' },
+    { label: t.value('index_all_time'), value: 3650 }
+  ])
 
   const { toggle: toggleTriggerMonitor } = useTriggerMonitor()
 
   const workoutsOverflowItems = computed(() => [
     [
       {
-        label: 'Tasks',
+        label: t.value('index_tasks'),
         icon: 'i-heroicons-cpu-chip',
         onSelect: () => toggleTriggerMonitor()
       },
       {
-        label: 'Analyze Last 10',
+        label: t.value('index_analyze_last_10'),
         icon: 'i-heroicons-cpu-chip',
         onSelect: () => {
           void analyzeAllWorkouts()
         }
       },
-      ...periodOptions.map((option) => ({
+      ...periodOptions.value.map((option) => ({
         label: option.label,
         icon: 'i-heroicons-calendar-days',
         onSelect: () => {

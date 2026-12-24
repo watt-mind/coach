@@ -4,52 +4,58 @@
       <div class="flex flex-col gap-4">
         <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <div class="text-sm font-semibold text-highlighted">Edit Strength Routine</div>
+            <div class="text-sm font-semibold text-highlighted">{{ t('editor_title') }}</div>
             <div class="text-sm text-muted">
-              Build the session block by block, then prescribe each exercise one set row at a time.
+              {{ t('editor_subtitle') }}
             </div>
           </div>
           <div
             class="flex flex-wrap items-center gap-3 text-xs uppercase tracking-wider text-muted"
           >
-            <span>{{ summary.blockCount }} block{{ summary.blockCount === 1 ? '' : 's' }}</span>
-            <span
-              >{{ summary.exerciseCount }} exercise{{
-                summary.exerciseCount === 1 ? '' : 's'
-              }}</span
-            >
-            <span>{{ summary.totalSets }} sets</span>
+            <span>{{ t('editor_summary_blocks', { count: summary.blockCount }) }}</span>
+            <span>{{ t('strength_exercise_count', { count: summary.exerciseCount }) }}</span>
+            <span>{{ t('strength_set_count', { count: summary.totalSets }) }}</span>
           </div>
         </div>
 
         <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
           <div class="rounded-xl border border-default/60 bg-default/70 p-3">
-            <div class="text-[11px] uppercase tracking-[0.18em] text-muted">Blocks</div>
+            <div class="text-[11px] uppercase tracking-[0.18em] text-muted">
+              {{ t('strength_blocks') }}
+            </div>
             <div class="mt-1 text-xl font-semibold text-highlighted">{{ summary.blockCount }}</div>
           </div>
           <div class="rounded-xl border border-default/60 bg-default/70 p-3">
-            <div class="text-[11px] uppercase tracking-[0.18em] text-muted">Exercises</div>
+            <div class="text-[11px] uppercase tracking-[0.18em] text-muted">
+              {{ t('strength_exercises') }}
+            </div>
             <div class="mt-1 text-xl font-semibold text-highlighted">
               {{ summary.exerciseCount }}
             </div>
           </div>
           <div class="rounded-xl border border-default/60 bg-default/70 p-3">
-            <div class="text-[11px] uppercase tracking-[0.18em] text-muted">Sets</div>
+            <div class="text-[11px] uppercase tracking-[0.18em] text-muted">
+              {{ t('strength_sets') }}
+            </div>
             <div class="mt-1 text-xl font-semibold text-highlighted">{{ summary.totalSets }}</div>
           </div>
           <div class="rounded-xl border border-default/60 bg-default/70 p-3">
-            <div class="text-[11px] uppercase tracking-[0.18em] text-muted">Duration (min)</div>
+            <div class="text-[11px] uppercase tracking-[0.18em] text-muted">
+              {{ t('editor_duration_min') }}
+            </div>
             <UInput v-model.number="manualDurationMinutes" type="number" min="1" class="mt-2" />
           </div>
           <div class="rounded-xl border border-default/60 bg-default/70 p-3">
-            <div class="text-[11px] uppercase tracking-[0.18em] text-muted">TSS Override</div>
+            <div class="text-[11px] uppercase tracking-[0.18em] text-muted">
+              {{ t('editor_tss_override') }}
+            </div>
             <UInput
               v-model="manualTssInput"
               type="number"
               min="0"
               step="1"
               class="mt-2"
-              placeholder="Auto"
+              :placeholder="t('editor_auto')"
             />
           </div>
         </div>
@@ -70,17 +76,17 @@
                   {{ blockTypeLabel(block.type) }}
                 </UBadge>
                 <div class="text-xs uppercase tracking-[0.18em] text-muted">
-                  {{ block.steps.length }} exercise{{ block.steps.length === 1 ? '' : 's' }}
+                  {{ t('strength_exercise_count', { count: block.steps.length }) }}
                 </div>
               </div>
 
               <div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_160px]">
-                <UInput v-model="block.title" size="lg" placeholder="Block title" />
+                <UInput v-model="block.title" size="lg" :placeholder="t('editor_block_title')" />
                 <UInput
                   v-model.number="block.durationSec"
                   type="number"
                   min="0"
-                  placeholder="Block duration (s)"
+                  :placeholder="t('editor_block_duration')"
                 />
               </div>
 
@@ -88,7 +94,7 @@
                 v-model="block.notes"
                 :rows="2"
                 autoresize
-                placeholder="Block notes or coach instructions..."
+                :placeholder="t('editor_block_notes')"
               />
             </div>
 
@@ -103,7 +109,7 @@
                   }
                 "
               >
-                Up
+                {{ t('editor_up') }}
               </UButton>
               <UButton
                 size="xs"
@@ -115,7 +121,7 @@
                   }
                 "
               >
-                Down
+                {{ t('editor_down') }}
               </UButton>
               <UButton
                 size="xs"
@@ -127,7 +133,7 @@
                   }
                 "
               >
-                Add Exercise
+                {{ t('editor_add_exercise') }}
               </UButton>
               <UButton
                 size="xs"
@@ -140,7 +146,7 @@
                   }
                 "
               >
-                Delete Block
+                {{ t('editor_delete_block') }}
               </UButton>
             </div>
           </div>
@@ -179,7 +185,7 @@
                         <div
                           class="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
                         >
-                          Exercise {{ stepIndex + 1 }}
+                          {{ t('editor_exercise') }} {{ stepIndex + 1 }}
                         </div>
                         <UBadge
                           v-if="step.libraryExerciseId"
@@ -188,7 +194,7 @@
                           size="sm"
                           class="uppercase tracking-wide"
                         >
-                          Saved Exercise
+                          {{ t('strength_saved_exercise') }}
                         </UBadge>
                       </div>
 
@@ -204,7 +210,7 @@
                               }
                             "
                           >
-                            {{ step.name || 'Select Exercise' }}
+                            {{ step.name || t('editor_select_exercise') }}
                           </UButton>
                           <UButton
                             v-if="step.name"
@@ -214,7 +220,7 @@
                             color="neutral"
                             variant="ghost"
                             icon="i-simple-icons-youtube"
-                            aria-label="Search YouTube for this exercise"
+                            :aria-label="t('strength_youtube_aria')"
                           />
                         </div>
                       </div>
@@ -231,7 +237,7 @@
                           }
                         "
                       >
-                        + Set
+                        {{ t('editor_add_set') }}
                       </UButton>
                       <UButton
                         size="xs"
@@ -244,7 +250,7 @@
                           }
                         "
                       >
-                        - Set
+                        {{ t('editor_remove_set') }}
                       </UButton>
                       <UButton
                         size="xs"
@@ -256,7 +262,7 @@
                           }
                         "
                       >
-                        Details
+                        {{ t('editor_details') }}
                       </UButton>
                       <UButton
                         size="xs"
@@ -269,7 +275,11 @@
                           }
                         "
                       >
-                        {{ step.libraryExerciseId ? 'Update Saved' : 'Save to Library' }}
+                        {{
+                          step.libraryExerciseId
+                            ? t('editor_update_saved')
+                            : t('editor_save_library')
+                        }}
                       </UButton>
                       <UButton
                         size="xs"
@@ -281,7 +291,7 @@
                           }
                         "
                       >
-                        Delete
+                        {{ t('editor_delete') }}
                       </UButton>
                     </div>
                   </div>
@@ -290,7 +300,7 @@
                     v-if="isDraggingExercises"
                     class="rounded-xl border border-dashed border-default/70 bg-muted/10 px-4 py-3 text-sm text-muted"
                   >
-                    {{ step.setRows.length }} set{{ step.setRows.length === 1 ? '' : 's' }}
+                    {{ t('editor_set_count', { count: step.setRows.length }) }}
                   </div>
 
                   <div v-else class="overflow-x-auto rounded-xl border border-default/70">
@@ -306,7 +316,7 @@
                           <th
                             class="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
                           >
-                            Set
+                            {{ t('strength_set') }}
                           </th>
                           <th
                             v-if="step.loadMode !== 'none'"
@@ -323,7 +333,7 @@
                             v-if="step.showRestColumn"
                             class="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
                           >
-                            Rest Override
+                            {{ t('editor_rest_override') }}
                           </th>
                         </tr>
                       </thead>
@@ -343,7 +353,10 @@
                             />
                           </td>
                           <td v-if="step.showRestColumn" class="px-3 py-2">
-                            <UInput v-model="row.restOverride" placeholder="Use default" />
+                            <UInput
+                              v-model="row.restOverride"
+                              :placeholder="t('editor_use_default')"
+                            />
                           </td>
                         </tr>
                       </tbody>
@@ -365,7 +378,7 @@
           v-else
           class="m-4 rounded-xl border border-dashed border-default/70 bg-muted/10 p-5 text-sm text-muted sm:m-5"
         >
-          No exercises in this block yet.
+          {{ t('editor_no_exercises') }}
         </div>
       </div>
     </div>
@@ -384,7 +397,7 @@
           }
         "
       >
-        Add Block
+        {{ t('editor_add_block') }}
       </UButton>
       <div class="flex gap-2">
         <UButton
@@ -396,7 +409,7 @@
               void $emit('cancel')
             }
           "
-          >Cancel</UButton
+          >{{ t('detail_cancel') }}</UButton
         >
         <UButton
           color="primary"
@@ -406,15 +419,15 @@
               void saveChanges()
             }
           "
-          >Save Routine</UButton
+          >{{ t('editor_save_routine') }}</UButton
         >
       </div>
     </div>
 
     <UModal
       v-model:open="isBlockTypeModalOpen"
-      title="Add Block"
-      description="Choose the type of block you want to add to this routine."
+      :title="t('editor_add_block')"
+      :description="t('editor_add_block_desc')"
     >
       <template #body>
         <div class="grid gap-3 p-6 sm:grid-cols-2">
@@ -438,8 +451,8 @@
 
     <UModal
       v-model:open="isLibraryModalOpen"
-      title="Add Exercise"
-      description="Search your saved exercises or create a new custom exercise."
+      :title="t('editor_add_exercise')"
+      :description="t('editor_add_exercise_desc')"
       :ui="{ content: 'sm:max-w-3xl' }"
     >
       <template #body>
@@ -448,11 +461,11 @@
             v-model="libraryQuery"
             icon="i-heroicons-magnifying-glass"
             class="w-full"
-            placeholder="Search exercises, notes, or movement pattern..."
+            :placeholder="t('editor_search_placeholder')"
           />
 
           <div class="flex justify-between gap-2">
-            <div class="text-sm text-muted">Pick an existing exercise or create a new one.</div>
+            <div class="text-sm text-muted">{{ t('editor_pick_or_create') }}</div>
             <UButton
               size="sm"
               color="primary"
@@ -463,7 +476,7 @@
                 }
               "
             >
-              Create Custom Exercise
+              {{ t('editor_create_custom') }}
             </UButton>
           </div>
 
@@ -471,13 +484,13 @@
             v-if="libraryLoading"
             class="rounded-xl border border-default/70 bg-muted/10 p-4 text-sm text-muted"
           >
-            Loading saved exercises...
+            {{ t('editor_loading_saved') }}
           </div>
           <div
             v-else-if="!libraryItems.length"
             class="rounded-xl border border-dashed border-default/70 bg-muted/10 p-5 text-sm text-muted"
           >
-            No saved exercises match this search yet.
+            {{ t('editor_no_matches') }}
           </div>
           <div v-else class="space-y-3">
             <div
@@ -499,10 +512,12 @@
                   </UBadge>
                 </div>
                 <div class="text-sm text-muted">
-                  <span>{{ item.setRows?.length || item.sets || 1 }} sets</span>
+                  <span>{{
+                    t('strength_set_count', { count: item.setRows?.length || item.sets || 1 })
+                  }}</span>
                   <span v-if="item.defaultRest || item.rest" class="mx-1">•</span>
                   <span v-if="item.defaultRest || item.rest">
-                    Rest {{ item.defaultRest || item.rest }}
+                    {{ t('strength_rest_value', { value: item.defaultRest || item.rest }) }}
                   </span>
                 </div>
                 <div v-if="item.notes" class="line-clamp-2 text-sm text-muted">
@@ -519,7 +534,7 @@
                     }
                   "
                 >
-                  Use Exercise
+                  {{ t('editor_use_exercise') }}
                 </UButton>
                 <UButton
                   size="sm"
@@ -532,7 +547,7 @@
                     }
                   "
                 >
-                  Delete
+                  {{ t('editor_delete') }}
                 </UButton>
               </div>
             </div>
@@ -543,14 +558,14 @@
 
     <UModal
       v-model:open="isCustomExerciseModalOpen"
-      title="Create Custom Exercise"
-      description="Create a saved exercise with a starter set table and insert it into the active block."
+      :title="t('editor_create_custom')"
+      :description="t('editor_create_desc')"
       :ui="{ content: 'sm:max-w-4xl' }"
     >
       <template #body>
         <div class="grid gap-6 p-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
           <div class="space-y-4">
-            <UInput v-model="customExerciseForm.title" placeholder="Exercise title" />
+            <UInput v-model="customExerciseForm.title" :placeholder="t('editor_exercise_title')" />
             <USelect
               :items="movementPatternOptions"
               :model-value="selectValue(customExerciseForm.movementPattern)"
@@ -565,18 +580,18 @@
               class="w-full"
               @update:model-value="customExerciseForm.intent = normalizeSelectValue($event)"
             />
-            <UInput v-model="customExerciseForm.videoUrl" placeholder="Video URL" />
+            <UInput v-model="customExerciseForm.videoUrl" :placeholder="t('editor_video_url')" />
             <UTextarea
               v-model="customExerciseForm.notes"
               :rows="4"
               autoresize
-              placeholder="Instructions or coaching notes..."
+              :placeholder="t('editor_instructions_notes')"
             />
           </div>
 
           <div class="space-y-4">
             <div class="space-y-3 rounded-xl border border-default/70 bg-muted/10 p-4">
-              <div class="text-sm font-semibold text-highlighted">Parameters</div>
+              <div class="text-sm font-semibold text-highlighted">{{ t('editor_parameters') }}</div>
               <div
                 v-for="(parameter, parameterIndex) in getCustomParameterTokens()"
                 :key="`custom-parameter-${parameterIndex}`"
@@ -585,7 +600,11 @@
                 <div
                   class="flex items-center text-xs font-semibold uppercase tracking-[0.18em] text-muted"
                 >
-                  {{ parameterIndex === 0 ? 'Primary Metric' : 'Additional Metric' }}
+                  {{
+                    parameterIndex === 0
+                      ? t('editor_primary_metric')
+                      : t('editor_additional_metric')
+                  }}
                 </div>
                 <USelect
                   :items="
@@ -608,7 +627,7 @@
                     }
                   "
                 >
-                  Remove
+                  {{ t('editor_remove') }}
                 </UButton>
               </div>
               <div class="flex flex-wrap items-center gap-3">
@@ -623,20 +642,22 @@
                     }
                   "
                 >
-                  Add Parameter
+                  {{ t('editor_add_parameter') }}
                 </UButton>
                 <UInput
                   v-if="customExerciseForm.showRestColumn"
                   v-model="customExerciseForm.defaultRest"
                   class="max-w-48"
-                  placeholder="Default rest"
+                  :placeholder="t('editor_default_rest')"
                 />
               </div>
             </div>
 
             <div class="rounded-xl border border-default/70">
               <div class="flex items-center justify-between border-b border-default/70 px-4 py-3">
-                <div class="text-sm font-semibold text-highlighted">Starter Set Rows</div>
+                <div class="text-sm font-semibold text-highlighted">
+                  {{ t('editor_starter_rows') }}
+                </div>
                 <div class="flex gap-2">
                   <UButton
                     size="xs"
@@ -648,7 +669,7 @@
                       }
                     "
                   >
-                    + Set
+                    {{ t('editor_add_set') }}
                   </UButton>
                   <UButton
                     size="xs"
@@ -661,7 +682,7 @@
                       }
                     "
                   >
-                    - Set
+                    {{ t('editor_remove_set') }}
                   </UButton>
                 </div>
               </div>
@@ -673,7 +694,7 @@
                       <th
                         class="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
                       >
-                        Set
+                        {{ t('strength_set') }}
                       </th>
                       <th
                         v-if="customExerciseForm.loadMode !== 'none'"
@@ -690,7 +711,7 @@
                         v-if="customExerciseForm.showRestColumn"
                         class="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-muted"
                       >
-                        Rest Override
+                        {{ t('editor_rest_override') }}
                       </th>
                     </tr>
                   </thead>
@@ -712,7 +733,7 @@
                         />
                       </td>
                       <td v-if="customExerciseForm.showRestColumn" class="px-3 py-2">
-                        <UInput v-model="row.restOverride" placeholder="Use default" />
+                        <UInput v-model="row.restOverride" :placeholder="t('editor_use_default')" />
                       </td>
                     </tr>
                   </tbody>
@@ -733,7 +754,7 @@
               }
             "
           >
-            Cancel
+            {{ t('detail_cancel') }}
           </UButton>
           <UButton
             color="primary"
@@ -744,7 +765,7 @@
               }
             "
           >
-            Save and Insert
+            {{ t('editor_save_insert') }}
           </UButton>
         </div>
       </template>
@@ -753,12 +774,12 @@
     <USlideover
       v-model:open="isAdvancedOpen"
       side="right"
-      title="Exercise Details"
-      description="Edit exercise metadata, coaching notes, and video details."
+      :title="t('strength_details_title')"
+      :description="t('editor_details_desc')"
     >
       <template #content>
         <div v-if="activeStep" class="flex h-full flex-col gap-4 p-6">
-          <UInput v-model="activeStep.name" placeholder="Exercise name" size="lg" />
+          <UInput v-model="activeStep.name" :placeholder="t('editor_exercise_name')" size="lg" />
 
           <div class="grid gap-3 md:grid-cols-2">
             <USelect
@@ -773,10 +794,12 @@
             />
           </div>
 
-          <UInput v-model="activeStep.videoUrl" placeholder="Video URL" />
+          <UInput v-model="activeStep.videoUrl" :placeholder="t('editor_video_url')" />
 
           <div class="rounded-xl border border-default/70 bg-muted/10 p-4">
-            <div class="text-sm font-semibold text-highlighted">Set Table Options</div>
+            <div class="text-sm font-semibold text-highlighted">
+              {{ t('editor_table_options') }}
+            </div>
             <div class="mt-3 space-y-3">
               <div
                 v-for="(parameter, parameterIndex) in getStepParameterTokens(activeStep)"
@@ -786,7 +809,11 @@
                 <div
                   class="flex items-center text-xs font-semibold uppercase tracking-[0.18em] text-muted"
                 >
-                  {{ parameterIndex === 0 ? 'Primary Metric' : 'Additional Metric' }}
+                  {{
+                    parameterIndex === 0
+                      ? t('editor_primary_metric')
+                      : t('editor_additional_metric')
+                  }}
                 </div>
                 <USelect
                   :items="
@@ -808,7 +835,7 @@
                     }
                   "
                 >
-                  Remove
+                  {{ t('editor_remove') }}
                 </UButton>
               </div>
               <div class="flex flex-wrap items-center gap-3">
@@ -823,13 +850,13 @@
                     }
                   "
                 >
-                  Add Parameter
+                  {{ t('editor_add_parameter') }}
                 </UButton>
                 <UInput
                   v-if="activeStep.showRestColumn"
                   v-model="activeStep.defaultRest"
                   class="max-w-48"
-                  placeholder="Default rest"
+                  :placeholder="t('editor_default_rest')"
                 />
               </div>
             </div>
@@ -841,7 +868,7 @@
           >
             <iframe
               :src="getYouTubeEmbedUrl(activeStep.videoUrl) || undefined"
-              title="Exercise video preview"
+              :title="t('editor_video_preview')"
               class="aspect-video w-full"
               loading="lazy"
               allow="
@@ -860,7 +887,7 @@
             v-model="activeStep.notes"
             :rows="6"
             autoresize
-            placeholder="Instructions, form cues, substitutions..."
+            :placeholder="t('editor_notes_placeholder')"
           />
 
           <div class="mt-auto flex gap-2">
@@ -874,7 +901,11 @@
                 }
               "
             >
-              {{ activeStep.libraryExerciseId ? 'Update Saved Exercise' : 'Save to Library' }}
+              {{
+                activeStep.libraryExerciseId
+                  ? t('editor_update_saved_exercise')
+                  : t('editor_save_library')
+              }}
             </UButton>
             <UButton
               color="primary"
@@ -883,7 +914,7 @@
                   isAdvancedOpen = false
                 }
               "
-              >Done</UButton
+              >{{ t('editor_done') }}</UButton
             >
           </div>
         </div>
@@ -893,6 +924,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
   import draggable from 'vuedraggable'
   import {
     DEFAULT_LOAD_MODE,
@@ -918,6 +951,8 @@
     type StrengthLibraryExercisePayload
   } from '~/utils/strengthExerciseLibrary'
 
+  const { t } = useTranslate('planned-workout')
+
   const props = defineProps<{
     structuredWorkout?: any
     exercises?: any[]
@@ -932,64 +967,67 @@
 
   const EMPTY_SELECT_VALUE = '__none__'
 
-  const blockTypeOptions: Array<{ label: string; value: StrengthBlockType }> = [
-    { label: 'Warm Up', value: 'warmup' },
-    { label: 'Single Exercise', value: 'single_exercise' },
-    { label: 'Cooldown', value: 'cooldown' },
-    { label: 'Superset', value: 'superset' },
-    { label: 'Circuit', value: 'circuit' }
-  ]
+  const blockTypeOptions = computed<Array<{ label: string; value: StrengthBlockType }>>(() => [
+    { label: t.value('strength_block_warmup'), value: 'warmup' },
+    { label: t.value('strength_block_single'), value: 'single_exercise' },
+    { label: t.value('strength_block_cooldown'), value: 'cooldown' },
+    { label: t.value('strength_block_superset'), value: 'superset' },
+    { label: t.value('strength_block_circuit'), value: 'circuit' }
+  ])
 
-  const prescriptionModeOptions: Array<{ label: string; value: StrengthPrescriptionMode }> = [
-    { label: 'Reps', value: 'reps' },
-    { label: 'Reps / Side', value: 'reps_per_side' },
-    { label: 'Duration', value: 'duration' },
-    { label: 'Distance (m)', value: 'distance_meters' },
-    { label: 'Distance (km)', value: 'distance_km' },
-    { label: 'Distance (ft)', value: 'distance_ft' },
-    { label: 'Distance (yd)', value: 'distance_yd' },
-    { label: 'Distance (miles)', value: 'distance_miles' }
-  ]
+  const prescriptionModeOptions = computed<
+    Array<{ label: string; value: StrengthPrescriptionMode }>
+  >(() => [
+    { label: t.value('strength_col_reps'), value: 'reps' },
+    { label: t.value('strength_col_reps_side'), value: 'reps_per_side' },
+    { label: t.value('detail_col_duration'), value: 'duration' },
+    { label: t.value('strength_col_distance_m'), value: 'distance_meters' },
+    { label: t.value('strength_col_distance_km'), value: 'distance_km' },
+    { label: t.value('strength_col_distance_ft'), value: 'distance_ft' },
+    { label: t.value('strength_col_distance_yd'), value: 'distance_yd' },
+    { label: t.value('strength_col_distance_miles'), value: 'distance_miles' }
+  ])
 
-  const loadModeOptions: Array<{ label: string; value: StrengthLoadMode }> = [
-    { label: 'No Load', value: 'none' },
-    { label: 'Generic Load', value: 'generic' },
-    { label: 'Weight (lb)', value: 'weight_lb' },
-    { label: 'Weight (kg)', value: 'weight_kg' },
-    { label: 'Weight / Side (lb)', value: 'weight_per_side_lb' },
-    { label: 'Weight / Side (kg)', value: 'weight_per_side_kg' }
-  ]
+  const loadModeOptions = computed<Array<{ label: string; value: StrengthLoadMode }>>(() => [
+    { label: t.value('editor_col_no_load'), value: 'none' },
+    { label: t.value('editor_col_generic_load'), value: 'generic' },
+    { label: t.value('strength_col_weight_lb'), value: 'weight_lb' },
+    { label: t.value('strength_col_weight_kg'), value: 'weight_kg' },
+    { label: t.value('strength_col_weight_side_lb'), value: 'weight_per_side_lb' },
+    { label: t.value('strength_col_weight_side_kg'), value: 'weight_per_side_kg' }
+  ])
 
   type ParameterToken =
     | `prescription:${StrengthPrescriptionMode}`
     | `load:${Exclude<StrengthLoadMode, 'none'>}`
     | 'rest'
 
-  const primaryParameterOptions: Array<{ label: string; value: ParameterToken }> =
-    prescriptionModeOptions.map((option) => ({
+  const primaryParameterOptions = computed<Array<{ label: string; value: ParameterToken }>>(() =>
+    prescriptionModeOptions.value.map((option) => ({
       label: option.label,
       value: `prescription:${option.value}` as ParameterToken
     }))
+  )
 
-  const intentOptions = [
-    { label: 'No specific intent', value: EMPTY_SELECT_VALUE },
-    { label: 'Max Strength', value: 'max_strength' },
-    { label: 'Power', value: 'power' },
-    { label: 'Muscular Endurance', value: 'muscular_endurance' },
-    { label: 'Prehab', value: 'prehab' }
-  ]
+  const intentOptions = computed(() => [
+    { label: t.value('editor_intent_none'), value: EMPTY_SELECT_VALUE },
+    { label: t.value('editor_intent_max'), value: 'max_strength' },
+    { label: t.value('editor_intent_power'), value: 'power' },
+    { label: t.value('editor_intent_endurance'), value: 'muscular_endurance' },
+    { label: t.value('editor_intent_prehab'), value: 'prehab' }
+  ])
 
-  const movementPatternOptions = [
-    { label: 'No specific pattern', value: EMPTY_SELECT_VALUE },
-    { label: 'Squat', value: 'squat' },
-    { label: 'Hinge', value: 'hinge' },
-    { label: 'Push', value: 'push' },
-    { label: 'Pull', value: 'pull' },
-    { label: 'Lunge', value: 'lunge' },
-    { label: 'Core', value: 'core' },
-    { label: 'Carry', value: 'carry' },
-    { label: 'Mobility', value: 'mobility' }
-  ]
+  const movementPatternOptions = computed(() => [
+    { label: t.value('editor_pattern_none'), value: EMPTY_SELECT_VALUE },
+    { label: t.value('editor_pattern_squat'), value: 'squat' },
+    { label: t.value('editor_pattern_hinge'), value: 'hinge' },
+    { label: t.value('editor_pattern_push'), value: 'push' },
+    { label: t.value('editor_pattern_pull'), value: 'pull' },
+    { label: t.value('editor_pattern_lunge'), value: 'lunge' },
+    { label: t.value('editor_pattern_core'), value: 'core' },
+    { label: t.value('editor_pattern_carry'), value: 'carry' },
+    { label: t.value('editor_pattern_mobility'), value: 'mobility' }
+  ])
 
   const localBlocks = ref<StrengthBlock[]>([])
   const isBlockTypeModalOpen = ref(false)
@@ -1107,8 +1145,23 @@
     libraryQuery.value = ''
   })
 
+  // Stored with the workout, so not translated.
+  function defaultBlockTitle(value: StrengthBlockType) {
+    const titles: Record<string, string> = {
+      warmup: 'Warm Up',
+      single_exercise: 'Single Exercise',
+      cooldown: 'Cooldown',
+      superset: 'Superset',
+      circuit: 'Circuit'
+    }
+    return titles[value] || 'Block'
+  }
+
   function blockTypeLabel(value: StrengthBlockType) {
-    return blockTypeOptions.find((option) => option.value === value)?.label || 'Block'
+    return (
+      blockTypeOptions.value.find((option) => option.value === value)?.label ||
+      t.value('detail_block')
+    )
   }
 
   function addBlock(type: StrengthBlockType) {
@@ -1200,13 +1253,13 @@
     current?: ParameterToken
   ): Array<{ label: string; value: ParameterToken }> {
     const options: Array<{ label: string; value: ParameterToken }> = [
-      ...loadModeOptions
+      ...loadModeOptions.value
         .filter((option) => option.value !== 'none')
         .map((option) => ({
           label: option.label,
           value: `load:${option.value as Exclude<StrengthLoadMode, 'none'>}` as ParameterToken
         })),
-      { label: 'Rest Override', value: 'rest' as ParameterToken }
+      { label: t.value('editor_rest_override'), value: 'rest' as ParameterToken }
     ]
 
     return options.filter((option) => option.value === current || !selected.includes(option.value))
@@ -1241,7 +1294,7 @@
   }
 
   function parameterTokenLabel(token: ParameterToken) {
-    if (token === 'rest') return 'Rest Override'
+    if (token === 'rest') return t.value('editor_rest_override')
     if (token.startsWith('load:'))
       return loadModeLabel(token.replace('load:', '') as StrengthLoadMode)
     return prescriptionColumnLabel(token.replace('prescription:', '') as StrengthPrescriptionMode)
@@ -1319,8 +1372,8 @@
     const next = availableSecondaryParameterOptions(tokens)[0]
     if (!next) {
       toast.add({
-        title: 'No More Metrics',
-        description: 'This exercise already has all available additional metrics.',
+        title: t.value('editor_no_more_title'),
+        description: t.value('editor_no_more_desc'),
         color: 'neutral'
       })
       return
@@ -1361,8 +1414,8 @@
       })
     } catch (error: any) {
       toast.add({
-        title: 'Library Load Failed',
-        description: error.data?.message || 'Could not load saved exercises.',
+        title: t.value('editor_load_failed'),
+        description: error.data?.message || t.value('editor_load_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -1396,8 +1449,8 @@
     applyExerciseToTarget(item)
     isLibraryModalOpen.value = false
     toast.add({
-      title: 'Exercise Added',
-      description: `${item.title} was added to the workout.`,
+      title: t.value('editor_added'),
+      description: t.value('editor_added_desc', { title: item.title }),
       color: 'success'
     })
   }
@@ -1438,7 +1491,7 @@
 
   function createCustomExercisePayload(): StrengthLibraryExercisePayload {
     const title = String(customExerciseForm.title || '').trim()
-    if (!title) throw new Error('Exercise title is required')
+    if (!title) throw new Error(t.value('editor_title_required'))
 
     return {
       title,
@@ -1470,8 +1523,8 @@
     const next = availableSecondaryParameterOptions(tokens)[0]
     if (!next) {
       toast.add({
-        title: 'No More Metrics',
-        description: 'This exercise already has all available additional metrics.',
+        title: t.value('editor_no_more_title'),
+        description: t.value('editor_no_more_desc'),
         color: 'neutral'
       })
       return
@@ -1504,14 +1557,14 @@
       isCustomExerciseModalOpen.value = false
       isLibraryModalOpen.value = false
       toast.add({
-        title: 'Custom Exercise Created',
-        description: `${saved.title} was saved and added to the workout.`,
+        title: t.value('editor_custom_created'),
+        description: t.value('editor_custom_created_desc', { title: saved.title }),
         color: 'success'
       })
     } catch (error: any) {
       toast.add({
-        title: 'Create Failed',
-        description: error.data?.message || error.message || 'Could not create the exercise.',
+        title: t.value('editor_create_failed'),
+        description: error.data?.message || error.message || t.value('editor_create_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -1532,57 +1585,57 @@
   function prescriptionColumnLabel(mode: StrengthPrescriptionMode | undefined) {
     switch (mode) {
       case 'reps_per_side':
-        return 'Reps / Side'
+        return t.value('strength_col_reps_side')
       case 'duration':
-        return 'Duration'
+        return t.value('detail_col_duration')
       case 'distance_meters':
-        return 'Distance (m)'
+        return t.value('strength_col_distance_m')
       case 'distance_km':
-        return 'Distance (km)'
+        return t.value('strength_col_distance_km')
       case 'distance_ft':
-        return 'Distance (ft)'
+        return t.value('strength_col_distance_ft')
       case 'distance_yd':
-        return 'Distance (yd)'
+        return t.value('strength_col_distance_yd')
       case 'distance_miles':
-        return 'Distance (miles)'
+        return t.value('strength_col_distance_miles')
       default:
-        return 'Reps'
+        return t.value('strength_col_reps')
     }
   }
 
   function loadModeLabel(mode: StrengthLoadMode | undefined) {
     switch (mode) {
       case 'weight_lb':
-        return 'Weight (lb)'
+        return t.value('strength_col_weight_lb')
       case 'weight_kg':
-        return 'Weight (kg)'
+        return t.value('strength_col_weight_kg')
       case 'weight_per_side_lb':
-        return 'Weight / Side (lb)'
+        return t.value('strength_col_weight_side_lb')
       case 'weight_per_side_kg':
-        return 'Weight / Side (kg)'
+        return t.value('strength_col_weight_side_kg')
       default:
-        return 'Load'
+        return t.value('strength_col_load')
     }
   }
 
   function prescriptionPlaceholder(mode: StrengthPrescriptionMode | undefined) {
     switch (mode) {
       case 'reps_per_side':
-        return 'Reps / side'
+        return t.value('editor_ph_reps_side')
       case 'duration':
-        return 'Seconds'
+        return t.value('editor_ph_seconds')
       case 'distance_meters':
-        return 'Meters'
+        return t.value('editor_ph_meters')
       case 'distance_km':
-        return 'Kilometers'
+        return t.value('editor_ph_km')
       case 'distance_ft':
-        return 'Feet'
+        return t.value('editor_ph_feet')
       case 'distance_yd':
-        return 'Yards'
+        return t.value('editor_ph_yards')
       case 'distance_miles':
-        return 'Miles'
+        return t.value('editor_ph_miles')
       default:
-        return 'Reps'
+        return t.value('strength_col_reps')
     }
   }
 
@@ -1593,15 +1646,17 @@
       case 'weight_kg':
         return 'kg'
       case 'weight_per_side_lb':
-        return 'lb / side'
+        return t.value('editor_ph_lb_side')
       case 'weight_per_side_kg':
-        return 'kg / side'
+        return t.value('editor_ph_kg_side')
       default:
-        return 'Load'
+        return t.value('strength_col_load')
     }
   }
 
   function formatOptionLabel(value: string) {
+    const known = movementPatternOptions.value.find((option) => option.value === value)
+    if (known) return known.label
     return value.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase())
   }
 
@@ -1631,7 +1686,7 @@
     if (String(step?.videoUrl || '').trim()) {
       const normalizedVideoUrl = normalizeYouTubeUrl(step.videoUrl)
       if (!normalizedVideoUrl) {
-        throw new Error(`"${name}" has an invalid YouTube URL`)
+        throw new Error(t.value('editor_invalid_youtube', { name }))
       }
       cleaned.videoUrl = normalizedVideoUrl
     }
@@ -1649,7 +1704,7 @@
     return {
       id: block.id,
       type: block.type,
-      title: String(block.title || '').trim() || blockTypeLabel(block.type),
+      title: String(block.title || '').trim() || defaultBlockTitle(block.type),
       notes: String(block.notes || '').trim() || undefined,
       durationSec:
         Number.isFinite(Number(block.durationSec)) && Number(block.durationSec) > 0
@@ -1680,7 +1735,7 @@
   function buildLibraryPayload(step: StrengthBlockStep): StrengthLibraryExercisePayload {
     const cleaned = cleanStep(step)
     if (!cleaned) {
-      throw new Error('Exercise name is required before saving to the library')
+      throw new Error(t.value('editor_name_required'))
     }
 
     // Empty fields are sent as '' so that updating a saved exercise clears them.
@@ -1730,14 +1785,14 @@
       step.videoUrl = saved.videoUrl || step.videoUrl
       syncLibraryItemLocally(saved)
       toast.add({
-        title: isUpdate ? 'Saved Exercise Updated' : 'Saved Exercise Created',
-        description: `${saved.title} is now available in your strength library.`,
+        title: isUpdate ? t.value('editor_saved_updated') : t.value('editor_saved_created'),
+        description: t.value('editor_saved_desc', { title: saved.title }),
         color: 'success'
       })
     } catch (error: any) {
       toast.add({
-        title: 'Library Save Failed',
-        description: error.data?.message || error.message || 'Could not save this exercise.',
+        title: t.value('editor_library_save_failed'),
+        description: error.data?.message || error.message || t.value('editor_save_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -1751,7 +1806,7 @@
   }
 
   async function deleteLibraryExercise(item: StrengthLibraryExercise) {
-    if (!window.confirm(`Delete "${item.title}" from the saved exercise library?`)) return
+    if (!window.confirm(t.value('editor_confirm_delete', { title: item.title }))) return
     deletingLibraryExerciseId.value = item.id
     try {
       await $fetch<any, string & {}>(`/api/library/strength-exercises/${item.id}`, {
@@ -1759,14 +1814,14 @@
       })
       libraryItems.value = libraryItems.value.filter((entry) => entry.id !== item.id)
       toast.add({
-        title: 'Saved Exercise Deleted',
-        description: `${item.title} was removed from the library.`,
+        title: t.value('editor_saved_deleted'),
+        description: t.value('editor_saved_deleted_desc', { title: item.title }),
         color: 'success'
       })
     } catch (error: any) {
       toast.add({
-        title: 'Delete Failed',
-        description: error.data?.message || 'Could not delete this saved exercise.',
+        title: t.value('editor_delete_failed'),
+        description: error.data?.message || t.value('editor_delete_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -1783,8 +1838,8 @@
       emit('save', buildStructuredWorkoutPayload())
     } catch (error: any) {
       toast.add({
-        title: 'Fix Exercise Details',
-        description: error.message || 'Please review the strength routine and try again.',
+        title: t.value('editor_fix_details'),
+        description: error.message || t.value('editor_fix_details_desc'),
         color: 'error'
       })
     }

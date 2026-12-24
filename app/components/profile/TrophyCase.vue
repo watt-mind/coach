@@ -1,5 +1,9 @@
 <script setup lang="ts">
-  import { formatDistanceToNow, isToday, isYesterday } from 'date-fns'
+  import { useTranslate } from '@tolgee/vue'
+  import { isToday, isYesterday } from 'date-fns'
+
+  const { t } = useTranslate('profile')
+  const { formatRelative } = useCoachingRelativeTime()
 
   const { elevationUnit, elevationValue } = useDistanceUnits()
 
@@ -7,12 +11,12 @@
     personalBests: any[]
   }>()
 
-  const categories = [
-    { id: 'RUN', label: 'Running', icon: 'i-heroicons-sparkles', color: 'blue' },
-    { id: 'CYCLE', label: 'Cycling', icon: 'i-heroicons-bolt', color: 'green' },
-    { id: 'SWIM', label: 'Swimming', icon: 'i-heroicons-beaker', color: 'cyan' },
-    { id: 'OTHER', label: 'Other', icon: 'i-heroicons-trophy', color: 'gray' }
-  ]
+  const categories = computed(() => [
+    { id: 'RUN', title: t.value('trophy_title_run'), icon: 'i-heroicons-sparkles', color: 'blue' },
+    { id: 'CYCLE', title: t.value('trophy_title_cycle'), icon: 'i-heroicons-bolt', color: 'green' },
+    { id: 'SWIM', title: t.value('trophy_title_swim'), icon: 'i-heroicons-beaker', color: 'cyan' },
+    { id: 'OTHER', title: t.value('trophy_title_other'), icon: 'i-heroicons-trophy', color: 'gray' }
+  ])
 
   // Major milestones that should be "featured" heroes
   const heroTypes = ['RUN_5K', 'POWER_20M', 'ELEVATION_GAIN']
@@ -56,19 +60,20 @@
   }
 
   function formatType(type: string) {
-    return type
-      .replace(/_/g, ' ')
-      .replace('RUN ', '')
-      .replace('POWER ', 'Peak ')
-      .replace('ELEVATION GAIN', 'Max Climb')
+    if (type === 'ELEVATION_GAIN') return t.value('trophy_max_climb')
+    if (type.startsWith('POWER_')) {
+      const duration = type.slice('POWER_'.length).replace(/_/g, ' ')
+      return t.value('trophy_peak_power', { duration })
+    }
+    return type.replace(/_/g, ' ').replace('RUN ', '')
   }
 
   function getHumanDate(date: string | Date) {
     try {
       const d = new Date(date)
-      if (isToday(d)) return 'Today'
-      if (isYesterday(d)) return 'Yesterday'
-      return formatDistanceToNow(d, { addSuffix: true })
+      if (isToday(d)) return t.value('trophy_today')
+      if (isYesterday(d)) return t.value('trophy_yesterday')
+      return formatRelative(d)
     } catch (e) {
       return ''
     }
@@ -117,7 +122,7 @@
   }
 
   const activeCategories = computed(() => {
-    return categories.filter((c) => pbsByCategory.value[c.id])
+    return categories.value.filter((c) => pbsByCategory.value[c.id])
   })
 </script>
 
@@ -135,12 +140,12 @@
           <h3
             class="text-2xl font-black text-gray-900 dark:text-white uppercase tracking-tight italic"
           >
-            {{ cat.label }} Hall of Fame
+            {{ cat.title }}
           </h3>
           <p
             class="text-[10px] font-black text-gray-400 dark:text-gray-500 uppercase tracking-[0.3em]"
           >
-            Elite performances from your history
+            {{ t('trophy_subtitle') }}
           </p>
         </div>
         <div class="flex-1 border-b border-dashed border-gray-200 dark:border-gray-800 ml-2" />
@@ -177,7 +182,9 @@
                     class="absolute inset-0 -translate-x-full animate-[shimmer_3s_infinite] bg-gradient-to-r from-transparent via-white/60 to-transparent skew-x-12"
                   />
                   <UIcon name="i-heroicons-sparkles" class="w-5 h-5 animate-spin-slow" />
-                  <span class="text-xs font-black uppercase tracking-[0.2em]">New Record</span>
+                  <span class="text-xs font-black uppercase tracking-[0.2em]">{{
+                    t('trophy_new_record')
+                  }}</span>
                 </div>
               </div>
 
@@ -226,7 +233,7 @@
                   <div
                     class="text-[9px] font-bold text-gray-500 dark:text-gray-600 uppercase tracking-widest mb-0.5"
                   >
-                    Avg Heart Rate
+                    {{ t('trophy_avg_hr') }}
                   </div>
                   <span class="text-base font-black text-gray-700 dark:text-gray-400 tabular-nums">
                     {{ pb.metadata?.avgHr || pb.workout?.averageHr }}
@@ -247,7 +254,7 @@
                   <div
                     class="text-[9px] font-bold text-gray-500 dark:text-gray-600 uppercase tracking-widest mb-0.5"
                   >
-                    Avg Cadence
+                    {{ t('trophy_avg_cadence') }}
                   </div>
                   <span class="text-base font-black text-gray-700 dark:text-gray-400 tabular-nums">
                     {{ pb.metadata?.avgCadence || pb.workout?.averageCadence }}
@@ -266,7 +273,7 @@
               <div
                 class="text-[10px] font-black text-gray-500 dark:text-gray-600 uppercase tracking-[0.3em]"
               >
-                Achieved
+                {{ t('trophy_achieved') }}
               </div>
               <div class="text-base font-black text-gray-700 dark:text-gray-500 italic">
                 {{ getHumanDate(pb.date) }}
@@ -299,11 +306,10 @@
         <UIcon name="i-heroicons-trophy" class="w-12 h-12 text-gray-200" />
       </div>
       <h3 class="text-3xl font-black text-gray-900 dark:text-white uppercase tracking-tight italic">
-        The Case is Empty
+        {{ t('trophy_empty_title') }}
       </h3>
       <p class="text-base text-gray-500 max-w-sm mx-auto mt-3 font-medium leading-relaxed">
-        Your peak performances are waiting. Go out, push your limits, and Coach Watts will celebrate
-        you here.
+        {{ t('trophy_empty_description') }}
       </p>
       <UButton
         color="primary"
@@ -312,7 +318,7 @@
         class="mt-10 font-black uppercase tracking-widest rounded-2xl px-10 py-4 shadow-xl shadow-primary-500/20"
         to="/activities"
       >
-        Ignite Training
+        {{ t('trophy_empty_cta') }}
       </UButton>
     </div>
   </div>

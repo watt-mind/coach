@@ -11,6 +11,7 @@
   },
   "form": {
     "email": "Correo electrónico",
+    "email_placeholder": "tu@email.com",
     "message": "Mensaje",
     "message_placeholder": "Describe tu problema o comentario...",
     "name": "Nombre",
@@ -28,10 +29,13 @@
   },
   "subtitle": "Estamos aquí para ayudarte. Elige el canal que mejor se adapte a ti.",
   "title": "Apoyo",
+  "meta_title": "Soporte | Coach Watts",
+  "meta_description": "Obtén ayuda con Coach Watts. Únete a nuestra comunidad de Discord o contacta con nuestro equipo de soporte.",
   "toast": {
     "error": "No se pudo enviar el mensaje",
     "missing_content": "El asunto y el mensaje son obligatorios",
     "missing_fields": "Se requieren nombre y correo electrónico",
-    "success": "¡Mensaje enviado exitosamente!"
+    "success": "¡Mensaje enviado exitosamente!",
+    "unknown_error": "Error desconocido"
   }
 }

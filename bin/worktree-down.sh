@@ -29,13 +29,15 @@ for arg in "$@"; do
 done
 
 [[ -n "$TICKET" ]] || die "usage: worktree-down.sh <TICKET-ID> [--force] [--delete-branch]"
-[[ "$TICKET" =~ ^[A-Z]+-[0-9]+(-[A-Za-z0-9][A-Za-z0-9-]*)?$ ]] \
+[[ "$TICKET" =~ ^([A-Z]+-[0-9]+)(-[A-Za-z0-9][A-Za-z0-9-]*)?$ ]] \
   || die "ticket must look like CW-363 or CW-363-scratch (got '$TICKET')"
+
+TICKET_BASE="${BASH_REMATCH[1]}"
 
 REPO="$(repo_root)"
 WT="$WT_ROOT/$TICKET"
 DB="$(ticket_db "$TICKET")"
-REDIS_DB="$(ticket_redis_db "$TICKET")"
+REDIS_DB="$(ticket_redis_db "$TICKET_BASE")"
 
 # W-3: never let a mistyped ticket turn into a DROP of the main database.
 assert_safe_db "$DB"
@@ -94,8 +96,8 @@ if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "$REDIS_CONTAINER"; th
     [[ -d "$sibling" ]] || continue
     sibling_ticket="$(basename "$sibling")"
     [[ "$sibling_ticket" == "$TICKET" ]] && continue
-    ticket_number "$sibling_ticket" >/dev/null 2>&1 || continue
-    if [[ "$(ticket_redis_db "$sibling_ticket")" == "$REDIS_DB" ]]; then
+    [[ "$sibling_ticket" =~ ^([A-Z]+-[0-9]+) ]] || continue
+    if [[ "$(ticket_redis_db "${BASH_REMATCH[1]}")" == "$REDIS_DB" ]]; then
       sharers+=("$sibling_ticket")
     fi
   done

@@ -195,7 +195,7 @@
       <div
         class="rounded-2xl border border-gray-200 bg-gray-50/70 p-3 dark:border-gray-800 dark:bg-gray-900/40"
       >
-        <div class="flex items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
             <div
               class="flex size-8 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300"
@@ -204,10 +204,10 @@
             </div>
             <div>
               <p class="text-[10px] font-black uppercase tracking-[0.24em] text-gray-400">
-                Active Recovery Context
+                {{ t('training_recommendation_recovery_title') }}
               </p>
               <p class="text-xs text-gray-500 dark:text-gray-400">
-                Coach Watts will use this when generating today’s guidance.
+                {{ t('training_recommendation_recovery_hint') }}
               </p>
             </div>
           </div>
@@ -223,7 +223,7 @@
               }
             "
           >
-            Log event
+            {{ t('recovery_context_log_event') }}
           </UButton>
         </div>
         <div v-if="activeRecoveryItems.length" class="mt-3 flex flex-wrap gap-2">
@@ -255,8 +255,7 @@
           v-else
           class="mt-3 rounded-xl border border-dashed border-gray-200 bg-white/70 px-3 py-4 text-sm text-gray-600 shadow-sm dark:border-gray-800 dark:bg-gray-900/70 dark:text-gray-300"
         >
-          No recovery context is active for today yet. Add a manual event or review your check-in
-          before generating insights.
+          {{ t('training_recommendation_recovery_empty') }}
         </div>
         <div class="mt-3 flex justify-end">
           <UButton
@@ -266,7 +265,7 @@
             size="xs"
             trailing-icon="i-lucide-arrow-right"
           >
-            View full history
+            {{ t('recovery_context_view_history') }}
           </UButton>
         </div>
       </div>
@@ -282,7 +281,9 @@
           class="rounded-lg border border-teal-100 bg-teal-50/70 p-3 dark:border-teal-900/40 dark:bg-teal-950/20"
         >
           <div class="flex items-center justify-between gap-2">
-            <p class="text-sm font-semibold text-teal-900 dark:text-teal-100">Today’s submission</p>
+            <p class="text-sm font-semibold text-teal-900 dark:text-teal-100">
+              {{ t('training_recommendation_submission') }}
+            </p>
             <UButton
               color="neutral"
               variant="ghost"
@@ -293,7 +294,7 @@
                 }
               "
             >
-              Edit today’s check-in
+              {{ t('training_recommendation_checkin_edit') }}
             </UButton>
           </div>
           <p class="mt-1 text-xs text-teal-800/80 dark:text-teal-200/80">
@@ -324,7 +325,7 @@
             }}
           </p>
           <p class="mt-2 text-[11px] text-blue-700/80 dark:text-blue-200/70">
-            This is a proposal only. Your calendar changes only if you accept it.
+            {{ t('training_recommendation_proposal_only') }}
           </p>
         </div>
 
@@ -545,7 +546,9 @@
     }
 
     return (
-      summary || checkinStore.currentCheckin?.userNotes || 'Today’s check-in has been submitted.'
+      summary ||
+      checkinStore.currentCheckin?.userNotes ||
+      t.value('training_recommendation_checkin_submitted')
     )
   })
 
@@ -646,9 +649,9 @@
   }
 
   function contextSourceLabel(sourceType: RecoveryContextSourceType) {
-    if (sourceType === 'imported') return 'Imported'
-    if (sourceType === 'manual_event') return 'Manual'
-    return 'Check-in'
+    if (sourceType === 'imported') return t.value('recovery_context_source_imported')
+    if (sourceType === 'manual_event') return t.value('recovery_context_source_manual')
+    return t.value('recovery_context_source_checkin')
   }
 
   function contextChipClass(sourceType: RecoveryContextSourceType) {
@@ -689,9 +692,8 @@
       showDashboardProgressToast(
         toast,
         {
-          title: 'Updating Profile First',
-          description:
-            'Your athlete profile is outdated. Updating it for better recommendations...',
+          title: t.value('training_recommendation_updating_profile_first'),
+          description: t.value('training_recommendation_updating_profile_outdated'),
           color: 'info',
           icon: 'i-heroicons-user-circle'
         },
@@ -724,7 +726,7 @@
     if (recommendationStore.todayRecommendation) {
       await handleLockedAction({
         operation: 'activity_recommendation',
-        featureTitle: 'Activity Recommendation',
+        featureTitle: t.value('training_recommendation_feature_title'),
         onAllowed: () => openRefineModal()
       })
       return
@@ -732,7 +734,7 @@
 
     await handleLockedAction({
       operation: 'activity_recommendation',
-      featureTitle: 'Activity Recommendation',
+      featureTitle: t.value('training_recommendation_feature_title'),
       onAllowed: async () => {
         isSyncingForAnalysis.value = true
         try {

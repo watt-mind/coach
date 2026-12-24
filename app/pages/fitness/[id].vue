@@ -12,7 +12,7 @@
             </ClientOnly>
 
             <UButton
-              aria-label="Share"
+              :aria-label="t('detail_share')"
               icon="i-heroicons-share"
               color="neutral"
               variant="outline"
@@ -24,12 +24,12 @@
                 }
               "
             >
-              <span class="hidden sm:inline">Share</span>
+              <span class="hidden sm:inline">{{ t('detail_share') }}</span>
             </UButton>
 
             <UButton
               v-if="wellness"
-              aria-label="Edit"
+              :aria-label="t('detail_edit')"
               icon="i-heroicons-pencil-square"
               color="neutral"
               variant="outline"
@@ -41,7 +41,7 @@
                 }
               "
             >
-              <span class="hidden sm:inline">Edit</span>
+              <span class="hidden sm:inline">{{ t('detail_edit') }}</span>
             </UButton>
 
             <UButton
@@ -56,8 +56,8 @@
                 }
               "
             >
-              <span class="hidden sm:inline">New Chat</span>
-              <span class="sm:hidden">Chat</span>
+              <span class="hidden sm:inline">{{ t('detail_new_chat') }}</span>
+              <span class="sm:hidden">{{ t('detail_chat') }}</span>
             </UButton>
           </div>
         </template>
@@ -74,9 +74,9 @@
           class="p-4 bg-error-50 dark:bg-error-950/20 rounded-xl border border-error-100 dark:border-error-900/50"
         >
           <p class="text-error-600 dark:text-error-400 font-bold">{{ error }}</p>
-          <UButton color="neutral" variant="ghost" to="/fitness" class="mt-4"
-            >Back to Fitness</UButton
-          >
+          <UButton color="neutral" variant="ghost" to="/fitness" class="mt-4">{{
+            t('detail_back')
+          }}</UButton>
         </div>
       </div>
 
@@ -87,15 +87,15 @@
             class="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 italic mb-1"
           >
             <UIcon name="i-heroicons-calendar" class="size-3" />
-            {{ formatDateUTC(wellness.date, 'EEEE, MMMM do yyyy') }}
+            {{ formatLongDate(wellness.date) }}
           </div>
           <h1 class="text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tight">
-            Wellness Report
+            {{ t('detail_report_title') }}
           </h1>
           <p
             class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-[0.2em] mt-1 italic"
           >
-            Recovery and readiness metrics
+            {{ t('detail_report_subtitle') }}
           </p>
         </div>
 
@@ -107,9 +107,9 @@
             class="bg-white dark:bg-gray-900 rounded-xl p-4 border border-gray-100 dark:border-gray-800 shadow-sm"
           >
             <div class="flex items-center justify-between mb-2">
-              <span class="text-[10px] font-black uppercase tracking-widest text-gray-400"
-                >Recovery</span
-              >
+              <span class="text-[10px] font-black uppercase tracking-widest text-gray-400">{{
+                t('detail_recovery')
+              }}</span>
               <UIcon name="i-heroicons-heart" class="size-3.5 text-green-500" />
             </div>
             <div class="text-3xl font-black text-gray-900 dark:text-white tracking-tighter">
@@ -133,7 +133,7 @@
                     : 'text-red-600'
                 "
               >
-                {{ getTrend('recoveryScore')!.text }} vs baseline
+                {{ t('detail_vs_baseline', { value: getTrend('recoveryScore')!.text }) }}
               </span>
             </div>
           </div>
@@ -144,9 +144,9 @@
             class="bg-white dark:bg-gray-900 rounded-xl p-4 border border-gray-100 dark:border-gray-800 shadow-sm"
           >
             <div class="flex items-center justify-between mb-2">
-              <span class="text-[10px] font-black uppercase tracking-widest text-gray-400"
-                >Readiness</span
-              >
+              <span class="text-[10px] font-black uppercase tracking-widest text-gray-400">{{
+                t('detail_readiness')
+              }}</span>
               <UIcon name="i-heroicons-bolt" class="size-3.5 text-blue-500" />
             </div>
             <div class="text-3xl font-black text-gray-900 dark:text-white tracking-tighter">
@@ -166,7 +166,7 @@
                   getTrend('readiness')!.class.includes('green') ? 'text-green-600' : 'text-red-600'
                 "
               >
-                {{ getTrend('readiness')!.text }} vs baseline
+                {{ t('detail_vs_baseline', { value: getTrend('readiness')!.text }) }}
               </span>
             </div>
           </div>
@@ -177,9 +177,9 @@
             class="bg-white dark:bg-gray-900 rounded-xl p-4 border border-gray-100 dark:border-gray-800 shadow-sm"
           >
             <div class="flex items-center justify-between mb-2">
-              <span class="text-[10px] font-black uppercase tracking-widest text-gray-400"
-                >Sleep</span
-              >
+              <span class="text-[10px] font-black uppercase tracking-widest text-gray-400">{{
+                t('detail_sleep')
+              }}</span>
               <UIcon name="i-heroicons-moon" class="size-3.5 text-indigo-500" />
             </div>
             <div class="text-3xl font-black text-gray-900 dark:text-white tracking-tighter">
@@ -206,7 +206,7 @@
                     : 'text-red-600'
                 "
               >
-                {{ getTrend('sleepHours')!.text }} vs baseline
+                {{ t('detail_vs_baseline', { value: getTrend('sleepHours')!.text }) }}
               </span>
             </div>
           </div>
@@ -242,7 +242,7 @@
                   getTrend('hrv')!.class.includes('green') ? 'text-green-600' : 'text-red-600'
                 "
               >
-                {{ getTrend('hrv')!.text }} vs baseline
+                {{ t('detail_vs_baseline', { value: getTrend('hrv')!.text }) }}
               </span>
             </div>
           </div>
@@ -259,7 +259,7 @@
                 <h2
                   class="text-base font-black uppercase tracking-widest text-gray-900 dark:text-white"
                 >
-                  AI Wellness Insights
+                  {{ t('detail_ai_title') }}
                 </h2>
               </div>
               <UButton
@@ -276,7 +276,7 @@
                   }
                 "
               >
-                {{ wellness.aiAnalysisJson ? 'Re-analyze' : 'Analyze Wellness' }}
+                {{ wellness.aiAnalysisJson ? t('detail_reanalyze') : t('detail_analyze') }}
               </UButton>
             </div>
           </template>
@@ -289,9 +289,9 @@
               <div class="flex items-center justify-between mb-2">
                 <div class="flex items-center gap-2 text-primary-600 dark:text-primary-400">
                   <UIcon name="i-heroicons-light-bulb" class="size-5" />
-                  <span class="text-xs font-black uppercase tracking-widest"
-                    >Executive Summary</span
-                  >
+                  <span class="text-xs font-black uppercase tracking-widest">{{
+                    t('detail_executive_summary')
+                  }}</span>
                 </div>
                 <UBadge
                   v-if="wellness.aiAnalysisJson.status"
@@ -310,7 +310,7 @@
             <!-- Recommendations -->
             <div v-if="wellness.aiAnalysisJson.recommendations?.length" class="space-y-3">
               <h3 class="text-[10px] font-black uppercase tracking-widest text-gray-400">
-                Recommendations
+                {{ t('detail_recommendations') }}
               </h3>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div
@@ -330,7 +330,7 @@
                       :class="getPriorityBadgeClass(rec.priority)"
                       class="text-[8px] font-black uppercase px-1.5 py-0.5 rounded-full"
                     >
-                      {{ rec.priority }}
+                      {{ formatPriority(rec.priority) }}
                     </span>
                   </div>
                   <p class="text-xs text-gray-600 dark:text-gray-400 leading-normal">
@@ -391,7 +391,7 @@
               class="flex justify-between items-center pt-4 border-t border-gray-100 dark:border-gray-800"
             >
               <div class="text-[10px] font-bold uppercase text-gray-400 italic">
-                Generated by Coach Watts AI • {{ formatLongDate(wellness.aiAnalyzedAt) }}
+                {{ t('detail_generated_by', { date: formatLongDate(wellness.aiAnalyzedAt) }) }}
               </div>
             </div>
           </div>
@@ -402,7 +402,7 @@
               class="size-8 animate-spin text-primary-500 mb-4"
             />
             <p class="text-xs font-black uppercase tracking-widest text-gray-500">
-              Analyzing wellness data...
+              {{ t('detail_analyzing') }}
             </p>
           </div>
 
@@ -413,14 +413,16 @@
             />
             <h3 class="text-sm font-black uppercase tracking-widest text-gray-400">
               {{
-                wellness.aiAnalysisStatus === 'FAILED' ? 'Analysis failed' : 'No analysis available'
+                wellness.aiAnalysisStatus === 'FAILED'
+                  ? t('detail_analysis_failed_heading')
+                  : t('detail_no_analysis')
               }}
             </h3>
             <p class="text-xs text-gray-500 mt-2 mb-6 max-w-xs mx-auto">
               {{
                 wellness.aiAnalysisStatus === 'FAILED'
-                  ? 'The last analysis did not finish. You can run it again.'
-                  : 'No AI analysis has been performed for this day. Run the analysis to unlock insights.'
+                  ? t('detail_retry_hint')
+                  : t('detail_run_hint')
               }}
             </p>
             <UButton
@@ -432,7 +434,7 @@
                   void analyzeWellness()
                 }
               "
-              >Analyze Wellness</UButton
+              >{{ t('detail_analyze') }}</UButton
             >
           </div>
         </UCard>
@@ -445,18 +447,18 @@
             <h3
               class="text-base font-black uppercase tracking-widest text-gray-900 dark:text-white"
             >
-              Heart Rate & Vitals
+              {{ t('detail_vitals_title') }}
             </h3>
           </template>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2">
             <WellnessMetricRow
               v-if="wellness.restingHr"
-              label="Resting Heart Rate"
+              :label="t('detail_resting_hr')"
               :value="`${wellness.restingHr} bpm`"
             />
             <WellnessMetricRow
               v-if="wellness.avgSleepingHr"
-              label="Avg Sleeping HR"
+              :label="t('detail_sleeping_hr')"
               :value="`${wellness.avgSleepingHr} bpm`"
             />
             <WellnessMetricRow
@@ -471,17 +473,17 @@
             />
             <WellnessMetricRow
               v-if="wellness.spO2"
-              label="Blood Oxygen (SpO2)"
+              :label="t('detail_spo2')"
               :value="`${wellness.spO2.toFixed(1)}%`"
             />
             <WellnessMetricRow
               v-if="wellness.respiration"
-              label="Respiration Rate"
+              :label="t('detail_respiration_rate')"
               :value="`${wellness.respiration.toFixed(1)} br/min`"
             />
             <WellnessMetricRow
               v-if="wellness.systolic && wellness.diastolic"
-              label="Blood Pressure"
+              :label="t('detail_blood_pressure')"
               :value="`${wellness.systolic}/${wellness.diastolic} mmHg`"
             />
           </div>
@@ -495,7 +497,7 @@
                 <h3
                   class="text-base font-black uppercase tracking-widest text-gray-900 dark:text-white"
                 >
-                  Sleep Quality
+                  {{ t('detail_sleep_quality') }}
                 </h3>
                 <span v-if="wellness.sleepScore" class="text-xl font-black text-indigo-500"
                   >{{ wellness.sleepScore }}%</span
@@ -505,12 +507,12 @@
             <div class="p-4 sm:p-6 space-y-4">
               <WellnessMetricRow
                 v-if="wellness.sleepHours"
-                label="Duration"
+                :label="t('detail_duration')"
                 :value="`${wellness.sleepHours.toFixed(1)}h`"
               />
               <WellnessMetricRow
                 v-if="wellness.sleepQuality"
-                label="Quality Score"
+                :label="t('detail_quality_score')"
                 :value="`${wellness.sleepQuality}/10`"
               />
               <SleepAnalysis v-if="sleepData" :sleep="sleepData" class="mt-6" />
@@ -524,37 +526,37 @@
               <h3
                 class="text-base font-black uppercase tracking-widest text-gray-900 dark:text-white"
               >
-                Subjective Wellness
+                {{ t('detail_subjective_title') }}
               </h3>
             </template>
             <div class="space-y-4">
               <WellnessMetricRow
                 v-if="wellness.soreness"
-                label="Muscle Soreness"
+                :label="t('detail_soreness')"
                 :value="`${wellness.soreness}/10`"
                 :sub-label="getSorenessLabel(wellness.soreness)"
               />
               <WellnessMetricRow
                 v-if="wellness.fatigue"
-                label="Fatigue"
+                :label="t('detail_fatigue')"
                 :value="`${wellness.fatigue}/10`"
                 :sub-label="getFatigueLabel(wellness.fatigue)"
               />
               <WellnessMetricRow
                 v-if="wellness.stress"
-                label="Stress"
+                :label="t('detail_stress')"
                 :value="`${normalizedStress}/10`"
                 :sub-label="getStressLabel(normalizedStress ?? 0)"
               />
               <WellnessMetricRow
                 v-if="wellness.mood"
-                label="Mood"
+                :label="t('detail_mood')"
                 :value="`${wellness.mood}/10`"
                 :sub-label="getMoodLabel(wellness.mood)"
               />
               <WellnessMetricRow
                 v-if="wellness.motivation"
-                label="Motivation"
+                :label="t('detail_motivation')"
                 :value="`${wellness.motivation}/10`"
                 :sub-label="getMotivationLabel(wellness.motivation)"
               />
@@ -570,23 +572,23 @@
             <h3
               class="text-base font-black uppercase tracking-widest text-gray-900 dark:text-white"
             >
-              Body Composition
+              {{ t('detail_body_title') }}
             </h3>
           </template>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2">
             <WellnessMetricRow
               v-if="wellness.weight"
-              label="Weight"
+              :label="t('detail_weight')"
               :value="formatWeight(wellness.weight)"
             />
             <WellnessMetricRow
               v-if="wellness.bodyFat"
-              label="Body Fat"
+              :label="t('detail_body_fat')"
               :value="`${wellness.bodyFat.toFixed(1)}%`"
             />
             <WellnessMetricRow
               v-if="wellness.abdomen"
-              label="Abdominal Circumference"
+              :label="t('detail_abdomen')"
               :value="`${wellness.abdomen} cm`"
             />
             <WellnessMetricRow
@@ -596,7 +598,7 @@
             />
             <WellnessMetricRow
               v-if="wellness.skinTemp"
-              label="Skin Temperature"
+              :label="t('detail_skin_temp')"
               :value="
                 formatTemperature(
                   wellness.skinTemp,
@@ -606,7 +608,7 @@
             />
             <WellnessMetricRow
               v-if="wellness.menstrualPhase"
-              label="Cycle Phase"
+              :label="t('detail_cycle_phase')"
               :value="wellness.menstrualPhase"
               class="text-purple-500"
             />
@@ -617,13 +619,13 @@
         <div class="space-y-4 px-4 sm:px-0">
           <JsonViewer
             v-if="wellness.rawJson"
-            title="Raw Data (JSON)"
+            :title="t('detail_raw_data')"
             :data="wellness.rawJson"
             filename="wellness-raw.json"
           />
           <JsonViewer
             v-if="wellness.history"
-            title="History"
+            :title="t('detail_history')"
             :data="wellness.history"
             filename="wellness-history.json"
           />
@@ -646,8 +648,8 @@
   <!-- Share Modal -->
   <UModal
     v-model:open="isShareModalOpen"
-    title="Share Insight"
-    description="Create a read-only link to this wellness insight and share it directly to social platforms."
+    :title="t('detail_share_title')"
+    :description="t('detail_share_description')"
   >
     <template #body>
       <ShareAccessPanel
@@ -655,7 +657,7 @@
         :loading="generatingShareLink"
         :expiry-value="shareExpiryValue"
         resource-label="wellness insight"
-        :share-title="`Wellness Insight: ${navTitle}`"
+        :share-title="t('detail_share_subject', { title: navTitle })"
         @update:expiry-value="shareExpiryValue = $event"
         @generate="generateShareLink"
         @copy="copyToClipboard"
@@ -663,7 +665,7 @@
     </template>
     <template #footer>
       <UButton
-        label="Dismiss"
+        :label="t('detail_dismiss')"
         color="neutral"
         variant="ghost"
         block
@@ -685,6 +687,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import SleepAnalysis from '~/components/fitness/SleepAnalysis.vue'
   import JsonViewer from '~/components/JsonViewer.vue'
   import { formatHeight, formatTemperature } from '~/utils/metrics'
@@ -698,6 +701,8 @@
 
   const route = useRoute()
   const toast = useToast()
+  const { t } = useTranslate('fitness')
+  const { formatLocalizedDate } = useLocalizedDate()
   const { formatDateUTC, formatWeight, timezone } = useFormat()
   const userStore = useUserStore()
   const wellness = ref<any>(null)
@@ -725,8 +730,8 @@
     await fetchWellness()
     analyzingWellness.value = false
     toast.add({
-      title: 'Analysis Complete',
-      description: 'Wellness analysis has been updated.',
+      title: t.value('detail_toast_complete_title'),
+      description: t.value('detail_toast_complete_description'),
       color: 'success',
       icon: 'i-heroicons-check-circle'
     })
@@ -738,8 +743,8 @@
       wellness.value.aiAnalysisStatus = 'FAILED'
     }
     toast.add({
-      title: 'Analysis Failed',
-      description: run.error?.message || 'Failed to analyze wellness data',
+      title: t.value('detail_toast_failed_title'),
+      description: run.error?.message || t.value('detail_toast_failed_description'),
       color: 'error',
       icon: 'i-heroicons-exclamation-circle'
     })
@@ -747,8 +752,13 @@
 
   // Computed
   const navTitle = computed(() => {
-    if (!wellness.value) return 'Wellness Detail'
-    return formatDateUTC(wellness.value.date, 'MMM do, yyyy')
+    if (!wellness.value) return t.value('detail_nav_fallback')
+    return formatLocalizedDate(wellness.value.date, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC'
+    })
   })
   const normalizedStress = computed(() => normalizeStressScore(wellness.value?.stress))
 
@@ -795,7 +805,7 @@
       wellness.value = await $fetch<any, string & {}>(`/api/wellness/${id}`)
     } catch (e: any) {
       console.error('Error fetching wellness:', e)
-      error.value = e.data?.message || e.message || 'Failed to load wellness data'
+      error.value = e.data?.message || e.message || t.value('detail_load_failed')
     } finally {
       loading.value = false
     }
@@ -807,8 +817,8 @@
 
     navigator.clipboard.writeText(shareLink.value)
     toast.add({
-      title: 'Copied',
-      description: 'Share link copied to clipboard.',
+      title: t.value('detail_toast_copied_title'),
+      description: t.value('detail_toast_copied_description'),
       color: 'success'
     })
   }
@@ -852,8 +862,8 @@
         analyzingWellness.value = false
 
         toast.add({
-          title: 'Analysis Ready',
-          description: 'Wellness analysis is ready',
+          title: t.value('detail_toast_ready_title'),
+          description: t.value('detail_toast_ready_description'),
           color: 'success',
           icon: 'i-heroicons-check-circle'
         })
@@ -866,8 +876,8 @@
       refreshRuns()
 
       toast.add({
-        title: 'Analysis Started',
-        description: 'AI is analyzing your wellness data...',
+        title: t.value('detail_toast_started_title'),
+        description: t.value('detail_toast_started_description'),
         color: 'info',
         icon: 'i-heroicons-sparkles'
       })
@@ -875,8 +885,8 @@
       console.error('Error triggering wellness analysis:', e)
       analyzingWellness.value = false
       toast.add({
-        title: 'Analysis Failed',
-        description: e.data?.message || 'Failed to start analysis',
+        title: t.value('detail_toast_failed_title'),
+        description: e.data?.message || t.value('detail_toast_start_failed'),
         color: 'error',
         icon: 'i-heroicons-exclamation-circle'
       })
@@ -885,12 +895,25 @@
 
   // Utility functions
   function formatLongDate(date: string | Date) {
-    return formatDateUTC(date, 'EEEE, MMMM d, yyyy')
+    return formatLocalizedDate(date, {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC'
+    })
   }
 
   function formatStatus(status: string) {
     if (!status) return ''
     return status.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase())
+  }
+
+  function formatPriority(priority: string) {
+    const p = String(priority).toLowerCase()
+    return ['critical', 'high', 'medium', 'low'].includes(p)
+      ? t.value(`detail_priority_${p}`)
+      : priority
   }
 
   function getStatusBadgeClass(status: string) {
@@ -925,13 +948,15 @@
   useHead(() => {
     const dateStr = wellness.value ? formatLongDate(wellness.value.date) : ''
     return {
-      title: wellness.value ? `Audit: ${dateStr}` : 'Wellness Audit',
+      title: wellness.value
+        ? t.value('detail_meta_title', { date: dateStr })
+        : t.value('detail_meta_title_fallback'),
       meta: [
         {
           name: 'description',
           content: wellness.value
-            ? `Biometric integrity audit for ${dateStr}.`
-            : 'View daily wellness metrics including recovery, sleep, and HRV.'
+            ? t.value('detail_meta_description', { date: dateStr })
+            : t.value('detail_meta_description_fallback')
         }
       ]
     }
@@ -970,43 +995,43 @@
   }
 
   function getSorenessLabel(val: number) {
-    if (val <= 2) return 'None'
-    if (val <= 4) return 'Light'
-    if (val <= 6) return 'Moderate'
-    if (val <= 8) return 'Heavy'
-    return 'Severe'
+    if (val <= 2) return t.value('detail_level_none')
+    if (val <= 4) return t.value('detail_level_light')
+    if (val <= 6) return t.value('detail_level_moderate')
+    if (val <= 8) return t.value('detail_level_heavy')
+    return t.value('detail_level_severe')
   }
 
   function getFatigueLabel(val: number) {
-    if (val <= 2) return 'Fresh'
-    if (val <= 4) return 'Stable'
-    if (val <= 6) return 'Tired'
-    if (val <= 8) return 'Strained'
-    return 'Exhausted'
+    if (val <= 2) return t.value('detail_level_fresh')
+    if (val <= 4) return t.value('detail_level_stable')
+    if (val <= 6) return t.value('detail_level_tired')
+    if (val <= 8) return t.value('detail_level_strained')
+    return t.value('detail_level_exhausted')
   }
 
   function getStressLabel(val: number) {
     val = normalizeStressScore(val) ?? 0
-    if (val <= 2) return 'Calm'
-    if (val <= 4) return 'Nominal'
-    if (val <= 6) return 'Elevated'
-    if (val <= 8) return 'High'
-    return 'Critical'
+    if (val <= 2) return t.value('detail_level_calm')
+    if (val <= 4) return t.value('detail_level_nominal')
+    if (val <= 6) return t.value('detail_level_elevated')
+    if (val <= 8) return t.value('detail_level_high')
+    return t.value('detail_level_critical')
   }
 
   function getMoodLabel(val: number) {
-    if (val >= 8) return 'Excellent'
-    if (val >= 6) return 'Positive'
-    if (val >= 4) return 'Neutral'
-    if (val >= 2) return 'Low'
-    return 'Depressed'
+    if (val >= 8) return t.value('detail_level_excellent')
+    if (val >= 6) return t.value('detail_level_positive')
+    if (val >= 4) return t.value('detail_level_neutral')
+    if (val >= 2) return t.value('detail_level_low')
+    return t.value('detail_level_depressed')
   }
 
   function getMotivationLabel(val: number) {
-    if (val >= 8) return 'Peak'
-    if (val >= 6) return 'High'
-    if (val >= 4) return 'Disciplined'
-    if (val >= 2) return 'Low'
-    return 'Apathetic'
+    if (val >= 8) return t.value('detail_level_peak')
+    if (val >= 6) return t.value('detail_level_high')
+    if (val >= 4) return t.value('detail_level_disciplined')
+    if (val >= 2) return t.value('detail_level_low')
+    return t.value('detail_level_apathetic')
   }
 </script>

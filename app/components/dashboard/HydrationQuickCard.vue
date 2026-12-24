@@ -35,7 +35,7 @@
           size="xs"
           icon="i-heroicons-arrow-right"
           trailing
-          title="Open Journal"
+          :title="t('nutrition_fueling_open_journal')"
         />
       </div>
     </template>
@@ -60,7 +60,7 @@
             <div
               class="text-[11px] font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400"
             >
-              of {{ targetLiters }} target
+              {{ t('hydration_card_of_target', { target: targetLiters }) }}
             </div>
           </div>
           <UBadge
@@ -89,7 +89,7 @@
         <div
           class="text-[11px] font-black uppercase tracking-widest text-gray-400 dark:text-gray-500"
         >
-          Quick Add
+          {{ t('hydration_card_quick_add') }}
         </div>
         <div class="grid grid-cols-3 gap-2">
           <UButton
@@ -141,7 +141,7 @@
         size="xs"
         icon="i-heroicons-arrow-right"
         trailing
-        title="Open Journal"
+        :title="t('nutrition_fueling_open_journal')"
       />
     </div>
 
@@ -169,7 +169,7 @@
           <div
             class="text-[11px] font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400"
           >
-            of {{ targetLiters }} target
+            {{ t('hydration_card_of_target', { target: targetLiters }) }}
           </div>
         </div>
         <UBadge
@@ -200,7 +200,7 @@
         <div
           class="text-[11px] font-black uppercase tracking-widest text-gray-400 dark:text-gray-500"
         >
-          Quick Add
+          {{ t('hydration_card_quick_add') }}
         </div>
         <div class="grid grid-cols-3 gap-2">
           <UButton
@@ -226,6 +226,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('dashboard')
   const props = defineProps<{
     nutrition?: any | null
     settings?: any | null
@@ -307,18 +310,18 @@
   const actualLiters = computed(() => `${(effectiveWaterMl.value / 1000).toFixed(1)}L`)
   const targetLiters = computed(() => `${(targetWaterMl.value / 1000).toFixed(1)}L`)
   const statusLabel = computed(() => {
-    if (progressPercent.value >= 100) return 'Target reached'
-    if (progressPercent.value >= 70) return 'Nearly there'
-    if (progressPercent.value >= 35) return 'Keep sipping'
-    return 'Below target'
+    if (progressPercent.value >= 100) return t.value('hydration_card_target_reached')
+    if (progressPercent.value >= 70) return t.value('hydration_card_nearly_there')
+    if (progressPercent.value >= 35) return t.value('hydration_card_keep_sipping')
+    return t.value('hydration_card_below_target')
   })
   const statusMessage = computed(() => {
     if (progressPercent.value >= 100) {
-      return 'Hydration is on track. Keep intake steady across the rest of the day.'
+      return t.value('hydration_card_on_track')
     }
 
     const remainingMl = Math.max(0, targetWaterMl.value - effectiveWaterMl.value)
-    return `${Math.round(remainingMl)}ml left to hit today’s target.`
+    return t.value('hydration_card_remaining', { ml: Math.round(remainingMl) })
   })
   const progressBadgeColor = computed(() => {
     if (progressPercent.value >= 100) return 'success'
@@ -330,7 +333,7 @@
   const embeddedPlain = computed(() => props.embeddedPlain === true)
   const showHeader = computed(() => props.showHeader !== false)
   const showJournalButton = computed(() => props.showJournalButton !== false)
-  const title = computed(() => props.title || 'Hydration')
+  const title = computed(() => props.title || t.value('nutrition_fueling_hydration'))
 
   async function quickAdd(volumeMl: number) {
     if (submitting.value) return
@@ -354,16 +357,17 @@
       }
 
       toast?.add({
-        title: 'Hydration logged',
-        description: `Added ${volumeMl}ml to today.`,
+        title: t.value('hydration_card_logged'),
+        description: t.value('hydration_card_added', { ml: volumeMl }),
         color: 'success'
       })
       emit('refresh')
     } catch (error: any) {
       optimisticWaterMl.value = previousWaterMl
       toast?.add({
-        title: 'Hydration log failed',
-        description: error?.data?.message || error?.message || 'Please try again.',
+        title: t.value('hydration_card_failed'),
+        description:
+          error?.data?.message || error?.message || t.value('recovery_context_try_again'),
         color: 'error'
       })
     } finally {

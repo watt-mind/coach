@@ -161,5 +161,4 @@ This document tracks the progress of internationalization (i18n) across Coach Wa
 
 ### Maintenance
 
-- [ ] Fix `TOLGEE_API_KEY` to allow platform sync.
 - [ ] Ensure all date formatting uses `useFormat` with localized PPP/PPP patterns.
