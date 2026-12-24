@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-4">
     <h3 class="text-xl font-bold text-gray-900 dark:text-white uppercase tracking-tight px-1">
-      Workout Recommendations
+      {{ t('recommendations_title') }}
     </h3>
 
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -76,7 +76,11 @@
                   'text-amber-600 dark:text-amber-400': rec.priority === 'medium',
                   'text-blue-600 dark:text-blue-400': rec.priority === 'low'
                 }"
-                >{{ rec.priority }} Priority</span
+                >{{
+                  ['high', 'medium', 'low'].includes(rec.priority)
+                    ? t(`recommendations_priority_${rec.priority}`)
+                    : rec.priority
+                }}</span
               >
             </div>
           </div>
@@ -87,6 +91,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('workout')
   defineProps<{
     recommendations: any[]
   }>()

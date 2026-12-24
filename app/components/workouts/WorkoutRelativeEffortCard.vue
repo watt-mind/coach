@@ -8,7 +8,7 @@
     <template #header>
       <div class="flex items-center justify-between gap-3">
         <h3 class="text-[10px] font-black text-gray-400 uppercase tracking-widest">
-          Relative Effort (8w)
+          {{ t('card_relative_effort_8w') }}
         </h3>
         <div class="flex items-center gap-2">
           <div class="w-32">
@@ -58,7 +58,9 @@
               }
             "
           >
-            <p class="text-[10px] uppercase tracking-wider text-gray-500">This Week</p>
+            <p class="text-[10px] uppercase tracking-wider text-gray-500">
+              {{ t('card_this_week') }}
+            </p>
             <p class="text-lg font-black text-gray-900 dark:text-white">
               {{ currentScore }}
             </p>
@@ -73,7 +75,9 @@
               }
             "
           >
-            <p class="text-[10px] uppercase tracking-wider text-gray-500">Expected</p>
+            <p class="text-[10px] uppercase tracking-wider text-gray-500">
+              {{ t('card_expected') }}
+            </p>
             <p class="text-lg font-black text-gray-900 dark:text-white">
               {{ rangeLabel }}
             </p>
@@ -98,7 +102,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
   import { Line } from 'vue-chartjs'
+
+  const { t } = useTranslate('workout')
 
   const props = defineProps<{
     chartData: any
