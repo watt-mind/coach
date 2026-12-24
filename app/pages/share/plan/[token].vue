@@ -209,9 +209,9 @@
   // Meta tags
   const pageTitle = computed(() => {
     if (plan.value?.name) {
-      return `${t.value('plan_meta_title', { name: plan.value.name })} | Coach Wattz`
+      return `${t.value('plan_meta_title', { name: plan.value.name })} | Coach Watts`
     }
-    return `${t.value('plan_meta_title_fallback')} | Coach Wattz`
+    return `${t.value('plan_meta_title_fallback')} | Coach Watts`
   })
   const pageDescription = computed(() => {
     if (plan.value) {

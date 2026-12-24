@@ -372,8 +372,8 @@
 
   const pageTitle = computed(() =>
     wellness.value
-      ? `${t.value('wellness_meta_title', { date: formatDate(wellness.value.date) })} | Coach Wattz`
-      : `${t.value('wellness_meta_title_fallback')} | Coach Wattz`
+      ? `${t.value('wellness_meta_title', { date: formatDate(wellness.value.date) })} | Coach Watts`
+      : `${t.value('wellness_meta_title_fallback')} | Coach Watts`
   )
   const pageDescription = computed(() => t.value('wellness_meta_description'))
 

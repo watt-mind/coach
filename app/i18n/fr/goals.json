@@ -1,6 +1,6 @@
 {
   "consistency_sub": "Créez des habitudes durables.",
-  "consistency_title": "Cohérence",
+  "consistency_title": "Régularité",
   "consistency_example": "Rouler 5 jours par semaine",
   "cta": "Commencer le suivi des objectifs",
   "card_priority_high": "Priorité haute",
@@ -129,7 +129,7 @@
   "page_risks": "Risques à surveiller",
   "page_why_goal": "Pourquoi cet objectif",
   "page_weeks": "{count, plural, one {# semaine} other {# semaines}}",
-  "weight_badge": "-2,5kg restants",
+  "weight_badge": "Encore 2,5 kg à perdre",
   "weight_example": "Atteindre 70 kg, mon poids de course",
   "weight_sub": "Les objectifs de nutrition s'adaptent à la charge d'entraînement, pas seulement aux calories.",
   "weight_title": "Poids",

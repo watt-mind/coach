@@ -440,7 +440,7 @@
     } else if (sport) {
       title = t.value('public_catalog_meta_sport', { sport })
     }
-    return `${title} | Coach Wattz`
+    return `${title} | Coach Watts`
   }
 
   useSeoMeta({

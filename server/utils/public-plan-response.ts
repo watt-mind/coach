@@ -40,7 +40,7 @@ export function getPublicAuthorSummary(user: any) {
       coachProfile.settings.displayName ||
       user.publicDisplayName ||
       user.name ||
-      'Coach Wattz Author',
+      'Coach Watts Author',
     bio: (hasPublicPage && (coachProfile.settings.bio || user.publicBio)) || null,
     location: (hasPublicPage && (coachProfile.settings.location || user.publicLocation)) || null,
     websiteUrl:

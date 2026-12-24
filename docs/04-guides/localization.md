@@ -97,6 +97,7 @@ Files of the other languages need no registration.
 ### Step 4 — Translate
 
 Add `app/i18n/{language}/{namespace}.json` with the same keys for every other language.
+Use the terms and the form of address in [translation-terms.md](./translation-terms.md).
 
 ### Step 5 — Check
 

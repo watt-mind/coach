@@ -1,9 +1,9 @@
 {
   "badge": {
-    "best_value": "Miglior rapporto qualità-prezzo",
+    "best_value": "Più conveniente",
     "current_plan": "Piano attuale",
     "most_popular": "Più popolare",
-    "smart_start": "Avvio intelligente"
+    "smart_start": "Per iniziare bene"
   },
   "billing": {
     "annual": "Annuale",
@@ -16,43 +16,43 @@
     "price_per_mo": "{price}/mese"
   },
   "btn": {
-    "choose_supporter": "Scegli Sostenitore",
+    "choose_supporter": "Scegli Supporter",
     "current_plan": "Piano attuale",
     "downgrade_free": "Passa a Free",
     "get_pro": "Ottieni Pro",
-    "get_supporter": "Ottieni Sostenitore",
+    "get_supporter": "Ottieni Supporter",
     "sign_up": "Registrati",
-    "start_free": "Start Free",
-    "stay_free": "Rimani gratis",
+    "start_free": "Inizia gratis",
+    "stay_free": "Resta su Free",
     "switch_pro": "Passa a Pro",
-    "switch_supporter": "Passa a Sostenitore",
+    "switch_supporter": "Passa a Supporter",
     "unavailable": "Temporaneamente non disponibile",
     "upgrade_pro": "Passa a Pro"
   },
   "cancel_anytime": "Annulla in qualsiasi momento. Downgrade immediato al piano Free.",
-  "description": "Dal monitoraggio occasionale al coaching professionale con IA. Inizia gratis e fai l'upgrade man mano che cresci.",
-  "guarantee": "Tutti i piani includono una garanzia di rimborso di 14 giorni. Nessuna carta di credito richiesta per il piano gratuito.",
+  "description": "Inizia gratis con 14 giorni di prova con accesso completo. Passa a un piano superiore quando ti serve di più.",
+  "guarantee": "I piani a pagamento includono una garanzia di rimborso di 14 giorni. Nessuna carta di credito richiesta per iniziare gratis.",
   "headline": "Piani per ogni atleta",
   "label": "PREZZI",
   "modal": {
-    "cancel": "Cancel",
+    "cancel": "Annulla",
     "confirm_change": "Conferma modifica",
     "description": "Rivedi le modifiche al tuo piano di abbonamento",
     "keep_plan": "Mantieni il mio piano attuale",
     "stripe_note": "Stripe calcolerà automaticamente eventuali crediti per il tempo non utilizzato e li applicherà alle tue fatture future.",
     "switch_to": "Passa a {name}?",
     "title": "Conferma downgrade",
-    "upgrade_confirm": "Confirm and pay",
-    "upgrade_title": "Confirm upgrade",
-    "upgrade_warning": "You'll be charged the prorated difference for the rest of your current billing period now, then {price} on each renewal.",
-    "warning": "Stai passando a un piano inferiore. Alcune funzionalità (come Deep AI Analysis) saranno limitate una volta elaborata la modifica.",
-    "interval_confirm": "Confirm change",
-    "interval_title": "Confirm billing change",
-    "interval_warning": "You'll switch to {interval} billing at {price}. Any prorated difference is applied to your next invoice — you won't be charged immediately."
+    "upgrade_confirm": "Conferma e paga",
+    "upgrade_title": "Conferma upgrade",
+    "upgrade_warning": "Ti verrà addebitata subito la differenza proporzionale per il resto del periodo di fatturazione in corso, poi {price} a ogni rinnovo.",
+    "warning": "Stai passando a un piano inferiore. Alcune funzionalità (come l'analisi IA approfondita) saranno limitate una volta elaborata la modifica.",
+    "interval_confirm": "Conferma modifica",
+    "interval_title": "Conferma cambio di fatturazione",
+    "interval_warning": "Passerai alla fatturazione {interval} a {price}. L'eventuale differenza proporzionale sarà applicata alla prossima fattura: non ti verrà addebitato nulla subito."
   },
   "plan": {
     "free": {
-      "description": "Il diario di bordo più intelligente che tu abbia mai usato.",
+      "description": "Il diario di allenamento più intelligente che tu abbia mai usato.",
       "feature_1": "Cronologia dati illimitata",
       "feature_2": "Modalità di sincronizzazione manuale",
       "feature_3": "Analisi su richiesta",
@@ -71,22 +71,22 @@
     "supporter": {
       "description": "Analisi automatizzate per l'atleta autodidatta.",
       "feature_1": "Sincronizzazione automatica di allenamenti e parametri di salute",
-      "feature_2": "Analisi AI sempre attiva dopo nuove attività",
+      "feature_2": "Analisi IA sempre attiva dopo nuove attività",
       "feature_3": "Elaborazione prioritaria durante i picchi di utilizzo",
       "feature_4": "Monitoraggio affidabile dei trend e riepiloghi settimanali",
-      "name": "Sostenitore"
+      "name": "Supporter"
     }
   },
   "upgrade_modal": {
-    "billing_details": "Billing details",
-    "close": "Close",
-    "compare_plans": "Compare all plans",
-    "default_title": "Upgrade Your Plan",
-    "eyebrow": "Elite Performance Solution",
-    "maintenance_body": "We are currently performing maintenance on our subscription system. Please check back later!",
-    "maintenance_title": "Subscriptions Temporarily Unavailable",
-    "maybe_later": "Maybe Later",
-    "reassurance": "Unlock instant access. Cancel or downgrade anytime."
+    "billing_details": "Dettagli di fatturazione",
+    "close": "Chiudi",
+    "compare_plans": "Confronta tutti i piani",
+    "default_title": "Passa a un piano superiore",
+    "eyebrow": "Soluzione per prestazioni d'élite",
+    "maintenance_body": "Stiamo effettuando la manutenzione del sistema di abbonamento. Riprova più tardi!",
+    "maintenance_title": "Abbonamenti temporaneamente non disponibili",
+    "maybe_later": "Magari più tardi",
+    "reassurance": "Accesso immediato. Annulla o passa a un piano inferiore quando vuoi."
   },
   "plan_card_popular": "POPOLARE",
   "plan_card_current": "ATTUALE",

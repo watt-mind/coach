@@ -1,12 +1,12 @@
 {
   "community": {
     "btn": "Unisciti al nostro Discord",
-    "desc": "Unisciti al nostro server Discord per fare domande, condividere feedback e connetterti con altri utenti. Questo è il modo più veloce per ricevere aiuto.",
-    "title": "Supporto della comunità"
+    "desc": "Unisciti al nostro server Discord per fare domande, condividere feedback e conoscere altri utenti. È il modo più rapido per ricevere aiuto.",
+    "title": "Supporto della community"
   },
   "email": {
     "btn": "Contatta il supporto",
-    "desc": "Hai un problema specifico o hai bisogno di assistenza privata? Inviaci un'e-mail e ti risponderemo il prima possibile.",
+    "desc": "Hai un problema specifico o ti serve assistenza privata? Inviaci un'email e ti risponderemo il prima possibile.",
     "title": "Supporto via email"
   },
   "form": {
@@ -16,7 +16,7 @@
     "message_placeholder": "Descrivi il tuo problema o feedback...",
     "name": "Nome",
     "name_placeholder": "Il tuo nome",
-    "sending_as": "Inviando come",
+    "sending_as": "Invio come",
     "subject": "Oggetto",
     "subject_placeholder": "Di cosa si tratta?",
     "submit": "Invia messaggio",

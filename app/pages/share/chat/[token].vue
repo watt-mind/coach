@@ -43,8 +43,8 @@
 
   const pageTitle = computed(() =>
     chatData.value
-      ? `${t.value('chat_meta_title', { name: chatData.value.name || t.value('chat_title_name') })} | Coach Wattz`
-      : `${t.value('chat_meta_title_fallback')} | Coach Wattz`
+      ? `${t.value('chat_meta_title', { name: chatData.value.name || t.value('chat_title_name') })} | Coach Watts`
+      : `${t.value('chat_meta_title_fallback')} | Coach Watts`
   )
   const pageDescription = computed(() => {
     if (chatData.value) {

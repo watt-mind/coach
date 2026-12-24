@@ -1,6 +1,6 @@
 {
-  "adapted": "ADAPTÁLT (ROSSZ ALVÁS)",
-  "feat1_desc": "Tervek, amelyek alkalmazkodnak az alváspontszámodhoz. Ha 4 órát aludtál, nem kérünk VO2 Max edzést.",
+  "adapted": "IGAZÍTVA (ROSSZ ALVÁS)",
+  "feat1_desc": "Tervek, amelyek alkalmazkodnak az alváspontszámodhoz. Ha 4 órát aludtál, nem kérünk tőled VO2 max edzést.",
   "feat1_title": "Tervek, amelyek az életedhez igazodnak",
   "feat2_desc": "Minden nap az aktuális állapotod felmérésével kezdődik. A fáradtságod, a regenerációd és a közelmúltbeli terhelésed alapján módosítjuk az edzés célját, hogy a megfelelő napokon dolgozhass keményen.",
   "feat2_title": "Edzés az aktuális állapotodhoz igazítva",
@@ -10,10 +10,10 @@
   "feat4_desc": "Kérdezz bármit.",
   "feat4_title": "A mindig elérhető edződ",
   "headline": "Ezért múlják felül sportolóink folyamatosan korábbi önmagukat.",
-  "label": "TISZTESSÉGTELEN ELŐNY",
+  "label": "BEHOZHATATLAN ELŐNY",
   "session1_detail": "1 ó 30 p • 140–160 W",
   "session1_title": "Állóképességi kerékpározás (Z2)",
-  "session2_cancelled": "Elhalasztva a regeneráció miatt",
-  "session2_title": "VO2 max intervallok",
+  "session2_cancelled": "Törölve a regeneráció érdekében",
+  "session2_title": "VO2 max intervallumok",
   "today_plan": "MAI TERV"
 }

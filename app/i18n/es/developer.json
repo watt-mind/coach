@@ -87,7 +87,7 @@
   "source_name": "Nombre para la atribución de origen",
   "source_name_help": "Etiqueta corta que se muestra como origen del entrenamiento, p. ej. RunGap.",
   "source_name_help_used": "Etiqueta corta usada como origen del entrenamiento, p. ej. RunGap.",
-  "success": "Éxito",
+  "success": "Correcto",
   "update_failed": "No se pudo actualizar la aplicación",
   "update_redirects": "Actualizar redirecciones",
   "update_with_new_secret": "Tendrás que actualizar tu aplicación con el nuevo secreto.",
@@ -109,5 +109,5 @@
   "webhook_url": "URL del webhook",
   "webhook_url_help": "Tu endpoint único para enviar datos.",
   "client_id_label": "ID de cliente",
-  "client_secret_label": "Secreto de cliente"
+  "client_secret_label": "Client Secret"
 }

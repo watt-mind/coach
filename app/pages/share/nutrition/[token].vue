@@ -213,8 +213,8 @@
 
   const pageTitle = computed(() =>
     nutrition.value
-      ? `${t.value('nutrition_meta_title', { date: formatDate(nutrition.value.date) })} | Coach Wattz`
-      : `${t.value('nutrition_meta_title_fallback')} | Coach Wattz`
+      ? `${t.value('nutrition_meta_title', { date: formatDate(nutrition.value.date) })} | Coach Watts`
+      : `${t.value('nutrition_meta_title_fallback')} | Coach Watts`
   )
   const pageDescription = computed(() => t.value('nutrition_meta_description'))
 

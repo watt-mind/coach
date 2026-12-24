@@ -1,9 +1,9 @@
 {
-  "completed": "Befejezve",
-  "fuel_states": "Üzemanyag-állapotok",
+  "completed": "Teljesítve",
+  "fuel_states": "Energiaállapotok",
   "goal": "Cél",
-  "missed": "Nem fogadott",
-  "personal_best": "Egyéni legjobb",
+  "missed": "Kihagyva",
+  "personal_best": "Egyéni csúcs",
   "plan": "Terv",
   "proposed": "Javasolt",
   "threshold": "Küszöb"

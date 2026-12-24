@@ -614,8 +614,8 @@
 
   const pageTitle = computed(() =>
     workout.value
-      ? `${t.value('workout_meta_title', { title: workout.value.title })} | Coach Wattz`
-      : `${t.value('workout_meta_title_fallback')} | Coach Wattz`
+      ? `${t.value('workout_meta_title', { title: workout.value.title })} | Coach Watts`
+      : `${t.value('workout_meta_title_fallback')} | Coach Watts`
   )
   const pageDescription = computed(() => {
     if (workout.value) {
@@ -665,7 +665,7 @@
             datePublished: workout.value?.date,
             author: {
               '@type': 'Person',
-              name: workout.value?.user?.name || 'Coach Wattz User'
+              name: workout.value?.user?.name || 'Coach Watts User'
             }
           })
         )

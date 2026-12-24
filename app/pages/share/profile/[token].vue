@@ -469,8 +469,8 @@
 
   const pageTitle = computed(() =>
     profile.value
-      ? `${t.value('profile_owner', { name: sharedData.value?.user?.name || t.value('profile_athlete') })} | Coach Wattz`
-      : `${t.value('profile_meta_title_fallback')} | Coach Wattz`
+      ? `${t.value('profile_owner', { name: sharedData.value?.user?.name || t.value('profile_athlete') })} | Coach Watts`
+      : `${t.value('profile_meta_title_fallback')} | Coach Watts`
   )
   const pageDescription = computed(() => {
     if (profile.value?.analysisJson?.executive_summary) {

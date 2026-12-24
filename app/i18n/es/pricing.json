@@ -1,54 +1,54 @@
 {
   "badge": {
-    "best_value": "La mejor relación calidad-precio",
+    "best_value": "Mejor relación calidad-precio",
     "current_plan": "Plan actual",
-    "most_popular": "Los más populares",
+    "most_popular": "El más popular",
     "smart_start": "Inicio inteligente"
   },
   "billing": {
     "annual": "Anual",
-    "billed_annually": "{price}/mes facturado anualmente",
+    "billed_annually": "{price}/mes con facturación anual",
     "billed_monthly": "Facturación mensual",
     "monthly": "Mensual",
     "per_month": "/ mes",
     "per_year": "/ año",
-    "save_pct": "Ahorre {pct}%",
+    "save_pct": "Ahorra un {pct} %",
     "price_per_mo": "{price}/mes"
   },
   "btn": {
-    "choose_supporter": "Elija un partidario",
+    "choose_supporter": "Elegir Supporter",
     "current_plan": "Plan actual",
-    "downgrade_free": "Cambiar a versión gratuita",
+    "downgrade_free": "Cambiar a Free",
     "get_pro": "Obtener Pro",
-    "get_supporter": "Conseguir apoyo",
-    "sign_up": "Inscribirse",
+    "get_supporter": "Obtener Supporter",
+    "sign_up": "Registrarse",
     "start_free": "Empezar gratis",
-    "stay_free": "Mantente libre",
+    "stay_free": "Seguir gratis",
     "switch_pro": "Cambiar a Pro",
     "switch_supporter": "Cambiar a Supporter",
     "unavailable": "Temporalmente no disponible",
-    "upgrade_pro": "Actualizar a Pro"
+    "upgrade_pro": "Pasarse a Pro"
   },
-  "cancel_anytime": "Cancela cuando quieras. Baja a versión gratuita al instante.",
-  "description": "Desde seguimiento casual hasta coaching profesional con IA. Empieza gratis y mejora tu experiencia a medida que creces.",
-  "guarantee": "Todos los planes incluyen una garantía de reembolso de 14 días. No se requiere tarjeta de crédito para el plan gratuito.",
-  "headline": "Planes para cada deportista",
+  "cancel_anytime": "Cancela cuando quieras. Vuelta inmediata al plan Free.",
+  "description": "Empieza gratis con 14 días de prueba con acceso completo. Mejora tu plan cuando necesites más.",
+  "guarantee": "Los planes de pago incluyen una garantía de devolución de 14 días. No se necesita tarjeta de crédito para empezar gratis.",
+  "headline": "Planes para cada atleta",
   "label": "PRECIOS",
   "modal": {
-    "cancel": "Cancel",
+    "cancel": "Cancelar",
     "confirm_change": "Confirmar cambio",
-    "description": "Revisar los cambios en su plan de suscripción",
+    "description": "Revisa los cambios en tu plan de suscripción",
     "keep_plan": "Mantener mi plan actual",
     "stripe_note": "Stripe calculará automáticamente los créditos por el tiempo no utilizado y los aplicará a tus facturas futuras.",
     "switch_to": "¿Cambiar a {name}?",
-    "title": "Confirmar degradación",
-    "upgrade_confirm": "Confirm and pay",
-    "upgrade_title": "Confirm upgrade",
-    "upgrade_warning": "You'll be charged the prorated difference for the rest of your current billing period now, then {price} on each renewal.",
-    "warning": "Estás migrando a un nivel inferior. Algunas funciones (como el Análisis Profundo de IA) estarán restringidas una vez procesado el cambio.",
-    "interval_confirm": "Confirm change",
-    "interval_title": "Confirm billing change",
-    "interval_warning": "You'll switch to {interval} billing at {price}. Any prorated difference is applied to your next invoice — you won't be charged immediately."
+    "title": "Confirmar cambio a un plan inferior",
+    "upgrade_confirm": "Confirmar y pagar",
+    "upgrade_title": "Confirmar mejora de plan",
+    "upgrade_warning": "Ahora se te cobrará la diferencia prorrateada del resto del periodo de facturación actual y, después, {price} en cada renovación.",
+    "warning": "Vas a pasar a un nivel inferior. Algunas funciones (como el análisis profundo de IA) quedarán restringidas cuando se aplique el cambio.",
+    "interval_confirm": "Confirmar cambio",
+    "interval_title": "Confirmar cambio de facturación",
+    "interval_warning": "Pasarás a la facturación {interval} por {price}. La diferencia prorrateada se aplica a tu próxima factura; no se te cobrará de inmediato."
   },
   "plan": {
     "free": {
@@ -60,33 +60,33 @@
       "name": "Gratis"
     },
     "pro": {
-      "description": "Su gemelo digital y coach de servicio completo.",
+      "description": "Tu gemelo digital y entrenador de servicio completo.",
       "feature_1": "Estrategia de carrera adaptativa y planificación periodizada",
       "feature_2": "Coaching de IA reflexivo con análisis de escenarios",
-      "feature_3": "Alertas proactivas de preparación y riesgo de extralimitación",
+      "feature_3": "Alertas proactivas de disposición y riesgo de sobreentrenamiento",
       "feature_4": "Inteligencia de tendencias avanzada con pronósticos a largo plazo",
       "feature_5": "Procesamiento y respuesta prioritarios de vía rápida",
       "name": "Pro"
     },
     "supporter": {
-      "description": "Información automatizada para el atleta autoentrenado.",
-      "feature_1": "Sincronización automática de entrenamientos y métricas de salud.",
+      "description": "Análisis automatizados para el atleta que se entrena solo.",
+      "feature_1": "Sincronización automática de entrenamientos y métricas de salud",
       "feature_2": "Análisis de IA siempre activo después de nuevas actividades",
       "feature_3": "Procesamiento prioritario durante picos de uso",
-      "feature_4": "Seguimiento confiable de tendencias y resúmenes semanales",
-      "name": "Seguidor"
+      "feature_4": "Seguimiento fiable de tendencias y resúmenes semanales",
+      "name": "Supporter"
     }
   },
   "upgrade_modal": {
-    "billing_details": "Billing details",
-    "close": "Close",
-    "compare_plans": "Compare all plans",
-    "default_title": "Upgrade Your Plan",
-    "eyebrow": "Elite Performance Solution",
-    "maintenance_body": "We are currently performing maintenance on our subscription system. Please check back later!",
-    "maintenance_title": "Subscriptions Temporarily Unavailable",
-    "maybe_later": "Maybe Later",
-    "reassurance": "Unlock instant access. Cancel or downgrade anytime."
+    "billing_details": "Datos de facturación",
+    "close": "Cerrar",
+    "compare_plans": "Comparar todos los planes",
+    "default_title": "Mejora tu plan",
+    "eyebrow": "Solución de rendimiento de élite",
+    "maintenance_body": "Estamos haciendo tareas de mantenimiento en el sistema de suscripciones. ¡Vuelve más tarde!",
+    "maintenance_title": "Suscripciones no disponibles temporalmente",
+    "maybe_later": "Quizá más tarde",
+    "reassurance": "Acceso inmediato. Cancela o cambia a un plan inferior cuando quieras."
   },
   "plan_card_popular": "POPULAR",
   "plan_card_current": "ACTUAL",
