@@ -21,7 +21,7 @@ Run `pnpm typecheck:prepare` before the fast, focused, diagnostic, or watch comm
 
 ## What is covered
 
-The root `tsconfig.json` lists the projects. Nuxt generates four of them, for the app, the server, the shared code and the Nuxt configuration. `tsconfig.jobs.json` adds the code that Nuxt doesn't know about: `cli/` (which includes the worker), `trigger/` and `scripts/`. It uses the same options as the server project.
+The root `tsconfig.json` lists the projects. Nuxt generates four of them, for the app, the server, the shared code and the Nuxt configuration. `tsconfig.jobs.json` adds the code that Nuxt doesn't know about: `cli/` (which includes the worker), `trigger/` and the TypeScript files in `scripts/`. It uses the same options as the server project.
 
 Three one-off database scripts are excluded in `tsconfig.jobs.json`. Don't add files to that list to get a check to pass.
 
