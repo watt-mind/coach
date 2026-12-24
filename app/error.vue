@@ -1,6 +1,6 @@
 <script setup lang="ts">
   import type { NuxtError } from '#app'
-  import { useTolgee, useTranslate } from '@tolgee/vue'
+  import { useTranslate } from '@tolgee/vue'
   import PublicFooter from '~/components/layout/PublicFooter.vue'
   import PublicHeader from '~/components/layout/PublicHeader.vue'
   import PublicPageMissing from '~/components/public/PublicPageMissing.vue'
@@ -9,7 +9,7 @@
   const props = defineProps<{ error: NuxtError }>()
 
   const { t } = useTranslate('common')
-  const tolgee = useTolgee(['language'])
+  const { language, uiLocale } = useInterfaceLanguage()
   const localePath = useLocalePath()
 
   const kind = computed(() => (props.error.statusCode === 404 ? 'missing' : 'failed'))
@@ -18,14 +18,14 @@
   useHead({
     title: () => `${t.value(`error_page_${kind.value}_title`)} - Coach Watts`,
     link: [{ rel: 'icon', href: '/favicon.ico' }],
-    htmlAttrs: { lang: () => tolgee.value.getLanguage() || 'en' }
+    htmlAttrs: { lang: language }
   })
 
   const reload = () => window.location.reload()
 </script>
 
 <template>
-  <UApp>
+  <UApp :locale="uiLocale">
     <div class="public-site flex min-h-screen flex-col overflow-x-clip bg-canvas text-default">
       <PublicHeader />
       <main id="main" class="brand-surface flex-grow bg-default">

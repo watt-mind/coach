@@ -129,7 +129,7 @@
       <!-- Step breakdown -->
       <div class="space-y-2">
         <div class="flex items-center justify-between border-b border-default pb-2 mb-4">
-          <h4 class="text-sm font-semibold text-highlighted">{{ t('chart_steps_title') }}</h4>
+          <h3 class="text-sm font-semibold text-highlighted">{{ t('chart_steps_title') }}</h3>
           <UTabs
             v-if="allowEdit"
             v-model="activeStepsTab"

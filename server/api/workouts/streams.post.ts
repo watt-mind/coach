@@ -2,7 +2,26 @@ import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { withLapPaceUnits } from '../../utils/pacing'
-import { workoutStreamRepository } from '../../utils/repositories/workoutStreamRepository'
+import {
+  workoutStreamRepository,
+  type WorkoutStreamOptionalField
+} from '../../utils/repositories/workoutStreamRepository'
+
+// The calendar, the largest caller, sends the completed workouts of up to six weeks.
+const MAX_WORKOUTS = 500
+const DEFAULT_POINTS = 2000
+const MAX_POINTS = 10000
+
+/** Requested keys that the repository reads only on demand. */
+const OPTIONAL_STREAM_FIELDS: readonly WorkoutStreamOptionalField[] = [
+  'distance',
+  'cadence',
+  'altitude',
+  'grade',
+  'moving',
+  'lapSplits',
+  'paceZones'
+]
 
 defineRouteMeta({
   openAPI: {
@@ -16,10 +35,11 @@ defineRouteMeta({
             type: 'object',
             required: ['workoutIds'],
             properties: {
-              workoutIds: { type: 'array', items: { type: 'string' } },
+              workoutIds: { type: 'array', items: { type: 'string' }, maxItems: 500 },
               points: {
                 type: 'number',
-                description: 'Target number of points for downsampling (default 2000)'
+                description:
+                  'Target number of points for downsampling (default 2000, at most 10000)'
               },
               keys: {
                 type: 'array',
@@ -55,6 +75,7 @@ defineRouteMeta({
           }
         }
       },
+      400: { description: 'Too many workout IDs' },
       401: { description: 'Unauthorized' }
     }
   }
@@ -75,6 +96,13 @@ export default defineEventHandler(async (event) => {
 
   if (!workoutIds || !Array.isArray(workoutIds) || workoutIds.length === 0) {
     return []
+  }
+
+  if (workoutIds.length > MAX_WORKOUTS) {
+    throw createError({
+      statusCode: 400,
+      message: `At most ${MAX_WORKOUTS} workouts per request`
+    })
   }
 
   // Verify workouts belong to user
@@ -121,7 +149,12 @@ export default defineEventHandler(async (event) => {
   const requestedKeys =
     keys && Array.isArray(keys) ? keys.filter((k) => allowedKeys.includes(k)) : defaultKeys
 
-  const streamMap = await workoutStreamRepository.findManyByWorkoutIds(verifiedIds)
+  const optionalFields = OPTIONAL_STREAM_FIELDS.filter((field) => requestedKeys.includes(field))
+  const streamMap = await workoutStreamRepository.findManyByWorkoutIds(
+    verifiedIds,
+    // An empty `fields` list would only test for presence.
+    optionalFields.length ? { fields: optionalFields } : { baselineOnly: true }
+  )
   const streams = Array.from(streamMap.values()).map((stream) => {
     const filtered: Record<string, unknown> = { id: stream.id, workoutId: stream.workoutId }
     for (const k of requestedKeys) {
@@ -132,7 +165,10 @@ export default defineEventHandler(async (event) => {
   })
 
   // Downsample streams to prevent large payloads (Fixes COACH-WATTS-A)
-  const TARGET_POINTS = typeof points === 'number' && points > 0 ? points : 2000
+  const TARGET_POINTS =
+    typeof points === 'number' && points > 0
+      ? Math.min(MAX_POINTS, Math.max(1, Math.floor(points)))
+      : DEFAULT_POINTS
   const keysToSample = [
     'time',
     'watts',

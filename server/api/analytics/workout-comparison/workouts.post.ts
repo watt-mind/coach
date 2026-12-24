@@ -40,7 +40,6 @@ export default defineEventHandler(async (event) => {
       user: {
         select: {
           name: true,
-          email: true,
           image: true
         }
       }
@@ -56,7 +55,7 @@ export default defineEventHandler(async (event) => {
 
       return {
         ...workout,
-        athleteName: workout.user?.name || workout.user?.email || 'Athlete'
+        athleteName: workout.user?.name || 'Athlete'
       }
     })
     .filter(Boolean)

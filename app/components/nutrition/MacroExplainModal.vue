@@ -56,6 +56,7 @@
                 <span>{{ item.label }}</span>
                 <UTooltip v-if="item.badgeLabel && item.badgeTooltip" :text="item.badgeTooltip">
                   <UBadge
+                    tabindex="0"
                     size="xs"
                     variant="subtle"
                     :color="(item.badgeColor as any) || 'neutral'"

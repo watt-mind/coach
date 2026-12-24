@@ -191,7 +191,7 @@
       </div>
     </div>
 
-    <UModal v-model:open="showConfirmModal">
+    <UModal v-model:open="showConfirmModal" :title="pendingModalTitle">
       <template #content>
         <div class="relative overflow-hidden rounded-xl bg-default p-6 sm:p-8">
           <div class="absolute top-0 right-0 p-8 opacity-5">

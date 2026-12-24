@@ -47,7 +47,10 @@
                     </span>
                   </div>
                 </div>
-                <USwitch v-model="settings.hydration.enabled" />
+                <USwitch
+                  v-model="settings.hydration.enabled"
+                  :aria-label="t('athlete_profile_hydration')"
+                />
               </div>
               <div class="flex items-center justify-between p-3 hover:bg-muted transition-colors">
                 <div class="flex items-center gap-3">
@@ -61,7 +64,10 @@
                     </span>
                   </div>
                 </div>
-                <USwitch v-model="settings.upcomingEvents.enabled" />
+                <USwitch
+                  v-model="settings.upcomingEvents.enabled"
+                  :aria-label="t('athlete_profile_upcoming_events')"
+                />
               </div>
             </div>
           </div>
@@ -109,7 +115,10 @@
                         </span>
                       </div>
                     </div>
-                    <USwitch v-model="metric.visible" />
+                    <USwitch
+                      v-model="metric.visible"
+                      :aria-label="metricLabels[metric.key] || metric.label"
+                    />
                   </div>
                 </template>
               </draggable>

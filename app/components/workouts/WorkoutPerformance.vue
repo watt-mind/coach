@@ -4,7 +4,13 @@
       <h2 class="text-lg font-semibold text-highlighted">
         {{ t('performance_title') }}
       </h2>
-      <USelect v-model="period" :items="periodOptions" size="sm" class="w-32 sm:w-36" />
+      <USelect
+        v-model="period"
+        :aria-label="$t({ key: 'period', ns: 'a11y' })"
+        :items="periodOptions"
+        size="sm"
+        class="w-32 sm:w-36"
+      />
     </div>
 
     <div v-if="loading" class="flex justify-center py-12">

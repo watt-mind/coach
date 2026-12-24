@@ -1,6 +1,7 @@
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { dispatchTask } from '../../../utils/task-dispatcher'
+import { assertQuotaAllowed } from '../../../utils/quotas/http'
 import { publishTaskRunStartedEvent } from '../../../utils/task-run-events'
 
 export default defineEventHandler(async (event) => {
@@ -31,12 +32,20 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Workout is not linked to a plan' })
   }
 
+  await assertQuotaAllowed(
+    (session.user as any).id,
+    'workout_analysis',
+    'Workout analysis quota exceeded. Please wait or upgrade your plan.',
+    event
+  )
+
   try {
     const handle = await dispatchTask(
       'analyze-plan-adherence',
       {
         workoutId: workout.id,
-        plannedWorkoutId: workout.plannedWorkoutId
+        plannedWorkoutId: workout.plannedWorkoutId,
+        requestedAt: new Date().toISOString()
       },
       {
         tags: [`user:${(session.user as any).id}`]

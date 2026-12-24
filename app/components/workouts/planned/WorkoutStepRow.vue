@@ -23,6 +23,7 @@
             <!-- Name -->
             <UInput
               v-model="localName"
+              :aria-label="t('steps_name_placeholder')"
               :placeholder="t('steps_name_placeholder')"
               size="xs"
               variant="none"
@@ -35,6 +36,7 @@
           <div class="flex items-center gap-1.5">
             <USelect
               v-model="localType"
+              :aria-label="`${localName || t('steps_name_placeholder')}: ${$t({ key: 'step_type', ns: 'a11y' })}`"
               :items="typeOptions"
               size="xs"
               variant="none"
@@ -46,6 +48,7 @@
               <span class="text-xs text-muted font-medium">x</span>
               <UInput
                 v-model.number="localReps"
+                :aria-label="`${localName || t('steps_name_placeholder')}: ${t('strength_col_reps')}`"
                 type="number"
                 size="xs"
                 variant="none"
@@ -67,6 +70,7 @@
           <div v-if="!hasNestedSteps" class="flex items-center justify-center gap-0.5">
             <UInput
               v-model.number="localCadence"
+              :aria-label="`${localName || t('steps_name_placeholder')}: ${$t({ key: 'detail_cadence', ns: 'workout' })}`"
               type="number"
               size="xs"
               variant="none"
@@ -84,6 +88,7 @@
           <div v-if="!hasNestedSteps" class="flex items-center justify-end gap-1">
             <UInput
               v-model.number="localDurationMin"
+              :aria-label="`${localName || t('steps_name_placeholder')}: ${t('detail_duration_minutes')}`"
               type="number"
               size="xs"
               variant="none"
@@ -102,6 +107,7 @@
               <div class="flex items-center gap-1">
                 <UInput
                   v-model.number="localIntensityStart"
+                  :aria-label="`${localName || t('steps_name_placeholder')}: ${localIsRamp ? $t({ key: 'intensity_start', ns: 'a11y' }) : t('detail_intensity')} (${intensityUnit})`"
                   type="number"
                   size="xs"
                   variant="none"
@@ -113,6 +119,7 @@
                   <span class="text-2xs text-muted font-semibold">-</span>
                   <UInput
                     v-model.number="localIntensityEnd"
+                    :aria-label="`${localName || t('steps_name_placeholder')}: ${$t({ key: 'intensity_end', ns: 'a11y' })} (${intensityUnit})`"
                     type="number"
                     size="xs"
                     variant="none"
@@ -144,7 +151,7 @@
         <!-- Col 6: Metric Value (Watts/BPM/Pace) -->
         <div class="text-right pt-0.5">
           <div v-if="!hasNestedSteps" class="text-sm font-semibold text-primary tabular-nums">
-            {{ formattedValue }}<span class="text-2xs ml-0.5 opacity-60">{{ valueUnit }}</span>
+            {{ formattedValue }}<span class="text-2xs ml-0.5 text-muted">{{ valueUnit }}</span>
           </div>
         </div>
 
@@ -198,6 +205,7 @@
             />
             <UInput
               v-model="localName"
+              :aria-label="t('steps_name_placeholder')"
               :placeholder="t('steps_name_placeholder')"
               size="sm"
               variant="none"
@@ -210,6 +218,7 @@
             <UInput
               v-if="!hasNestedSteps"
               v-model.number="localDurationMin"
+              :aria-label="`${localName || t('steps_name_placeholder')}: ${t('detail_duration_minutes')}`"
               type="number"
               size="xs"
               variant="none"
@@ -235,6 +244,7 @@
         <div v-if="!hasNestedSteps" class="flex items-center gap-4 pl-4.5">
           <USelect
             v-model="localType"
+            :aria-label="`${localName || t('steps_name_placeholder')}: ${$t({ key: 'step_type', ns: 'a11y' })}`"
             :items="typeOptions"
             size="xs"
             class="w-24"
@@ -244,6 +254,7 @@
             <div class="flex items-center gap-1">
               <UInput
                 v-model.number="localIntensityStart"
+                :aria-label="`${localName || t('steps_name_placeholder')}: ${localIsRamp ? $t({ key: 'intensity_start', ns: 'a11y' }) : t('detail_intensity')} (${intensityUnit})`"
                 type="number"
                 size="xs"
                 class="w-12 text-center font-semibold"
@@ -253,6 +264,7 @@
                 <span class="text-2xs text-muted">-</span>
                 <UInput
                   v-model.number="localIntensityEnd"
+                  :aria-label="`${localName || t('steps_name_placeholder')}: ${$t({ key: 'intensity_end', ns: 'a11y' })} (${intensityUnit})`"
                   type="number"
                   size="xs"
                   class="w-12 text-center font-semibold"
@@ -279,6 +291,7 @@
           <div class="flex items-center gap-1">
             <UInput
               v-model.number="localCadence"
+              :aria-label="`${localName || t('steps_name_placeholder')}: ${$t({ key: 'detail_cadence', ns: 'workout' })}`"
               type="number"
               size="xs"
               class="w-16 text-center font-semibold text-info"
@@ -291,6 +304,7 @@
         <div v-else class="flex items-center gap-4 pl-4.5">
           <USelect
             v-model="localType"
+            :aria-label="`${localName || t('steps_name_placeholder')}: ${$t({ key: 'step_type', ns: 'a11y' })}`"
             :items="typeOptions"
             size="xs"
             class="w-24"
@@ -300,6 +314,7 @@
             <span class="text-xs text-muted font-medium">x</span>
             <UInput
               v-model.number="localReps"
+              :aria-label="`${localName || t('steps_name_placeholder')}: ${t('strength_col_reps')}`"
               type="number"
               size="xs"
               variant="none"

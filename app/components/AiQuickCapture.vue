@@ -1,5 +1,7 @@
 <template>
-  <div
+  <aside
+    :aria-label="$t({ key: 'quick_capture', ns: 'a11y' })"
+    :inert="!isVisible"
     class="fixed z-40 max-sm:hidden transition-[width,opacity,transform,bottom,border-radius] ease-[cubic-bezier(0.4,0,0.2,1)] flex flex-col items-end max-w-2xl"
     :class="[
       !isVisible ? 'opacity-0 translate-y-10 pointer-events-none' : 'opacity-100 translate-y-0',
@@ -64,7 +66,12 @@
         </div>
 
         <!-- Message List -->
-        <div ref="scrollContainer" class="flex-1 overflow-y-auto p-4 space-y-4 scroll-smooth">
+        <div
+          ref="scrollContainer"
+          role="log"
+          aria-live="off"
+          class="flex-1 overflow-y-auto p-4 space-y-4 scroll-smooth"
+        >
           <div v-if="loadingMessages" class="flex justify-center py-12">
             <UIcon name="i-ph-circle-notch-bold" class="w-6 h-6 animate-spin text-muted" />
           </div>
@@ -108,6 +115,8 @@
       </div>
     </Transition>
 
+    <div class="sr-only" aria-live="polite">{{ answerAnnouncement }}</div>
+
     <!-- Animated Pill / Input Container -->
     <div
       class="w-full bg-default backdrop-blur-xl border border-default p-1.5 shadow-lg transition-all duration-700 ease-[cubic-bezier(0.4,0,0.2,1)] relative group overflow-hidden h-11"
@@ -129,6 +138,7 @@
       >
         <UInput
           v-model="input"
+          :aria-label="t('quick_capture_placeholder_ask')"
           :placeholder="
             isExpanded ? t('quick_capture_placeholder_reply') : t('quick_capture_placeholder_ask')
           "
@@ -147,6 +157,10 @@
         >
           <template #leading>
             <UIcon
+              v-press="chatMessages.length > 0"
+              :aria-label="$t({ key: 'a11y_expand', ns: 'common' })"
+              :aria-expanded="chatMessages.length > 0 ? isExpanded : undefined"
+              :aria-hidden="chatMessages.length === 0"
               name="i-ph-sparkle-bold"
               class="w-5 h-5 transition-colors"
               :class="[shouldBeWide ? 'animate-pulse text-primary' : 'text-dimmed']"
@@ -202,7 +216,7 @@
         <span class="sr-only">{{ t('quick_capture_ask_coach') }}</span>
       </div>
     </div>
-  </div>
+  </aside>
 </template>
 
 <script setup lang="ts">
@@ -261,6 +275,24 @@
   const chatInstance = shallowRef<any>(null)
   const chatMessages = computed(() => chatInstance.value?.messages || [])
   const chatStatus = computed(() => chatInstance.value?.status || 'idle')
+
+  // Screen readers get a new answer once, when it is complete, not while it streams.
+  const answerAnnouncement = ref('')
+  watch(chatStatus, (status, previous) => {
+    if (status === 'submitted' || status === 'streaming') {
+      answerAnnouncement.value = ''
+      return
+    }
+    if (status !== 'ready' || (previous !== 'submitted' && previous !== 'streaming')) return
+    const last = chatMessages.value.at(-1)
+    if (last?.role !== 'assistant') return
+    const text = (last.parts || [])
+      .filter((part: any) => part.type === 'text')
+      .map((part: any) => part.text)
+      .join(' ')
+      .trim()
+    if (text) answerAnnouncement.value = `${t.value({ key: 'answer_ready', ns: 'a11y' })}: ${text}`
+  })
 
   // Logic to determine if we should be in full-width mode
   const shouldBeWide = computed(() => {

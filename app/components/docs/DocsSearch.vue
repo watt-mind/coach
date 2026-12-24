@@ -68,7 +68,11 @@
       <UKbd class="ml-2 hidden sm:inline-flex">K</UKbd>
     </UButton>
 
-    <UModal v-model:open="isOpen" :ui="{ content: 'public-site' }">
+    <UModal
+      v-model:open="isOpen"
+      :title="t('docs_search_placeholder')"
+      :ui="{ content: 'public-site' }"
+    >
       <template #content>
         <UCommandPalette
           v-model:search-query="query"

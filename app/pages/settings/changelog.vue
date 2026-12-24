@@ -20,12 +20,13 @@
     </div>
 
     <div v-else class="max-w-none [&_h1]:hidden">
-      <MDC :value="data?.content || ''" :components="{}" />
+      <MDC :value="data?.content || ''" :components="components" />
     </div>
   </UCard>
 </template>
 
 <script setup lang="ts">
+  import { h } from 'vue'
   import { useTranslate } from '@tolgee/vue'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
 
@@ -37,6 +38,16 @@
       `v${config.public.version}+${config.public.buildDate}.${config.public.commitHash}.${config.public.buildCodename}`
   )
   const { data, pending, error } = useFetch('/api/changelog')
+
+  // Plain headings: the ones of Nuxt UI are links, and these texts hold links of their own.
+  const heading =
+    (level: string, look: string) =>
+    (props: any, { slots }: any) =>
+      h(level, { ...props, class: look }, slots.default?.())
+  const components = {
+    h2: heading('h2', 'mb-2 mt-8 text-lg font-semibold text-highlighted'),
+    h3: heading('h3', 'mb-1 mt-4 text-sm font-semibold text-highlighted')
+  }
 
   useHead(
     computed(() => ({

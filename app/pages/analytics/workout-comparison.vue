@@ -785,6 +785,7 @@
                 size="sm"
                 color="neutral"
                 :variant="leftRailTab === 'selected' ? 'outline' : 'ghost'"
+                :aria-pressed="leftRailTab === 'selected'"
                 class="flex-1"
                 @click="
                   () => {
@@ -798,6 +799,7 @@
                 size="sm"
                 color="neutral"
                 :variant="leftRailTab === 'workouts' ? 'outline' : 'ghost'"
+                :aria-pressed="leftRailTab === 'workouts'"
                 class="flex-1"
                 @click="
                   () => {
@@ -811,6 +813,7 @@
                 size="sm"
                 color="neutral"
                 :variant="leftRailTab === 'library' ? 'outline' : 'ghost'"
+                :aria-pressed="leftRailTab === 'library'"
                 class="flex-1"
                 @click="
                   () => {
@@ -933,6 +936,7 @@
                     v-model="workoutSearch"
                     icon="i-ph-magnifying-glass-bold"
                     :placeholder="t('comparison_search_workouts')"
+                    :aria-label="t('comparison_search_workouts')"
                     size="sm"
                     class="flex-1"
                   />
@@ -957,6 +961,7 @@
               <div class="grid grid-cols-2 gap-2">
                 <USelectMenu
                   v-model="athleteFilter"
+                  :aria-label="t('athlete')"
                   value-key="value"
                   :items="athleteOptions"
                   size="sm"
@@ -964,6 +969,7 @@
                 />
                 <USelectMenu
                   v-model="workoutTypeFilter"
+                  :aria-label="$t({ key: 'workout_type', ns: 'a11y' })"
                   value-key="value"
                   :items="workoutTypeOptions"
                   size="sm"
@@ -971,6 +977,7 @@
                 />
                 <USelectMenu
                   v-model="workoutSourceFilter"
+                  :aria-label="$t({ key: 'data_source', ns: 'a11y' })"
                   value-key="value"
                   :items="workoutSourceOptions"
                   size="sm"
@@ -989,8 +996,20 @@
                 >
                   {{ t('reset') }}
                 </UButton>
-                <UInput v-model="startDateFilter" type="date" size="sm" class="w-full" />
-                <UInput v-model="endDateFilter" type="date" size="sm" class="w-full" />
+                <UInput
+                  v-model="startDateFilter"
+                  :aria-label="$t({ key: 'start_date', ns: 'a11y' })"
+                  type="date"
+                  size="sm"
+                  class="w-full"
+                />
+                <UInput
+                  v-model="endDateFilter"
+                  :aria-label="$t({ key: 'end_date', ns: 'a11y' })"
+                  type="date"
+                  size="sm"
+                  class="w-full"
+                />
               </div>
 
               <div class="min-h-0 flex-1 overflow-y-auto pr-1">
@@ -1011,6 +1030,7 @@
                     :key="workout.id"
                     type="button"
                     class="w-full rounded-lg p-3 text-left transition-colors"
+                    :aria-pressed="isWorkoutSelected(workout.id)"
                     :class="isWorkoutSelected(workout.id) ? 'bg-primary/10' : 'hover:bg-muted'"
                     @click="
                       () => {
@@ -1072,6 +1092,7 @@
                   v-model="librarySearch"
                   icon="i-ph-magnifying-glass-bold"
                   :placeholder="t('comparison_search_charts')"
+                  :aria-label="t('comparison_search_charts')"
                   size="sm"
                 />
               </div>
@@ -1081,6 +1102,7 @@
                   size="xs"
                   :color="activeCategory === 'all' ? 'primary' : 'neutral'"
                   :variant="activeCategory === 'all' ? 'soft' : 'outline'"
+                  :aria-pressed="activeCategory === 'all'"
                   @click="
                     () => {
                       activeCategory = 'all'
@@ -1095,6 +1117,7 @@
                   size="xs"
                   :color="activeCategory === category.value ? 'primary' : 'neutral'"
                   :variant="activeCategory === category.value ? 'soft' : 'outline'"
+                  :aria-pressed="activeCategory === category.value"
                   @click="
                     () => {
                       activeCategory = category.value
@@ -1124,6 +1147,7 @@
                       :key="preset.id"
                       type="button"
                       class="w-full rounded-lg p-4 text-left transition-colors"
+                      :aria-pressed="selectedPreset.id === preset.id"
                       :class="selectedPreset.id === preset.id ? 'bg-primary/10' : 'hover:bg-muted'"
                       @click="
                         () => {

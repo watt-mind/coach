@@ -5,9 +5,9 @@
       <template #header>
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('basic_personal_info_title') }}
-            </h3>
+            </h2>
             <p class="mt-1 text-sm text-muted">
               {{ t('basic_personal_info_description') }}
             </p>
@@ -76,9 +76,9 @@
       <template #header>
         <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
           <div>
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('basic_body_metrics_title') }}
-            </h3>
+            </h2>
             <p class="mt-1 text-sm text-muted">
               {{ t('basic_body_metrics_description') }}
             </p>
@@ -189,9 +189,9 @@
     <!-- Localization & Preferences Card -->
     <UCard :ui="profileSettingsCardUi">
       <template #header>
-        <h3 class="text-base font-semibold text-highlighted">
+        <h2 class="text-base font-semibold text-highlighted">
           {{ t('basic_localization_title') }}
-        </h3>
+        </h2>
         <p class="mt-1 text-sm text-muted">
           {{ t('basic_localization_description') }}
         </p>
@@ -308,9 +308,9 @@
     <!-- Privacy & Location Card -->
     <UCard :ui="profileSettingsCardUi">
       <template #header>
-        <h3 class="text-base font-semibold text-highlighted">
+        <h2 class="text-base font-semibold text-highlighted">
           {{ t('basic_privacy_title') }}
-        </h3>
+        </h2>
         <p class="mt-1 text-sm text-muted">
           {{ t('basic_privacy_description') }}
         </p>
@@ -376,9 +376,9 @@
       <template #header>
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h3 class="text-base font-semibold text-highlighted">
+            <h2 class="text-base font-semibold text-highlighted">
               {{ t('basic_login_methods_title') }}
-            </h3>
+            </h2>
             <p class="mt-1 text-sm text-muted">
               {{ t('basic_login_methods_description') }}
             </p>

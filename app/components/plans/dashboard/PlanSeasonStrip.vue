@@ -30,6 +30,8 @@
         class="pointer-events-auto absolute bottom-0.5 size-3 -translate-x-1/2 rounded-full border-2 border-(--ui-bg) bg-data-amber"
         :style="{ left: `${marker.position}%` }"
         :title="marker.title"
+        role="img"
+        :aria-label="marker.title"
       />
       <span
         v-if="todayPosition !== null"

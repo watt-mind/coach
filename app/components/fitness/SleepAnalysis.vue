@@ -119,6 +119,7 @@
       </div>
       <UProgress
         v-if="performancePercentage !== null"
+        :aria-label="t('sleep_performance')"
         :model-value="Math.min(100, Math.max(0, performancePercentage))"
         :color="getScoreColor(performancePercentage) as any"
         size="lg"

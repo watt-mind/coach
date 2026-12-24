@@ -65,6 +65,7 @@
           <div class="relative min-w-0 flex-1 group">
             <UInput
               :model-value="link"
+              :aria-label="t('panel_link')"
               readonly
               size="xl"
               class="w-full"
@@ -94,6 +95,7 @@
           <USelect
             v-if="isGeneratedMode"
             :model-value="expiryValue"
+            :aria-label="t('panel_expiry')"
             :items="expiryOptions"
             value-key="value"
             class="w-full sm:w-44"

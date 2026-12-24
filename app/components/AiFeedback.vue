@@ -5,6 +5,7 @@
       <UButton
         :aria-label="t('ai_feedback_helpful')"
         :color="feedback === 'THUMBS_UP' ? 'success' : 'neutral'"
+        :aria-pressed="feedback === 'THUMBS_UP'"
         variant="ghost"
         size="xs"
         class="group/up"
@@ -37,6 +38,7 @@
       <UButton
         :aria-label="t('ai_feedback_not_helpful')"
         :color="feedback === 'THUMBS_DOWN' ? 'error' : 'neutral'"
+        :aria-pressed="feedback === 'THUMBS_DOWN'"
         variant="ghost"
         size="xs"
         class="group/down"

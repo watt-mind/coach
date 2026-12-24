@@ -131,6 +131,7 @@
           <UCard
             v-for="notification in notifications"
             :key="notification.id"
+            data-mouse-shortcut
             :ui="mobileListCardUi"
             class="transition-all cursor-pointer hover:ring-2 hover:ring-primary/25"
             :class="{
@@ -152,9 +153,15 @@
 
               <div class="flex-1 min-w-0">
                 <div class="flex items-center justify-between gap-2 mb-1">
-                  <h3 class="text-base font-semibold text-highlighted truncate">
-                    {{ notification.title }}
-                  </h3>
+                  <h2 class="text-base font-semibold text-highlighted truncate">
+                    <button
+                      type="button"
+                      class="max-w-full truncate text-left"
+                      @click.stop="handleNotificationClick(notification)"
+                    >
+                      {{ notification.title }}
+                    </button>
+                  </h2>
                   <span class="text-xs text-muted shrink-0">
                     {{ formatDate(notification.createdAt, 'MMM d, p') }}
                   </span>
@@ -186,6 +193,7 @@
 
               <div v-if="!notification.read" class="shrink-0 pt-1">
                 <div class="w-3 h-3 bg-primary rounded-full animate-pulse" />
+                <span class="sr-only">{{ $t({ key: 'unread', ns: 'a11y' }) }}</span>
               </div>
             </div>
           </UCard>

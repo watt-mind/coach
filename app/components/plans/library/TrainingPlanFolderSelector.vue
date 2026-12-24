@@ -22,6 +22,7 @@
 
     <div class="space-y-1">
       <button
+        :aria-pressed="selectedScope === 'all'"
         class="flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left transition-colors"
         :class="
           selectedScope === 'all'
@@ -40,6 +41,7 @@
       </button>
 
       <button
+        :aria-pressed="selectedScope === 'unfiled'"
         class="flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left transition-colors"
         :class="
           selectedScope === 'unfiled'

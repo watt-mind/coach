@@ -10,6 +10,7 @@
             :placeholder="t('sidebar_search')"
             size="sm"
             class="min-w-0 flex-1"
+            :aria-label="t('sidebar_search')"
           />
           <UButton
             :aria-label="$t({ key: 'a11y_refresh', ns: 'common' })"
@@ -169,6 +170,8 @@
           >
             <!-- Block Header -->
             <div
+              v-press
+              :aria-expanded="expandedBlockIds.includes(block.id)"
               class="flex items-center justify-between bg-muted px-3 py-2.5 cursor-pointer border-b border-default"
               @click="
                 () => {
@@ -198,6 +201,8 @@
             <div v-if="expandedBlockIds.includes(block.id)" class="divide-y divide-default/30">
               <div v-for="week in block.weeks" :key="week.id" class="flex flex-col">
                 <div
+                  v-press
+                  :aria-expanded="expandedWeekIds.includes(week.id)"
                   class="flex items-center justify-between px-6 py-2 cursor-pointer hover:bg-muted transition-colors"
                   :class="{ 'bg-primary/5': expandedWeekIds.includes(week.id) }"
                   @click="

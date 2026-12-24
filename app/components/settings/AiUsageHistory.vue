@@ -27,6 +27,7 @@
       <div class="flex items-center gap-2 px-4 py-3.5 border-b border-accented">
         <UInput
           v-model="globalFilter"
+          :aria-label="t('usage_filter_placeholder')"
           class="max-w-sm min-w-[12ch]"
           :placeholder="t('usage_filter_placeholder')"
           icon="i-ph-magnifying-glass-bold"

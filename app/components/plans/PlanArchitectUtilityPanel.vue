@@ -5,7 +5,7 @@
     <div class="border-b border-default px-4 py-4 sm:px-5">
       <div class="flex items-start justify-between gap-3">
         <div>
-          <div class="text-xs font-semibold text-primary/80">
+          <div class="text-xs font-semibold text-primary">
             {{ t('architect_utility_panel') }}
           </div>
           <h3 class="text-base font-semibold text-highlighted mt-2">
@@ -50,7 +50,12 @@
                 <span class="text-highlighted">{{ activityLabel(item.label) }}</span>
                 <span class="text-muted">{{ item.percentage }}%</span>
               </div>
-              <UProgress :model-value="item.percentage" :color="item.color" size="xs" />
+              <UProgress
+                :aria-label="activityLabel(item.label)"
+                :model-value="item.percentage"
+                :color="item.color"
+                size="xs"
+              />
             </div>
           </div>
         </section>
@@ -65,6 +70,7 @@
           </div>
           <UTextarea
             v-model="coachNotesModel"
+            :aria-label="t('architect_coach_notes')"
             :placeholder="t('architect_coach_placeholder')"
             :rows="6"
             variant="soft"
@@ -83,6 +89,7 @@
           </div>
           <UTextarea
             v-model="athleteNotesModel"
+            :aria-label="t('architect_athlete_notes')"
             :placeholder="t('architect_athlete_placeholder')"
             :rows="6"
             variant="soft"

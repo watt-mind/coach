@@ -11,6 +11,7 @@
           <UButton
             v-for="option in groceryRangeOptions"
             :key="option.value"
+            :aria-pressed="groceryRange === option.value"
             size="xs"
             :color="groceryRange === option.value ? 'primary' : 'neutral'"
             :variant="groceryRange === option.value ? 'solid' : 'soft'"

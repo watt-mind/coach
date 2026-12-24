@@ -1,10 +1,9 @@
 <script setup lang="ts">
-  import { useTolgee } from '@tolgee/vue'
-
-  const tolgee = useTolgee(['language'])
   const colorMode = useColorMode()
 
   const color = computed(() => (colorMode.value === 'dark' ? '#1b1718' : 'white'))
+
+  const { language, uiLocale } = useInterfaceLanguage()
 
   const { isOpen, options } = useUpgradeModal()
 
@@ -27,13 +26,13 @@
       { rel: 'manifest', href: '/manifest.json' }
     ],
     htmlAttrs: {
-      lang: () => tolgee.value.getLanguage() || 'en'
+      lang: language
     }
   })
 </script>
 
 <template>
-  <UApp>
+  <UApp :locale="uiLocale">
     <ImpersonationBanner />
     <ClientOnly>
       <CoachingBanner />

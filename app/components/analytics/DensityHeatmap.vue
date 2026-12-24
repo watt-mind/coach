@@ -28,7 +28,7 @@
 
       <!-- Main Grid Area -->
       <div ref="containerRef" class="absolute left-12 right-0 top-0 bottom-8 overflow-hidden">
-        <canvas ref="canvasRef" class="w-full h-full" />
+        <canvas ref="canvasRef" class="w-full h-full" role="img" :aria-label="canvasLabel" />
       </div>
 
       <!-- X-Axis (Cadence) -->
@@ -67,6 +67,18 @@
 
   const xTicks = computed(() => thinLabels(props.data?.xLabels || []))
   const yTicks = computed(() => thinLabels([...(props.data?.yLabels || [])].reverse()))
+
+  const canvasLabel = computed(() => {
+    const range = (ticks: string[]) =>
+      t.value({
+        key: 'chart_range',
+        ns: 'a11y',
+        params: { from: ticks[0] ?? '', to: ticks[ticks.length - 1] ?? '' }
+      })
+    return [props.config.name || t.value('density_title'), range(xTicks.value), range(yTicks.value)]
+      .filter(Boolean)
+      .join('. ')
+  })
 
   function renderHeatmap() {
     if (import.meta.server) return
