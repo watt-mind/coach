@@ -36,7 +36,7 @@ export const useTheme = () => {
 
     return {
       // The brand green of --ui-primary, as hex for canvas charts.
-      primary: isDark.value ? '#4fcf94' : '#00743e',
+      primary: isDark.value ? '#4fcf94' : '#006b39',
       success: isDark.value ? getHex(success, 400) : getHex(success, 600),
       warning: isDark.value ? getHex(warning, 400) : getHex(warning, 600),
       error: isDark.value ? getHex(error, 400) : getHex(error, 600),

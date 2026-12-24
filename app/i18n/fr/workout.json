@@ -195,8 +195,6 @@
   "chart_settings_median": "Ligne médiane",
   "chart_settings_median_hint": "Repérez le point médian de vos données.",
   "chart_block_summary": "{title} : {exercises, plural, one {# exercice} other {# exercices}}, {sets, plural, one {# série} other {# séries}}",
-  "chart_cadence_inferred": "Cadence (base estimée)",
-  "chart_cadence_explicit": "Cadence (définie)",
   "chart_col_step": "Étape",
   "chart_col_duration": "Durée",
   "chart_col_distance": "Distance",

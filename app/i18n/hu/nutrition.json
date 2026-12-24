@@ -263,6 +263,7 @@
   "daily_target_reached": "A napi cél teljesült",
   "daily_reached_detail": "Ma {actual}/{target} g-nál tartasz. A hátralévő időablakok szénhidrátja csak az időzítést segíti, nem kötelező további bevitel.",
   "all_windows_complete": "Mára minden időablak kész!",
+  "next_none_left": "Mára nincs több tervezett étkezés",
   "recent_fueling": "Legutóbbi frissítés",
   "absorbed": "Felszívódott",
   "percent_absorbed": "{percent}% felszívódott",

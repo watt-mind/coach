@@ -297,6 +297,7 @@
               <UCard
                 v-for="report in reportStore.reports"
                 :key="`report-mobile-${report.id}`"
+                class="relative"
                 :ui="{
                   root: 'rounded-none shadow-none ring-0 border-0',
                   body: 'p-4 space-y-3'
@@ -309,35 +310,25 @@
                   />
                   <div class="min-w-0 flex-1">
                     <h3 class="text-base font-semibold text-highlighted">
-                      {{ getReportTitle(report) }}
+                      <NuxtLink :to="`/report/${report.id}`" class="hover:text-primary">
+                        <span class="absolute inset-0" aria-hidden="true" />
+                        {{ getReportTitle(report) }}
+                      </NuxtLink>
                     </h3>
-                    <p class="mt-1 text-sm text-toned">
+                    <p class="mt-0.5 text-sm text-muted">
                       {{ formatDateRange(report.dateRangeStart, report.dateRangeEnd) }}
                     </p>
-                    <div class="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                      <span :class="getStatusBadgeClass(report.status)">{{
-                        enumLabel(report.status)
-                      }}</span>
-                      <span class="text-muted">{{ formatDateTime(report.createdAt) }}</span>
-                    </div>
+                    <span
+                      v-if="report.status !== 'COMPLETED'"
+                      class="mt-2"
+                      :class="getStatusBadgeClass(report.status)"
+                      >{{ enumLabel(report.status) }}</span
+                    >
                   </div>
+                  <UIcon name="i-ph-caret-right-bold" class="mt-1 size-4 shrink-0 text-dimmed" />
                 </div>
-                <div class="flex flex-wrap items-center gap-2 pl-8">
-                  <UButton
-                    size="sm"
-                    color="neutral"
-                    variant="outline"
-                    class="min-h-11"
-                    @click="
-                      () => {
-                        void navigateTo(`/report/${report.id}`)
-                      }
-                    "
-                  >
-                    {{ t('list_view_report', 'View Report') }}
-                  </UButton>
+                <div v-if="report.llmUsageId" class="relative pl-8">
                   <AiFeedback
-                    v-if="report.llmUsageId"
                     :llm-usage-id="report.llmUsageId"
                     :initial-feedback="report.feedback"
                     :initial-feedback-text="report.feedbackText"

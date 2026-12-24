@@ -195,8 +195,6 @@
   "chart_settings_median": "中央値ライン",
   "chart_settings_median_hint": "データの中央値を示します。",
   "chart_block_summary": "{title}：エクササイズ{exercises}件、{sets}セット",
-  "chart_cadence_inferred": "ケイデンス（推定基準値）",
-  "chart_cadence_explicit": "ケイデンス（指定値）",
   "chart_col_step": "ステップ",
   "chart_col_duration": "時間",
   "chart_col_distance": "距離",

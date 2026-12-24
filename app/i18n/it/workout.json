@@ -195,8 +195,6 @@
   "chart_settings_median": "Linea mediana",
   "chart_settings_median_hint": "Individua il punto centrale dei tuoi dati.",
   "chart_block_summary": "{title}: {exercises, plural, one {# esercizio} other {# esercizi}}, {sets, plural, one {# serie} other {# serie}}",
-  "chart_cadence_inferred": "Cadenza (di base, stimata)",
-  "chart_cadence_explicit": "Cadenza (impostata)",
   "chart_col_step": "Fase",
   "chart_col_duration": "Durata",
   "chart_col_distance": "Distanza",

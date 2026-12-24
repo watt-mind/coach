@@ -195,8 +195,6 @@
   "chart_settings_median": "Median line",
   "chart_settings_median_hint": "Identify the middle point of your data.",
   "chart_block_summary": "{title}: {exercises} exercises, {sets} sets",
-  "chart_cadence_inferred": "Cadence (inferred baseline)",
-  "chart_cadence_explicit": "Cadence (explicit)",
   "chart_col_step": "Step",
   "chart_col_duration": "Duration",
   "chart_col_distance": "Distance",

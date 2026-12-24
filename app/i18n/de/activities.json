@@ -164,6 +164,7 @@
   "page_schedule_description": "Wähle den Tag, an dem dieser Bibliothekseintrag in deinem Kalender stehen soll.",
   "page_week_number": "Woche {week}",
   "page_drop_workout": "Workout hier ablegen",
+  "page_day_recovery": "Erholung {value} %",
   "page_empty_month": "Keine Aktivitäten in diesem Monat",
   "page_commute": "Pendelfahrt",
   "page_cancel": "Abbrechen",

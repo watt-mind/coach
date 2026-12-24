@@ -243,6 +243,7 @@
   import Placeholder from '@tiptap/extension-placeholder'
   import TurndownService from 'turndown'
   import { marked } from 'marked'
+  import { renderSafeMarkdown } from '~/utils/publicRichText'
 
   const { serverError } = useServerMessage()
 
@@ -279,8 +280,7 @@
 
   // Convert markdown to HTML for display
   const renderedNotes = computed(() => {
-    if (!props.modelValue) return ''
-    return marked.parse(props.modelValue) as string
+    return renderSafeMarkdown(props.modelValue)
   })
 
   const editor = useEditor({

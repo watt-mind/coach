@@ -195,8 +195,6 @@
   "chart_settings_median": "中位数线",
   "chart_settings_median_hint": "标出数据的中间值。",
   "chart_block_summary": "{title}：{exercises} 个动作，{sets} 组",
-  "chart_cadence_inferred": "踏频（推算基线）",
-  "chart_cadence_explicit": "踏频（指定）",
   "chart_col_step": "步骤",
   "chart_col_duration": "时长",
   "chart_col_distance": "距离",

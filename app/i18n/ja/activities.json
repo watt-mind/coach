@@ -164,6 +164,7 @@
   "page_schedule_description": "このライブラリ項目をカレンダーに配置する日を選択してください。",
   "page_week_number": "第{week}週",
   "page_drop_workout": "ここにワークアウトをドロップ",
+  "page_day_recovery": "回復 {value}%",
   "page_empty_month": "今月のアクティビティはありません",
   "page_commute": "通勤",
   "page_cancel": "キャンセル",

@@ -1,3 +1,4 @@
+import { deleteChatFiles, filesOfMessages } from '../../../utils/chat-files'
 import { getServerSession } from '../../../utils/session'
 
 defineRouteMeta({
@@ -65,6 +66,14 @@ export default defineEventHandler(async (event) => {
     where: { id: roomId },
     data: { deletedAt: new Date() }
   })
+
+  const messages = await prisma.chatMessage.findMany({
+    where: { roomId, senderId: userId },
+    select: { files: true }
+  })
+  await deleteChatFiles(filesOfMessages(messages), userId).catch((error) =>
+    console.error('Failed to delete the files of a chat room', { roomId, error })
+  )
 
   return { success: true }
 })

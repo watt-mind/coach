@@ -263,6 +263,7 @@
   "daily_target_reached": "1日の目標達成",
   "daily_reached_detail": "今日は{actual}/{target}gです。ウィンドウの残りの炭水化物はタイミング用の任意の補助で、追加で必要な摂取ではありません。",
   "all_windows_complete": "今日のウィンドウはすべて完了です！",
+  "next_none_left": "今日の予定された食事は以上です",
   "recent_fueling": "最近の補給",
   "absorbed": "吸収済み",
   "percent_absorbed": "{percent}% 吸収",

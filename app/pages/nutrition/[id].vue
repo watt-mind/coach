@@ -30,7 +30,7 @@
               <UButton
                 icon="i-ph-dots-three-bold"
                 color="neutral"
-                variant="outline"
+                variant="ghost"
                 size="sm"
                 :loading="generatingPlan"
                 :aria-label="$t({ key: 'navbar_more_actions', ns: 'common' })"

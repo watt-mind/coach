@@ -164,6 +164,7 @@
   "page_schedule_description": "Válaszd ki, melyik napra kerüljön ez a könyvtári elem a naptáradban.",
   "page_week_number": "{week}. hét",
   "page_drop_workout": "Húzd ide az edzést",
+  "page_day_recovery": "Regeneráció {value}%",
   "page_empty_month": "Ebben a hónapban nincs tevékenység",
   "page_commute": "Ingázás",
   "page_cancel": "Mégse",

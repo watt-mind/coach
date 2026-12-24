@@ -164,6 +164,7 @@
   "page_schedule_description": "Kies op welke dag je dit bibliotheekitem in je kalender wilt zetten.",
   "page_week_number": "Week {week}",
   "page_drop_workout": "Sleep de training hierheen",
+  "page_day_recovery": "Herstel {value}%",
   "page_empty_month": "Geen activiteiten deze maand",
   "page_commute": "Woon-werk",
   "page_cancel": "Annuleren",

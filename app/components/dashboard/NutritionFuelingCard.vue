@@ -89,13 +89,14 @@
         </button>
       </div>
 
-      <div v-if="!hydrationInProfileCard" class="border-t border-default pt-4">
+      <div v-if="!hydrationInProfileCard">
         <DashboardHydrationQuickCard
           :nutrition="nutrition"
           :settings="settings"
           :date="nutritionDate"
           embedded
           embedded-plain
+          add-only
           :show-header="false"
           :show-journal-button="false"
           :title="t('nutrition_fueling_hydration')"
@@ -152,7 +153,7 @@
 
   // The profile card already offers quick-add hydration, unless the athlete hid it there.
   const hydrationInProfileCard = computed(
-    () => userStore.user?.dashboardSettings?.athleteProfile?.hydration?.enabled ?? true
+    () => userStore.user?.dashboardSettings?.athleteProfile?.hydration?.enabled ?? false
   )
 
   const generating = ref(false)

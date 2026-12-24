@@ -21,12 +21,14 @@ async function hasAnalyticsAthleteAccess(userId: string, athleteId: string) {
     const athleteInTeam = await teamRepository.checkTeamAccess(team.teamId, athleteId)
     if (!athleteInTeam) continue
 
-    const isStaff = await teamRepository.checkTeamAccess(team.teamId, userId, [
-      'OWNER',
-      'ADMIN',
-      'COACH'
-    ])
-    if (isStaff) return true
+    // Staff read the team's athletes, not each other.
+    const isTeamAthlete = await teamRepository.checkTeamAccess(team.teamId, athleteId, ['ATHLETE'])
+    if (
+      isTeamAthlete &&
+      (await teamRepository.checkTeamAccess(team.teamId, userId, ['OWNER', 'ADMIN', 'COACH']))
+    ) {
+      return true
+    }
 
     // Sharing a team only exposes athletes who explicitly allow teammate access.
     const athlete = await prisma.user.findUnique({

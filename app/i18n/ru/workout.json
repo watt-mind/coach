@@ -195,8 +195,6 @@
   "chart_settings_median": "Линия медианы",
   "chart_settings_median_hint": "Показывает середину ваших данных.",
   "chart_block_summary": "{title}: {exercises, plural, one {# упражнение} few {# упражнения} many {# упражнений} other {# упражнения}}, {sets, plural, one {# подход} few {# подхода} many {# подходов} other {# подхода}}",
-  "chart_cadence_inferred": "Каденс (расчётный базовый)",
-  "chart_cadence_explicit": "Каденс (заданный)",
   "chart_col_step": "Шаг",
   "chart_col_duration": "Время",
   "chart_col_distance": "Дистанция",

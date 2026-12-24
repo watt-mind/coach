@@ -15,7 +15,7 @@
       <UDropdownMenu :items="planMenu" :content="{ align: 'end' }">
         <UButton
           color="neutral"
-          variant="outline"
+          variant="ghost"
           icon="i-ph-dots-three-bold"
           :aria-label="t('dashboard_plan_actions')"
         />
@@ -241,7 +241,7 @@
         <h2 v-else class="text-2xl font-semibold text-highlighted">{{ selectedBlock.name }}</h2>
         <UTabs
           v-if="selectedBlock.weeks?.length > 1"
-          v-model="selectedWeekId"
+          :model-value="selectedWeekId ?? undefined"
           :items="weekItems"
           :content="false"
           size="xs"
@@ -290,7 +290,7 @@
             @unlink="unlinkWorkout(workout)"
             @generate="generateStructureForWorkout(workout.id)"
             @publish="publishWorkout(workout)"
-            @move="moveByStep(index, $event)"
+            @move="moveByStep(Number(index), $event)"
           />
         </ul>
 
@@ -860,12 +860,16 @@
       {
         label: t.value('dashboard_plan_with_ai'),
         icon: 'i-ph-sparkle-bold',
-        onSelect: () => (showAIPlanModal.value = true)
+        onSelect: () => {
+          showAIPlanModal.value = true
+        }
       },
       {
         label: t.value('dashboard_week_targets'),
         icon: 'i-ph-pencil-simple-bold',
-        onSelect: () => (showWeekTargets.value = true)
+        onSelect: () => {
+          showWeekTargets.value = true
+        }
       }
     ]
     if (visibleWorkouts.value.some((w: any) => !w.structuredWorkout && w.type !== 'Rest')) {
@@ -882,7 +886,9 @@
           : 'dashboard_independent_tooltip'
       ),
       icon: showIndependentWorkouts.value ? 'i-ph-eye-slash-bold' : 'i-ph-eye-bold',
-      onSelect: () => (showIndependentWorkouts.value = !showIndependentWorkouts.value)
+      onSelect: () => {
+        showIndependentWorkouts.value = !showIndependentWorkouts.value
+      }
     })
     return [actions]
   })

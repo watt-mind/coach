@@ -164,6 +164,7 @@
   "page_schedule_description": "Выберите день, на который добавить этот элемент библиотеки в календарь.",
   "page_week_number": "Неделя {week}",
   "page_drop_workout": "Перетащите тренировку сюда",
+  "page_day_recovery": "Восстановление {value} %",
   "page_empty_month": "В этом месяце нет активностей",
   "page_commute": "Поездка на работу",
   "page_cancel": "Отмена",

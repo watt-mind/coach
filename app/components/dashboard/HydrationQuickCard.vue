@@ -130,35 +130,37 @@
     </div>
 
     <div v-else :class="embeddedPlain ? 'space-y-4' : 'space-y-4'">
-      <div class="flex items-end justify-between gap-4">
-        <div>
-          <div class="text-xl font-semibold tabular-nums text-highlighted">
-            {{ actualLiters }}
+      <template v-if="!addOnly">
+        <div class="flex items-end justify-between gap-4">
+          <div>
+            <div class="text-xl font-semibold tabular-nums text-highlighted">
+              {{ actualLiters }}
+            </div>
+            <div class="text-xs font-medium text-muted">
+              {{ t('hydration_card_of_target', { target: targetLiters }) }}
+            </div>
           </div>
-          <div class="text-xs font-medium text-muted">
-            {{ t('hydration_card_of_target', { target: targetLiters }) }}
-          </div>
+          <span class="text-sm font-medium tabular-nums text-muted">{{ progressPercent }}%</span>
         </div>
-        <span class="text-sm font-medium tabular-nums text-muted">{{ progressPercent }}%</span>
-      </div>
 
-      <div
-        class="mt-3 h-1.5 overflow-hidden rounded-full"
-        :class="embeddedPlain ? 'bg-elevated' : 'bg-default'"
-      >
         <div
-          class="h-full rounded-full bg-info transition-all duration-300"
-          :style="{ width: `${Math.min(progressPercent, 100)}%` }"
-        />
-      </div>
+          class="mt-3 h-1.5 overflow-hidden rounded-full"
+          :class="embeddedPlain ? 'bg-elevated' : 'bg-default'"
+        >
+          <div
+            class="h-full rounded-full bg-info transition-all duration-300"
+            :style="{ width: `${Math.min(progressPercent, 100)}%` }"
+          />
+        </div>
 
-      <p class="mt-3 text-xs font-medium leading-relaxed text-toned">
-        {{ statusMessage }}
-      </p>
+        <p class="mt-3 text-xs font-medium leading-relaxed text-toned">
+          {{ statusMessage }}
+        </p>
+      </template>
 
-      <div class="mt-4 space-y-2">
+      <div class="space-y-2" :class="{ 'mt-4': !addOnly }">
         <div class="text-xs font-medium text-muted">
-          {{ t('hydration_card_quick_add') }}
+          {{ addOnly ? title : t('hydration_card_quick_add') }}
         </div>
         <div class="grid grid-cols-3 gap-2">
           <UButton
@@ -200,6 +202,8 @@
     showJournalButton?: boolean
     title?: string
     embeddedPlain?: boolean
+    /** Only the buttons, where the amount is shown next to them already. */
+    addOnly?: boolean
   }>()
 
   const emit = defineEmits<{

@@ -195,8 +195,6 @@
   "chart_settings_median": "Mediánvonal",
   "chart_settings_median_hint": "Az adataid középső értékének megjelölése.",
   "chart_block_summary": "{title}: {exercises} gyakorlat, {sets} sorozat",
-  "chart_cadence_inferred": "Pedálfordulat (becsült alapérték)",
-  "chart_cadence_explicit": "Pedálfordulat (megadott)",
   "chart_col_step": "Lépés",
   "chart_col_duration": "Időtartam",
   "chart_col_distance": "Távolság",

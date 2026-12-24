@@ -15,7 +15,7 @@ export interface WorkoutExplorerPreset {
   visualType: WorkoutExplorerVisualType
   insightCopy: string
   flagship?: boolean
-  sourceLabel: 'Workout summary' | 'Workout Streams' | 'Workout Intervals' | 'Workout Zones'
+  sourceLabel: 'Workout summary' | 'Workout streams' | 'Workout intervals' | 'Workout zones'
   summary?: {
     type?: 'metrics' | 'zones' | 'advanced'
     chartType: 'bar' | 'line' | 'combo' | 'radar' | 'scatter'

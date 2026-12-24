@@ -263,6 +263,7 @@
   "daily_target_reached": "今日目标已达成",
   "daily_reached_detail": "今天已摄入 {actual}/{target}g。时段内剩余碳水仅为可选的时机补充，并非必须额外摄入。",
   "all_windows_complete": "今天的所有时段都已完成！",
+  "next_none_left": "今天没有更多计划的餐食",
   "recent_fueling": "近期补给",
   "absorbed": "已吸收",
   "percent_absorbed": "已吸收 {percent}%",

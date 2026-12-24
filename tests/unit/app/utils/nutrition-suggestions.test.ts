@@ -3,7 +3,7 @@ import messages from '../../../../app/i18n/en/nutrition.json'
 import { fuelingSuggestionKey } from '../../../../app/utils/nutrition-suggestions'
 
 const fuelingSuggestionText = (...args: Parameters<typeof fuelingSuggestionKey>) =>
-  (messages as Record<string, string>)[fuelingSuggestionKey(...args)]
+  (messages as unknown as Record<string, string>)[fuelingSuggestionKey(...args)]
 
 const NO_RESTRICTIONS = {
   dietaryProfile: [],
