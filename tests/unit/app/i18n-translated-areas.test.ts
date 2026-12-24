@@ -44,7 +44,8 @@ const AREAS = [
   ['events', ''],
   ['plans', ''],
   ['planned-workout', ''],
-  ['library', '']
+  ['library', ''],
+  ['workout', '']
 ] as const
 
 describe('translated areas', () => {

@@ -1,7 +1,9 @@
 <template>
   <UDashboardPanel id="workout-detail" :ui="{ body: 'p-0' }">
     <template #header>
-      <UDashboardNavbar :title="workout ? `Workout: ${workout.title}` : t('details_title')">
+      <UDashboardNavbar
+        :title="workout ? t('detail_page_title', { title: workout.title }) : t('details_title')"
+      >
         <template #leading>
           <UButton
             icon="i-heroicons-arrow-left"
@@ -81,7 +83,9 @@
               "
             >
               <span>{{
-                isWorkoutInComparison(workout.id) ? 'In Comparison' : 'Add to Comparison'
+                isWorkoutInComparison(workout.id)
+                  ? t('detail_in_comparison')
+                  : t('detail_add_to_comparison')
               }}</span>
             </UButton>
             <UButton
@@ -98,13 +102,13 @@
                 }
               "
             >
-              <span>Save to Library</span>
+              <span>{{ t('detail_save_to_library') }}</span>
             </UButton>
             <UDropdownMenu
               :items="[
                 [
                   {
-                    label: 'Save to Library',
+                    label: t('detail_save_to_library'),
                     icon: 'i-heroicons-bookmark',
                     class: '2xl:hidden',
                     onSelect: () => saveToLibrary()
@@ -118,8 +122,8 @@
                   {
                     label:
                       workout && isWorkoutInComparison(workout.id)
-                        ? 'Remove from Comparison'
-                        : 'Add to Comparison',
+                        ? t('detail_remove_from_comparison')
+                        : t('detail_add_to_comparison'),
                     icon:
                       workout && isWorkoutInComparison(workout.id)
                         ? 'i-lucide-check'
@@ -132,7 +136,7 @@
                     onSelect: () => (isEditModalOpen = true)
                   },
                   {
-                    label: 'Debug Intervals',
+                    label: t('detail_debug_intervals'),
                     icon: 'i-heroicons-cpu-chip',
                     onSelect: () => navigateTo(`/workouts/${route.params.id}/intervals`)
                   },
@@ -346,7 +350,7 @@
                         :class="getWorkoutColorClass(workout.type)"
                       />
                       <span>{{
-                        workout.type ? formatActivityType(workout.type) : 'Activity'
+                        workout.type ? formatActivityType(workout.type) : t('detail_activity')
                       }}</span>
                     </div>
                     <span class="opacity-30">•</span>
@@ -377,10 +381,10 @@
                         }
                       "
                     >
-                      <span v-if="workout.tags?.length" class="ml-1"
-                        >{{ workout.tags.length }} TAGS</span
-                      >
-                      <span v-else class="ml-1 text-[8px]">ADD TAGS</span>
+                      <span v-if="workout.tags?.length" class="ml-1">{{
+                        t('detail_tags_count', { count: workout.tags.length })
+                      }}</span>
+                      <span v-else class="ml-1 text-[8px]">{{ t('detail_add_tags_upper') }}</span>
                     </UButton>
                   </div>
                 </div>
@@ -405,8 +409,9 @@
                   <div
                     class="absolute bottom-0 left-0 right-0 py-1 bg-black/60 backdrop-blur-sm text-center"
                   >
-                    <span class="text-[8px] font-black text-primary-400 uppercase tracking-widest"
-                      >ANALYSIS</span
+                    <span
+                      class="text-[8px] font-black text-primary-400 uppercase tracking-widest"
+                      >{{ t('detail_analysis_upper') }}</span
                     >
                   </div>
                 </NuxtLink>
@@ -424,7 +429,7 @@
                       }
                     "
                   >
-                    Edit
+                    {{ t('controls_edit') }}
                   </UButton>
                   <UButton
                     icon="i-heroicons-share"
@@ -438,7 +443,7 @@
                       }
                     "
                   >
-                    Share
+                    {{ t('controls_share') }}
                   </UButton>
                   <UButton
                     icon="i-heroicons-trash"
@@ -452,7 +457,7 @@
                       }
                     "
                   >
-                    Delete
+                    {{ t('controls_delete') }}
                   </UButton>
                 </div>
               </div>
@@ -469,11 +474,11 @@
                     <div
                       class="text-[10px] font-black uppercase tracking-widest text-zinc-500 mb-3"
                     >
-                      Workout tags (Local)
+                      {{ t('detail_tags_local_title') }}
                     </div>
                     <UInputTags
                       v-model="localTagDraft"
-                      placeholder="Add local tags..."
+                      :placeholder="t('detail_add_local_tags_ellipsis')"
                       color="neutral"
                       variant="outline"
                       size="md"
@@ -490,7 +495,7 @@
                           void resetLocalTags()
                         }
                       "
-                      >Reset</UButton
+                      >{{ t('detail_reset') }}</UButton
                     >
                     <UButton
                       color="primary"
@@ -504,7 +509,7 @@
                           void saveLocalTags()
                         }
                       "
-                      >Save</UButton
+                      >{{ t('detail_save') }}</UButton
                     >
                   </div>
                 </div>
@@ -512,9 +517,9 @@
                   v-if="intervalsSourceTags.length > 0"
                   class="flex flex-wrap items-center gap-2 pt-2 border-t border-white/5"
                 >
-                  <span class="text-[9px] font-black uppercase tracking-widest text-zinc-600"
-                    >Intervals Sync:</span
-                  >
+                  <span class="text-[9px] font-black uppercase tracking-widest text-zinc-600">{{
+                    t('detail_intervals_sync')
+                  }}</span>
                   <UBadge
                     v-for="tag in intervalsSourceTags"
                     :key="tag"
@@ -550,7 +555,7 @@
               <div v-if="workout.distanceMeters" class="flex-1 flex flex-col items-center gap-1">
                 <span
                   class="font-mono text-[9px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-[0.3em]"
-                  >Distance</span
+                  >{{ t('metrics_distance') }}</span
                 >
                 <div class="flex items-baseline gap-1.5">
                   <span
@@ -568,7 +573,7 @@
               <div class="flex-1 flex flex-col items-center gap-1">
                 <span
                   class="font-mono text-[9px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-[0.3em]"
-                  >Time</span
+                  >{{ t('detail_time') }}</span
                 >
                 <span
                   class="whitespace-nowrap text-2xl xl:text-3xl 2xl:text-4xl font-black text-black dark:text-white tracking-tighter drop-shadow-md"
@@ -583,7 +588,7 @@
               >
                 <span
                   class="font-mono text-[9px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-[0.3em]"
-                  >TSS/Load</span
+                  >{{ t('detail_tss_load') }}</span
                 >
                 <span
                   class="whitespace-nowrap text-2xl xl:text-3xl 2xl:text-4xl font-black tabular-nums tracking-tighter drop-shadow-md animate-pulse-slow"
@@ -604,7 +609,7 @@
               <div v-if="workout.averageWatts" class="flex flex-col items-center gap-1">
                 <span
                   class="font-mono text-[9px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-[0.3em]"
-                  >Power</span
+                  >{{ t('detail_power') }}</span
                 >
                 <div class="flex items-baseline gap-1">
                   <span
@@ -636,7 +641,7 @@
               <div v-if="workout.averageHr" class="flex flex-col items-center gap-1">
                 <span
                   class="font-mono text-[9px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-[0.3em]"
-                  >Heart</span
+                  >{{ t('detail_heart') }}</span
                 >
                 <div class="flex items-baseline gap-1">
                   <span class="text-2xl font-black text-pink-600 dark:text-pink-400 tabular-nums">{{
@@ -651,7 +656,7 @@
               <div v-if="workout.elevationGain" class="flex flex-col items-center gap-1">
                 <span
                   class="font-mono text-[9px] font-black text-zinc-600 dark:text-zinc-500 uppercase tracking-[0.3em]"
-                  >Gain</span
+                  >{{ t('detail_gain') }}</span
                 >
                 <div class="flex items-baseline gap-1">
                   <span class="text-2xl font-black text-black dark:text-white">{{
@@ -683,7 +688,7 @@
                 class="mb-6 flex items-center gap-2 font-mono text-[10px] font-black uppercase tracking-[0.3em] text-zinc-600 dark:text-zinc-500"
               >
                 <UIcon name="i-heroicons-chart-bar" class="w-4 h-4 text-primary-500" />
-                Performance Metrics
+                {{ t('detail_performance_metrics') }}
               </h2>
 
               <div class="flex-1 min-h-[220px]">
@@ -702,9 +707,9 @@
                   class="h-full flex flex-col items-center justify-center text-center opacity-40"
                 >
                   <UIcon name="i-heroicons-sparkles" class="w-8 h-8 mb-2" />
-                  <span class="text-[10px] font-black uppercase tracking-widest"
-                    >No Score Data</span
-                  >
+                  <span class="text-[10px] font-black uppercase tracking-widest">{{
+                    t('detail_no_score_data')
+                  }}</span>
                 </div>
               </div>
             </div>
@@ -742,7 +747,7 @@
                     >
                       <span
                         class="font-mono text-[8px] font-black uppercase tracking-widest border-b border-dashed border-zinc-700"
-                        >Fitness (CTL)</span
+                        >{{ t('detail_fitness_ctl') }}</span
                       >
                       <template #content>
                         <div class="text-left text-sm">{{ tt('fitness_ctl') }}</div>
@@ -774,7 +779,7 @@
                     >
                       <span
                         class="font-mono text-[8px] font-black uppercase tracking-widest border-b border-dashed border-zinc-700"
-                        >Fatigue (ATL)</span
+                        >{{ t('detail_fatigue_atl') }}</span
                       >
                       <template #content>
                         <div class="text-left text-sm">{{ tt('fatigue_atl') }}</div>
@@ -806,7 +811,7 @@
                     >
                       <span
                         class="font-mono text-[8px] font-black uppercase tracking-widest border-b border-dashed border-zinc-700"
-                        >Load (TSS)</span
+                        >{{ t('detail_load_tss') }}</span
                       >
                       <template #content>
                         <div class="text-left text-sm">{{ tt('tss_load') }}</div>
@@ -835,7 +840,7 @@
                     >
                       <span
                         class="font-mono text-[8px] font-black uppercase tracking-widest border-b border-dashed border-zinc-700"
-                        >Form (TSB)</span
+                        >{{ t('detail_form_tsb') }}</span
                       >
                       <template #content>
                         <div class="text-left text-sm">{{ tt('form_tsb') }}</div>
@@ -957,7 +962,9 @@
                       class="w-3.5 h-3.5"
                       :class="getWorkoutColorClass(workout.type)"
                     />
-                    <span>{{ workout.type ? formatActivityType(workout.type) : 'Activity' }}</span>
+                    <span>{{
+                      workout.type ? formatActivityType(workout.type) : t('detail_activity')
+                    }}</span>
                     <span v-if="workout.deviceName" class="opacity-30">•</span>
                     <span v-if="workout.deviceName" class="truncate">{{ workout.deviceName }}</span>
                   </div>
@@ -992,8 +999,9 @@
                   <div
                     class="absolute bottom-0 left-0 right-0 py-1 px-1 bg-black/60 backdrop-blur-sm text-center"
                   >
-                    <span class="text-[7px] font-black text-primary-400 uppercase tracking-widest"
-                      >MAP</span
+                    <span
+                      class="text-[7px] font-black text-primary-400 uppercase tracking-widest"
+                      >{{ t('detail_map_upper') }}</span
                     >
                   </div>
                 </NuxtLink>
@@ -1005,7 +1013,7 @@
               <div v-if="workout.distanceMeters" class="flex-1 flex flex-col items-center gap-1">
                 <span
                   class="font-mono text-[8px] font-black text-zinc-500 uppercase tracking-[0.2em]"
-                  >Distance</span
+                  >{{ t('metrics_distance') }}</span
                 >
                 <div class="flex items-baseline gap-1">
                   <span
@@ -1024,7 +1032,7 @@
               <div class="flex-1 flex flex-col items-center gap-1">
                 <span
                   class="font-mono text-[8px] font-black text-zinc-500 uppercase tracking-[0.2em]"
-                  >Time</span
+                  >{{ t('detail_time') }}</span
                 >
                 <span
                   class="whitespace-nowrap text-2xl font-black text-black dark:text-white tracking-tighter"
@@ -1058,7 +1066,7 @@
                 <div v-if="workout.averageWatts" class="flex flex-col items-center">
                   <span
                     class="font-mono text-[8px] font-black text-zinc-500 uppercase tracking-[0.2em] mb-1"
-                    >Power</span
+                    >{{ t('detail_power') }}</span
                   >
                   <div class="flex items-baseline gap-0.5">
                     <span class="text-base font-black text-purple-400 tabular-nums">{{
@@ -1082,7 +1090,7 @@
                 <div v-if="workout.averageHr" class="flex flex-col items-center">
                   <span
                     class="font-mono text-[8px] font-black text-zinc-500 uppercase tracking-[0.2em] mb-1"
-                    >Heart</span
+                    >{{ t('detail_heart') }}</span
                   >
                   <div class="flex items-baseline gap-0.5">
                     <span class="text-base font-black text-pink-400 tabular-nums">{{
@@ -1094,7 +1102,7 @@
                 <div v-if="workout.elevationGain" class="flex flex-col items-center">
                   <span
                     class="font-mono text-[8px] font-black text-zinc-500 uppercase tracking-[0.2em] mb-1"
-                    >Gain</span
+                    >{{ t('detail_gain') }}</span
                   >
                   <div class="flex items-baseline gap-0.5">
                     <span class="text-base font-black text-black dark:text-white">{{
@@ -1143,10 +1151,10 @@
               >
                 {{
                   showTagEditor
-                    ? 'Close Tag Editor'
+                    ? t('detail_close_tag_editor')
                     : workout.tags?.length
-                      ? `Manage ${workout.tags.length} Tags`
-                      : 'Add Tags'
+                      ? t('detail_manage_tags', { count: workout.tags.length })
+                      : t('detail_add_tags')
                 }}
               </UButton>
 
@@ -1156,7 +1164,7 @@
               >
                 <UInputTags
                   v-model="localTagDraft"
-                  placeholder="Add tags..."
+                  :placeholder="t('detail_add_tags_ellipsis')"
                   color="neutral"
                   variant="outline"
                   size="sm"
@@ -1171,7 +1179,7 @@
                         void resetLocalTags()
                       }
                     "
-                    >Reset</UButton
+                    >{{ t('detail_reset') }}</UButton
                   >
                   <UButton
                     color="primary"
@@ -1183,7 +1191,7 @@
                         void saveLocalTags()
                       }
                     "
-                    >Save</UButton
+                    >{{ t('detail_save') }}</UButton
                   >
                 </div>
               </div>
@@ -1203,7 +1211,7 @@
                 class="flex items-center gap-2 font-mono text-[9px] font-black uppercase tracking-[0.3em] text-zinc-600 dark:text-zinc-500"
               >
                 <UIcon name="i-heroicons-chart-bar" class="w-3.5 h-3.5 text-primary-500" />
-                Performance Metrics
+                {{ t('detail_performance_metrics') }}
               </h2>
               <div
                 class="p-4 rounded-2xl bg-zinc-50 dark:bg-gray-900 border border-zinc-200 dark:border-white/5 min-h-[200px] shadow-sm dark:shadow-none"
@@ -1228,7 +1236,7 @@
                   />
                   <span
                     class="text-[8px] font-black uppercase tracking-widest text-black dark:text-white"
-                    >No Score Data</span
+                    >{{ t('detail_no_score_data') }}</span
                   >
                 </div>
               </div>
@@ -1259,7 +1267,7 @@
                     <UIcon name="i-heroicons-heart" class="w-3 h-3 text-[#00DC82]" />
                     <span
                       class="font-mono text-[8px] font-black uppercase tracking-widest text-zinc-600 dark:text-zinc-400"
-                      >Fitness</span
+                      >{{ t('detail_fitness') }}</span
                     >
                   </div>
                   <span class="text-2xl font-black text-black dark:text-white tabular-nums">{{
@@ -1282,7 +1290,7 @@
                     <UIcon name="i-heroicons-fire" class="w-3 h-3 text-orange-500" />
                     <span
                       class="font-mono text-[8px] font-black uppercase tracking-widest text-zinc-600 dark:text-zinc-400"
-                      >Fatigue</span
+                      >{{ t('detail_fatigue') }}</span
                     >
                   </div>
                   <span class="text-2xl font-black text-black dark:text-white tabular-nums">{{
@@ -1305,7 +1313,7 @@
                     <UIcon name="i-heroicons-bolt" class="w-3 h-3 text-[#00DC82]" />
                     <span
                       class="font-mono text-[8px] font-black uppercase tracking-widest text-zinc-600 dark:text-zinc-400"
-                      >Load</span
+                      >{{ t('detail_load') }}</span
                     >
                   </div>
                   <span class="text-2xl font-black text-black dark:text-white tabular-nums">{{
@@ -1325,7 +1333,7 @@
                     <UIcon name="i-heroicons-scale" class="w-3 h-3 text-blue-500" />
                     <span
                       class="font-mono text-[8px] font-black uppercase tracking-widest text-zinc-600 dark:text-zinc-400"
-                      >Form</span
+                      >{{ t('detail_form') }}</span
                     >
                   </div>
                   <span class="text-2xl font-black text-blue-600 dark:text-blue-400 tabular-nums">
@@ -1602,11 +1610,11 @@
                           <div
                             class="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-2"
                           >
-                            Workout tags
+                            {{ t('detail_tags_title') }}
                           </div>
                           <UInputTags
                             v-model="localTagDraft"
-                            placeholder="Add local tags"
+                            :placeholder="t('detail_add_local_tags')"
                             color="neutral"
                             variant="outline"
                             size="sm"
@@ -1614,7 +1622,7 @@
                           <p
                             class="mt-2 text-[10px] font-bold uppercase tracking-widest text-gray-400"
                           >
-                            Local tags can be edited here. Intervals tags stay read-only.
+                            {{ t('detail_local_tags_hint') }}
                           </p>
                         </div>
                         <div class="flex items-center gap-2 shrink-0">
@@ -1629,7 +1637,7 @@
                               }
                             "
                           >
-                            Reset
+                            {{ t('detail_reset') }}
                           </UButton>
                           <UButton
                             color="primary"
@@ -1644,7 +1652,7 @@
                               }
                             "
                           >
-                            Save Tags
+                            {{ t('detail_save_tags') }}
                           </UButton>
                         </div>
                       </div>
@@ -2096,7 +2104,7 @@
                   </h2>
                   <span
                     class="font-mono text-[10px] text-zinc-600 dark:text-zinc-500 uppercase tracking-widest"
-                    >Metabolic & Intake Balance</span
+                    >{{ t('detail_metabolic_balance') }}</span
                   >
                 </div>
               </div>
@@ -2192,8 +2200,8 @@
                   <div
                     class="flex justify-between text-[8px] font-black text-zinc-500 dark:text-zinc-600 uppercase tracking-widest px-1"
                   >
-                    <span>Deficit</span>
-                    <span>Surplus</span>
+                    <span>{{ t('detail_deficit') }}</span>
+                    <span>{{ t('detail_surplus') }}</span>
                   </div>
                 </div>
 
@@ -2412,7 +2420,7 @@
                       name="i-heroicons-light-bulb"
                       class="w-4 h-4 text-primary-500 animate-pulse"
                     />
-                    Key Strategic Takeaway
+                    {{ t('detail_key_takeaway') }}
                   </h3>
                   <p
                     class="text-lg text-zinc-800 dark:text-zinc-100 leading-relaxed font-medium drop-shadow-sm whitespace-pre-wrap"
@@ -2480,7 +2488,7 @@
                         name="i-heroicons-clipboard-document-list"
                         class="w-4 h-4 text-primary-500"
                       />
-                      Command Corrections
+                      {{ t('detail_command_corrections') }}
                     </h3>
                   </div>
                   <div class="px-8 py-10 space-y-8">
@@ -2533,7 +2541,7 @@
                     <h3
                       class="font-mono text-[9px] font-black uppercase tracking-[0.3em] text-[#00DC82] mb-6 flex items-center gap-2"
                     >
-                      Performance Strengths
+                      {{ t('detail_performance_strengths') }}
                     </h3>
                     <ul class="space-y-4">
                       <li
@@ -2562,7 +2570,7 @@
                     <h3
                       class="font-mono text-[9px] font-black uppercase tracking-[0.3em] text-orange-600 dark:text-orange-400 mb-6 flex items-center gap-2"
                     >
-                      Technical Limitors
+                      {{ t('detail_technical_limitors') }}
                     </h3>
                     <ul class="space-y-4">
                       <li
@@ -2588,7 +2596,7 @@
                   <div
                     class="font-mono text-[9px] font-black text-zinc-400 dark:text-zinc-600 uppercase tracking-[0.2em]"
                   >
-                    Intelligence Sync Completed • {{ formatDate(workout.aiAnalyzedAt) }}
+                    {{ t('detail_sync_completed', { date: formatDate(workout.aiAnalyzedAt) }) }}
                   </div>
                 </div>
               </div>
@@ -2610,7 +2618,7 @@
                   <div
                     class="font-mono text-[9px] font-black text-zinc-600 uppercase tracking-[0.2em]"
                   >
-                    Legacy Audit Sync • {{ formatDate(workout.aiAnalyzedAt) }}
+                    {{ t('detail_legacy_sync', { date: formatDate(workout.aiAnalyzedAt) }) }}
                   </div>
                 </div>
               </div>
@@ -2625,7 +2633,7 @@
                   {{ t('analyzing_failed_title') }}
                 </p>
                 <p class="text-xs text-zinc-500 max-w-sm mx-auto leading-relaxed">
-                  The last analysis did not finish. You can run it again.
+                  {{ t('detail_analysis_not_finished') }}
                 </p>
                 <UButton
                   size="lg"
@@ -2652,11 +2660,10 @@
                   />
                 </div>
                 <p class="text-sm font-black uppercase tracking-[0.3em] text-white mb-2">
-                  Intelligence Audit Pending
+                  {{ t('detail_audit_pending') }}
                 </p>
                 <p class="text-xs text-zinc-500 max-w-sm mx-auto leading-relaxed">
-                  Run deep multi-channel analysis to identify technical limitors and metabolic
-                  breakthroughs.
+                  {{ t('detail_audit_pending_desc') }}
                 </p>
                 <UButton
                   size="lg"
@@ -2690,7 +2697,7 @@
                   {{ t('analysis_analyzing') }}
                 </p>
                 <p class="text-[10px] font-mono text-zinc-500 uppercase mt-2 tracking-widest">
-                  Cross-referencing metabolic zones
+                  {{ t('detail_cross_referencing') }}
                 </p>
               </div>
             </div>
@@ -2898,7 +2905,10 @@
                 class="flex justify-between py-2.5 border-b border-gray-100 dark:border-gray-800 group cursor-pointer hover:bg-gray-50/50 dark:hover:bg-gray-800/50 px-2 -mx-2 transition-colors"
                 @click="
                   () => {
-                    void handleOpenMetric({ key: metric.label, value: metric.value })
+                    void handleOpenMetric({
+                      key: metric.metricKey || metric.label,
+                      value: metric.value
+                    })
                   }
                 "
               >
@@ -2957,12 +2967,12 @@
                       <h3
                         class="text-sm font-black uppercase tracking-widest text-gray-900 dark:text-white"
                       >
-                        Calculated Workout Facts
+                        {{ t('detail_facts_title') }}
                       </h3>
                       <div
                         class="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500"
                       >
-                        Derived training interpretation signals for this workout
+                        {{ t('detail_facts_subtitle') }}
                       </div>
                     </div>
                   </div>
@@ -2972,21 +2982,21 @@
                       variant="soft"
                       class="font-black uppercase tracking-widest text-[9px]"
                     >
-                      Schema: {{ analysisFactsVersionLabel }}
+                      {{ t('detail_facts_schema', { version: analysisFactsVersionLabel }) }}
                     </UBadge>
                     <UBadge
                       color="success"
                       variant="soft"
                       class="font-black uppercase tracking-widest text-[9px]"
                     >
-                      Included: {{ includedPromptFactsCount }}
+                      {{ t('detail_facts_included', { count: includedPromptFactsCount }) }}
                     </UBadge>
                     <UBadge
                       color="neutral"
                       variant="soft"
                       class="font-black uppercase tracking-widest text-[9px]"
                     >
-                      Ignored: {{ ignoredPromptFactsCount }}
+                      {{ t('detail_facts_ignored', { count: ignoredPromptFactsCount }) }}
                     </UBadge>
                     <UButton
                       color="neutral"
@@ -2996,7 +3006,7 @@
                       :icon="
                         analysisFactsOpen ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'
                       "
-                      :label="analysisFactsOpen ? 'Hide Facts' : 'Show Facts'"
+                      :label="analysisFactsOpen ? t('detail_hide_facts') : t('detail_show_facts')"
                       @click="
                         () => {
                           analysisFactsOpen = !analysisFactsOpen
@@ -3013,7 +3023,7 @@
                   <div
                     class="text-[10px] font-black uppercase tracking-widest text-amber-700 dark:text-amber-400 mb-2"
                   >
-                    Collapsed Summary
+                    {{ t('detail_collapsed_summary') }}
                   </div>
                   <div class="flex flex-wrap gap-2">
                     <UBadge
@@ -3264,7 +3274,7 @@
                               }
                             "
                           >
-                            Unlink
+                            {{ t('detail_unlink') }}
                           </UButton>
                         </div>
                       </div>
@@ -3390,7 +3400,7 @@
                           }
                         "
                       >
-                        Unlink
+                        {{ t('detail_unlink') }}
                       </UButton>
                     </div>
                   </div>
@@ -3468,7 +3478,7 @@
               {{ t('raw_data_header') }}
             </h2>
             <JsonViewer
-              title="Raw Data (JSON)"
+              :title="t('detail_raw_data_json')"
               :data="workout.rawJson"
               filename="workout-raw.json"
             />
@@ -3576,7 +3586,7 @@
         :expiry-value="shareExpiryValue"
         resource-label="workout"
         :share-title="
-          workout?.title ? `Workout: ${workout.title}` : 'Workout shared from Coach Watts'
+          workout?.title ? t('detail_page_title', { title: workout.title }) : t('detail_share_text')
         "
         @update:expiry-value="shareExpiryValue = $event"
         @generate="generateShareLink"
@@ -3619,7 +3629,7 @@
     <template #body>
       <JsonViewer
         v-if="extrasMetaData"
-        title="FIT extrasMeta"
+        :title="t('detail_fit_extras_title')"
         :data="extrasMetaData"
         :deep="2"
         :default-open="true"
@@ -3732,11 +3742,11 @@
 
   <UModal
     v-model:open="isDuplicateUnlinkModalOpen"
-    title="Unlink Duplicate Workout"
+    :title="t('detail_unlink_duplicate_title')"
     :description="
       duplicateUnlinkTargetName
-        ? `Remove the duplicate link for ${duplicateUnlinkTargetName}? Both workouts will remain in your history as separate activities.`
-        : 'Remove this duplicate link? Both workouts will remain in your history as separate activities.'
+        ? t('detail_unlink_duplicate_named', { name: duplicateUnlinkTargetName })
+        : t('detail_unlink_duplicate_unnamed')
     "
   >
     <template #footer>
@@ -3750,7 +3760,7 @@
             }
           "
         >
-          Cancel
+          {{ t('detail_cancel') }}
         </UButton>
         <UButton
           color="warning"
@@ -3761,7 +3771,7 @@
             }
           "
         >
-          Unlink
+          {{ t('detail_unlink') }}
         </UButton>
       </div>
     </template>
@@ -3795,7 +3805,14 @@
   const { t: tt } = useTranslate('workout-tooltips')
 
   const { distanceValue, distanceUnit, elevationValue, elevationUnit } = useDistanceUnits()
-  const { formatDate: baseFormatDate, formatDateTime, formatDateUTC, formatTime } = useFormat()
+  const {
+    formatDate: baseFormatDate,
+    formatDateTime,
+    formatDateUTC,
+    formatTime,
+    timezone
+  } = useFormat()
+  const { formatLocalizedDate } = useLocalizedDate()
   const { trackWorkoutViewDetail, trackWorkoutSectionView } = useAnalytics()
   const isPageActive = ref(true)
 
@@ -3868,8 +3885,8 @@
   async function openWorkoutQuotaUpgrade() {
     await showQuotaPaywall({
       operation: 'workout_analysis',
-      title: 'Unlock Workout Analysis',
-      featureTitle: 'Workout Analysis',
+      title: t.value('detail_unlock_analysis'),
+      featureTitle: t.value('detail_workout_analysis'),
       reason: 'quota_skipped_workout',
       quota: workoutAnalysisQuota.value
     })
@@ -3925,8 +3942,8 @@
 
     toast.add({
       title: comparisonStore.isSelected(workout.value.id)
-        ? 'Workout added to comparison'
-        : 'Workout removed from comparison',
+        ? t.value('detail_added_to_comparison')
+        : t.value('detail_removed_from_comparison'),
       color: 'success'
     })
   }
@@ -3941,8 +3958,8 @@
     if (import.meta.client) {
       navigator.clipboard.writeText(shareLink.value)
       toast.add({
-        title: 'Copied',
-        description: 'Link copied to clipboard.',
+        title: t.value('detail_copied'),
+        description: t.value('detail_link_copied'),
         color: 'success'
       })
     }
@@ -3965,416 +3982,373 @@
     Boolean(analysisFactsV2.value || analysisFacts.value)
   )
   const analysisFactsVersionLabel = computed(() => (analysisFactsV2.value ? 'v2' : 'v1'))
-  const analysisFactTooltips: Record<string, string> = {
-    rpe: 'The athlete-reported intensity of the full session on the RPE scale.',
-    sessionRpeLoad:
-      'Session RPE multiplied by duration in minutes. This reflects total subjective toll, not a heart-rate zone.',
-    subjectiveObjectiveGap:
-      'How far the athlete’s subjective load diverges from objective load markers like TSS or training load.',
-    musculoskeletalToll:
-      'Estimated impact and tissue stress from the session, especially useful for running and strength work.',
-    impactProfile:
-      'Baseline mechanical impact expectation for the sport, used to contextualize subjective load.',
-    analysisMode:
-      'Which signal family should lead interpretation for this workout: power, pace, RPE, or a mixed view.',
-    hrUsable:
-      'Whether heart-rate telemetry is trustworthy enough to support physiological conclusions.',
-    hrZeroRatio:
-      'Share of HR samples that were literal zero values, which are treated as invalid telemetry.',
-    hrMissingRatio:
-      'Share of HR samples that were missing or invalid, indicating unreliable heart-rate coverage.',
-    hrArtifactFlag:
-      'True when the heart-rate stream shows enough placeholder or invalid data to treat it as artifact-prone.',
-    powerSourceType:
-      'Whether power is treated as direct measured mechanical power, estimated/modelled power, or unknown.',
-    powerAbsoluteUsable:
-      'Whether the absolute power number is reliable enough to use as a benchmark, not just a relative trend.',
-    powerRelativeUsable:
-      'Whether available power can still be used for within-athlete trend tracking even if absolute accuracy is uncertain.',
-    lrBalanceUsable:
-      'Whether left/right balance can be interpreted safely after checking source semantics and possible channel issues.',
-    normalHrLagExpected:
-      'Whether delayed HR response should be expected physiologically for this workout type and effort profile.',
-    normalHrLagDetected:
-      'Whether the workout shows a normal delayed HR rise after power or pace increases rather than a sensor problem.',
-    steadyStateSegmentsAvailable:
-      'Whether there is enough sustained steady work after warm-up to support durability-style physiology checks.',
-    warmupExcludedMinutes:
-      'Minutes excluded from decoupling logic so warm-up kinetics do not create false positives.',
-    decouplingValid:
-      'Whether decoupling should be interpreted at all for this session based on duration and telemetry quality.',
-    decouplingEffective:
-      'The effective post-warm-up decoupling value used for debugging. Negative values can indicate efficiency gain.',
-    decouplingDirection:
-      'Classifies the session as positive drift, stable, or efficiency gain after excluding the warm-up phase.',
-    decouplingConfidence:
-      'Confidence in the decoupling reading based on workout duration and signal quality.',
-    sourceSemantics:
-      'Describes what the L/R balance channels likely represent: true left/right legs, human-vs-motor, or unknown.',
-    inversionSuspected:
-      'True when the balance channels appear reversed and need correction before interpretation.',
-    correctedLeftPct:
-      'Left-side percentage after any sanity correction or inversion handling has been applied.',
-    correctedRightPct:
-      'Right-side percentage after any sanity correction or inversion handling has been applied.',
-    interpretationMode:
-      'Whether L/R balance is used normally, corrected first, or disabled entirely.',
-    correctionReason: 'Short explanation for why L/R interpretation was corrected or disabled.',
-    detected:
-      'Whether ERG mode was detected from explicit metadata or a strong inferred trainer-control signature.',
-    confidence:
-      'Confidence level for the current diagnostic group, especially ERG and decoupling inference.',
-    source:
-      'Whether the ERG inference came from explicit metadata, heuristic inference, or remains unknown.',
-    powerControlMode:
-      'The likely trainer control mode: ERG, resistance/slope-style control, free ride, or unknown.',
-    reasons: 'Short reasons explaining why the system inferred the current ERG status.',
-    computedFrom: 'Inputs used to compute this fact payload for the current workout.',
-    unavailableInputs: 'Inputs that were missing, so some facts may be downgraded or unavailable.',
-    disabledInterpretations:
-      'Interpretations intentionally suppressed because the available data is not trustworthy enough.',
-    primaryArchetype: 'High-level workout intent classification used to drive the AI analysis.',
-    executionEnvironment:
-      'Execution environment determines whether pacing is athlete-driven, trainer-enforced, or treadmill-based.',
-    primaryMetric:
-      'The primary metric the AI should prioritize for interpreting execution quality.',
-    sessionSteadiness:
-      'Describes whether the session is steady, rolling, stochastic, or interval-based.',
-    hrArtifactSeverity: 'How severe the HR telemetry artifacts are if present.',
-    paceUsable: 'Whether pace should be trusted as a meaningful execution signal.',
-    gpsConfidence: 'Confidence in pace/GPS interpretation, mainly for running-style sessions.',
-    suppressions: 'Signals the AI is explicitly instructed not to interpret from this workout.',
-    planLinked: 'Whether this workout was linked to a planned session.',
-    adherenceAssessable:
-      'Whether planned-vs-actual adherence can be scored defensibly with the available data.',
-    adherenceReason: 'Explanation for why adherence is or is not assessable.',
-    completionPct: 'Compact summary of how much of the planned session was completed.',
-    durationVsPlanPct: 'Actual duration as a percentage of planned duration.',
-    workIntervalHitRate:
-      'Percentage of planned work intervals that landed near their intended target.',
-    recoveryHitRate: 'Percentage of planned recovery intervals that matched the expected target.',
-    targetOvershootPct:
-      'Average amount the athlete overshot planned targets when they went too hard.',
-    targetUndershootPct:
-      'Average amount the athlete undershot planned targets when they went too easy.',
-    structureMatched:
-      'Whether the actual session structure resembled the planned work/recovery pattern.',
-    executionClassification:
-      'High-level classification of how the session was executed relative to the plan.',
-    decouplingInterpretable: 'Whether classic decoupling is valid to discuss for this workout.',
-    decouplingReason: 'Explanation for why classic decoupling was suppressed or allowed.',
-    lateSessionFadePct:
-      'Late-session change in the primary workload signal, used as a durability marker.',
-    firstVsLastIntervalDeltaPct:
-      'Change between the first and last hard interval, used as a repeatability signal.',
-    recoveryTrendScore: 'Normalized score for short-term recovery behavior between efforts.',
-    executionStabilityScore:
-      'Normalized score for how consistently the athlete delivered the session.',
-    repeatabilityScore: 'Normalized score for interval-to-interval repeatability.',
-    dominantPowerZone: 'Power zone containing the largest share of the session.',
-    dominantHrZone: 'Heart-rate zone containing the largest share of the session.',
-    timeAboveThresholdPct: 'Share of the session spent above threshold-like intensity bins.',
-    cadenceDriftPct: 'Change in cadence between early and late parts of the session.',
-    cadenceStabilityScore: 'Normalized score for cadence consistency.',
-    torqueProfile: 'Simple cadence-based characterization of pedaling style for cycling workouts.',
-    pacingDriftPct: 'Change in running pace/speed between early and late parts of the session.',
-    suppressedMetrics: 'Metrics intentionally hidden from AI interpretation for safety.',
-    overallConfidence: 'Confidence level for the entire v2 fact payload.'
-  }
+  const analysisFactTooltips = computed<Record<string, string>>(() => ({
+    rpe: t.value('detail_fact_tip_rpe'),
+    sessionRpeLoad: t.value('detail_fact_tip_sessionRpeLoad'),
+    subjectiveObjectiveGap: t.value('detail_fact_tip_subjectiveObjectiveGap'),
+    musculoskeletalToll: t.value('detail_fact_tip_musculoskeletalToll'),
+    impactProfile: t.value('detail_fact_tip_impactProfile'),
+    analysisMode: t.value('detail_fact_tip_analysisMode'),
+    hrUsable: t.value('detail_fact_tip_hrUsable'),
+    hrZeroRatio: t.value('detail_fact_tip_hrZeroRatio'),
+    hrMissingRatio: t.value('detail_fact_tip_hrMissingRatio'),
+    hrArtifactFlag: t.value('detail_fact_tip_hrArtifactFlag'),
+    powerSourceType: t.value('detail_fact_tip_powerSourceType'),
+    powerAbsoluteUsable: t.value('detail_fact_tip_powerAbsoluteUsable'),
+    powerRelativeUsable: t.value('detail_fact_tip_powerRelativeUsable'),
+    lrBalanceUsable: t.value('detail_fact_tip_lrBalanceUsable'),
+    normalHrLagExpected: t.value('detail_fact_tip_normalHrLagExpected'),
+    normalHrLagDetected: t.value('detail_fact_tip_normalHrLagDetected'),
+    steadyStateSegmentsAvailable: t.value('detail_fact_tip_steadyStateSegmentsAvailable'),
+    warmupExcludedMinutes: t.value('detail_fact_tip_warmupExcludedMinutes'),
+    decouplingValid: t.value('detail_fact_tip_decouplingValid'),
+    decouplingEffective: t.value('detail_fact_tip_decouplingEffective'),
+    decouplingDirection: t.value('detail_fact_tip_decouplingDirection'),
+    decouplingConfidence: t.value('detail_fact_tip_decouplingConfidence'),
+    sourceSemantics: t.value('detail_fact_tip_sourceSemantics'),
+    inversionSuspected: t.value('detail_fact_tip_inversionSuspected'),
+    correctedLeftPct: t.value('detail_fact_tip_correctedLeftPct'),
+    correctedRightPct: t.value('detail_fact_tip_correctedRightPct'),
+    interpretationMode: t.value('detail_fact_tip_interpretationMode'),
+    correctionReason: t.value('detail_fact_tip_correctionReason'),
+    detected: t.value('detail_fact_tip_ergDetected'),
+    confidence: t.value('detail_fact_tip_confidence'),
+    source: t.value('detail_fact_tip_source'),
+    powerControlMode: t.value('detail_fact_tip_powerControlMode'),
+    reasons: t.value('detail_fact_tip_reasons'),
+    computedFrom: t.value('detail_fact_tip_computedFrom'),
+    unavailableInputs: t.value('detail_fact_tip_unavailableInputs'),
+    disabledInterpretations: t.value('detail_fact_tip_disabledInterpretations'),
+    primaryArchetype: t.value('detail_fact_tip_primaryArchetype'),
+    executionEnvironment: t.value('detail_fact_tip_executionEnvironment'),
+    primaryMetric: t.value('detail_fact_tip_primaryMetric'),
+    sessionSteadiness: t.value('detail_fact_tip_sessionSteadiness'),
+    hrArtifactSeverity: t.value('detail_fact_tip_hrArtifactSeverity'),
+    paceUsable: t.value('detail_fact_tip_paceUsable'),
+    gpsConfidence: t.value('detail_fact_tip_gpsConfidence'),
+    suppressions: t.value('detail_fact_tip_suppressions'),
+    planLinked: t.value('detail_fact_tip_planLinked'),
+    adherenceAssessable: t.value('detail_fact_tip_adherenceAssessable'),
+    adherenceReason: t.value('detail_fact_tip_adherenceReason'),
+    completionPct: t.value('detail_fact_tip_completionPct'),
+    durationVsPlanPct: t.value('detail_fact_tip_durationVsPlanPct'),
+    workIntervalHitRate: t.value('detail_fact_tip_workIntervalHitRate'),
+    recoveryHitRate: t.value('detail_fact_tip_recoveryHitRate'),
+    targetOvershootPct: t.value('detail_fact_tip_targetOvershootPct'),
+    targetUndershootPct: t.value('detail_fact_tip_targetUndershootPct'),
+    structureMatched: t.value('detail_fact_tip_structureMatched'),
+    executionClassification: t.value('detail_fact_tip_executionClassification'),
+    decouplingInterpretable: t.value('detail_fact_tip_decouplingInterpretable'),
+    decouplingReason: t.value('detail_fact_tip_decouplingReason'),
+    lateSessionFadePct: t.value('detail_fact_tip_lateSessionFadePct'),
+    firstVsLastIntervalDeltaPct: t.value('detail_fact_tip_firstVsLastIntervalDeltaPct'),
+    recoveryTrendScore: t.value('detail_fact_tip_recoveryTrendScore'),
+    executionStabilityScore: t.value('detail_fact_tip_executionStabilityScore'),
+    repeatabilityScore: t.value('detail_fact_tip_repeatabilityScore'),
+    dominantPowerZone: t.value('detail_fact_tip_dominantPowerZone'),
+    dominantHrZone: t.value('detail_fact_tip_dominantHrZone'),
+    timeAboveThresholdPct: t.value('detail_fact_tip_timeAboveThresholdPct'),
+    cadenceDriftPct: t.value('detail_fact_tip_cadenceDriftPct'),
+    cadenceStabilityScore: t.value('detail_fact_tip_cadenceStabilityScore'),
+    torqueProfile: t.value('detail_fact_tip_torqueProfile'),
+    pacingDriftPct: t.value('detail_fact_tip_pacingDriftPct'),
+    suppressedMetrics: t.value('detail_fact_tip_suppressedMetrics'),
+    overallConfidence: t.value('detail_fact_tip_overallConfidence')
+  }))
 
   const analysisFactsGroups = computed(() => {
     if (analysisFactsV2.value) {
       return [
         {
           key: 'guardrails',
-          label: 'Guardrails',
+          label: t.value('detail_fact_group_guardrails'),
           entries: [
             {
               key: 'analysisMode',
               path: 'guardrails.analysisMode',
-              label: 'Analysis Mode',
+              label: t.value('detail_fact_analysis_mode'),
               value: analysisFactsV2.value.guardrails.analysisMode
             },
             {
               key: 'primaryArchetype',
               path: 'guardrails.archetype.primaryArchetype',
-              label: 'Primary Archetype',
+              label: t.value('detail_fact_primary_archetype'),
               value: analysisFactsV2.value.guardrails.archetype.primaryArchetype
             },
             {
               key: 'executionEnvironment',
               path: 'guardrails.archetype.executionEnvironment',
-              label: 'Execution Environment',
+              label: t.value('detail_fact_execution_env'),
               value: analysisFactsV2.value.guardrails.archetype.executionEnvironment
             },
             {
               key: 'primaryMetric',
               path: 'guardrails.archetype.primaryMetric',
-              label: 'Primary Metric',
+              label: t.value('detail_fact_primary_metric'),
               value: analysisFactsV2.value.guardrails.archetype.primaryMetric
             },
             {
               key: 'sessionSteadiness',
               path: 'guardrails.archetype.sessionSteadiness',
-              label: 'Session Steadiness',
+              label: t.value('detail_fact_steadiness'),
               value: analysisFactsV2.value.guardrails.archetype.sessionSteadiness
             },
             {
               key: 'hrUsable',
               path: 'guardrails.telemetry.hrUsable',
-              label: 'HR Usable',
+              label: t.value('detail_fact_hr_usable'),
               value: analysisFactsV2.value.guardrails.telemetry.hrUsable
             },
             {
               key: 'hrArtifactSeverity',
               path: 'guardrails.telemetry.hrArtifactSeverity',
-              label: 'HR Artifact Severity',
+              label: t.value('detail_fact_hr_artifact_severity'),
               value: analysisFactsV2.value.guardrails.telemetry.hrArtifactSeverity
             },
             {
               key: 'powerSourceType',
               path: 'guardrails.telemetry.powerSourceType',
-              label: 'Power Source Type',
+              label: t.value('detail_fact_power_source_type'),
               value: analysisFactsV2.value.guardrails.telemetry.powerSourceType
             },
             {
               key: 'paceUsable',
               path: 'guardrails.telemetry.paceUsable',
-              label: 'Pace Usable',
+              label: t.value('detail_fact_pace_usable'),
               value: analysisFactsV2.value.guardrails.telemetry.paceUsable
             },
             {
               key: 'gpsConfidence',
               path: 'guardrails.telemetry.gpsConfidence',
-              label: 'GPS Confidence',
+              label: t.value('detail_fact_gps_confidence'),
               value: analysisFactsV2.value.guardrails.telemetry.gpsConfidence
             },
             {
               key: 'lrBalanceUsable',
               path: 'guardrails.telemetry.lrBalanceUsable',
-              label: 'L/R Balance Usable',
+              label: t.value('detail_fact_lr_usable'),
               value: analysisFactsV2.value.guardrails.telemetry.lrBalanceUsable
             },
             {
               key: 'detected',
               path: 'guardrails.erg.detected',
-              label: 'ERG Detected',
+              label: t.value('detail_fact_erg_detected'),
               value: analysisFactsV2.value.guardrails.erg.detected
             },
             {
               key: 'powerControlMode',
               path: 'guardrails.erg.powerControlMode',
-              label: 'Power Control Mode',
+              label: t.value('detail_fact_power_control'),
               value: analysisFactsV2.value.guardrails.erg.powerControlMode
             },
             {
               key: 'suppressions',
               path: 'guardrails.suppressions',
-              label: 'Suppressions',
+              label: t.value('detail_fact_suppressions'),
               value: analysisFactsV2.value.guardrails.suppressions
             }
           ]
         },
         {
           key: 'adherence',
-          label: 'Adherence',
+          label: t.value('detail_fact_group_adherence'),
           entries: [
             {
               key: 'planLinked',
               path: 'adherence.planLinked',
-              label: 'Plan Linked',
+              label: t.value('detail_fact_plan_linked'),
               value: analysisFactsV2.value.adherence.planLinked
             },
             {
               key: 'adherenceAssessable',
               path: 'adherence.adherenceAssessable',
-              label: 'Adherence Assessable',
+              label: t.value('detail_fact_adherence_assessable'),
               value: analysisFactsV2.value.adherence.adherenceAssessable
             },
             {
               key: 'adherenceReason',
               path: 'adherence.adherenceReason',
-              label: 'Adherence Reason',
+              label: t.value('detail_fact_adherence_reason'),
               value: analysisFactsV2.value.adherence.adherenceReason
             },
             {
               key: 'completionPct',
               path: 'adherence.completionPct',
-              label: 'Completion %',
+              label: t.value('detail_fact_completion'),
               value: analysisFactsV2.value.adherence.completionPct
             },
             {
               key: 'durationVsPlanPct',
               path: 'adherence.durationVsPlanPct',
-              label: 'Duration vs Plan %',
+              label: t.value('detail_fact_duration_vs_plan'),
               value: analysisFactsV2.value.adherence.durationVsPlanPct
             },
             {
               key: 'workIntervalHitRate',
               path: 'adherence.workIntervalHitRate',
-              label: 'Work Interval Hit Rate',
+              label: t.value('detail_fact_work_hit_rate'),
               value: analysisFactsV2.value.adherence.workIntervalHitRate
             },
             {
               key: 'recoveryHitRate',
               path: 'adherence.recoveryHitRate',
-              label: 'Recovery Hit Rate',
+              label: t.value('detail_fact_recovery_hit_rate'),
               value: analysisFactsV2.value.adherence.recoveryHitRate
             },
             {
               key: 'targetOvershootPct',
               path: 'adherence.targetOvershootPct',
-              label: 'Target Overshoot %',
+              label: t.value('detail_fact_overshoot'),
               value: analysisFactsV2.value.adherence.targetOvershootPct
             },
             {
               key: 'targetUndershootPct',
               path: 'adherence.targetUndershootPct',
-              label: 'Target Undershoot %',
+              label: t.value('detail_fact_undershoot'),
               value: analysisFactsV2.value.adherence.targetUndershootPct
             },
             {
               key: 'structureMatched',
               path: 'adherence.structureMatched',
-              label: 'Structure Matched',
+              label: t.value('detail_fact_structure_matched'),
               value: analysisFactsV2.value.adherence.structureMatched
             },
             {
               key: 'executionClassification',
               path: 'adherence.executionClassification',
-              label: 'Execution Classification',
+              label: t.value('detail_fact_execution_class'),
               value: analysisFactsV2.value.adherence.executionClassification
             }
           ]
         },
         {
           key: 'performanceSignals',
-          label: 'Performance Signals',
+          label: t.value('detail_fact_group_signals'),
           entries: [
             {
               key: 'decouplingInterpretable',
               path: 'performanceSignals.decoupling.interpretable',
-              label: 'Decoupling Interpretable',
+              label: t.value('detail_fact_decoupling_interpretable'),
               value: analysisFactsV2.value.performanceSignals.decoupling.interpretable
             },
             {
               key: 'decouplingReason',
               path: 'performanceSignals.decoupling.reason',
-              label: 'Decoupling Reason',
+              label: t.value('detail_fact_decoupling_reason'),
               value: analysisFactsV2.value.performanceSignals.decoupling.reason
             },
             {
               key: 'decouplingEffective',
               path: 'performanceSignals.decoupling.effective',
-              label: 'Decoupling Effective',
+              label: t.value('detail_fact_decoupling_effective'),
               value: analysisFactsV2.value.performanceSignals.decoupling.effective
             },
             {
               key: 'decouplingDirection',
               path: 'performanceSignals.decoupling.direction',
-              label: 'Decoupling Direction',
+              label: t.value('detail_fact_decoupling_direction'),
               value: analysisFactsV2.value.performanceSignals.decoupling.direction
             },
             {
               key: 'lateSessionFadePct',
               path: 'performanceSignals.durability.lateSessionFadePct',
-              label: 'Late Session Fade %',
+              label: t.value('detail_fact_late_fade'),
               value: analysisFactsV2.value.performanceSignals.durability.lateSessionFadePct
             },
             {
               key: 'firstVsLastIntervalDeltaPct',
               path: 'performanceSignals.durability.firstVsLastIntervalDeltaPct',
-              label: 'First vs Last Interval Delta %',
+              label: t.value('detail_fact_first_last_delta'),
               value: analysisFactsV2.value.performanceSignals.durability.firstVsLastIntervalDeltaPct
             },
             {
               key: 'recoveryTrendScore',
               path: 'performanceSignals.durability.recoveryTrendScore',
-              label: 'Recovery Trend Score',
+              label: t.value('detail_fact_recovery_trend'),
               value: analysisFactsV2.value.performanceSignals.durability.recoveryTrendScore
             },
             {
               key: 'executionStabilityScore',
               path: 'performanceSignals.durability.executionStabilityScore',
-              label: 'Execution Stability Score',
+              label: t.value('detail_fact_execution_stability'),
               value: analysisFactsV2.value.performanceSignals.durability.executionStabilityScore
             },
             {
               key: 'repeatabilityScore',
               path: 'performanceSignals.durability.repeatabilityScore',
-              label: 'Repeatability Score',
+              label: t.value('detail_fact_repeatability'),
               value: analysisFactsV2.value.performanceSignals.durability.repeatabilityScore
             },
             {
               key: 'dominantPowerZone',
               path: 'performanceSignals.zones.dominantPowerZone',
-              label: 'Dominant Power Zone',
+              label: t.value('detail_fact_dominant_power_zone'),
               value: analysisFactsV2.value.performanceSignals.zones.dominantPowerZone
             },
             {
               key: 'dominantHrZone',
               path: 'performanceSignals.zones.dominantHrZone',
-              label: 'Dominant HR Zone',
+              label: t.value('detail_fact_dominant_hr_zone'),
               value: analysisFactsV2.value.performanceSignals.zones.dominantHrZone
             },
             {
               key: 'timeAboveThresholdPct',
               path: 'performanceSignals.zones.timeAboveThresholdPct',
-              label: 'Time Above Threshold %',
+              label: t.value('detail_fact_time_above_threshold'),
               value: analysisFactsV2.value.performanceSignals.zones.timeAboveThresholdPct
             },
             {
               key: 'cadenceDriftPct',
               path: 'performanceSignals.sportSpecific.cadenceDriftPct',
-              label: 'Cadence Drift %',
+              label: t.value('detail_fact_cadence_drift'),
               value: analysisFactsV2.value.performanceSignals.sportSpecific.cadenceDriftPct
             },
             {
               key: 'cadenceStabilityScore',
               path: 'performanceSignals.sportSpecific.cadenceStabilityScore',
-              label: 'Cadence Stability Score',
+              label: t.value('detail_fact_cadence_stability'),
               value: analysisFactsV2.value.performanceSignals.sportSpecific.cadenceStabilityScore
             },
             {
               key: 'torqueProfile',
               path: 'performanceSignals.sportSpecific.torqueProfile',
-              label: 'Torque Profile',
+              label: t.value('detail_fact_torque_profile'),
               value: analysisFactsV2.value.performanceSignals.sportSpecific.torqueProfile
             },
             {
               key: 'pacingDriftPct',
               path: 'performanceSignals.sportSpecific.pacingDriftPct',
-              label: 'Pacing Drift %',
+              label: t.value('detail_fact_pacing_drift'),
               value: analysisFactsV2.value.performanceSignals.sportSpecific.pacingDriftPct
             }
           ]
         },
         {
           key: 'confidence',
-          label: 'Confidence',
+          label: t.value('detail_fact_group_confidence'),
           entries: [
             {
               key: 'overallConfidence',
               path: 'confidence.overall',
-              label: 'Overall Confidence',
+              label: t.value('detail_fact_overall_confidence'),
               value: analysisFactsV2.value.confidence.overall
             },
             {
               key: 'computedFrom',
               path: 'confidence.debugMeta.computedFrom',
-              label: 'Computed From',
+              label: t.value('detail_fact_computed_from'),
               value: analysisFactsV2.value.confidence.debugMeta.computedFrom
             },
             {
               key: 'unavailableInputs',
               path: 'confidence.debugMeta.unavailableInputs',
-              label: 'Unavailable Inputs',
+              label: t.value('detail_fact_unavailable_inputs'),
               value: analysisFactsV2.value.confidence.debugMeta.unavailableInputs
             },
             {
               key: 'suppressedMetrics',
               path: 'confidence.debugMeta.suppressedMetrics',
-              label: 'Suppressed Metrics',
+              label: t.value('detail_fact_suppressed_metrics'),
               value: analysisFactsV2.value.confidence.debugMeta.suppressedMetrics
             }
           ]
@@ -4387,7 +4361,7 @@
     return [
       {
         key: 'subjective',
-        label: 'Subjective',
+        label: t.value('detail_fact_group_subjective'),
         entries: [
           {
             key: 'rpe',
@@ -4398,181 +4372,181 @@
           {
             key: 'sessionRpeLoad',
             path: 'subjective.sessionRpeLoad',
-            label: 'Session RPE Load',
+            label: t.value('detail_fact_session_rpe_load'),
             value: analysisFacts.value.subjective.sessionRpeLoad
           },
           {
             key: 'subjectiveObjectiveGap',
             path: 'subjective.subjectiveObjectiveGap',
-            label: 'Subjective vs Objective Gap',
+            label: t.value('detail_fact_subjective_gap'),
             value: analysisFacts.value.subjective.subjectiveObjectiveGap
           },
           {
             key: 'musculoskeletalToll',
             path: 'subjective.musculoskeletalToll',
-            label: 'Musculoskeletal Toll',
+            label: t.value('detail_fact_musculoskeletal'),
             value: analysisFacts.value.subjective.musculoskeletalToll
           },
           {
             key: 'impactProfile',
             path: 'subjective.impactProfile',
-            label: 'Impact Profile',
+            label: t.value('detail_fact_impact_profile'),
             value: analysisFacts.value.subjective.impactProfile
           }
         ]
       },
       {
         key: 'telemetry',
-        label: 'Telemetry',
+        label: t.value('detail_fact_group_telemetry'),
         entries: [
           {
             key: 'analysisMode',
             path: 'telemetry.analysisMode',
-            label: 'Analysis Mode',
+            label: t.value('detail_fact_analysis_mode'),
             value: analysisFacts.value.telemetry.analysisMode
           },
           {
             key: 'hrUsable',
             path: 'telemetry.hrUsable',
-            label: 'HR Usable',
+            label: t.value('detail_fact_hr_usable'),
             value: analysisFacts.value.telemetry.hrUsable
           },
           {
             key: 'hrZeroRatio',
             path: 'telemetry.hrZeroRatio',
-            label: 'HR Zero Ratio',
+            label: t.value('detail_fact_hr_zero_ratio'),
             value: analysisFacts.value.telemetry.hrZeroRatio
           },
           {
             key: 'hrMissingRatio',
             path: 'telemetry.hrMissingRatio',
-            label: 'HR Missing Ratio',
+            label: t.value('detail_fact_hr_missing_ratio'),
             value: analysisFacts.value.telemetry.hrMissingRatio
           },
           {
             key: 'hrArtifactFlag',
             path: 'telemetry.hrArtifactFlag',
-            label: 'HR Artifact Flag',
+            label: t.value('detail_fact_hr_artifact_flag'),
             value: analysisFacts.value.telemetry.hrArtifactFlag
           },
           {
             key: 'powerSourceType',
             path: 'telemetry.powerSourceType',
-            label: 'Power Source Type',
+            label: t.value('detail_fact_power_source_type'),
             value: analysisFacts.value.telemetry.powerSourceType
           },
           {
             key: 'powerAbsoluteUsable',
             path: 'telemetry.powerAbsoluteUsable',
-            label: 'Power Absolute Usable',
+            label: t.value('detail_fact_power_absolute'),
             value: analysisFacts.value.telemetry.powerAbsoluteUsable
           },
           {
             key: 'powerRelativeUsable',
             path: 'telemetry.powerRelativeUsable',
-            label: 'Power Relative Usable',
+            label: t.value('detail_fact_power_relative'),
             value: analysisFacts.value.telemetry.powerRelativeUsable
           },
           {
             key: 'lrBalanceUsable',
             path: 'telemetry.lrBalanceUsable',
-            label: 'L/R Balance Usable',
+            label: t.value('detail_fact_lr_usable'),
             value: analysisFacts.value.telemetry.lrBalanceUsable
           }
         ]
       },
       {
         key: 'physiology',
-        label: 'Physiology',
+        label: t.value('detail_fact_group_physiology'),
         entries: [
           {
             key: 'normalHrLagExpected',
             path: 'physiology.normalHrLagExpected',
-            label: 'Normal HR Lag Expected',
+            label: t.value('detail_fact_hr_lag_expected'),
             value: analysisFacts.value.physiology.normalHrLagExpected
           },
           {
             key: 'normalHrLagDetected',
             path: 'physiology.normalHrLagDetected',
-            label: 'Normal HR Lag Detected',
+            label: t.value('detail_fact_hr_lag_detected'),
             value: analysisFacts.value.physiology.normalHrLagDetected
           },
           {
             key: 'steadyStateSegmentsAvailable',
             path: 'physiology.steadyStateSegmentsAvailable',
-            label: 'Steady-State Segments',
+            label: t.value('detail_fact_steady_segments'),
             value: analysisFacts.value.physiology.steadyStateSegmentsAvailable
           },
           {
             key: 'warmupExcludedMinutes',
             path: 'physiology.warmupExcludedMinutes',
-            label: 'Warmup Excluded Minutes',
+            label: t.value('detail_fact_warmup_excluded'),
             value: analysisFacts.value.physiology.warmupExcludedMinutes
           },
           {
             key: 'decouplingValid',
             path: 'physiology.decouplingValid',
-            label: 'Decoupling Valid',
+            label: t.value('detail_fact_decoupling_valid'),
             value: analysisFacts.value.physiology.decouplingValid
           },
           {
             key: 'decouplingEffective',
             path: 'physiology.decouplingEffective',
-            label: 'Decoupling Effective',
+            label: t.value('detail_fact_decoupling_effective'),
             value: analysisFacts.value.physiology.decouplingEffective
           },
           {
             key: 'decouplingDirection',
             path: 'physiology.decouplingDirection',
-            label: 'Decoupling Direction',
+            label: t.value('detail_fact_decoupling_direction'),
             value: analysisFacts.value.physiology.decouplingDirection
           },
           {
             key: 'decouplingConfidence',
             path: 'physiology.decouplingConfidence',
-            label: 'Decoupling Confidence',
+            label: t.value('detail_fact_decoupling_confidence'),
             value: analysisFacts.value.physiology.decouplingConfidence
           }
         ]
       },
       {
         key: 'lrBalance',
-        label: 'L/R Balance',
+        label: t.value('detail_fact_group_lr'),
         entries: [
           {
             key: 'sourceSemantics',
             path: 'lrBalance.sourceSemantics',
-            label: 'Source Semantics',
+            label: t.value('detail_fact_source_semantics'),
             value: analysisFacts.value.lrBalance.sourceSemantics
           },
           {
             key: 'inversionSuspected',
             path: 'lrBalance.inversionSuspected',
-            label: 'Inversion Suspected',
+            label: t.value('detail_fact_inversion_suspected'),
             value: analysisFacts.value.lrBalance.inversionSuspected
           },
           {
             key: 'correctedLeftPct',
             path: 'lrBalance.correctedLeftPct',
-            label: 'Corrected Left %',
+            label: t.value('detail_fact_corrected_left'),
             value: analysisFacts.value.lrBalance.correctedLeftPct
           },
           {
             key: 'correctedRightPct',
             path: 'lrBalance.correctedRightPct',
-            label: 'Corrected Right %',
+            label: t.value('detail_fact_corrected_right'),
             value: analysisFacts.value.lrBalance.correctedRightPct
           },
           {
             key: 'interpretationMode',
             path: 'lrBalance.interpretationMode',
-            label: 'Interpretation Mode',
+            label: t.value('detail_fact_interpretation_mode'),
             value: analysisFacts.value.lrBalance.interpretationMode
           },
           {
             key: 'correctionReason',
             path: 'lrBalance.correctionReason',
-            label: 'Correction Reason',
+            label: t.value('detail_fact_correction_reason'),
             value: analysisFacts.value.lrBalance.correctionReason
           }
         ]
@@ -4584,55 +4558,55 @@
           {
             key: 'detected',
             path: 'erg.detected',
-            label: 'Detected',
+            label: t.value('detail_fact_group_detected'),
             value: analysisFacts.value.erg.detected
           },
           {
             key: 'confidence',
             path: 'erg.confidence',
-            label: 'Confidence',
+            label: t.value('detail_fact_group_confidence'),
             value: analysisFacts.value.erg.confidence
           },
           {
             key: 'source',
             path: 'erg.source',
-            label: 'Source',
+            label: t.value('detail_fact_source'),
             value: analysisFacts.value.erg.source
           },
           {
             key: 'powerControlMode',
             path: 'erg.powerControlMode',
-            label: 'Power Control Mode',
+            label: t.value('detail_fact_power_control'),
             value: analysisFacts.value.erg.powerControlMode
           },
           {
             key: 'reasons',
             path: 'erg.reasons',
-            label: 'Reasons',
+            label: t.value('detail_fact_reasons'),
             value: analysisFacts.value.erg.reasons
           }
         ]
       },
       {
         key: 'debugMeta',
-        label: 'Debug Meta',
+        label: t.value('detail_fact_group_debug'),
         entries: [
           {
             key: 'computedFrom',
             path: 'debugMeta.computedFrom',
-            label: 'Computed From',
+            label: t.value('detail_fact_computed_from'),
             value: analysisFacts.value.debugMeta.computedFrom
           },
           {
             key: 'unavailableInputs',
             path: 'debugMeta.unavailableInputs',
-            label: 'Unavailable Inputs',
+            label: t.value('detail_fact_unavailable_inputs'),
             value: analysisFacts.value.debugMeta.unavailableInputs
           },
           {
             key: 'disabledInterpretations',
             path: 'debugMeta.disabledInterpretations',
-            label: 'Disabled Interpretations',
+            label: t.value('detail_fact_disabled_interpretations'),
             value: analysisFacts.value.debugMeta.disabledInterpretations
           }
         ]
@@ -4641,10 +4615,10 @@
   })
 
   function formatFactValue(value: unknown) {
-    if (value === null || value === undefined || value === '') return 'Unavailable'
-    if (typeof value === 'boolean') return value ? 'Yes' : 'No'
+    if (value === null || value === undefined || value === '') return t.value('detail_unavailable')
+    if (typeof value === 'boolean') return value ? t.value('trainer_yes') : t.value('trainer_no')
     if (typeof value === 'number') return Number.isInteger(value) ? String(value) : value.toFixed(2)
-    if (Array.isArray(value)) return value.length > 0 ? value.join(', ') : 'None'
+    if (Array.isArray(value)) return value.length > 0 ? value.join(', ') : t.value('detail_none')
     return String(value)
   }
 
@@ -4661,22 +4635,22 @@
       return [
         {
           key: 'hrUsable',
-          label: 'HR Usable',
+          label: t.value('detail_fact_hr_usable'),
           value: analysisFactsV2.value.guardrails.telemetry.hrUsable
         },
         {
           key: 'primaryArchetype',
-          label: 'Archetype',
+          label: t.value('detail_fact_archetype'),
           value: analysisFactsV2.value.guardrails.archetype.primaryArchetype
         },
         {
           key: 'executionClassification',
-          label: 'Execution',
+          label: t.value('detail_fact_execution'),
           value: analysisFactsV2.value.adherence.executionClassification
         },
         {
           key: 'decouplingInterpretable',
-          label: 'Decoupling',
+          label: t.value('detail_fact_decoupling'),
           value: analysisFactsV2.value.performanceSignals.decoupling.interpretable
         }
       ]
@@ -4686,17 +4660,17 @@
     return [
       {
         key: 'hrUsable',
-        label: 'HR Usable',
+        label: t.value('detail_fact_hr_usable'),
         value: analysisFacts.value.telemetry.hrUsable
       },
       {
         key: 'analysisMode',
-        label: 'Analysis Mode',
+        label: t.value('detail_fact_analysis_mode'),
         value: analysisFacts.value.telemetry.analysisMode
       },
       {
         key: 'lrMode',
-        label: 'L/R Mode',
+        label: t.value('detail_fact_lr_mode'),
         value: analysisFacts.value.lrBalance.interpretationMode
       }
     ]
@@ -4717,7 +4691,10 @@
 
   function getPromptDecision(path: string) {
     return (
-      promptDecisions.value[path] || { include: false, reason: 'No prompt decision available.' }
+      promptDecisions.value[path] || {
+        include: false,
+        reason: t.value('detail_no_prompt_decision')
+      }
     )
   }
 
@@ -4937,12 +4914,14 @@
       metrics.push({
         key: 'duration',
         label: t.value('metrics_duration'),
+        metricKey: 'Duration',
         value: formatDuration(workout.value.durationSec)
       })
     if (workout.value.distance)
       metrics.push({
         key: 'distance',
         label: t.value('metrics_distance'),
+        metricKey: 'Distance',
         value: formatDistance(workout.value.distance)
       })
 
@@ -4951,18 +4930,21 @@
       metrics.push({
         key: 'tss',
         label: t.value('metrics_tss'),
+        metricKey: 'TSS',
         value: workout.value.tss.toFixed(1)
       })
     if (workout.value.intensity)
       metrics.push({
         key: 'intensity',
-        label: 'Intensity (IF)',
+        label: t.value('detail_intensity_if'),
+        metricKey: 'Intensity (IF)',
         value: workout.value.intensity.toFixed(2)
       })
     if (workout.value.trainingLoad)
       metrics.push({
         key: 'load',
-        label: 'Training Load',
+        label: t.value('detail_training_load'),
+        metricKey: 'Training Load',
         value: workout.value.trainingLoad.toFixed(0)
       })
 
@@ -4971,12 +4953,14 @@
       metrics.push({
         key: 'avgHr',
         label: t.value('metrics_avg_hr'),
+        metricKey: 'Avg HR',
         value: `${workout.value.averageHr} bpm`
       })
     if (workout.value.maxHr)
       metrics.push({
         key: 'maxHr',
         label: t.value('metrics_max_hr'),
+        metricKey: 'Max HR',
         value: `${workout.value.maxHr} bpm`
       })
 
@@ -4985,30 +4969,35 @@
       metrics.push({
         key: 'avgWatts',
         label: t.value('metrics_avg_power'),
+        metricKey: 'Avg Power',
         value: `${workout.value.averageWatts}W`
       })
     if (workout.value.maxWatts)
       metrics.push({
         key: 'maxWatts',
         label: t.value('metrics_max_power'),
+        metricKey: 'Max Power',
         value: `${workout.value.maxWatts}W`
       })
     if (workout.value.normalizedPower)
       metrics.push({
         key: 'np',
         label: t.value('metrics_np'),
+        metricKey: 'NP',
         value: `${workout.value.normalizedPower}W`
       })
     if (workout.value.variabilityIndex)
       metrics.push({
         key: 'vi',
-        label: 'Variability Index (VI)',
+        label: t.value('detail_vi'),
+        metricKey: 'Variability Index (VI)',
         value: workout.value.variabilityIndex.toFixed(2)
       })
     if (workout.value.efficiencyFactor)
       metrics.push({
         key: 'ef',
-        label: 'Efficiency Factor (EF)',
+        label: t.value('detail_ef'),
+        metricKey: 'Efficiency Factor (EF)',
         value: workout.value.efficiencyFactor.toFixed(2)
       })
 
@@ -5017,40 +5006,57 @@
       metrics.push({
         key: 'cadence',
         label: t.value('metrics_avg_cadence'),
+        metricKey: 'Avg Cadence',
         value: `${workout.value.averageCadence} rpm`
       })
     if (workout.value.calories)
       metrics.push({
         key: 'calories',
         label: t.value('metrics_calories'),
+        metricKey: 'Calories',
         value: `${workout.value.calories} kcal`
       })
     if (workout.value.elevationGain)
       metrics.push({
         key: 'elevation',
         label: t.value('metrics_elevation'),
+        metricKey: 'Elevation',
         value: formatElevation(workout.value.elevationGain)
       })
     if (workout.value.kilojoules)
-      metrics.push({ key: 'kj', label: 'Work (kJ)', value: `${workout.value.kilojoules} kJ` })
+      metrics.push({
+        key: 'kj',
+        label: t.value('detail_work_kj'),
+        metricKey: 'Work (kJ)',
+        value: `${workout.value.kilojoules} kJ`
+      })
     if (workout.value.strainScore)
       metrics.push({
         key: 'strain',
-        label: 'Strain Score',
+        label: t.value('detail_strain_score'),
+        metricKey: 'Strain Score',
         value: workout.value.strainScore.toFixed(1)
       })
     if (workout.value.hrLoad)
-      metrics.push({ key: 'hrLoad', label: 'HR Load', value: workout.value.hrLoad.toFixed(0) })
+      metrics.push({
+        key: 'hrLoad',
+        label: t.value('detail_hr_load'),
+        metricKey: 'HR Load',
+        value: workout.value.hrLoad.toFixed(0)
+      })
     if (workout.value.workAboveFtp)
       metrics.push({
         key: 'workAboveFtp',
         label: t.value('metrics_work') + ' > FTP',
+        metricKey: 'Work > FTP',
+        metricKey: 'Work',
         value: `${(workout.value.workAboveFtp / 1000).toFixed(1)} kJ`
       })
     if (workout.value.wBalDepletion)
       metrics.push({
         key: 'wBal',
-        label: "W' Bal Depletion",
+        label: t.value('detail_wbal_depletion'),
+        metricKey: "W' Bal Depletion",
         value: `${(workout.value.wBalDepletion / 1000).toFixed(1)} kJ`
       })
     if (workout.value.wPrime)
@@ -5063,25 +5069,51 @@
       metrics.push({
         key: 'carbs',
         label: t.value('metrics_carbs'),
+        metricKey: 'Carbs Used',
         value: `${workout.value.carbsUsed} g`
       })
 
     // Training status
     if (workout.value.ctl)
-      metrics.push({ key: 'ctl', label: 'CTL (Fitness)', value: workout.value.ctl.toFixed(1) })
+      metrics.push({
+        key: 'ctl',
+        label: t.value('detail_ctl_fitness'),
+        metricKey: 'CTL (Fitness)',
+        value: workout.value.ctl.toFixed(1)
+      })
     if (workout.value.atl)
-      metrics.push({ key: 'atl', label: 'ATL (Fatigue)', value: workout.value.atl.toFixed(1) })
+      metrics.push({
+        key: 'atl',
+        label: t.value('detail_atl_fatigue'),
+        metricKey: 'ATL (Fatigue)',
+        value: workout.value.atl.toFixed(1)
+      })
     if (workout.value.ftp)
-      metrics.push({ key: 'ftp', label: 'FTP at Time', value: `${workout.value.ftp}W` })
+      metrics.push({
+        key: 'ftp',
+        label: t.value('detail_ftp_at_time'),
+        metricKey: 'FTP at Time',
+        value: `${workout.value.ftp}W`
+      })
 
     // Subjective metrics
     if (workout.value.rpe)
       metrics.push({ key: 'rpe', label: 'RPE', value: `${workout.value.rpe}/10` })
     if (workout.value.sessionRpe)
-      metrics.push({ key: 'srpe', label: 'Session RPE', value: `${workout.value.sessionRpe}` })
+      metrics.push({
+        key: 'srpe',
+        label: t.value('detail_session_rpe'),
+        metricKey: 'Session RPE',
+        value: `${workout.value.sessionRpe}`
+      })
     // Standardized feel scale is 1-5 (1=Weak, 5=Strong)
     if (workout.value.feel)
-      metrics.push({ key: 'feel', label: 'Feel', value: `${workout.value.feel}/5` })
+      metrics.push({
+        key: 'feel',
+        label: t.value('detail_feel'),
+        metricKey: 'Feel',
+        value: `${workout.value.feel}/5`
+      })
     if (workout.value.trimp)
       metrics.push({ key: 'trimp', label: 'TRIMP', value: `${workout.value.trimp}` })
 
@@ -5090,6 +5122,7 @@
       metrics.push({
         key: 'temp',
         label: t.value('metrics_temp'),
+        metricKey: 'Avg Temp',
         value: formatTemperature(
           workout.value.avgTemp,
           userStore.profile?.temperatureUnits || 'Celsius'
@@ -5099,6 +5132,7 @@
       metrics.push({
         key: 'trainer',
         label: t.value('trainer_indoor'),
+        metricKey: 'Indoor Trainer',
         value: workout.value.trainer ? t.value('trainer_yes') : t.value('trainer_no')
       })
 
@@ -5107,7 +5141,8 @@
       if (sessionSummary.totalElapsedTime !== null && sessionSummary.totalElapsedTime !== undefined)
         metrics.push({
           key: 'fitTotalElapsedTime',
-          label: 'Elapsed Time',
+          label: t.value('detail_elapsed_time'),
+          metricKey: 'Elapsed Time',
           value: formatDuration(Math.round(sessionSummary.totalElapsedTime)),
           source: 'fit'
         })
@@ -5115,7 +5150,8 @@
       if (sessionSummary.totalTimerTime !== null && sessionSummary.totalTimerTime !== undefined)
         metrics.push({
           key: 'fitTotalTimerTime',
-          label: 'Timer Time',
+          label: t.value('detail_timer_time'),
+          metricKey: 'Timer Time',
           value: formatDuration(Math.round(sessionSummary.totalTimerTime)),
           source: 'fit'
         })
@@ -5124,6 +5160,7 @@
         metrics.push({
           key: 'fitTotalDistance',
           label: t.value('metrics_distance'),
+          metricKey: 'Distance',
           value: formatDistance(sessionSummary.totalDistance),
           source: 'fit'
         })
@@ -5131,7 +5168,8 @@
       if (sessionSummary.totalAscent !== null && sessionSummary.totalAscent !== undefined)
         metrics.push({
           key: 'fitTotalAscent',
-          label: 'Total Ascent',
+          label: t.value('detail_total_ascent'),
+          metricKey: 'Total Ascent',
           value: formatElevation(sessionSummary.totalAscent),
           source: 'fit'
         })
@@ -5139,7 +5177,8 @@
       if (sessionSummary.totalDescent !== null && sessionSummary.totalDescent !== undefined)
         metrics.push({
           key: 'fitTotalDescent',
-          label: 'Total Descent',
+          label: t.value('detail_total_descent'),
+          metricKey: 'Total Descent',
           value: formatElevation(sessionSummary.totalDescent),
           source: 'fit'
         })
@@ -5148,6 +5187,7 @@
         metrics.push({
           key: 'fitTotalCalories',
           label: t.value('metrics_calories'),
+          metricKey: 'Calories',
           value: `${Math.round(sessionSummary.totalCalories)} kcal`,
           source: 'fit'
         })
@@ -5160,6 +5200,7 @@
         metrics.push({
           key: 'fitAvgPower',
           label: t.value('metrics_avg_power'),
+          metricKey: 'Avg Power',
           value: `${Math.round(sessionSummary.avgPower)}W`,
           source: 'fit'
         })
@@ -5172,6 +5213,7 @@
         metrics.push({
           key: 'fitMaxPower',
           label: t.value('metrics_max_power'),
+          metricKey: 'Max Power',
           value: `${Math.round(sessionSummary.maxPower)}W`,
           source: 'fit'
         })
@@ -5184,6 +5226,7 @@
         metrics.push({
           key: 'fitMaxHr',
           label: t.value('metrics_max_hr'),
+          metricKey: 'Max HR',
           value: `${Math.round(sessionSummary.maxHeartRate)} bpm`,
           source: 'fit'
         })
@@ -5195,6 +5238,7 @@
         metrics.push({
           key: 'fitTss',
           label: t.value('metrics_tss'),
+          metricKey: 'TSS',
           value: Number(sessionSummary.trainingStressScore).toFixed(1),
           source: 'fit'
         })
@@ -5208,41 +5252,41 @@
     if (!workout.value || !workout.value.streams) return []
     const streams = []
     const isRideWorkout = isRideWorkoutType(workout.value.type)
-    const velocityLabel = isRideWorkout ? 'Speed' : 'Velocity'
+    const velocityLabel = isRideWorkout ? t.value('detail_speed') : t.value('detail_velocity')
     const velocityUnit = isRideWorkout
       ? getVelocityUnitLabel(userStore.profile?.distanceUnits || 'Kilometers')
       : 'm/s'
 
     // Define stream metadata
     const streamMetadata: Record<string, { label: string; color: string; unit: string }> = {
-      time: { label: 'Time', color: '#9ca3af', unit: 's' },
+      time: { label: t.value('detail_time'), color: '#9ca3af', unit: 's' },
       distance: {
         label: t.value('metrics_distance'),
         color: '#6b7280',
         unit: userStore.distanceUnitLabel
       },
       velocity: { label: velocityLabel, color: '#3b82f6', unit: velocityUnit },
-      heartrate: { label: 'Heart Rate', color: '#ef4444', unit: 'bpm' },
-      cadence: { label: 'Cadence', color: '#f59e0b', unit: 'rpm' },
+      heartrate: { label: t.value('detail_heart_rate'), color: '#ef4444', unit: 'bpm' },
+      cadence: { label: t.value('detail_cadence'), color: '#f59e0b', unit: 'rpm' },
       watts: { label: t.value('metrics_avg_power'), color: '#8b5cf6', unit: 'W' },
       altitude: {
-        label: 'Altitude',
+        label: t.value('detail_altitude'),
         color: '#10b981',
         unit: getElevationUnitLabel(userStore.profile?.distanceUnits || 'Kilometers')
       },
       latlng: { label: 'GPS', color: '#6366f1', unit: '' },
-      grade: { label: 'Grade', color: '#14b8a6', unit: '%' },
-      moving: { label: 'Moving', color: '#9ca3af', unit: '' },
-      torque: { label: 'Torque', color: '#f97316', unit: 'N-m' },
+      grade: { label: t.value('detail_grade'), color: '#14b8a6', unit: '%' },
+      moving: { label: t.value('detail_moving'), color: '#9ca3af', unit: '' },
+      torque: { label: t.value('detail_torque'), color: '#f97316', unit: 'N-m' },
       temp: {
         label: t.value('metrics_temp'),
         color: '#06b6d4',
         unit: userStore.temperatureUnitLabel
       },
-      respiration: { label: 'Respiration', color: '#ec4899', unit: 'brpm' },
+      respiration: { label: t.value('detail_respiration'), color: '#ec4899', unit: 'brpm' },
       hrv: { label: 'HRV', color: '#84cc16', unit: 'ms' },
-      leftRightBalance: { label: 'L/R Balance', color: '#d946ef', unit: '%' },
-      targetPower: { label: 'Target Power', color: '#10b981', unit: 'W' }
+      leftRightBalance: { label: t.value('detail_fact_group_lr'), color: '#d946ef', unit: '%' },
+      targetPower: { label: t.value('detail_target_power'), color: '#10b981', unit: 'W' }
     }
 
     const streamKeys = Object.keys(streamMetadata)
@@ -5418,16 +5462,16 @@
       syncLocalTagDraft()
 
       toast.add({
-        title: 'Tags updated',
-        description: 'Workout tags have been saved.',
+        title: t.value('detail_tags_updated'),
+        description: t.value('detail_tags_saved'),
         color: 'success',
         icon: 'i-heroicons-check-circle'
       })
     } catch (e: any) {
       console.error('Error updating workout tags:', e)
       toast.add({
-        title: 'Failed to update tags',
-        description: e?.data?.message || e?.message || 'Could not save workout tags.',
+        title: t.value('detail_tags_failed'),
+        description: e?.data?.message || e?.message || t.value('detail_tags_save_error'),
         color: 'error',
         icon: 'i-heroicons-exclamation-circle'
       })
@@ -5484,8 +5528,8 @@
       if (e.data?.statusCode === 429 || e.status === 429) {
         await showQuotaPaywall({
           operation: 'workout_analysis',
-          title: 'Crush Your Training Momentum',
-          featureTitle: 'Workout Analysis',
+          title: t.value('detail_quota_momentum'),
+          featureTitle: t.value('detail_workout_analysis'),
           reason: 'quota_exceeded'
         })
         return
@@ -5493,7 +5537,7 @@
 
       toast.add({
         title: t.value('analyzing_failed_title'),
-        description: e?.data?.message || e?.message || 'Failed to start workout analysis',
+        description: e?.data?.message || e?.message || t.value('detail_start_analysis_failed'),
         color: 'error',
         icon: 'i-heroicons-exclamation-circle'
       })
@@ -5524,8 +5568,8 @@
       if (e.data?.statusCode === 429 || e.status === 429) {
         await showQuotaPaywall({
           operation: 'workout_analysis',
-          title: 'Usage Quota Reached',
-          featureTitle: 'Plan Adherence Analysis',
+          title: t.value('detail_quota_reached'),
+          featureTitle: t.value('detail_adherence_analysis'),
           reason: 'quota_exceeded'
         })
         return
@@ -5533,7 +5577,7 @@
 
       toast.add({
         title: t.value('analyzing_failed_title'),
-        description: e?.data?.message || e?.message || 'Failed to start adherence analysis',
+        description: e?.data?.message || e?.message || t.value('detail_start_adherence_failed'),
         color: 'error'
       })
     }
@@ -5549,8 +5593,8 @@
       })
 
       toast.add({
-        title: 'Unlinked',
-        description: 'Workout unlinked from plan',
+        title: t.value('detail_unlinked'),
+        description: t.value('detail_unlinked_from_plan'),
         color: 'success',
         icon: 'i-heroicons-check-circle'
       })
@@ -5559,8 +5603,8 @@
     } catch (e: any) {
       console.error('Error unlinking workout from plan:', e)
       toast.add({
-        title: 'Failed to unlink',
-        description: e?.data?.message || e?.message || 'Failed to unlink workout from plan',
+        title: t.value('detail_unlink_failed'),
+        description: e?.data?.message || e?.message || t.value('detail_unlink_from_plan_failed'),
         color: 'error',
         icon: 'i-heroicons-exclamation-circle'
       })
@@ -5589,8 +5633,8 @@
     } catch (e: any) {
       console.error('Error publishing workout summary:', e)
       toast.add({
-        title: 'Publish Failed',
-        description: e?.data?.message || e?.message || 'Failed to publish workout summary',
+        title: t.value('detail_publish_failed'),
+        description: e?.data?.message || e?.message || t.value('detail_publish_summary_failed'),
         color: 'error',
         icon: 'i-heroicons-exclamation-circle'
       })
@@ -5608,7 +5652,7 @@
       analyzingWorkout.value = false
       toast.add({
         title: t.value('analyzing_ready_title'),
-        description: 'AI workout analysis has been generated successfully',
+        description: t.value('detail_analysis_generated'),
         color: 'success',
         icon: 'i-heroicons-check-circle'
       })
@@ -5627,7 +5671,7 @@
       if (!isPageActive.value) return
       analyzingAdherence.value = false
       toast.add({
-        title: 'Adherence Analysis Complete',
+        title: t.value('detail_adherence_complete'),
         color: 'success',
         icon: 'i-heroicons-check-circle'
       })
@@ -5644,8 +5688,8 @@
     analyzingWorkout.value = false
     await fetchWorkout()
     toast.add({
-      title: 'Analysis Failed',
-      description: run.error?.message || 'AI workout analysis failed',
+      title: t.value('analyzing_failed_title'),
+      description: run.error?.message || t.value('detail_ai_analysis_failed'),
       color: 'error',
       icon: 'i-heroicons-exclamation-circle'
     })
@@ -5655,8 +5699,8 @@
     if (!isPageActive.value) return
     analyzingAdherence.value = false
     toast.add({
-      title: 'Adherence Analysis Failed',
-      description: run.error?.message || 'Plan adherence analysis failed',
+      title: t.value('detail_adherence_failed'),
+      description: run.error?.message || t.value('detail_plan_adherence_failed'),
       color: 'error',
       icon: 'i-heroicons-exclamation-circle'
     })
@@ -5686,8 +5730,8 @@
       )
 
       toast.add({
-        title: 'Workout unlinked',
-        description: 'The workouts are no longer linked as duplicates.',
+        title: t.value('detail_workout_unlinked'),
+        description: t.value('detail_no_longer_duplicates'),
         color: 'success',
         icon: 'i-heroicons-check-circle'
       })
@@ -5699,8 +5743,8 @@
     } catch (e: any) {
       console.error('Failed to unlink duplicate workout:', e)
       toast.add({
-        title: 'Failed to unlink workout',
-        description: e?.data?.message || e?.message || 'Could not remove the duplicate link.',
+        title: t.value('detail_unlink_workout_failed'),
+        description: e?.data?.message || e?.message || t.value('detail_remove_duplicate_failed'),
         color: 'error',
         icon: 'i-heroicons-exclamation-circle'
       })
@@ -5719,7 +5763,7 @@
       })
 
       toast.add({
-        title: 'Success',
+        title: t.value('detail_success'),
         description: t.value('promote_success'),
         color: 'success'
       })
@@ -5730,8 +5774,8 @@
     } catch (e: any) {
       console.error('Failed to promote workout:', e)
       toast.add({
-        title: 'Error',
-        description: e.data?.message || 'Failed to promote workout',
+        title: t.value('detail_error'),
+        description: e.data?.message || t.value('detail_promote_failed'),
         color: 'error'
       })
     } finally {
@@ -5759,8 +5803,8 @@
     } catch (e: any) {
       console.error('Failed to delete workout:', e)
       toast.add({
-        title: 'Error',
-        description: e.data?.message || 'Failed to delete workout',
+        title: t.value('detail_error'),
+        description: e.data?.message || t.value('detail_delete_failed'),
         color: 'error'
       })
     } finally {
@@ -5771,7 +5815,15 @@
 
   // Utility functions
   function formatDate(date: string | Date) {
-    return formatDateTime(date, 'EEEE, MMMM d, yyyy h:mm a')
+    return formatLocalizedDate(date, {
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: timezone.value
+    })
   }
 
   function formatTimeOnly(date: string | Date) {
@@ -5781,19 +5833,13 @@
   function formatDatePrimary(date: string | Date) {
     if (!date) return ''
     const d = new Date(date)
-    return d.toLocaleDateString('en-US', {
-      month: 'long',
-      day: 'numeric',
-      year: 'numeric'
-    })
+    return formatLocalizedDate(d, { month: 'long', day: 'numeric', year: 'numeric' })
   }
 
   function formatDateWeekday(date: string | Date) {
     if (!date) return ''
     const d = new Date(date)
-    return d.toLocaleDateString('en-US', {
-      weekday: 'long'
-    })
+    return formatLocalizedDate(d, { weekday: 'long' })
   }
 
   function navigateDate(direction: number) {
@@ -6035,12 +6081,12 @@
       })
 
       toast.add({
-        title: 'Saved to Library',
-        description: 'You can now reuse this session structure from your library.',
+        title: t.value('detail_saved_to_library'),
+        description: t.value('detail_saved_to_library_desc'),
         color: 'success',
         actions: [
           {
-            label: 'View Library',
+            label: t.value('detail_view_library'),
             onClick: () => {
               navigateTo('/library/workouts')
             }
@@ -6049,8 +6095,8 @@
       })
     } catch (error: any) {
       toast.add({
-        title: 'Save Failed',
-        description: error.data?.message || 'Failed to save to library',
+        title: t.value('detail_save_failed'),
+        description: error.data?.message || t.value('detail_save_library_failed'),
         color: 'error'
       })
     } finally {
@@ -6233,25 +6279,25 @@
 
     return [
       {
-        label: 'Calories',
+        label: t.value('detail_calories'),
         value: `${estimatedCalories} kcal`,
         icon: 'i-tabler-flame',
         iconClass: 'text-orange-500'
       },
       {
-        label: 'Carbs',
+        label: t.value('detail_carbs'),
         value: `${estimatedCarbs} g`,
         icon: 'i-tabler-bread',
         iconClass: 'text-yellow-500'
       },
       {
-        label: 'Fat',
+        label: t.value('detail_fat'),
         value: `${estimatedFat} g`,
         icon: 'i-tabler-droplet',
         iconClass: 'text-cyan-500'
       },
       {
-        label: 'Protein',
+        label: t.value('detail_protein'),
         value: `${estimatedProtein} g`,
         icon: 'i-tabler-egg',
         iconClass: 'text-blue-500'
@@ -6267,7 +6313,7 @@
         body: { stomachFeel: val }
       })
       toast.add({
-        title: 'Feedback Saved',
+        title: t.value('detail_feedback_saved'),
         color: 'success'
       })
     } catch (e) {
@@ -6314,7 +6360,7 @@
   )
 
   useHead(() => ({
-    title: workout.value?.title || 'Workout Details'
+    title: workout.value?.title || t.value('details_title')
   }))
 </script>
 
