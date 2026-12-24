@@ -24,8 +24,8 @@ mockNuxtImport('useState', () => () => refs.choice)
 
 const reload = vi.fn()
 
-function start(value: CookieChoice | null) {
-  refs.choice = ref(value)
+function start(value: CookieChoice | null, inPage = value) {
+  refs.choice = ref(inPage)
   refs.cookie = ref(value)
   ;(plugin as any)({ runWithContext: (fn: () => void) => fn() })
 }
@@ -45,6 +45,14 @@ describe('cookie consent plugin', () => {
     expect(addIntegration).not.toHaveBeenCalled()
     expect(document.cookie).not.toContain('_ga')
     expect(document.cookie).toContain('cw_locale=de')
+  })
+
+  it('follows the cookie when a cached page still says that the visitor accepted', () => {
+    start('essential', 'all')
+
+    expect(refs.choice.value).toBe('essential')
+    expect(initialize).not.toHaveBeenCalled()
+    expect(addIntegration).not.toHaveBeenCalled()
   })
 
   it('starts statistics and recordings when the visitor accepts', async () => {

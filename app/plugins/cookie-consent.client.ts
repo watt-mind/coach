@@ -49,6 +49,9 @@ export default defineNuxtPlugin((nuxtApp) => {
     window.location.reload()
   }
 
+  // The page can be an old copy from the browser's cache, for example after "Back".
+  choice.value = parseCookieChoice(cookie.value)
+
   watch(
     choice,
     (value, previous) => {
