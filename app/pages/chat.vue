@@ -1097,6 +1097,10 @@
         color: 'success'
       })
     } catch (error: any) {
+      if ((error?.statusCode ?? error?.status) === 429) {
+        void handleChatQuotaExceeded()
+        return
+      }
       toast.add({
         title: t.value('toast_edit_failed'),
         description: error?.data?.message || t.value('toast_edit_failed_desc'),

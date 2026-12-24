@@ -3,6 +3,7 @@
 
   const { t } = useTranslate('settings')
   const toast = useToast()
+  const { showQuotaPaywall } = useQuotaPaywall()
   const open = defineModel<boolean>('open', { default: false })
   const geminiVoiceName = defineModel<string>('geminiVoiceName', { default: 'Kore' })
   const voiceStyle = defineModel<'coach' | 'calm' | 'direct' | 'energetic'>('voiceStyle', {
@@ -205,6 +206,10 @@
       if (abortController.signal.aborted) return
 
       stopPreview()
+      if ((error?.statusCode ?? error?.status) === 429) {
+        await showQuotaPaywall({ operation: 'chat_tts', reason: 'quota_exceeded' })
+        return
+      }
       toast.add({
         title: t.value('voice_toast_preview_failed'),
         description:

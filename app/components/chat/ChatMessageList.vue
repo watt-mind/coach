@@ -32,6 +32,7 @@
     'retry-load'
   ])
   const toast = useToast()
+  const { showQuotaPaywall } = useQuotaPaywall()
   const { t } = useTranslate('chat')
   const messageListRef = ref<HTMLElement | null>(null)
   let listActive = true
@@ -548,6 +549,10 @@
       }
 
       stopPlayback()
+      if ((error?.statusCode ?? error?.status) === 429) {
+        await showQuotaPaywall({ operation: 'chat_tts', reason: 'quota_exceeded' })
+        return
+      }
       toast.add({
         title: t.value('msg_speech_failed'),
         description: error?.data?.message || error?.message || t.value('msg_speech_failed_desc'),

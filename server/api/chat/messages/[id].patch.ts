@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { Prisma } from '@prisma/client'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
+import { checkQuota } from '../../../utils/quotas/engine'
 import { ACTIVE_CHAT_TURN_STATUSES } from '../../../utils/chat/turns'
 import { chatTurnService } from '../../../utils/services/chatTurnService'
 
@@ -120,6 +121,19 @@ export default defineEventHandler(async (event) => {
   }
 
   if (regenerateFromEdit) {
+    // Before anything is deleted: without a new answer the later messages have to stay.
+    try {
+      await checkQuota(userId, 'chat')
+    } catch (error: any) {
+      if (error.statusCode === 429) {
+        throw createError({
+          statusCode: 429,
+          message: error.message || 'Chat quota exceeded. Please wait or upgrade your plan.'
+        })
+      }
+      throw error
+    }
+
     const metadata = (message.metadata as Record<string, any> | null) || {}
     const nextMetadata: Record<string, any> = {
       ...metadata,

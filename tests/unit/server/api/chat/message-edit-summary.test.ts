@@ -4,7 +4,7 @@ vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
 vi.stubGlobal('readBody', async (event: any) => event.body)
 
-const { db, tx } = vi.hoisted(() => {
+const { db, tx, checkQuota } = vi.hoisted(() => {
   const tx = {
     $queryRaw: vi.fn(),
     chatTurn: { findFirst: vi.fn(), deleteMany: vi.fn() },
@@ -21,10 +21,11 @@ const { db, tx } = vi.hoisted(() => {
     chatParticipant: { findUnique: vi.fn() },
     $transaction: vi.fn(async (run: any) => run(tx))
   }
-  return { db, tx }
+  return { db, tx, checkQuota: vi.fn() }
 })
 
 vi.mock('../../../../../server/utils/db', () => ({ prisma: db }))
+vi.mock('../../../../../server/utils/quotas/engine', () => ({ checkQuota }))
 vi.mock('../../../../../server/utils/session', () => ({
   getServerSession: vi.fn(async () => ({ user: { id: 'user-1' } }))
 }))
@@ -116,5 +117,22 @@ describe('PATCH /api/chat/messages/:id history summary', () => {
     const data = await editSecondMessage(keptMetadata)
 
     expect(data).not.toHaveProperty('metadata')
+  })
+
+  it('answers 429 and deletes nothing when the chat allowance is used up (CW-1242)', async () => {
+    checkQuota.mockRejectedValueOnce(
+      Object.assign(new Error('Quota exceeded for chat.'), { statusCode: 429 })
+    )
+
+    await expect(
+      handler({
+        context: { params: { id: 'msg-2' } },
+        body: { content: 'Edited', roomId: 'room-1', regenerateFromEdit: true }
+      })
+    ).rejects.toMatchObject({ statusCode: 429, message: 'Quota exceeded for chat.' })
+
+    expect(checkQuota).toHaveBeenCalledWith('user-1', 'chat')
+    expect(db.$transaction).not.toHaveBeenCalled()
+    expect(db.chatMessage.update).not.toHaveBeenCalled()
   })
 })

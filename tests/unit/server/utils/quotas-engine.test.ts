@@ -151,7 +151,7 @@ describe('unified recurring report quota (CW-846)', () => {
 
       const [userId, operation, window] = params
       expect(userId).toBe('user-1')
-      expect(operation).toEqual(['unified_report_generation'])
+      expect(operation).toEqual(['unified_report_generation', 'weekly_report_generation'])
       expect(window).toBe('30 days')
 
       const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
@@ -258,6 +258,15 @@ describe('unified recurring report quota (CW-846)', () => {
 
     const status = await checkQuota('user-1', 'unified_report_generation')
     expect(status).toMatchObject({ allowed: true, used: 0, limit: 1 })
+  })
+
+  it('reads the chat usage for a message over the WebSocket', async () => {
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([{ count: 5 }] as any)
+
+    const { checkQuota } = await import('../../../../server/utils/quotas/engine')
+    await expect(checkQuota('user-1', 'chat_ws')).rejects.toMatchObject({ statusCode: 429 })
+
+    expect(vi.mocked(prisma.$queryRaw).mock.calls[0]![2]).toEqual(['chat'])
   })
 
   it.each(['generate_structured_workout', 'adjust_structured_workout'])(

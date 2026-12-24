@@ -267,6 +267,7 @@
   }))
 
   const toast = useToast()
+  const { showQuotaPaywall } = useQuotaPaywall()
 
   // State
   const isHistoryOpen = ref(false)
@@ -364,6 +365,12 @@
         // Fallback if no jobId returned, wait a bit and refresh
         setTimeout(refreshAll, 5000)
         refreshingAdvice.value = false
+      } else if ((error.statusCode ?? error.status) === 429) {
+        refreshingAdvice.value = false
+        await showQuotaPaywall({
+          operation: 'generate_recommendations',
+          reason: 'quota_exceeded'
+        })
       } else {
         toast.add({
           title: t.value('page_toast_error'),

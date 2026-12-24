@@ -1,4 +1,5 @@
 import { requireAuth } from '../../../utils/auth-guard'
+import { assertQuotaAllowed } from '../../../utils/quotas/http'
 import {
   CONCURRENT_UPDATE_CONFLICT,
   nutritionRepository
@@ -45,6 +46,9 @@ function pickUnstatedMealTime(params: {
     ? localTime
     : scheduled
 }
+
+/** Enough for a whole day of meals in one entry. */
+const MAX_QUERY_LENGTH = 2000
 
 const LogSchema = z.object({
   query: z.string(),
@@ -98,6 +102,12 @@ export default defineEventHandler(async (event) => {
   const settings = await getUserNutritionSettings(userId)
   const id = getRouterParam(event, 'id')
   const body = await readBody(event)
+  if (typeof body?.query === 'string' && body.query.length > MAX_QUERY_LENGTH) {
+    throw createError({
+      statusCode: 400,
+      message: `Food entry is too long. Please keep it under ${MAX_QUERY_LENGTH} characters.`
+    })
+  }
   const { query, mealType } = LogSchema.parse(body)
 
   let nutrition: any
@@ -119,6 +129,13 @@ export default defineEventHandler(async (event) => {
   if (!dateStr) {
     throw createError({ statusCode: 404, message: 'Nutrition entry not found' })
   }
+
+  await assertQuotaAllowed(
+    userId,
+    'nutrition_log',
+    'AI food logging quota exceeded. Please wait or upgrade your plan.',
+    event
+  )
 
   // Use AI to parse the query
   const prompt = `
