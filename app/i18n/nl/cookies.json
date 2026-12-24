@@ -1,0 +1,13 @@
+{
+  "accept": "Accepteren",
+  "change": "Wijzigen",
+  "close": "Sluiten",
+  "current_accepted": "Je hebt gebruiksstatistieken en opnamen geaccepteerd.",
+  "current_rejected": "Je hebt gebruiksstatistieken en opnamen geweigerd.",
+  "policy_link": "Cookiebeleid",
+  "reject": "Weigeren",
+  "settings": "Cookie-instellingen",
+  "settings_description": "Kies of Coach Watts in deze browser gebruiksstatistieken mag verzamelen en sessies mag opnemen.",
+  "text": "Mogen we bezoeken tellen met Google Analytics en enkele sessies opnemen om fouten te vinden? Zonder werkt de site net zo goed. Noodzakelijke cookies staan altijd aan.",
+  "title": "Cookies"
+}

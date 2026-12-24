@@ -167,8 +167,14 @@
         <li>
           <strong>Push Notifications:</strong> Expo, which passes them on to Apple and Google.
         </li>
-        <li><strong>Error Reports:</strong> Sentry.</li>
-        <li><strong>Usage Statistics:</strong> Google Analytics.</li>
+        <li>
+          <strong>Error Reports:</strong> Sentry. It records how a page behaved during a visit only
+          if you accept this in the cookie banner.
+        </li>
+        <li>
+          <strong>Usage Statistics:</strong> Google Analytics, on the website only if you accept
+          this in the cookie banner. See our <NuxtLink to="/cookies">Cookie Policy</NuxtLink>.
+        </li>
         <li>
           <strong>Legal Obligations:</strong> We may disclose data if required by law, subpoena, or
           to protect the safety of any person.

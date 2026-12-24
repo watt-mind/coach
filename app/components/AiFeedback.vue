@@ -127,7 +127,6 @@
   const isModalOpen = ref(false)
   const loading = ref<string | null>(null)
   const { trackAiFeedback, trackAiLogView } = useAnalytics()
-  const { gtag } = useGtag()
 
   async function submitFeedback(type: 'THUMBS_UP' | 'THUMBS_DOWN', text?: string) {
     if (!props.llmUsageId) return

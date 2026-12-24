@@ -103,7 +103,7 @@ export function normalizeYouTubeUrl(value: unknown) {
 
 export function getYouTubeEmbedUrl(value: unknown) {
   const videoId = extractYouTubeVideoId(value)
-  return videoId ? `https://www.youtube.com/embed/${videoId}` : null
+  return videoId ? `https://www.youtube-nocookie.com/embed/${videoId}` : null
 }
 
 function inferPrescriptionMode(exercise: StrengthLibraryExercise): StrengthPrescriptionMode {

@@ -3,9 +3,10 @@ export default defineNuxtPlugin(() => {
 
   const { data } = useAuth()
   const { trackAccountCreated } = useAnalytics()
+  const { choice } = useCookieConsent()
 
   watch(
-    () => data.value?.user?.id,
+    () => (choice.value === 'all' ? data.value?.user?.id : undefined),
     async (userId) => {
       if (!userId) return
 

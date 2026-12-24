@@ -31,6 +31,7 @@ import enPerformance from '../i18n/en/performance.json'
 import enFitness from '../i18n/en/fitness.json'
 import enSettings from '../i18n/en/settings.json'
 import enIntegrations from '../i18n/en/integrations.json'
+import enCookies from '../i18n/en/cookies.json'
 import enCoaching from '../i18n/en/coaching.json'
 import enReport from '../i18n/en/report.json'
 import enAdminStats from '../i18n/en/admin-stats.json'
@@ -113,6 +114,7 @@ const ENGLISH_MESSAGES = {
   'en:settings': enSettings,
   'en:integrations': enIntegrations,
   'en:coaching': enCoaching,
+  'en:cookies': enCookies,
   'en:report': enReport,
   'en:admin-stats': enAdminStats,
   'en:quotas': enQuotas,

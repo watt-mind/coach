@@ -11,6 +11,8 @@ module.exports = async (browser, context) => {
   const urlObj = new URL(targetUrl)
   const page = context?.page || (await browser.newPage())
   page.setDefaultTimeout(10000)
+  // Audit the pages without the cookie banner (shared/cookie-consent.ts).
+  await page.setCookie({ name: 'cw_cookie_consent', value: 'essential', url: targetUrl })
 
   // 1. Try E2E bypass endpoint via native HTTP fetch
   try {
