@@ -1,8 +1,8 @@
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
-import { getEffectiveUserId } from '../../utils/coaching'
+import { requireAuth } from '../../utils/auth-guard'
 
 export default defineEventHandler(async (event) => {
-  const userId = await getEffectiveUserId(event)
+  const { id: userId } = await requireAuth(event, ['workout:read'])
   const query = getQuery(event)
 
   const startDate = query.startDate ? new Date(query.startDate as string) : undefined

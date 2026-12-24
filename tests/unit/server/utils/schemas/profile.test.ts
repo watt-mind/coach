@@ -44,4 +44,11 @@ describe('profileUpdateSchema', () => {
     })
     expect(result.success).toBe(true)
   })
+
+  it('should allow a sport profile without an external ID', () => {
+    const result = profileUpdateSchema.safeParse({
+      sportSettings: [{ id: 'profile-1', name: 'Run', types: ['Run'], externalId: null }]
+    })
+    expect(result.success).toBe(true)
+  })
 })

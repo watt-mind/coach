@@ -22,6 +22,7 @@
               color="warning"
               variant="soft"
               :loading="clearingSchedule"
+              :disabled="coachingStore.isCoachingMode"
               @click="
                 () => {
                   isClearScheduleModalOpen = true
@@ -34,6 +35,7 @@
               color="warning"
               variant="soft"
               :loading="clearingPastSchedule"
+              :disabled="coachingStore.isCoachingMode"
               @click="
                 () => {
                   isClearPastScheduleModalOpen = true
@@ -46,6 +48,7 @@
               color="warning"
               variant="soft"
               :loading="clearingOrphanedSchedule"
+              :disabled="coachingStore.isCoachingMode"
               @click="
                 () => {
                   isClearOrphanedScheduleModalOpen = true
@@ -80,6 +83,7 @@
             color="warning"
             variant="soft"
             :loading="wipingProfiles"
+            :disabled="coachingStore.isCoachingMode"
             @click="
               () => {
                 isWipeProfilesModalOpen = true
@@ -113,6 +117,7 @@
             color="warning"
             variant="soft"
             :loading="wipingAnalysis"
+            :disabled="coachingStore.isCoachingMode"
             @click="
               () => {
                 isWipeAnalysisModalOpen = true
@@ -146,6 +151,7 @@
             color="warning"
             variant="soft"
             :loading="wipingSyncedActivities"
+            :disabled="coachingStore.isCoachingMode"
             @click="
               () => {
                 isWipeSyncedActivitiesModalOpen = true
@@ -169,6 +175,7 @@
             color="warning"
             variant="soft"
             :loading="wipingWellness"
+            :disabled="coachingStore.isCoachingMode"
             @click="
               () => {
                 isWipeWellnessModalOpen = true
@@ -192,6 +199,7 @@
             color="warning"
             variant="soft"
             :loading="wipingNutrition"
+            :disabled="coachingStore.isCoachingMode"
             @click="
               () => {
                 isWipeNutritionModalOpen = true
@@ -258,6 +266,7 @@
             variant="soft"
             icon="i-heroicons-arrow-down-tray"
             :loading="exportingData"
+            :disabled="coachingStore.isCoachingMode"
             @click="
               () => {
                 void executeExportData()

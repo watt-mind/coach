@@ -1,4 +1,5 @@
 import { requireAuth } from '../../../../utils/auth-guard'
+import { rejectWhileActingAsAthlete } from '../../../../utils/acting-as-athlete'
 import { oauthRepository } from '../../../../utils/repositories/oauthRepository'
 import { getEffectiveUserId } from '../../../../utils/coaching'
 import { prisma } from '../../../../utils/db'
@@ -71,6 +72,7 @@ defineRouteMeta({
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event)
+  rejectWhileActingAsAthlete(event.context.session)
   const userId = await getEffectiveUserId(event)
   const id = getRouterParam(event, 'id')
 

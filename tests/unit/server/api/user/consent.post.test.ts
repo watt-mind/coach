@@ -68,7 +68,7 @@ describe('POST /api/user/consent', () => {
     const mod = await import('../../../../../server/api/user/consent.post')
     const handler = mod.default
 
-    await expect(handler({} as any)).rejects.toMatchObject({
+    await expect(handler({ context: {} } as any)).rejects.toMatchObject({
       statusCode: 400,
       message: 'Health consent is required'
     })
@@ -86,7 +86,7 @@ describe('POST /api/user/consent', () => {
     const mod = await import('../../../../../server/api/user/consent.post')
     const handler = mod.default
 
-    await expect(handler({} as any)).rejects.toMatchObject({
+    await expect(handler({ context: {} } as any)).rejects.toMatchObject({
       statusCode: 400,
       message: 'Outdated policy version'
     })
@@ -103,7 +103,7 @@ describe('POST /api/user/consent', () => {
 
     const mod = await import('../../../../../server/api/user/consent.post')
     const handler = mod.default
-    const result = await handler({} as any)
+    const result = await handler({ context: {} } as any)
 
     expect(userUpdate).toHaveBeenCalled()
     expect(triggerDeferredProviderIngests).toHaveBeenCalledWith('user-1')
@@ -126,7 +126,7 @@ describe('POST /api/user/consent', () => {
 
     const mod = await import('../../../../../server/api/user/consent.post')
     const handler = mod.default
-    const result = await handler({} as any)
+    const result = await handler({ context: {} } as any)
 
     expect(userUpdate).toHaveBeenCalledWith({
       where: { id: 'user-1' },
@@ -158,7 +158,7 @@ describe('POST /api/user/consent', () => {
 
     const mod = await import('../../../../../server/api/user/consent.post')
     const handler = mod.default
-    await handler({} as any)
+    await handler({ context: {} } as any)
 
     expect(userUpdate).toHaveBeenCalledWith({
       where: { id: 'user-1' },
@@ -181,7 +181,7 @@ describe('POST /api/user/consent', () => {
 
     const mod = await import('../../../../../server/api/user/consent.post')
     const handler = mod.default
-    await handler({} as any)
+    await handler({ context: {} } as any)
 
     expect(userUpdate).toHaveBeenCalledWith({
       where: { id: 'user-1' },

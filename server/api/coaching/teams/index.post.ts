@@ -1,5 +1,6 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { teamRepository } from '../../../utils/repositories/teamRepository'
 
 const createTeamSchema = z.object({
@@ -50,6 +51,7 @@ defineRouteMeta({
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['coaching:write'])
+  rejectWhileActingAsAthlete(event.context.session)
 
   const body = await readBody(event)
   const result = createTeamSchema.safeParse(body)

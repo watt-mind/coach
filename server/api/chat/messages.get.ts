@@ -1,4 +1,5 @@
 import { requireAuth } from '../../utils/auth-guard'
+import { signChatMessages } from '../../utils/chat-files'
 import { expandStoredChatMessages } from '../../utils/chat/history'
 import { prisma } from '../../utils/db'
 
@@ -96,5 +97,5 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  return expandStoredChatMessages(messages)
+  return signChatMessages(expandStoredChatMessages(messages), userId)
 })

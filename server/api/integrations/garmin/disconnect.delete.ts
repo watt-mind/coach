@@ -1,4 +1,5 @@
 import { getServerSession } from '../../../utils/session'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { prisma } from '../../../utils/db'
 import { deRegisterGarminUser } from '../../../utils/garmin'
 
@@ -18,6 +19,7 @@ defineRouteMeta({
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
   if (!session?.user?.id) throw createError({ statusCode: 401, message: 'Unauthorized' })
+  rejectWhileActingAsAthlete(session)
 
   const integration = await prisma.integration.findUnique({
     where: {
