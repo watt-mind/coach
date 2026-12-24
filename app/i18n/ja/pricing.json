@@ -87,5 +87,12 @@
     "maintenance_title": "Subscriptions Temporarily Unavailable",
     "maybe_later": "Maybe Later",
     "reassurance": "Unlock instant access. Cancel or downgrade anytime."
-  }
+  },
+  "plan_card_popular": "人気",
+  "plan_card_current": "利用中",
+  "plan_card_unavailable": "利用不可",
+  "plan_card_current_plan": "現在のプラン",
+  "plan_card_upgrade": "アップグレード",
+  "page_meta_title": "料金",
+  "page_meta_description": "無料の記録から本格的なAIコーチングまで、持久系トレーニングに最適なプランを選びましょう。"
 }

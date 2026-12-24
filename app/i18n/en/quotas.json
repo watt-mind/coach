@@ -42,5 +42,11 @@
   "operation_chat_title_generation": "Chat Title Generation",
   "operation_chat_skill_router": "Chat Skill Router",
   "operation_chat_attempt": "Chat Attempt",
-  "operation_analyze_plan_adherence": "Analyze Plan Adherence"
+  "operation_analyze_plan_adherence": "Analyze Plan Adherence",
+  "window_day": "day",
+  "window_1_day": "1 day",
+  "window_4_hours": "4 hours",
+  "window_24_hours": "24 hours",
+  "window_7_days": "7 days",
+  "window_30_days": "30 days"
 }

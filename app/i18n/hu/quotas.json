@@ -42,5 +42,11 @@
   "operation_chat_title_generation": "Csevegéscím készítése",
   "operation_chat_skill_router": "Csevegés irányítása",
   "operation_chat_attempt": "Csevegési kísérlet",
-  "operation_analyze_plan_adherence": "Tervtartás elemzése"
+  "operation_analyze_plan_adherence": "Tervtartás elemzése",
+  "window_day": "nap",
+  "window_1_day": "1 nap",
+  "window_4_hours": "4 óra",
+  "window_24_hours": "24 óra",
+  "window_7_days": "7 nap",
+  "window_30_days": "30 nap"
 }

@@ -11,11 +11,7 @@
 
   const { t } = useTranslate('chat')
 
-  const formatToolName = (name: string) =>
-    name
-      .split('_')
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(' ')
+  const { formatToolName } = useToolName()
 
   const hasError = computed(() => {
     if (isCancelled.value) return false

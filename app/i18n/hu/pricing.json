@@ -87,5 +87,12 @@
     "maintenance_title": "Subscriptions Temporarily Unavailable",
     "maybe_later": "Maybe Later",
     "reassurance": "Unlock instant access. Cancel or downgrade anytime."
-  }
+  },
+  "plan_card_popular": "NÉPSZERŰ",
+  "plan_card_current": "JELENLEGI",
+  "plan_card_unavailable": "Nem elérhető",
+  "plan_card_current_plan": "Jelenlegi csomag",
+  "plan_card_upgrade": "Váltás magasabb csomagra",
+  "page_meta_title": "Árak",
+  "page_meta_description": "Válaszd ki az állóképességi edzésedhez illő csomagot, az ingyenes követéstől a profi AI edzésig."
 }

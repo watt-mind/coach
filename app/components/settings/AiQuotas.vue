@@ -37,7 +37,7 @@
               {{ quota.used }} / {{ quota.limit }} ({{
                 quota.window === 'calendar day'
                   ? t('quotas_per_day')
-                  : t('quotas_per_window', { window: quota.window })
+                  : t('quotas_per_window', { window: formatQuotaWindow(quota.window) })
               }})
             </span>
           </div>
@@ -133,6 +133,7 @@
   const { operationName } = useOperationName()
 
   const { formatRelativeTime, formatUserDate, timezone } = useFormat()
+  const { formatQuotaWindow } = useQuotaWindow()
 
   const { data, pending } = (useFetch as any)('/api/profile/quotas', {
     server: false,

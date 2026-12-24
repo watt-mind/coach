@@ -6,6 +6,7 @@
   })
 
   const { t } = useTranslate('analytics')
+  const { fieldText } = useSeriesText()
   const router = useRouter()
   const route = useRoute()
   const toast = useToast()
@@ -64,7 +65,8 @@
 
   const availableFields = computed(() => {
     if (!fieldsData.value) return []
-    return (fieldsData.value as any)[state.value.source] || []
+    const fields = (fieldsData.value as any)[state.value.source] || []
+    return fields.map((field: any) => ({ ...field, label: fieldText(field) }))
   })
 
   function addMetric() {

@@ -1,6 +1,8 @@
 <template>
   <div v-if="hasData" class="mt-2 pt-2 border-t border-gray-200 dark:border-gray-700">
-    <div class="text-[10px] text-gray-500 dark:text-gray-400 mb-1">Training Zones</div>
+    <div class="text-[10px] text-gray-500 dark:text-gray-400 mb-1">
+      {{ t('zone_summary_title') }}
+    </div>
     <div
       class="w-full h-4 flex gap-[1px] rounded overflow-hidden shadow-sm hover:ring-2 hover:ring-primary-500 transition-all cursor-pointer"
       @click="
@@ -25,12 +27,15 @@
     </div>
   </div>
   <div v-else-if="loading" class="mt-2 pt-2 border-t border-gray-200 dark:border-gray-700">
-    <div class="text-[10px] text-gray-500 dark:text-gray-400 mb-1">Training Zones</div>
+    <div class="text-[10px] text-gray-500 dark:text-gray-400 mb-1">
+      {{ t('zone_summary_title') }}
+    </div>
     <div class="w-full h-4 bg-gray-100 dark:bg-gray-800 rounded animate-pulse" />
   </div>
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { getZoneColor } from '~/utils/zone-colors'
   import { getPreferredMetric } from '~/utils/sportSettings'
 
@@ -50,6 +55,8 @@
   defineEmits<{
     click: []
   }>()
+
+  const { t } = useTranslate('activities')
 
   const loading = ref(false)
   const aggregatedZones = ref<number[]>([])
@@ -76,7 +83,7 @@
   })
 
   function getSegmentTooltip(segment: any) {
-    if (!props.userZones) return 'Click for details'
+    if (!props.userZones) return t.value('zone_summary_click')
 
     const zones = zoneType.value === 'hr' ? props.userZones.hrZones : props.userZones.powerZones
     if (!zones) return ''
@@ -88,8 +95,10 @@
     const minutes = Math.floor((segment.time % 3600) / 60)
     const timeStr = hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`
 
-    const suffix = zoneType.value === 'hr' ? ' (HR)' : ' (Power)'
-    return `${zone.name}: ${timeStr} (${segment.percentage.toFixed(1)}%)${suffix}`
+    const suffix = t.value(
+      zoneType.value === 'hr' ? 'zone_summary_suffix_hr' : 'zone_summary_suffix_power'
+    )
+    return `${zone.name}: ${timeStr} (${segment.percentage.toFixed(1)}%) ${suffix}`
   }
 
   async function fetchData() {

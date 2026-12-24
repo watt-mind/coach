@@ -1,5 +1,5 @@
 {
-  "aerobic_decoupling": "Aerobe Entkopplung (Pw:HF): Misst, wie stark Ihre Herzfrequenz im Verhältnis zur Leistung während der Einheit ansteigt. Weniger als 5 % deutet gewöhnlich auf eine gute Ausdauer hin.",
+  "aerobic_decoupling": "Aerobe Entkopplung (Pw:HF): Misst, wie stark deine Herzfrequenz im Verhältnis zur Leistung während der Einheit ansteigt. Weniger als 5 % deutet gewöhnlich auf eine gute Ausdauer hin.",
   "average_cadence": "Die durchschnittliche Anzahl der Pedalumdrehungen pro Minute (U/min).",
   "avg_hr": "Durchschnittliche Herzfrequenz: Die durchschnittliche Anzahl der Herzschläge pro Minute.",
   "avg_power": "Durchschnittliche Leistung: Die mittlere Leistungsabgabe in Watt.",
@@ -17,7 +17,7 @@
   "max_cadence": "Die höchste aufgezeichnete Trittfrequenz.",
   "max_hr": "Die höchste während der Sitzung aufgezeichnete Herzfrequenz.",
   "max_power": "Die höchste aufgezeichnete Leistung (üblicherweise über 1 Sekunde).",
-  "norm_power": "Normalisierte Leistung (NP): Eine Schätzung der Leistung, die Sie bei gleichem physiologischem Aufwand hätten aufrechterhalten können, wenn Ihre Anstrengung vollkommen konstant gewesen wäre. Sie berücksichtigt die zusätzlichen physiologischen Kosten von hochintensiven Belastungsspitzen.",
+  "norm_power": "Normalisierte Leistung (NP): Eine Schätzung der Leistung, die du bei gleichem physiologischem Aufwand hättest aufrechterhalten können, wenn deine Anstrengung vollkommen konstant gewesen wäre. Sie berücksichtigt die zusätzlichen physiologischen Kosten von hochintensiven Belastungsspitzen.",
   "polarization_index": "Eine Kennzahl, die angibt, wie 'polarisiert' deine Trainingsintensität ist (Zeit in leichten und harten Zonen verbringen und die mittlere 'Grauzone' vermeiden).",
   "power_hr_ratio": "Das Verhältnis von Leistungsabgabe zur Herzfrequenz. Ähnlich wie der Effizienzfaktor, aber oft auf Basis von Rohdurchschnitten berechnet.",
   "rpe": "Rate of Perceived Exertion: Eine subjektive Bewertung, wie anstrengend sich das Training angefühlt hat (1-10).",

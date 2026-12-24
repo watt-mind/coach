@@ -42,5 +42,11 @@
   "operation_chat_title_generation": "Erstellung von Chat-Titeln",
   "operation_chat_skill_router": "Chat-Zuordnung",
   "operation_chat_attempt": "Chat-Versuch",
-  "operation_analyze_plan_adherence": "Analyse der Planeinhaltung"
+  "operation_analyze_plan_adherence": "Analyse der Planeinhaltung",
+  "window_day": "Tag",
+  "window_1_day": "1 Tag",
+  "window_4_hours": "4 Stunden",
+  "window_24_hours": "24 Stunden",
+  "window_7_days": "7 Tage",
+  "window_30_days": "30 Tage"
 }

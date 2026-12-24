@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import PerformanceScoreChart from '../../../../app/components/PerformanceScoreChart.vue'
 
+vi.mock('@tolgee/vue', () => import('../../mocks/tolgee-en'))
 vi.mock('vue-chartjs', () => ({
   Bar: defineComponent({ name: 'Bar', props: ['data', 'options'], template: '<canvas />' })
 }))

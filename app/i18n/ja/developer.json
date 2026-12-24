@@ -107,5 +107,7 @@
   "webhook_secret": "Webhookシークレット",
   "webhook_secret_help": "Webhookリクエストの署名や検証に使います。「X-Webhook-Secret」ヘッダーに含めてください。",
   "webhook_url": "Webhook URL",
-  "webhook_url_help": "データ送信用の専用エンドポイントです。"
+  "webhook_url_help": "データ送信用の専用エンドポイントです。",
+  "client_id_label": "クライアントID",
+  "client_secret_label": "クライアントシークレット"
 }

@@ -12,7 +12,7 @@
       v-if="showPopular && plan.popular"
       class="absolute top-0 right-0 bg-primary text-white text-xs font-bold px-3 py-1 rounded-bl-lg"
     >
-      POPULAR
+      {{ t('plan_card_popular') }}
     </div>
 
     <!-- Current Plan Badge -->
@@ -20,7 +20,7 @@
       v-if="isCurrentPlan"
       class="absolute top-0 left-0 bg-blue-500 text-white text-xs font-bold px-3 py-1 rounded-br-lg"
     >
-      CURRENT
+      {{ t('plan_card_current') }}
     </div>
 
     <template #header>
@@ -73,19 +73,22 @@
           }
         "
       >
-        {{ subscriptionsEnabled || plan.key === 'free' ? buttonLabel : 'Unavailable' }}
+        {{ subscriptionsEnabled || plan.key === 'free' ? buttonLabel : t('plan_card_unavailable') }}
       </UButton>
     </template>
   </UCard>
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import {
     formatPrice,
     type PricingPlan,
     type SupportedCurrency,
     type BillingInterval
   } from '~/utils/pricing'
+
+  const { t } = useTranslate('pricing')
 
   // Prices come from Stripe so the card cannot disagree with the invoice.
   const { priceFor } = useLivePricing()
@@ -130,7 +133,7 @@
   })
 
   const buttonLabel = computed(() => {
-    if (isCurrentPlan.value) return 'Current Plan'
-    return 'Upgrade'
+    if (isCurrentPlan.value) return t.value('plan_card_current_plan')
+    return t.value('plan_card_upgrade')
   })
 </script>

@@ -1,8 +1,19 @@
 // @vitest-environment nuxt
 
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
 import PublicFeaturedPlanShowcase from '../../../../../app/components/public/PublicFeaturedPlanShowcase.vue'
+import en from '../../../../../app/i18n/en/public-coach.json'
+
+vi.mock('@tolgee/vue', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useTranslate: () => ({
+    t: ref((key: keyof typeof en, params?: Record<string, unknown>) =>
+      en[key].replace(/\{(\w+)\}/g, (_match, name) => String(params?.[name]))
+    )
+  })
+}))
 
 const plan = (sampleWeeks: any[]) => ({
   id: 'plan-1',

@@ -8,7 +8,7 @@
   "description": "Wir zählen nicht nur Schritte. Coach Watts nutzt eine mehrschichtige KI-Pipeline, um einen \"digitalen Zwilling\" Ihrer Physiologie zu erstellen.",
   "engine": "DATEN-ENGINE",
   "engine_sub": "Vereinheitlichung & Sicherheit",
-  "feat1_desc": "Wir führen Daten aus all Ihren verbundenen Quellen in einer einzigen, umfassenden Ansicht zusammen. Dies löst das Problem der \"fragmentierten Daten\".",
+  "feat1_desc": "Wir führen Daten aus all deinen verbundenen Quellen in einer einzigen, umfassenden Ansicht zusammen. Dies löst das Problem der \"fragmentierten Daten\".",
   "feat1_title": "Vereinheitlichte Datenansicht",
   "feat2_desc": "Jedes neue Workout wird von unserem KI-Coach analysiert, um qualitative Erkenntnisse zu gewinnen (z. B. \"Der Athlet hatte im dritten Intervall aufgrund potenzieller Ermüdung Schwierigkeiten mit der Leistung\").",
   "feat2_title": "Smarte Workout-Analyse",

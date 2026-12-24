@@ -1,16 +1,16 @@
 <template>
   <UDashboardPanel id="performance-bests">
     <template #header>
-      <UDashboardNavbar title="All-Time Personal Bests">
+      <UDashboardNavbar :title="t('bests_page_title')">
         <template #leading>
           <UButton
             icon="i-heroicons-arrow-left"
             color="neutral"
             variant="ghost"
             to="/performance"
-            aria-label="Back to Performance"
+            :aria-label="t('bests_back')"
           >
-            <span class="hidden sm:inline">Back to Performance</span>
+            <span class="hidden sm:inline">{{ t('bests_back') }}</span>
           </UButton>
         </template>
         <template #right>
@@ -28,12 +28,12 @@
           <h1
             class="text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tight italic"
           >
-            Trophy Case
+            {{ t('bests_trophy_case') }}
           </h1>
           <p
             class="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-[0.3em] mt-1"
           >
-            Historic peak performances & milestones
+            {{ t('bests_subtitle') }}
           </p>
         </div>
 
@@ -46,10 +46,10 @@
         </div>
 
         <div v-else class="text-center py-24">
-          <p class="text-gray-500">Failed to load personal bests.</p>
-          <UButton color="primary" variant="subtle" class="mt-4" @click="() => refresh()"
-            >Retry</UButton
-          >
+          <p class="text-gray-500">{{ t('bests_load_failed') }}</p>
+          <UButton color="primary" variant="subtle" class="mt-4" @click="() => refresh()">{{
+            t('bests_retry')
+          }}</UButton>
         </div>
       </div>
     </template>
@@ -57,16 +57,20 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('performance')
+
   definePageMeta({
     middleware: 'auth'
   })
 
   useHead({
-    title: 'Personal Bests | Coach Watts',
+    title: () => t.value('bests_meta_title'),
     meta: [
       {
         name: 'description',
-        content: 'View your all-time records and peak performances detected by Coach Watts.'
+        content: () => t.value('bests_meta_description')
       }
     ]
   })

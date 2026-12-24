@@ -5,9 +5,9 @@
       class="bg-gradient-to-br from-white to-gray-50 dark:from-gray-800 dark:to-gray-900 border-l-4 border-l-blue-500"
     >
       <div class="flex flex-col">
-        <span class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1"
-          >Total Distance</span
-        >
+        <span class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">{{
+          t('highlights_total_distance')
+        }}</span>
         <div class="flex items-end gap-2">
           <span class="text-2xl font-bold text-gray-900 dark:text-white">
             {{ distanceValue(data?.period.totalDistance) }}
@@ -22,14 +22,14 @@
       class="bg-gradient-to-br from-white to-gray-50 dark:from-gray-800 dark:to-gray-900 border-l-4 border-l-green-500"
     >
       <div class="flex flex-col">
-        <span class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1"
-          >Total Duration</span
-        >
+        <span class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">{{
+          t('highlights_total_duration')
+        }}</span>
         <div class="flex items-end gap-2">
           <span class="text-2xl font-bold text-gray-900 dark:text-white">
             {{ formatDuration(data?.period.totalDuration) }}
           </span>
-          <span class="text-sm text-gray-500 mb-1">hrs</span>
+          <span class="text-sm text-gray-500 mb-1">{{ t('highlights_hours') }}</span>
         </div>
       </div>
     </UCard>
@@ -39,14 +39,14 @@
       class="bg-gradient-to-br from-white to-gray-50 dark:from-gray-800 dark:to-gray-900 border-l-4 border-l-purple-500"
     >
       <div class="flex flex-col">
-        <span class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1"
-          >Training Load (TSS)</span
-        >
+        <span class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">{{
+          t('highlights_training_load')
+        }}</span>
         <div class="flex items-end gap-2">
           <span class="text-2xl font-bold text-gray-900 dark:text-white">
             {{ Math.round(data?.period.totalTSS || 0) }}
           </span>
-          <span class="text-sm text-gray-500 mb-1">points</span>
+          <span class="text-sm text-gray-500 mb-1">{{ t('highlights_points') }}</span>
         </div>
       </div>
     </UCard>
@@ -60,12 +60,10 @@
     >
       <div class="flex flex-col">
         <div class="flex justify-between items-start">
-          <span class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1"
-            >Load Ratio (ACWR)</span
-          >
-          <UTooltip
-            text="Acute:Chronic Workload Ratio. 0.8-1.3 is optimal. >1.5 indicates high injury risk."
-          >
+          <span class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">{{
+            t('highlights_load_ratio')
+          }}</span>
+          <UTooltip :text="t('highlights_load_ratio_help')">
             <UIcon name="i-heroicons-information-circle" class="w-4 h-4 text-gray-400" />
           </UTooltip>
         </div>
@@ -83,6 +81,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('performance')
+
   const { distanceValue, distanceUnit } = useDistanceUnits()
   interface ActivityHighlightsResponse {
     period: {
@@ -141,10 +143,10 @@
   }
 
   const getACWRStatus = (ratio: number | undefined) => {
-    if (!ratio) return 'No Data'
-    if (ratio >= 0.8 && ratio <= 1.3) return 'Optimal'
-    if (ratio > 1.5) return 'High Risk'
-    if (ratio < 0.8) return 'Low Load'
-    return 'Caution'
+    if (!ratio) return t.value('highlights_no_data')
+    if (ratio >= 0.8 && ratio <= 1.3) return t.value('highlights_optimal')
+    if (ratio > 1.5) return t.value('highlights_high_risk')
+    if (ratio < 0.8) return t.value('highlights_low_load')
+    return t.value('highlights_caution')
   }
 </script>

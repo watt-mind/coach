@@ -71,5 +71,10 @@
   "setup_progress_retry_sync": "Relancer la synchronisation",
   "setup_progress_connect_apps": "Connecter des applications",
   "setup_progress_data_summary": "{workouts} entraînements et {wellness} données de bien-être trouvés jusqu'à présent.",
-  "setup_progress_dismiss": "Masquer la progression de la configuration"
+  "setup_progress_dismiss": "Masquer la progression de la configuration",
+  "restart_working": "Redémarrage de la prise en main…",
+  "restart_retry": "Réessayer",
+  "restart_dashboard": "Aller au tableau de bord",
+  "restart_page_title": "Recommencer la prise en main",
+  "restart_failed": "Impossible de recommencer la prise en main. Veuillez réessayer."
 }

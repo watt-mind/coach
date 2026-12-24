@@ -107,5 +107,7 @@
   "webhook_secret": "Secreto del webhook",
   "webhook_secret_help": "Sirve para firmar o validar tus peticiones. Inclúyelo en la cabecera «X-Webhook-Secret».",
   "webhook_url": "URL del webhook",
-  "webhook_url_help": "Tu endpoint único para enviar datos."
+  "webhook_url_help": "Tu endpoint único para enviar datos.",
+  "client_id_label": "ID de cliente",
+  "client_secret_label": "Secreto de cliente"
 }

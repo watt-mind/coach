@@ -42,5 +42,11 @@
   "operation_chat_title_generation": "Génération de titres de conversation",
   "operation_chat_skill_router": "Routage du chat",
   "operation_chat_attempt": "Tentative de chat",
-  "operation_analyze_plan_adherence": "Analyse du respect du plan"
+  "operation_analyze_plan_adherence": "Analyse du respect du plan",
+  "window_day": "jour",
+  "window_1_day": "1 jour",
+  "window_4_hours": "4 heures",
+  "window_24_hours": "24 heures",
+  "window_7_days": "7 jours",
+  "window_30_days": "30 jours"
 }

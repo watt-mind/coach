@@ -9,6 +9,8 @@ const tolgee = Tolgee()
   .init({ language: 'en', staticData: { 'en:chat': chat } })
 void tolgee.run()
 
+export const useTolgee = () => computed(() => tolgee)
+
 export const useTranslate = (ns: string) => {
   const translate = (key: string, params?: Record<string, any>) =>
     String(tolgee.t({ key, ns, params }))

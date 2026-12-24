@@ -13,7 +13,8 @@ vi.mock('@tolgee/vue', async (importOriginal) => {
     String(en[key] ?? key).replace(/\{(\w+)\}/g, (match, name) => String(params?.[name] ?? match))
   return {
     ...(await importOriginal<typeof import('@tolgee/vue')>()),
-    useTranslate: () => ({ t: Object.assign(translate, { value: translate }) })
+    useTranslate: () => ({ t: Object.assign(translate, { value: translate }) }),
+    useTolgee: () => ({ value: { getLanguage: () => 'en' } })
   }
 })
 

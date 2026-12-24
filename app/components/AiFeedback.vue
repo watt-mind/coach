@@ -1,9 +1,9 @@
 <template>
   <div class="flex items-center gap-1">
     <!-- Thumbs Up -->
-    <UTooltip text="Helpful">
+    <UTooltip :text="t('ai_feedback_helpful')">
       <UButton
-        aria-label="Helpful"
+        :aria-label="t('ai_feedback_helpful')"
         :color="feedback === 'THUMBS_UP' ? 'success' : 'neutral'"
         variant="ghost"
         size="xs"
@@ -33,9 +33,9 @@
     </UTooltip>
 
     <!-- Thumbs Down -->
-    <UTooltip text="Not helpful">
+    <UTooltip :text="t('ai_feedback_not_helpful')">
       <UButton
-        aria-label="Not helpful"
+        :aria-label="t('ai_feedback_not_helpful')"
         :color="feedback === 'THUMBS_DOWN' ? 'error' : 'neutral'"
         variant="ghost"
         size="xs"
@@ -65,9 +65,9 @@
     </UTooltip>
 
     <!-- Usage Link -->
-    <UTooltip v-if="llmUsageId && !hideUsageLink" text="View AI Log">
+    <UTooltip v-if="llmUsageId && !hideUsageLink" :text="t('ai_feedback_view_log')">
       <UButton
-        aria-label="View AI Log"
+        :aria-label="t('ai_feedback_view_log')"
         :to="`/ai/logs/${llmUsageId}`"
         color="neutral"
         variant="ghost"
@@ -93,8 +93,8 @@
     <!-- Feedback Modal -->
     <UModal
       v-model:open="isModalOpen"
-      title="Help us improve"
-      description="Your feedback helps improve the AI coach."
+      :title="t('ai_feedback_modal_title')"
+      :description="t('ai_feedback_modal_desc')"
     >
       <template #body>
         <AiFeedbackForm
@@ -109,6 +109,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
+
+  const { t } = useTranslate('common')
+
   const props = defineProps<{
     llmUsageId?: string
     initialFeedback?: string | null

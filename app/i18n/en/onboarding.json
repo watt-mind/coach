@@ -71,5 +71,10 @@
   "setup_progress_retry_sync": "Retry sync",
   "setup_progress_connect_apps": "Connect apps",
   "setup_progress_data_summary": "Found {workouts} workouts and {wellness} wellness records so far.",
-  "setup_progress_dismiss": "Dismiss setup progress"
+  "setup_progress_dismiss": "Dismiss setup progress",
+  "restart_working": "Restarting onboarding…",
+  "restart_retry": "Try again",
+  "restart_dashboard": "Go to dashboard",
+  "restart_page_title": "Restart onboarding",
+  "restart_failed": "Could not restart onboarding. Please try again."
 }

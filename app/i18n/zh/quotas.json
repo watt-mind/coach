@@ -42,5 +42,11 @@
   "operation_chat_title_generation": "生成对话标题",
   "operation_chat_skill_router": "对话分配",
   "operation_chat_attempt": "对话尝试",
-  "operation_analyze_plan_adherence": "计划执行分析"
+  "operation_analyze_plan_adherence": "计划执行分析",
+  "window_day": "天",
+  "window_1_day": "1 天",
+  "window_4_hours": "4 小时",
+  "window_24_hours": "24 小时",
+  "window_7_days": "7 天",
+  "window_30_days": "30 天"
 }

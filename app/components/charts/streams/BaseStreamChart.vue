@@ -14,6 +14,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import {
     Chart as ChartJS,
     CategoryScale,
@@ -28,6 +29,8 @@
   } from 'chart.js'
   import { Line } from 'vue-chartjs'
   import 'chartjs-adapter-date-fns'
+
+  const { t } = useTranslate('performance')
 
   ChartJS.register(
     CategoryScale,
@@ -348,7 +351,7 @@
           },
           title: {
             display: props.showXAxis,
-            text: props.xAxisLabel || 'Time'
+            text: props.xAxisLabel || t.value('chart_time')
           }
         },
         ...unitScales,

@@ -107,5 +107,7 @@
   "webhook_secret": "Webhook titok",
   "webhook_secret_help": "A webhook-kérések aláírására vagy ellenőrzésére szolgál. Küldd el az „X-Webhook-Secret” fejlécben.",
   "webhook_url": "Webhook URL",
-  "webhook_url_help": "Saját végpontod az adatküldéshez."
+  "webhook_url_help": "Saját végpontod az adatküldéshez.",
+  "client_id_label": "Kliensazonosító",
+  "client_secret_label": "Kliens titok"
 }

@@ -41,7 +41,7 @@
               'bg-orange-500': fuelState === 2,
               'bg-red-500': fuelState === 3
             }"
-            :title="`Fuel State ${fuelState}`"
+            :title="t('calendar_cell_fuel_state', { state: fuelState })"
           />
         </div>
 
@@ -49,7 +49,7 @@
         <button
           v-if="dayWellness && settings?.showWellness !== false"
           class="flex flex-wrap items-center gap-1.5 text-[10px] text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors cursor-pointer"
-          :title="'View wellness details'"
+          :title="t('calendar_cell_view_wellness')"
           @click="
             () => {
               void $emit('wellness-click', date)
@@ -121,8 +121,8 @@
                 :disabled="savingActivityId === activity.id"
                 :title="
                   activity.source === 'planned'
-                    ? 'Save planned workout as blueprint'
-                    : 'Save workout to library'
+                    ? t('calendar_cell_save_planned')
+                    : t('calendar_cell_save_workout')
                 "
                 class="h-6 w-6 p-0"
                 @click.stop="$emit('save-to-library', activity)"
@@ -164,7 +164,7 @@
                     v-if="activity.isWeeklyNote"
                     name="i-heroicons-calendar-days"
                     class="w-3 h-3 shrink-0 text-primary-500"
-                    title="Weekly Note"
+                    :title="t('calendar_cell_weekly_note')"
                   />
                 </div>
 
@@ -259,19 +259,13 @@
                   "
                   class="flex items-center gap-2 text-[9px] text-gray-400 dark:text-gray-500 mt-0.5"
                 >
-                  <UTooltip
-                    v-if="activity.ctl"
-                    text="Chronic Training Load - Your fitness level at this point"
-                  >
+                  <UTooltip v-if="activity.ctl" :text="t('calendar_cell_ctl')">
                     <span class="flex items-center gap-0.5">
                       <span class="text-purple-600 dark:text-purple-400 font-semibold">CTL</span>
                       <span>{{ activity.ctl.toFixed(0) }}</span>
                     </span>
                   </UTooltip>
-                  <UTooltip
-                    v-if="activity.atl"
-                    text="Acute Training Load - Your fatigue level at this point"
-                  >
+                  <UTooltip v-if="activity.atl" :text="t('calendar_cell_atl')">
                     <span class="flex items-center gap-0.5">
                       <span class="text-yellow-600 dark:text-yellow-400 font-semibold">ATL</span>
                       <span>{{ activity.atl.toFixed(0) }}</span>
@@ -279,7 +273,9 @@
                   </UTooltip>
                   <UTooltip
                     v-if="activity.ctl && activity.atl"
-                    :text="`Training Stress Balance: ${getTSBTooltip(activity.ctl - activity.atl)}`"
+                    :text="
+                      t('calendar_cell_tsb', { status: getTSBTooltip(activity.ctl - activity.atl) })
+                    "
                   >
                     <span class="flex items-center gap-0.5">
                       <span class="font-semibold" :class="getTSBColor(activity.ctl - activity.atl)"
@@ -300,7 +296,7 @@
                 >
                   <UBadge color="primary" variant="subtle" size="xs">
                     <UIcon name="i-heroicons-calendar" class="w-3 h-3" />
-                    <span class="ml-0.5">Planned</span>
+                    <span class="ml-0.5">{{ t('calendar_cell_planned') }}</span>
                   </UBadge>
                 </div>
 
@@ -404,7 +400,7 @@
           class="w-full px-1.5 py-0.5 text-[9px] font-black uppercase tracking-widest text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors text-left"
           @click.stop="$emit('activity-click', milestones[2]!)"
         >
-          + {{ milestones.length - 2 }} more milestones
+          {{ t('calendar_cell_more_milestones', { count: milestones.length - 2 }) }}
         </button>
       </div>
     </div>
@@ -413,7 +409,11 @@
     <div
       v-if="dayNutrition && settings?.showNutrition !== false"
       class="mt-auto pt-2 border-t border-gray-200 dark:border-gray-700 text-[10px] text-gray-500 dark:text-gray-500 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors rounded-b"
-      :title="dayNutrition.isEstimate ? 'View estimated fueling plan' : 'View nutrition details'"
+      :title="
+        dayNutrition.isEstimate
+          ? t('calendar_cell_view_estimate')
+          : t('calendar_cell_view_nutrition')
+      "
       @click.stop="$emit('nutrition-click', date)"
     >
       <div class="grid grid-cols-2 gap-x-2 gap-y-0.5">
@@ -479,6 +479,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import { isSameMonth } from 'date-fns'
   import type { CalendarActivity } from '~/types/calendar'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
@@ -490,6 +491,8 @@
     hasStructuredWorkoutPreviewData
   } from '~/utils/structuredWorkout'
   import { formatDistance as formatDist } from '~/utils/metrics'
+
+  const { t } = useTranslate('activities')
 
   const { formatDate, formatDateUTC, formatTime, getUserLocalDate, formatWeight } = useFormat()
   const userStore = useUserStore()
@@ -882,12 +885,12 @@
   }
 
   function getTSBTooltip(tsb: number): string {
-    if (tsb > 25) return 'Resting too long - fitness declining'
-    if (tsb > 5) return 'Fresh and ready to race'
-    if (tsb > -10) return 'Maintaining fitness'
-    if (tsb > -25) return 'Building fitness'
-    if (tsb > -40) return 'High fatigue - caution'
-    return 'Severe fatigue - rest needed'
+    if (tsb > 25) return t.value('calendar_cell_tsb_resting')
+    if (tsb > 5) return t.value('calendar_cell_tsb_fresh')
+    if (tsb > -10) return t.value('calendar_cell_tsb_maintaining')
+    if (tsb > -25) return t.value('calendar_cell_tsb_building')
+    if (tsb > -40) return t.value('calendar_cell_tsb_high')
+    return t.value('calendar_cell_tsb_severe')
   }
 
   function getNutritionClass(metric: 'calories' | 'protein' | 'carbs' | 'fat'): string {

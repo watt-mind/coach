@@ -29,7 +29,7 @@
               >
                 <img
                   src="/images/logos/fitbit_square.png"
-                  alt="Fitbit Logo"
+                  :alt="tr('connect_logo_alt', '{provider} Logo', { provider: 'Fitbit' })"
                   class="w-8 h-8 object-contain"
                 />
               </div>
@@ -49,13 +49,15 @@
 
           <div class="space-y-6">
             <div class="bg-muted/50 p-4 rounded-lg">
-              <h3 class="font-medium mb-2">What you'll get:</h3>
+              <h3 class="font-medium mb-2">
+                {{ tr('connect_what_youll_get', `What you'll get:`) }}
+              </h3>
               <ul class="text-sm text-muted space-y-2">
-                <li>• Daily calories and macros</li>
-                <li>• Logged foods and meal entries</li>
-                <li>• Water intake summaries</li>
-                <li>• Sleep duration and stage summaries</li>
-                <li>• HRV and resting heart-rate trends</li>
+                <li>• {{ p('get_calories', 'Daily calories and macros') }}</li>
+                <li>• {{ p('get_foods', 'Logged foods and meal entries') }}</li>
+                <li>• {{ p('get_water', 'Water intake summaries') }}</li>
+                <li>• {{ p('get_sleep', 'Sleep duration and stage summaries') }}</li>
+                <li>• {{ p('get_hrv', 'HRV and resting heart-rate trends') }}</li>
               </ul>
             </div>
 
@@ -70,27 +72,34 @@
                     {{ secureOAuthTitle() }}
                   </p>
                   <p class="text-blue-700 dark:text-blue-300">
-                    You'll be redirected to Fitbit's secure login page. We never see your password.
-                    You can revoke access anytime from your Fitbit account settings.
+                    {{
+                      tr(
+                        'connect_redirect_secure',
+                        `You'll be redirected to {provider}'s secure login page. We never see your password. You can revoke access anytime from your {provider} account settings.`,
+                        { provider: 'Fitbit' }
+                      )
+                    }}
                   </p>
                 </div>
               </div>
             </div>
 
             <div class="space-y-3">
-              <h3 class="font-medium">Permissions we'll request:</h3>
+              <h3 class="font-medium">
+                {{ tr('connect_permissions_title', `Permissions we'll request:`) }}
+              </h3>
               <div class="space-y-2 text-sm text-muted">
                 <div class="flex items-center gap-2">
                   <UIcon name="i-heroicons-check-circle" class="w-4 h-4 text-green-600" />
-                  <span>Read nutrition and food logs</span>
+                  <span>{{ p('perm_nutrition', 'Read nutrition and food logs') }}</span>
                 </div>
                 <div class="flex items-center gap-2">
                   <UIcon name="i-heroicons-check-circle" class="w-4 h-4 text-green-600" />
-                  <span>Read sleep and recovery metrics</span>
+                  <span>{{ p('perm_sleep', 'Read sleep and recovery metrics') }}</span>
                 </div>
                 <div class="flex items-center gap-2">
                   <UIcon name="i-heroicons-check-circle" class="w-4 h-4 text-green-600" />
-                  <span>Read heart-rate and HRV summaries</span>
+                  <span>{{ p('perm_hr', 'Read heart-rate and HRV summaries') }}</span>
                 </div>
               </div>
             </div>
@@ -123,7 +132,7 @@
 <script setup lang="ts">
   const toast = useToast()
   const router = useRouter()
-  const { p, back, cancel, failedTitle, secureOAuthTitle } = useConnectI18n('fitbit')
+  const { p, tr, back, cancel, failedTitle, secureOAuthTitle } = useConnectI18n('fitbit')
 
   definePageMeta({
     middleware: 'auth'

@@ -87,5 +87,12 @@
     "maintenance_title": "Subscriptions Temporarily Unavailable",
     "maybe_later": "Maybe Later",
     "reassurance": "Unlock instant access. Cancel or downgrade anytime."
-  }
+  },
+  "plan_card_popular": "热门",
+  "plan_card_current": "当前",
+  "plan_card_unavailable": "暂不可用",
+  "plan_card_current_plan": "当前套餐",
+  "plan_card_upgrade": "升级",
+  "page_meta_title": "价格",
+  "page_meta_description": "为你的耐力训练选择合适的套餐，从免费记录到专业 AI 指导。"
 }

@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel>
     <template #header>
-      <UDashboardNavbar title="Activity Icons Reference"
+      <UDashboardNavbar :title="t('activity_icons_title')"
         ><template #leading><UDashboardSidebarCollapse /></template
       ></UDashboardNavbar>
     </template>
@@ -34,6 +34,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import {
     WORKOUT_ICONS,
     getWorkoutIcon,
@@ -41,9 +42,11 @@
     getWorkoutBorderColorClass
   } from '~/utils/activity-types'
 
+  const { t } = useTranslate('common')
+
   const activityTypes = Object.keys(WORKOUT_ICONS)
 
   useHead({
-    title: 'Activity Icons'
+    title: () => t.value('activity_icons_meta_title')
   })
 </script>

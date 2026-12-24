@@ -71,5 +71,10 @@
   "setup_progress_retry_sync": "同期を再試行",
   "setup_progress_connect_apps": "アプリを接続",
   "setup_progress_data_summary": "現在までに{workouts}件のワークアウトと{wellness}件のウェルネス記録が見つかりました。",
-  "setup_progress_dismiss": "設定の進捗を閉じる"
+  "setup_progress_dismiss": "設定の進捗を閉じる",
+  "restart_working": "オンボーディングを再開しています…",
+  "restart_retry": "もう一度試す",
+  "restart_dashboard": "ダッシュボードへ",
+  "restart_page_title": "オンボーディングを再開",
+  "restart_failed": "オンボーディングを再開できませんでした。もう一度お試しください。"
 }

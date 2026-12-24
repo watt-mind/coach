@@ -175,20 +175,20 @@
       />
 
       <div class="space-y-4">
-        <UFormField label="Client ID">
+        <UFormField :label="t('client_id_label')">
           <UInput
             :model-value="newApp?.clientId"
             readonly
             icon="i-heroicons-clipboard"
             @click="
               () => {
-                void copyToClipboard(newApp?.clientId, 'Client ID')
+                void copyToClipboard(newApp?.clientId, t('client_id_label'))
               }
             "
           />
         </UFormField>
 
-        <UFormField label="Client Secret">
+        <UFormField :label="t('client_secret_label')">
           <UInput
             :model-value="newApp?.clientSecret"
             readonly
@@ -223,7 +223,7 @@
             size="sm"
             @click="
               () => {
-                void copyToClipboard(newApp?.clientSecret, 'Client Secret')
+                void copyToClipboard(newApp?.clientSecret, t('client_secret_label'))
               }
             "
           >

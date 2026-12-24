@@ -223,44 +223,44 @@
                     scope="col"
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Date
+                    {{ tr('data_col_date', 'Date') }}
                   </th>
                   <th
                     scope="col"
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Recovery
+                    {{ tr('data_col_recovery', 'Recovery') }}
                   </th>
                   <th
                     scope="col"
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    HRV (rMSSD)
+                    {{ tr('data_col_hrv', 'HRV (rMSSD)') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Resting HR
+                    {{ tr('data_col_resting_hr', 'Resting HR') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Sleep
+                    {{ tr('data_col_sleep', 'Sleep') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Sleep Score
+                    {{ tr('data_col_sleep_score', 'Sleep Score') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    SpO2
+                    {{ tr('data_col_spo2', 'SpO2') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    AI Analysis
+                    {{ tr('data_col_ai_analysis', 'AI Analysis') }}
                   </th>
                 </tr>
               </thead>
@@ -324,10 +324,13 @@
               <div
                 class="text-[10px] font-black uppercase tracking-widest text-gray-400 text-center sm:text-left"
               >
-                Showing {{ (fitnessPage - 1) * fitnessItemsPerPage + 1 }}-{{
-                  Math.min(fitnessPage * fitnessItemsPerPage, fitnessTotalItems)
+                {{
+                  tr('data_showing_entries', 'Showing {from}-{to} of {total} entries', {
+                    from: (fitnessPage - 1) * fitnessItemsPerPage + 1,
+                    to: Math.min(fitnessPage * fitnessItemsPerPage, fitnessTotalItems),
+                    total: fitnessTotalItems
+                  })
                 }}
-                of {{ fitnessTotalItems }} entries
               </div>
               <UPagination
                 v-model:page="fitnessPage"
@@ -346,19 +349,24 @@
         >
           <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700">
             <h2 class="text-xl font-semibold text-gray-900 dark:text-white">
-              Upcoming Planned Workouts
+              {{ tr('data_planned_title', 'Upcoming Planned Workouts') }}
             </h2>
           </div>
 
           <div v-if="loading" class="p-8 text-center text-gray-600 dark:text-gray-400">
-            Loading...
+            {{ tr('data_loading', 'Loading...') }}
           </div>
 
           <div
             v-else-if="plannedWorkouts.length === 0"
             class="p-8 text-center text-gray-600 dark:text-gray-400"
           >
-            No planned workouts found. Create workouts in Intervals.icu to see them here.
+            {{
+              tr(
+                'data_planned_empty',
+                'No planned workouts found. Create workouts in Intervals.icu to see them here.'
+              )
+            }}
           </div>
 
           <div v-else class="overflow-x-auto">
@@ -368,32 +376,32 @@
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Date
+                    {{ tr('data_col_date', 'Date') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Workout
+                    {{ tr('data_col_workout', 'Workout') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Type
+                    {{ tr('data_col_type', 'Type') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Duration
+                    {{ tr('data_col_duration', 'Duration') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    TSS
+                    {{ tr('data_col_tss', 'TSS') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Status
+                    {{ tr('data_col_status', 'Status') }}
                   </th>
                 </tr>
               </thead>
@@ -424,7 +432,11 @@
                           : 'px-2 py-1 rounded text-xs font-medium bg-yellow-100 text-yellow-800'
                       "
                     >
-                      {{ workout.completed ? 'Completed' : 'Planned' }}
+                      {{
+                        workout.completed
+                          ? tr('data_status_completed', 'Completed')
+                          : tr('data_status_planned', 'Planned')
+                      }}
                     </span>
                   </td>
                 </tr>
@@ -441,13 +453,16 @@
               <div
                 class="text-[10px] font-black uppercase tracking-widest text-gray-400 text-center sm:text-left"
               >
-                Showing {{ (plannedWorkoutsPage - 1) * plannedWorkoutsItemsPerPage + 1 }}-{{
-                  Math.min(
-                    plannedWorkoutsPage * plannedWorkoutsItemsPerPage,
-                    plannedWorkoutsTotalItems
-                  )
+                {{
+                  tr('data_showing_entries', 'Showing {from}-{to} of {total} entries', {
+                    from: (plannedWorkoutsPage - 1) * plannedWorkoutsItemsPerPage + 1,
+                    to: Math.min(
+                      plannedWorkoutsPage * plannedWorkoutsItemsPerPage,
+                      plannedWorkoutsTotalItems
+                    ),
+                    total: plannedWorkoutsTotalItems
+                  })
                 }}
-                of {{ plannedWorkoutsTotalItems }} entries
               </div>
               <UPagination
                 v-model:page="plannedWorkoutsPage"
@@ -465,21 +480,28 @@
           class="bg-white dark:bg-gray-800 rounded-none sm:rounded-lg shadow-none sm:shadow ring-0 sm:ring-1 ring-gray-200 dark:ring-gray-800 border-y sm:border border-gray-200 dark:border-gray-800 overflow-hidden"
         >
           <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700">
-            <h2 class="text-xl font-semibold text-gray-900 dark:text-white">Racing Events</h2>
+            <h2 class="text-xl font-semibold text-gray-900 dark:text-white">
+              {{ tr('data_events_title', 'Racing Events') }}
+            </h2>
             <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">
-              Key races and events stored in your profile
+              {{ tr('data_events_subtitle', 'Key races and events stored in your profile') }}
             </p>
           </div>
 
           <div v-if="loading" class="p-8 text-center text-gray-600 dark:text-gray-400">
-            Loading...
+            {{ tr('data_loading', 'Loading...') }}
           </div>
 
           <div
             v-else-if="events.length === 0"
             class="p-8 text-center text-gray-600 dark:text-gray-400"
           >
-            No events found. Add an event via the Training Plan or Goals page.
+            {{
+              tr(
+                'data_events_empty',
+                'No events found. Add an event via the Training Plan or Goals page.'
+              )
+            }}
           </div>
 
           <div v-else class="overflow-x-auto">
@@ -489,32 +511,32 @@
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Date
+                    {{ tr('data_col_date', 'Date') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Event
+                    {{ tr('data_col_event', 'Event') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Distance
+                    {{ tr('data_col_distance', 'Distance') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Elevation
+                    {{ tr('data_col_elevation', 'Elevation') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Terrain
+                    {{ tr('data_col_terrain', 'Terrain') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Source
+                    {{ tr('data_col_source', 'Source') }}
                   </th>
                 </tr>
               </thead>
@@ -561,7 +583,9 @@
           <div
             class="px-6 py-4 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center"
           >
-            <h2 class="text-xl font-semibold text-gray-900 dark:text-white">Recent Workouts</h2>
+            <h2 class="text-xl font-semibold text-gray-900 dark:text-white">
+              {{ tr('data_recent_workouts', 'Recent Workouts') }}
+            </h2>
             <div class="flex gap-2">
               <UButton
                 to="/workouts/upload"
@@ -571,7 +595,7 @@
                 variant="solid"
                 class="hidden sm:flex"
               >
-                Upload FIT
+                {{ tr('data_upload_fit', 'Upload FIT') }}
               </UButton>
               <button
                 :disabled="analyzingWorkouts"
@@ -582,21 +606,21 @@
                   }
                 "
               >
-                <span v-if="analyzingWorkouts">Analyzing...</span>
-                <span v-else>Analyze Last 10</span>
+                <span v-if="analyzingWorkouts">{{ tr('data_analyzing', 'Analyzing...') }}</span>
+                <span v-else>{{ tr('data_analyze_last', 'Analyze Last 10') }}</span>
               </button>
             </div>
           </div>
 
           <div v-if="loading" class="p-8 text-center text-gray-600 dark:text-gray-400">
-            Loading...
+            {{ tr('data_loading', 'Loading...') }}
           </div>
 
           <div
             v-else-if="recentWorkouts.length === 0"
             class="p-8 text-center text-gray-600 dark:text-gray-400"
           >
-            No workouts found. Sync your data to get started.
+            {{ tr('data_workouts_empty', 'No workouts found. Sync your data to get started.') }}
           </div>
 
           <div v-else class="overflow-x-auto">
@@ -611,52 +635,52 @@
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Date
+                    {{ tr('data_col_date', 'Date') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Activity
+                    {{ tr('data_col_activity', 'Activity') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Type
+                    {{ tr('data_col_type', 'Type') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Duration
+                    {{ tr('data_col_duration', 'Duration') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Load
+                    {{ tr('data_col_load', 'Load') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Score
+                    {{ tr('data_col_score', 'Score') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Avg HR
+                    {{ tr('data_col_avg_hr', 'Avg HR') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Stream Data
+                    {{ tr('data_col_stream_data', 'Stream Data') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    AI Analysis
+                    {{ tr('data_col_ai_analysis', 'AI Analysis') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Source
+                    {{ tr('data_col_source', 'Source') }}
                   </th>
                 </tr>
               </thead>
@@ -712,11 +736,11 @@
                       class="text-green-600 dark:text-green-400 flex items-center gap-1"
                     >
                       <UIcon name="i-heroicons-check-circle" class="w-4 h-4" />
-                      <span>Yes</span>
+                      <span>{{ tr('data_yes', 'Yes') }}</span>
                     </span>
                     <span v-else class="text-gray-400 flex items-center gap-1">
                       <UIcon name="i-heroicons-x-circle" class="w-4 h-4" />
-                      <span>No</span>
+                      <span>{{ tr('data_no', 'No') }}</span>
                     </span>
                   </td>
                   <td class="px-6 py-4 whitespace-nowrap text-sm">
@@ -751,10 +775,13 @@
               <div
                 class="text-[10px] font-black uppercase tracking-widest text-gray-400 text-center sm:text-left"
               >
-                Showing {{ (workoutsPage - 1) * workoutsItemsPerPage + 1 }}-{{
-                  Math.min(workoutsPage * workoutsItemsPerPage, workoutsTotalItems)
+                {{
+                  tr('data_showing_entries', 'Showing {from}-{to} of {total} entries', {
+                    from: (workoutsPage - 1) * workoutsItemsPerPage + 1,
+                    to: Math.min(workoutsPage * workoutsItemsPerPage, workoutsTotalItems),
+                    total: workoutsTotalItems
+                  })
                 }}
-                of {{ workoutsTotalItems }} entries
               </div>
               <UPagination
                 v-model:page="workoutsPage"
@@ -774,9 +801,11 @@
           <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700">
             <div class="flex justify-between items-center">
               <div>
-                <h2 class="text-xl font-semibold text-gray-900 dark:text-white">Nutrition Data</h2>
+                <h2 class="text-xl font-semibold text-gray-900 dark:text-white">
+                  {{ tr('data_nutrition_title', 'Nutrition Data') }}
+                </h2>
                 <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">
-                  Daily calorie and macro tracking from Yazio
+                  {{ tr('data_nutrition_subtitle', 'Daily calorie and macro tracking from Yazio') }}
                 </p>
               </div>
               <button
@@ -788,21 +817,26 @@
                   }
                 "
               >
-                <span v-if="analyzingNutrition">Analyzing...</span>
-                <span v-else>Analyze Last 10</span>
+                <span v-if="analyzingNutrition">{{ tr('data_analyzing', 'Analyzing...') }}</span>
+                <span v-else>{{ tr('data_analyze_last', 'Analyze Last 10') }}</span>
               </button>
             </div>
           </div>
 
           <div v-if="loading" class="p-8 text-center text-gray-600 dark:text-gray-400">
-            Loading...
+            {{ tr('data_loading', 'Loading...') }}
           </div>
 
           <div
             v-else-if="nutritionData.length === 0"
             class="p-8 text-center text-gray-600 dark:text-gray-400"
           >
-            No nutrition data found. Connect Yazio and sync data to get started.
+            {{
+              tr(
+                'data_nutrition_empty',
+                'No nutrition data found. Connect Yazio and sync data to get started.'
+              )
+            }}
           </div>
 
           <div v-else class="overflow-x-auto">
@@ -817,42 +851,42 @@
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Date
+                    {{ tr('data_col_date', 'Date') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Calories
+                    {{ tr('data_col_calories', 'Calories') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Protein
+                    {{ tr('data_col_protein', 'Protein') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Carbs
+                    {{ tr('data_col_carbs', 'Carbs') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Fat
+                    {{ tr('data_col_fat', 'Fat') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Water
+                    {{ tr('data_col_water', 'Water') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    Score
+                    {{ tr('data_col_score', 'Score') }}
                   </th>
                   <th
                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider"
                   >
-                    AI Analysis
+                    {{ tr('data_col_ai_analysis', 'AI Analysis') }}
                   </th>
                 </tr>
               </thead>
@@ -939,10 +973,13 @@
               <div
                 class="text-[10px] font-black uppercase tracking-widest text-gray-400 text-center sm:text-left"
               >
-                Showing {{ (nutritionPage - 1) * nutritionItemsPerPage + 1 }}-{{
-                  Math.min(nutritionPage * nutritionItemsPerPage, nutritionTotalItems)
+                {{
+                  tr('data_showing_entries', 'Showing {from}-{to} of {total} entries', {
+                    from: (nutritionPage - 1) * nutritionItemsPerPage + 1,
+                    to: Math.min(nutritionPage * nutritionItemsPerPage, nutritionTotalItems),
+                    total: nutritionTotalItems
+                  })
                 }}
-                of {{ nutritionTotalItems }} entries
               </div>
               <UPagination
                 v-model:page="nutritionPage"
@@ -1264,7 +1301,7 @@
       })
 
       toast.add({
-        title: 'Analysis Started',
+        title: tr('data_analysis_started', 'Analysis Started'),
         description: response.message,
         color: 'success',
         icon: 'i-heroicons-check-circle'
@@ -1276,8 +1313,11 @@
       }, 2000)
     } catch (error: any) {
       toast.add({
-        title: 'Analysis Failed',
-        description: error.data?.message || error.message || 'Failed to start analysis',
+        title: tr('data_analysis_failed_title', 'Analysis Failed'),
+        description:
+          error.data?.message ||
+          error.message ||
+          tr('data_analysis_start_failed', 'Failed to start analysis'),
         color: 'error',
         icon: 'i-heroicons-exclamation-circle'
       })
@@ -1295,7 +1335,7 @@
       })
 
       toast.add({
-        title: 'Analysis Started',
+        title: tr('data_analysis_started', 'Analysis Started'),
         description: response.message,
         color: 'success',
         icon: 'i-heroicons-check-circle'
@@ -1307,8 +1347,11 @@
       }, 2000)
     } catch (error: any) {
       toast.add({
-        title: 'Analysis Failed',
-        description: error.data?.message || error.message || 'Failed to start analysis',
+        title: tr('data_analysis_failed_title', 'Analysis Failed'),
+        description:
+          error.data?.message ||
+          error.message ||
+          tr('data_analysis_start_failed', 'Failed to start analysis'),
         color: 'error',
         icon: 'i-heroicons-exclamation-circle'
       })

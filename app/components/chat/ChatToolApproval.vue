@@ -49,13 +49,7 @@
       resultLabel.value === 'approved'
   )
 
-  // Format tool name for display
-  const formatToolName = (name: string) => {
-    return name
-      .split('_')
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(' ')
-  }
+  const { formatToolName } = useToolName()
 
   // Split around the tool name so it can stay bold in any word order
   const questionParts = computed(() =>
