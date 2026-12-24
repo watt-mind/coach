@@ -1,6 +1,7 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { recommendationRepository } from '../../utils/repositories/recommendationRepository'
+import { toRecommendationResponse } from '../../utils/recommendation-response'
 
 defineRouteMeta({
   openAPI: {
@@ -41,5 +42,5 @@ export default defineEventHandler(async (event) => {
     limit
   })
 
-  return recommendations
+  return recommendations.map(toRecommendationResponse)
 })

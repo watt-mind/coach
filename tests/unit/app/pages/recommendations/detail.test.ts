@@ -41,7 +41,8 @@ function buildRec(overrides: Record<string, any> = {}) {
     isPinned: false,
     implementationGuide: null,
     llmUsageId: null,
-    history: null,
+    history: [],
+    thresholdChange: null,
     ...overrides
   }
 }
@@ -97,26 +98,6 @@ describe('Recommendation detail history rendering (CW-648)', () => {
     vi.unstubAllGlobals()
   })
 
-  it('renders the history-unavailable empty state for object-shaped threshold history without throwing', async () => {
-    routeId.value = 'rec-object'
-    recResponse.value = buildRec({
-      history: {
-        oldValue: 250,
-        newValue: 262,
-        workoutId: 'workout-1',
-        sportName: 'Ride',
-        workoutDate: '2026-08-09'
-      }
-    })
-
-    const wrapper = await mountPage()
-
-    expect(wrapper.text()).toContain('Raise FTP with sweet-spot block')
-    expect(wrapper.text()).toContain('Evolution History')
-    expect(wrapper.text()).toContain('History unavailable for this recommendation.')
-    expect(wrapper.text()).not.toContain('Previous Version')
-  })
-
   it('renders array history newest first', async () => {
     routeId.value = 'rec-array'
     recResponse.value = buildRec({
@@ -145,17 +126,15 @@ describe('Recommendation detail history rendering (CW-648)', () => {
     expect(text).toContain('Newer title')
     // Newest first: the stored array is reversed for display.
     expect(text.indexOf('Newer title')).toBeLessThan(text.indexOf('Older title'))
-    expect(text).not.toContain('History unavailable for this recommendation.')
   })
 
-  it('renders no timeline section for null history', async () => {
-    routeId.value = 'rec-null'
-    recResponse.value = buildRec({ history: null })
+  it('renders no timeline section without earlier versions', async () => {
+    routeId.value = 'rec-empty'
+    recResponse.value = buildRec()
 
     const wrapper = await mountPage()
 
     expect(wrapper.text()).toContain('Raise FTP with sweet-spot block')
     expect(wrapper.text()).not.toContain('Evolution History')
-    expect(wrapper.text()).not.toContain('History unavailable for this recommendation.')
   })
 })

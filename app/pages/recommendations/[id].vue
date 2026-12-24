@@ -279,7 +279,7 @@
               </div>
 
               <!-- Evolution History -->
-              <div v-if="hasHistoryTimeline" class="space-y-4">
+              <div v-if="sortedHistory.length > 0" class="space-y-4">
                 <h3 class="text-base font-semibold text-highlighted px-4 sm:px-0">
                   {{ t('detail_history') }}
                 </h3>
@@ -318,14 +318,6 @@
                     </div>
                   </div>
                 </div>
-              </div>
-              <div v-else-if="hasUnsupportedHistory" class="space-y-4">
-                <h3 class="text-base font-semibold text-highlighted px-4 sm:px-0">
-                  {{ t('detail_history') }}
-                </h3>
-                <p class="text-sm text-muted px-4 sm:px-0">
-                  {{ t('detail_history_unavailable') }}
-                </p>
               </div>
             </div>
 
@@ -427,21 +419,8 @@
     }
   })
 
-  // `history` is a Prisma Json column carrying two schemas: an append-only
-  // array of history items, or a single threshold-detection object
-  // ({ oldValue, newValue, ... }). Only the array renders as a timeline.
-  const hasHistoryTimeline = computed(
-    () => Array.isArray(rec.value?.history) && rec.value.history.length > 0
-  )
-  const hasUnsupportedHistory = computed(
-    () => rec.value?.history != null && !Array.isArray(rec.value?.history)
-  )
-
-  const sortedHistory = computed(() => {
-    if (!hasHistoryTimeline.value) return []
-    // Sort descending by date (newest first)
-    return [...rec.value.history].reverse()
-  })
+  // Sort descending by date (newest first)
+  const sortedHistory = computed(() => [...(rec.value?.history ?? [])].reverse())
 
   const formatDate = (d: string) => format(d)
   const formatShortDate = (d: string) => formatShort(d)
