@@ -16,7 +16,7 @@
           }
         "
       >
-        New Folder
+        {{ t('library_new_folder') }}
       </UButton>
     </div>
 
@@ -35,7 +35,7 @@
         "
       >
         <UIcon name="i-heroicons-squares-2x2" class="h-4 w-4 shrink-0 text-primary" />
-        <span class="flex-1 text-sm font-medium">Show all</span>
+        <span class="flex-1 text-sm font-medium">{{ t('library_show_all') }}</span>
         <UBadge color="neutral" variant="soft" size="xs">{{ counts.total }}</UBadge>
       </button>
 
@@ -56,7 +56,7 @@
         @drop.prevent="emitPlanDrop(null)"
       >
         <UIcon name="i-heroicons-inbox-stack" class="h-4 w-4 shrink-0 text-primary" />
-        <span class="flex-1 text-sm font-medium">Unfiled</span>
+        <span class="flex-1 text-sm font-medium">{{ t('library_unfiled') }}</span>
         <UBadge color="neutral" variant="soft" size="xs">{{ counts.unfiled }}</UBadge>
       </button>
     </div>
@@ -82,7 +82,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useTranslate } from '@tolgee/vue'
   import TrainingPlanFolderTreeBranch from '~/components/plans/library/TrainingPlanFolderTreeBranch.vue'
+
+  const { t } = useTranslate('plans')
 
   const props = defineProps<{
     title?: string
