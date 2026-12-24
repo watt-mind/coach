@@ -38,10 +38,13 @@ afterEach(() => {
 })
 
 describe('PlanSettingsForm (CW-1218)', () => {
-  async function mountForm() {
+  async function mountForm(extra = {}) {
     const fetchMock = vi.fn().mockResolvedValue({})
     vi.stubGlobal('$fetch', fetchMock)
-    const wrapper = await mountSuspended(PlanSettingsForm, { shallow: true, props: { plan } })
+    const wrapper = await mountSuspended(PlanSettingsForm, {
+      shallow: true,
+      props: { plan: { ...plan, ...extra } }
+    })
     return { wrapper, vm: wrapper.vm as any, fetchMock }
   }
 
@@ -55,19 +58,42 @@ describe('PlanSettingsForm (CW-1218)', () => {
     ])
   })
 
-  it('sends the volume only when it changed', async () => {
+  it('sends only what changed', async () => {
     const { wrapper, vm, fetchMock } = await mountForm()
+    vm.customInstructions = 'No Tuesdays'
     await vm.save(false)
-    expect(fetchMock.mock.calls[0]![1].body.volumeHours).toBeUndefined()
+    expect(fetchMock.mock.calls[0]![1].body).toEqual({ customInstructions: 'No Tuesdays' })
 
     vm.volumeHours = 8
     await vm.save(true)
     await flushPromises()
     expect(fetchMock.mock.calls[1]).toMatchObject([
       '/api/plans/plan-1/settings',
-      { method: 'PATCH', body: { volumeHours: 8, recoveryRhythm: 3 } }
+      { method: 'PATCH', body: { volumeHours: 8 } }
     ])
     expect(wrapper.emitted('saved')).toEqual([[false], [true]])
+  })
+
+  it('offers the approach of a plan built in the architect', async () => {
+    const { vm } = await mountForm({ strategy: 'BASE_BUILD_PEAK' })
+    expect(vm.strategyOptions[0]).toEqual({ value: 'BASE_BUILD_PEAK', label: 'Base build peak' })
+  })
+
+  it('saves open availability changes first, and stops when that fails', async () => {
+    const { wrapper, vm, fetchMock } = await mountForm()
+    const days = [{ dayOfWeek: 1, slots: [] }]
+    vm.availabilityForm = { getAvailability: () => days }
+    fetchMock.mockRejectedValueOnce(new Error('offline'))
+
+    await vm.save(true)
+    expect(fetchMock.mock.calls).toEqual([
+      ['/api/availability', { method: 'POST', body: { availability: days } }]
+    ])
+    expect(wrapper.emitted('saved')).toBeUndefined()
+
+    await vm.save(true)
+    expect(fetchMock.mock.calls[2]![0]).toBe('/api/plans/plan-1/settings')
+    expect(wrapper.emitted('saved')).toEqual([[true]])
   })
 
   it('does not accept an emptied volume', async () => {

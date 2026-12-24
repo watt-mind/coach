@@ -222,7 +222,48 @@ describe('recalculateUpcomingWeeks (CW-1218)', () => {
     ])
   })
 
+  it('keeps a new rhythm at the level the plan is building up from', () => {
+    const volumes = [240, 264, 290, 174, 319, 351, 387, 232]
+    const ramped = [
+      {
+        type: 'BASE',
+        order: 1,
+        durationWeeks: 8,
+        weeks: volumes.map((volumeTargetMinutes, i) =>
+          week(i + 1, { volumeTargetMinutes, isRecovery: (i + 1) % 4 === 0 })
+        )
+      }
+    ]
+    const changed = recalculateUpcomingWeeks({ blocks: ramped, today: day(0), recoveryRhythm: 3 })
+    expect(changed.map((w) => [w.id, w.volumeTargetMinutes])).toEqual([
+      ['w3', 174],
+      ['w4', 290],
+      ['w6', 211],
+      ['w8', 387]
+    ])
+  })
+
+  it('does not put a recovery week right after the current one', () => {
+    const inWeek3 = blocks.map((b) => ({
+      ...b,
+      weeks: b.weeks.map((w) => ({ ...w, isRecovery: w.weekNumber === 3 }))
+    }))
+    expect(
+      recalculateUpcomingWeeks({ blocks: inWeek3, today: day(15), recoveryRhythm: 4 })
+    ).toEqual([])
+  })
+
   it('leaves targets alone when neither changes', () => {
     expect(recalculateUpcomingWeeks({ blocks, today })).toEqual([])
+  })
+})
+
+describe('deriveBaseVolumeMinutesFromWeeks with a chosen volume (CW-1218)', () => {
+  const weeks = [{ volumeTargetMinutes: 290 }, { volumeTargetMinutes: 174, isRecovery: true }]
+
+  it('is lowered by it but does not jump up to it', () => {
+    expect(deriveBaseVolumeMinutesFromWeeks(weeks, 200)).toBe(200)
+    expect(deriveBaseVolumeMinutesFromWeeks(weeks, 600)).toBe(290)
+    expect(deriveBaseVolumeMinutesFromWeeks([], 600)).toBe(600)
   })
 })

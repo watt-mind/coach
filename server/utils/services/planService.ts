@@ -33,48 +33,58 @@ export const planService = {
    * targets; workouts change only when they are generated again.
    */
   async updateSettings(userId: string, planId: string, settings: PlanSettings) {
-    const plan = await trainingPlanRepository.getById(planId, userId, {
-      include: { blocks: { include: { weeks: true } } }
-    })
-    if (!plan) throw createError({ statusCode: 404, message: 'Plan not found' })
-    if (hasPlanEnded(plan.status)) {
-      throw createError({
-        statusCode: 409,
-        message: 'This plan has ended, so its settings can no longer be changed.'
-      })
-    }
-
     const { volumeHours, strategy, customInstructions } = settings
-    const recoveryRhythm =
-      settings.recoveryRhythm === plan.recoveryRhythm ? undefined : settings.recoveryRhythm
     const weeklyVolumeMinutes = volumeHours ? Math.round(volumeHours * 60) : undefined
+    const rampBaseMinutes = volumeHours ? await getRampBaseMinutes(userId) : null
     const today = getUserLocalDate(await getUserTimezone(userId))
-    const weeks = recalculateUpcomingWeeks({
-      blocks: plan.blocks as any[],
-      today,
-      baseVolumeMinutes: weeklyVolumeMinutes,
-      currentVolumeMinutes: plan.weeklyVolumeMinutes,
-      recoveryRhythm,
-      rampBaseMinutes: volumeHours ? await getRampBaseMinutes(userId) : null
-    })
 
-    await prisma.$transaction(async (tx) => {
-      await tx.trainingPlan.update({
-        where: { id: planId, userId },
-        data: { weeklyVolumeMinutes, recoveryRhythm, strategy, customInstructions }
-      })
-      if (recoveryRhythm) {
-        await tx.trainingBlock.updateMany({
-          where: { trainingPlanId: planId, weeks: { some: { endDate: { gte: today } } } },
-          data: { recoveryWeekIndex: recoveryRhythm }
+    return prisma.$transaction(
+      async (tx) => {
+        // Block generation and block edits replace the weeks, so wait for those to finish
+        await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${planId} FOR UPDATE`
+
+        const plan = await trainingPlanRepository.getById(
+          planId,
+          userId,
+          { include: { blocks: { include: { weeks: true } } } },
+          tx
+        )
+        if (!plan) throw createError({ statusCode: 404, message: 'Plan not found' })
+        if (hasPlanEnded(plan.status)) {
+          throw createError({
+            statusCode: 409,
+            message: 'This plan has ended, so its settings can no longer be changed.'
+          })
+        }
+
+        const recoveryRhythm =
+          settings.recoveryRhythm === plan.recoveryRhythm ? undefined : settings.recoveryRhythm
+        const weeks = recalculateUpcomingWeeks({
+          blocks: plan.blocks as any[],
+          today,
+          baseVolumeMinutes: weeklyVolumeMinutes,
+          recoveryRhythm,
+          rampBaseMinutes
         })
-      }
-      for (const { id, ...targets } of weeks) {
-        await tx.trainingWeek.update({ where: { id }, data: targets })
-      }
-    })
 
-    return { success: true, updatedWeeks: weeks.length }
+        await tx.trainingPlan.update({
+          where: { id: planId, userId },
+          data: { weeklyVolumeMinutes, recoveryRhythm, strategy, customInstructions }
+        })
+        if (recoveryRhythm) {
+          await tx.trainingBlock.updateMany({
+            where: { trainingPlanId: planId, weeks: { some: { endDate: { gte: today } } } },
+            data: { recoveryWeekIndex: recoveryRhythm }
+          })
+        }
+        for (const { id, ...targets } of weeks) {
+          await tx.trainingWeek.update({ where: { id }, data: targets })
+        }
+
+        return { success: true, updatedWeeks: weeks.length }
+      },
+      { timeout: 20000 }
+    )
   },
 
   /**
@@ -94,9 +104,10 @@ export const planService = {
 
     // The wizard's volumeHours is not stored, so without a later change recover the
     // athlete's loading volume from the weeks that already exist. (CW-318)
-    const baseVolumeMinutes =
-      plan.weeklyVolumeMinutes ??
-      deriveBaseVolumeMinutesFromWeeks(plan.blocks.flatMap((b) => (b as any).weeks || []))
+    const baseVolumeMinutes = deriveBaseVolumeMinutesFromWeeks(
+      plan.blocks.flatMap((b) => (b as any).weeks || []),
+      plan.weeklyVolumeMinutes
+    )
 
     const today = getUserLocalDate(await getUserTimezone(userId))
 

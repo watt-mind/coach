@@ -85,15 +85,18 @@ export function baseWeeklyVolumeMinutes(
  * Recovers the plan's loading-week volume from already-persisted weeks, since
  * TrainingPlan does not store the wizard's volumeHours. The max non-recovery
  * target is the loading volume (recovery/taper weeks are reduced from it).
+ * A volume chosen later (TrainingPlan.weeklyVolumeMinutes) only lowers it: the
+ * weeks may still be building up to that volume.
  */
 export function deriveBaseVolumeMinutesFromWeeks(
-  weeks: Array<{ volumeTargetMinutes?: number | null; isRecovery?: boolean | null }>
+  weeks: Array<{ volumeTargetMinutes?: number | null; isRecovery?: boolean | null }>,
+  chosenVolumeMinutes?: number | null
 ): number | null {
   const loadingTargets = weeks
     .filter((w) => !w.isRecovery && (w.volumeTargetMinutes || 0) > 0)
     .map((w) => w.volumeTargetMinutes!)
-  if (loadingTargets.length === 0) return null
-  return Math.max(...loadingTargets)
+  if (loadingTargets.length === 0) return chosenVolumeMinutes ?? null
+  return Math.min(Math.max(...loadingTargets), chosenVolumeMinutes ?? Infinity)
 }
 
 /** Standard recovery-week cadence: every Nth week, except in PEAK/RACE blocks. */
@@ -150,8 +153,6 @@ export interface UpcomingWeeksOptions {
   today: Date
   /** The new weekly loading volume. Without it, only weeks whose recovery status changes move. */
   baseVolumeMinutes?: number | null
-  /** The stored volume of the plan, if any. */
-  currentVolumeMinutes?: number | null
   /** The new recovery rhythm. The current week keeps its status. */
   recoveryRhythm?: number | null
   rampBaseMinutes?: number | null
@@ -160,38 +161,60 @@ export interface UpcomingWeeksOptions {
 /** New targets for the current and coming weeks after a change of the plan's settings. */
 export function recalculateUpcomingWeeks(options: UpcomingWeeksOptions) {
   const { today, baseVolumeMinutes, recoveryRhythm, rampBaseMinutes } = options
-  const upcoming = [...options.blocks]
+  const weeks = [...options.blocks]
     .sort((a, b) => a.order - b.order)
     .flatMap((block) =>
-      [...block.weeks]
-        .sort((a, b) => a.weekNumber - b.weekNumber)
-        .filter((week) => week.endDate >= today)
-        .map((week) => ({ block, week }))
+      [...block.weeks].sort((a, b) => a.weekNumber - b.weekNumber).map((week) => ({ block, week }))
     )
-  const keptVolume =
-    options.currentVolumeMinutes ??
-    deriveBaseVolumeMinutesFromWeeks(upcoming.map(({ week }) => week))
 
   let loadingWeekOrdinal = 0
-  return upcoming.flatMap(({ block, week }) => {
-    const isRecovery =
-      recoveryRhythm && week.startDate > today
-        ? isRecoveryWeek(week.weekNumber, recoveryRhythm, block.type)
-        : week.isRecovery
-    if (!isRecovery) loadingWeekOrdinal++
-    if (!baseVolumeMinutes && isRecovery === week.isRecovery) return []
+  return weeks.flatMap(({ block, week }, index) => {
+    if (week.endDate < today) return []
 
+    let isRecovery = week.isRecovery
+    if (recoveryRhythm && week.startDate > today) {
+      const previous = weeks[index - 1]?.week
+      const followsKeptRecovery = !!previous?.isRecovery && previous.startDate <= today
+      isRecovery =
+        !followsKeptRecovery && isRecoveryWeek(week.weekNumber, recoveryRhythm, block.type)
+    }
+    if (!isRecovery) loadingWeekOrdinal++
+
+    const targets = {
+      blockType: block.type,
+      weekNumber: week.weekNumber,
+      blockDurationWeeks: block.durationWeeks,
+      isRecovery
+    }
+    if (baseVolumeMinutes) {
+      return {
+        id: week.id,
+        isRecovery,
+        ...calculateWeekTargets({
+          ...targets,
+          baseVolumeMinutes,
+          rampBaseMinutes,
+          loadingWeekOrdinal: Math.max(1, loadingWeekOrdinal)
+        })
+      }
+    }
+    if (isRecovery === week.isRecovery) return []
+
+    // Only the rhythm changed: stay at the level the plan has built up to around this week.
+    const loadingWeek = isRecovery
+      ? week
+      : (
+          weeks.slice(0, index).findLast((entry) => !entry.week.isRecovery) ??
+          weeks.slice(index).find((entry) => !entry.week.isRecovery)
+        )?.week
     return {
       id: week.id,
       isRecovery,
       ...calculateWeekTargets({
-        blockType: block.type,
-        weekNumber: week.weekNumber,
-        blockDurationWeeks: block.durationWeeks,
-        isRecovery,
-        baseVolumeMinutes: baseVolumeMinutes || keptVolume,
-        rampBaseMinutes: baseVolumeMinutes ? rampBaseMinutes : null,
-        loadingWeekOrdinal: Math.max(1, loadingWeekOrdinal)
+        ...targets,
+        baseVolumeMinutes:
+          loadingWeek?.volumeTargetMinutes ||
+          Math.round(week.volumeTargetMinutes / RECOVERY_WEEK_FACTOR)
       })
     }
   })

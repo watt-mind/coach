@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const { getById, tx } = vi.hoisted(() => ({
   getById: vi.fn(),
   tx: {
+    $queryRaw: vi.fn(),
     trainingPlan: { update: vi.fn() },
     trainingBlock: { updateMany: vi.fn() },
     trainingWeek: { update: vi.fn() }
@@ -70,7 +71,7 @@ describe('PATCH /api/plans/:id/settings (CW-1218)', () => {
   it('saves the settings and the new week targets', async () => {
     await patch({ volumeHours: 8, recoveryRhythm: 3, customInstructions: 'No Mondays' })
 
-    expect(getById).toHaveBeenCalledWith('plan-1', 'user-1', expect.anything())
+    expect(getById).toHaveBeenCalledWith('plan-1', 'user-1', expect.anything(), tx)
     expect(tx.trainingPlan.update.mock.calls[0]![0].data).toMatchObject({
       weeklyVolumeMinutes: 480,
       recoveryRhythm: 3,

@@ -265,6 +265,7 @@
 
           <PlanSettingsForm
             :plan="plan"
+            :can-regenerate="!!blockToRegenerate && !generatingWorkouts && !isGenerating"
             class="border-t border-default pt-5"
             @saved="handleSettingsSaved"
           />
@@ -1965,11 +1966,21 @@
     }
   }
 
+  /** The current block, or the first one of a plan that starts later. */
+  const blockToRegenerate = computed(() => {
+    const today = getUserLocalDate().getTime()
+    return [...props.plan.blocks]
+      .sort((a: any, b: any) => a.order - b.order)
+      .find(
+        (b: any) => new Date(b.startDate).getTime() + b.durationWeeks * 7 * 24 * 3600 * 1000 > today
+      )
+  })
+
   function handleSettingsSaved(regenerate: boolean) {
     showAdaptModal.value = false
     emit('refresh')
-    if (!regenerate || !currentBlock.value) return
-    selectedBlockId.value = currentBlock.value.id
+    if (!regenerate || !blockToRegenerate.value) return
+    selectedBlockId.value = blockToRegenerate.value.id
     void generateWorkoutsForBlock()
   }
 

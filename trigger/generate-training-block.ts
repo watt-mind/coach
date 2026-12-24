@@ -597,7 +597,12 @@ Return valid JSON matching the schema provided.`
         // Clear existing
         const existingWeeks = await tx.trainingWeek.findMany({
           where: { blockId },
-          select: { id: true }
+          select: {
+            id: true,
+            weekNumber: true,
+            volumeTargetMinutes: true,
+            isRecovery: true
+          }
         })
 
         const weekIds = existingWeeks.map((w) => w.id)
@@ -710,7 +715,8 @@ Return valid JSON matching the schema provided.`
 
           // Wizard-defined targets are the source of truth; the AI's self-reported
           // volume target can silently diverge from what it actually scheduled. (CW-316)
-          const originalWeek = block.weeks.find((w) => w.weekNumber === schedule.weekNumber)
+          // Read again above, because the athlete can change them during the generation.
+          const originalWeek = existingWeeks.find((w) => w.weekNumber === schedule.weekNumber)
 
           const createdWeek = await tx.trainingWeek.create({
             data: {
