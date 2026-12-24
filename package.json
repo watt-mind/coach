@@ -38,7 +38,7 @@
     "@vue-email/nuxt": "^0.8.19",
     "@vue-leaflet/vue-leaflet": "^0.10.1",
     "@vue/devtools-api": "^8.2.1",
-    "@vueuse/core": "^14.3.0",
+    "@vueuse/core": "^15.1.0",
     "ai": "catalog:",
     "bcrypt": "^6.0.0",
     "better-sqlite3": "^13.2.0",
