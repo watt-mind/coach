@@ -62,7 +62,7 @@
               color="neutral"
               variant="ghost"
               size="sm"
-              icon="i-heroicons-check-circle"
+              icon="i-ph-check-circle-bold"
               @click="
                 () => {
                   void handleMarkAllRead()
@@ -71,7 +71,7 @@
             />
             <UButton
               :aria-label="$t({ key: 'a11y_refresh', ns: 'common' })"
-              icon="i-heroicons-arrow-path"
+              icon="i-ph-arrows-clockwise-bold"
               color="neutral"
               variant="ghost"
               :loading="loading"
@@ -87,12 +87,12 @@
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 max-w-4xl mx-auto space-y-0 sm:space-y-4 pb-24">
+      <div class="max-w-4xl mx-auto space-y-3 sm:space-y-4">
         <UAlert
           v-if="error"
           color="error"
           variant="soft"
-          icon="i-heroicons-exclamation-circle"
+          icon="i-ph-warning-circle-bold"
           :title="error"
           :description="tr('notifications_load_error_desc', 'Notifications could not be loaded.')"
           class="mb-4 mx-4 sm:mx-0"
@@ -102,7 +102,7 @@
               color="error"
               variant="soft"
               size="xs"
-              icon="i-heroicons-arrow-path"
+              icon="i-ph-arrows-clockwise-bold"
               @click="
                 () => {
                   void notificationStore.fetchNotifications(page, limit)
@@ -114,35 +114,27 @@
           </template>
         </UAlert>
 
-        <div v-if="loading && notifications.length === 0" class="flex flex-col gap-0 sm:gap-4">
-          <USkeleton v-for="i in 5" :key="i" class="h-24 w-full rounded-none sm:rounded-xl" />
+        <div v-if="loading && notifications.length === 0" class="flex flex-col gap-3 sm:gap-4">
+          <USkeleton v-for="i in 5" :key="i" class="h-24 w-full rounded-xl" />
         </div>
 
-        <div
+        <UiEmptyState
           v-else-if="notifications.length === 0 && !error"
-          class="py-24 text-center px-4 sm:px-0"
-        >
-          <UIcon
-            name="i-heroicons-bell-slash"
-            class="w-16 h-16 text-gray-200 dark:text-gray-800 mx-auto mb-4"
-          />
-          <h2 class="text-lg font-semibold text-highlighted">
-            {{ tr('notifications_empty_title', 'All caught up!') }}
-          </h2>
-          <p class="text-muted mt-2">
-            {{ tr('notifications_empty_desc', "You don't have any notifications right now.") }}
-          </p>
-        </div>
+          icon="i-ph-bell-slash-bold"
+          :title="tr('notifications_empty_title', 'All caught up!')"
+          :description="
+            tr('notifications_empty_desc', 'You don\'t have any notifications right now.')
+          "
+        />
 
-        <div v-else class="space-y-0 sm:space-y-3">
+        <div v-else class="space-y-3 sm:space-y-3">
           <UCard
             v-for="notification in notifications"
             :key="notification.id"
             :ui="mobileListCardUi"
-            class="transition-all cursor-pointer hover:ring-2 hover:ring-primary-500/50"
+            class="transition-all cursor-pointer hover:ring-2 hover:ring-primary/25"
             :class="{
-              'bg-primary-50/20 dark:bg-primary-900/5 ring-1 ring-primary-100 dark:ring-primary-900/50':
-                !notification.read
+              'ring-accented': !notification.read
             }"
             @click="
               () => {
@@ -153,13 +145,9 @@
             <div class="flex gap-4 items-start">
               <div
                 class="flex items-center justify-center w-10 h-10 rounded-full shrink-0"
-                :class="
-                  notification.read
-                    ? 'bg-elevated text-muted'
-                    : 'bg-primary-100 dark:bg-primary-900/50 text-primary-600 dark:text-primary-400'
-                "
+                :class="notification.read ? 'bg-elevated text-muted' : 'bg-primary/10 text-primary'"
               >
-                <UIcon :name="notification.icon || 'i-heroicons-bell'" class="w-5 h-5" />
+                <UIcon :name="notification.icon || 'i-ph-bell-bold'" class="w-5 h-5" />
               </div>
 
               <div class="flex-1 min-w-0">
@@ -197,12 +185,12 @@
               </div>
 
               <div v-if="!notification.read" class="shrink-0 pt-1">
-                <div class="w-3 h-3 bg-primary-500 rounded-full shadow-sm animate-pulse" />
+                <div class="w-3 h-3 bg-primary rounded-full animate-pulse" />
               </div>
             </div>
           </UCard>
 
-          <div v-if="total > limit" class="flex justify-center pt-8 px-4 sm:px-0">
+          <div v-if="total > limit" class="flex justify-center pt-8 px-1 sm:px-0">
             <UPagination v-model:page="page" :total="total" :items-per-page="limit" />
           </div>
         </div>

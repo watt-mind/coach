@@ -1,7 +1,7 @@
 <template>
   <UCard
-    class="relative group transition-all duration-300 hover:ring-2 hover:ring-primary-500/50 cursor-pointer"
-    :class="{ 'ring-2 ring-primary-500': selected }"
+    class="relative group transition-all duration-300 hover:ring-2 hover:ring-primary/25 cursor-pointer"
+    :class="{ 'ring-2 ring-primary': selected }"
     @click="
       () => {
         void $emit('select')
@@ -21,15 +21,13 @@
               {{ option.absorptionType }}
             </UBadge>
             <span class="text-2xs text-muted flex items-center gap-1">
-              <UIcon name="i-lucide-clock" class="size-3" />
+              <UIcon name="i-ph-clock-bold" class="size-3" />
               {{ t('prep_minutes', { minutes: option.prepMinutes }) }}
             </span>
           </div>
         </div>
         <div class="text-right">
-          <span class="text-lg font-semibold text-primary-600 dark:text-primary-400">
-            {{ option.totals.carbs }}g
-          </span>
+          <span class="text-lg font-semibold text-primary"> {{ option.totals.carbs }}g </span>
           <p class="text-xs text-muted font-medium">
             {{ t('history_table_carbs') }}
           </p>
@@ -70,12 +68,9 @@
 
       <!-- Reasoning / Split Info -->
       <div v-if="option.splitRequired || option.reasoning" class="pt-1">
-        <div
-          v-if="option.splitRequired"
-          class="p-2 bg-amber-50 dark:bg-amber-950/20 rounded border border-amber-100 dark:border-amber-900/50 flex items-start gap-2"
-        >
-          <UIcon name="i-lucide-alert-triangle" class="size-3.5 text-amber-500 mt-0.5 shrink-0" />
-          <p class="text-2xs text-amber-700 dark:text-amber-400 leading-tight">
+        <div v-if="option.splitRequired" class="p-2 bg-warning/10 rounded flex items-start gap-2">
+          <UIcon name="i-ph-warning-bold" class="size-3.5 text-muted mt-0.5 shrink-0" />
+          <p class="text-2xs text-warning leading-tight">
             <strong>{{ t('target_exceeds') }}</strong>
             {{
               t('target_capped', { carbs: option.totals.carbs, debt: option.postWorkoutDebtCarbs })
@@ -91,9 +86,9 @@
     <!-- Selection Indicator -->
     <div
       v-if="selected"
-      class="absolute -top-2 -right-2 size-6 bg-primary-500 rounded-full flex items-center justify-center text-white border-2 border-white dark:border-gray-900 shadow-sm"
+      class="absolute -top-2 -right-2 size-6 bg-primary rounded-full flex items-center justify-center text-inverted border-2 border-(--ui-bg)"
     >
-      <UIcon name="i-lucide-check" class="size-4" />
+      <UIcon name="i-ph-check-bold" class="size-4" />
     </div>
   </UCard>
 </template>

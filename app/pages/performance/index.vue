@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="performance">
     <template #header>
-      <UDashboardNavbar :title="t('branding_title')">
+      <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="t('branding_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -10,275 +10,141 @@
             <ClientOnly>
               <DashboardTriggerMonitorButton />
             </ClientOnly>
-            <UButton
-              icon="i-heroicons-adjustments-horizontal"
-              :aria-label="t('nav_customize')"
-              color="neutral"
-              variant="outline"
-              size="sm"
-              @click="
-                () => {
-                  isPerformanceSettingsModalOpen = true
-                }
-              "
-            >
-              <span class="hidden sm:inline">{{ t('nav_customize') }}</span>
-            </UButton>
-            <UButton
-              :loading="generatingExplanations"
-              color="primary"
-              variant="solid"
-              icon="i-heroicons-sparkles"
-              size="sm"
-              class="font-semibold"
-              @click="
-                () => {
-                  void generateExplanations()
-                }
-              "
-            >
-              <span class="sm:hidden">{{ t('nav_generate') }}</span>
-              <span class="hidden sm:inline">{{ t('nav_generate_insights') }}</span>
-            </UButton>
+            <UDropdownMenu :items="menuItems" :content="{ align: 'end' }">
+              <UButton
+                icon="i-ph-dots-three-bold"
+                :loading="generatingExplanations"
+                color="neutral"
+                variant="ghost"
+                size="sm"
+                :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
+              />
+            </UDropdownMenu>
           </div>
         </template>
       </UDashboardNavbar>
     </template>
 
     <template #body>
-      <div class="relative p-0 sm:p-6 space-y-4 sm:space-y-6 pb-24">
+      <div class="relative space-y-4 sm:space-y-6">
         <PerformanceSettingsModal v-model:open="isPerformanceSettingsModalOpen" />
-        <div
-          v-if="isGarminConnected"
-          class="px-4 pt-1 sm:px-0 sm:pt-0 sm:absolute sm:right-6 sm:top-6 sm:z-10"
-        >
-          <div class="flex items-center gap-1.5">
-            <span class="text-xs font-medium text-muted">
-              {{ tc('attribution_garmin') }}
-            </span>
-            <img
-              src="/images/logos/Garmin-Tag-black-high-res.png"
-              class="h-5 w-auto dark:hidden"
-              alt="Garmin"
-            />
-            <img
-              src="/images/logos/Garmin-Tag-white-high-res.png"
-              class="hidden h-5 w-auto dark:block"
-              alt="Garmin"
-            />
+
+        <div class="flex flex-col gap-3 px-1 sm:flex-row sm:items-end sm:justify-between sm:px-0">
+          <div>
+            <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+              {{ t('branding_title') }}
+            </h1>
+            <UiGarminCredit />
           </div>
-        </div>
-
-        <!-- Dashboard Branding -->
-        <div class="px-4 sm:px-0">
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
-            {{ t('branding_title') }}
-          </h1>
-          <p class="mt-1 text-sm text-muted">
-            {{ t('branding_subtitle') }}
-          </p>
-        </div>
-
-        <!-- 1. Activity Highlights (Big Numbers) -->
-        <div v-if="sectionSettings.highlights?.visible !== false" class="space-y-4">
-          <div
-            class="flex flex-col gap-3 px-4 sm:flex-row sm:items-center sm:justify-between sm:px-0"
-          >
-            <h2 class="text-lg font-semibold text-highlighted">
-              {{ t('highlights_header') }}
-            </h2>
-            <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-              <USelectMenu
-                v-model="highlightsScope"
-                :items="workoutScopeOptions"
-                value-key="value"
-                label-key="label"
-                class="w-full sm:w-52"
-                size="xs"
-                color="neutral"
-                variant="outline"
-              />
-              <USelect
-                v-model="highlightsPeriod"
-                :items="periodOptions"
-                size="xs"
-                class="w-full sm:w-36"
-                color="neutral"
-                variant="outline"
-              />
-            </div>
-          </div>
-          <ActivityHighlights
-            :period="highlightsPeriod"
-            :sport="scopeToSport(highlightsScope)"
-            :tags="scopeToTags(highlightsScope)"
-          />
-        </div>
-
-        <!-- 2. Athlete Profile Scores -->
-        <div v-if="sectionSettings.athleteProfile?.visible !== false" class="space-y-4">
-          <div class="flex items-center justify-between px-4 sm:px-0">
-            <h2 class="text-lg font-semibold text-highlighted">
-              {{ t('profile_header') }}
-            </h2>
-            <UBadge
-              v-if="profileData?.scores?.lastUpdated"
-              color="neutral"
-              variant="soft"
+          <div class="flex gap-2">
+            <USelectMenu
+              v-model="scope"
+              :items="scopeOptions"
+              value-key="value"
+              label-key="label"
+              class="min-w-0 flex-1 sm:w-52 sm:flex-none"
               size="sm"
-              class="font-semibold text-xs"
-            >
-              {{ t('profile_sync', { date: formatDateLocal(profileData.scores.lastUpdated) }) }}
-            </UBadge>
-          </div>
-
-          <div v-if="profileLoading" class="flex justify-center py-12">
-            <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
-          </div>
-
-          <div v-else-if="profileData" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            <ScoreCard
-              :title="t('profile_fitness_title')"
-              :score="profileData.scores?.currentFitness"
-              :explanation="
-                profileData.scores?.currentFitnessExplanationJson
-                  ? t('profile_click_detailed')
-                  : profileData.scores?.currentFitnessExplanation
-              "
-              icon="i-heroicons-bolt"
-              color="blue"
-              @click="
-                (data) =>
-                  openModalWithStructured(data, profileData?.scores?.currentFitnessExplanationJson)
-              "
+              color="neutral"
+              variant="outline"
             />
-            <ScoreCard
-              :title="t('profile_recovery_title')"
-              :score="profileData.scores?.recoveryCapacity"
-              :explanation="
-                profileData.scores?.recoveryCapacityExplanationJson
-                  ? t('profile_click_detailed')
-                  : profileData.scores?.recoveryCapacityExplanation
-              "
-              icon="i-heroicons-heart"
-              color="green"
-              @click="
-                (data) =>
-                  openModalWithStructured(
-                    data,
-                    profileData?.scores?.recoveryCapacityExplanationJson
-                  )
-              "
-            />
-            <ScoreCard
-              v-if="nutritionEnabled"
-              :title="t('profile_nutrition_title')"
-              :score="profileData.scores?.nutritionCompliance"
-              :explanation="
-                profileData.scores?.nutritionComplianceExplanationJson
-                  ? t('profile_click_detailed')
-                  : profileData.scores?.nutritionComplianceExplanation
-              "
-              icon="i-heroicons-cake"
-              color="purple"
-              @click="
-                (data) =>
-                  openModalWithStructured(
-                    data,
-                    profileData?.scores?.nutritionComplianceExplanationJson
-                  )
-              "
-            />
-            <ScoreCard
-              :title="t('profile_consistency_title')"
-              :score="profileData.scores?.trainingConsistency"
-              :explanation="
-                profileData.scores?.trainingConsistencyExplanationJson
-                  ? t('profile_click_detailed')
-                  : profileData.scores?.trainingConsistencyExplanation
-              "
-              icon="i-heroicons-calendar"
-              color="orange"
-              @click="
-                (data) =>
-                  openModalWithStructured(
-                    data,
-                    profileData?.scores?.trainingConsistencyExplanationJson
-                  )
-              "
+            <USelect
+              v-model="period"
+              :items="periodOptions"
+              :aria-label="t('period_label')"
+              class="min-w-0 flex-1 sm:w-36 sm:flex-none"
+              size="sm"
+              color="neutral"
+              variant="outline"
             />
           </div>
         </div>
 
-        <!-- Personal Bests Summary -->
-        <div
-          v-if="sectionSettings.records?.visible !== false && hasPersonalBests"
-          class="space-y-4"
-        >
-          <h2 class="text-lg font-semibold text-highlighted px-4 sm:px-0">
-            {{ t('bests_header') }}
-          </h2>
-          <PerformanceBestsSummary :personal-bests="profileData?.personalBests || []" />
-        </div>
-
-        <!-- Score Detail Modal -->
-        <ScoreDetailModal
-          v-model="showModal"
-          :title="modalData.title"
-          :score="modalData.score"
-          :explanation="modalData.explanation"
-          :analysis-data="modalData.analysisData"
-          :color="modalData.color"
+        <PerformancePmcCard
+          v-if="sectionSettings.pmc?.visible !== false"
+          :period="period"
+          :note="scope === 'all' ? undefined : t('highlights_all_sports')"
+          :settings="chartSettings.pmc"
+          @settings="
+            openChartSettings('pmc', t('pmc_title'), {
+              max: 150,
+              step: 5,
+              showOverlays: false,
+              showWellnessEventsOption: true
+            })
+          "
         />
 
-        <!-- 3. PMC Chart (Performance Management Chart) -->
-        <div v-if="sectionSettings.pmc?.visible !== false && nutritionEnabled" class="space-y-4">
-          <PerformancePmcCard
-            v-model:period="pmcPeriod"
-            :period-options="pmcPeriodOptions"
-            :settings="chartSettings.pmc"
-            @settings="
-              openChartSettings('pmc', t('pmc_title'), {
-                max: 150,
-                step: 5,
-                showOverlays: false,
-                showWellnessEventsOption: true
-              })
-            "
-          />
-        </div>
+        <PerformanceVolume
+          v-if="sectionSettings.highlights?.visible !== false"
+          :period="period"
+          :sport="sport"
+          :tags="tags"
+        />
 
-        <!-- 4. Power Duration Curve -->
-        <div v-if="sectionSettings.powerCurve?.visible !== false" class="space-y-4">
-          <PerformancePowerCurveCard
-            v-model:period="powerCurvePeriod"
-            v-model:scope="powerCurveScope"
-            :period-options="periodOptions"
-            :scope-options="workoutScopeOptions"
-            :sport="scopeToSport(powerCurveScope)"
-            :tags="scopeToTags(powerCurveScope)"
-            :settings="chartSettings.powerCurve"
-            @settings="
-              openChartSettings('powerCurve', t('power_curve_title'), {
-                unit: 'W',
-                max: 1500,
-                step: 50,
-                showOverlays: false,
-                showFreshnessBandsOption: true
-              })
-            "
-          />
-        </div>
+        <PerformanceFtpEvolutionCard
+          v-if="sectionSettings.ftp?.visible !== false"
+          v-model:period="ftpPeriod"
+          :period-options="ftpPeriodOptions"
+          :sport="sport"
+          :tags="tags"
+          :settings="chartSettings.ftp"
+          @settings="
+            openChartSettings('ftp', t('ftp_evolution_title'), {
+              unit: 'W',
+              max: 500,
+              step: 10,
+              showOverlays: false,
+              showEstimatedFtpOption: true
+            })
+          "
+        />
 
-        <!-- 5. Efficiency & Decoupling -->
-        <div v-if="sectionSettings.efficiency?.visible !== false" class="space-y-4">
+        <PerformancePowerCurveCard
+          v-if="sectionSettings.powerCurve?.visible !== false"
+          :period="period"
+          :sport="sport"
+          :tags="tags"
+          :settings="chartSettings.powerCurve"
+          @settings="
+            openChartSettings('powerCurve', t('power_curve_title'), {
+              unit: 'W',
+              max: 1500,
+              step: 50,
+              showOverlays: false,
+              showFreshnessBandsOption: true
+            })
+          "
+        />
+
+        <PerformanceBestsSummary
+          v-if="sectionSettings.records?.visible !== false && profileData?.personalBests?.length"
+          :personal-bests="profileData.personalBests"
+        />
+
+        <div class="space-y-3">
+          <UiFold
+            v-if="sectionSettings.athleteProfile?.visible !== false"
+            :title="t('profile_header')"
+            :summary="profileSummary"
+            section-id="athlete-profile"
+          >
+            <div v-if="profileLoading" class="flex justify-center py-12">
+              <UIcon name="i-ph-circle-notch-bold" class="size-8 animate-spin text-primary" />
+            </div>
+            <template v-else-if="profileData">
+              <p v-if="profileData.scores?.lastUpdated" class="text-xs text-muted">
+                {{ t('profile_sync', { date: formatDate(profileData.scores.lastUpdated) }) }}
+              </p>
+              <PerformanceScoreRows :rows="profileRows" @select="openProfileModal" />
+            </template>
+          </UiFold>
+
           <PerformanceEfficiencyCard
-            v-model:period="efficiencyPeriod"
-            v-model:scope="efficiencyScope"
-            :period-options="periodOptions"
-            :scope-options="workoutScopeOptions"
-            :sport="scopeToSport(efficiencyScope)"
-            :tags="scopeToTags(efficiencyScope)"
+            v-if="sectionSettings.efficiency?.visible !== false"
+            :period="period"
+            :period-label="periodLabel"
+            :sport="sport"
+            :tags="tags"
             :settings="chartSettings.efficiency"
             @settings="
               openChartSettings('efficiency', t('efficiency_title'), {
@@ -288,39 +154,13 @@
               })
             "
           />
-        </div>
 
-        <!-- 7. FTP Evolution Chart -->
-        <div v-if="sectionSettings.ftp?.visible !== false" class="space-y-4">
-          <PerformanceFtpEvolutionCard
-            v-model:period="ftpPeriod"
-            v-model:scope="ftpScope"
-            :period-options="ftpPeriodOptions"
-            :scope-options="workoutScopeOptions"
-            :sport="scopeToSport(ftpScope)"
-            :tags="scopeToTags(ftpScope)"
-            :settings="chartSettings.ftp"
-            @settings="
-              openChartSettings('ftp', t('ftp_evolution_title'), {
-                unit: 'W',
-                max: 500,
-                step: 10,
-                showOverlays: false,
-                showEstimatedFtpOption: true
-              })
-            "
-          />
-        </div>
-
-        <!-- 8. Training Intensity Distribution -->
-        <div v-if="sectionSettings.distribution?.visible !== false" class="space-y-4">
           <PerformanceIntensityDistributionCard
+            v-if="sectionSettings.distribution?.visible !== false"
             v-model:period="distributionPeriod"
-            v-model:scope="distributionScope"
             :period-options="distributionPeriodOptions"
-            :scope-options="workoutScopeOptions"
-            :sport="scopeToSport(distributionScope)"
-            :tags="scopeToTags(distributionScope)"
+            :sport="sport"
+            :tags="tags"
             :settings="chartSettings.distribution"
             @settings="
               openChartSettings('distribution', t('intensity_dist_title'), {
@@ -331,340 +171,62 @@
               })
             "
           />
+
+          <PerformanceScoreSection
+            v-if="sectionSettings.workoutScores?.visible !== false"
+            :title="t('workout_header')"
+            :summary="scoreSummary(workoutData?.summary?.avgOverall)"
+            section-id="workout-scores"
+            type="workout"
+            :loading="workoutLoading"
+            :rows="workoutRows"
+            :scores="workoutScores"
+            :data="workoutData?.workouts ?? []"
+            :settings="chartSettings.performance"
+            :trend-title="t('trajectory_workout_title')"
+            :balance-title="t('execution_balance_header')"
+            @select="selectWorkoutScore"
+            @settings="
+              openChartSettings('performance', t('trajectory_workout_title'), {
+                max: 10,
+                step: 1,
+                showOverlays: false
+              })
+            "
+          />
+
+          <PerformanceScoreSection
+            v-if="sectionSettings.nutritionScores?.visible !== false && nutritionEnabled"
+            :title="t('nutrition_header')"
+            :summary="scoreSummary(nutritionData?.summary?.avgOverall)"
+            section-id="nutrition-scores"
+            type="nutrition"
+            :loading="nutritionLoading"
+            :rows="nutritionRows"
+            :scores="nutritionScores"
+            :data="nutritionData?.nutrition ?? []"
+            :settings="chartSettings.nutrition"
+            :trend-title="t('trajectory_nutrition_title')"
+            :balance-title="t('metabolic_balance_header')"
+            @select="selectNutritionScore"
+            @settings="
+              openChartSettings('nutrition', t('trajectory_nutrition_title'), {
+                max: 10,
+                step: 1,
+                showOverlays: false
+              })
+            "
+          />
         </div>
 
-        <!-- 9. Workout Scores -->
-        <div v-if="sectionSettings.workoutScores?.visible !== false" class="space-y-4">
-          <div
-            class="flex flex-col gap-3 px-4 sm:flex-row sm:items-center sm:justify-between sm:px-0"
-          >
-            <h2 class="text-lg font-semibold text-highlighted">
-              {{ t('workout_header') }}
-            </h2>
-            <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-              <USelectMenu
-                v-model="workoutScope"
-                :items="workoutScopeOptions"
-                value-key="value"
-                label-key="label"
-                class="w-full sm:w-52"
-                size="xs"
-                color="neutral"
-                variant="outline"
-              />
-              <USelect
-                v-model="selectedPeriod"
-                :items="periodOptions"
-                class="w-full sm:w-36"
-                size="xs"
-                color="neutral"
-                variant="outline"
-              />
-            </div>
-          </div>
-
-          <div v-if="workoutLoading" class="flex justify-center py-12">
-            <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
-          </div>
-
-          <div v-else-if="workoutData" class="space-y-6">
-            <!-- Score Cards -->
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-              <ScoreCard
-                :title="t('workout_overall_title')"
-                :score="workoutData.summary?.avgOverall"
-                icon="i-heroicons-star"
-                color="yellow"
-                compact
-                :explanation="t('workout_click_insights')"
-                @click="
-                  () =>
-                    workoutData &&
-                    openWorkoutModal(
-                      t('workout_overall_full'),
-                      workoutData.summary?.avgOverall,
-                      'yellow'
-                    )
-                "
-              />
-              <ScoreCard
-                :title="t('workout_technical_title')"
-                :score="workoutData.summary?.avgTechnical"
-                icon="i-heroicons-cog"
-                color="blue"
-                compact
-                :explanation="t('workout_click_insights')"
-                @click="
-                  () =>
-                    workoutData &&
-                    openWorkoutModal(
-                      t('workout_technical_full'),
-                      workoutData.summary?.avgTechnical,
-                      'blue'
-                    )
-                "
-              />
-              <ScoreCard
-                :title="t('workout_effort_title')"
-                :score="workoutData.summary?.avgEffort"
-                icon="i-heroicons-fire"
-                color="red"
-                compact
-                :explanation="t('workout_click_insights')"
-                @click="
-                  () =>
-                    workoutData &&
-                    openWorkoutModal(
-                      t('workout_effort_full'),
-                      workoutData.summary?.avgEffort,
-                      'red'
-                    )
-                "
-              />
-              <ScoreCard
-                :title="t('workout_pacing_title')"
-                :score="workoutData.summary?.avgPacing"
-                icon="i-heroicons-chart-bar"
-                color="green"
-                compact
-                :explanation="t('workout_click_insights')"
-                @click="
-                  () =>
-                    workoutData &&
-                    openWorkoutModal(
-                      t('workout_pacing_full'),
-                      workoutData.summary?.avgPacing,
-                      'green'
-                    )
-                "
-              />
-              <ScoreCard
-                :title="t('workout_execution_title')"
-                :score="workoutData.summary?.avgExecution"
-                icon="i-heroicons-check-circle"
-                color="purple"
-                compact
-                :explanation="t('workout_click_insights')"
-                @click="
-                  () =>
-                    workoutData &&
-                    openWorkoutModal(
-                      t('workout_execution_full'),
-                      workoutData.summary?.avgExecution,
-                      'purple'
-                    )
-                "
-              />
-            </div>
-
-            <!-- Trend Chart and Radar Chart Side by Side -->
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <!-- Score Trends (2/3 width) -->
-              <div class="lg:col-span-2 space-y-4">
-                <PerformanceScoreTrajectoryCard
-                  :title="t('trajectory_workout_title')"
-                  :data="workoutData.workouts"
-                  type="workout"
-                  :settings="chartSettings.performance"
-                  @settings="
-                    openChartSettings('performance', t('trajectory_workout_title'), {
-                      max: 10,
-                      step: 1,
-                      showOverlays: false
-                    })
-                  "
-                />
-              </div>
-
-              <!-- Current Balance (1/3 width) -->
-              <div class="lg:col-span-1 space-y-4">
-                <UCard
-                  :ui="{
-                    root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
-                    body: 'p-4 sm:p-6'
-                  }"
-                >
-                  <template #header>
-                    <h3 class="text-base font-semibold text-highlighted">
-                      {{ t('execution_balance_header') }}
-                    </h3>
-                  </template>
-                  <div class="h-[320px]">
-                    <ClientOnly>
-                      <RadarChart
-                        :scores="{
-                          overall: workoutData.summary?.avgOverall,
-                          technical: workoutData.summary?.avgTechnical,
-                          effort: workoutData.summary?.avgEffort,
-                          pacing: workoutData.summary?.avgPacing,
-                          execution: workoutData.summary?.avgExecution
-                        }"
-                        type="workout"
-                      />
-                    </ClientOnly>
-                  </div>
-                </UCard>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 10. Nutrition Scores -->
-        <div
-          v-if="sectionSettings.nutritionScores?.visible !== false && nutritionEnabled"
-          class="space-y-4"
-        >
-          <div class="px-1">
-            <h2 class="text-lg font-semibold text-highlighted">
-              {{ t('nutrition_header') }}
-            </h2>
-          </div>
-
-          <div v-if="nutritionLoading" class="flex justify-center py-12">
-            <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary-500" />
-          </div>
-
-          <div v-else-if="nutritionData" class="space-y-6">
-            <!-- Score Cards -->
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-              <ScoreCard
-                :title="t('workout_overall_title')"
-                :score="nutritionData.summary?.avgOverall"
-                icon="i-heroicons-star"
-                color="yellow"
-                compact
-                :explanation="t('workout_click_insights')"
-                @click="
-                  () =>
-                    nutritionData &&
-                    openNutritionModal(
-                      t('nutrition_overall_full'),
-                      nutritionData.summary?.avgOverall,
-                      'yellow'
-                    )
-                "
-              />
-              <ScoreCard
-                :title="t('nutrition_macro_title')"
-                :score="nutritionData.summary?.avgMacroBalance"
-                icon="i-heroicons-scale"
-                color="blue"
-                compact
-                :explanation="t('workout_click_insights')"
-                @click="
-                  () =>
-                    nutritionData &&
-                    openNutritionModal(
-                      t('nutrition_macro_full'),
-                      nutritionData.summary?.avgMacroBalance,
-                      'blue'
-                    )
-                "
-              />
-              <ScoreCard
-                :title="t('nutrition_quality_title')"
-                :score="nutritionData.summary?.avgQuality"
-                icon="i-heroicons-sparkles"
-                color="green"
-                compact
-                :explanation="t('workout_click_insights')"
-                @click="
-                  () =>
-                    nutritionData &&
-                    openNutritionModal(
-                      t('nutrition_quality_full'),
-                      nutritionData.summary?.avgQuality,
-                      'green'
-                    )
-                "
-              />
-              <ScoreCard
-                :title="t('nutrition_adherence_title')"
-                :score="nutritionData.summary?.avgAdherence"
-                icon="i-heroicons-check-badge"
-                color="purple"
-                compact
-                :explanation="t('workout_click_insights')"
-                @click="
-                  () =>
-                    nutritionData &&
-                    openNutritionModal(
-                      t('nutrition_adherence_full'),
-                      nutritionData.summary?.avgAdherence,
-                      'purple'
-                    )
-                "
-              />
-              <ScoreCard
-                :title="t('nutrition_hydration_title')"
-                :score="nutritionData.summary?.avgHydration"
-                icon="i-heroicons-beaker"
-                color="cyan"
-                compact
-                :explanation="t('workout_click_insights')"
-                @click="
-                  () =>
-                    nutritionData &&
-                    openNutritionModal(
-                      t('nutrition_hydration_full'),
-                      nutritionData.summary?.avgHydration,
-                      'cyan'
-                    )
-                "
-              />
-            </div>
-
-            <!-- Trend Chart and Radar Chart Side by Side -->
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <!-- Score Trends (2/3 width) -->
-              <div class="lg:col-span-2 space-y-4">
-                <PerformanceScoreTrajectoryCard
-                  :title="t('trajectory_nutrition_title')"
-                  :data="nutritionData.nutrition"
-                  type="nutrition"
-                  :settings="chartSettings.nutrition"
-                  @settings="
-                    openChartSettings('nutrition', t('trajectory_nutrition_title'), {
-                      max: 10,
-                      step: 1,
-                      showOverlays: false
-                    })
-                  "
-                />
-              </div>
-
-              <!-- Current Balance (1/3 width) -->
-              <div class="lg:col-span-1 space-y-4">
-                <UCard
-                  :ui="{
-                    root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
-                    body: 'p-4 sm:p-6'
-                  }"
-                >
-                  <template #header>
-                    <h3 class="text-base font-semibold text-highlighted">
-                      {{ t('metabolic_balance_header') }}
-                    </h3>
-                  </template>
-                  <div class="h-[320px]">
-                    <ClientOnly>
-                      <RadarChart
-                        :scores="{
-                          overall: nutritionData.summary?.avgOverall,
-                          macroBalance: nutritionData.summary?.avgMacroBalance,
-                          quality: nutritionData.summary?.avgQuality,
-                          adherence: nutritionData.summary?.avgAdherence,
-                          hydration: nutritionData.summary?.avgHydration
-                        }"
-                        type="nutrition"
-                      />
-                    </ClientOnly>
-                  </div>
-                </UCard>
-              </div>
-            </div>
-          </div>
-        </div>
+        <ScoreDetailModal
+          v-model="showModal"
+          :title="modalData.title"
+          :score="modalData.score"
+          :explanation="modalData.explanation"
+          :analysis-data="modalData.analysisData"
+          :color="modalData.color"
+        />
 
         <ChartSettingsModal
           v-if="activeMetricSettings"
@@ -689,34 +251,22 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import ActivityHighlights from '~/components/ActivityHighlights.vue'
-  import PowerCurveChart from '~/components/PowerCurveChart.vue'
-  import EfficiencyTrendChart from '~/components/EfficiencyTrendChart.vue'
-  import ReadinessCorrelationChart from '~/components/ReadinessCorrelationChart.vue'
   import ChartSettingsModal from '~/components/charts/ChartSettingsModal.vue'
   import PerformanceSettingsModal from '~/components/performance/PerformanceSettingsModal.vue'
   import PerformancePmcCard from '~/components/performance/PerformancePmcCard.vue'
+  import PerformanceVolume from '~/components/performance/PerformanceVolume.vue'
   import PerformancePowerCurveCard from '~/components/performance/PerformancePowerCurveCard.vue'
   import PerformanceEfficiencyCard from '~/components/performance/PerformanceEfficiencyCard.vue'
   import PerformanceFtpEvolutionCard from '~/components/performance/PerformanceFtpEvolutionCard.vue'
   import PerformanceIntensityDistributionCard from '~/components/performance/PerformanceIntensityDistributionCard.vue'
-  import PerformanceScoreTrajectoryCard from '~/components/performance/PerformanceScoreTrajectoryCard.vue'
+  import PerformanceScoreRows from '~/components/performance/PerformanceScoreRows.vue'
+  import PerformanceScoreSection from '~/components/performance/PerformanceScoreSection.vue'
   import PerformanceBestsSummary from '~/components/performance/PerformanceBestsSummary.vue'
-  import ChartDataLabels from 'chartjs-plugin-datalabels'
 
   const { t } = useTranslate('performance')
-  const { t: tc } = useTranslate('common')
 
   const userStore = useUserStore()
-  const integrationStore = useIntegrationStore()
-  const theme = useTheme()
-  const { formatDate: baseFormatDate } = useFormat()
-  const isGarminConnected = computed(() => {
-    return (
-      integrationStore.integrationStatus?.integrations?.some((i: any) => i.provider === 'garmin') ??
-      false
-    )
-  })
+  const { formatDate } = useFormat()
 
   const activeMetricSettings = ref<{
     key: string
@@ -822,18 +372,14 @@
     ]
   })
 
-  const selectedPeriod = ref<number | string>(30)
-  const highlightsPeriod = ref<number | string>(30)
-  const highlightsScope = ref<string>('all')
-  const efficiencyPeriod = ref<number | string>(90)
-  const efficiencyScope = ref<string>('all')
-  const readinessPeriod = ref<number | string>(30)
-  const powerCurvePeriod = ref<number | string>(90)
-  const powerCurveScope = ref<string>('all')
-  const workoutScope = ref<string>('all')
-  const scopeToSport = (scope: string) =>
-    scope === 'all' || scope.startsWith('tag:') ? 'all' : scope
-  const scopeToTags = (scope: string) => (scope.startsWith('tag:') ? [scope.slice(4)] : [])
+  // One sport and one period for the whole page.
+  const period = ref<number | string>(90)
+  const scope = ref<string>('all')
+  const scopeToSport = (value: string) =>
+    value === 'all' || value.startsWith('tag:') ? 'all' : value
+  const scopeToTags = (value: string) => (value.startsWith('tag:') ? [value.slice(4)] : [])
+  const sport = computed(() => scopeToSport(scope.value))
+  const tags = computed(() => scopeToTags(scope.value))
 
   // These requests are independent; start them together instead of creating a waterfall.
   // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
@@ -852,22 +398,22 @@
         () =>
           requestFetch('/api/scores/workout-trends', {
             query: {
-              days: selectedPeriod.value,
-              sport: scopeToSport(workoutScope.value),
-              tags: scopeToTags(workoutScope.value).join(',')
+              days: period.value,
+              sport: sport.value,
+              tags: tags.value.join(',')
             }
           }),
-        { watch: [selectedPeriod, workoutScope] }
+        { watch: [period, scope] }
       ),
       useAsyncData(
         'nutrition-trends',
         () =>
           requestFetch('/api/scores/nutrition-trends', {
             query: {
-              days: selectedPeriod.value
+              days: period.value
             }
           }),
-        { watch: [selectedPeriod] }
+        { watch: [period] }
       )
     ])
 
@@ -890,7 +436,7 @@
     }))
   )
 
-  const workoutScopeOptions = computed(() => {
+  const scopeOptions = computed(() => {
     const groups: Array<Array<{ label: string; value?: string; type?: 'label' }>> = [
       [
         { label: 'Sports', type: 'label' },
@@ -915,23 +461,17 @@
     { label: t.value('period_7_days'), value: 7 },
     { label: t.value('period_14_days'), value: 14 },
     { label: t.value('period_30_days'), value: 30 },
-    { label: t.value('period_90_days'), value: 90 },
-    { label: t.value('period_ytd'), value: 'YTD' },
-    { label: t.value('period_all_time'), value: 3650 }
-  ])
-
-  const pmcPeriod = ref<number | string>(90)
-  const pmcPeriodOptions = computed(() => [
-    { label: t.value('period_30_days'), value: 30 },
     { label: t.value('period_60_days'), value: 60 },
     { label: t.value('period_90_days'), value: 90 },
     { label: t.value('period_180_days'), value: 180 },
     { label: t.value('period_ytd'), value: 'YTD' },
     { label: t.value('period_all_time'), value: 3650 }
   ])
+  const periodLabel = computed(
+    () => periodOptions.value.find((option) => option.value === period.value)?.label ?? ''
+  )
 
   const ftpPeriod = ref<number | string>(12)
-  const ftpScope = ref<string>('all')
   const ftpPeriodOptions = computed(() => [
     { label: t.value('period_3_months'), value: 3 },
     { label: t.value('period_6_months'), value: 6 },
@@ -942,7 +482,6 @@
   ])
 
   const distributionPeriod = ref<number | string>(12)
-  const distributionScope = ref<string>('all')
   const distributionPeriodOptions = computed(() => [
     { label: t.value('period_4_weeks'), value: 4 },
     { label: t.value('period_8_weeks'), value: 8 },
@@ -951,10 +490,6 @@
     { label: t.value('period_ytd'), value: 'YTD' },
     { label: t.value('period_all_time'), value: 3650 }
   ])
-
-  const hasPersonalBests = computed(() => {
-    return (profileData.value?.personalBests?.length || 0) > 0
-  })
 
   interface AthleteProfile {
     personalBests?: any[]
@@ -1002,23 +537,6 @@
 
   // Toast for notifications
   const toast = useToast()
-
-  // Handle score card click (for cards with plain text explanation)
-  const openModal = (data: {
-    title: string
-    score?: number | null
-    explanation?: string | null
-    color?: 'gray' | 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple' | 'cyan'
-  }) => {
-    modalData.value = {
-      title: data.title,
-      score: data.score ?? null,
-      explanation: data.explanation ?? null,
-      analysisData: undefined,
-      color: data.color
-    }
-    showModal.value = true
-  }
 
   // Handle score card click with structured data
   const openModalWithStructured = (
@@ -1068,7 +586,7 @@
     showModal.value = true
     loadingExplanation.value = true
 
-    if (scopeToTags(workoutScope.value).length > 0) {
+    if (tags.value.length > 0) {
       modalData.value.explanation =
         'Detailed AI insights are currently unavailable for tag-filtered subsets.'
       loadingExplanation.value = false
@@ -1076,7 +594,7 @@
     }
 
     const metric = getWorkoutMetricName(title)
-    const cacheKey = `${selectedPeriod.value}-${metric}`
+    const cacheKey = `${period.value}-${scope.value}-${metric}`
 
     // Check memory cache first
     if (workoutExplanations.value[cacheKey]) {
@@ -1091,7 +609,7 @@
       const response: any = await $fetch<any, string & {}>('/api/scores/explanation', {
         query: {
           type: 'workout',
-          period: selectedPeriod.value,
+          period: period.value,
           metric
         }
       })
@@ -1148,7 +666,7 @@
     loadingExplanation.value = true
 
     const metric = getNutritionMetricName(title)
-    const cacheKey = `${selectedPeriod.value}-${metric}`
+    const cacheKey = `${period.value}-${scope.value}-${metric}`
 
     // Check memory cache first
     if (nutritionExplanations.value[cacheKey]) {
@@ -1163,7 +681,7 @@
       const response: any = await $fetch<any, string & {}>('/api/scores/explanation', {
         query: {
           type: 'nutrition',
-          period: selectedPeriod.value,
+          period: period.value,
           metric
         }
       })
@@ -1206,7 +724,7 @@
         title: t.value('toast_generation_started_title'),
         description: t.value('toast_generation_started_desc'),
         color: 'success',
-        icon: 'i-heroicons-sparkles'
+        icon: 'i-ph-sparkle-bold'
       })
 
       // Clear the caches so fresh explanations will be fetched
@@ -1218,7 +736,7 @@
         title: 'Generation Failed',
         description: error.data?.message || error.message || 'Failed to start generation',
         color: 'error',
-        icon: 'i-heroicons-exclamation-circle'
+        icon: 'i-ph-warning-circle-bold'
       })
     }
   }
@@ -1253,7 +771,7 @@
       title: t.value('toast_insights_ready_title'),
       description: t.value('toast_insights_ready_desc'),
       color: 'success',
-      icon: 'i-heroicons-check-badge'
+      icon: 'i-ph-seal-check-bold'
     })
 
     if (showModal.value) {
@@ -1267,25 +785,135 @@
       title: t.value('toast_generation_failed_title') || 'Generation Failed',
       description: run.error?.message || 'Failed to generate insights',
       color: 'error',
-      icon: 'i-heroicons-exclamation-circle'
+      icon: 'i-ph-warning-circle-bold'
     })
   })
 
-  // Watch for period changes and refetch
-  watch(selectedPeriod, async () => {
-    const refreshes = [refreshNuxtData('workout-trends')]
-    if (nutritionEnabled.value) {
-      refreshes.push(refreshNuxtData('nutrition-trends'))
-    }
-    await Promise.all(refreshes)
+  type ScoreColor = 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple' | 'cyan'
+
+  const PROFILE_SCORES = [
+    { key: 'currentFitness', title: 'profile_fitness_title', color: 'blue' },
+    { key: 'recoveryCapacity', title: 'profile_recovery_title', color: 'green' },
+    { key: 'nutritionCompliance', title: 'profile_nutrition_title', color: 'purple' },
+    { key: 'trainingConsistency', title: 'profile_consistency_title', color: 'orange' }
+  ] as const
+
+  const WORKOUT_SCORES = [
+    { key: 'overall', field: 'avgOverall', color: 'yellow', title: 'workout_overall' },
+    { key: 'technical', field: 'avgTechnical', color: 'blue', title: 'workout_technical' },
+    { key: 'effort', field: 'avgEffort', color: 'red', title: 'workout_effort' },
+    { key: 'pacing', field: 'avgPacing', color: 'green', title: 'workout_pacing' },
+    { key: 'execution', field: 'avgExecution', color: 'purple', title: 'workout_execution' }
+  ] as const
+
+  const NUTRITION_SCORES = [
+    { key: 'overall', field: 'avgOverall', color: 'yellow', title: 'nutrition_overall' },
+    { key: 'macroBalance', field: 'avgMacroBalance', color: 'blue', title: 'nutrition_macro' },
+    { key: 'quality', field: 'avgQuality', color: 'green', title: 'nutrition_quality' },
+    { key: 'adherence', field: 'avgAdherence', color: 'purple', title: 'nutrition_adherence' },
+    { key: 'hydration', field: 'avgHydration', color: 'cyan', title: 'nutrition_hydration' }
+  ] as const
+
+  const profileRows = computed(() =>
+    PROFILE_SCORES.filter(
+      (item) => item.key !== 'nutritionCompliance' || nutritionEnabled.value
+    ).map((item) => {
+      const scores = profileData.value?.scores as any
+      return {
+        key: item.key,
+        title: t.value(item.title),
+        score: scores?.[item.key] as number | undefined,
+        clickable:
+          scores?.[item.key] != null &&
+          Boolean(scores?.[`${item.key}ExplanationJson`] || scores?.[`${item.key}Explanation`])
+      }
+    })
+  )
+
+  const profileSummary = computed(() => {
+    const scored = profileRows.value.filter((row) => row.score != null)
+    if (!scored.length) return t.value('score_no_data')
+    const lowest = scored.reduce((low, row) => (row.score! < low.score! ? row : low))
+    return t.value('fold_lowest_score', { name: lowest.title, score: lowest.score! })
   })
 
-  watch(workoutScope, async () => {
-    await refreshNuxtData('workout-trends')
-  })
+  const scoreSummary = (score?: number | null) =>
+    score ? `${t.value('fold_overall_score', { score })} · ${periodLabel.value}` : periodLabel.value
 
-  const formatDateLocal = (date: string) => {
-    return baseFormatDate(date)
+  function openProfileModal(key: string) {
+    const item = PROFILE_SCORES.find((score) => score.key === key)!
+    const scores = profileData.value?.scores as any
+    openModalWithStructured(
+      {
+        title: t.value(item.title),
+        score: scores?.[key],
+        explanation: scores?.[`${key}Explanation`],
+        color: item.color
+      },
+      scores?.[`${key}ExplanationJson`]
+    )
   }
+
+  const workoutRows = computed(() =>
+    WORKOUT_SCORES.map((item) => ({
+      key: item.key,
+      title: t.value(`${item.title}_title`),
+      score: workoutData.value?.summary?.[item.field],
+      clickable: Boolean(workoutData.value?.summary?.[item.field])
+    }))
+  )
+  const nutritionRows = computed(() =>
+    NUTRITION_SCORES.map((item) => ({
+      key: item.key,
+      // Overall is named like the workout one.
+      title: t.value(item.key === 'overall' ? 'workout_overall_title' : `${item.title}_title`),
+      score: nutritionData.value?.summary?.[item.field],
+      clickable: Boolean(nutritionData.value?.summary?.[item.field])
+    }))
+  )
+
+  const radarScores = (items: ReadonlyArray<{ key: string; field: string }>, summary: any) =>
+    Object.fromEntries(items.map((item) => [item.key, summary?.[item.field]]))
+  const workoutScores = computed(() => radarScores(WORKOUT_SCORES, workoutData.value?.summary))
+  const nutritionScores = computed(() =>
+    radarScores(NUTRITION_SCORES, nutritionData.value?.summary)
+  )
+
+  function selectWorkoutScore(key: string) {
+    const item = WORKOUT_SCORES.find((score) => score.key === key)!
+    void openWorkoutModal(
+      t.value(`${item.title}_full`),
+      workoutData.value?.summary?.[item.field],
+      item.color as ScoreColor
+    )
+  }
+
+  function selectNutritionScore(key: string) {
+    const item = NUTRITION_SCORES.find((score) => score.key === key)!
+    void openNutritionModal(
+      t.value(`${item.title}_full`),
+      nutritionData.value?.summary?.[item.field],
+      item.color as ScoreColor
+    )
+  }
+
   const isPerformanceSettingsModalOpen = ref(false)
+
+  const menuItems = computed(() => [
+    {
+      label: t.value('nav_customize'),
+      icon: 'i-ph-sliders-horizontal-bold',
+      onSelect: () => {
+        isPerformanceSettingsModalOpen.value = true
+      }
+    },
+    {
+      label: t.value('nav_generate_insights'),
+      icon: 'i-ph-sparkle-bold',
+      disabled: generatingExplanations.value,
+      onSelect: () => {
+        void generateExplanations()
+      }
+    }
+  ])
 </script>

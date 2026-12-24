@@ -143,7 +143,7 @@
       <UButton
         :label="t('form_cancel')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             void $emit('cancel')

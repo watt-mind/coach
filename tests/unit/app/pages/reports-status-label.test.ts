@@ -51,7 +51,7 @@ describe('reports page status badge', () => {
       hu.lifecycle_failed,
       'On hold'
     ])
-    expect(badges[2]!.classes()).toContain('bg-green-100')
+    expect(badges[2]!.classes()).toContain('text-success')
     vi.unstubAllGlobals()
   })
 })

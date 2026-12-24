@@ -1,7 +1,7 @@
 <template>
   <div v-if="rule || fallbackLabel" :class="containerClasses">
     <!-- Logo -->
-    <div v-if="rule" class="relative flex items-end">
+    <div v-if="rule?.logoLight" class="relative flex items-end">
       <img
         :src="rule.logoLight"
         :alt="t('data_attribution_alt', { provider })"
@@ -34,8 +34,8 @@
     <!-- Text (Device Name or Attribution) -->
     <span
       v-if="rule && shouldShowText"
-      class="ml-2 font-medium text-default whitespace-nowrap"
-      :class="textClasses"
+      class="font-medium text-default whitespace-nowrap"
+      :class="[textClasses, rule.logoLight && 'ml-2']"
     >
       {{ rule.textFormat(deviceName) }}
     </span>
@@ -84,7 +84,7 @@
     switch (props.mode) {
       case 'overlay':
         // High contrast, absolute positioning context usually
-        classes.push('bg-default/80', 'backdrop-blur-sm', 'px-2', 'py-1', 'rounded')
+        classes.push('bg-default', 'backdrop-blur-sm', 'px-2', 'py-1', 'rounded')
         break
       case 'minimal':
         classes.push('text-xs')

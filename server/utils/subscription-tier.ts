@@ -1,17 +1,22 @@
 import type Stripe from 'stripe'
 import type { SubscriptionTier } from '@prisma/client'
 
-type StripeTierConfig = {
-  stripeSupporterProductId?: string
+type StripePriceIds = {
   stripeSupporterMonthlyPriceId?: string
   stripeSupporterAnnualPriceId?: string
   stripeSupporterMonthlyEurPriceId?: string
   stripeSupporterAnnualEurPriceId?: string
-  stripeProProductId?: string
   stripeProMonthlyPriceId?: string
   stripeProAnnualPriceId?: string
   stripeProMonthlyEurPriceId?: string
   stripeProAnnualEurPriceId?: string
+}
+
+type StripeTierConfig = StripePriceIds & {
+  stripeSupporterProductId?: string
+  stripeProProductId?: string
+  /** The price ids of the pricing page. A server can have only these set. */
+  public?: StripePriceIds
 }
 
 export function getPriceProductId(priceProduct: Stripe.Price['product']): string | null {
@@ -50,18 +55,19 @@ export async function resolveSubscriptionTier(
   const priceId = price?.id
   const productId = getPriceProductId((price?.product as Stripe.Price['product']) ?? null)
 
-  const supporterPriceIds = [
-    config.stripeSupporterMonthlyPriceId,
-    config.stripeSupporterAnnualPriceId,
-    config.stripeSupporterMonthlyEurPriceId,
-    config.stripeSupporterAnnualEurPriceId
-  ].filter(Boolean)
-  const proPriceIds = [
-    config.stripeProMonthlyPriceId,
-    config.stripeProAnnualPriceId,
-    config.stripeProMonthlyEurPriceId,
-    config.stripeProAnnualEurPriceId
-  ].filter(Boolean)
+  const configs: StripePriceIds[] = [config, config.public ?? {}]
+  const supporterPriceIds = configs.flatMap((ids) => [
+    ids.stripeSupporterMonthlyPriceId,
+    ids.stripeSupporterAnnualPriceId,
+    ids.stripeSupporterMonthlyEurPriceId,
+    ids.stripeSupporterAnnualEurPriceId
+  ])
+  const proPriceIds = configs.flatMap((ids) => [
+    ids.stripeProMonthlyPriceId,
+    ids.stripeProAnnualPriceId,
+    ids.stripeProMonthlyEurPriceId,
+    ids.stripeProAnnualEurPriceId
+  ])
 
   if (priceId && supporterPriceIds.includes(priceId)) return 'SUPPORTER'
   if (priceId && proPriceIds.includes(priceId)) return 'PRO'

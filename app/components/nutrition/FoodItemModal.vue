@@ -17,7 +17,7 @@
           :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
           color="neutral"
           variant="ghost"
-          icon="i-heroicons-x-mark"
+          icon="i-ph-x-bold"
           @click="
             () => {
               isOpen = false
@@ -39,8 +39,8 @@
           </UFormField>
           <UButton
             color="neutral"
-            variant="soft"
-            icon="i-heroicons-magnifying-glass"
+            variant="outline"
+            icon="i-ph-magnifying-glass-bold"
             class="mb-[2px]"
             @click="
               () => {
@@ -97,7 +97,7 @@
           v-if="isEditing"
           color="error"
           variant="soft"
-          icon="i-heroicons-trash"
+          icon="i-ph-trash-bold"
           @click="
             () => {
               void onDelete()
@@ -109,7 +109,7 @@
         <div class="flex gap-2 ml-auto">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isOpen = false

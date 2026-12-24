@@ -1,0 +1,39 @@
+import { getEffectiveUserId } from '../../utils/coaching'
+
+defineRouteMeta({
+  openAPI: {
+    tags: ['Profile'],
+    summary: 'Get data credits',
+    description:
+      "Tells which device makers have to be credited on views that combine the athlete's data.",
+    responses: {
+      200: {
+        description: 'Success',
+        content: {
+          'application/json': {
+            schema: { type: 'object', properties: { garmin: { type: 'boolean' } } }
+          }
+        }
+      },
+      401: { description: 'Unauthorized' }
+    }
+  }
+})
+
+export default defineEventHandler(async (event) => {
+  const userId = await getEffectiveUserId(event)
+
+  // Garmin has to be credited however its data arrived, so the device name counts too.
+  const [workout, wellness] = await Promise.all([
+    prisma.workout.findFirst({
+      where: {
+        userId,
+        OR: [{ source: 'garmin' }, { deviceName: { contains: 'garmin', mode: 'insensitive' } }]
+      },
+      select: { id: true }
+    }),
+    prisma.wellness.findFirst({ where: { userId, lastSource: 'garmin' }, select: { id: true } })
+  ])
+
+  return { garmin: Boolean(workout || wellness) }
+})

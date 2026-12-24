@@ -1,6 +1,6 @@
 <template>
   <UCard
-    class="cursor-pointer hover:bg-muted/50 transition-colors group"
+    class="cursor-pointer hover:bg-muted transition-colors group"
     :ui="mobileListCardUi"
     @click="
       () => {
@@ -10,7 +10,9 @@
   >
     <div class="flex items-start justify-between">
       <div class="flex items-start gap-3">
-        <div class="p-2 rounded-lg ring-1 ring-inset" :class="typeColorClasses">
+        <div
+          class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-toned"
+        >
           <UIcon :name="typeIcon" class="w-5 h-5" />
         </div>
         <div>
@@ -40,7 +42,7 @@
           :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
           color="neutral"
           variant="ghost"
-          icon="i-heroicons-ellipsis-vertical"
+          icon="i-ph-dots-three-vertical-bold"
           size="xs"
           @click.stop
         />
@@ -68,17 +70,17 @@
             class="flex justify-between items-center py-1 border-b border-default last:border-0"
           >
             <div class="flex items-center gap-2">
-              <UIcon name="i-heroicons-calendar" class="w-3.5 h-3.5 text-dimmed" />
+              <UIcon name="i-ph-calendar-blank-bold" class="w-3.5 h-3.5 text-dimmed" />
               <span class="text-default">{{ event.title }}</span>
             </div>
             <div v-if="daysUntil(event.date) > 0 && !isRunning(event)" class="text-muted">
               {{ t('card_days_left', { count: daysUntil(event.date) }) }}
             </div>
-            <div v-else-if="isRunning(event)" class="text-amber-600 dark:text-amber-400">
+            <div v-else-if="isRunning(event)" class="text-warning">
               {{ t('card_running') }}
             </div>
-            <div v-else class="text-green-600 dark:text-green-400 flex items-center gap-1">
-              <UIcon name="i-heroicons-check" class="w-3 h-3" />
+            <div v-else class="text-success flex items-center gap-1">
+              <UIcon name="i-ph-check-bold" class="w-3 h-3" />
               {{ t('card_done') }}
             </div>
           </div>
@@ -87,8 +89,8 @@
           <p v-if="daysUntil(effectiveEventDate) > 0" class="text-toned">
             {{ t('card_days_until_event', { count: daysUntil(effectiveEventDate) }) }}
           </p>
-          <p v-else class="text-green-600 dark:text-green-400 flex items-center gap-1">
-            <UIcon name="i-heroicons-check-circle" class="w-4 h-4" />
+          <p v-else class="text-success flex items-center gap-1">
+            <UIcon name="i-ph-check-circle-bold" class="w-4 h-4" />
             {{ t('card_event_completed') }}
           </p>
         </div>
@@ -125,30 +127,15 @@
   const typeIcon = computed(() => {
     switch (props.goal.type) {
       case 'BODY_COMPOSITION':
-        return 'i-heroicons-scale'
+        return 'i-ph-scales-bold'
       case 'EVENT':
-        return 'i-heroicons-calendar'
+        return 'i-ph-calendar-blank-bold'
       case 'PERFORMANCE':
-        return 'i-heroicons-bolt'
+        return 'i-ph-trend-up-bold'
       case 'CONSISTENCY':
-        return 'i-heroicons-arrow-path'
+        return 'i-ph-arrows-clockwise-bold'
       default:
-        return 'i-heroicons-trophy'
-    }
-  })
-
-  const typeColorClasses = computed(() => {
-    switch (props.goal.type) {
-      case 'BODY_COMPOSITION':
-        return 'bg-blue-50 text-blue-600 ring-blue-500/10 dark:bg-blue-900/20 dark:text-blue-400 dark:ring-blue-400/20'
-      case 'EVENT':
-        return 'bg-purple-50 text-purple-600 ring-purple-500/10 dark:bg-purple-900/20 dark:text-purple-400 dark:ring-purple-400/20'
-      case 'PERFORMANCE':
-        return 'bg-amber-50 text-amber-600 ring-amber-500/10 dark:bg-amber-900/20 dark:text-amber-400 dark:ring-amber-400/20'
-      case 'CONSISTENCY':
-        return 'bg-green-50 text-green-600 ring-green-500/10 dark:bg-green-900/20 dark:text-green-400 dark:ring-green-400/20'
-      default:
-        return 'bg-muted text-toned ring-gray-500/10 dark:ring-gray-700'
+        return 'i-ph-trophy-bold'
     }
   })
 
@@ -170,11 +157,7 @@
   const priorityColor = computed(() => {
     switch (props.goal.priority) {
       case 'HIGH':
-        return 'error'
-      case 'MEDIUM':
         return 'warning'
-      case 'LOW':
-        return 'success'
       default:
         return 'neutral'
     }
@@ -217,12 +200,12 @@
     [
       {
         label: t.value('card_edit'),
-        icon: 'i-heroicons-pencil',
+        icon: 'i-ph-pencil-simple-bold',
         onSelect: () => emit('edit', props.goal)
       },
       {
         label: t.value('card_delete'),
-        icon: 'i-heroicons-trash',
+        icon: 'i-ph-trash-bold',
         onSelect: () => emit('delete', props.goal.id)
       }
     ]

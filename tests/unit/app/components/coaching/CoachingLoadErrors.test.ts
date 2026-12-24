@@ -33,6 +33,7 @@ const stubs = {
     props: ['title'],
     template: '<div role="alert">{{ title }}<slot name="actions" /></div>'
   }),
+  UiEmptyState: defineComponent({ props: ['title'], template: '<div>{{ title }}</div>' }),
   UButton: defineComponent({
     props: ['label', 'loading'],
     template: '<button :disabled="loading">{{ label }}<slot /></button>'

@@ -1131,7 +1131,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
         const notification = await createUserNotification(userId, {
           title: pushTitle,
           message: pushBody,
-          icon: 'i-heroicons-bolt',
+          icon: 'i-lucide-zap',
           link: '/today'
         })
         await sendExpoPushToUser(userId, {

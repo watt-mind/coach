@@ -79,7 +79,7 @@
         >
           {{ t('discord_cta') }} <span class="ml-2 text-primary-400">Discord</span>
           <UIcon
-            name="i-heroicons-arrow-right"
+            name="i-ph-arrow-right-bold"
             class="ml-2 h-5 w-5 transition-transform duration-200 group-hover:translate-x-1"
           />
         </UButton>

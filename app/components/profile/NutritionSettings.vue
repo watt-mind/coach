@@ -22,7 +22,7 @@
 
     <UAlert
       v-if="isProfileDataMissing"
-      icon="i-heroicons-exclamation-triangle"
+      icon="i-ph-warning-bold"
       color="warning"
       variant="soft"
       :title="t('nutrition_alert_missing_data_title')"
@@ -81,9 +81,9 @@
               </template>
             </UInput>
             <UButton
-              icon="i-heroicons-calculator"
+              icon="i-ph-calculator-bold"
               color="neutral"
-              variant="subtle"
+              variant="outline"
               @click="
                 () => {
                   void calculateBMR()
@@ -203,10 +203,7 @@
             />
           </UFormField>
 
-          <div
-            v-if="localSettings.goalProfile !== 'MAINTAIN'"
-            class="bg-muted/50 p-4 rounded-lg border border-default"
-          >
+          <div v-if="localSettings.goalProfile !== 'MAINTAIN'">
             <div class="flex justify-between mb-2">
               <label class="text-sm font-medium text-default">
                 {{
@@ -250,7 +247,7 @@
             type="number"
             disabled
             class="w-full"
-            :ui="{ base: 'font-semibold text-primary-600 dark:text-primary-400' }"
+            :ui="{ base: 'font-semibold text-primary' }"
           >
             <template #trailing>
               <span class="text-muted text-xs">{{ t('nutrition_unit_kcal_day') }}</span>
@@ -272,10 +269,10 @@
             </p>
           </div>
           <UButton
-            icon="i-heroicons-plus"
+            icon="i-ph-plus-bold"
             size="xs"
-            color="primary"
-            variant="soft"
+            color="neutral"
+            variant="outline"
             :label="t('nutrition_button_add_meal')"
             @click="
               () => {
@@ -300,7 +297,7 @@
           <UInput v-model="meal.time" type="time" class="w-32" />
           <UButton
             :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
-            icon="i-heroicons-trash"
+            icon="i-ph-trash-bold"
             color="error"
             variant="ghost"
             size="sm"
@@ -346,7 +343,7 @@
             size="lg"
           >
             <template #leading>
-              <UIcon name="i-heroicons-user-circle" class="w-4 h-4 text-primary-500" />
+              <UIcon name="i-ph-user-circle-bold" class="w-4 h-4 text-muted" />
             </template>
           </USelectMenu>
         </UFormField>
@@ -366,7 +363,7 @@
             size="lg"
           >
             <template #leading>
-              <UIcon name="i-heroicons-exclamation-circle" class="w-4 h-4 text-error-500" />
+              <UIcon name="i-ph-warning-circle-bold" class="w-4 h-4 text-error" />
             </template>
           </USelectMenu>
         </UFormField>
@@ -386,7 +383,7 @@
             size="lg"
           >
             <template #leading>
-              <UIcon name="i-heroicons-no-symbol" class="w-4 h-4 text-warning-500" />
+              <UIcon name="i-ph-prohibit-bold" class="w-4 h-4 text-muted" />
             </template>
           </USelectMenu>
         </UFormField>
@@ -406,14 +403,14 @@
             size="lg"
           >
             <template #leading>
-              <UIcon name="i-heroicons-shield-exclamation" class="w-4 h-4 text-muted" />
+              <UIcon name="i-ph-shield-warning-bold" class="w-4 h-4 text-muted" />
             </template>
           </USelectMenu>
         </UFormField>
       </div>
     </UCard>
 
-    <UCard class="border-primary-200 dark:border-primary-800 border-2" :ui="profileSettingsCardUi">
+    <UCard class="border-primary/25 border-2" :ui="profileSettingsCardUi">
       <template #header>
         <div class="flex items-center justify-between">
           <div>
@@ -431,18 +428,16 @@
       </template>
 
       <div class="space-y-8">
-        <div
-          class="bg-primary-50 dark:bg-primary-950/20 p-4 rounded-lg border border-primary-100 dark:border-primary-900/30"
-        >
+        <div class="bg-muted p-4 rounded-lg">
           <div class="flex justify-between items-center mb-2">
-            <label class="text-sm font-semibold text-primary-900 dark:text-primary-100">
+            <label class="text-sm font-semibold text-primary">
               {{
                 t('nutrition_label_fueling_sensitivity', {
                   pct: Math.round(localSettings.fuelingSensitivity * 100)
                 })
               }}
             </label>
-            <span class="text-xs text-primary-700 dark:text-primary-300 font-medium">
+            <span class="text-xs text-primary font-medium">
               {{
                 localSettings.fuelingSensitivity < 1
                   ? t('nutrition_badge_fat_adapted')
@@ -466,10 +461,10 @@
 
         <div class="grid grid-cols-1 gap-6">
           <!-- State 1 -->
-          <div class="p-4 bg-muted/50 rounded-lg border border-default">
+          <div>
             <div class="flex items-center gap-2 mb-4">
               <div
-                class="w-8 h-8 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center text-green-700 dark:text-green-400 font-semibold text-sm"
+                class="w-8 h-8 rounded-full bg-success/10 flex items-center justify-center text-success font-semibold text-sm"
               >
                 1
               </div>
@@ -509,10 +504,10 @@
           </div>
 
           <!-- State 2 -->
-          <div class="p-4 bg-muted/50 rounded-lg border border-default">
+          <div>
             <div class="flex items-center gap-2 mb-4">
               <div
-                class="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center text-blue-700 dark:text-blue-400 font-semibold text-sm"
+                class="w-8 h-8 rounded-full bg-elevated flex items-center justify-center text-default font-semibold text-sm"
               >
                 2
               </div>
@@ -552,10 +547,10 @@
           </div>
 
           <!-- State 3 -->
-          <div class="p-4 bg-muted/50 rounded-lg border border-default">
+          <div>
             <div class="flex items-center gap-2 mb-4">
               <div
-                class="w-8 h-8 rounded-full bg-orange-100 dark:bg-orange-900/30 flex items-center justify-center text-orange-700 dark:text-orange-400 font-semibold text-sm"
+                class="w-8 h-8 rounded-full bg-warning/10 flex items-center justify-center text-warning font-semibold text-sm"
               >
                 3
               </div>
@@ -600,7 +595,7 @@
       </div>
     </UCard>
 
-    <UCard class="border-primary-200 dark:border-primary-800 border-2" :ui="profileSettingsCardUi">
+    <UCard class="border-primary/25 border-2" :ui="profileSettingsCardUi">
       <template #header>
         <div class="flex items-center justify-between">
           <div>
@@ -617,7 +612,7 @@
         </div>
       </template>
 
-      <div class="mb-8 p-4 bg-muted/50 rounded-lg border border-default">
+      <div class="mb-8">
         <UFormField
           :label="t('nutrition_form_training_phase')"
           name="trainingPhase"
@@ -634,12 +629,12 @@
               <UIcon
                 :name="
                   selectedPhase === 'RACE'
-                    ? 'i-heroicons-trophy'
+                    ? 'i-ph-trophy-bold'
                     : selectedPhase === 'BUILD'
-                      ? 'i-heroicons-bolt'
-                      : 'i-heroicons-calendar'
+                      ? 'i-ph-trend-up-bold'
+                      : 'i-ph-calendar-blank-bold'
                 "
-                class="w-4 h-4 text-primary-500"
+                class="w-4 h-4 text-primary"
               />
             </template>
           </USelectMenu>
@@ -718,7 +713,7 @@
               size="lg"
             >
               <template #leading>
-                <UIcon name="i-heroicons-beaker" class="w-4 h-4 text-primary-500" />
+                <UIcon name="i-ph-flask-bold" class="w-4 h-4 text-muted" />
               </template>
             </USelectMenu>
           </UFormField>

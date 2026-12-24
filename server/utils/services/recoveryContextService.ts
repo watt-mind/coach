@@ -44,49 +44,49 @@ const JOURNEY_CATEGORY_META: Record<
     label: 'GI Distress',
     shortLabel: 'GI Distress',
     color: 'rgba(249, 115, 22, 0.18)',
-    icon: 'i-lucide-shell'
+    icon: 'i-ph-terminal-window-bold'
   },
   MUSCLE_PAIN: {
     label: 'Muscle Pain',
     shortLabel: 'Muscle Pain',
     color: 'rgba(239, 68, 68, 0.18)',
-    icon: 'i-lucide-activity'
+    icon: 'i-ph-pulse-bold'
   },
   FATIGUE: {
     label: 'Fatigue',
     shortLabel: 'Fatigue',
     color: 'rgba(99, 102, 241, 0.18)',
-    icon: 'i-lucide-battery-warning'
+    icon: 'i-ph-battery-warning-bold'
   },
   SLEEP: {
     label: 'Sleep Issue',
     shortLabel: 'Sleep',
     color: 'rgba(59, 130, 246, 0.18)',
-    icon: 'i-lucide-moon-star'
+    icon: 'i-ph-moon-stars-bold'
   },
   MOOD: {
     label: 'Mood Shift',
     shortLabel: 'Mood',
     color: 'rgba(236, 72, 153, 0.18)',
-    icon: 'i-lucide-smile-plus'
+    icon: 'i-ph-smiley-bold'
   },
   CRAMPING: {
     label: 'Cramping',
     shortLabel: 'Cramping',
     color: 'rgba(245, 158, 11, 0.18)',
-    icon: 'i-lucide-zap'
+    icon: 'i-ph-bandaids-bold'
   },
   DIZZINESS: {
     label: 'Dizziness',
     shortLabel: 'Dizziness',
     color: 'rgba(234, 179, 8, 0.18)',
-    icon: 'i-lucide-orbit'
+    icon: 'i-ph-planet-bold'
   },
   HUNGER: {
     label: 'Hunger',
     shortLabel: 'Hunger',
     color: 'rgba(59, 130, 246, 0.18)',
-    icon: 'i-lucide-utensils-crossed'
+    icon: 'i-ph-fork-knife-bold'
   }
 }
 
@@ -132,7 +132,7 @@ function mapWellnessOverlayToRecoveryItem(event: WellnessEventOverlay): Recovery
     editable: false,
     deletable: false,
     color: event.color,
-    icon: 'i-lucide-cloud-download',
+    icon: 'i-ph-download-simple-bold',
     overlayStyle: 'band',
     origin:
       event.source === 'calendar_note'
@@ -171,7 +171,7 @@ export async function getRecoveryContextItemsForUser(
       label: event.category,
       shortLabel: event.category,
       color: 'rgba(148, 163, 184, 0.18)',
-      icon: 'i-lucide-heart-pulse'
+      icon: 'i-ph-heartbeat-bold'
     }
 
     items.push({
@@ -217,7 +217,7 @@ export async function getRecoveryContextItemsForUser(
       editable: true,
       deletable: true,
       color: 'rgba(20, 184, 166, 0.16)',
-      icon: 'i-lucide-clipboard-check',
+      icon: 'i-ph-clipboard-text-bold',
       overlayStyle: 'marker',
       origin: 'Submitted via daily check-in',
       category: 'DAILY_CHECKIN',

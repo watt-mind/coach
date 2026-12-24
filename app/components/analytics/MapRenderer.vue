@@ -1,6 +1,6 @@
 <template>
   <div
-    class="relative h-full w-full overflow-hidden rounded-none border-0 sm:rounded-xl sm:border sm:border-default bg-muted/5 group"
+    class="relative h-full w-full overflow-hidden rounded-none border-0 sm:rounded-xl sm:border sm:border-default bg-muted group"
   >
     <client-only>
       <div v-if="hasData" class="relative h-full w-full">
@@ -39,7 +39,7 @@
             :lat-lng="scrubPoint"
             :radius="8"
             :color="'white'"
-            :fill-color="'#10b981'"
+            :fill-color="chartColors.green"
             :fill-opacity="1"
             :weight="3"
             class="z-[2000]"
@@ -51,7 +51,7 @@
             :lat-lng="startPoint"
             :radius="5"
             :color="'white'"
-            :fill-color="'#22c55e'"
+            :fill-color="chartColors.green"
             :fill-opacity="1"
             :weight="2"
           />
@@ -60,7 +60,7 @@
             :lat-lng="endPoint"
             :radius="5"
             :color="'white'"
-            :fill-color="'#ef4444'"
+            :fill-color="chartColors.red"
             :fill-opacity="1"
             :weight="2"
           />
@@ -68,9 +68,7 @@
 
         <!-- Overlay Info -->
         <div class="absolute top-3 left-3 z-[1000] pointer-events-none">
-          <div
-            class="rounded-xl border border-default bg-default/80 p-2 shadow-sm backdrop-blur-sm"
-          >
+          <div class="backdrop-blur-sm">
             <div class="text-xs font-medium text-muted">
               {{ config.name || t('map_view') }}
             </div>
@@ -79,7 +77,7 @@
       </div>
 
       <div v-else class="flex h-full flex-col items-center justify-center gap-3 text-muted">
-        <UIcon name="i-lucide-map-pin-off" class="h-8 w-8" />
+        <UIcon name="i-ph-map-pin-bold" class="h-8 w-8" />
         <span class="text-xs font-semibold">{{ t('map_no_gps') }}</span>
       </div>
     </client-only>
@@ -87,6 +85,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { shallowRef } from 'vue'
   import { useAnalyticsBus } from '~/composables/useAnalyticsBus'
@@ -173,7 +172,7 @@
   const { tileUrl } = useMapTiles()
 
   const attribution = '&copy; OpenStreetMap contributors &copy; CARTO'
-  const primaryColor = '#10b981'
+  const primaryColor = chartColors.green
 
   const mapOptions = computed(() => ({
     scrollWheelZoom: false,

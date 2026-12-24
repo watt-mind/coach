@@ -2,7 +2,7 @@
   <UCard class="mb-6">
     <template #header>
       <div class="flex items-center gap-2">
-        <UIcon name="i-heroicons-user-circle" class="w-5 h-5 text-primary" />
+        <UIcon name="i-ph-user-circle-bold" class="w-5 h-5 text-primary" />
         <h2 class="text-lg font-semibold text-highlighted">{{ t('identity_header') }}</h2>
       </div>
     </template>

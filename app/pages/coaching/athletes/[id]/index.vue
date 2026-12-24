@@ -7,7 +7,7 @@
             <UDashboardSidebarCollapse />
             <UButton
               :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-              icon="i-heroicons-arrow-left"
+              icon="i-ph-arrow-left-bold"
               color="neutral"
               variant="ghost"
               to="/coaching/athletes"
@@ -15,15 +15,12 @@
             />
           </div>
         </template>
-        <template #title>
-          <CoachingNavbarLinks :title="athlete?.name || undefined" />
-        </template>
         <template #right>
           <div class="flex items-center gap-2">
             <UButton
               color="neutral"
               variant="ghost"
-              icon="i-heroicons-eye"
+              icon="i-ph-eye-bold"
               :aria-label="actAsDetailLabel"
               :title="actAsDetailLabel"
               @click="
@@ -37,7 +34,7 @@
             <UButton
               color="neutral"
               variant="ghost"
-              icon="i-heroicons-chat-bubble-left-right"
+              icon="i-ph-chat-circle-dots-bold"
               :aria-label="tr('athlete_detail_message', 'Ask AI')"
               @click="
                 () => {
@@ -50,7 +47,7 @@
             <UButton
               color="error"
               variant="ghost"
-              icon="i-heroicons-user-minus"
+              icon="i-ph-user-minus-bold"
               :aria-label="tr('athlete_detail_remove', 'Remove Athlete')"
               :loading="removingAthlete"
               @click="
@@ -69,7 +66,7 @@
     </template>
 
     <template #body>
-      <div v-if="pending" class="p-6 space-y-6">
+      <div v-if="pending" class="space-y-6">
         <USkeleton class="h-32 w-full" />
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
           <USkeleton class="h-48 w-full" />
@@ -81,7 +78,7 @@
       <div v-else-if="error" class="p-6">
         <UAlert
           color="error"
-          icon="i-heroicons-exclamation-triangle"
+          icon="i-ph-warning-bold"
           :title="tr('athlete_detail_error_title', 'Error loading athlete')"
           :description="
             error.message || tr('athlete_detail_error_desc', 'Could not load athlete profile.')
@@ -89,9 +86,9 @@
         />
       </div>
 
-      <div v-else-if="athlete" class="p-0 sm:p-6 space-y-6">
+      <div v-else-if="athlete" class="space-y-6 pt-2">
         <div
-          class="flex flex-col gap-4 px-4 sm:px-0 lg:flex-row lg:items-center lg:justify-between"
+          class="flex flex-col gap-4 px-1 sm:px-0 lg:flex-row lg:items-center lg:justify-between"
         >
           <div class="flex items-center gap-5">
             <UAvatar
@@ -100,7 +97,9 @@
               size="3xl"
             />
             <div class="space-y-1">
-              <h1 class="text-2xl font-bold tracking-tight text-highlighted">{{ athlete.name }}</h1>
+              <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+                {{ athlete.name }}
+              </h1>
               <p class="text-sm text-muted">{{ athlete.email }}</p>
               <div class="flex flex-wrap items-center gap-2">
                 <UBadge
@@ -125,7 +124,7 @@
                 </UBadge>
                 <span
                   v-if="athlete.stats.overduePlannedCount"
-                  class="text-xs text-orange-500 font-semibold"
+                  class="text-xs text-warning font-semibold"
                 >
                   {{
                     t('athlete_detail_overdue_badge', {
@@ -152,93 +151,81 @@
           </div>
         </div>
 
-        <UTabs v-model="selectedTab" :items="tabItems" class="w-full">
+        <UTabs
+          v-model="selectedTab"
+          :items="tabItems"
+          class="w-full"
+          :ui="{ leadingIcon: 'hidden sm:block' }"
+        >
           <template #content="{ item }">
             <div v-if="item.value === 'overview'" class="space-y-6 pt-4">
-              <div class="grid grid-cols-2 gap-3 xl:grid-cols-5 md:gap-4">
-                <UCard :ui="{ header: 'p-3 sm:p-4', body: 'p-3 sm:p-4' }">
-                  <template #header>
-                    <h3 class="text-base font-semibold text-highlighted">
-                      {{ t('athlete_detail_fitness_ctl') }}
-                    </h3>
-                  </template>
-                  <p class="text-3xl font-bold text-blue-600">
-                    {{ formatMetricNumber(currentCTL) }}
-                  </p>
-                </UCard>
-
-                <UCard :ui="{ header: 'p-3 sm:p-4', body: 'p-3 sm:p-4' }">
-                  <template #header>
-                    <h3 class="text-base font-semibold text-highlighted">
-                      {{ t('athlete_detail_fatigue_atl') }}
-                    </h3>
-                  </template>
-                  <p class="text-3xl font-bold text-rose-500">
-                    {{ formatMetricNumber(currentATL) }}
-                  </p>
-                </UCard>
-
-                <UCard :ui="{ header: 'p-3 sm:p-4', body: 'p-3 sm:p-4' }">
-                  <template #header>
-                    <h3 class="text-base font-semibold text-highlighted">
-                      {{ t('athlete_detail_form_tsb') }}
-                    </h3>
-                  </template>
-                  <p class="text-3xl font-bold" :class="getTSBColor(currentTSB)">
-                    {{ formatSignedMetricNumber(currentTSB) }}
-                  </p>
-                  <p v-if="performanceSummary" class="mt-2 text-xs text-muted">
-                    {{ labelFor(FORM_DESCRIPTION_KEYS, performanceSummary.formDescription) }}
-                  </p>
-                </UCard>
-
-                <UCard :ui="{ header: 'p-3 sm:p-4', body: 'p-3 sm:p-4' }">
-                  <template #header>
-                    <h3 class="text-base font-semibold text-highlighted">
-                      {{ t('athlete_detail_readiness') }}
-                    </h3>
-                  </template>
-                  <p class="text-3xl font-bold text-highlighted">
-                    {{
-                      readinessSummary?.score != null
-                        ? `${Math.round(readinessSummary.score)}%`
-                        : '--'
-                    }}
-                  </p>
-                  <p v-if="readinessSummary?.date" class="mt-2 text-xs text-muted">
-                    {{ labelFor(READINESS_KEYS, readinessSummary.status) }} •
-                    {{ formatLongDate(readinessSummary.date) }}
-                  </p>
-                </UCard>
-
-                <UCard :ui="{ header: 'p-3 sm:p-4', body: 'p-3 sm:p-4' }">
-                  <template #header>
-                    <h3 class="text-base font-semibold text-highlighted">
-                      {{ t('athlete_detail_compliance_7d') }}
-                    </h3>
-                  </template>
-                  <p
-                    class="text-3xl font-bold"
-                    :class="
-                      athlete.stats.adherence7d != null
-                        ? athlete.stats.adherence7d >= 80
-                          ? 'text-green-600'
-                          : 'text-orange-500'
-                        : 'text-muted'
-                    "
-                  >
-                    {{ athlete.stats.adherence7d != null ? `${athlete.stats.adherence7d}%` : '--' }}
-                  </p>
-                  <p class="mt-2 text-xs text-muted">
-                    {{
-                      t('athlete_detail_sessions_completed', {
-                        completed: athlete.stats.completedCount,
-                        planned: athlete.stats.plannedCount
-                      })
-                    }}
-                  </p>
-                </UCard>
-              </div>
+              <section class="rounded-xl border border-default bg-default p-4 sm:p-5">
+                <p v-if="performanceSummary" class="mb-4 text-2xl font-semibold text-highlighted">
+                  {{ labelFor(FORM_DESCRIPTION_KEYS, performanceSummary.formDescription) }}
+                </p>
+                <dl class="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-5">
+                  <div>
+                    <dt class="text-sm text-muted">{{ t('athlete_detail_fitness_ctl') }}</dt>
+                    <dd class="text-2xl font-semibold tabular-nums text-highlighted">
+                      {{ formatMetricNumber(currentCTL) }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="text-sm text-muted">{{ t('athlete_detail_fatigue_atl') }}</dt>
+                    <dd class="text-2xl font-semibold tabular-nums text-highlighted">
+                      {{ formatMetricNumber(currentATL) }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="text-sm text-muted">{{ t('athlete_detail_form_tsb') }}</dt>
+                    <dd
+                      class="text-2xl font-semibold tabular-nums"
+                      :class="getTSBColor(currentTSB)"
+                    >
+                      {{ formatSignedMetricNumber(currentTSB) }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="text-sm text-muted">{{ t('athlete_detail_readiness') }}</dt>
+                    <dd class="text-2xl font-semibold tabular-nums text-highlighted">
+                      {{
+                        readinessSummary?.score != null
+                          ? `${Math.round(readinessSummary.score)}%`
+                          : '--'
+                      }}
+                    </dd>
+                    <dd v-if="readinessSummary?.date" class="text-sm text-muted">
+                      {{ labelFor(READINESS_KEYS, readinessSummary.status) }} ·
+                      {{ formatLongDate(readinessSummary.date) }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="text-sm text-muted">{{ t('athlete_detail_compliance_7d') }}</dt>
+                    <dd
+                      class="text-2xl font-semibold tabular-nums"
+                      :class="
+                        athlete.stats.adherence7d != null
+                          ? athlete.stats.adherence7d >= 80
+                            ? 'text-success'
+                            : 'text-warning'
+                          : 'text-muted'
+                      "
+                    >
+                      {{
+                        athlete.stats.adherence7d != null ? `${athlete.stats.adherence7d}%` : '--'
+                      }}
+                    </dd>
+                    <dd class="text-sm text-muted">
+                      {{
+                        t('athlete_detail_sessions_completed', {
+                          completed: athlete.stats.completedCount,
+                          planned: athlete.stats.plannedCount
+                        })
+                      }}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
 
               <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
                 <UCard class="xl:col-span-2" :ui="mobileListCardUi">
@@ -252,7 +239,12 @@
                           {{ t('athlete_detail_fitness_trend_desc') }}
                         </p>
                       </div>
-                      <UBadge v-if="performanceSummary?.lastUpdated" color="neutral" variant="soft">
+                      <UBadge
+                        v-if="performanceSummary?.lastUpdated"
+                        color="neutral"
+                        variant="soft"
+                        class="hidden shrink-0 whitespace-nowrap sm:inline-flex"
+                      >
                         {{
                           t('athlete_detail_updated', {
                             date: formatLongDate(performanceSummary.lastUpdated)
@@ -261,7 +253,7 @@
                       </UBadge>
                     </div>
                   </template>
-                  <div class="h-72 w-full">
+                  <div class="h-52 w-full sm:h-72">
                     <LineChart v-if="chartData" :data="chartData" :options="chartOptions" />
                     <div v-else class="h-full flex items-center justify-center text-muted">
                       {{ t('athlete_detail_no_trend') }}
@@ -278,39 +270,39 @@
 
                   <div class="space-y-4">
                     <div class="grid grid-cols-2 gap-3">
-                      <div class="rounded-lg border border-default p-3">
+                      <div>
                         <p class="text-xs font-medium text-muted">
                           {{ t('athlete_detail_sleep_score') }}
                         </p>
-                        <p class="text-xl font-bold">
+                        <p class="text-xl font-semibold">
                           {{ readinessSummary?.sleepScore ?? '--' }}
                         </p>
                       </div>
-                      <div class="rounded-lg border border-default p-3">
+                      <div>
                         <p class="text-xs font-medium text-muted">HRV</p>
-                        <p class="text-xl font-bold">
+                        <p class="text-xl font-semibold">
                           {{ readinessSummary?.hrv ?? '--' }}
                         </p>
                       </div>
-                      <div class="rounded-lg border border-default p-3">
+                      <div>
                         <p class="text-xs font-medium text-muted">
                           {{ t('athlete_detail_resting_hr') }}
                         </p>
-                        <p class="text-xl font-bold">
+                        <p class="text-xl font-semibold">
                           {{ readinessSummary?.restingHr ?? '--' }}
                         </p>
                       </div>
-                      <div class="rounded-lg border border-default p-3">
+                      <div>
                         <p class="text-xs font-medium text-muted">
                           {{ t('athlete_detail_weight') }}
                         </p>
-                        <p class="text-xl font-bold">
+                        <p class="text-xl font-semibold">
                           {{ readinessSummary?.weight ?? '--' }}
                         </p>
                       </div>
                     </div>
 
-                    <div class="rounded-lg bg-muted/50 p-3">
+                    <div>
                       <p class="text-xs font-medium text-muted mb-1">
                         {{ t('athlete_detail_coach_take') }}
                       </p>
@@ -353,7 +345,7 @@
                     <div
                       v-for="workout in athlete.plannedWorkouts"
                       :key="workout.id"
-                      class="flex items-center gap-3 p-3 rounded-lg border border-default cursor-pointer hover:border-primary-500/50 transition-colors"
+                      class="flex items-center gap-3 -mx-3 px-3 py-2.5 rounded-lg cursor-pointer hover:bg-muted transition-colors"
                       @click="
                         () => {
                           openPlannedWorkout(workout)
@@ -369,7 +361,7 @@
                       <div class="min-w-0 flex-1">
                         <p class="text-sm font-semibold truncate">{{ workout.title }}</p>
                         <p class="text-xs text-muted">
-                          {{ workout.type || t('preview_workout_fallback') }} •
+                          {{ activityTypeLabel(workout.type) || t('preview_workout_fallback') }} •
                           {{ formatDurationMinutes(workout.durationSec) }} •
                           {{ formatTss(workout.tss) }}
                         </p>
@@ -382,23 +374,16 @@
                   </div>
                 </UCard>
 
-                <UCard :ui="mobileListCardUi">
-                  <template #header>
-                    <div>
-                      <h3 class="text-base font-semibold text-highlighted">
-                        {{ t('athlete_detail_recent_work') }}
-                      </h3>
-                      <p class="text-xs text-muted">
-                        {{ t('athlete_detail_recent_work_desc') }}
-                      </p>
-                    </div>
-                  </template>
-
+                <UiFold
+                  :title="t('athlete_detail_recent_work')"
+                  :summary="athlete.workouts?.length ? String(athlete.workouts.length) : undefined"
+                  open="desktop"
+                >
                   <div v-if="athlete.workouts?.length" class="space-y-3">
                     <div
                       v-for="workout in athlete.workouts"
                       :key="workout.id"
-                      class="flex items-center gap-3 p-3 rounded-lg border border-default cursor-pointer hover:border-primary-500/50 transition-colors"
+                      class="flex items-center gap-3 -mx-3 px-3 py-2.5 rounded-lg cursor-pointer hover:bg-muted transition-colors"
                       @click="
                         () => {
                           void openCompletedWorkout(workout)
@@ -414,7 +399,7 @@
                       <div class="min-w-0 flex-1">
                         <p class="text-sm font-semibold truncate">{{ workout.title }}</p>
                         <p class="text-xs text-muted">
-                          {{ workout.type || t('preview_workout_fallback') }} •
+                          {{ activityTypeLabel(workout.type) || t('preview_workout_fallback') }} •
                           {{ formatDurationMinutes(workout.durationSec) }} •
                           {{ formatTss(workout.tss) }}
                         </p>
@@ -443,7 +428,7 @@
                   <div v-else class="text-center py-8 text-muted">
                     {{ t('athlete_detail_no_completed_workouts') }}
                   </div>
-                </UCard>
+                </UiFold>
               </div>
             </div>
 
@@ -451,7 +436,7 @@
               <div class="flex justify-end">
                 <UButton
                   color="primary"
-                  icon="i-heroicons-calendar-days"
+                  icon="i-ph-calendar-dots-bold"
                   :to="`/coaching/calendar?athlete=${athlete.id}`"
                 >
                   {{ t('athlete_detail_open_calendar') }}
@@ -490,9 +475,9 @@
                     <div
                       v-for="event in athlete.events"
                       :key="event.id"
-                      class="rounded-lg border border-orange-200 dark:border-orange-900/30 bg-orange-50 dark:bg-orange-950/20 p-4"
+                      class="rounded-lg bg-warning/5 p-4"
                     >
-                      <p class="text-xs font-semibold text-orange-500">
+                      <p class="text-xs font-semibold text-warning">
                         {{
                           t('athlete_detail_days_out', {
                             count: Math.max(0, getDaysUntil(event.date))
@@ -500,7 +485,7 @@
                         }}
                       </p>
                       <p class="mt-2 font-semibold">{{ event.title }}</p>
-                      <p class="text-sm text-orange-700 dark:text-orange-300 mt-1">
+                      <p class="text-sm text-muted mt-1">
                         {{
                           formatLocalizedDateRange(event.date, event.endDate, {
                             dateStyle: 'medium',
@@ -527,7 +512,7 @@
                     <div
                       v-for="workout in athlete.plannedWorkouts"
                       :key="workout.id"
-                      class="rounded-lg border border-default p-4 cursor-pointer hover:border-primary-500/50 transition-colors"
+                      class="-mx-3 rounded-lg px-3 py-2.5 cursor-pointer hover:bg-muted transition-colors"
                       @click="
                         () => {
                           openPlannedWorkout(workout)
@@ -539,7 +524,7 @@
                           <p class="font-semibold">{{ workout.title }}</p>
                           <p class="text-sm text-muted mt-1">
                             {{ formatLongDate(workout.date) }} •
-                            {{ workout.type || t('preview_workout_fallback') }}
+                            {{ activityTypeLabel(workout.type) || t('preview_workout_fallback') }}
                           </p>
                         </div>
                         <UBadge color="neutral" variant="soft">
@@ -563,7 +548,7 @@
                     <div
                       v-for="workout in athlete.workouts"
                       :key="workout.id"
-                      class="rounded-lg border border-default p-4 cursor-pointer hover:border-primary-500/50 transition-colors"
+                      class="-mx-3 rounded-lg px-3 py-2.5 cursor-pointer hover:bg-muted transition-colors"
                       @click="
                         () => {
                           void openCompletedWorkout(workout)
@@ -575,7 +560,7 @@
                           <p class="font-semibold">{{ workout.title }}</p>
                           <p class="text-sm text-muted mt-1">
                             {{ formatLongDate(workout.date) }} •
-                            {{ workout.type || t('preview_workout_fallback') }}
+                            {{ activityTypeLabel(workout.type) || t('preview_workout_fallback') }}
                           </p>
                         </div>
                         <UBadge
@@ -604,13 +589,13 @@
                   <template #header>
                     <h3 class="text-base font-semibold text-highlighted">FTP</h3>
                   </template>
-                  <p class="text-3xl font-bold">{{ athlete.zoneSummary?.ftp ?? '--' }}</p>
+                  <p class="text-3xl font-semibold">{{ athlete.zoneSummary?.ftp ?? '--' }}</p>
                 </UCard>
                 <UCard :ui="mobileListCardUi">
                   <template #header>
                     <h3 class="text-base font-semibold text-highlighted">LTHR</h3>
                   </template>
-                  <p class="text-3xl font-bold">{{ athlete.zoneSummary?.lthr ?? '--' }}</p>
+                  <p class="text-3xl font-semibold">{{ athlete.zoneSummary?.lthr ?? '--' }}</p>
                 </UCard>
                 <UCard :ui="mobileListCardUi">
                   <template #header>
@@ -618,7 +603,7 @@
                       {{ t('athlete_detail_max_hr') }}
                     </h3>
                   </template>
-                  <p class="text-3xl font-bold">{{ athlete.zoneSummary?.maxHr ?? '--' }}</p>
+                  <p class="text-3xl font-semibold">{{ athlete.zoneSummary?.maxHr ?? '--' }}</p>
                 </UCard>
               </div>
 
@@ -629,11 +614,11 @@
                       {{ t('athlete_detail_power_zones') }}
                     </h3>
                   </template>
-                  <div v-if="athlete.zones?.power?.length" class="space-y-2">
+                  <div v-if="athlete.zones?.power?.length" class="divide-y divide-default">
                     <div
                       v-for="zone in athlete.zones.power"
                       :key="zone.name"
-                      class="flex items-center justify-between rounded-lg border border-default px-3 py-2"
+                      class="flex items-center justify-between py-3 first:pt-0 last:pb-0"
                     >
                       <span class="font-semibold">{{ zone.name }}</span>
                       <span class="text-sm text-muted">{{ zone.min }}-{{ zone.max }} W</span>
@@ -650,11 +635,11 @@
                       {{ t('athlete_detail_hr_zones') }}
                     </h3>
                   </template>
-                  <div v-if="athlete.zones?.hr?.length" class="space-y-2">
+                  <div v-if="athlete.zones?.hr?.length" class="divide-y divide-default">
                     <div
                       v-for="zone in athlete.zones.hr"
                       :key="zone.name"
-                      class="flex items-center justify-between rounded-lg border border-default px-3 py-2"
+                      class="flex items-center justify-between py-3 first:pt-0 last:pb-0"
                     >
                       <span class="font-semibold">{{ zone.name }}</span>
                       <span class="text-sm text-muted">{{ zone.min }}-{{ zone.max }} bpm</span>
@@ -682,7 +667,7 @@
     :description="t('preview_description')"
   >
     <template #body>
-      <div v-if="selectedWorkout" class="space-y-4 p-2">
+      <div v-if="selectedWorkout" class="space-y-4">
         <div>
           <div class="text-lg font-semibold">{{ selectedWorkout.title }}</div>
           <div class="text-xs text-muted">
@@ -691,7 +676,7 @@
           </div>
         </div>
         <div class="grid grid-cols-2 gap-3">
-          <div class="rounded-xl border border-default/70 p-3">
+          <div>
             <div class="text-xs font-medium text-muted">
               {{ t('preview_duration') }}
             </div>
@@ -699,7 +684,7 @@
               {{ formatDurationMinutes(selectedWorkout.durationSec) }}
             </div>
           </div>
-          <div class="rounded-xl border border-default/70 p-3">
+          <div>
             <div class="text-xs font-medium text-muted">TSS</div>
             <div class="mt-1 text-base font-semibold">
               {{ Math.round(selectedWorkout.tss || 0) }}
@@ -712,6 +697,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
+
+  import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Line as LineChart } from 'vue-chartjs'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
@@ -726,6 +714,8 @@
     Legend,
     Filler
   } from 'chart.js'
+
+  const { activityTypeLabel } = useEnumLabel()
 
   definePageMeta({
     middleware: 'auth'
@@ -866,14 +856,18 @@
   const showWorkoutPreviewModal = ref(false)
   const selectedWorkout = ref<any | null>(null)
   const tabItems = computed(() => [
-    { value: 'overview', label: t.value('nav_overview'), icon: 'i-heroicons-squares-2x2' },
-    { value: 'calendar', label: t.value('nav_calendar'), icon: 'i-heroicons-calendar' },
+    { value: 'overview', label: t.value('nav_overview'), icon: 'i-ph-squares-four-bold' },
+    { value: 'calendar', label: t.value('nav_calendar'), icon: 'i-ph-calendar-blank-bold' },
     {
       value: 'zones',
       label: t.value('athlete_detail_tab_zones'),
-      icon: 'i-heroicons-adjustments-horizontal'
+      icon: 'i-ph-sliders-horizontal-bold'
     },
-    { value: 'nutrition', label: t.value('athlete_detail_tab_nutrition'), icon: 'i-heroicons-cake' }
+    {
+      value: 'nutrition',
+      label: t.value('athlete_detail_tab_nutrition'),
+      icon: 'i-ph-fork-knife-bold'
+    }
   ])
 
   const performanceSummary = computed(() => athlete.value?.performanceSummary ?? null)
@@ -900,11 +894,11 @@
   })
 
   const getTSBColor = (tsb: number | null) => {
-    if (tsb === null) return 'text-gray-500'
-    if (tsb > 5) return 'text-green-500'
-    if (tsb < -25) return 'text-red-500'
-    if (tsb < -10) return 'text-orange-500'
-    return 'text-gray-900 dark:text-white'
+    if (tsb === null) return 'text-muted'
+    if (tsb > 5) return 'text-success'
+    if (tsb < -25) return 'text-error'
+    if (tsb < -10) return 'text-warning'
+    return 'text-highlighted'
   }
 
   const getFormBadgeColor = (color: string | null | undefined) => {
@@ -1000,8 +994,8 @@
         {
           label: t.value('athlete_detail_fitness_ctl'),
           data: history.map((entry: any) => entry.ctl),
-          borderColor: '#2563eb',
-          backgroundColor: 'rgba(37, 99, 235, 0.1)',
+          borderColor: chartColors.blue,
+          backgroundColor: chartAlpha('blue', 0.1),
           borderWidth: 3,
           pointRadius: 0,
           tension: 0.35,
@@ -1010,7 +1004,7 @@
         {
           label: t.value('athlete_detail_fatigue_atl'),
           data: history.map((entry: any) => entry.atl),
-          borderColor: '#ef4444',
+          borderColor: chartColors.red,
           borderWidth: 2,
           pointRadius: 0,
           tension: 0.35,
@@ -1034,15 +1028,14 @@
         labels: {
           boxWidth: 12,
           padding: 20,
-          font: { size: 11, weight: 'bold' as const }
+          font: { size: 12, weight: 600 }
         }
       },
       tooltip: {
         enabled: true,
-        backgroundColor: 'rgba(0, 0, 0, 0.85)',
         padding: 12,
         titleFont: { size: 12 },
-        bodyFont: { size: 13, weight: 'bold' as const }
+        bodyFont: { size: 13, weight: 600 }
       }
     },
     scales: {
@@ -1051,8 +1044,7 @@
         ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 6 }
       },
       y: {
-        beginAtZero: false,
-        grid: { color: 'rgba(0, 0, 0, 0.05)' }
+        beginAtZero: false
       }
     }
   }

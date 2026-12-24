@@ -57,26 +57,26 @@
   const metricCards = computed(() => ({
     totalWorkouts: {
       label: t.value('metrics_total_workouts'),
-      icon: 'i-heroicons-chart-bar',
-      iconClass: 'text-blue-500',
+      icon: 'i-ph-chart-bar-bold',
+      iconClass: 'text-info',
       unit: ''
     },
     analyzedWorkouts: {
       label: t.value('metrics_ai_analyzed'),
-      icon: 'i-heroicons-sparkles',
-      iconClass: 'text-emerald-500',
+      icon: 'i-ph-sparkle-bold',
+      iconClass: 'text-success',
       unit: ''
     },
     avgScore: {
       label: t.value('metrics_avg_score'),
-      icon: 'i-heroicons-star',
-      iconClass: 'text-amber-500',
+      icon: 'i-ph-star-bold',
+      iconClass: 'text-warning',
       unit: ''
     },
     totalHours: {
       label: t.value('metrics_total_volume'),
-      icon: 'i-heroicons-clock',
-      iconClass: 'text-purple-500',
+      icon: 'i-ph-clock-bold',
+      iconClass: 'text-muted',
       unit: 'h'
     }
   }))

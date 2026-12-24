@@ -26,7 +26,7 @@
     <template #body>
       <div class="p-4 sm:p-6">
         <div v-if="loadingTemplates" class="flex justify-center p-8">
-          <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
+          <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
         </div>
         <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <!-- Templates -->
@@ -44,7 +44,7 @@
           >
             <div class="flex items-center gap-3 mb-2 w-full">
               <UIcon
-                :name="template.icon || 'i-heroicons-document-text'"
+                :name="template.icon || 'i-ph-file-text-bold'"
                 class="w-6 h-6 text-primary shrink-0"
               />
               <span class="font-semibold text-base flex-1">{{ template.name }}</span>
@@ -58,7 +58,7 @@
           <!-- Custom Report Button -->
           <UButton
             variant="outline"
-            color="primary"
+            color="neutral"
             class="flex flex-col items-start p-4 h-auto text-left border-dashed"
             @click="
               () => {
@@ -67,7 +67,7 @@
             "
           >
             <div class="flex items-center gap-3 mb-2">
-              <UIcon name="i-heroicons-adjustments-horizontal" class="w-6 h-6 shrink-0" />
+              <UIcon name="i-ph-sliders-horizontal-bold" class="w-6 h-6 shrink-0" />
               <span class="font-semibold text-base">{{ t('type_custom', 'Custom Report') }}</span>
             </div>
             <p class="text-sm text-muted">
@@ -87,7 +87,7 @@
           </p>
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 showSelectModal = false
@@ -102,7 +102,7 @@
 
   <UDashboardPanel id="reports">
     <template #header>
-      <UDashboardNavbar :title="t('list_title', 'Reports')">
+      <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="t('list_title', 'Reports')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -110,7 +110,7 @@
           <div class="flex gap-2 sm:gap-3 items-center">
             <UButton
               :loading="reportStore.generating"
-              icon="i-heroicons-plus"
+              icon="i-ph-plus-bold"
               color="primary"
               variant="solid"
               size="sm"
@@ -130,20 +130,18 @@
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 space-y-6">
+      <div class="space-y-6">
         <!-- Dashboard Branding -->
-        <div class="px-4 sm:px-0">
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+        <div class="px-1 sm:px-0">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('list_title', 'Reports') }}
           </h1>
-          <p class="mt-1 text-sm text-muted">
-            {{ t('list_subtitle', 'AI Insights & Performance Summaries') }}
-          </p>
+          <UiGarminCredit />
         </div>
 
         <!-- Reports Table -->
         <div
-          class="bg-default rounded-none sm:rounded-lg shadow-none sm:shadow overflow-hidden ring-0 sm:ring-1 ring-default border-y sm:border border-default"
+          class="bg-default rounded-xl overflow-hidden ring-1 ring-default border border-default"
         >
           <div v-if="reportStore.status === 'pending'" class="hidden md:block overflow-x-auto">
             <table class="min-w-full divide-y divide-default">
@@ -191,11 +189,8 @@
             </UCard>
           </div>
 
-          <div
-            v-else-if="reportStore.status === 'error'"
-            class="p-8 text-center text-red-600 dark:text-red-400"
-          >
-            <UIcon name="i-heroicons-exclamation-circle" class="w-8 h-8 mx-auto mb-2" />
+          <div v-else-if="reportStore.status === 'error'" class="p-8 text-center text-error">
+            <UIcon name="i-ph-warning-circle-bold" class="w-8 h-8 mx-auto mb-2" />
             <p>{{ t('list_error_title', 'Error loading reports') }}</p>
             <UButton
               size="sm"
@@ -207,25 +202,24 @@
             >
           </div>
 
-          <div v-else-if="!reportStore.reports.length" class="p-8 text-center text-toned">
-            <UIcon name="i-heroicons-document-text" class="w-16 h-16 text-muted mx-auto mb-4" />
-            <p class="mb-4">{{ t('list_empty_title', 'No reports yet') }}</p>
-            <div class="flex flex-col sm:flex-row gap-3 justify-center flex-wrap">
-              <UButton
-                :loading="reportStore.generating"
-                icon="i-heroicons-plus"
-                size="lg"
-                class="justify-center"
-                @click="
-                  () => {
-                    showSelectModal = true
-                  }
-                "
-              >
-                {{ t('list_empty_cta', 'Create First Report') }}
-              </UButton>
-            </div>
-          </div>
+          <UiEmptyState
+            v-else-if="!reportStore.reports.length"
+            icon="i-ph-file-text-bold"
+            :title="t('list_empty_title', 'No reports yet')"
+            flat
+          >
+            <UButton
+              :loading="reportStore.generating"
+              icon="i-ph-plus-bold"
+              @click="
+                () => {
+                  showSelectModal = true
+                }
+              "
+            >
+              {{ t('list_empty_cta', 'Create First Report') }}
+            </UButton>
+          </UiEmptyState>
 
           <div v-else>
             <div class="hidden md:block overflow-x-auto">
@@ -276,7 +270,7 @@
                       <div class="flex items-center gap-2">
                         <UButton
                           size="xs"
-                          color="primary"
+                          color="neutral"
                           variant="outline"
                           @click="
                             () => {
@@ -303,6 +297,7 @@
               <UCard
                 v-for="report in reportStore.reports"
                 :key="`report-mobile-${report.id}`"
+                class="relative"
                 :ui="{
                   root: 'rounded-none shadow-none ring-0 border-0',
                   body: 'p-4 space-y-3'
@@ -315,35 +310,25 @@
                   />
                   <div class="min-w-0 flex-1">
                     <h3 class="text-base font-semibold text-highlighted">
-                      {{ getReportTitle(report) }}
+                      <NuxtLink :to="`/report/${report.id}`" class="hover:text-primary">
+                        <span class="absolute inset-0" aria-hidden="true" />
+                        {{ getReportTitle(report) }}
+                      </NuxtLink>
                     </h3>
-                    <p class="mt-1 text-sm text-toned">
+                    <p class="mt-0.5 text-sm text-muted">
                       {{ formatDateRange(report.dateRangeStart, report.dateRangeEnd) }}
                     </p>
-                    <div class="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                      <span :class="getStatusBadgeClass(report.status)">{{
-                        getStatusLabel(report.status)
-                      }}</span>
-                      <span class="text-muted">{{ formatDateTime(report.createdAt) }}</span>
-                    </div>
+                    <span
+                      v-if="report.status !== 'COMPLETED'"
+                      class="mt-2"
+                      :class="getStatusBadgeClass(report.status)"
+                      >{{ getStatusLabel(report.status) }}</span
+                    >
                   </div>
+                  <UIcon name="i-ph-caret-right-bold" class="mt-1 size-4 shrink-0 text-dimmed" />
                 </div>
-                <div class="flex flex-wrap items-center gap-2">
-                  <UButton
-                    size="sm"
-                    color="primary"
-                    variant="outline"
-                    class="min-h-11"
-                    @click="
-                      () => {
-                        void navigateTo(`/report/${report.id}`)
-                      }
-                    "
-                  >
-                    {{ t('list_view_report', 'View Report') }}
-                  </UButton>
+                <div v-if="report.llmUsageId" class="relative pl-8">
                   <AiFeedback
-                    v-if="report.llmUsageId"
                     :llm-usage-id="report.llmUsageId"
                     :initial-feedback="report.feedback"
                     :initial-feedback-text="report.feedbackText"
@@ -359,7 +344,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
+
+  const { enumLabel } = useEnumLabel()
 
   const { t } = useTranslate('report')
 
@@ -425,37 +413,37 @@
     LAST_3_WORKOUTS: {
       labelKey: 'type_last_3_workouts',
       label: 'Last 3 Workouts Analysis',
-      icon: 'i-heroicons-chart-bar'
+      icon: 'i-ph-chart-bar-bold'
     },
     WEEKLY_ANALYSIS: {
       labelKey: 'type_weekly_analysis',
       label: 'Weekly Training Analysis',
-      icon: 'i-heroicons-calendar'
+      icon: 'i-ph-calendar-blank-bold'
     },
     LAST_3_NUTRITION: {
       labelKey: 'type_last_3_nutrition',
       label: 'Last 3 Days Nutrition Analysis',
-      icon: 'i-heroicons-cake'
+      icon: 'i-ph-fork-knife-bold'
     },
     LAST_7_NUTRITION: {
       labelKey: 'type_last_7_nutrition',
       label: 'Weekly Nutrition Analysis',
-      icon: 'i-heroicons-cake'
+      icon: 'i-ph-fork-knife-bold'
     },
     RACE_PREP: {
       labelKey: 'type_race_prep',
       label: 'Race Preparation Report',
-      icon: 'i-heroicons-trophy'
+      icon: 'i-ph-trophy-bold'
     },
     DAILY_SUGGESTION: {
       labelKey: 'type_daily_suggestion',
       label: 'Daily Coaching Brief',
-      icon: 'i-heroicons-light-bulb'
+      icon: 'i-ph-lightbulb-bold'
     },
     CUSTOM: {
       labelKey: 'type_custom',
       label: 'Custom Report',
-      icon: 'i-heroicons-adjustments-horizontal'
+      icon: 'i-ph-sliders-horizontal-bold'
     }
   }
 
@@ -508,7 +496,7 @@
       if (template?.icon) return template.icon
     }
 
-    return REPORT_TYPE_CONFIG[report.type]?.icon ?? 'i-heroicons-document-text'
+    return REPORT_TYPE_CONFIG[report.type]?.icon ?? 'i-ph-file-text-bold'
   }
 
   const getStatusLabel = (status: string) => {
@@ -521,15 +509,11 @@
 
   const getStatusBadgeClass = (status: string) => {
     const baseClass = 'px-2 py-1 rounded text-xs font-medium'
-    if (status === 'COMPLETED')
-      return `${baseClass} bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200`
-    if (status === 'PROCESSING')
-      return `${baseClass} bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200`
-    if (status === 'PENDING')
-      return `${baseClass} bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200`
-    if (status === 'FAILED')
-      return `${baseClass} bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200`
-    return `${baseClass} bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300`
+    if (status === 'COMPLETED') return `${baseClass} bg-success/10 text-success`
+    if (status === 'PROCESSING') return `${baseClass} bg-info/10 text-info`
+    if (status === 'PENDING') return `${baseClass} bg-warning/10 text-warning`
+    if (status === 'FAILED') return `${baseClass} bg-error/10 text-error`
+    return `${baseClass} bg-muted text-muted`
   }
 
   const formatDateRange = (start: string, end: string) => {

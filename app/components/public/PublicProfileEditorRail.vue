@@ -21,7 +21,7 @@
               :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
               color="neutral"
               variant="ghost"
-              icon="i-heroicons-x-mark"
+              icon="i-ph-x-bold"
               @click="
                 () => {
                   void emit('close')
@@ -60,7 +60,7 @@
                       }
                     "
                   >
-                    <UIcon name="i-heroicons-sparkles" class="h-5 w-5 shrink-0 text-primary" />
+                    <UIcon name="i-ph-sparkle-bold" class="h-5 w-5 shrink-0 text-primary" />
                     <div class="min-w-0 flex-1">
                       <div class="text-sm font-semibold text-highlighted">
                         {{ t('pp_sec_hero') }}
@@ -89,7 +89,7 @@
                       "
                     >
                       <UIcon
-                        name="i-heroicons-bars-3"
+                        name="i-ph-list-bold"
                         class="drag-handle h-5 w-5 shrink-0 cursor-move text-muted"
                       />
                       <div class="min-w-0 flex-1">
@@ -563,7 +563,7 @@
                           <div class="rounded-2xl border border-default/70 p-3">
                             <div class="flex items-start gap-3">
                               <UIcon
-                                name="i-heroicons-bars-3"
+                                name="i-ph-list-bold"
                                 class="drag-handle mt-1 h-5 w-5 cursor-move text-muted"
                               />
                               <img
@@ -592,7 +592,7 @@
                                 :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
                                 color="error"
                                 variant="ghost"
-                                icon="i-heroicons-trash"
+                                icon="i-ph-trash-bold"
                                 @click="
                                   () => {
                                     void removeMedia(element.id)
@@ -695,7 +695,7 @@
                             <div class="rounded-2xl border border-primary/20 bg-primary/5 p-4">
                               <div class="flex items-start gap-3">
                                 <UIcon
-                                  name="i-heroicons-bars-3"
+                                  name="i-ph-list-bold"
                                   class="drag-handle mt-1 h-5 w-5 cursor-move text-muted"
                                 />
                                 <div class="min-w-0 flex-1 space-y-4">
@@ -941,7 +941,7 @@
                           :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
                           color="error"
                           variant="ghost"
-                          icon="i-heroicons-trash"
+                          icon="i-ph-trash-bold"
                           @click="
                             () => {
                               removeSocialLink(Number(index))
@@ -1040,7 +1040,7 @@
                               :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
                               color="error"
                               variant="ghost"
-                              icon="i-heroicons-trash"
+                              icon="i-ph-trash-bold"
                               @click="
                                 () => {
                                   void removeContactMethod(method.id)
@@ -1259,7 +1259,7 @@
           :to="previewPlanPath"
           color="primary"
           target="_blank"
-          trailing-icon="i-heroicons-arrow-top-right-on-square"
+          trailing-icon="i-ph-arrow-square-out-bold"
         >
           {{ t('pp_open_public_plan') }}
         </UButton>

@@ -1,9 +1,7 @@
 <template>
   <div
-    class="bg-default p-4 rounded-none sm:rounded-xl border-y sm:border border-x-0 sm:border-x border-default shadow-none sm:shadow-sm overflow-hidden relative group transition-all duration-300"
-    :class="[
-      canClick ? 'hover:border-primary-300 dark:hover:border-primary-700 cursor-pointer ' : ''
-    ]"
+    class="bg-default p-4 rounded-xl border border-x border-default overflow-hidden relative group transition-all duration-300"
+    :class="[canClick ? 'cursor-pointer hover:border-accented' : '']"
     @click="
       () => {
         void handleClick()
@@ -12,16 +10,15 @@
   >
     <div class="flex items-center justify-between mb-3">
       <div class="flex items-center gap-2">
-        <UIcon v-if="icon" :name="icon" class="w-5 h-5" :class="iconColorClass" />
-        <span class="text-xs font-medium text-muted">{{ title }}</span>
+        <span class="text-sm text-muted">{{ title }}</span>
       </div>
-      <span v-if="score" class="text-xs font-semibold" :class="scoreColorClass">
+      <span v-if="score" class="text-xs font-medium" :class="scoreColorClass">
         {{ scoreLabel }}
       </span>
     </div>
 
     <div class="flex items-baseline gap-1 mb-2">
-      <span class="text-2xl font-bold text-highlighted tracking-tight">{{ displayScore }}</span>
+      <span class="text-2xl font-semibold tabular-nums text-highlighted">{{ displayScore }}</span>
       <span class="text-xs font-medium text-muted">/ 10</span>
     </div>
 
@@ -33,12 +30,6 @@
         :style="{ width: `${Math.min((score || 0) * 10, 100)}%` }"
       />
     </div>
-
-    <!-- Hover indicator (if clickable) -->
-    <div
-      v-if="canClick"
-      class="absolute bottom-0 left-0 h-0.5 bg-primary-500 w-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"
-    />
   </div>
 </template>
 
@@ -89,38 +80,15 @@
     return Number.isInteger(props.score) ? props.score.toString() : props.score.toFixed(1)
   })
 
+  // Colour only where it asks for attention: a good score needs none.
   const scoreColorClass = computed(() => {
-    if (!props.score) return 'text-muted'
-    if (props.score >= 9) return 'text-green-600 dark:text-green-400'
-    if (props.score >= 7) return 'text-blue-600 dark:text-blue-400'
-    if (props.score >= 5) return 'text-yellow-600 dark:text-yellow-400'
-    if (props.score >= 3) return 'text-orange-600 dark:text-orange-400'
-    return 'text-red-600 dark:text-red-400'
+    if (!props.score || props.score >= 5) return 'text-muted'
+    return props.score >= 3 ? 'text-warning' : 'text-error'
   })
 
   const progressBarClass = computed(() => {
-    if (!props.score) return 'bg-gray-400'
-    if (props.score >= 9) return 'bg-green-500'
-    if (props.score >= 7) return 'bg-blue-500'
-    if (props.score >= 5) return 'bg-yellow-500'
-    if (props.score >= 3) return 'bg-orange-500'
-    return 'bg-red-500'
-  })
-
-  const iconColorClass = computed(() => {
-    // Map prop colors to semantic tailwind text colors
-    // Could be improved by using standard semantic names (success/warning/etc)
-    const map: Record<string, string> = {
-      gray: 'text-muted',
-      red: 'text-red-500',
-      orange: 'text-orange-500',
-      yellow: 'text-yellow-500',
-      green: 'text-green-500',
-      blue: 'text-blue-500',
-      purple: 'text-purple-500',
-      cyan: 'text-cyan-500'
-    }
-    return map[props.color || 'gray'] || 'text-muted'
+    if (!props.score || props.score >= 5) return 'bg-primary'
+    return props.score >= 3 ? 'bg-warning' : 'bg-error'
   })
 
   const scoreLabel = computed(() => {

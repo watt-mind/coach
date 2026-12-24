@@ -93,7 +93,7 @@ const seconds = (saved: any[]) => [
 ]
 
 const nameInputs = (wrapper: ReturnType<typeof mountEditor>) =>
-  wrapper.findAll('input[placeholder="Step Name"]')
+  wrapper.findAll('input[placeholder="Step name"]')
 
 describe('WorkoutStepsEditor durations', () => {
   it('keeps exact seconds when other fields are edited', async () => {

@@ -1,16 +1,16 @@
 <template>
   <div class="weekly-zone-chart">
     <div v-if="pending" class="flex justify-center items-center py-12">
-      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
+      <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
     </div>
 
     <div v-else-if="!data?.weeks?.length" class="text-center py-12">
-      <UIcon name="i-heroicons-chart-bar" class="w-12 h-12 mx-auto mb-4 text-dimmed" />
+      <UIcon name="i-ph-chart-bar-bold" class="w-12 h-12 mx-auto mb-4 text-dimmed" />
       <p class="text-muted">No training data found for this period.</p>
     </div>
 
     <div v-else-if="!hasData.power && !hasData.hr" class="text-center py-12">
-      <UIcon name="i-heroicons-chart-bar" class="w-12 h-12 mx-auto mb-4 text-dimmed" />
+      <UIcon name="i-ph-chart-bar-bold" class="w-12 h-12 mx-auto mb-4 text-dimmed" />
       <p class="max-w-md mx-auto text-muted">{{ t('zone_chart_empty') }}</p>
       <p v-if="!hasPowerZones" class="max-w-md mx-auto mt-2 text-muted">
         {{ t('zone_chart_power_zones_missing') }}
@@ -26,8 +26,9 @@
           v-for="type in ['power', 'hr'] as const"
           :key="type"
           size="xs"
-          :color="selectedType === type ? 'primary' : 'neutral'"
-          :variant="selectedType === type ? 'solid' : 'ghost'"
+          color="neutral"
+          :variant="selectedType === type ? 'outline' : 'ghost'"
+          :aria-pressed="selectedType === type"
           class="font-semibold capitalize text-xs px-3"
           @click="
             () => {
@@ -35,22 +36,22 @@
             }
           "
         >
-          {{ type === 'power' ? 'Power' : 'Heart Rate' }}
+          {{ t(type === 'power' ? 'chart_power' : 'chart_heart_rate') }}
         </UButton>
       </div>
 
-      <p v-if="!hasData[selectedType]" class="h-64 content-center text-center text-muted">
+      <p v-if="!hasData[selectedType]" class="h-52 content-center sm:h-64 text-center text-muted">
         {{ t(noDataKey) }}
       </p>
 
-      <div v-else class="h-64 relative">
-        <Bar :data="chartData" :options="chartOptions" :plugins="plugins" :height="256" />
+      <div v-else class="relative h-52 sm:h-64">
+        <Bar :data="chartData" :options="chartOptions" :plugins="plugins" />
       </div>
 
       <!-- Legend -->
       <div v-if="hasData[selectedType]" class="flex flex-wrap gap-x-4 gap-y-1 justify-center pt-2">
         <div v-for="(label, i) in activeLabels" :key="label" class="flex items-center gap-1.5">
-          <div class="w-1.5 h-1.5 rounded-full" :style="{ backgroundColor: ZONE_COLORS[i] }" />
+          <div class="size-2 rounded-full" :style="{ backgroundColor: ZONE_COLORS[i] }" />
           <span class="text-xs text-muted font-medium">{{ label.split(' ')[0] }}</span>
         </div>
       </div>
@@ -60,6 +61,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { formatDateUTC } from '~/composables/useFormat'
   import { Bar } from 'vue-chartjs'
   import {
     Chart as ChartJS,
@@ -159,11 +161,7 @@
 
     const labels = data.value.weeks.map((w) => {
       const d = new Date(`${w.weekStart}T00:00:00Z`)
-      return d.toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        timeZone: 'UTC'
-      })
+      return formatDateUTC(d, 'MMM d')
     })
 
     const datasets = []
@@ -193,10 +191,9 @@
     return { labels, datasets }
   })
 
-  const chartOptions = computed(() => {
-    const isDark =
-      typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
+  const theme = useTheme()
 
+  const chartOptions = computed(() => {
     return {
       responsive: true,
       maintainAspectRatio: false,
@@ -207,14 +204,11 @@
       plugins: {
         legend: { display: false },
         tooltip: {
-          backgroundColor: isDark ? '#111827' : '#ffffff',
-          titleColor: isDark ? '#f3f4f6' : '#111827',
-          bodyColor: isDark ? '#d1d5db' : '#374151',
-          borderColor: isDark ? '#374151' : '#e5e7eb',
+          ...theme.colors.value.chartTooltip,
           borderWidth: 1,
           padding: 12,
           titleFont: { size: 12, weight: 'bold' as const },
-          bodyFont: { size: 11 },
+          bodyFont: { size: 12 },
           displayColors: true,
           boxPadding: 4,
           callbacks: {
@@ -227,8 +221,7 @@
           stacked: true,
           grid: { display: false },
           ticks: {
-            font: { size: 10, weight: 'bold' as const },
-            color: '#94a3b8',
+            font: { size: 12, weight: 500 },
             autoSkip: true,
             maxTicksLimit: 8
           },
@@ -240,12 +233,10 @@
           min: chartSettings.value.yScale === 'fixed' ? chartSettings.value.yMin || 0 : undefined,
           position: 'right' as const,
           grid: {
-            color: isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)',
             drawTicks: false
           },
           ticks: {
-            font: { size: 10, weight: 'bold' as const },
-            color: '#94a3b8',
+            font: { size: 12, weight: 500 },
             callback: (value: any) => value + 'h'
           },
           border: { display: false }

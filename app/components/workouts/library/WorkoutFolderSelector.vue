@@ -7,9 +7,9 @@
       <UButton
         v-if="allowManage"
         size="xs"
-        color="primary"
-        variant="soft"
-        icon="i-heroicons-folder-plus"
+        color="neutral"
+        variant="outline"
+        icon="i-ph-folder-plus-bold"
         @click="
           () => {
             void $emit('create-folder', null)
@@ -26,7 +26,7 @@
         :class="
           selectedScope === 'all'
             ? 'border-primary/40 bg-primary/10 text-highlighted'
-            : 'border-default/60 bg-default/70 hover:border-primary/20 hover:bg-muted/10'
+            : 'border-default bg-default hover:border-primary/20 hover:bg-muted'
         "
         @click="
           () => {
@@ -34,7 +34,7 @@
           }
         "
       >
-        <UIcon name="i-heroicons-squares-2x2" class="h-4 w-4 shrink-0 text-primary" />
+        <UIcon name="i-ph-squares-four-bold" class="h-4 w-4 shrink-0 text-primary" />
         <span class="flex-1 text-sm font-medium">{{ t('folder_show_all') }}</span>
         <UBadge color="neutral" variant="soft" size="xs">{{ counts.total }}</UBadge>
       </button>
@@ -44,7 +44,7 @@
         :class="
           selectedScope === 'unfiled'
             ? 'border-primary/40 bg-primary/10 text-highlighted'
-            : 'border-default/60 bg-default/70 hover:border-primary/20 hover:bg-muted/10'
+            : 'border-default bg-default hover:border-primary/20 hover:bg-muted'
         "
         @click="
           () => {
@@ -55,7 +55,7 @@
         @dragleave="$emit('hover-drop-scope', null)"
         @drop.prevent="emitTemplateDrop(null)"
       >
-        <UIcon name="i-heroicons-inbox-stack" class="h-4 w-4 shrink-0 text-primary" />
+        <UIcon name="i-ph-tray-bold" class="h-4 w-4 shrink-0 text-primary" />
         <span class="flex-1 text-sm font-medium">{{ t('folder_unfiled') }}</span>
         <UBadge color="neutral" variant="soft" size="xs">{{ counts.unfiled }}</UBadge>
       </button>

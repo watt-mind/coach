@@ -9,13 +9,10 @@
               :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
               color="neutral"
               variant="ghost"
-              icon="i-heroicons-arrow-left"
+              icon="i-ph-arrow-left-bold"
               to="/coaching/team"
             />
           </div>
-        </template>
-        <template #title>
-          <CoachingNavbarLinks />
         </template>
         <template #right>
           <div class="flex items-center gap-2">
@@ -31,10 +28,10 @@
     </template>
 
     <template #body>
-      <div v-if="loading" class="p-0 sm:p-6 space-y-6">
-        <USkeleton class="h-20 w-full rounded-none sm:rounded-xl" />
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-0 md:gap-6">
-          <USkeleton v-for="i in 3" :key="i" class="h-40 w-full rounded-none sm:rounded-xl" />
+      <div v-if="loading" class="space-y-6">
+        <USkeleton class="h-20 w-full rounded-xl" />
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-6">
+          <USkeleton v-for="i in 3" :key="i" class="h-40 w-full rounded-xl" />
         </div>
       </div>
 
@@ -44,10 +41,10 @@
         </p>
       </div>
 
-      <div v-else class="p-0 sm:p-6 space-y-6">
+      <div v-else class="space-y-6 pt-2">
         <!-- Team Header Card -->
-        <div class="px-4 sm:px-0">
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+        <div class="px-1 sm:px-0">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ team.name }}
           </h1>
           <p class="max-w-2xl mt-1 text-sm text-muted">
@@ -58,12 +55,12 @@
         <!-- Load failures for the roster/invites sub-requests. These must never be rendered as
              an empty roster or an empty invite list — a coach has to be able to tell "nothing
              pending" apart from "we could not load it". -->
-        <div v-if="rosterError || invitesError" class="px-4 sm:px-0 space-y-3">
+        <div v-if="rosterError || invitesError" class="px-1 sm:px-0 space-y-3">
           <UAlert
             v-if="rosterError"
             color="error"
             variant="soft"
-            icon="i-heroicons-exclamation-triangle"
+            icon="i-ph-warning-bold"
             :title="t('team_detail_roster_error_title', 'Could not load the team roster')"
             :description="
               t(
@@ -77,7 +74,7 @@
                 color="error"
                 variant="outline"
                 size="xs"
-                icon="i-heroicons-arrow-path"
+                icon="i-ph-arrows-clockwise-bold"
                 class="font-semibold"
                 :label="t('team_detail_retry', 'Retry')"
                 :loading="retryingRoster || refreshing"
@@ -94,7 +91,7 @@
             v-if="invitesError"
             color="error"
             variant="soft"
-            icon="i-heroicons-exclamation-triangle"
+            icon="i-ph-warning-bold"
             :title="t('team_detail_invites_error_title', 'Could not load pending invitations')"
             :description="
               t(
@@ -108,7 +105,7 @@
                 color="error"
                 variant="outline"
                 size="xs"
-                icon="i-heroicons-arrow-path"
+                icon="i-ph-arrows-clockwise-bold"
                 class="font-semibold"
                 :label="t('team_detail_retry', 'Retry')"
                 :loading="retryingInvites || refreshing"
@@ -123,11 +120,11 @@
         </div>
 
         <!-- Dashboard Content -->
-        <UTabs :items="tabs" class="w-full">
+        <UTabs :items="tabs" class="w-full" :ui="{ leadingIcon: 'hidden sm:block' }">
           <!-- Roster Tab -->
           <template #roster>
             <div class="space-y-6 pt-4">
-              <div class="flex items-center justify-between px-4 sm:px-0">
+              <div class="flex items-center justify-between px-1 sm:px-0">
                 <h3 class="text-base font-semibold text-highlighted">
                   {{ t('team_detail_roster_title', 'Team Roster') }}
                 </h3>
@@ -136,7 +133,7 @@
                   color="neutral"
                   variant="outline"
                   :label="t('team_detail_add_athlete', 'Add Athlete')"
-                  icon="i-heroicons-user-plus"
+                  icon="i-ph-user-plus-bold"
                   size="xs"
                   class="font-semibold"
                   @click="
@@ -151,7 +148,7 @@
                    retry; this empty state must stay hidden so it cannot be read as "no athletes". -->
               <div
                 v-if="rosterError"
-                class="text-center py-12 bg-muted/20 rounded-xl border-2 border-dashed border-default"
+                class="text-center py-12 bg-muted rounded-xl border-2 border-dashed border-default"
               >
                 <p class="text-sm text-muted font-medium">
                   {{
@@ -161,9 +158,9 @@
               </div>
               <div
                 v-else-if="roster.length === 0"
-                class="text-center py-12 bg-muted/20 rounded-xl border-2 border-dashed border-default"
+                class="text-center py-12 bg-muted rounded-xl border-2 border-dashed border-default"
               >
-                <UIcon name="i-heroicons-users" class="w-12 h-12 text-dimmed mb-2" />
+                <UIcon name="i-ph-users-bold" class="w-12 h-12 text-dimmed mb-2" />
                 <p class="text-muted">
                   {{ t('team_detail_roster_empty', 'No athletes in this team roster yet.') }}
                 </p>
@@ -194,7 +191,7 @@
                   />
                 </div>
               </div>
-              <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-0 md:gap-6">
+              <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-6">
                 <div v-for="rel in roster" :key="rel.id" class="relative group/roster">
                   <CoachingAthleteCard
                     :athlete="rel.athlete"
@@ -206,7 +203,7 @@
                     v-if="canManageMembers && rel.athlete?.id"
                     color="error"
                     variant="ghost"
-                    icon="i-heroicons-trash"
+                    icon="i-ph-trash-bold"
                     size="xs"
                     class="absolute top-2 right-2 opacity-0 group-hover/roster:opacity-100 transition-opacity"
                     :aria-label="t('team_detail_remove_member', 'Remove from team')"
@@ -222,13 +219,13 @@
 
               <UCard
                 v-if="canShareAthleteInvite"
-                class="overflow-hidden border-2 border-primary-500/20 bg-primary-50/30 dark:bg-primary-950/10"
+                class="overflow-hidden"
                 :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }"
               >
                 <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-6">
                   <div class="space-y-3 max-w-2xl">
                     <div class="space-y-1">
-                      <p class="text-xs font-semibold text-primary-700 dark:text-primary-300">
+                      <p class="text-xs font-semibold text-primary">
                         {{ t('team_detail_share_eyebrow', 'Team Invite') }}
                       </p>
                       <h3 class="text-base font-semibold text-highlighted">
@@ -269,7 +266,7 @@
 
                       <div
                         v-if="shareableAthleteInvite?.group"
-                        class="self-end text-xs font-semibold text-primary-700 dark:text-primary-300"
+                        class="self-end text-xs font-semibold text-primary"
                       >
                         {{
                           t(
@@ -290,7 +287,7 @@
                     </div>
                     <div
                       v-else
-                      class="h-14 w-full max-w-sm rounded-xl border-2 border-dashed border-primary-200 dark:border-primary-800 bg-default/80 flex items-center justify-center px-4 text-center text-xs font-semibold text-primary-700 dark:text-primary-300"
+                      class="h-14 w-full max-w-sm rounded-xl border-2 border-dashed border-primary/25 bg-default flex items-center justify-center px-4 text-center text-xs font-semibold text-primary"
                     >
                       {{
                         t(
@@ -307,7 +304,7 @@
                           : t('team_detail_generate_link', 'Generate Invite Link')
                       "
                       color="primary"
-                      icon="i-heroicons-link"
+                      icon="i-ph-link-bold"
                       :loading="creatingAthleteInvite"
                       @click="
                         () => {
@@ -355,7 +352,7 @@
               </div>
               <div
                 v-if="activeGroupId !== 'all' && filteredRoster.length === 0"
-                class="py-12 text-center bg-muted/20 rounded-xl border border-default"
+                class="py-12 text-center bg-muted rounded-xl border border-default"
               >
                 <p class="text-muted text-sm font-medium">
                   {{ t('athletes_no_group', 'No athletes assigned to this group yet.') }}
@@ -367,7 +364,7 @@
           <!-- Staff Tab -->
           <template #staff>
             <div class="space-y-4 pt-4">
-              <div class="flex items-center justify-between px-4 sm:px-0">
+              <div class="flex items-center justify-between px-1 sm:px-0">
                 <h3 class="text-base font-semibold text-highlighted">
                   {{ t('team_detail_staff_title', 'Team Staff') }}
                 </h3>
@@ -376,7 +373,7 @@
                   color="error"
                   variant="soft"
                   :label="t('team_detail_leave_team', 'Leave Team')"
-                  icon="i-heroicons-arrow-right-start-on-rectangle"
+                  icon="i-ph-sign-out-bold"
                   size="xs"
                   class="font-semibold"
                   :loading="leavingTeam"
@@ -417,7 +414,7 @@
                         v-if="canRemoveMember(member)"
                         color="error"
                         variant="ghost"
-                        icon="i-heroicons-trash"
+                        icon="i-ph-trash-bold"
                         size="xs"
                         :aria-label="t('team_detail_remove_member', 'Remove from team')"
                         :loading="removingMemberId === member.userId"
@@ -447,7 +444,7 @@
                     color="neutral"
                     variant="outline"
                     :label="t('team_detail_create_invite', 'Create Invite')"
-                    icon="i-heroicons-plus"
+                    icon="i-ph-plus-bold"
                     size="xs"
                     class="font-semibold"
                     @click="
@@ -485,7 +482,7 @@
                   <div
                     v-for="inv in invites"
                     :key="inv.id"
-                    class="flex items-center justify-between p-3 bg-muted/50 rounded-lg border border-default"
+                    class="flex items-center justify-between p-3 bg-muted rounded-lg border border-default"
                   >
                     <div>
                       <div class="flex items-center gap-2">
@@ -521,7 +518,7 @@
                     <UButton
                       color="error"
                       variant="ghost"
-                      icon="i-heroicons-trash"
+                      icon="i-ph-trash-bold"
                       size="xs"
                       :aria-label="t('team_detail_revoke_invite', 'Revoke invite')"
                       @click="
@@ -536,13 +533,10 @@
 
               <!-- Danger Zone / Leave -->
               <div v-if="myRole === 'OWNER'" class="pt-8 border-t border-default">
-                <h3 class="text-base font-semibold text-error-600 mb-2">
+                <h3 class="text-base font-semibold text-error mb-2">
                   {{ t('team_detail_danger_zone', 'Danger Zone') }}
                 </h3>
-                <UCard
-                  class="border-error-500/20 bg-error-50/10"
-                  :ui="{ ...mobileListCardUi, body: 'p-4' }"
-                >
+                <UCard :ui="{ ...mobileListCardUi, body: 'p-4' }">
                   <div class="flex items-center justify-between">
                     <div>
                       <p class="font-semibold text-sm">
@@ -670,7 +664,7 @@
       <UButton
         :label="t('team_action_cancel', 'Cancel')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isInviteModalOpen = false
@@ -726,16 +720,11 @@
               />
             </UFormField>
 
-            <div
-              class="rounded-xl border border-primary-200/60 dark:border-primary-900 bg-primary-50/50 dark:bg-primary-950/10 p-4 flex flex-col items-center gap-4"
-            >
+            <div class="rounded-xl bg-muted p-4 flex flex-col items-center gap-4">
               <div v-if="shareableAthleteInvite">
                 <CoachingInviteLink :code="shareableAthleteInvite.code" />
               </div>
-              <div
-                v-else
-                class="w-full rounded-xl border-2 border-dashed border-primary-200 dark:border-primary-800 bg-default/80 px-4 py-5 text-center text-xs font-semibold text-primary-700 dark:text-primary-300"
-              >
+              <div v-else class="w-full text-center text-xs font-semibold text-primary">
                 {{
                   t(
                     'team_quickadd_share_placeholder',
@@ -746,7 +735,7 @@
 
               <p
                 v-if="shareableAthleteInvite?.group"
-                class="text-xs font-semibold text-primary-700 dark:text-primary-300 text-center"
+                class="text-xs font-semibold text-primary text-center"
               >
                 {{
                   t('team_quickadd_current_group', 'Current invite adds athletes to {group}', {
@@ -764,7 +753,7 @@
                 color="primary"
                 block
                 :loading="creatingAthleteInvite"
-                icon="i-heroicons-link"
+                icon="i-ph-link-bold"
                 @click="
                   () => {
                     void createAthleteShareInvite()
@@ -856,7 +845,7 @@
       <UButton
         :label="t('team_action_cancel', 'Cancel')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         block
         @click="
           () => {
@@ -934,17 +923,17 @@
     {
       label: t.value('team_quickadd_tab_share', 'Share Invite'),
       slot: 'share',
-      icon: 'i-heroicons-link'
+      icon: 'i-ph-link-bold'
     },
     {
       label: t.value('team_quickadd_tab_connected', 'From My Athletes'),
       slot: 'connected',
-      icon: 'i-heroicons-user-group'
+      icon: 'i-ph-users-bold'
     },
     {
       label: t.value('team_quickadd_tab_by_code', 'By Invite Code'),
       slot: 'by-code',
-      icon: 'i-heroicons-ticket'
+      icon: 'i-ph-ticket-bold'
     }
   ])
 
@@ -997,34 +986,34 @@
     items.push({
       label: t.value('team_detail_tab_roster', 'Roster'),
       slot: 'roster',
-      icon: 'i-heroicons-users'
+      icon: 'i-ph-users-bold'
     })
 
     if (isStaff) {
       items.push({
         label: t.value('team_detail_tab_groups', 'Groups'),
         slot: 'groups',
-        icon: 'i-heroicons-rectangle-group'
+        icon: 'i-ph-squares-four-bold'
       })
     }
 
     items.push({
       label: t.value('team_detail_tab_staff', 'Staff'),
       slot: 'staff',
-      icon: 'i-heroicons-academic-cap'
+      icon: 'i-ph-graduation-cap-bold'
     })
 
     if (['OWNER', 'ADMIN'].includes(myRole.value)) {
       items.push({
         label: t.value('team_detail_tab_management', 'Management'),
         slot: 'settings',
-        icon: 'i-heroicons-cog-6-tooth'
+        icon: 'i-ph-gear-six-bold'
       })
     } else if (myRole.value) {
       items.push({
         label: t.value('team_detail_tab_settings', 'Settings'),
         slot: 'settings',
-        icon: 'i-heroicons-cog-6-tooth'
+        icon: 'i-ph-gear-six-bold'
       })
     }
 

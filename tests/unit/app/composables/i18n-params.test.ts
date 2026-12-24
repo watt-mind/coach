@@ -42,10 +42,10 @@ describe('parameterised translations (CW-916)', () => {
   })
 
   it.each([
-    [useReportI18n, 'workouts_analyzed', { count: 7 }, 'Workouts Analyzed (7)'],
+    [useReportI18n, 'workouts_analyzed', { count: 7 }, 'Workouts analyzed (7)'],
     [useReportI18n, 'confidence', { value: 80 }, 'Confidence: 80%'],
     [useCoachingI18n, 'athletes_pending_count', { count: 3 }, '3 pending'],
-    [useCoachingI18n, 'group_athlete_count', { count: 2 }, '2 Athletes'],
+    [useCoachingI18n, 'group_athlete_count', { count: 2 }, '2 athletes'],
     [useAdminStatsI18n, 'chart_users_tooltip', { date: 'May 1', count: 4 }, 'May 1: 4 users']
   ])('%o renders %s with its values', (composable, key, params, expected) => {
     expect(composable().tr(key, 'Caller fallback', params)).toBe(expected)

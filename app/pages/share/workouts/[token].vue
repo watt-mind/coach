@@ -9,10 +9,7 @@
 
     <div v-else-if="error" class="text-center py-12">
       <div class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-8 max-w-md mx-auto">
-        <UIcon
-          name="i-heroicons-exclamation-triangle"
-          class="w-12 h-12 text-red-500 mx-auto mb-4"
-        />
+        <UIcon name="i-ph-warning-bold" class="w-12 h-12 text-red-500 mx-auto mb-4" />
         <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-2">
           {{ t('common_unavailable') }}
         </h3>
@@ -50,28 +47,28 @@
                 </h1>
                 <div class="flex flex-wrap gap-3 text-sm text-gray-600 dark:text-gray-400">
                   <div class="flex items-center gap-1">
-                    <UIcon name="i-heroicons-calendar" class="w-4 h-4" />
+                    <UIcon name="i-ph-calendar-blank-bold" class="w-4 h-4" />
                     {{ formatDate(workout.date) }}
                   </div>
                   <div v-if="workout.type" class="flex items-center gap-1">
-                    <UIcon name="i-heroicons-tag" class="w-4 h-4" />
+                    <UIcon name="i-ph-tag-bold" class="w-4 h-4" />
                     {{ workout.type }}
                   </div>
                   <div class="flex items-center gap-1">
-                    <UIcon name="i-heroicons-clock" class="w-4 h-4" />
+                    <UIcon name="i-ph-clock-bold" class="w-4 h-4" />
                     {{ formatDuration(workout.durationSec) }}
                   </div>
                 </div>
               </div>
               <div class="flex gap-2">
                 <span
-                  v-if="workout.deviceName"
+                  v-if="workout.deviceName && !getGarminCredit(workout)"
                   class="px-3 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200"
                 >
                   {{ workout.deviceName }}
                 </span>
                 <span :class="getSourceBadgeClass(workout.source)">
-                  {{ getWorkoutSourceLabel(workout) }}
+                  {{ getWorkoutCredit(workout) }}
                 </span>
               </div>
             </div>
@@ -319,9 +316,7 @@
       <div v-if="workout.plannedWorkout" class="mb-6">
         <PlanAdherence
           :adherence="workout.planAdherence"
-          :regenerating="false"
           :planned-workout="workout.plannedWorkout"
-          :read-only="true"
         />
       </div>
 
@@ -331,7 +326,7 @@
         class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6 border border-gray-200 dark:border-gray-700"
       >
         <div class="flex items-center gap-2 mb-4">
-          <UIcon name="i-heroicons-sparkles" class="w-5 h-5 text-primary-500" />
+          <UIcon name="i-ph-sparkle-bold" class="w-5 h-5 text-primary-500" />
           <h2 class="text-lg font-bold text-gray-900 dark:text-white">
             {{ t('workout_ai_analysis') }}
           </h2>
@@ -344,7 +339,7 @@
           <h3
             class="text-base font-semibold text-blue-900 dark:text-blue-100 mb-4 flex items-center gap-2"
           >
-            <UIcon name="i-heroicons-light-bulb" class="w-5 h-5" />
+            <UIcon name="i-ph-lightbulb-bold" class="w-5 h-5" />
             {{ t('workout_quick_take') }}
           </h3>
           <p class="text-base text-gray-800 dark:text-gray-200 leading-relaxed">
@@ -377,7 +372,7 @@
                   class="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300"
                 >
                   <UIcon
-                    name="i-heroicons-chevron-right"
+                    name="i-ph-caret-right-bold"
                     class="w-4 h-4 mt-0.5 text-primary-500 flex-shrink-0"
                   />
                   <span>{{ point }}</span>
@@ -400,7 +395,7 @@
             <h3
               class="text-lg font-semibold text-green-900 dark:text-green-100 mb-3 flex items-center gap-2"
             >
-              <UIcon name="i-heroicons-check-circle" class="w-5 h-5" />
+              <UIcon name="i-ph-check-circle-bold" class="w-5 h-5" />
               {{ t('workout_strengths') }}
             </h3>
             <ul class="space-y-2">
@@ -409,7 +404,7 @@
                 :key="index"
                 class="flex items-start gap-2 text-sm text-green-800 dark:text-green-200"
               >
-                <UIcon name="i-heroicons-plus-circle" class="w-4 h-4 mt-0.5 flex-shrink-0" />
+                <UIcon name="i-ph-plus-circle-bold" class="w-4 h-4 mt-0.5 flex-shrink-0" />
                 <span>{{ strength }}</span>
               </li>
             </ul>
@@ -423,7 +418,7 @@
             <h3
               class="text-lg font-semibold text-orange-900 dark:text-orange-100 mb-3 flex items-center gap-2"
             >
-              <UIcon name="i-heroicons-exclamation-triangle" class="w-5 h-5" />
+              <UIcon name="i-ph-warning-bold" class="w-5 h-5" />
               {{ t('workout_areas_improve') }}
             </h3>
             <ul class="space-y-2">
@@ -432,7 +427,7 @@
                 :key="index"
                 class="flex items-start gap-2 text-sm text-orange-800 dark:text-orange-200"
               >
-                <UIcon name="i-heroicons-arrow-trending-up" class="w-4 h-4 mt-0.5 flex-shrink-0" />
+                <UIcon name="i-ph-trend-up-bold" class="w-4 h-4 mt-0.5 flex-shrink-0" />
                 <span>{{ weakness }}</span>
               </li>
             </ul>
@@ -565,7 +560,8 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { getWorkoutSourceLabel } from '~/utils/workout-source'
+  import { getGarminCredit } from '#shared/garmin'
+  import { getWorkoutCredit } from '~/utils/workout-source'
   import { getAnalysisStatusClass } from '~/utils/analysis-status'
   import PlanAdherence from '~/components/workouts/PlanAdherence.vue'
 

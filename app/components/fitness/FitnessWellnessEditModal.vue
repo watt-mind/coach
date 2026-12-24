@@ -10,7 +10,7 @@
         <div class="p-6 space-y-8 max-h-[75vh] overflow-y-auto">
           <section class="space-y-4">
             <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-              <UIcon name="i-heroicons-calendar-days" class="w-4 h-4 text-primary" />
+              <UIcon name="i-ph-calendar-dots-bold" class="w-4 h-4 text-primary" />
               <h4 class="text-sm font-semibold text-highlighted">
                 {{ t('wellness_edit_section_metadata') }}
               </h4>
@@ -54,7 +54,7 @@
 
           <section class="space-y-4">
             <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-              <UIcon name="i-heroicons-moon" class="w-4 h-4 text-primary" />
+              <UIcon name="i-ph-moon-bold" class="w-4 h-4 text-primary" />
               <h4 class="text-sm font-semibold text-highlighted">
                 {{ t('wellness_edit_section_recovery') }}
               </h4>
@@ -138,7 +138,7 @@
 
           <section class="space-y-4">
             <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-              <UIcon name="i-heroicons-heart" class="w-4 h-4 text-primary" />
+              <UIcon name="i-ph-heart-bold" class="w-4 h-4 text-primary" />
               <h4 class="text-sm font-semibold text-highlighted">
                 {{ t('wellness_edit_section_cardio') }}
               </h4>
@@ -230,7 +230,7 @@
 
           <section class="space-y-4">
             <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-              <UIcon name="i-heroicons-face-smile" class="w-4 h-4 text-primary" />
+              <UIcon name="i-ph-smiley-bold" class="w-4 h-4 text-primary" />
               <h4 class="text-sm font-semibold text-highlighted">
                 {{ t('wellness_edit_section_subjective') }}
               </h4>
@@ -297,7 +297,7 @@
 
           <section class="space-y-4">
             <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-              <UIcon name="i-heroicons-beaker" class="w-4 h-4 text-primary" />
+              <UIcon name="i-ph-flask-bold" class="w-4 h-4 text-primary" />
               <h4 class="text-sm font-semibold text-highlighted">
                 {{ t('wellness_edit_section_body') }}
               </h4>
@@ -460,11 +460,11 @@
           </section>
         </div>
 
-        <div class="flex items-center justify-end gap-3 p-6 border-t border-default bg-muted/50">
+        <div class="flex items-center justify-end gap-3 p-6 border-t border-default bg-muted">
           <UButton
             :label="t('wellness_edit_cancel')"
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isOpen = false

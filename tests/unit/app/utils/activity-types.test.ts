@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { getCanonicalActivityType, WORKOUT_ICONS } from '../../../../app/utils/activity-types'
+import {
+  getCanonicalActivityType,
+  getWorkoutBadgeIcon,
+  getWorkoutIcon,
+  getWorkoutTone,
+  WORKOUT_ICONS
+} from '../../../../app/utils/activity-types'
 
 describe('getCanonicalActivityType (CW-1194)', () => {
   it.each([
@@ -24,5 +30,33 @@ describe('getCanonicalActivityType (CW-1194)', () => {
 
   it('leaves unknown types as they are', () => {
     expect(getCanonicalActivityType('Kite Buggy')).toBe('Kite Buggy')
+  })
+})
+
+describe('sport icons', () => {
+  it.each([
+    ['Ride', 'directions-bike', 'ride'],
+    ['CYCLING', 'directions-bike', 'ride'],
+    ['EBikeRide', 'directions-bike', 'ride'],
+    ['VirtualRun', 'directions-run', 'run'],
+    ['Trail Run', 'directions-run', 'run'],
+    ['HALF_MARATHON', 'directions-run', 'run'],
+    ['open_water_swimming', 'pool', 'water'],
+    ['STRENGTH', 'fitness-center', 'strength'],
+    ['Rest', 'bed', 'neutral'],
+    ['BackcountrySki', 'nordic-walking', 'outdoor']
+  ])('shows %s as %s in the %s color', (type, icon, tone) => {
+    expect(getWorkoutIcon(type)).toBe(`i-material-symbols-${icon}-rounded`)
+    expect(getWorkoutTone(type)).toBe(tone)
+  })
+
+  it('marks the indoor and the trail version', () => {
+    expect(getWorkoutBadgeIcon('VirtualRide')).toBe('i-ph-monitor-fill')
+    expect(getWorkoutBadgeIcon('TrailRun')).toBe('i-ph-mountains-fill')
+    expect(getWorkoutBadgeIcon('Ride')).toBeUndefined()
+  })
+
+  it('falls back to one icon for an unknown or missing type', () => {
+    expect(getWorkoutIcon('Kite Buggy')).toBe(getWorkoutIcon(undefined))
   })
 })

@@ -5,9 +5,6 @@
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
-        <template #title>
-          <CoachingNavbarLinks />
-        </template>
         <template #right>
           <div class="flex items-center gap-2">
             <ClientOnly>
@@ -16,7 +13,7 @@
             <UButton
               color="primary"
               variant="solid"
-              icon="i-heroicons-user-plus"
+              icon="i-ph-user-plus-bold"
               size="sm"
               class="font-semibold"
               @click="
@@ -33,26 +30,23 @@
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 space-y-6">
-        <div class="px-4 sm:px-0">
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+      <div class="space-y-6">
+        <div class="px-1 sm:px-0">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ tr('athletes_title', 'My Athletes') }}
           </h1>
-          <p class="mt-1 text-sm text-muted">
-            {{ tr('athletes_subtitle', 'Managing Your Performance Roster') }}
-          </p>
         </div>
 
         <!-- Load failures for the roster and the requests/invites sub-requests, grouped at the top
              of the page so a coach scanning for "anything wrong" cannot scroll past one. A failure
              must never be rendered as an empty list — missing a real connection request costs a
              client, and a roster that failed to load must not read as "you have no athletes". -->
-        <div v-if="listError || requestsError || invitesError" class="px-4 sm:px-0 space-y-3">
+        <div v-if="listError || requestsError || invitesError" class="px-1 sm:px-0 space-y-3">
           <UAlert
             v-if="listError"
             color="error"
             variant="soft"
-            icon="i-heroicons-exclamation-triangle"
+            icon="i-ph-warning-bold"
             :title="tr('athletes_list_error_title', 'Could not load your athletes')"
             :description="
               tr(
@@ -66,7 +60,7 @@
                 color="error"
                 variant="outline"
                 size="xs"
-                icon="i-heroicons-arrow-path"
+                icon="i-ph-arrows-clockwise-bold"
                 class="font-semibold"
                 :loading="retryingList || loading"
                 :label="tr('athletes_list_error_retry', 'Retry')"
@@ -83,7 +77,7 @@
             v-if="requestsError"
             color="error"
             variant="soft"
-            icon="i-heroicons-exclamation-triangle"
+            icon="i-ph-warning-bold"
             :title="tr('athletes_requests_error_title', 'Could not load coaching requests')"
             :description="
               tr(
@@ -97,7 +91,7 @@
                 color="error"
                 variant="outline"
                 size="xs"
-                icon="i-heroicons-arrow-path"
+                icon="i-ph-arrows-clockwise-bold"
                 class="font-semibold"
                 :loading="retryingRequests || loading"
                 :label="tr('athletes_requests_error_retry', 'Retry')"
@@ -114,7 +108,7 @@
             v-if="invitesError"
             color="error"
             variant="soft"
-            icon="i-heroicons-exclamation-triangle"
+            icon="i-ph-warning-bold"
             :title="tr('athletes_invites_error_title', 'Could not load pending invitations')"
             :description="
               tr(
@@ -128,7 +122,7 @@
                 color="error"
                 variant="outline"
                 size="xs"
-                icon="i-heroicons-arrow-path"
+                icon="i-ph-arrows-clockwise-bold"
                 class="font-semibold"
                 :loading="retryingInvites || loading"
                 :label="tr('athletes_invites_error_retry', 'Retry')"
@@ -173,11 +167,11 @@
             </UBadge>
           </div>
 
-          <div class="space-y-3">
+          <div class="divide-y divide-default">
             <div
               v-for="request in pendingRequests"
               :key="request.id"
-              class="rounded-xl border border-default bg-default/80 p-4"
+              class="py-3 first:pt-0 last:pb-0"
             >
               <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                 <div class="space-y-3 min-w-0 flex-1">
@@ -205,7 +199,7 @@
 
                   <div
                     v-if="request.athleteSnapshot?.activeCoaches?.length"
-                    class="rounded-xl border border-amber-200/60 dark:border-amber-500/20 bg-amber-50/80 dark:bg-amber-950/20 px-3 py-2 text-sm text-amber-800 dark:text-amber-200"
+                    class="rounded-xl bg-warning/5 px-3 py-2 text-sm text-warning"
                   >
                     {{ tr('athletes_already_coaching', 'Already coaching with:') }}
                     {{
@@ -215,10 +209,7 @@
                     }}
                   </div>
 
-                  <div
-                    v-if="request.answers?.length"
-                    class="space-y-2 rounded-xl border border-default bg-muted/80 p-3"
-                  >
+                  <div v-if="request.answers?.length" class="space-y-2">
                     <div
                       v-for="answer in request.answers"
                       :key="answer.fieldId"
@@ -266,7 +257,7 @@
           </div>
         </UCard>
 
-        <div v-if="loading" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-0 md:gap-6">
+        <div v-if="loading" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-6">
           <UCard v-for="i in 3" :key="i" :ui="mobileListCardUi">
             <template #header>
               <div class="flex items-center gap-3">
@@ -283,61 +274,51 @@
 
         <!-- Onboarding empty state is for a confirmed-empty roster only. When the fetch failed we
              do not know whether the coach has athletes, so the alert above speaks instead. -->
-        <div
+        <UiEmptyState
           v-else-if="athletes.length === 0 && !listError"
-          class="py-12 text-center flex flex-col items-center justify-center border-2 border-dashed border-default rounded-lg"
+          icon="i-ph-users-bold"
+          :title="tr('athletes_empty_title', 'No Athletes Yet')"
+          :description="
+            tr(
+              'athletes_empty_desc',
+              'Send a direct email invite, create one share link for your community, or use an athlete\'s personal invite code.'
+            )
+          "
         >
-          <div class="bg-elevated p-4 rounded-full mb-4">
-            <UIcon name="i-heroicons-users" class="w-8 h-8 text-dimmed" />
-          </div>
-          <h3 class="text-base font-semibold text-highlighted">
-            {{ tr('athletes_empty_title', 'No Athletes Yet') }}
-          </h3>
-          <p class="text-muted mb-6 max-w-xs">
-            {{
-              tr(
-                'athletes_empty_desc',
-                "Send a direct email invite, create one share link for your community, or use an athlete's personal invite code."
-              )
-            }}
-          </p>
-          <div class="flex flex-col sm:flex-row items-center gap-3">
-            <UButton
-              color="primary"
-              :label="tr('athletes_create_share_link', 'Create Share Link')"
-              icon="i-heroicons-link"
-              @click="
-                () => {
-                  void openInviteModal('share')
-                }
-              "
-            />
-            <UButton
-              color="neutral"
-              variant="outline"
-              :label="tr('athletes_invite_email', 'Invite by Email')"
-              icon="i-heroicons-envelope"
-              @click="
-                () => {
-                  void openInviteModal('email')
-                }
-              "
-            />
-            <UButton
-              color="neutral"
-              variant="outline"
-              :label="tr('athletes_connect_code', 'Connect by Code')"
-              icon="i-heroicons-ticket"
-              @click="
-                () => {
-                  void openInviteModal('code')
-                }
-              "
-            />
-          </div>
-        </div>
+          <UButton
+            :label="tr('athletes_create_share_link', 'Create Share Link')"
+            icon="i-ph-link-bold"
+            @click="
+              () => {
+                void openInviteModal('share')
+              }
+            "
+          />
+          <UButton
+            color="neutral"
+            variant="outline"
+            :label="tr('athletes_invite_email', 'Invite by Email')"
+            icon="i-ph-envelope-simple-bold"
+            @click="
+              () => {
+                void openInviteModal('email')
+              }
+            "
+          />
+          <UButton
+            color="neutral"
+            variant="outline"
+            :label="tr('athletes_connect_code', 'Connect by Code')"
+            icon="i-ph-ticket-bold"
+            @click="
+              () => {
+                void openInviteModal('code')
+              }
+            "
+          />
+        </UiEmptyState>
 
-        <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-0 md:gap-6">
+        <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-6">
           <CoachingAthleteCard
             v-for="rel in filteredAthletes"
             :key="rel.id"
@@ -350,7 +331,7 @@
 
         <div
           v-if="activeGroupId !== 'all' && filteredAthletes.length === 0"
-          class="py-12 text-center flex flex-col items-center justify-center bg-muted/20 rounded-none sm:rounded-lg border-y sm:border border-default"
+          class="py-12 text-center flex flex-col items-center justify-center bg-muted rounded-xl border border-default"
         >
           <p class="text-muted text-sm font-medium">
             {{ tr('athletes_no_group', 'No athletes assigned to this group yet.') }}
@@ -361,7 +342,7 @@
              when we could not even read the roster we already have. -->
         <UCard
           v-if="!listError"
-          class="overflow-hidden border-2 border-primary-500/20 bg-primary-50/30 dark:bg-primary-950/10"
+          class="overflow-hidden"
           :ui="{
             ...mobileListCardUi,
             body: 'p-4 sm:p-6'
@@ -369,7 +350,7 @@
         >
           <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-6">
             <div class="space-y-2 max-w-2xl">
-              <p class="text-xs font-semibold text-primary-700 dark:text-primary-300">
+              <p class="text-xs font-semibold text-primary">
                 {{ tr('athletes_onboarding_label', 'Coach Onboarding') }}
               </p>
               <h2 class="text-lg font-semibold text-highlighted">
@@ -389,7 +370,7 @@
               <UButton
                 color="primary"
                 variant="solid"
-                icon="i-heroicons-link"
+                icon="i-ph-link-bold"
                 :label="tr('athletes_create_share_link', 'Create Share Link')"
                 @click="
                   () => {
@@ -400,7 +381,7 @@
               <UButton
                 color="neutral"
                 variant="outline"
-                icon="i-heroicons-envelope"
+                icon="i-ph-envelope-simple-bold"
                 :label="tr('athletes_invite_email', 'Invite by Email')"
                 @click="
                   () => {
@@ -411,7 +392,7 @@
               <UButton
                 color="neutral"
                 variant="outline"
-                icon="i-heroicons-ticket"
+                icon="i-ph-ticket-bold"
                 :label="tr('athletes_connect_code', 'Connect by Code')"
                 @click="
                   () => {
@@ -441,7 +422,7 @@
             <UButton
               color="neutral"
               variant="outline"
-              icon="i-heroicons-plus"
+              icon="i-ph-plus-bold"
               :label="t('athletes_new_invite')"
               size="xs"
               class="font-semibold"
@@ -453,11 +434,11 @@
             />
           </div>
 
-          <div class="space-y-3">
+          <div class="divide-y divide-default">
             <div
               v-for="invite in pendingInvites"
               :key="invite.id"
-              class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 rounded-xl border border-default bg-default/80 p-4"
+              class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 py-3 first:pt-0 last:pb-0"
             >
               <div class="space-y-2">
                 <div class="flex items-center gap-2 flex-wrap">
@@ -487,7 +468,7 @@
                   color="neutral"
                   variant="outline"
                   size="xs"
-                  :icon="invite.email ? 'i-heroicons-envelope' : 'i-heroicons-link'"
+                  :icon="invite.email ? 'i-ph-envelope-simple-bold' : 'i-ph-link-bold'"
                   :label="
                     invite.email ? t('athletes_invite_another') : t('athletes_new_share_link')
                   "
@@ -502,7 +483,7 @@
                   color="error"
                   variant="ghost"
                   size="xs"
-                  icon="i-heroicons-trash"
+                  icon="i-ph-trash-bold"
                   :loading="revokingInviteId === invite.id"
                   @click="
                     () => {
@@ -529,7 +510,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <UButton
             :label="t('athletes_share_link')"
-            icon="i-heroicons-link"
+            icon="i-ph-link-bold"
             :color="inviteTab === 'share' ? 'primary' : 'neutral'"
             :variant="inviteTab === 'share' ? 'solid' : 'outline'"
             @click="
@@ -540,7 +521,7 @@
           />
           <UButton
             :label="t('athletes_invite_email')"
-            icon="i-heroicons-envelope"
+            icon="i-ph-envelope-simple-bold"
             :color="inviteTab === 'email' ? 'primary' : 'neutral'"
             :variant="inviteTab === 'email' ? 'solid' : 'outline'"
             @click="
@@ -551,7 +532,7 @@
           />
           <UButton
             :label="t('athletes_connect_code')"
-            icon="i-heroicons-ticket"
+            icon="i-ph-ticket-bold"
             :color="inviteTab === 'code' ? 'primary' : 'neutral'"
             :variant="inviteTab === 'code' ? 'solid' : 'outline'"
             @click="
@@ -566,7 +547,7 @@
           <p class="text-sm text-muted">
             {{ t('athletes_modal_share_desc') }}
           </p>
-          <div class="rounded-xl border border-dashed border-default bg-muted/50 p-4">
+          <div class="rounded-xl border border-dashed border-default bg-muted p-4">
             <p class="text-xs font-medium text-muted">
               {{ t('athletes_modal_best_for') }}
             </p>
@@ -613,7 +594,7 @@
       <UButton
         :label="t('team_action_cancel')"
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             isConnectModalOpen = false
@@ -624,7 +605,7 @@
         v-if="inviteTab === 'share'"
         :label="t('athletes_create_share_link')"
         color="primary"
-        icon="i-heroicons-link"
+        icon="i-ph-link-bold"
         :loading="creatingInvite"
         @click="
           () => {
@@ -636,7 +617,7 @@
         v-else-if="inviteTab === 'email'"
         :label="t('athletes_modal_send')"
         color="primary"
-        icon="i-heroicons-envelope"
+        icon="i-ph-envelope-simple-bold"
         :loading="creatingInvite"
         :disabled="!inviteEmail"
         @click="
@@ -649,7 +630,7 @@
         v-else
         :label="t('athletes_modal_connect')"
         color="primary"
-        icon="i-heroicons-ticket"
+        icon="i-ph-ticket-bold"
         :loading="connecting"
         :disabled="!normalizedConnectCode || normalizedConnectCode.length < 8"
         @click="

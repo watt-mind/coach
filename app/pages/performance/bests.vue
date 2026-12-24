@@ -1,10 +1,10 @@
 <template>
   <UDashboardPanel id="performance-bests">
     <template #header>
-      <UDashboardNavbar :title="t('bests_page_title')">
+      <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="t('bests_page_title')">
         <template #leading>
           <UButton
-            icon="i-heroicons-arrow-left"
+            icon="i-ph-arrow-left-bold"
             color="neutral"
             variant="ghost"
             to="/performance"
@@ -22,28 +22,24 @@
     </template>
 
     <template #body>
-      <div class="p-0 sm:p-6 space-y-4 sm:space-y-6 pb-24">
+      <div class="space-y-4 sm:space-y-6">
         <!-- Header Branding -->
-        <div class="px-4 sm:px-0">
-          <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+        <div class="px-1 sm:px-0">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('bests_trophy_case') }}
           </h1>
-          <p class="mt-1 text-sm text-muted">
-            {{ t('bests_subtitle') }}
-          </p>
+          <UiGarminCredit />
         </div>
 
         <div v-if="pending" class="flex justify-center py-24">
-          <UIcon name="i-heroicons-arrow-path" class="w-10 h-10 animate-spin text-primary-500" />
+          <UIcon name="i-ph-circle-notch-bold" class="w-10 h-10 animate-spin text-muted" />
         </div>
 
-        <div v-else-if="data" class="space-y-12">
-          <ProfileTrophyCase :personal-bests="data.personalBests || []" />
-        </div>
+        <ProfileTrophyCase v-else-if="data" :personal-bests="data.personalBests || []" />
 
         <div v-else class="text-center py-24">
           <p class="text-muted">{{ t('bests_load_failed') }}</p>
-          <UButton color="primary" variant="subtle" class="mt-4" @click="() => refresh()">{{
+          <UButton color="neutral" variant="outline" class="mt-4" @click="() => refresh()">{{
             t('bests_retry')
           }}</UButton>
         </div>

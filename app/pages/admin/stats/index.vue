@@ -108,7 +108,7 @@
               class="h-full hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors cursor-pointer"
             >
               <div class="flex flex-col items-center justify-center py-2 gap-2">
-                <UIcon name="i-lucide-users" class="w-8 h-8 text-purple-500" />
+                <UIcon name="i-ph-users-bold" class="w-8 h-8 text-purple-500" />
                 <span class="font-semibold text-sm">{{ tr('nav_users', 'Users') }}</span>
               </div>
             </UCard>
@@ -118,7 +118,7 @@
               class="h-full hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors cursor-pointer"
             >
               <div class="flex flex-col items-center justify-center py-2 gap-2">
-                <UIcon name="i-lucide-brain" class="w-8 h-8 text-emerald-500" />
+                <UIcon name="i-ph-brain-bold" class="w-8 h-8 text-emerald-500" />
                 <span class="font-semibold text-sm">{{ tr('nav_llm', 'LLM Intelligence') }}</span>
               </div>
             </UCard>
@@ -128,7 +128,7 @@
               class="h-full hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors cursor-pointer"
             >
               <div class="flex flex-col items-center justify-center py-2 gap-2">
-                <UIcon name="i-lucide-webhook" class="w-8 h-8 text-amber-500" />
+                <UIcon name="i-ph-webhooks-logo-bold" class="w-8 h-8 text-amber-500" />
                 <span class="font-semibold text-sm">{{ tr('nav_webhooks', 'Webhooks') }}</span>
               </div>
             </UCard>
@@ -138,7 +138,7 @@
               class="h-full hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors cursor-pointer"
             >
               <div class="flex flex-col items-center justify-center py-2 gap-2">
-                <UIcon name="i-lucide-activity" class="w-8 h-8 text-blue-500" />
+                <UIcon name="i-ph-pulse-bold" class="w-8 h-8 text-blue-500" />
                 <span class="font-semibold text-sm">{{ tr('nav_workouts', 'Workouts') }}</span>
               </div>
             </UCard>
@@ -148,7 +148,7 @@
               class="h-full hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors cursor-pointer"
             >
               <div class="flex flex-col items-center justify-center py-2 gap-2">
-                <UIcon name="i-heroicons-ticket" class="w-8 h-8 text-rose-500" />
+                <UIcon name="i-ph-ticket-bold" class="w-8 h-8 text-rose-500" />
                 <span class="font-semibold text-sm">{{ tr('nav_tickets', 'Tickets') }}</span>
               </div>
             </UCard>
@@ -158,7 +158,7 @@
               class="h-full hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors cursor-pointer"
             >
               <div class="flex flex-col items-center justify-center py-2 gap-2">
-                <UIcon name="i-lucide-code" class="w-8 h-8 text-gray-500" />
+                <UIcon name="i-ph-code-bold" class="w-8 h-8 text-gray-500" />
                 <span class="font-semibold text-sm">{{ tr('nav_developers', 'Developers') }}</span>
               </div>
             </UCard>
@@ -166,7 +166,7 @@
         </div>
 
         <div v-if="pending" class="flex items-center justify-center p-12">
-          <UIcon name="i-lucide-loader-2" class="animate-spin h-8 w-8 text-gray-400" />
+          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-gray-400" />
         </div>
 
         <template v-else>

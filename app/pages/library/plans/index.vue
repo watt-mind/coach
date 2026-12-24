@@ -1,12 +1,12 @@
 <template>
   <UDashboardPanel id="plan-library">
     <template #header>
-      <UDashboardNavbar :title="tl('plans_title')">
+      <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="tl('plans_title')">
         <template #leading><UDashboardSidebarCollapse /></template>
         <template #right>
           <UButton
             color="primary"
-            icon="i-heroicons-plus"
+            icon="i-ph-plus-bold"
             :label="tl('plans_new')"
             :loading="isCreating"
             @click="
@@ -20,15 +20,12 @@
     </template>
 
     <template #body>
-      <div class="space-y-6 px-0 py-4 sm:p-6">
-        <div class="flex flex-col justify-between gap-4 px-4 md:flex-row md:items-center sm:px-0">
+      <div class="space-y-6">
+        <div class="flex flex-col justify-between gap-4 px-1 md:flex-row md:items-center sm:px-0">
           <div>
-            <h1 class="text-2xl font-bold tracking-tight text-highlighted">
-              {{ tl('plans_title') }}
+            <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+              {{ $t({ key: 'navigation_library_plans', ns: 'common' }) }}
             </h1>
-            <p class="mt-1 text-sm text-muted">
-              {{ tl('plans_subtitle') }}
-            </p>
           </div>
 
           <div class="flex flex-col items-stretch gap-2 md:items-end">
@@ -53,8 +50,8 @@
             <div class="flex items-center gap-2">
               <UButton
                 color="neutral"
-                variant="soft"
-                icon="i-heroicons-folder-open"
+                variant="outline"
+                icon="i-ph-folder-open-bold"
                 class="min-w-0 flex-1 justify-start rounded-xl px-3 lg:hidden"
                 @click="
                   () => {
@@ -67,7 +64,7 @@
 
               <UInput
                 v-model="searchQuery"
-                icon="i-heroicons-magnifying-glass"
+                icon="i-ph-magnifying-glass-bold"
                 :placeholder="tl('plans_search')"
                 class="min-w-0 flex-1 md:w-64 md:flex-none"
               />
@@ -77,11 +74,11 @@
 
         <div class="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
           <div class="hidden space-y-4 lg:block">
-            <UCard :ui="{ body: 'p-4' }" class="sticky top-4 space-y-6 shadow-sm">
+            <UCard :ui="{ body: 'p-4' }" class="sticky top-4 space-y-6">
               <UButton
                 color="neutral"
-                variant="soft"
-                icon="i-heroicons-folder-open"
+                variant="outline"
+                icon="i-ph-folder-open-bold"
                 class="w-full justify-start rounded-xl px-3"
                 @click="
                   () => {
@@ -92,7 +89,7 @@
                 <span class="truncate">{{ selectedTabLabel }}</span>
               </UButton>
 
-              <div v-if="selectedTab === 'my'" class="space-y-1 border-t border-default/60 pt-6">
+              <div v-if="selectedTab === 'my'" class="space-y-1 border-t border-default pt-6">
                 <TrainingPlanFolderSelector
                   :title="tl('plans_my_folders')"
                   :tree="folderTree"
@@ -118,7 +115,7 @@
           <div class="space-y-4">
             <div
               v-if="selectedPlanIds.length"
-              class="flex flex-wrap items-center justify-between gap-3 rounded-none border-y border-primary/20 bg-primary/5 px-4 py-4 sm:rounded-xl sm:border sm:p-4"
+              class="flex flex-wrap items-center justify-between gap-3 rounded-xl border-y bg-muted px-4 py-4 sm:p-4"
             >
               <div class="text-sm font-medium text-highlighted">
                 {{ tl('plans_selected', { count: selectedPlanIds.length }) }}
@@ -128,9 +125,9 @@
                 <UButton
                   v-if="selectedTab === 'my'"
                   size="sm"
-                  color="primary"
-                  variant="soft"
-                  icon="i-heroicons-folder-open"
+                  color="neutral"
+                  variant="outline"
+                  icon="i-ph-folder-open-bold"
                   @click="
                     () => {
                       void openMovePlansModal(selectedPlanIds)
@@ -156,7 +153,7 @@
 
             <div
               v-if="loading && !planItems.length"
-              class="grid grid-cols-1 gap-0 md:grid-cols-2 md:gap-4 xl:grid-cols-3"
+              class="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3"
             >
               <UCard v-for="i in 6" :key="i" class="min-h-[200px]" :ui="mobileListCardUi">
                 <USkeleton class="mb-4 h-4 w-3/4" />
@@ -168,19 +165,13 @@
               </UCard>
             </div>
 
-            <div
+            <UiEmptyState
               v-else-if="filteredPlans.length === 0"
-              class="border-y border-dashed border-default bg-muted/50 px-4 py-20 text-center sm:rounded-xl sm:border"
+              icon="i-ph-copy-bold"
+              :title="tl('plans_empty_title')"
+              :description="searchQuery ? tl('plans_empty_search') : tl('plans_empty_new')"
             >
-              <UIcon name="i-heroicons-document-duplicate" class="mb-4 h-12 w-12 text-dimmed" />
-              <h3 class="text-base font-semibold text-highlighted">
-                {{ tl('plans_empty_title') }}
-              </h3>
-              <p class="mx-auto mb-6 max-w-xs text-sm text-muted">
-                {{ searchQuery ? tl('plans_empty_search') : tl('plans_empty_new') }}
-              </p>
               <UButton
-                color="primary"
                 @click="
                   () => {
                     void createNewPlanTemplate()
@@ -188,13 +179,13 @@
                 "
                 >{{ tl('plans_create_template') }}</UButton
               >
-            </div>
+            </UiEmptyState>
 
-            <div v-else class="grid grid-cols-1 gap-0 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
+            <div v-else class="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
               <UCard
                 v-for="plan in filteredPlans"
                 :key="plan.id"
-                class="group relative flex cursor-pointer flex-col transition-all hover:border-primary/50"
+                class="group relative flex cursor-pointer flex-col transition-colors hover:ring-accented"
                 :ui="mobileListCardUi"
                 :draggable="selectedTab === 'my'"
                 @click="
@@ -210,7 +201,7 @@
                     <div class="min-w-0 flex-1">
                       <div class="flex items-center gap-2">
                         <div
-                          class="truncate font-semibold text-highlighted group-hover:text-primary"
+                          class="line-clamp-2 font-semibold text-highlighted group-hover:text-primary"
                         >
                           {{ plan.name || tl('plans_untitled') }}
                         </div>
@@ -220,7 +211,7 @@
                               ? $t({ key: 'a11y_unfavorite', ns: 'common' })
                               : $t({ key: 'a11y_favorite', ns: 'common' })
                           "
-                          :icon="plan.isFavorite ? 'i-heroicons-star-solid' : 'i-heroicons-star'"
+                          :icon="plan.isFavorite ? 'i-ph-star-fill' : 'i-ph-star-bold'"
                           :color="plan.isFavorite ? 'warning' : 'neutral'"
                           variant="ghost"
                           size="xs"
@@ -258,7 +249,7 @@
                           size="xs"
                           color="neutral"
                           variant="ghost"
-                          icon="i-heroicons-ellipsis-horizontal"
+                          icon="i-ph-dots-three-bold"
                           class="opacity-0 transition-opacity group-hover:opacity-100"
                           @click.stop
                         />
@@ -280,19 +271,19 @@
                   </p>
 
                   <div
-                    class="flex items-center justify-between border-t border-default/40 pt-3 text-xs font-medium text-muted"
+                    class="flex items-center justify-between border-t border-default pt-3 text-xs font-medium text-muted"
                   >
                     <div class="flex items-center gap-1.5">
-                      <UIcon name="i-heroicons-calendar-days" class="h-3.5 w-3.5 text-primary" />
+                      <UIcon name="i-ph-calendar-dots-bold" class="h-3.5 w-3.5 text-primary" />
                       {{ tl('plans_weeks', { count: getTotalWeeks(plan) }) }}
                     </div>
                     <div class="flex items-center gap-1.5">
-                      <UIcon name="i-heroicons-bolt" class="h-3.5 w-3.5 text-amber-500" />
+                      <UIcon name="i-ph-gauge-bold" class="h-3.5 w-3.5 text-muted" />
                       {{ plan.difficulty || 5 }}/10
                     </div>
                     <div v-if="plan.primarySport" class="flex items-center gap-1.5">
-                      <UIcon name="i-heroicons-tag" class="h-3.5 w-3.5" />
-                      {{ enumLabel(plan.primarySport) }}
+                      <UIcon name="i-ph-tag-bold" class="h-3.5 w-3.5" />
+                      {{ activityTypeLabel(plan.primarySport) }}
                     </div>
                   </div>
                 </div>
@@ -320,12 +311,12 @@
 
                     <UButton
                       size="xs"
-                      color="primary"
-                      variant="soft"
+                      color="neutral"
+                      variant="outline"
                       :label="
                         canEditPlan(plan) ? tl('plans_architect') : tl('plans_add_to_library')
                       "
-                      icon="i-heroicons-pencil-square"
+                      icon="i-ph-note-pencil-bold"
                       :loading="importingPlanIds.includes(plan.id)"
                       @click.stop="editStructure(plan)"
                     />
@@ -344,7 +335,7 @@
     :title="folderModalMode === 'rename' ? tl('plans_rename_folder') : tl('plans_new_folder')"
   >
     <template #body>
-      <div class="space-y-4 p-4">
+      <div class="space-y-4">
         <UFormField :label="tl('plans_folder_name')">
           <UInput v-model="folderFormName" :placeholder="tl('plans_folder_placeholder')" />
         </UFormField>
@@ -354,7 +345,7 @@
       <div class="flex w-full justify-end gap-3">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isFolderModalOpen = false
@@ -386,7 +377,7 @@
       <div class="flex w-full justify-end gap-3">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isDeleteFolderModalOpen = false
@@ -411,7 +402,7 @@
 
   <UModal v-model:open="isMovePlansModalOpen" :title="tl('plans_move_to_folder_title')">
     <template #body>
-      <div class="p-4">
+      <div>
         <TrainingPlanFolderSelector
           :title="tl('plans_choose_destination')"
           :tree="folderTree"
@@ -427,7 +418,7 @@
       <div class="flex w-full justify-end gap-3">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isMovePlansModalOpen = false
@@ -456,7 +447,7 @@
     :description="tl('plans_context_desc')"
   >
     <template #body>
-      <div class="space-y-6 p-4">
+      <div class="space-y-6">
         <div class="space-y-1">
           <div class="mb-2 text-xs font-medium text-muted">
             {{ tl('plans_view') }}
@@ -479,7 +470,7 @@
         </div>
 
         <div v-if="selectedTab === 'my'" class="space-y-4">
-          <div v-if="isCoachingMode" class="space-y-2 border-t border-default/60 pt-4">
+          <div v-if="isCoachingMode" class="space-y-2 border-t border-default pt-4">
             <div class="text-xs font-medium text-muted">
               {{ tl('plans_library_source') }}
             </div>
@@ -502,7 +493,7 @@
             </div>
           </div>
 
-          <div class="space-y-2 border-t border-default/60 pt-4">
+          <div class="space-y-2 border-t border-default pt-4">
             <div class="text-xs font-medium text-muted">
               {{ tl('plans_folders') }}
             </div>
@@ -531,8 +522,8 @@
     <template #footer>
       <div class="flex w-full justify-end">
         <UButton
-          color="primary"
-          variant="soft"
+          color="neutral"
+          variant="outline"
           @click="
             () => {
               showContextModal = false
@@ -555,7 +546,7 @@
       <div class="flex w-full justify-end gap-3">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isDeletePlanModalOpen = false
@@ -579,10 +570,13 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import TrainingPlanFolderSelector from '~/components/plans/library/TrainingPlanFolderSelector.vue'
   import PlanShareModal from '~/components/plans/library/PlanShareModal.vue'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
+
+  const { enumLabel, activityTypeLabel } = useEnumLabel()
 
   const toast = useToast()
   const { t } = useTranslate('common')
@@ -618,14 +612,14 @@
   })
 
   const planTabs = computed(() => [
-    { label: tl.value('plans_tab_my'), value: 'my' as const, icon: 'i-heroicons-document-text' },
+    { label: tl.value('plans_tab_my'), value: 'my' as const, icon: 'i-ph-file-text-bold' },
     {
       label: tl.value('plans_tab_favorites'),
       value: 'favorites' as const,
-      icon: 'i-heroicons-star'
+      icon: 'i-ph-star-bold'
     },
-    { label: tl.value('plans_tab_team'), value: 'team' as const, icon: 'i-heroicons-users' },
-    { label: tl.value('plans_tab_public'), value: 'public' as const, icon: 'i-heroicons-globe-alt' }
+    { label: tl.value('plans_tab_team'), value: 'team' as const, icon: 'i-ph-users-bold' },
+    { label: tl.value('plans_tab_public'), value: 'public' as const, icon: 'i-ph-globe-bold' }
   ])
 
   const queryParams = computed(() => ({
@@ -867,7 +861,7 @@
         [
           {
             label: tl.value('plans_menu_add'),
-            icon: 'i-heroicons-plus',
+            icon: 'i-ph-plus-bold',
             onSelect: () => importPlanToLibrary(plan, 'architect')
           }
         ]
@@ -878,12 +872,12 @@
       [
         {
           label: tl.value('plans_menu_copy_link'),
-          icon: 'i-heroicons-link',
+          icon: 'i-ph-link-bold',
           onSelect: () => sharePlan(plan)
         },
         {
           label: tl.value('plans_menu_share'),
-          icon: 'i-heroicons-share',
+          icon: 'i-ph-share-network-bold',
           onSelect: () => {
             activePlan.value = plan
             isShareModalOpen.value = true
@@ -891,7 +885,7 @@
         },
         {
           label: tl.value('plans_move_to_folder_button'),
-          icon: 'i-heroicons-folder-open',
+          icon: 'i-ph-folder-open-bold',
           onSelect: () => openMovePlansModal([plan.id]),
           disabled: selectedTab.value !== 'my'
         }
@@ -899,7 +893,7 @@
       [
         {
           label: t.value('library_plan_delete_title'),
-          icon: 'i-heroicons-trash',
+          icon: 'i-ph-trash-bold',
           color: 'error',
           onSelect: () => confirmDeletePlan(plan)
         }

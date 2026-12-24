@@ -39,7 +39,7 @@
             <div
               class="p-2 bg-primary-50 dark:bg-primary-950/30 rounded-lg group-hover:bg-primary-100 dark:group-hover:bg-primary-900/50 transition-colors"
             >
-              <UIcon name="i-lucide-users" class="size-6 text-primary-600 dark:text-primary-400" />
+              <UIcon name="i-ph-users-bold" class="size-6 text-primary-600 dark:text-primary-400" />
             </div>
             <h2 class="font-bold text-lg">{{ t('docs_index_athletes') }}</h2>
           </div>
@@ -53,7 +53,7 @@
           <div
             class="flex items-center text-primary-600 dark:text-primary-400 font-medium text-sm group-hover:gap-2 transition-all"
           >
-            {{ t('docs_index_browse_athletes') }}<UIcon name="i-lucide-arrow-right" class="ml-1" />
+            {{ t('docs_index_browse_athletes') }}<UIcon name="i-ph-arrow-right-bold" class="ml-1" />
           </div>
         </template>
       </UCard>
@@ -73,7 +73,7 @@
               class="p-2 bg-primary-50 dark:bg-primary-950/30 rounded-lg group-hover:bg-primary-100 dark:group-hover:bg-primary-900/50 transition-colors"
             >
               <UIcon
-                name="i-lucide-graduation-cap"
+                name="i-ph-graduation-cap-bold"
                 class="size-6 text-primary-600 dark:text-primary-400"
               />
             </div>
@@ -89,7 +89,7 @@
           <div
             class="flex items-center text-primary-600 dark:text-primary-400 font-medium text-sm group-hover:gap-2 transition-all"
           >
-            {{ t('docs_index_browse_coaches') }}<UIcon name="i-lucide-arrow-right" class="ml-1" />
+            {{ t('docs_index_browse_coaches') }}<UIcon name="i-ph-arrow-right-bold" class="ml-1" />
           </div>
         </template>
       </UCard>
@@ -108,7 +108,7 @@
             <div
               class="p-2 bg-primary-50 dark:bg-primary-950/30 rounded-lg group-hover:bg-primary-100 dark:group-hover:bg-primary-900/50 transition-colors"
             >
-              <UIcon name="i-lucide-code-2" class="size-6 text-primary-600 dark:text-primary-400" />
+              <UIcon name="i-ph-code-bold" class="size-6 text-primary-600 dark:text-primary-400" />
             </div>
             <h2 class="font-bold text-lg">{{ t('docs_index_developers') }}</h2>
           </div>
@@ -123,7 +123,7 @@
             class="flex items-center text-primary-600 dark:text-primary-400 font-medium text-sm group-hover:gap-2 transition-all"
           >
             {{ t('docs_index_browse_developers')
-            }}<UIcon name="i-lucide-arrow-right" class="ml-1" />
+            }}<UIcon name="i-ph-arrow-right-bold" class="ml-1" />
           </div>
         </template>
       </UCard>
@@ -143,7 +143,7 @@
               class="p-2 bg-primary-50 dark:bg-primary-950/30 rounded-lg group-hover:bg-primary-100 dark:group-hover:bg-primary-900/50 transition-colors"
             >
               <UIcon
-                name="i-lucide-circle-help"
+                name="i-ph-question-bold"
                 class="size-6 text-primary-600 dark:text-primary-400"
               />
             </div>
@@ -159,7 +159,7 @@
           <div
             class="flex items-center text-primary-600 dark:text-primary-400 font-medium text-sm group-hover:gap-2 transition-all"
           >
-            {{ t('docs_index_browse_help') }}<UIcon name="i-lucide-arrow-right" class="ml-1" />
+            {{ t('docs_index_browse_help') }}<UIcon name="i-ph-arrow-right-bold" class="ml-1" />
           </div>
         </template>
       </UCard>

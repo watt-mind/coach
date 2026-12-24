@@ -36,7 +36,7 @@ describe('workout image cache key', () => {
     })
 
     expect(first).toBe(second)
-    expect(first).toContain('share:image:share-image-v1:workout-1:pulse:default:story:')
+    expect(first).toContain('share:image:share-image-v2:workout-1:pulse:default:story:')
   })
 
   it('changes when render-relevant workout data changes', () => {

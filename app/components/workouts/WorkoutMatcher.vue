@@ -65,7 +65,7 @@
               <span>•</span>
               <span>{{ planned.tss }} TSS</span>
             </div>
-            <div class="text-xs text-primary mt-1">{{ planned.type }}</div>
+            <div class="text-xs text-primary mt-1">{{ activityTypeLabel(planned.type) }}</div>
           </div>
           <div v-if="plannedWorkouts.length === 0" class="text-center py-10 text-muted text-sm">
             {{ t('matcher_no_planned') }}
@@ -93,7 +93,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
+
+  const { activityTypeLabel } = useEnumLabel()
 
   const { t } = useTranslate('workout')
   const { timezone } = useFormat()

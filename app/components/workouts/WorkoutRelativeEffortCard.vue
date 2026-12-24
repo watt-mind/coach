@@ -1,7 +1,7 @@
 <template>
   <UCard
     :ui="{
-      root: 'rounded-none sm:rounded-lg shadow-none sm:shadow',
+      root: 'rounded-xl ',
       body: 'p-4 sm:p-6'
     }"
   >
@@ -22,7 +22,7 @@
           </div>
           <UButton
             :aria-label="$t({ key: 'a11y_settings', ns: 'common' })"
-            icon="i-heroicons-cog-6-tooth"
+            icon="i-ph-gear-six-bold"
             color="neutral"
             variant="ghost"
             size="xs"
@@ -39,7 +39,7 @@
     <div class="space-y-4">
       <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
         <div class="sm:max-w-[65%]">
-          <p class="text-xl sm:text-2xl font-bold" :class="statusClass">
+          <p class="text-xl sm:text-2xl font-semibold" :class="statusClass">
             {{ statusTitle }}
           </p>
           <p class="text-sm text-toned mt-1">
@@ -49,7 +49,7 @@
 
         <div class="grid grid-cols-2 gap-2 sm:w-[270px] shrink-0">
           <div
-            class="rounded border border-default px-3 py-2 bg-muted/70 cursor-pointer hover:border-primary-300 dark:hover:border-primary-700 transition-colors"
+            class="rounded px-3 py-2 cursor-pointer transition-colors hover:bg-muted transition-colors"
             role="button"
             tabindex="0"
             @click="
@@ -66,7 +66,7 @@
             </p>
           </div>
           <div
-            class="rounded border border-default px-3 py-2 bg-muted/70 cursor-pointer hover:border-primary-300 dark:hover:border-primary-700 transition-colors"
+            class="rounded px-3 py-2 cursor-pointer transition-colors hover:bg-muted transition-colors"
             role="button"
             tabindex="0"
             @click="

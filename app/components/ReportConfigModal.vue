@@ -129,7 +129,7 @@
     <UAlert
       color="info"
       variant="soft"
-      icon="i-heroicons-information-circle"
+      icon="i-ph-info-bold"
       :title="configSummary"
       class="text-sm"
     />
@@ -138,7 +138,7 @@
     <div class="flex justify-end gap-3 pt-4 border-t border-default">
       <UButton
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             void emit('close')
@@ -156,7 +156,7 @@
           }
         "
       >
-        <UIcon name="i-heroicons-sparkles" class="w-4 h-4 mr-2" />
+        <UIcon name="i-ph-sparkle-bold" class="w-4 h-4 mr-2" />
         {{ t('config_generate') }}
       </UButton>
     </div>
@@ -205,19 +205,19 @@
     {
       value: 'workouts',
       label: t.value('config_data_workouts'),
-      icon: 'i-heroicons-chart-bar',
+      icon: 'i-ph-chart-bar-bold',
       description: t.value('config_data_workouts_desc')
     },
     {
       value: 'nutrition',
       label: t.value('config_data_nutrition'),
-      icon: 'i-heroicons-cake',
+      icon: 'i-ph-fork-knife-bold',
       description: t.value('config_data_nutrition_desc')
     },
     {
       value: 'both',
       label: t.value('config_data_both'),
-      icon: 'i-heroicons-squares-2x2',
+      icon: 'i-ph-squares-four-bold',
       description: t.value('config_data_both_desc')
     }
   ])
@@ -258,31 +258,31 @@
     {
       value: 'general',
       label: t.value('config_focus_general'),
-      icon: 'i-heroicons-document-text',
+      icon: 'i-ph-file-text-bold',
       description: t.value('config_focus_general_desc')
     },
     {
       value: 'performance',
       label: t.value('config_focus_performance'),
-      icon: 'i-heroicons-arrow-trending-up',
+      icon: 'i-ph-trend-up-bold',
       description: t.value('config_focus_performance_desc')
     },
     {
       value: 'recovery',
       label: t.value('config_focus_recovery'),
-      icon: 'i-heroicons-heart',
+      icon: 'i-ph-heart-bold',
       description: t.value('config_focus_recovery_desc')
     },
     {
       value: 'consistency',
       label: t.value('config_focus_consistency'),
-      icon: 'i-heroicons-calendar',
+      icon: 'i-ph-calendar-blank-bold',
       description: t.value('config_focus_consistency_desc')
     },
     {
       value: 'nutrition',
       label: t.value('config_focus_nutrition'),
-      icon: 'i-heroicons-beaker',
+      icon: 'i-ph-flask-bold',
       description: t.value('config_focus_nutrition_desc')
     }
   ])

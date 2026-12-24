@@ -247,7 +247,9 @@
         v-if="part.type === 'text' && part.text && part.text.trim()"
         class="relative group/message max-w-none"
       >
-        <div class="max-w-none [&_p]:my-1 [&_p]:leading-7 [&_p]:text-pretty">
+        <div
+          class="max-w-none [&_p]:my-1 [&_p]:leading-7 [&_p]:text-pretty [&_strong]:font-semibold [&_strong]:text-highlighted [&_table]:bg-default [&_table]:tabular-nums [&_th]:bg-muted [&_th]:text-highlighted"
+        >
           <ChatMdcContent :value="toMdcSafeText(part.text)" />
         </div>
         <div v-if="isUserMessage && message.metadata?.editedAt" class="mt-2 text-2xs text-muted">
@@ -261,7 +263,7 @@
           :href="part.url"
           target="_blank"
           rel="noopener noreferrer"
-          class="block overflow-hidden rounded-xl border border-default bg-default/60 transition hover:opacity-95"
+          class="block overflow-hidden rounded-xl border border-default bg-default transition hover:opacity-95"
         >
           <img
             :src="part.url"
@@ -270,10 +272,7 @@
           />
         </a>
 
-        <div
-          v-else-if="isAudioFile(part)"
-          class="rounded-xl border border-default bg-default/70 p-3"
-        >
+        <div v-else-if="isAudioFile(part)" class="rounded-xl border border-default bg-default p-3">
           <audio controls preload="metadata" class="w-full">
             <source :src="part.url" :type="part.mediaType" />
           </audio>
@@ -281,7 +280,7 @@
 
         <div
           v-else-if="isVideoFile(part)"
-          class="overflow-hidden rounded-xl border border-default bg-default/70"
+          class="overflow-hidden rounded-xl border border-default bg-default"
         >
           <video controls preload="metadata" class="aspect-video w-full bg-black object-cover">
             <source :src="part.url" :type="part.mediaType" />
@@ -297,10 +296,10 @@
           <UIcon
             :name="
               isImageFile(part)
-                ? 'i-heroicons-photo'
+                ? 'i-ph-image-bold'
                 : isVideoFile(part)
-                  ? 'i-heroicons-film'
-                  : 'i-heroicons-paper-clip'
+                  ? 'i-ph-film-strip-bold'
+                  : 'i-ph-paperclip-bold'
             "
             class="h-4 w-4"
           />
@@ -405,7 +404,7 @@
       <!-- Fallback Debug (ignore step-start) -->
       <div
         v-else-if="part.type !== 'step-start'"
-        class="text-2xs text-red-500 border border-red-200 p-1 my-1 rounded bg-red-50 font-mono overflow-auto max-h-40"
+        class="text-2xs text-error border border-error/25 p-1 my-1 rounded bg-error/10 font-mono overflow-auto max-h-40"
       >
         <div>Unknown part type: {{ part.type }}</div>
         <pre>{{ JSON.stringify(part, null, 2) }}</pre>

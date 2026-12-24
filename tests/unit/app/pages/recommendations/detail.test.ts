@@ -120,8 +120,8 @@ describe('Recommendation detail history rendering (CW-648)', () => {
     const wrapper = await mountPage()
 
     const text = wrapper.text()
-    expect(text).toContain('Evolution History')
-    expect(text).toContain('Previous Version')
+    expect(text).toContain('Evolution history')
+    expect(text).toContain('Previous version')
     expect(text).toContain('Older title')
     expect(text).toContain('Newer title')
     // Newest first: the stored array is reversed for display.
@@ -135,6 +135,6 @@ describe('Recommendation detail history rendering (CW-648)', () => {
     const wrapper = await mountPage()
 
     expect(wrapper.text()).toContain('Raise FTP with sweet-spot block')
-    expect(wrapper.text()).not.toContain('Evolution History')
+    expect(wrapper.text()).not.toContain('Evolution history')
   })
 })

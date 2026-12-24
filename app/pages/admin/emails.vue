@@ -131,7 +131,7 @@
         <template #right>
           <UButton
             aria-label="Refresh"
-            icon="i-heroicons-arrow-path"
+            icon="i-ph-arrows-clockwise-bold"
             color="neutral"
             variant="ghost"
             :loading="status === 'pending'"
@@ -145,7 +145,7 @@
       <div class="p-6">
         <UAlert
           v-if="userIdFilter"
-          icon="i-lucide-filter"
+          icon="i-ph-funnel-bold"
           color="neutral"
           variant="soft"
           class="mb-4"
@@ -158,7 +158,7 @@
               color="neutral"
               variant="ghost"
               size="sm"
-              icon="i-lucide-x"
+              icon="i-ph-x-bold"
               label="Clear"
             />
           </template>
@@ -230,7 +230,7 @@
                         aria-label="Send"
                         color="primary"
                         variant="ghost"
-                        icon="i-heroicons-paper-airplane"
+                        icon="i-ph-paper-plane-tilt-bold"
                         size="sm"
                         :loading="isRowSending(row.id)"
                         @click="
@@ -243,7 +243,7 @@
                         aria-label="View"
                         color="neutral"
                         variant="ghost"
-                        icon="i-heroicons-eye"
+                        icon="i-ph-eye-bold"
                         size="sm"
                         @click="
                           () => {
@@ -330,7 +330,7 @@
                   (selectedEmail.status === 'QUEUED' || selectedEmail.status === 'FAILED')
                 "
                 color="primary"
-                icon="i-heroicons-paper-airplane"
+                icon="i-ph-paper-plane-tilt-bold"
                 :loading="isSending"
                 @click="
                   () => {

@@ -11,9 +11,7 @@
     <template #header>
       <div class="flex items-center justify-between w-full">
         <div class="flex items-center gap-2">
-          <div class="p-1.5 bg-primary-100 dark:bg-primary-900 rounded-lg">
-            <UIcon name="i-lucide-utensils" class="w-5 h-5 text-primary-500" />
-          </div>
+          <UIcon name="i-ph-fork-knife-bold" class="size-5 shrink-0 text-muted" />
           <div>
             <h3 class="text-base font-semibold text-highlighted">
               {{ t('rec_heading') }}
@@ -27,7 +25,7 @@
           :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
           color="neutral"
           variant="ghost"
-          icon="i-heroicons-x-mark"
+          icon="i-ph-x-bold"
           @click="
             () => {
               isOpen = false
@@ -42,9 +40,9 @@
         <!-- Loading State -->
         <div v-if="loading" class="flex flex-col items-center justify-center py-12 space-y-4">
           <div class="relative">
-            <UIcon name="i-lucide-loader-2" class="size-12 animate-spin text-primary-500" />
+            <UIcon name="i-ph-circle-notch-bold" class="size-12 animate-spin text-muted" />
             <div class="absolute inset-0 flex items-center justify-center">
-              <UIcon name="i-lucide-sparkles" class="size-5 text-primary-400 animate-pulse" />
+              <UIcon name="i-ph-sparkle-bold" class="size-5 text-muted animate-pulse" />
             </div>
           </div>
           <div class="text-center">
@@ -57,7 +55,7 @@
 
         <!-- Options State -->
         <div v-else-if="recommendations && recommendations.length" class="space-y-4">
-          <div class="rounded-xl border border-default bg-muted/70 p-3">
+          <div class="rounded-xl border border-default bg-muted p-3">
             <p class="text-xs font-medium text-muted">
               {{ t('daily_impact') }}
             </p>
@@ -74,9 +72,7 @@
                 <p class="text-xs text-muted">
                   {{ t('horizon_legend_projected') }}
                 </p>
-                <p class="font-semibold text-primary-600 dark:text-primary-400">
-                  {{ projectedDayCarbs }}g
-                </p>
+                <p class="font-semibold text-primary">{{ projectedDayCarbs }}g</p>
               </div>
             </div>
             <p class="mt-1 text-2xs text-muted">
@@ -100,7 +96,7 @@
               size="xs"
               color="neutral"
               variant="ghost"
-              icon="i-lucide-refresh-cw"
+              icon="i-ph-arrows-clockwise-bold"
               :loading="loading || loadingLlm"
               @click="
                 () => {
@@ -128,7 +124,7 @@
               color="neutral"
               variant="ghost"
               size="xs"
-              icon="i-lucide-sparkles"
+              icon="i-ph-sparkle-bold"
               :loading="loadingLlm"
               @click="
                 () => {
@@ -143,9 +139,7 @@
 
         <!-- Error / Empty State -->
         <div v-else class="flex flex-col items-center justify-center py-12 text-center">
-          <div class="p-3 bg-elevated rounded-full mb-4">
-            <UIcon name="i-lucide-search-x" class="size-8 text-dimmed" />
-          </div>
+          <UIcon name="i-ph-magnifying-glass-bold" class="size-5 shrink-0 text-muted mb-4" />
           <p class="text-sm font-semibold">{{ t('no_matches') }}</p>
           <p class="text-xs text-muted mt-1 max-w-xs">
             {{ t('no_matches_desc') }}
@@ -153,7 +147,7 @@
           <UButton
             class="mt-6"
             color="primary"
-            icon="i-lucide-sparkles"
+            icon="i-ph-sparkle-bold"
             :loading="loadingLlm"
             @click="
               () => {
@@ -180,7 +174,7 @@
         <div class="flex gap-2">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 isOpen = false
@@ -531,7 +525,7 @@
       title: t.value('rec_failed'),
       description: run.error?.message || t.value('rec_failed_desc'),
       color: 'error',
-      icon: 'i-heroicons-exclamation-circle'
+      icon: 'i-ph-warning-circle-bold'
     })
   })
 
@@ -675,7 +669,7 @@
       title,
       description,
       color: 'error',
-      icon: 'i-heroicons-exclamation-circle'
+      icon: 'i-ph-warning-circle-bold'
     })
   }
 
@@ -816,7 +810,7 @@
         title: t.value('apply_failed'),
         description: e?.data?.message || e?.message || t.value('apply_failed_desc'),
         color: 'error',
-        icon: 'i-heroicons-exclamation-circle'
+        icon: 'i-ph-warning-circle-bold'
       })
     } finally {
       confirming.value = false

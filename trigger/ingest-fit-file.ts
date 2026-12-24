@@ -42,7 +42,7 @@ async function rejectFitFile(
       await createUserNotification(userId, {
         title: 'Workout file not imported',
         message,
-        icon: 'i-heroicons-exclamation-triangle',
+        icon: 'i-lucide-triangle-alert',
         link: '/workouts/upload'
       })
     } catch (error) {
