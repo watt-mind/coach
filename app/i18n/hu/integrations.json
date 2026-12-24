@@ -106,6 +106,7 @@
   "connect_intervals_key_placeholder": "Add meg az API-kulcsodat",
   "connect_intervals_key_help": "Az intervals.icu/settings oldal „API Key” szakaszában találod",
   "connect_intervals_success_desc": "Sikeresen csatlakoztál az Intervals.icu-hoz {name} néven",
+  "connect_intervals_account_linked": "Ez az Intervals.icu-fiók egy másik Coach Watts-fiókhoz van csatlakoztatva. Válaszd le ott, vagy fordulj az ügyfélszolgálathoz.",
   "connect_liftosaur_premium_title": "Liftosaur Premium szükséges",
   "connect_liftosaur_premium_desc": "A Liftosaur REST API az aktív Premium-előfizetéssel rendelkező fiókok számára érhető el.",
   "connect_liftosaur_create_title": "API-kulcs létrehozása",

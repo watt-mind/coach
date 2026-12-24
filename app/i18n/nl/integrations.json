@@ -106,6 +106,7 @@
   "connect_intervals_key_placeholder": "Voer je API-sleutel in",
   "connect_intervals_key_help": "Je vindt deze in de sectie \"API Key\" op intervals.icu/settings",
   "connect_intervals_success_desc": "Gekoppeld met Intervals.icu als {name}",
+  "connect_intervals_account_linked": "Dit Intervals.icu-account is gekoppeld aan een ander Coach Watts-account. Ontkoppel het daar of neem contact op met support.",
   "connect_liftosaur_premium_title": "Liftosaur Premium vereist",
   "connect_liftosaur_premium_desc": "De Liftosaur REST API is beschikbaar voor accounts met een actief Premium-abonnement.",
   "connect_liftosaur_create_title": "Een API-sleutel maken",

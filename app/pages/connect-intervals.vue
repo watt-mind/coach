@@ -198,7 +198,13 @@
     } catch (error: any) {
       toast.add({
         title: failedTitle(),
-        description: error.data?.message || p('failed_desc', 'Failed to connect to Intervals.icu'),
+        description:
+          error.statusCode === 409
+            ? p(
+                'account_linked',
+                'This Intervals.icu account is connected to another Coach Watts account. Disconnect it there or contact support.'
+              )
+            : error.data?.message || p('failed_desc', 'Failed to connect to Intervals.icu'),
         color: 'error'
       })
     } finally {

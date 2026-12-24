@@ -5,7 +5,7 @@ import StravaProvider from 'next-auth/providers/strava'
 import { PrismaAdapter } from '@next-auth/prisma-adapter'
 import { prisma } from '../../utils/db'
 import { dispatchTask } from '../../utils/task-dispatcher'
-import { getRequestIP, getRequestHeader } from 'h3'
+import { getRequestIP, getRequestHeader, setCookie } from 'h3'
 import { logAction } from '../../utils/audit'
 import { DEFAULT_TRIAL_DAYS } from '../../../shared/trial-config'
 import {
@@ -21,6 +21,8 @@ import {
   linkConfirmingAccount,
   provesAccountOwnership
 } from '../../utils/auth-account-linking'
+import { isExternalAccountConflict } from '../../utils/integration-conflict'
+import { INTERVALS_CONNECT_ERROR_COOKIE } from '../../../shared/integration-errors'
 
 async function currentEvent() {
   try {
@@ -131,6 +133,15 @@ const syncIntervalsIntegration = async (user: any, account: any) => {
     }
   } catch (error) {
     console.error('Failed to sync Intervals.icu integration:', error)
+    // next-auth decides where the browser goes next, so the settings page reads this instead.
+    const event = isExternalAccountConflict(error) ? await currentEvent() : null
+    if (event) {
+      setCookie(event, INTERVALS_CONNECT_ERROR_COOKIE, 'account-already-linked', {
+        path: '/',
+        sameSite: 'lax',
+        maxAge: 10 * 60
+      })
+    }
   }
 }
 

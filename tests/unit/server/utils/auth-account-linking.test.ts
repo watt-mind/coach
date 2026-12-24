@@ -258,6 +258,39 @@ describe('provider callback', () => {
     h.adapter.getUserByEmail.mockResolvedValue({ ...user, email: 'athlete@example.com' })
   }
 
+  it('tells the settings page when the Intervals.icu account is connected to another user', async () => {
+    h.prisma.integration.upsert.mockRejectedValueOnce(
+      Object.assign(new Error('Unique constraint failed'), {
+        code: 'P2002',
+        meta: { target: ['provider', 'externalUserId'] }
+      })
+    )
+    h.prisma.account.count.mockResolvedValue(2)
+    const headers: Record<string, any> = {}
+    h.event = {
+      context: {},
+      node: {
+        req: { headers: {} },
+        res: {
+          getHeader: (name: string) => headers[name],
+          setHeader: (name: string, value: any) => (headers[name] = value),
+          removeHeader: () => {},
+          appendHeader: (name: string, value: any) =>
+            (headers[name] = [...[headers[name] ?? []].flat(), value])
+        }
+      }
+    }
+
+    await h.options.events.linkAccount({
+      user: { id: 'user-1' },
+      account: { provider: 'intervals', providerAccountId: 'i42', access_token: 't' }
+    })
+
+    expect(String(headers['set-cookie'])).toContain(
+      'intervals_connect_error=account-already-linked'
+    )
+  })
+
   it.each(['intervals', 'strava'])('creates nothing for a refused %s sign-in', async (provider) => {
     emailInUse()
     const result = await signIn(provider)
