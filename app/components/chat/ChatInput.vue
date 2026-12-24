@@ -56,6 +56,7 @@
   const isLikelyMobileClient = ref(false)
   const hasHydratedClientCapabilities = ref(false)
   const toast = useToast()
+  const { showQuotaPaywall } = useQuotaPaywall()
   let attachedTextarea: HTMLTextAreaElement | null = null
   let mediaRecorder: MediaRecorder | null = null
   let mediaStream: MediaStream | null = null
@@ -616,6 +617,14 @@
             appendTranscript(response.transcript.trim())
           }
         } catch (error: any) {
+          // Either the voice notes or the chat messages can be used up.
+          if ((error?.statusCode ?? error?.status) === 429) {
+            await showQuotaPaywall({
+              operation: error.data?.data?.operation ?? 'chat_transcription',
+              reason: 'quota_exceeded'
+            })
+            return
+          }
           toast.add({
             title: t.value('input_transcription_failed'),
             description: error?.data?.message || t.value('input_transcription_failed_desc'),

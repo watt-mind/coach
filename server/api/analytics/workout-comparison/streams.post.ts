@@ -2,15 +2,21 @@ import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
 import { assertWorkoutComparisonAccess } from '../../../utils/analyticsScope'
 import { prisma } from '../../../utils/db'
-import { workoutStreamRepository } from '../../../utils/repositories/workoutStreamRepository'
+import {
+  workoutStreamRepository,
+  type WorkoutStreamOptionalField
+} from '../../../utils/repositories/workoutStreamRepository'
 import { formatAlignmentLabel } from '../../../utils/analytics/format-alignment-label'
 import { metresPerSecondToKmh } from '../../../../shared/units'
+
+// The page adds compared workouts one at a time, from a list of 80.
+const MAX_WORKOUTS = 200
 
 const schema = z.object({
   comparison: z.object({
     type: z.literal('workouts'),
     mode: z.literal('stream'),
-    workoutIds: z.array(z.string().min(1)).min(2),
+    workoutIds: z.array(z.string().min(1)).min(2).max(MAX_WORKOUTS),
     alignment: z.enum(['elapsed_time', 'distance', 'percent_complete']).default('elapsed_time'),
     field: z
       .enum(['watts', 'heartrate', 'cadence', 'velocity', 'altitude', 'grade'])
@@ -96,6 +102,17 @@ export default defineEventHandler(async (event) => {
   const comparison = result.data.comparison
   const workoutIds = await assertWorkoutComparisonAccess(user.id, comparison.workoutIds)
 
+  // Time, watts, heart rate and velocity come with every read.
+  const optionalFields: WorkoutStreamOptionalField[] = []
+  if (comparison.alignment === 'distance') optionalFields.push('distance')
+  if (
+    comparison.field === 'cadence' ||
+    comparison.field === 'altitude' ||
+    comparison.field === 'grade'
+  ) {
+    optionalFields.push(comparison.field)
+  }
+
   const [workouts, streamMap] = await Promise.all([
     prisma.workout.findMany({
       where: { id: { in: workoutIds } },
@@ -103,10 +120,14 @@ export default defineEventHandler(async (event) => {
         id: true,
         title: true,
         date: true,
-        user: { select: { name: true, email: true } }
+        user: { select: { name: true } }
       }
     }),
-    workoutStreamRepository.findManyByWorkoutIds(workoutIds)
+    workoutStreamRepository.findManyByWorkoutIds(
+      workoutIds,
+      // An empty `fields` list would only test for presence.
+      optionalFields.length ? { fields: optionalFields } : { baselineOnly: true }
+    )
   ])
 
   const byId = new Map(workouts.map((workout) => [workout.id, workout]))
@@ -123,7 +144,7 @@ export default defineEventHandler(async (event) => {
       if (!series) return null
 
       return {
-        label: `${new Date(workout.date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })} · ${workout.title} · ${workout.user?.name || workout.user?.email || 'Athlete'}`,
+        label: `${new Date(workout.date).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })} · ${workout.title} · ${workout.user?.name || 'Athlete'}`,
         ...series
       }
     })

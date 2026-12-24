@@ -32,13 +32,15 @@ export function setQuotaHeaders(event: H3Event, status: QuotaStatus): void {
  *
  * On success the same numbers go out as `X-Quota-*` headers.
  *
+ * `quotaMessage` replaces the default message, which names the operation by its id.
+ *
  * Pass `event` wherever it is available: without it the body still describes the
  * limit, but clients lose both the retry hint and the remaining-allowance hint.
  */
 export async function assertQuotaAllowed(
   userId: string,
   operation: string,
-  fallbackMessage?: string,
+  quotaMessage?: string,
   event?: H3Event
 ) {
   try {
@@ -57,8 +59,8 @@ export async function assertQuotaAllowed(
 
       throw createError({
         statusCode: 429,
-        statusMessage: error.statusMessage || error.message || fallbackMessage,
-        message: error.message || fallbackMessage || 'Quota exceeded.',
+        statusMessage: error.statusMessage || error.message || quotaMessage,
+        message: quotaMessage || error.message || 'Quota exceeded.',
         data: error.data
       })
     }

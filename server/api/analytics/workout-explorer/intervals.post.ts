@@ -35,7 +35,7 @@ export default defineEventHandler(async (event) => {
       id: true,
       title: true,
       date: true,
-      user: { select: { name: true, email: true } }
+      user: { select: { name: true } }
     }
   })
 
@@ -55,7 +55,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const labels = Array.from({ length: values.length }, (_, index) => `Lap ${index + 1}`)
-  const athleteLabel = workout.user?.name || workout.user?.email || 'Athlete'
+  const athleteLabel = workout.user?.name || 'Athlete'
 
   return {
     labels,

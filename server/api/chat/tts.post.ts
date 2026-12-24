@@ -164,10 +164,11 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401, message: 'User ID not found' })
   }
 
+  // Reading an answer aloud is not a chat message, so it has its own allowance.
   await assertQuotaAllowed(
     userId,
-    'chat',
-    'Chat quota exceeded. Text-to-speech is unavailable until your limit resets.',
+    'chat_tts',
+    'Read-aloud quota exceeded. Text-to-speech is unavailable until your limit resets.',
     event
   )
 
@@ -239,7 +240,8 @@ export default defineEventHandler(async (event) => {
 
     if (!response.ok) {
       throw createError({
-        statusCode: response.status,
+        // A 429 to the client means that the athlete's own allowance is used up.
+        statusCode: response.status === 429 ? 503 : response.status,
         message: payload?.error?.message || payload?.error?.status || 'Gemini TTS request failed'
       })
     }

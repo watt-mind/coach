@@ -1072,6 +1072,10 @@
         color: 'success'
       })
     } catch (error: any) {
+      if ((error?.statusCode ?? error?.status) === 429) {
+        void handleChatQuotaExceeded()
+        return
+      }
       toast.add({
         title: t.value('toast_edit_failed'),
         description: error?.data?.message || t.value('toast_edit_failed_desc'),
@@ -1158,6 +1162,8 @@
     chatWs.onopen = async () => {
       try {
         const { token } = await ($fetch as any)('/api/websocket-token')
+        // Left the page meanwhile: a ping timer started now would never be cleared
+        if (!chatPageActive) return
         chatWs?.send(JSON.stringify({ type: 'authenticate', token }))
 
         if (chatWsPingTimer) {

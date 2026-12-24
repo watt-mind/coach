@@ -434,12 +434,17 @@
   // Implementation Guide Logic
   const generatingGuide = ref(false)
 
+  const guidePoll = useComponentInterval()
+
   async function generateGuide() {
+    guidePoll.stop()
     generatingGuide.value = true
     try {
       await $fetch<any, string & {}>(`/api/recommendations/${recId}/guide`, {
         method: 'POST'
       })
+      // The page may have been left while the request was running
+      if (guidePoll.isDisposed()) return
 
       toast.add({
         title: t.value('detail_toast_generating_title'),
@@ -451,30 +456,35 @@
       // Poll for result
       let attempts = 0
       const maxAttempts = 30 // 60s
-      const poll = setInterval(async () => {
+      const giveUp = () => {
+        guidePoll.stop()
+        generatingGuide.value = false
+        toast.add({
+          title: t.value('detail_toast_timeout_title'),
+          description: t.value('detail_toast_timeout_description'),
+          color: 'warning'
+        })
+      }
+      guidePoll.start(async () => {
         attempts++
         try {
           // Silent background refresh
           const updatedRec = await ($fetch as any)(`/api/recommendations/${recId}`)
+          if (guidePoll.isDisposed()) return
           if (rec.value) {
             rec.value = updatedRec
           }
 
           if (updatedRec?.implementationGuide) {
-            clearInterval(poll)
+            guidePoll.stop()
             generatingGuide.value = false
             toast.add({ title: t.value('detail_toast_ready'), color: 'success' })
           } else if (attempts >= maxAttempts) {
-            clearInterval(poll)
-            generatingGuide.value = false
-            toast.add({
-              title: t.value('detail_toast_timeout_title'),
-              description: t.value('detail_toast_timeout_description'),
-              color: 'warning'
-            })
+            giveUp()
           }
         } catch (e) {
           console.error('Polling error', e)
+          if (!guidePoll.isDisposed() && attempts >= maxAttempts) giveUp()
         }
       }, 2000)
     } catch (e) {

@@ -38,6 +38,7 @@
           v-model="query"
           :placeholder="t('ai_logger_placeholder')"
           :rows="4"
+          :maxlength="2000"
           class="w-full"
           autofocus
         />
@@ -89,6 +90,7 @@
   import { useTranslate } from '@tolgee/vue'
 
   const { t } = useTranslate('nutrition')
+  const { showQuotaPaywall } = useQuotaPaywall()
   const props = defineProps<{
     nutritionId?: string
     date: string
@@ -157,6 +159,10 @@
         error.value = res.message || t.value('ai_parse_error')
       }
     } catch (e: any) {
+      if ((e?.statusCode ?? e?.status) === 429) {
+        await showQuotaPaywall({ operation: 'nutrition_log', reason: 'quota_exceeded' })
+        return
+      }
       error.value = e.data?.message || t.value('ai_coach_error')
     } finally {
       loading.value = false
