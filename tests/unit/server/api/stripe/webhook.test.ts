@@ -422,11 +422,11 @@ describe('POST /api/stripe/webhook customer ownership', () => {
       expect([db.users[0], db.rows[0]]).toEqual(before)
     })
 
-    it('keeps a scheduled cancellation paid until the item period ends', async () => {
-      await deliver('customer.subscription.updated', {
-        ...withPeriods(itemEnd),
-        cancel_at_period_end: true
-      })
+    it.each([
+      ['by flag', { cancel_at_period_end: true }],
+      ['by date', { cancel_at_period_end: false, cancel_at: itemEnd }]
+    ])('keeps a cancellation %s paid until the item period ends', async (_name, fields) => {
+      await deliver('customer.subscription.updated', { ...withPeriods(itemEnd), ...fields })
 
       expect(db.users[0]!.subscriptionStatus).toBe('CANCELED')
       expect(accessAt(itemEnd - 1)).toBe('PRO')

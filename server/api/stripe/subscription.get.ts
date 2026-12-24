@@ -3,7 +3,10 @@ import { prisma } from '../../utils/db'
 import { stripe } from '../../utils/stripe'
 import { hasKeptOldStripePlan, isUnknownToStripe } from '../../utils/old-stripe-plan'
 import { findKeptOldStripeRow } from '../../utils/provider-subscriptions'
-import { getSubscriptionPeriodEnd } from '../../utils/stripe-subscription-period'
+import {
+  getSubscriptionPeriodEnd,
+  isSubscriptionEnding
+} from '../../utils/stripe-subscription-period'
 
 export type CurrentSubscriptionInfo = {
   priceId: string | null
@@ -68,7 +71,7 @@ export default defineEventHandler(async (event): Promise<CurrentSubscriptionInfo
       interval,
       amount: price.unit_amount == null ? null : price.unit_amount / 100,
       currency: price.currency ?? null,
-      cancelAtPeriodEnd: Boolean(subscription.cancel_at_period_end),
+      cancelAtPeriodEnd: isSubscriptionEnding(subscription),
       currentPeriodEnd: periodEnd?.toISOString() ?? null,
       status: subscription.status ?? null,
       oldStripeAccount: false

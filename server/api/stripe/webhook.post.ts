@@ -12,7 +12,7 @@ import {
 } from '../../utils/provider-subscriptions'
 import { keepOldStripePlan } from '../../utils/old-stripe-plan'
 import { trackStripeInRevenueCat } from '../../utils/revenuecat'
-import { getSubscriptionPeriodEnd } from '../../utils/stripe-subscription-period'
+import { getSubscriptionEntitlementEnd } from '../../utils/stripe-subscription-period'
 import {
   applyChargeRefund,
   applyRefundHold,
@@ -52,9 +52,9 @@ async function hasOtherPaidPlan(
 async function handleSubscriptionChange(snapshot: Stripe.Subscription, eventAt: Date) {
   const config = useRuntimeConfig()
   // A late event can predate a renewal; storing its ended period would remove paid access.
-  const periodEnd = getSubscriptionPeriodEnd(snapshot)
+  const accessEnd = getSubscriptionEntitlementEnd(snapshot)
   const isOutdated =
-    ['active', 'trialing'].includes(snapshot.status) && periodEnd && periodEnd <= new Date()
+    ['active', 'trialing'].includes(snapshot.status) && accessEnd && accessEnd <= new Date()
   const subscription = isOutdated ? await stripe.subscriptions.retrieve(snapshot.id) : snapshot
   const customerId = subscription.customer as string
   const subscriptionId = subscription.id
