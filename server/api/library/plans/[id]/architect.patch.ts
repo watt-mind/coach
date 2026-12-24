@@ -4,7 +4,7 @@ import { prisma } from '../../../../utils/db'
 import { z } from 'zod/v3'
 import { adaptStructuredWorkout } from '../../../../../shared/structured-workout-contract'
 import { buildTemplateStructureWriteData } from '../../../../utils/canonical-planned-workout-write'
-import { countLibrarySessionUses } from '../../../../utils/library-usage'
+import { countLibrarySessionUses, type LibraryUser } from '../../../../utils/library-usage'
 import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
 
 const architectPatchSchema = z.object({
@@ -345,7 +345,7 @@ export default defineEventHandler(async (event) => {
     }
 
     // Last, so that the library sessions are locked only briefly
-    await countLibrarySessionUses(session.user, usedTemplateIds, tx)
+    await countLibrarySessionUses(session.user as LibraryUser, usedTemplateIds, tx)
 
     return { success: true, idMap }
   })

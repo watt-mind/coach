@@ -105,42 +105,5 @@ export const trainingPlanRepository = {
         status: 'ARCHIVED'
       }
     })
-  },
-
-  async cleanupWorkouts(
-    userId: string,
-    planId: string,
-    minDate: Date,
-    client: Prisma.TransactionClient = prisma
-  ) {
-    const planScope = {
-      userId,
-      date: { gte: minDate },
-      trainingWeek: {
-        block: {
-          trainingPlanId: planId
-        }
-      },
-      completed: false
-    }
-
-    // A. Unlink User-Managed Workouts (preserve them)
-    await client.plannedWorkout.updateMany({
-      where: {
-        ...planScope,
-        managedBy: 'USER'
-      },
-      data: {
-        trainingWeekId: null
-      }
-    })
-
-    // B. Delete AI-Managed Workouts
-    return client.plannedWorkout.deleteMany({
-      where: {
-        ...planScope,
-        managedBy: { not: 'USER' }
-      }
-    })
   }
 }

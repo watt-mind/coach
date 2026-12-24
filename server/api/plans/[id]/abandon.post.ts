@@ -1,10 +1,9 @@
 import { requireAuth } from '../../../utils/auth-guard'
 import { prisma } from '../../../utils/db'
 import { getUserLocalDate, getUserTimezone } from '../../../utils/date'
-import { NOT_COMPLETED } from '../../../utils/plan-logic'
 import {
-  processQueuedRemovals,
-  removeGeneratedPlannedWorkouts
+  clearFuturePlanWorkouts,
+  processQueuedRemovals
 } from '../../../utils/planned-workout-service'
 import { trainingPlanRepository } from '../../../utils/repositories/trainingPlanRepository'
 
@@ -42,35 +41,7 @@ export default defineEventHandler(async (event) => {
       if (count === 0) return null
 
       // 3. Handle future planned workouts
-      const weeks = await tx.trainingWeek.findMany({
-        where: { block: { trainingPlanId: planId } },
-        select: { id: true }
-      })
-      const weekIds = weeks.map((week) => week.id)
-
-      // The athlete's own workouts stay on the calendar, without the plan
-      await tx.plannedWorkout.updateMany({
-        where: {
-          userId,
-          trainingWeekId: { in: weekIds },
-          date: { gte: today },
-          completed: false,
-          managedBy: 'USER'
-        },
-        data: { trainingWeekId: null }
-      })
-
-      const deletedWorkouts = await tx.plannedWorkout.count({
-        where: {
-          userId,
-          trainingWeekId: { in: weekIds },
-          date: { gte: today },
-          managedBy: { not: 'USER' },
-          ...NOT_COMPLETED
-        }
-      })
-      const queuedRemovals = await removeGeneratedPlannedWorkouts(tx, userId, weekIds, today)
-      return { deletedWorkouts, queuedRemovals }
+      return clearFuturePlanWorkouts(tx, userId, planId, today)
     },
     { maxWait: 10_000, timeout: 60_000 }
   )

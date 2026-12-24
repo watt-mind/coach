@@ -37,7 +37,8 @@ const db = vi.hoisted(() => {
       }
     },
     user: { findUnique: async () => ({ defaultWorkoutStartTime: '06:00' }) },
-    plannedWorkout: { updateMany: vi.fn(), deleteMany: vi.fn() }
+    trainingWeek: { findMany: async () => [] },
+    plannedWorkout: { updateMany: vi.fn(), count: async () => 0 }
   }
   const prisma = {
     ...client,

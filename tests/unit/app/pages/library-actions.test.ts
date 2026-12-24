@@ -64,7 +64,12 @@ describe('library session scheduling (CW-1166)', () => {
     await vm.scheduleSession()
     expect(fetchMock).toHaveBeenCalledWith('/api/planned-workouts', {
       method: 'POST',
-      body: expect.objectContaining({ date: '2026-07-31', title: 'Sweet Spot', durationSec: 3600 })
+      body: expect.objectContaining({
+        date: '2026-07-31',
+        title: 'Sweet Spot',
+        durationSec: 3600,
+        libraryTemplateId: 'template-1'
+      })
     })
   })
 })

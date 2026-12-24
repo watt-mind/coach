@@ -14,7 +14,6 @@ const { prisma, repo, dispatchTask } = vi.hoisted(() => ({
   repo: {
     getById: vi.fn(),
     list: vi.fn(),
-    cleanupWorkouts: vi.fn(),
     archiveAllExcept: vi.fn(),
     update: vi.fn(),
     activateDraft: vi.fn(async () => true)

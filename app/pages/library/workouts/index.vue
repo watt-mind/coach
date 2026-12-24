@@ -884,9 +884,11 @@
           durationSec: template.durationSec,
           tss: template.tss,
           workIntensity: template.workIntensity,
-          structuredWorkout: template.structuredWorkout
+          structuredWorkout: template.structuredWorkout,
+          libraryTemplateId: template.id
         }
       })
+      void refresh()
       isUseSessionModalOpen.value = false
       toast.add({ title: t.value('library_use_session_done'), color: 'success' })
     } catch (error: any) {

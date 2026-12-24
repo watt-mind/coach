@@ -396,6 +396,35 @@ export async function removeGeneratedPlannedWorkouts(
   return removals.length
 }
 
+/**
+ * Clears a plan that is no longer active from the calendar, from the given day on. The athlete's own
+ * workouts stay without the plan, and completed ones stay as they are. Run `processQueuedRemovals`
+ * after the transaction.
+ */
+export async function clearFuturePlanWorkouts(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  planId: string,
+  from: Date
+) {
+  const weeks = await tx.trainingWeek.findMany({
+    where: { block: { trainingPlanId: planId } },
+    select: { id: true }
+  })
+  const weekIds = weeks.map((week) => week.id)
+  const future = { userId, trainingWeekId: { in: weekIds }, date: { gte: from } }
+
+  await tx.plannedWorkout.updateMany({
+    where: { ...future, completed: false, managedBy: 'USER' },
+    data: { trainingWeekId: null }
+  })
+  const deletedWorkouts = await tx.plannedWorkout.count({
+    where: { ...future, managedBy: { not: 'USER' }, ...NOT_COMPLETED }
+  })
+  const queuedRemovals = await removeGeneratedPlannedWorkouts(tx, userId, weekIds, from)
+  return { deletedWorkouts, queuedRemovals }
+}
+
 /** Starts the removals queued by `removeGeneratedPlannedWorkouts`; it never throws. */
 export async function processQueuedRemovals(queued: number) {
   if (queued === 0) return

@@ -5,7 +5,7 @@ vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message),
 vi.stubGlobal('readBody', async (event: any) => event.body)
 vi.stubGlobal('getRouterParam', () => 'plan-1')
 
-const { prisma, repo, dispatchTask, checkQuota } = vi.hoisted(() => ({
+const { prisma, repo, dispatchTask, checkQuota, clearPlan, startRemovals } = vi.hoisted(() => ({
   prisma: {
     plannedWorkout: { findMany: vi.fn(), updateMany: vi.fn() },
     $queryRaw: vi.fn(),
@@ -14,13 +14,14 @@ const { prisma, repo, dispatchTask, checkQuota } = vi.hoisted(() => ({
   repo: {
     getById: vi.fn(),
     list: vi.fn(),
-    cleanupWorkouts: vi.fn(),
     archiveAllExcept: vi.fn(),
     update: vi.fn(),
     activateDraft: vi.fn()
   },
   dispatchTask: vi.fn(),
-  checkQuota: vi.fn()
+  checkQuota: vi.fn(),
+  clearPlan: vi.fn(),
+  startRemovals: vi.fn()
 }))
 vi.stubGlobal('prisma', prisma)
 
@@ -41,6 +42,10 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-1' }))
 }))
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask }))
+vi.mock('../../../../../server/utils/planned-workout-service', () => ({
+  clearFuturePlanWorkouts: clearPlan,
+  processQueuedRemovals: startRemovals
+}))
 vi.mock('../../../../../server/utils/quotas/engine', () => ({ checkQuota }))
 vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
   ...(await importOriginal<any>()),
@@ -61,7 +66,7 @@ describe('plan activation generation quota', () => {
       blocks: [{ id: 'block-1' }, { id: 'block-2' }]
     })
     repo.activateDraft.mockResolvedValue(true)
-    repo.cleanupWorkouts.mockResolvedValue({ count: 0 })
+    clearPlan.mockResolvedValue({ deletedWorkouts: 3, queuedRemovals: 2 })
     repo.list.mockResolvedValue([{ id: 'plan-1' }, { id: 'old-plan', isTemplate: false }])
     prisma.$transaction.mockImplementation(async (run: any) => run(prisma))
     prisma.plannedWorkout.findMany.mockResolvedValue([{ id: 'w1', trainingWeekId: 'week-1' }])
@@ -81,7 +86,7 @@ describe('plan activation generation quota', () => {
 
     expect(checkQuota).toHaveBeenCalledWith('user-1', 'weekly_plan_generation')
     expect(repo.activateDraft).not.toHaveBeenCalled()
-    expect(repo.cleanupWorkouts).not.toHaveBeenCalled()
+    expect(clearPlan).not.toHaveBeenCalled()
     expect(repo.archiveAllExcept).not.toHaveBeenCalled()
     expect(dispatchTask).not.toHaveBeenCalled()
   })
@@ -90,7 +95,13 @@ describe('plan activation generation quota', () => {
     await expect(activate({ body: {} })).resolves.toEqual({ success: true })
 
     expect(dispatchTask.mock.calls.map((call) => call[1].countsTowardQuota)).toEqual([true, false])
-    expect(repo.cleanupWorkouts).toHaveBeenCalled()
+    expect(clearPlan).toHaveBeenCalledExactlyOnceWith(
+      prisma,
+      'user-1',
+      'old-plan',
+      expect.any(Date)
+    )
+    expect(startRemovals).toHaveBeenCalledExactlyOnceWith(2)
   })
 
   it('leaves the draft and the current plan when nothing could be queued', async () => {
@@ -106,7 +117,7 @@ describe('plan activation generation quota', () => {
       where: { id: 'w1', userId: 'user-1' },
       data: { trainingWeekId: 'week-1' }
     })
-    expect(repo.cleanupWorkouts).not.toHaveBeenCalled()
+    expect(clearPlan).not.toHaveBeenCalled()
     expect(repo.archiveAllExcept).not.toHaveBeenCalled()
   })
 
@@ -126,7 +137,7 @@ describe('plan activation generation quota', () => {
   })
 
   it('archives the old plan and reports success when its workouts cannot be removed', async () => {
-    repo.cleanupWorkouts.mockRejectedValueOnce(new Error('database busy'))
+    clearPlan.mockRejectedValueOnce(new Error('database busy'))
 
     await expect(activate({ body: {} })).resolves.toEqual({ success: true })
 
@@ -140,7 +151,7 @@ describe('plan activation generation quota', () => {
     await expect(activate({ body: {} })).resolves.toEqual({ success: true })
     expect(prisma.$queryRaw).toHaveBeenCalledOnce()
     expect(repo.archiveAllExcept).not.toHaveBeenCalled()
-    expect(repo.cleanupWorkouts).not.toHaveBeenCalled()
+    expect(clearPlan).not.toHaveBeenCalled()
   })
 
   it('leaves the old plan alone when the plan is already being activated', async () => {

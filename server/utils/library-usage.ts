@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client'
 import type { H3Event } from 'h3'
 import { prisma } from './db'
 
-type LibraryUser = { id: string; originalUserId?: string | null }
+export type LibraryUser = { id: string; originalUserId?: string | null }
 
 /**
  * Counts one use per given id of a library session, for the sessions in the library of the user
