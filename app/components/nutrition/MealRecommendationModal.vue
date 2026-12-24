@@ -8,35 +8,10 @@
     }"
     :description="t('rec_desc')"
   >
-    <template #header>
-      <div class="flex items-center justify-between w-full">
-        <div class="flex items-center gap-2">
-          <UIcon name="i-ph-fork-knife-bold" class="size-5 shrink-0 text-muted" />
-          <div>
-            <h3 class="text-base font-semibold text-highlighted">
-              {{ t('rec_heading') }}
-            </h3>
-            <p class="text-xs font-medium text-muted">
-              {{ recommendationSubtitle }}
-            </p>
-          </div>
-        </div>
-        <UButton
-          :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-          color="neutral"
-          variant="ghost"
-          icon="i-ph-x-bold"
-          @click="
-            () => {
-              isOpen = false
-            }
-          "
-        />
-      </div>
-    </template>
-
     <template #body>
       <div class="space-y-6 min-h-[300px]">
+        <p class="text-xs font-medium text-muted">{{ recommendationSubtitle }}</p>
+
         <!-- Loading State -->
         <div v-if="loading" class="flex flex-col items-center justify-center py-12 space-y-4">
           <div class="relative">
@@ -162,41 +137,33 @@
     </template>
 
     <template #footer>
-      <div class="flex justify-between items-center w-full">
-        <div v-if="selectedOption" class="text-left">
-          <p class="text-xs font-medium text-muted">
-            {{ t('selected') }}
-          </p>
-          <p class="text-xs font-semibold truncate max-w-[200px]">{{ selectedOption.title }}</p>
-        </div>
-        <div v-else></div>
-
-        <div class="flex gap-2">
-          <UButton
-            color="neutral"
-            variant="outline"
-            @click="
-              () => {
-                isOpen = false
-              }
-            "
-          >
-            {{ $t({ key: 'library_cancel', ns: 'common' }) }}
-          </UButton>
-          <UButton
-            color="primary"
-            :disabled="!selectedOption"
-            :loading="confirming"
-            @click="
-              () => {
-                void confirmSelection()
-              }
-            "
-          >
-            {{ t('apply_to_plan') }}
-          </UButton>
-        </div>
+      <div v-if="selectedOption" class="me-auto min-w-0 text-left">
+        <p class="text-xs font-medium text-muted">{{ t('selected') }}</p>
+        <p class="max-w-[200px] truncate text-xs font-semibold">{{ selectedOption.title }}</p>
       </div>
+      <UButton
+        color="neutral"
+        variant="outline"
+        @click="
+          () => {
+            isOpen = false
+          }
+        "
+      >
+        {{ $t({ key: 'library_cancel', ns: 'common' }) }}
+      </UButton>
+      <UButton
+        color="primary"
+        :disabled="!selectedOption"
+        :loading="confirming"
+        @click="
+          () => {
+            void confirmSelection()
+          }
+        "
+      >
+        {{ t('apply_to_plan') }}
+      </UButton>
     </template>
   </UModal>
 </template>

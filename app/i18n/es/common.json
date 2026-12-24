@@ -246,6 +246,7 @@
   "navigation_settings_release_notes": "Notas de la versión",
   "navigation_settings_title": "Ajustes",
   "navigation_tab_coach": "Entrenador",
+  "navigation_tab_activities": "Actividad",
   "navigation_todays_wellness": "Bienestar de hoy",
   "navigation_training_plan": "Plan de entrenamiento",
   "navigation_workouts": "Entrenamientos",
@@ -367,7 +368,6 @@
   "issues_form_reported": "Incidencia notificada correctamente",
   "issues_form_error": "Error",
   "issues_form_something_wrong": "Algo ha salido mal",
-  "issues_form_report_issue": "Informar de un problema",
   "issues_form_intro": "Rellena el formulario para informar de un error o solicitar una función.",
   "issues_form_edit_heading": "Editar incidencia",
   "issues_form_new_heading": "Notificar una incidencia",
@@ -550,5 +550,7 @@
   "error_page_home": "Ir a la página de inicio",
   "share_link_failed": "No se pudo crear el enlace para compartir. Inténtalo de nuevo.",
   "quick_capture_error_desc": "No se pudo conectar con el entrenador. Inténtalo de nuevo.",
-  "please_try_again": "Inténtalo de nuevo."
+  "please_try_again": "Inténtalo de nuevo.",
+  "common_cancel": "Cancelar",
+  "common_close": "Cerrar"
 }

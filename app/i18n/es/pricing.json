@@ -88,8 +88,8 @@
     "maybe_later": "Quizá más tarde",
     "reassurance": "Acceso inmediato. Cancela o cambia a un plan inferior cuando quieras."
   },
-  "plan_card_popular": "POPULAR",
-  "plan_card_current": "ACTUAL",
+  "plan_card_popular": "Popular",
+  "plan_card_current": "Actual",
   "plan_card_unavailable": "No disponible",
   "plan_card_current_plan": "Plan actual",
   "plan_card_upgrade": "Mejorar plan",

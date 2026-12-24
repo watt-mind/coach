@@ -191,52 +191,25 @@
       </div>
     </div>
 
-    <UModal v-model:open="showConfirmModal" :title="pendingModalTitle">
-      <template #content>
-        <div class="relative overflow-hidden rounded-xl bg-default p-6 sm:p-8">
-          <div class="absolute top-0 right-0 p-8 opacity-5">
-            <UIcon name="i-ph-warning-bold" class="w-24 h-24" />
-          </div>
-
-          <div class="relative z-10">
-            <h3 class="mb-4 text-lg font-semibold text-highlighted">
-              {{ pendingModalTitle }}
-            </h3>
-            <p class="mb-6 text-sm leading-relaxed text-muted">
-              {{ pendingModalWarning }}
-            </p>
-
-            <div class="flex flex-col sm:flex-row gap-4">
-              <UButton
-                color="neutral"
-                variant="outline"
-                size="lg"
-                class="flex-1 justify-center"
-                @click="
-                  () => {
-                    showConfirmModal = false
-                  }
-                "
-              >
-                {{ pendingChangeKind === 'downgrade' ? t('modal.keep_plan') : t('modal.cancel') }}
-              </UButton>
-              <UButton
-                color="primary"
-                variant="solid"
-                size="lg"
-                class="flex-1 justify-center"
-                :loading="loading"
-                @click="
-                  () => {
-                    planToChangeTo && executePlanChange(planToChangeTo)
-                  }
-                "
-              >
-                {{ pendingModalConfirm }}
-              </UButton>
-            </div>
-          </div>
-        </div>
+    <UModal
+      v-model:open="showConfirmModal"
+      :title="pendingModalTitle"
+      :description="pendingModalWarning"
+    >
+      <template #footer>
+        <UButton color="neutral" variant="outline" @click="showConfirmModal = false">
+          {{ pendingChangeKind === 'downgrade' ? t('modal.keep_plan') : t('modal.cancel') }}
+        </UButton>
+        <UButton
+          :loading="loading"
+          @click="
+            () => {
+              planToChangeTo && executePlanChange(planToChangeTo)
+            }
+          "
+        >
+          {{ pendingModalConfirm }}
+        </UButton>
       </template>
     </UModal>
   </div>

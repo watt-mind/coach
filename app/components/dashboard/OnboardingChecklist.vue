@@ -1,6 +1,6 @@
 <template>
-  <div class="relative pl-2 space-y-6">
-    <div class="absolute left-[15px] top-2 bottom-2 w-0.5 bg-accented" />
+  <div class="relative space-y-5">
+    <div class="absolute left-[13px] top-2 bottom-8 w-0.5 bg-accented" />
 
     <div v-for="(step, index) in steps" :key="step.id" class="relative flex items-start gap-4">
       <div
@@ -17,14 +17,14 @@
           name="i-ph-warning-bold"
           class="w-4 h-4 text-error"
         />
-        <div
-          v-else-if="step.status === 'active'"
-          class="w-2.5 h-2.5 rounded-full bg-primary animate-pulse"
-        />
+        <div v-else-if="step.status === 'active'" class="w-2.5 h-2.5 rounded-full bg-primary" />
         <span v-else class="text-2xs font-semibold text-muted">{{ index + 1 }}</span>
       </div>
-      <div :class="step.status === 'pending' ? 'opacity-50' : ''">
-        <p class="font-semibold text-sm text-highlighted">
+      <div>
+        <p
+          class="font-semibold text-sm"
+          :class="step.status === 'pending' ? 'text-muted' : 'text-highlighted'"
+        >
           {{ t(stepTitleKey(step.id)) }}
         </p>
         <p class="text-xs text-muted">{{ t(stepDescriptionKey(step.id)) }}</p>
@@ -67,10 +67,10 @@
 
   function stepIndicatorClass(status: OnboardingStep['status']) {
     if (status === 'complete') {
-      return 'bg-success/10'
+      return 'bg-default ring-1 ring-success'
     }
     if (status === 'failed') {
-      return 'bg-error/10 border-error/25'
+      return 'bg-default border-error'
     }
     if (status === 'active') {
       return 'bg-default border-primary'

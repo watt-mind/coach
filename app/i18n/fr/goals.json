@@ -48,7 +48,7 @@
   "enum_assessment_too_conservative": "trop prudent",
   "enum_assessment_needs_adjustment": "à ajuster",
   "headline": "Fixez des objectifs. Pulvérisez-les. Ne vous contentez pas de vous entraîner. Entraînez-vous avec un but.",
-  "label": "OBJECTIFS",
+  "label": "Objectifs",
   "perf_badge": "Objectif : 300W",
   "perf_example": "Porter la FTP à 300 W",
   "perf_sub": "Intervalles structurés pour augmenter le seuil.",

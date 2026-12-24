@@ -15,7 +15,7 @@
   "page_add_desc": "新しいレースやイベントを登録します。",
   "page_cancel": "キャンセル",
   "page_delete_title": "イベントを削除",
-  "page_delete_desc": "このイベントを削除してもよろしいですか？この操作は元に戻せません。",
+  "page_delete_desc": "この操作は元に戻せません。",
   "page_delete_confirm": "{title}を削除してもよろしいですか？",
   "page_detail_title": "イベント詳細",
   "page_detail_target_event": "目標イベント",

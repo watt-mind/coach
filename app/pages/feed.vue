@@ -17,7 +17,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="max-lg:size-11 max-lg:min-h-11 max-lg:min-w-11 font-semibold text-xs"
+              class="max-md:size-11 max-md:justify-center font-semibold text-xs"
               :aria-label="t('feed_filters')"
               @click="
                 () => {

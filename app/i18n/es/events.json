@@ -15,7 +15,7 @@
   "page_add_desc": "Crea un nuevo registro de carrera o evento.",
   "page_cancel": "Cancelar",
   "page_delete_title": "Eliminar evento",
-  "page_delete_desc": "¿Seguro que quieres eliminar este evento? Esta acción no se puede deshacer.",
+  "page_delete_desc": "Esta acción no se puede deshacer.",
   "page_delete_confirm": "¿Seguro que quieres eliminar {title}?",
   "page_detail_title": "Detalles del evento",
   "page_detail_target_event": "Evento objetivo",

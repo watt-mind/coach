@@ -246,6 +246,7 @@
   "navigation_settings_release_notes": "Kiadási megjegyzések",
   "navigation_settings_title": "Beállítások",
   "navigation_tab_coach": "Edző",
+  "navigation_tab_activities": "Edzések",
   "navigation_todays_wellness": "Mai közérzet",
   "navigation_training_plan": "Edzésterv",
   "navigation_workouts": "Edzések",
@@ -367,7 +368,6 @@
   "issues_form_reported": "A hibát sikeresen bejelentetted",
   "issues_form_error": "Hiba",
   "issues_form_something_wrong": "Hiba történt",
-  "issues_form_report_issue": "Hiba bejelentése",
   "issues_form_intro": "Töltsd ki az űrlapot hiba bejelentéséhez vagy új funkció kéréséhez.",
   "issues_form_edit_heading": "Hiba szerkesztése",
   "issues_form_new_heading": "Hiba bejelentése",
@@ -550,5 +550,7 @@
   "error_page_home": "Ugrás a kezdőlapra",
   "share_link_failed": "Nem sikerült létrehozni a megosztó linket. Próbáld újra.",
   "quick_capture_error_desc": "Nem sikerült kapcsolódni az edzőhöz. Próbáld újra.",
-  "please_try_again": "Próbáld újra."
+  "please_try_again": "Próbáld újra.",
+  "common_cancel": "Mégse",
+  "common_close": "Bezárás"
 }

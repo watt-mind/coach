@@ -1,61 +1,36 @@
 <template>
-  <UModal v-model:open="isOpen" class="sm:max-w-2xl" :title="t('wellness_modal_title')">
-    <template #header>
-      <div class="flex w-full items-start justify-between gap-6">
-        <div class="min-w-0">
-          <div class="flex items-center gap-2">
-            <span>{{ t('wellness_modal_title') }}</span>
-            <UTooltip v-if="isStale" :text="staleLabel">
-              <UIcon
-                name="i-ph-warning-bold"
-                class="w-5 h-5 text-warning"
-                tabindex="0"
-                role="img"
-                aria-hidden="false"
-                :aria-label="staleLabel"
-              />
-            </UTooltip>
-          </div>
-          <p class="mt-2 text-sm text-muted">
-            {{ formattedDate }}
-          </p>
-        </div>
-
-        <div class="flex shrink-0 flex-col items-end gap-2">
-          <UButton
-            icon="i-ph-x-bold"
-            color="neutral"
-            variant="ghost"
-            size="sm"
-            :aria-label="t('common_close')"
-            class="-mr-2"
-            @click="
-              () => {
-                isOpen = false
-              }
-            "
+  <UModal
+    v-model:open="isOpen"
+    :ui="{ content: 'sm:max-w-2xl' }"
+    :title="t('wellness_modal_title')"
+    :description="formattedDate"
+  >
+    <template #body>
+      <div
+        v-if="isStale || isGarminConnected"
+        class="mb-4 flex flex-wrap items-center justify-between gap-2"
+      >
+        <p v-if="isStale" class="flex items-center gap-1.5 text-xs font-medium text-warning">
+          <UIcon name="i-ph-warning-bold" class="size-4 shrink-0" />
+          {{ staleLabel }}
+        </p>
+        <div v-if="isGarminConnected" class="ms-auto flex items-center gap-1.5">
+          <span class="text-xs font-medium text-muted">
+            {{ t('wellness_modal_includes_data') }}
+          </span>
+          <img
+            src="/images/logos/Garmin-Tag-black-high-res.png"
+            class="h-4 w-auto dark:hidden"
+            alt="Garmin"
           />
-
-          <div v-if="isGarminConnected" class="flex items-center gap-1.5 whitespace-nowrap">
-            <span class="text-xs font-medium text-muted">
-              {{ t('wellness_modal_includes_data') }}
-            </span>
-            <img
-              src="/images/logos/Garmin-Tag-black-high-res.png"
-              class="h-4 w-auto dark:hidden"
-              alt="Garmin"
-            />
-            <img
-              src="/images/logos/Garmin-Tag-white-high-res.png"
-              class="hidden h-4 w-auto dark:block"
-              alt="Garmin"
-            />
-          </div>
+          <img
+            src="/images/logos/Garmin-Tag-white-high-res.png"
+            class="hidden h-4 w-auto dark:block"
+            alt="Garmin"
+          />
         </div>
       </div>
-    </template>
 
-    <template #body>
       <div v-if="loading" class="flex items-center justify-center py-12">
         <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-muted" />
       </div>
@@ -746,21 +721,6 @@
               :rows="3"
             />
           </UFormField>
-
-          <div class="flex justify-end gap-3">
-            <UButton
-              color="primary"
-              :label="t('wellness_modal_save_logs')"
-              icon="i-ph-check-bold"
-              :loading="savingWellness"
-              :disabled="!hasChanges"
-              @click="
-                () => {
-                  void saveWellness()
-                }
-              "
-            />
-          </div>
         </div>
       </div>
 
@@ -788,6 +748,21 @@
           {{ t('wellness_modal_no_data') }}
         </p>
       </div>
+    </template>
+
+    <template v-if="!loading && wellnessData?.id" #footer>
+      <UButton
+        color="primary"
+        :label="t('wellness_modal_save_logs')"
+        icon="i-ph-check-bold"
+        :loading="savingWellness"
+        :disabled="!hasChanges"
+        @click="
+          () => {
+            void saveWellness()
+          }
+        "
+      />
     </template>
   </UModal>
 </template>

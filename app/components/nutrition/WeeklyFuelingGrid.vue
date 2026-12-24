@@ -51,60 +51,35 @@
       content: 'sm:max-w-md z-[9999]',
       overlay: 'z-[9998]'
     }"
-    :title="t('grid_modal_title')"
+    :title="
+      selectedLegend
+        ? t('state_analysis_title', { state: selectedLegend.label })
+        : t('grid_modal_title')
+    "
     :description="t('grid_modal_desc')"
   >
-    <template #content>
-      <div v-if="selectedLegend" class="p-6 space-y-5">
-        <div class="flex items-center justify-between">
-          <div class="flex items-center gap-2">
-            <UIcon :name="selectedLegend.icon" class="size-6" :class="selectedLegend.iconColor" />
-            <h3 class="text-base font-semibold text-highlighted">
-              {{ t('state_analysis_title', { state: selectedLegend.label }) }}
-            </h3>
+    <template #body>
+      <div v-if="selectedLegend" class="space-y-4">
+        <p class="flex items-center gap-2 text-3xl font-semibold text-highlighted">
+          <UIcon :name="selectedLegend.icon" class="size-7" :class="selectedLegend.iconColor" />
+          {{ selectedLegend.label }}
+        </p>
+
+        <div class="divide-y divide-default">
+          <div class="py-3">
+            <p class="text-xs font-medium text-muted">{{ t('what_it_means') }}</p>
+            <p class="mt-1 text-sm leading-relaxed text-default">{{ selectedLegend.meaning }}</p>
+          </div>
+          <div class="py-3">
+            <p class="text-xs font-medium text-muted">{{ t('how_to_fuel') }}</p>
+            <p class="mt-1 text-sm leading-relaxed text-default">{{ selectedLegend.guidance }}</p>
           </div>
         </div>
 
-        <div class="bg-muted p-4 rounded-xl border border-default">
-          <p class="text-xs font-medium text-muted mb-1">
-            {{ t('what_it_means') }}
-          </p>
-          <p class="text-sm text-default leading-relaxed">
-            {{ selectedLegend.meaning }}
-          </p>
+        <div class="rounded-lg bg-primary/10 p-3">
+          <p class="text-xs font-semibold text-primary">{{ t('coach_note') }}</p>
+          <p class="mt-1 text-sm leading-relaxed text-default">{{ selectedLegend.note }}</p>
         </div>
-
-        <div class="bg-muted p-4 rounded-xl border border-default">
-          <p class="text-xs font-medium text-muted mb-1">
-            {{ t('how_to_fuel') }}
-          </p>
-          <p class="text-sm text-default leading-relaxed">
-            {{ selectedLegend.guidance }}
-          </p>
-        </div>
-
-        <div class="bg-muted p-4 rounded-xl">
-          <p class="text-xs font-semibold text-primary">
-            {{ t('coach_note') }}
-          </p>
-          <p class="text-sm text-primary mt-1 leading-relaxed">
-            {{ selectedLegend.note }}
-          </p>
-        </div>
-
-        <UButton
-          color="neutral"
-          variant="outline"
-          block
-          class="font-semibold text-xs"
-          @click="
-            () => {
-              isLegendModalOpen = false
-            }
-          "
-        >
-          {{ $t({ key: 'a11y_close', ns: 'common' }) }}
-        </UButton>
       </div>
     </template>
   </UModal>

@@ -15,7 +15,7 @@
   "page_add_desc": "Lege ein neues Rennen oder Event an.",
   "page_cancel": "Abbrechen",
   "page_delete_title": "Event löschen",
-  "page_delete_desc": "Möchtest du dieses Event wirklich löschen? Das kann nicht rückgängig gemacht werden.",
+  "page_delete_desc": "Das kann nicht rückgängig gemacht werden.",
   "page_delete_confirm": "Möchtest du {title} wirklich löschen?",
   "page_detail_title": "Event-Details",
   "page_detail_target_event": "Ziel-Event",
