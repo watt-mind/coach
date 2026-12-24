@@ -344,7 +344,6 @@
   "quota_notice": "Limite gratuito di chat raggiunto. Si azzera {time}.",
   "quota_paywall_feature": "Chat con il coach IA",
   "quota_paywall_title": "Sblocca altri messaggi del coach",
-  "quota_resets": "Si azzera {time}",
   "quota_soon": "presto",
   "sidebar_copy_room_id": "Copia ID chat",
   "sidebar_delete_room": "Elimina chat",

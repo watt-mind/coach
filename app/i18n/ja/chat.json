@@ -344,7 +344,6 @@
   "quota_notice": "無料チャットの上限に達しました。リセット: {time}。",
   "quota_paywall_feature": "AI コーチチャット",
   "quota_paywall_title": "コーチへのメッセージを増やす",
-  "quota_resets": "リセット: {time}",
   "quota_soon": "まもなく",
   "sidebar_copy_room_id": "ルームIDをコピー",
   "sidebar_delete_room": "ルームを削除",

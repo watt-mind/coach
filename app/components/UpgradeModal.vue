@@ -45,7 +45,7 @@
             <div
               v-for="bullet in shownBullets"
               :key="bullet"
-              class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-primary-100/50 dark:bg-primary-900/30 text-xs font-semibold capitalize text-primary-700 dark:text-primary-300"
+              class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-primary-100/50 dark:bg-primary-900/30 text-xs font-semibold text-primary-700 dark:text-primary-300"
             >
               <UIcon name="i-heroicons-check" class="w-3 h-3 shrink-0" />
               {{ bullet }}
@@ -89,7 +89,7 @@
               <button
                 v-for="curr in ['usd', 'eur'] as const"
                 :key="curr"
-                class="px-3 py-1.5 rounded-md text-xs font-semibold capitalize transition-all"
+                class="px-3 py-1.5 rounded-md text-xs font-semibold uppercase transition-all"
                 :class="
                   currency === curr
                     ? 'bg-default shadow-sm text-primary-600 dark:text-primary-400'
@@ -211,7 +211,7 @@
 
   const modalTitle = computed(() => {
     if (props.title) return props.title
-    return props.operation && props.quota?.used != null && props.quota.used >= props.quota.limit
+    return props.operation && props.quota?.limit && props.quota.used >= props.quota.limit
       ? tQuotas.value('paywall_title_reached')
       : tp('upgrade_modal.default_title')
   })

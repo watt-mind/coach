@@ -14,7 +14,8 @@ export function useQuotaPaywallText() {
   const { formatRelative } = useCoachingRelativeTime()
 
   const quotaDescription = (feature: string, quota?: QuotaPaywallQuota | null) => {
-    if (!quota) return t.value('paywall_no_quota', { feature })
+    // A failed lookup on the server comes back with a limit of 0.
+    if (!quota?.limit) return t.value('paywall_no_quota', { feature })
 
     const perDay = quota.window === 'calendar day'
     const window = formatQuotaWindow(perDay ? 'day' : quota.window)

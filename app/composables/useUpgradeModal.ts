@@ -32,7 +32,10 @@ export function useUpgradeModal() {
     }
     isOpen.value = true
 
-    const featureName = opts.featureTitle || opts.title || opts.operation || 'Upgrade Plan'
+    const operationTitle = opts.operation
+      ?.replace(/_/g, ' ')
+      .replace(/\b\w/g, (letter) => letter.toUpperCase())
+    const featureName = opts.featureTitle || opts.title || operationTitle || 'Upgrade Plan'
     trackUpgradeView(featureName, opts.reason || 'upsell')
     trackModalOpen('upgrade_modal', featureName)
   }

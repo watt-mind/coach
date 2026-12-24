@@ -54,11 +54,14 @@ describe('useQuotaPaywallText', () => {
     ).toBe("You've used 5 of 5 today. Your allowance resets at midnight.")
   })
 
-  it('works without a known quota', () => {
-    expect(useQuotaPaywallText().quotaDescription('Chat')).toBe(
-      "You've reached the Chat limit of your current plan."
-    )
-  })
+  it.each([undefined, { ...quota, limit: 0, window: 'error' }])(
+    'works without a known quota',
+    (unknown) => {
+      expect(useQuotaPaywallText().quotaDescription('Chat', unknown)).toBe(
+        "You've reached the Chat limit of your current plan."
+      )
+    }
+  )
 
   it('leaves out bullets an operation has no texts for', () => {
     const { quotaBullets } = useQuotaPaywallText()

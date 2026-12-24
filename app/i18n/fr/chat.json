@@ -344,7 +344,6 @@
   "quota_notice": "Limite de chat gratuit atteinte. Réinitialisation {time}.",
   "quota_paywall_feature": "Chat avec le coach IA",
   "quota_paywall_title": "Débloquez plus de messages du coach",
-  "quota_resets": "Réinitialisation {time}",
   "quota_soon": "bientôt",
   "sidebar_copy_room_id": "Copier l'ID du salon",
   "sidebar_delete_room": "Supprimer le salon",

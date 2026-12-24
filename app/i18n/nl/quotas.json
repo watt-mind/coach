@@ -1,7 +1,7 @@
 {
   "meter_used_calendar_day": "{used} van {limit} vandaag gebruikt",
   "meter_used_window": "{used} van {limit} gebruikt",
-  "meter_resets_at": "reset om {time}",
+  "meter_resets_at": "reset {time}",
   "meter_resets_midnight": "reset om middernacht",
   "meter_next_tier_supporter": "Supporter: {limit} per {window}",
   "meter_next_tier_pro": "Pro: {limit} per {window}",
@@ -69,8 +69,8 @@
   "bullet_activity_recommendation_2": "Snellere aanpassingen van je plan",
   "bullet_weekly_plan_generation_1": "Gestructureerde trainingsblokken",
   "bullet_weekly_plan_generation_2": "Planupdates vanuit je kalender",
-  "bullet_generate_structured_workout_1": "Sportspecifieke workouts",
-  "bullet_generate_structured_workout_2": "Workoutstructuur klaar voor export",
+  "bullet_generate_structured_workout_1": "Sportspecifieke trainingen",
+  "bullet_generate_structured_workout_2": "Trainingsstructuur klaar voor export",
   "bullet_athlete_profile_generation_1": "Prestatiecontext over langere tijd",
   "bullet_athlete_profile_generation_2": "Scherpere uitleg bij scores",
   "bullet_custom_report_generation_1": "Diepgaandere trainingsanalyses",
@@ -78,5 +78,5 @@
   "bullet_nutrition_analysis_1": "Feedback over de timing van je voeding",
   "bullet_nutrition_analysis_2": "Trends in hoe goed je het plan volgt",
   "bullet_wellness_analysis_1": "Uitleg bij hersteltrends",
-  "bullet_wellness_analysis_2": "Meldingen bij ongewone wellnesswaarden"
+  "bullet_wellness_analysis_2": "Meldingen bij ongewone welzijnswaarden"
 }

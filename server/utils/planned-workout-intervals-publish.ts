@@ -230,6 +230,7 @@ export async function publishPlannedWorkoutToIntervals(
     message = appendPublishStalenessWarning(message, settingsStaleness)
 
     const updatedWorkout = await prisma.plannedWorkout.findUnique({ where: { id: workoutId } })
+    if (!updatedWorkout) throw new Error('Workout not found')
     const warnings = buildPublishWarnings(settingsStaleness)
 
     return {

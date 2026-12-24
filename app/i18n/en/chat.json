@@ -344,7 +344,6 @@
   "quota_notice": "Free chat limit reached. Resets {time}.",
   "quota_paywall_feature": "AI Coach Chat",
   "quota_paywall_title": "Unlock More Coach Messages",
-  "quota_resets": "Resets {time}",
   "quota_soon": "soon",
   "sidebar_copy_room_id": "Copy Room ID",
   "sidebar_delete_room": "Delete Room",

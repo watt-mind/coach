@@ -344,7 +344,6 @@
   "quota_notice": "已达到免费对话上限。重置时间：{time}。",
   "quota_paywall_feature": "AI 教练对话",
   "quota_paywall_title": "解锁更多教练消息",
-  "quota_resets": "重置时间：{time}",
   "quota_soon": "即将",
   "sidebar_copy_room_id": "复制对话 ID",
   "sidebar_delete_room": "删除对话",

@@ -1009,8 +1009,7 @@
       if (error.statusCode === 429 || error.status === 429) {
         const { showQuotaPaywall } = useQuotaPaywall()
         await showQuotaPaywall({
-          operation: 'nutrition_analysis',
-          featureTitle: t.value('history_analysis_failed_title')
+          operation: 'nutrition_analysis'
         })
         return
       }

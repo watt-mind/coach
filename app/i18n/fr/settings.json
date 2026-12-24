@@ -345,7 +345,7 @@
   "quotas_per_window": "par {window}",
   "quotas_remaining": "{count} restants",
   "quotas_resets_midnight": "Se réinitialise à minuit",
-  "quotas_resets_oldest": "L'utilisation la plus ancienne expire à {time}",
+  "quotas_resets_oldest": "L'utilisation la plus ancienne expire {time}",
   "quotas_trial_active_badge": "Essai de performance actif",
   "quotas_trial_active_desc": "Profitez des quotas de niveau Supporter pour une exploration sans limites jusqu'au {date}.",
   "quotas_trial_active_title": "Vous bénéficiez d'un essai de performance actif",
