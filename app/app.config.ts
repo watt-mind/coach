@@ -74,7 +74,7 @@ export default defineAppConfig({
         }
       }
     },
-    // Notices: ordinary text on a faint tint, only the icon carries the color.
+    // Notices: ordinary text on a faint tint of the card colour (not see-through: the page is tinted), only the icon carries the color.
     alert: {
       slots: {
         root: 'rounded-xl',
@@ -85,92 +85,137 @@ export default defineAppConfig({
         {
           color: 'primary',
           variant: 'soft',
-          class: { root: 'bg-primary/10 text-default ring-0', icon: 'text-primary' }
+          class: {
+            root: 'bg-[color-mix(in_srgb,var(--ui-primary)_9%,var(--ui-bg))] text-default ring-0',
+            icon: 'text-primary'
+          }
         },
         {
           color: 'primary',
           variant: 'subtle',
-          class: { root: 'bg-primary/10 text-default ring-0', icon: 'text-primary' }
+          class: {
+            root: 'bg-[color-mix(in_srgb,var(--ui-primary)_9%,var(--ui-bg))] text-default ring-0',
+            icon: 'text-primary'
+          }
         },
         {
           color: 'primary',
           variant: 'outline',
-          class: { root: 'bg-primary/10 text-default ring-0', icon: 'text-primary' }
+          class: {
+            root: 'bg-[color-mix(in_srgb,var(--ui-primary)_9%,var(--ui-bg))] text-default ring-0',
+            icon: 'text-primary'
+          }
         },
         {
           color: 'success',
           variant: 'soft',
-          class: { root: 'bg-success/10 text-default ring-0', icon: 'text-success' }
+          class: {
+            root: 'bg-[color-mix(in_srgb,var(--ui-success)_9%,var(--ui-bg))] text-default ring-0',
+            icon: 'text-success'
+          }
         },
         {
           color: 'success',
           variant: 'subtle',
-          class: { root: 'bg-success/10 text-default ring-0', icon: 'text-success' }
+          class: {
+            root: 'bg-[color-mix(in_srgb,var(--ui-success)_9%,var(--ui-bg))] text-default ring-0',
+            icon: 'text-success'
+          }
         },
         {
           color: 'success',
           variant: 'outline',
-          class: { root: 'bg-success/10 text-default ring-0', icon: 'text-success' }
+          class: {
+            root: 'bg-[color-mix(in_srgb,var(--ui-success)_9%,var(--ui-bg))] text-default ring-0',
+            icon: 'text-success'
+          }
         },
         {
           color: 'info',
           variant: 'soft',
-          class: { root: 'bg-info/10 text-default ring-0', icon: 'text-info' }
+          class: {
+            root: 'bg-[color-mix(in_srgb,var(--ui-info)_9%,var(--ui-bg))] text-default ring-0',
+            icon: 'text-info'
+          }
         },
         {
           color: 'info',
           variant: 'subtle',
-          class: { root: 'bg-info/10 text-default ring-0', icon: 'text-info' }
+          class: {
+            root: 'bg-[color-mix(in_srgb,var(--ui-info)_9%,var(--ui-bg))] text-default ring-0',
+            icon: 'text-info'
+          }
         },
         {
           color: 'info',
           variant: 'outline',
-          class: { root: 'bg-info/10 text-default ring-0', icon: 'text-info' }
+          class: {
+            root: 'bg-[color-mix(in_srgb,var(--ui-info)_9%,var(--ui-bg))] text-default ring-0',
+            icon: 'text-info'
+          }
         },
         {
           color: 'warning',
           variant: 'soft',
-          class: { root: 'bg-warning/10 text-default ring-0', icon: 'text-warning' }
+          class: {
+            root: 'bg-[color-mix(in_srgb,var(--ui-warning)_9%,var(--ui-bg))] text-default ring-0',
+            icon: 'text-warning'
+          }
         },
         {
           color: 'warning',
           variant: 'subtle',
-          class: { root: 'bg-warning/10 text-default ring-0', icon: 'text-warning' }
+          class: {
+            root: 'bg-[color-mix(in_srgb,var(--ui-warning)_9%,var(--ui-bg))] text-default ring-0',
+            icon: 'text-warning'
+          }
         },
         {
           color: 'warning',
           variant: 'outline',
-          class: { root: 'bg-warning/10 text-default ring-0', icon: 'text-warning' }
+          class: {
+            root: 'bg-[color-mix(in_srgb,var(--ui-warning)_9%,var(--ui-bg))] text-default ring-0',
+            icon: 'text-warning'
+          }
         },
         {
           color: 'error',
           variant: 'soft',
-          class: { root: 'bg-error/10 text-default ring-0', icon: 'text-error' }
+          class: {
+            root: 'bg-[color-mix(in_srgb,var(--ui-error)_9%,var(--ui-bg))] text-default ring-0',
+            icon: 'text-error'
+          }
         },
         {
           color: 'error',
           variant: 'subtle',
-          class: { root: 'bg-error/10 text-default ring-0', icon: 'text-error' }
+          class: {
+            root: 'bg-[color-mix(in_srgb,var(--ui-error)_9%,var(--ui-bg))] text-default ring-0',
+            icon: 'text-error'
+          }
         },
         {
           color: 'error',
           variant: 'outline',
-          class: { root: 'bg-error/10 text-default ring-0', icon: 'text-error' }
+          class: {
+            root: 'bg-[color-mix(in_srgb,var(--ui-error)_9%,var(--ui-bg))] text-default ring-0',
+            icon: 'text-error'
+          }
         },
         {
           color: 'neutral',
           variant: 'soft',
-          class: { root: 'bg-elevated/50 text-default ring-0' }
+          class: { root: 'bg-muted text-default ring-0' }
         },
         {
           color: 'neutral',
           variant: 'subtle',
-          class: { root: 'bg-elevated/50 text-default ring-0' }
+          class: { root: 'bg-muted text-default ring-0' }
         },
         {
           color: 'neutral',
           variant: 'outline',
-          class: { root: 'bg-elevated/50 text-default ring-0' }
+          class: { root: 'bg-muted text-default ring-0' }
         }
       ]
     },

@@ -80,7 +80,7 @@
               {{ t('card_running') }}
             </div>
             <div v-else class="text-success flex items-center gap-1">
-              <UIcon name="i-heroicons-check" class="w-3 h-3" />
+              <UIcon name="i-ph-check-bold" class="w-3 h-3" />
               {{ t('card_done') }}
             </div>
           </div>

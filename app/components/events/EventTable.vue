@@ -104,7 +104,7 @@
                   {{ t('table_running') }}
                 </span>
                 <span v-else class="text-success flex items-center gap-1 text-xs">
-                  <UIcon name="i-heroicons-check-circle" class="w-4 h-4" />
+                  <UIcon name="i-ph-check-circle-bold" class="w-4 h-4" />
                   {{ t('table_done') }}
                 </span>
               </td>
