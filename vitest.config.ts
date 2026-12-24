@@ -2,10 +2,21 @@ import { defineVitestConfig } from '@nuxt/test-utils/config'
 import { defineConfig } from 'vitest/config'
 import type { UserConfigFnPromise } from 'vitest/config'
 import type { InlineConfig } from 'vitest/node'
+import { mkdtempSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
 import path from 'path'
 import { fileURLToPath } from 'url'
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url))
+
+// Loading the Nuxt config makes @nuxt/content rebuild its SQLite database, which
+// starts by dropping the tables. Each run gets its own, so it cannot empty the one
+// that another test run or a dev server is using in this checkout.
+const contentDir = mkdtempSync(path.join(tmpdir(), 'vitest-content-'))
+process.on('exit', () => rmSync(contentDir, { recursive: true, force: true }))
+const contentOverrides = {
+  _localDatabase: { type: 'sqlite', filename: path.join(contentDir, 'contents.sqlite') }
+}
 
 const nuxtConfig = defineVitestConfig({
   plugins: [
@@ -46,6 +57,7 @@ const nuxtConfig = defineVitestConfig({
   },
   test: {
     environment: 'node',
+    environmentOptions: { nuxt: { overrides: { content: contentOverrides } } },
     pool: 'threads',
     globals: true,
     // Unbundled, date-fns is ~300 ES modules that every isolated test file loads
