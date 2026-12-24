@@ -65,6 +65,7 @@ describe('labelTargetUnits', () => {
     ['heartRate', { value: 80 }, 'at 80% of max HR', { units: 'HR', value: 0.8 }],
     ['heartRate', { value: 110 }, 'below 110 bpm', { units: 'bpm', value: 110 }],
     ['power', { value: 95 }, '3x8 min at 95% with 4 min easy', { units: '%', value: 95 }],
+    ['power', { value: 95 }, '95 percent of your FTP', { units: '%', value: 95 }],
     ['power', { value: 95 }, '95% FTP (95% LTHR)', { units: '%', value: 95 }],
     ['heartRate', { value: 95 }, '95% FTP (95% LTHR)', { units: 'LTHR', value: 95 }],
     ['heartRate', { value: 85 }, '85% (of max HR)', { units: 'HR', value: 0.85 }]
@@ -86,6 +87,12 @@ describe('labelTargetUnits', () => {
     ['power', { value: 90 }, '90% (of max HR)'],
     ['power', { value: 5 }, 'climb at 5% grade'],
     ['power', { value: 4 }, 'at 4 W/kg'],
+    ['power', { value: 4 }, '4 W per kg'],
+    ['power', { value: 4 }, '4 W·kg-1'],
+    ['power', { value: 100 }, 'MAP intervals at 100%'],
+    ['power', { value: 85 }, 'Puls bei 85%'],
+    ['power', { value: 220 }, 'Sprint at 220% effort'],
+    ['heartRate', { value: 85 }, '85% of max heart rate reserve'],
     ['power', { value: 60 }, 'Cadence 60 w/ 95% FTP'],
     ['power', { value: 95 }, '4 min at 95% FTP, 2 min at 95 W'],
     ['power', { range: range(88, 95) }, 'at 94-95 w'],
@@ -95,6 +102,13 @@ describe('labelTargetUnits', () => {
     ['heartRate', { value: 85 }, '85% heart rate']
   ])('still refuses %s %o with the text "%s"', (metric, target, description) => {
     expect(labelTargetUnits({ steps: [{ [metric]: target, description }] })).toContain(
+      'no known units'
+    )
+  })
+
+  it('does not read a number of the other metric from the parent', () => {
+    const child = { power: { value: 85 }, name: '85% of max HR' }
+    expect(labelTargetUnits({ steps: [{ name: 'Main set at 85%', steps: [child] }] })).toContain(
       'no known units'
     )
   })

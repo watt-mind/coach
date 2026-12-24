@@ -32,23 +32,29 @@ function unitLabel(metric: Metric, { units, mode }: Record<string, any>) {
 }
 
 const FTP_WORDS = /^(ftp|threshold power)\b/
-const LTHR_WORDS = /^(lthr|(lactate )?threshold (hr|heart rate))\b/
-const MAX_HR_WORDS = /^(hr ?max|max(imum|imal)? (hr|heart rate))\b/
+const LTHR_WORDS = /^(lthr|(lactate )?threshold (hr|heart rate))\b(?!\s*reserve)/
+const MAX_HR_WORDS = /^(hr ?max|max(imum|imal)? (hr|heart rate))\b(?!\s*reserve)/
 /** What can follow a percentage that doesn't say what it is a percentage of. */
 const BARE_PERCENT = /^($|[-,;.)/]|(with|w\/|for|then|and)(?!\w))/
-const OTHER_PERCENT = /\b(hr|hrr|lthr|heart|pulse|pace|cadence|rpm|grade|gradient|incline|slope)\b/i
+/** Words, in the languages of the app, that show that a bare percentage isn't one of FTP. */
+const OTHER_PERCENT =
+  /\b(hr|hrr|lthr|map|vo2|max|cadence|rpm|grade|gradient|incline|slope|climb|hill|pace|fc|fcm)|heart|puls|frequen|fréquence|herz|cardi|steig|pente|pendi|emelk|reserv|心|脈|脉|坡|勾配/i
 
 /**
  * The unit that stands next to the numbers of a target in the text of its step, as in "8 min at
- * 95% FTP". Null when the text doesn't mention them for this metric, '' when it isn't clear.
+ * 95% FTP". Null when the text doesn't mention them, '' when it isn't clear.
  */
 function unitFromText(metric: Metric, text: string, numbers: number[]): string | null {
   const [lowest, highest] = [Math.min(...numbers), Math.max(...numbers)]
   const number = String(highest).replace('.', '\\.')
   const matches = text.matchAll(
-    new RegExp(`(?<![\\d.,])${number}\\s*(%|w(?:atts?)?\\b(?!\\s*/)|bpm\\b)`, 'gi')
+    new RegExp(
+      `(?<![\\d.,])${number}\\s*(%|percent\\b|w(?:atts?)?\\b(?!\\s*(?:/|per\\b|[·.*]?\\s*kg))|bpm\\b)`,
+      'gi'
+    )
   )
   const found = new Set<string>()
+  let isOtherMetric = false
   for (const match of matches) {
     const rangeStart = /([\d.]+)\s*%?\s*(?:-|–|to)\s*$/.exec(text.slice(0, match.index))
     if (rangeStart && lowest !== highest && Number(rangeStart[1]) !== lowest) {
@@ -56,8 +62,9 @@ function unitFromText(metric: Metric, text: string, numbers: number[]): string |
       continue
     }
     const unit = match[1]!.toLowerCase()
-    if (unit !== '%') {
+    if (unit !== '%' && unit !== 'percent') {
       if ((unit === 'bpm') === (metric === 'heartRate')) found.add(unit)
+      else isOtherMetric = true
       continue
     }
     const rest = text
@@ -66,16 +73,19 @@ function unitFromText(metric: Metric, text: string, numbers: number[]): string |
       .replace(/^\s*\(?\s*(of )?((your|my|the) )?/, '')
     if (FTP_WORDS.test(rest)) {
       if (metric === 'power') found.add('%')
+      else isOtherMetric = true
     } else if (LTHR_WORDS.test(rest)) {
       if (metric === 'heartRate') found.add('LTHR')
+      else isOtherMetric = true
     } else if (MAX_HR_WORDS.test(rest)) {
       if (metric === 'heartRate') found.add('max')
+      else isOtherMetric = true
     } else {
-      const isBare = BARE_PERCENT.test(rest) && !OTHER_PERCENT.test(text)
+      const isBare = highest >= 40 && BARE_PERCENT.test(rest) && !OTHER_PERCENT.test(text)
       found.add(metric === 'power' && isBare ? '%' : '')
     }
   }
-  if (found.size === 0) return null
+  if (found.size === 0) return isOtherMetric ? '' : null
   return found.size === 1 ? [...found][0]! : ''
 }
 
@@ -133,9 +143,9 @@ export function labelStepTargetUnits(step: any, texts: string[] = []): string | 
     )
     if (numbers.length === 0) continue
     const highest = Math.max(...numbers)
-    let label: string | null = unitLabel(metric, target) || null
+    let label = unitLabel(metric, target) || null
     for (const text of texts) label ??= unitFromText(metric, text, numbers)
-    const units = canonicalUnits(metric, label ?? '', highest)
+    const units = label === '' ? null : canonicalUnits(metric, label ?? '', highest)
     if (units) {
       target.units = units
       delete target.mode

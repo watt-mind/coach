@@ -548,21 +548,29 @@ function buildWellnessMetricsFallback(payload: any): string | null {
 
 const WORKOUT_STRUCTURE_TOOL = /^adjust_planned_workout$|planned_workout_structure$/
 
+/** What a tool call was about, to tell a repaired step from a change of something else. */
+function getChangedItem(args: any): string {
+  const { workout_id, id, item_id, meal_id, recommendation_id, ticket_id, date } = args ?? {}
+  return String(
+    workout_id ?? id ?? item_id ?? meal_id ?? recommendation_id ?? ticket_id ?? date ?? ''
+  )
+}
+
 function buildMutationConfirmation(toolResults: any[]): string | null {
   let confirmation: string | null = null
-  let failed: Array<{ toolName: string; workoutId?: string }> = []
+  let failed: Array<{ toolName: string; item: string }> = []
   for (const toolResult of toolResults) {
     const toolName = toolResult?.toolName || toolResult?.name || ''
     if (!isMutatingChatTool(toolName)) continue
-    const workoutId = toolResult?.args?.workout_id
+    const item = getChangedItem(toolResult?.args)
     if (!isSuccessfulToolResult(toolResult)) {
-      failed.push({ toolName, workoutId })
+      failed.push({ toolName, item })
       continue
     }
     // A failed step counts as repaired by the same tool, or by another one that writes the structure
     failed = failed.filter(
       (failure) =>
-        failure.workoutId !== workoutId ||
+        failure.item !== item ||
         (failure.toolName !== toolName &&
           !(WORKOUT_STRUCTURE_TOOL.test(failure.toolName) && WORKOUT_STRUCTURE_TOOL.test(toolName)))
     )

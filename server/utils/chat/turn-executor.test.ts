@@ -726,6 +726,21 @@ describe('write repair prompt helpers', () => {
   })
 
   describe('with a change that failed', () => {
+    it('still names a refused workout when one on another day was created', () => {
+      const create = (date: string, success: boolean) => ({
+        toolName: 'create_planned_workout',
+        args: { date },
+        result: success ? { message: 'Created.', success } : { error: 'Refused.', success }
+      })
+      const results = [create('2026-01-06', false), create('2026-01-08', true)]
+      expect(buildEmptyResponseFallbackFromToolResults(results)).toContain(
+        'reported an error: create planned workout'
+      )
+      expect(
+        buildEmptyResponseFallbackFromToolResults([...results, create('2026-01-06', true)])
+      ).toBe('Created.')
+    })
+
     const call = (toolName: string, workoutId: string | undefined, success: boolean) => ({
       toolName,
       args: workoutId ? { workout_id: workoutId } : {},
