@@ -127,6 +127,14 @@ async function notifyAccessEnded(
   }
 }
 
+/** P2034 from Prisma's own queries, P2010 with the Postgres code from raw ones. */
+function isDeadlock(error: any): boolean {
+  return (
+    error?.code === 'P2034' ||
+    (error?.code === 'P2010' && JSON.stringify(error.meta ?? {}).includes('40P01'))
+  )
+}
+
 /**
  * Links a provider account that confirms `verifiedEmail` for its user, and records that.
  *
@@ -141,7 +149,7 @@ export async function linkConfirmingAccount(
   { verifiedEmail, hasSession }: { verifiedEmail: string; hasSession: boolean }
 ) {
   const { userId } = account
-  const { linked, ended } = await prisma.$transaction(async (tx) => {
+  const confirmAndLink = async (tx: Prisma.TransactionClient) => {
     const confirm = (emailOwnershipConfirmed: false | null) =>
       tx.user.updateMany({
         where: { id: userId, email: verifiedEmail, emailOwnershipConfirmed },
@@ -207,6 +215,13 @@ export async function linkConfirmingAccount(
       }
     }
     return { linked: await tx.account.create({ data: account }), ended }
+  }
+
+  // The user row can be held for a while, by a plan being saved for example.
+  const run = () => prisma.$transaction(confirmAndLink, { timeout: 45_000 })
+  const { linked, ended } = await run().catch((error) => {
+    if (!isDeadlock(error)) throw error
+    return run()
   })
 
   if (ended) {

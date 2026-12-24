@@ -750,6 +750,15 @@ describe('provider callback', () => {
         expect(rows.users).toHaveLength(1)
       })
 
+      it('tries once more when the reset is chosen as a deadlock victim', async () => {
+        expect(await visit('intervals')).toBe('/dashboard')
+        h.prisma.$transaction.mockRejectedValueOnce(
+          Object.assign(new Error('deadlock'), { code: 'P2034' })
+        )
+        expect(await visit('google')).toBe('/dashboard')
+        expect(rows.accounts.map((row) => row.provider)).toEqual(['intervals', 'google'])
+      })
+
       it('stays refused after a disconnect until it is connected from a session', async () => {
         const session = await signUpThenOwnerSignsIn('intervals')
         const [integration] = rows.integrations

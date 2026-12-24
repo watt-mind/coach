@@ -569,12 +569,12 @@
               h(
                 'div',
                 { class: 'mt-3 text-lg font-semibold text-white' },
-                defaultText(step.id, 'title', step.title)
+                defaultText(step.id, 'title', step.title) || ''
               ),
               h(
                 'p',
                 { class: 'mt-3 text-sm leading-6 text-slate-300' },
-                defaultText(step.id, 'description', step.description)
+                defaultText(step.id, 'description', step.description) || ''
               )
             ])
           )

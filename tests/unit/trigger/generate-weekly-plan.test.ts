@@ -518,6 +518,16 @@ describe('generateWeeklyPlan task', () => {
       expect(generateStructuredAnalysis).not.toHaveBeenCalled()
     })
 
+    it('skips a week that was deleted before the run started', async () => {
+      const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+      vi.mocked(prisma.trainingWeek.findUnique).mockResolvedValue(null)
+
+      await expect(
+        runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1' })
+      ).resolves.toMatchObject({ skipped: true })
+      expect(generateStructuredAnalysis).not.toHaveBeenCalled()
+    })
+
     it('saves workouts for an athlete without any plan', async () => {
       const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
       vi.mocked(generateStructuredAnalysis).mockResolvedValue({ days: compliantDays } as any)

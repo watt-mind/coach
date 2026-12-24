@@ -260,9 +260,8 @@ export async function runGenerateWeeklyPlan(payload: {
         Math.round((trainingWeek.endDate.getTime() - trainingWeek.startDate.getTime()) / 86400000) +
         1
     } else {
-      logger.warn('trainingWeekId provided but not found, using payload dates', {
-        trainingWeekId
-      })
+      logger.warn('The planned week no longer exists, skipping generation', { trainingWeekId })
+      return PLAN_ENDED_RESULT
     }
   }
 
