@@ -3,79 +3,31 @@
     :class="[
       'p-4 sm:p-6 transition-colors',
       isBlueprint
-        ? 'bg-default/95 border border-default/80 rounded-xl shadow-sm'
+        ? 'bg-default border border-default rounded-xl shadow-sm'
         : 'bg-default rounded-xl shadow-sm border border-default'
     ]"
   >
     <div class="flex justify-between items-center mb-4">
       <h3 class="text-base font-semibold text-highlighted">{{ t('view_run_details') }}</h3>
-      <div class="flex gap-2">
-        <UButton
-          size="sm"
-          color="neutral"
-          variant="ghost"
-          icon="i-heroicons-eye"
-          @click="
-            () => {
-              void $emit('view')
-            }
-          "
-        >
-          {{ t('view_view') }}
-        </UButton>
-        <UButton
-          size="sm"
-          color="neutral"
-          variant="ghost"
-          icon="i-heroicons-adjustments-horizontal"
-          @click="
-            () => {
-              void $emit('adjust')
-            }
-          "
-        >
-          {{ t('view_adjust') }}
-        </UButton>
-        <UButton
-          size="sm"
-          color="neutral"
-          variant="ghost"
-          icon="i-heroicons-pencil-square"
-          :class="{ 'bg-primary-50 dark:bg-primary-900/20 text-primary': activeTab === 'edit' }"
-          @click="
-            () => {
-              activeTab = activeTab === 'edit' ? 'view' : 'edit'
-            }
-          "
-        >
-          {{ t('view_edit') }}
-        </UButton>
-        <UButton
-          size="sm"
-          color="neutral"
-          variant="ghost"
-          icon="i-heroicons-arrow-path"
-          :loading="generating"
-          @click="
-            () => {
-              void $emit('regenerate')
-            }
-          "
-        >
-          {{ t('detail_regenerate') }}
-        </UButton>
-      </div>
+      <WorkoutStructureActions
+        :editing="activeTab === 'edit'"
+        :generating="generating"
+        @view="$emit('view')"
+        @adjust="$emit('adjust')"
+        @edit="activeTab = activeTab === 'edit' ? 'view' : 'edit'"
+        @regenerate="$emit('regenerate')"
+      />
     </div>
 
     <!-- Summary Stats -->
     <div v-if="hasStructure" class="grid grid-cols-2 gap-4 mb-6">
       <div class="p-3 bg-muted rounded-lg">
         <div class="text-xs text-muted mb-1">{{ t('view_total_distance') }}</div>
-        <div class="text-xl font-bold">{{ distanceText(totalDistance) }}</div>
+        <div class="text-xl font-semibold">{{ distanceText(totalDistance) }}</div>
       </div>
       <div class="p-3 bg-muted rounded-lg">
         <div class="text-xs text-muted mb-1">{{ t('view_avg_intensity') }}</div>
-        <div class="text-xl font-bold">{{ Math.round(avgIntensity * 100) }}%</div>
+        <div class="text-xl font-semibold">{{ Math.round(avgIntensity * 100) }}%</div>
       </div>
     </div>
 
@@ -95,7 +47,7 @@
 
     <div
       v-else-if="structureDescription"
-      class="rounded-xl border border-default/70 bg-muted/10 p-4 text-sm text-muted"
+      class="rounded-xl border border-default bg-muted p-4 text-sm text-muted"
     >
       <div class="font-semibold text-highlighted">{{ t('view_guidance') }}</div>
       <p class="mt-2 leading-relaxed">{{ structureDescription }}</p>
@@ -105,6 +57,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import WorkoutStructureActions from '~/components/workouts/planned/StructureActions.vue'
 
   import WorkoutRunChart from '~/components/workouts/WorkoutRunChart.vue'
   import {

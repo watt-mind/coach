@@ -20,3 +20,7 @@ export function chartTypeLabel(value: string | null | undefined): string {
   if (value === 'mmp') return 'MMP'
   return enumLabel(value?.replace(/([a-z])([A-Z])/g, '$1 $2'))
 }
+
+/** Turn a stored activity type such as `VirtualRide` into words: `Virtual Ride`. */
+export const formatActivityType = (type?: string | null) =>
+  (type || '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2')

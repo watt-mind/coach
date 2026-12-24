@@ -71,18 +71,18 @@ const group = (id: string) => ({
   toDelete: []
 })
 async function merge() {
-  await click('Scan for Duplicates')
-  expect(wrapper.text()).toContain('Scanning for Duplicates...')
+  await click('Scan for duplicates')
+  expect(wrapper.text()).toContain('Scanning for duplicates...')
   await complete('scan', { duplicateGroups: [group('old')] })
-  await click('Merge 1 Groups')
-  expect(wrapper.text()).toContain('Merging Activities...')
+  await click('Merge 1 groups')
+  expect(wrapper.text()).toContain('Merging activities...')
 }
 it.each([undefined, 0])('preserves success for legacy/zero skips (%s)', async (groupsSkipped) => {
   await merge()
   await complete('merge', { workoutsKept: 2, workoutsDeleted: 3, groupsSkipped })
-  expect(wrapper.text()).toContain('Deduplication Complete')
+  expect(wrapper.text()).toContain('Deduplication complete')
   expect(wrapper.text()).toContain('Successfully merged 2 activities and marked 3 as duplicates.')
-  expect(wrapper.text()).not.toContain('Scan Again')
+  expect(wrapper.text()).not.toContain('Scan again')
   expect(wrapper.emitted('updated')).toHaveLength(1)
 })
 it.each([
@@ -91,7 +91,7 @@ it.each([
 ])('qualifies %s skips and scans fresh', async (groupsSkipped, workoutsKept, workoutsDeleted) => {
   await merge()
   await complete('merge', { groupsSkipped, workoutsKept, workoutsDeleted })
-  expect(wrapper.text()).toContain('Completed with Skipped Groups')
+  expect(wrapper.text()).toContain('Completed with skipped groups')
   expect(wrapper.text()).toContain(
     `${groupsSkipped} duplicate groups were skipped because records changed`
   )
@@ -99,14 +99,14 @@ it.each([
     `merged ${workoutsKept} activities and marked ${workoutsDeleted}`
   )
   expect(wrapper.emitted('updated')).toHaveLength(1)
-  await click('Scan Again')
+  await click('Scan again')
   expect(fetchMock).toHaveBeenLastCalledWith('/api/workouts/deduplicate', {
     method: 'POST',
     body: { dryRun: true }
   })
   expect(wrapper.text()).not.toContain('old')
   await complete('merge', { workoutsKept: 99 })
-  expect(wrapper.text()).toContain('Scanning for Duplicates...')
+  expect(wrapper.text()).toContain('Scanning for duplicates...')
   await complete('fresh', { duplicateGroups: [group('new'), group('new2')] })
-  expect(wrapper.text()).toContain('Merge 2 Groups')
+  expect(wrapper.text()).toContain('Merge 2 groups')
 })

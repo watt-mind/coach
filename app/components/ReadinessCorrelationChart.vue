@@ -1,25 +1,25 @@
 <template>
   <div class="readiness-correlation-chart">
     <div v-if="loading" class="flex justify-center items-center py-12">
-      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
+      <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
     </div>
 
     <div
       v-else-if="!chartData || !chartData.datasets[0] || chartData.datasets[0].data.length === 0"
       class="text-center py-12"
     >
-      <UIcon name="i-heroicons-chart-bar" class="w-12 h-12 mx-auto mb-4 text-dimmed" />
+      <UIcon name="i-ph-chart-bar-bold" class="w-12 h-12 mx-auto mb-4 text-dimmed" />
       <p class="text-toned">{{ t('correlation_empty') }}</p>
     </div>
 
     <div v-else class="space-y-6">
-      <div class="bg-default rounded-lg shadow p-4">
+      <div class="bg-default rounded-lg p-4">
         <div class="flex items-center justify-between mb-4">
           <h3 class="text-base font-semibold text-highlighted">
             {{ t('correlation_title') }}
           </h3>
           <UTooltip :text="t('correlation_tooltip')">
-            <UIcon name="i-heroicons-information-circle" class="w-4 h-4 text-dimmed" />
+            <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed" />
           </UTooltip>
         </div>
         <div style="height: 300px">
@@ -31,6 +31,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Scatter } from 'vue-chartjs'
   import {
@@ -88,12 +89,11 @@
           data: correlationData.value.points,
           backgroundColor: (context: any) => {
             const val = context.raw?.x
-            if (val >= 67) return '#10b981' // Green
-            if (val >= 34) return '#f59e0b' // Yellow
-            return '#ef4444' // Red
+            if (val >= 67) return chartColors.green // Green
+            if (val >= 34) return chartColors.amber // Yellow
+            return chartColors.red // Red
           },
-          borderColor: 'rgba(0,0,0,0.1)',
-          borderWidth: 1,
+          borderWidth: 0,
           pointRadius: 6,
           pointHoverRadius: 8
         }
@@ -125,30 +125,21 @@
       x: {
         title: {
           display: true,
-          text: t.value('correlation_axis_recovery'),
-          color: 'rgb(107, 114, 128)'
+          text: t.value('correlation_axis_recovery')
         },
         min: 0,
         max: 100,
         grid: {
           display: false
         },
-        ticks: {
-          color: 'rgb(107, 114, 128)'
-        }
+        ticks: {}
       },
       y: {
         title: {
           display: true,
-          text: t.value('correlation_axis_stress'),
-          color: 'rgb(107, 114, 128)'
+          text: t.value('correlation_axis_stress')
         },
-        grid: {
-          color: 'rgba(128, 128, 128, 0.1)'
-        },
-        ticks: {
-          color: 'rgb(107, 114, 128)'
-        },
+        ticks: {},
         beginAtZero: true
       }
     }

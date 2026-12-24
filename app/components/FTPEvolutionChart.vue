@@ -1,150 +1,58 @@
 <template>
-  <div class="ftp-evolution-chart h-full w-full">
-    <div v-if="loading" class="flex justify-center items-center h-full min-h-[400px]">
-      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 animate-spin text-primary" />
-    </div>
+  <div class="ftp-evolution-chart w-full">
+    <USkeleton v-if="loading" class="h-20 w-full" />
 
-    <div v-else-if="error" class="flex items-center justify-center h-full min-h-[400px]">
-      <p class="text-red-600 dark:text-red-400 font-semibold text-xs">
-        {{ error }}
-      </p>
-    </div>
+    <p v-else-if="error" class="py-4 text-center text-sm font-medium text-error">{{ error }}</p>
 
-    <div v-else-if="ftpData" class="h-full flex flex-col">
-      <div
-        v-if="ftpData.data.length === 0"
-        class="flex items-center justify-center h-full min-h-[400px] bg-muted/50 rounded-xl border border-dashed border-default"
+    <p v-else-if="!ftpData?.data.length" class="py-4 text-sm text-muted">{{ t('ftp_no_data') }}</p>
+
+    <div v-else class="space-y-3">
+      <p class="text-2xl font-semibold tabular-nums text-highlighted">{{ statement }}</p>
+
+      <p v-if="warning" class="max-w-prose text-sm" :class="warning.class">{{ warning.text }}</p>
+
+      <dl v-if="hasMoved" class="grid grid-cols-3 gap-3 sm:max-w-md">
+        <div v-for="stat in stats" :key="stat.label">
+          <dt class="text-sm text-muted">{{ stat.label }}</dt>
+          <dd class="text-2xl font-semibold tabular-nums text-highlighted">
+            {{ stat.value || '–' }} <span class="text-sm font-normal text-muted">W</span>
+          </dd>
+        </div>
+      </dl>
+
+      <UButton
+        v-else
+        color="neutral"
+        variant="ghost"
+        size="sm"
+        class="-ml-2"
+        :trailing-icon="showHistory ? 'i-ph-caret-up-bold' : 'i-ph-caret-down-bold'"
+        :aria-expanded="showHistory"
+        @click="showHistory = !showHistory"
       >
-        <div class="text-center">
-          <UIcon
-            name="i-heroicons-bolt-slash"
-            class="w-8 h-8 mx-auto mb-3 text-dimmed opacity-50"
-          />
-          <p class="text-muted font-medium text-xs">
-            {{ t('ftp_no_data') }}
-          </p>
-        </div>
-      </div>
+        {{ t('ftp_show_history') }}
+      </UButton>
 
-      <div v-else class="space-y-8">
-        <!-- Summary Stats -->
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-          <div class="bg-muted/50 rounded-xl p-3 sm:p-4 border border-default">
-            <div class="text-xs font-medium text-muted mb-1">
-              {{ t('ftp_current') }}
-            </div>
-            <div class="text-xl sm:text-2xl font-bold text-highlighted tracking-tight">
-              {{ ftpData.summary.currentFTP || '-'
-              }}<span class="text-xs ml-1 text-muted font-medium">W</span>
-            </div>
-          </div>
-
-          <div class="bg-muted/50 rounded-xl p-3 sm:p-4 border border-default">
-            <div class="text-xs font-medium text-muted mb-1">
-              {{ t('ftp_peak') }}
-            </div>
-            <div class="text-xl sm:text-2xl font-bold text-highlighted tracking-tight">
-              {{ ftpData.summary.peakFTP || '-'
-              }}<span class="text-xs ml-1 text-muted font-medium">W</span>
-            </div>
-          </div>
-
-          <div class="bg-muted/50 rounded-xl p-3 sm:p-4 border border-default">
-            <div class="text-xs font-medium text-muted mb-1">
-              {{ t('ftp_floor') }}
-            </div>
-            <div class="text-xl sm:text-2xl font-bold text-highlighted tracking-tight">
-              {{ ftpData.summary.startingFTP || '-'
-              }}<span class="text-xs ml-1 text-muted font-medium">W</span>
-            </div>
-          </div>
-
-          <div class="bg-muted/50 rounded-xl p-3 sm:p-4 border border-default">
-            <div class="text-xs font-medium text-muted mb-1">
-              {{ t('ftp_delta') }}
-            </div>
-            <div
-              class="text-xl sm:text-2xl font-bold tracking-tight"
-              :class="ftpData.summary.improvement >= 0 ? 'text-emerald-500' : 'text-red-500'"
-            >
-              {{
-                ftpData.summary.improvement !== null
-                  ? (ftpData.summary.improvement > 0 ? '+' : '') + ftpData.summary.improvement + '%'
-                  : '-'
-              }}
-            </div>
-          </div>
-        </div>
-
-        <!-- Chart -->
-        <div class="flex-1 min-h-[300px] relative">
+      <template v-if="hasMoved || showHistory">
+        <div class="relative h-52 sm:h-72">
           <Line
             :key="`ftp-evolution-${chartSettings.smooth}-${chartSettings.yScale}`"
             :data="chartData"
             :options="chartOptions"
             :plugins="[ChartDataLabels]"
-            :height="300"
           />
         </div>
-
-        <div v-if="ftpData.freshness" class="rounded-xl border px-4 py-3" :class="freshnessClasses">
-          <div class="flex items-center gap-2">
-            <UIcon name="i-heroicons-shield-exclamation" class="size-4" />
-            <p class="text-xs font-semibold">
-              {{ t('ftp_freshness', { state: freshnessLabel }) }}
-            </p>
-          </div>
-          <p class="mt-1 text-2xs leading-relaxed font-medium">
-            {{ ftpData.freshness.message }}
-            <span v-if="typeof ftpData.freshness.daysSinceValidation === 'number'">
-              {{ t('ftp_last_validation', { days: ftpData.freshness.daysSinceValidation }) }}
-            </span>
-          </p>
-        </div>
-
-        <div
-          v-if="ftpData?.context?.isConfiguredFlat"
-          class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-200"
-        >
-          <div class="flex items-center gap-2">
-            <UIcon name="i-heroicons-exclamation-triangle" class="size-4" />
-            <p class="text-xs font-semibold">
-              {{ t('ftp_plateau_title') }}
-            </p>
-          </div>
-          <p class="mt-1 text-2xs leading-relaxed font-medium">
-            {{
-              typeof ftpData?.context?.daysSinceConfiguredChange === 'number'
-                ? t('ftp_plateau_text_days', { days: ftpData.context.daysSinceConfiguredChange })
-                : t('ftp_plateau_text')
-            }}
-          </p>
-        </div>
-
-        <!-- Info Section -->
-        <div
-          class="p-4 bg-primary-50 dark:bg-primary-950/10 rounded-xl border border-primary-100 dark:border-primary-900/50"
-        >
-          <h4
-            class="text-sm font-semibold text-primary-600 dark:text-primary-400 mb-1 flex items-center gap-2"
-          >
-            <UIcon name="i-heroicons-information-circle" class="size-3.5" />
-            {{ t('ftp_info_title') }}
-          </h4>
-          <p
-            class="text-2xs text-primary-800/80 dark:text-primary-200/60 leading-relaxed font-medium"
-          >
-            {{ t('ftp_info_text') }}
-          </p>
-        </div>
-      </div>
+        <p class="max-w-prose text-sm text-muted">{{ t('ftp_info_text') }}</p>
+      </template>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+  import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { Line } from 'vue-chartjs'
   import { useTranslate } from '@tolgee/vue'
+  import { formatDateUTC } from '~/composables/useFormat'
   import { ChartDataLabels } from '~/utils/chart-data-labels'
   import {
     Chart as ChartJS,
@@ -242,7 +150,7 @@
             : 0,
         pointHoverRadius: 6,
         pointBackgroundColor: freshnessColor.value,
-        pointBorderColor: theme.isDark.value ? '#111827' : '#fff',
+        pointBorderColor: theme.colors.value.chartTooltip.backgroundColor,
         pointBorderWidth: 2,
         tension: chartSettings.value.smooth ? 0.35 : 0,
         fill: false,
@@ -254,14 +162,14 @@
       datasets.push({
         label: t.value('ftp_dataset_estimated'),
         data: labels.map((label: string) => estimatedMap.get(label) ?? null),
-        borderColor: theme.isDark.value ? 'rgba(16, 185, 129, 0.95)' : '#10b981',
+        borderColor: chartColors.green,
         backgroundColor: 'transparent',
         borderWidth: 2,
         borderDash: [6, 4],
         pointRadius: 2,
         pointHoverRadius: 5,
-        pointBackgroundColor: theme.isDark.value ? 'rgba(16, 185, 129, 0.95)' : '#10b981',
-        pointBorderColor: theme.isDark.value ? '#111827' : '#fff',
+        pointBackgroundColor: chartColors.green,
+        pointBorderColor: theme.colors.value.chartTooltip.backgroundColor,
         pointBorderWidth: 1.5,
         tension: chartSettings.value.smooth ? 0.35 : 0,
         fill: false,
@@ -270,7 +178,8 @@
     }
 
     return {
-      labels,
+      // The API names months in English ("Aug 2026").
+      labels: labels.map((label: string) => formatDateUTC(`1 ${label} UTC`, 'MMM yyyy') || label),
       datasets
     }
   })
@@ -283,26 +192,47 @@
     return theme.colors.value.get('blue', 500)
   })
 
-  const freshnessLabel = computed(() => {
-    const state = ftpData.value?.freshness?.state
-    if (state === 'fresh') return t.value('ftp_state_fresh')
-    if (state === 'aging') return t.value('ftp_state_aging')
-    if (state === 'stale') return t.value('ftp_state_stale')
-    return state
+  const showHistory = ref(false)
+
+  const hasMoved = computed(() => {
+    const { currentFTP, startingFTP, peakFTP } = ftpData.value?.summary ?? {}
+    return currentFTP !== startingFTP || peakFTP !== startingFTP
   })
 
-  const freshnessClasses = computed(() => {
-    const state = ftpData.value?.freshness?.state
-    if (state === 'fresh') {
-      return 'bg-blue-50 text-blue-900 border-blue-200 dark:bg-blue-950/20 dark:text-blue-200 dark:border-blue-900/40'
+  const statement = computed(() => {
+    const summary = ftpData.value?.summary ?? {}
+    const ftp = summary.currentFTP ?? '–'
+    const days = ftpData.value?.context?.daysSinceConfiguredChange
+    if (ftpData.value?.context?.isConfiguredFlat && typeof days === 'number') {
+      return t.value('ftp_statement_unchanged_days', { ftp, days })
     }
-    if (state === 'aging') {
-      return 'bg-amber-50 text-amber-900 border-amber-200 dark:bg-amber-950/20 dark:text-amber-200 dark:border-amber-900/40'
+    const change = Math.round((summary.improvement ?? 0) * 10) / 10
+    if (change > 0) return t.value('ftp_statement_up', { ftp, change })
+    if (change < 0) return t.value('ftp_statement_down', { ftp, change: Math.abs(change) })
+    return t.value('ftp_statement_same', { ftp })
+  })
+
+  const stats = computed(() => [
+    { label: t.value('ftp_current'), value: ftpData.value?.summary.currentFTP },
+    { label: t.value('ftp_peak'), value: ftpData.value?.summary.peakFTP },
+    { label: t.value('ftp_floor'), value: ftpData.value?.summary.startingFTP }
+  ])
+
+  // One line, and only when the value needs checking.
+  const warning = computed(() => {
+    const freshness = ftpData.value?.freshness
+    if (!freshness || freshness.state === 'fresh') return null
+    let text = freshness.message
+    if (freshness.state === 'aging') text = t.value('ftp_message_aging')
+    if (freshness.state === 'stale') text = t.value('ftp_message_stale')
+    if (freshness.state === 'unknown') text = t.value('ftp_message_unknown')
+    if (typeof freshness.daysSinceValidation === 'number') {
+      text = `${text} ${t.value('ftp_last_validation', { days: freshness.daysSinceValidation })}`
     }
-    if (state === 'stale') {
-      return 'bg-red-50 text-red-900 border-red-200 dark:bg-red-950/20 dark:text-red-200 dark:border-red-900/40'
-    }
-    return 'bg-muted/40 text-highlighted border-default'
+    let tone = 'text-muted'
+    if (freshness.state === 'aging') tone = 'text-warning'
+    if (freshness.state === 'stale') tone = 'text-error'
+    return { text, class: tone }
   })
 
   // Chart options
@@ -317,8 +247,7 @@
         display: true,
         position: 'bottom' as const,
         labels: {
-          color: '#94a3b8',
-          font: { size: 10, weight: 'bold' as const },
+          font: { size: 12, weight: 500 },
           usePointStyle: true,
           boxWidth: 6,
           padding: 20
@@ -336,22 +265,16 @@
 
           return true
         },
-        color: '#94a3b8',
         align: 'top' as const,
         anchor: 'end' as const,
         offset: 8,
-        font: { size: 10, weight: 'bold' as const },
+        font: { size: 12, weight: 500 },
         formatter: (value: any) => `${value}W`
       },
       tooltip: {
-        backgroundColor: theme.isDark.value ? '#111827' : '#ffffff',
-        titleColor: theme.isDark.value ? '#f3f4f6' : '#111827',
-        bodyColor: theme.isDark.value ? '#d1d5db' : '#374151',
-        borderColor: theme.isDark.value ? '#374151' : '#e5e7eb',
-        borderWidth: 1,
-        padding: 12,
-        titleFont: { size: 12, weight: 'bold' as const },
-        bodyFont: { size: 11 },
+        ...theme.colors.value.chartTooltip,
+        titleFont: { size: 12, weight: 500 },
+        bodyFont: { size: 12 },
         displayColors: true,
         callbacks: {
           label: function (context: any) {
@@ -367,8 +290,7 @@
           display: false
         },
         ticks: {
-          color: '#94a3b8',
-          font: { size: 10, weight: 'bold' as const },
+          font: { size: 12, weight: 500 },
           autoSkip: true,
           maxTicksLimit: 8
         },
@@ -379,12 +301,10 @@
         position: 'right' as const,
         min: chartSettings.value.yScale === 'fixed' ? chartSettings.value.yMin || 0 : undefined,
         grid: {
-          color: theme.isDark.value ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)',
           drawTicks: false
         },
         ticks: {
-          color: '#94a3b8',
-          font: { size: 10, weight: 'bold' as const },
+          font: { size: 12, weight: 500 },
           callback: (value: any) => `${value}W`,
           maxTicksLimit: 6
         },

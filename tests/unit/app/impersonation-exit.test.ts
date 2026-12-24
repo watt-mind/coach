@@ -119,7 +119,7 @@ async function mountLayout() {
       stubs: {
         // UDashboardSidebar provides the footer slot scope (collapsed). Render
         // both default and footer slots so the real stopImpersonation bindings
-        // (desktop button + mobile footer emit) stay mounted.
+        // (button in the account block + its emit) stay mounted.
         UDashboardSidebar: {
           template:
             '<div><slot name="header" :collapsed="false" /><slot :collapsed="false" /><slot name="footer" :collapsed="false" /></div>'
@@ -131,6 +131,9 @@ async function mountLayout() {
         UDropdownMenu: { template: '<div><slot /></div>' },
         UAvatar: { template: '<span />' },
         UTooltip: { template: '<div><slot /></div>' },
+        // The account block holds the real button; the navigation is not under test.
+        LayoutSidebarAccount: false,
+        LayoutSidebarNav: { template: '<nav />' },
         USeparator: { template: '<hr />' },
         UIcon: { template: '<span />' },
         UButton: {
@@ -212,13 +215,13 @@ describe('default layout impersonation exit (CW-851)', () => {
     expect(navigatedHref).toBe('/admin/users')
   })
 
-  it('mobile footer exit uses the same stop path and full-navigates', async () => {
+  it('account block event uses the same stop path and full-navigates', async () => {
     const wrapper = await mountLayout()
     const store = useUserStore()
     store.user = { id: 'athlete-1', email: 'athlete@example.com' } as any
     store.profile = { weightUnits: 'Pounds' } as any
 
-    const footer = wrapper.findComponent({ name: 'LayoutMobileSidebarFooter' })
+    const footer = wrapper.findComponent({ name: 'LayoutSidebarAccount' })
     footer.vm.$emit('stop-impersonation')
     await flushPromises()
     await nextTick()

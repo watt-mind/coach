@@ -59,7 +59,7 @@
         </template>
         <template #right>
           <UButton
-            icon="i-heroicons-arrow-path"
+            icon="i-ph-arrows-clockwise-bold"
             color="neutral"
             variant="solid"
             :loading="pending"

@@ -103,7 +103,7 @@
                 :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
                 color="neutral"
                 variant="ghost"
-                icon="i-heroicons-x-mark-20-solid"
+                icon="i-ph-x-bold"
                 class="-my-1"
                 @click="
                   () => {
@@ -149,7 +149,7 @@
               <UButton
                 :label="t('issues_form_cancel')"
                 color="neutral"
-                variant="ghost"
+                variant="outline"
                 @click="
                   () => {
                     isOpen = false

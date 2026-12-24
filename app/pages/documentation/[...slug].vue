@@ -65,14 +65,14 @@
       <div
         class="mt-16 pt-8 border-t border-gray-200 dark:border-gray-800 flex justify-between items-center"
       >
-        <UButton to="/documentation" color="neutral" variant="ghost" icon="i-lucide-arrow-left">{{
+        <UButton to="/documentation" color="neutral" variant="ghost" icon="i-ph-arrow-left-bold">{{
           t('docs_back_to_index')
         }}</UButton>
 
         <UButton
           variant="link"
           color="neutral"
-          icon="i-lucide-arrow-up"
+          icon="i-ph-arrow-up-bold"
           @click="
             () => {
               void scrollToTop()

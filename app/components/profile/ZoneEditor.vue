@@ -9,9 +9,9 @@
         <slot name="actions"></slot>
         <UButton
           size="xs"
-          color="primary"
-          variant="soft"
-          icon="i-lucide-plus"
+          color="neutral"
+          variant="outline"
+          icon="i-ph-plus-bold"
           @click="
             () => {
               void addZone()
@@ -23,10 +23,10 @@
     </div>
 
     <div
-      class="border rounded-lg divide-y border-default dark:divide-gray-800 overflow-hidden bg-default"
+      class="border rounded-lg divide-y border-default divide-default overflow-hidden bg-default"
     >
       <!-- Header -->
-      <div class="grid grid-cols-12 gap-2 bg-muted/50 p-2 text-xs font-medium text-muted">
+      <div class="grid grid-cols-12 gap-2 bg-muted p-2 text-xs font-medium text-muted">
         <div class="col-span-5 pl-1">{{ t('zones_header_name') }}</div>
         <div class="col-span-3">{{ t('zones_header_min', { unit: displayUnits || units }) }}</div>
         <div class="col-span-3">{{ t('zones_header_max', { unit: displayUnits || units }) }}</div>
@@ -44,11 +44,11 @@
       >
         <template #item="{ element: zone, index }">
           <div
-            class="grid grid-cols-12 gap-2 p-2 items-center group hover:bg-muted/30 transition-colors"
+            class="grid grid-cols-12 gap-2 p-2 items-center group hover:bg-muted transition-colors"
           >
             <div class="col-span-5 flex items-center gap-2">
               <UIcon
-                name="i-lucide-grip-vertical"
+                name="i-ph-dots-six-vertical-bold"
                 class="drag-handle w-4 h-4 text-dimmed cursor-move opacity-0 group-hover:opacity-100 transition-opacity"
               />
               <UInput
@@ -83,7 +83,7 @@
             <div class="col-span-1 flex justify-center">
               <UButton
                 :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
-                icon="i-lucide-trash-2"
+                icon="i-ph-trash-bold"
                 color="error"
                 variant="ghost"
                 size="xs"

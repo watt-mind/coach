@@ -14,10 +14,10 @@
           </div>
           <div class="flex shrink-0">
             <UButton
-              icon="i-heroicons-arrow-path"
+              icon="i-ph-arrows-clockwise-bold"
               size="sm"
-              variant="soft"
-              color="primary"
+              variant="outline"
+              color="neutral"
               :loading="autodetecting"
               :label="t('basic_personal_info_autodetect')"
               class="w-full sm:w-auto justify-center"
@@ -85,7 +85,7 @@
           </div>
           <UButton
             color="neutral"
-            variant="soft"
+            variant="outline"
             size="sm"
             class="w-full sm:w-auto justify-center"
             @click="
@@ -101,8 +101,8 @@
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div class="space-y-4">
-          <div class="grid grid-cols-3 gap-4">
-            <UFormField :label="t('basic_body_metrics_weight')" name="weight" class="col-span-2">
+          <div class="grid grid-cols-[minmax(0,1fr)_10rem] gap-4">
+            <UFormField :label="t('basic_body_metrics_weight')" name="weight">
               <UInput
                 id="profile-weight-input"
                 v-model.number="localProfile.weight"
@@ -133,8 +133,8 @@
           </UBadge>
         </div>
 
-        <div class="grid grid-cols-3 gap-4">
-          <UFormField :label="t('basic_body_metrics_height')" name="height" class="col-span-2">
+        <div class="grid grid-cols-[minmax(0,1fr)_8.5rem] gap-4">
+          <UFormField :label="t('basic_body_metrics_height')" name="height">
             <div v-if="localProfile.heightUnits === 'ft/in'" class="flex gap-2">
               <UInput
                 id="profile-height-ft-input"
@@ -374,7 +374,7 @@
     <!-- Login Methods Card -->
     <UCard :ui="profileSettingsCardUi">
       <template #header>
-        <div class="flex items-center justify-between">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 class="text-base font-semibold text-highlighted">
               {{ t('basic_login_methods_title') }}
@@ -383,17 +383,18 @@
               {{ t('basic_login_methods_description') }}
             </p>
           </div>
-          <div class="flex flex-col items-end gap-1">
+          <div class="flex min-w-0 flex-col items-start gap-1 sm:items-end">
             <span class="text-xs font-medium text-muted">{{
               t('basic_login_methods_athlete_id')
             }}</span>
             <div class="flex items-center gap-2">
-              <code class="text-xs font-mono text-muted bg-elevated px-2 py-1 rounded">{{
-                modelValue.id
-              }}</code>
+              <code
+                class="min-w-0 break-all rounded bg-muted px-2 py-1 font-mono text-xs text-muted"
+                >{{ modelValue.id }}</code
+              >
               <UButton
                 :aria-label="$t({ key: 'a11y_copy', ns: 'common' })"
-                icon="i-heroicons-clipboard"
+                icon="i-ph-clipboard-bold"
                 size="xs"
                 color="neutral"
                 variant="ghost"
@@ -408,11 +409,11 @@
         </div>
       </template>
 
-      <div class="space-y-4">
+      <div class="divide-y divide-default">
         <div
           v-for="method in loginMethods"
           :key="method.id"
-          class="flex items-center justify-between p-4 bg-muted/50 rounded-xl border border-default"
+          class="flex items-center justify-between py-3 first:pt-0 last:pb-0"
         >
           <div class="flex items-center gap-4">
             <div
@@ -429,7 +430,7 @@
             <div>
               <p class="font-semibold text-highlighted">{{ method.name }}</p>
               <div v-if="method.isConnected" class="flex flex-col">
-                <p class="text-xs text-green-500 font-medium">
+                <p class="text-xs text-success font-medium">
                   {{ t('basic_login_methods_connected') }}
                   <span v-if="method.linkedAt" class="text-muted font-normal">
                     {{
@@ -440,10 +441,10 @@
                   </span>
                 </p>
               </div>
-              <p v-else-if="method.needsReconnect" class="text-xs text-amber-500 font-medium">
+              <p v-else-if="method.needsReconnect" class="text-xs text-warning font-medium">
                 {{ t('basic_login_methods_reconnect') }}
               </p>
-              <p v-else-if="method.isIntegrated" class="text-xs text-amber-500 font-medium">
+              <p v-else-if="method.isIntegrated" class="text-xs text-warning font-medium">
                 {{ t('basic_login_methods_linked') }}
               </p>
               <p v-else class="text-xs text-muted">
@@ -527,7 +528,7 @@
                 :key="sport.externalId"
                 class="flex items-center gap-2 text-xs text-muted"
               >
-                <UIcon :name="getSportIcon(sport.types)" class="w-3 h-3" />
+                <UiSportIcon :type="sport.types[0]" size="xs" />
                 <span class="font-medium text-default">{{ sport.types.join(', ') }}</span>
                 <span v-if="sport.ftp" class="ml-auto">{{ sport.ftp }}W</span>
                 <span v-if="sport.lthr" :class="{ 'ml-auto': !sport.ftp }"
@@ -543,7 +544,7 @@
         <div class="flex justify-end gap-2">
           <UButton
             color="neutral"
-            variant="ghost"
+            variant="outline"
             @click="
               () => {
                 showConfirmModal = false
@@ -671,7 +672,7 @@
       {
         id: 'intervals',
         name: 'Intervals.icu',
-        icon: 'i-heroicons-calendar-days',
+        icon: 'i-ph-calendar-dots-bold',
         iconClass: 'text-primary',
         ...signInState('intervals'),
         isIntegrated: integrations.some((i: any) => i.provider === 'intervals')
@@ -812,13 +813,6 @@
   const showConfirmModal = ref(false)
   const pendingDiffs = ref<any>({})
   const pendingDetectedProfile = ref<any>({})
-
-  function getSportIcon(types: string[]) {
-    if (types.includes('Run') || types.includes('VirtualRun')) return 'i-lucide-footprints'
-    if (types.includes('Ride') || types.includes('VirtualRide')) return 'i-lucide-bike'
-    if (types.includes('Swim')) return 'i-lucide-waves'
-    return 'i-lucide-award'
-  }
 
   async function autodetectProfile() {
     autodetecting.value = true
@@ -965,7 +959,7 @@
 
   function sectionHighlightClass(sectionId: string) {
     return props.highlightSections?.includes(sectionId)
-      ? 'ring-2 ring-amber-400 dark:ring-amber-500 ring-offset-2 ring-offset-white dark:ring-offset-gray-950 transition-shadow'
+      ? 'ring-2 ring-warning/25 ring-offset-2 ring-offset-white dark:ring-offset-gray-950 transition-shadow'
       : ''
   }
 

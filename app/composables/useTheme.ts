@@ -1,5 +1,5 @@
+import { chartColors } from '~/utils/chart-colors'
 export const useTheme = () => {
-  const appConfig = useAppConfig()
   const colorMode = useColorMode()
 
   const isDark = computed(() => colorMode.value === 'dark')
@@ -11,16 +11,16 @@ export const useTheme = () => {
     // These are approximations for standard Tailwind colors to be used in Canvas/Charts
     // where CSS classes can't be used directly.
     const colors: Record<string, Record<number, string>> = {
-      orange: { 400: '#fb923c', 500: '#f97316', 600: '#ea580c' },
-      indigo: { 400: '#818cf8', 500: '#6366f1', 600: '#4f46e5' },
-      rose: { 400: '#fb7185', 500: '#f43f5e', 600: '#e11d48' },
-      green: { 400: '#4ade80', 500: '#22c55e', 600: '#16a34a' },
-      amber: { 400: '#fbbf24', 500: '#f59e0b', 600: '#d97706' },
-      red: { 400: '#f87171', 500: '#ef4444', 600: '#dc2626' },
-      blue: { 400: '#60a5fa', 500: '#3b82f6', 600: '#2563eb' },
+      orange: { 400: chartColors.orange, 500: chartColors.orange, 600: chartColors.orange },
+      indigo: { 400: chartColors.indigo, 500: chartColors.indigo, 600: chartColors.indigo },
+      rose: { 400: chartColors.red, 500: chartColors.red, 600: chartColors.red },
+      green: { 400: chartColors.green, 500: chartColors.green, 600: chartColors.green },
+      amber: { 400: chartColors.amber, 500: chartColors.amber, 600: chartColors.amber },
+      red: { 400: chartColors.red, 500: chartColors.red, 600: chartColors.red },
+      blue: { 400: chartColors.blue, 500: chartColors.blue, 600: chartColors.blue },
       zinc: { 400: '#a1a1aa', 500: '#71717a', 600: '#52525b', 800: '#27272a' },
-      purple: { 400: '#c084fc', 500: '#a855f7', 600: '#9333ea' },
-      cyan: { 400: '#22d3ee', 500: '#06b6d4', 600: '#0891b2' }
+      purple: { 400: chartColors.purple, 500: chartColors.purple, 600: chartColors.purple },
+      cyan: { 400: chartColors.cyan, 500: chartColors.cyan, 600: chartColors.cyan }
     }
 
     return colors[colorName]?.[shade] || colors.zinc?.[500] || '#71717a'
@@ -29,14 +29,14 @@ export const useTheme = () => {
   // Semantic color getters that adapt to light/dark mode
   const themeColors = computed(() => {
     // We default to the primary color configured in app.config
-    const primary = appConfig.ui.colors.primary
     const success = 'green'
     const warning = 'amber'
     const error = 'red'
     const info = 'blue'
 
     return {
-      primary: isDark.value ? getHex(primary, 400) : getHex(primary, 600),
+      // The brand green of --ui-primary, as hex for canvas charts.
+      primary: isDark.value ? '#4fcf94' : '#006b39',
       success: isDark.value ? getHex(success, 400) : getHex(success, 600),
       warning: isDark.value ? getHex(warning, 400) : getHex(warning, 600),
       error: isDark.value ? getHex(error, 400) : getHex(error, 600),
@@ -49,8 +49,18 @@ export const useTheme = () => {
       effort: isDark.value ? getHex('rose', 400) : getHex('rose', 600),
 
       // Chart specific
-      chartGrid: isDark.value ? 'rgba(75, 85, 99, 0.2)' : 'rgba(229, 231, 235, 0.5)',
-      chartText: isDark.value ? '#9ca3af' : '#4b5563', // gray-400 / gray-600
+      chartGrid: isDark.value ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.06)',
+      chartText: isDark.value ? '#a9bab1' : '#52525b', // the muted text color
+      chartMuted: isDark.value ? '#84978d' : '#8b938e', // comparison lines
+      chartTooltip: {
+        backgroundColor: isDark.value ? '#22302a' : '#ffffff',
+        titleColor: isDark.value ? '#fafafa' : '#18181b',
+        bodyColor: isDark.value ? '#d4d4d8' : '#52525b',
+        borderColor: isDark.value ? '#41554b' : '#cdd5cf',
+        borderWidth: 1,
+        padding: 10,
+        cornerRadius: 8
+      },
 
       // Raw hex access for custom needs
       get: getHex

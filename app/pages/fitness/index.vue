@@ -1,41 +1,15 @@
 <template>
   <UDashboardPanel id="fitness">
     <template #header>
-      <UDashboardNavbar :title="t('branding_title')">
+      <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="t('branding_title')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
         <template #right>
-          <div class="flex items-center gap-1.5 sm:gap-3">
+          <div class="flex items-center gap-2">
             <ClientOnly>
               <DashboardTriggerMonitorButton />
             </ClientOnly>
-
-            <UButton
-              to="/recovery"
-              icon="i-lucide-heart-handshake"
-              color="neutral"
-              variant="outline"
-              size="sm"
-              :aria-label="t('recovery_page_title')"
-            >
-              <span class="hidden lg:inline">{{ t('recovery_page_title') }}</span>
-            </UButton>
-
-            <UButton
-              icon="i-heroicons-adjustments-horizontal"
-              color="neutral"
-              variant="outline"
-              size="sm"
-              :aria-label="t('nav_customize')"
-              @click="
-                () => {
-                  isSettingsModalOpen = true
-                }
-              "
-            >
-              <span class="hidden lg:inline">{{ t('nav_customize') }}</span>
-            </UButton>
 
             <USelect
               v-model="selectedPeriod"
@@ -46,6 +20,15 @@
               color="neutral"
               variant="outline"
             />
+            <UDropdownMenu :items="menuItems" :content="{ align: 'end' }">
+              <UButton
+                icon="i-ph-dots-three-bold"
+                color="neutral"
+                variant="ghost"
+                size="sm"
+                :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
+              />
+            </UDropdownMenu>
           </div>
         </template>
       </UDashboardNavbar>
@@ -53,7 +36,7 @@
 
     <template #body>
       <ClientOnly>
-        <div class="relative p-0 sm:p-6 space-y-4 sm:space-y-6 pb-24">
+        <div class="relative space-y-4 sm:space-y-6">
           <FitnessSettingsModal v-model:open="isSettingsModalOpen" />
           <FitnessHrvRhrSettingsModal v-model:open="isHrvRhrSettingsModalOpen" />
           <FitnessChartSettingsModal
@@ -73,50 +56,54 @@
             @saved="handleRecoveryContextChanged"
             @deleted="handleRecoveryContextChanged"
           />
-          <div
-            v-if="isGarminConnected"
-            class="px-4 pt-1 sm:px-0 sm:pt-0 sm:absolute sm:right-6 sm:top-6 sm:z-10"
-          >
-            <div class="flex items-center gap-1.5">
-              <span class="text-xs font-medium text-muted">
-                {{ t('attribution_garmin') }}
-              </span>
-              <img
-                src="/images/logos/Garmin-Tag-black-high-res.png"
-                class="h-5 w-auto dark:hidden"
-                alt="Garmin"
-              />
-              <img
-                src="/images/logos/Garmin-Tag-white-high-res.png"
-                class="hidden h-5 w-auto dark:block"
-                alt="Garmin"
-              />
-            </div>
-          </div>
 
           <!-- Dashboard Branding -->
-          <div class="px-4 sm:px-0">
-            <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+          <div class="px-1 sm:px-0">
+            <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
               {{ t('branding_title') }}
             </h1>
-            <p class="mt-1 text-sm text-muted">
-              {{ t('branding_subtitle') }}
-            </p>
+            <UiGarminCredit />
           </div>
 
-          <!-- Summary Stats -->
+          <FitnessToday
+            :wellness="allWellness"
+            :loading="loading"
+            :baseline-days="hrvSettings.baselineDays || 30"
+            :deviations="hrvSettings.stdDevMultiplier || 1"
+            @log="openCreateRecoveryEvent()"
+          />
+
+          <FitnessHrvRhrDualChart
+            v-if="loading || (periodWellness.length > 0 && hrvSettings.visible !== false)"
+            :wellness-data="periodWellness"
+            :wellness-events="wellnessEvents"
+            :loading="loading"
+            :note="hrvNote"
+            :plugins="[ChartDataLabels]"
+            @settings="isHrvRhrSettingsModalOpen = true"
+          />
+
+          <FitnessTrendChart
+            v-if="showSleepChart"
+            metric-key="sleep"
+            :title="t('chart_label_sleep')"
+            :summary="sleepSummary"
+            :loading="loading"
+            :data="sleepTrendData"
+            :options="getChartOptions('sleep')"
+            :settings="chartSettings.sleep"
+            :plugins="[ChartDataLabels]"
+            @settings="openChartSettings('sleep', t('chart_label_sleep'))"
+          />
+
           <FitnessSummaryCards
             :loading-f-t-p="loadingFTP"
             :ftp-data="ftpData"
             :loading-p-m-c="loadingPMC"
             :pmc-data="pmcData"
             :ctl-change="ctlChange"
-            :loading-zones="loadingZones"
             :current-week-tss="currentWeekTss"
             :avg-weekly-tss="avgWeeklyTss"
-            :loading="loading"
-            :avg-h-r-v="avgHRV"
-            :hrv-trend="hrvTrend"
           />
 
           <RecoveryContextStrip :items="activeRecoveryItems" @select="openRecoveryItem">
@@ -125,174 +112,81 @@
                 color="neutral"
                 variant="outline"
                 size="sm"
-                icon="i-lucide-plus"
-                @click="
-                  () => {
-                    void openCreateRecoveryEvent()
-                  }
-                "
+                icon="i-ph-plus-bold"
+                @click="openCreateRecoveryEvent()"
               >
                 {{ t('recovery_log_event') }}
               </UButton>
             </template>
           </RecoveryContextStrip>
 
-          <!-- Featured Correlation Chart -->
-
-          <div
-            v-if="
-              loading || (allWellness.length > 0 && chartSettings.hrvRhrDual?.visible !== false)
-            "
-          >
-            <FitnessHrvRhrDualChart
-              :wellness-data="filteredWellness"
-              :wellness-events="wellnessEvents"
-              :loading="loading"
-              :plugins="[ChartDataLabels]"
-              @settings="isHrvRhrSettingsModalOpen = true"
-            />
-          </div>
-
-          <!-- Secondary Charts Grid -->
-
-          <div
-            v-if="showSecondaryChartsGrid"
-            class="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-6"
-          >
+          <div class="space-y-3">
             <FitnessTrendChart
-              v-if="showRecoveryChart"
-              metric-key="recovery"
-              :title="t('chart_recovery_title')"
+              v-for="chart in foldedCharts"
+              :key="chart.key"
+              fold
+              :metric-key="chart.key"
+              :title="chart.title"
+              :summary="chart.summary"
               :loading="loading"
-              :data="recoveryTrendData"
-              :options="getChartOptions('recovery')"
-              :settings="chartSettings.recovery"
+              :data="chartDataByKey[chart.key]"
+              :options="getChartOptions(chart.key)"
+              :settings="chartSettings[chart.key]"
               :plugins="[ChartDataLabels]"
-              @settings="openChartSettings('recovery', t('chart_label_recovery'))"
+              @settings="openChartSettings(chart.key, chart.settingsTitle)"
             />
 
-            <FitnessTrendChart
-              v-if="showReadinessEstimateChart"
-              metric-key="readinessEstimate"
-              :title="t('chart_readiness_title')"
-              :loading="loading"
-              :data="readinessEstimateTrendData"
-              :options="getChartOptions('readinessEstimate')"
-              :settings="chartSettings.readinessEstimate"
-              :plugins="[ChartDataLabels]"
-              @settings="openChartSettings('readinessEstimate', t('chart_label_readiness'))"
-            />
+            <UiFold
+              :title="t('recovery_timeline_title')"
+              :summary="t('records_entries', { count: recoveryContextItems.length })"
+              section-id="recovery-timeline"
+            >
+              <RecoveryContextTimeline
+                bare
+                :items="recoveryContextItems"
+                @select="openRecoveryItem"
+              />
+            </UiFold>
 
-            <FitnessTrendChart
-              v-if="showSleepChart"
-              metric-key="sleep"
-              :title="t('chart_sleep_title')"
-              :loading="loading"
-              :data="sleepTrendData"
-              :options="getChartOptions('sleep')"
-              :settings="chartSettings.sleep"
-              :plugins="[ChartDataLabels]"
-              @settings="openChartSettings('sleep', t('chart_label_sleep'))"
-            />
-
-            <FitnessTrendChart
-              v-if="showHrvChart"
-              metric-key="hrv"
-              :title="t('chart_hrv_title')"
-              :loading="loading"
-              :data="hrvTrendData"
-              :options="getChartOptions('hrv')"
-              :settings="chartSettings.hrv"
-              :plugins="[ChartDataLabels]"
-              @settings="openChartSettings('hrv', t('chart_label_hrv'))"
-            />
-
-            <FitnessTrendChart
-              v-if="showRestingHrChart"
-              metric-key="restingHr"
-              :title="t('chart_rhr_title')"
-              :loading="loading"
-              :data="restingHrTrendData"
-              :options="getChartOptions('restingHr')"
-              :settings="chartSettings.restingHr"
-              :plugins="[ChartDataLabels]"
-              @settings="openChartSettings('restingHr', t('chart_label_rhr'))"
-            />
-
-            <FitnessTrendChart
-              v-if="showWeightChart"
-              metric-key="weight"
-              :title="t('chart_weight_title')"
-              :loading="loading"
-              :data="weightTrendData"
-              :options="getChartOptions('weight')"
-              :settings="chartSettings.weight"
-              :plugins="[ChartDataLabels]"
-              @settings="openChartSettings('weight', t('chart_label_weight'))"
-            />
-
-            <FitnessTrendChart
-              v-if="showBpChart"
-              metric-key="bp"
-              :title="t('chart_bp_title')"
-              :loading="loading"
-              :data="bpTrendData"
-              :options="getChartOptions('bp')"
-              :settings="chartSettings.bp"
-              :plugins="[ChartDataLabels]"
-              @settings="openChartSettings('bp', t('chart_label_bp'))"
-            />
-          </div>
-
-          <RecoveryContextTimeline :items="recoveryContextItems" @select="openRecoveryItem" />
-
-          <!-- Filter Area -->
-          <UCard
-            :ui="{ root: 'rounded-none sm:rounded-lg shadow-none sm:shadow', body: 'p-3' }"
-            class="bg-muted/50 border-dashed border-default"
-          >
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div class="flex items-center gap-3">
-                <span class="text-xs font-medium text-muted shrink-0">
-                  {{ t('chart_label_recovery') }}
-                </span>
+            <UiFold
+              :title="t('records_title')"
+              :summary="t('records_count', { count: tableWellness.length })"
+              open="desktop"
+              section-id="records"
+            >
+              <div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <USelect
                   v-model="filterRecovery"
                   :items="recoveryStatusOptions"
                   :placeholder="t('overview_all_status')"
+                  :aria-label="t('chart_label_recovery')"
                   size="sm"
                   color="neutral"
                   variant="outline"
                   class="w-full"
                 />
-              </div>
-
-              <div class="flex items-center gap-3">
-                <span class="text-xs font-medium text-muted shrink-0">
-                  {{ t('chart_label_sleep') }}
-                </span>
                 <USelect
                   v-model="filterSleep"
                   :items="sleepQualityOptions"
                   :placeholder="t('overview_all_quality')"
+                  :aria-label="t('chart_label_sleep')"
                   size="sm"
                   color="neutral"
                   variant="outline"
                   class="w-full"
                 />
               </div>
-            </div>
-          </UCard>
 
-          <!-- Wellness Table -->
-          <FitnessWellnessTable
-            :wellness="paginatedWellness"
-            :loading="loading"
-            :current-page="currentPage"
-            :total-items="filteredWellness.length"
-            :items-per-page="itemsPerPage"
-            @update:page="changePage"
-          />
+              <FitnessWellnessTable
+                :wellness="paginatedWellness"
+                :loading="loading"
+                :current-page="currentPage"
+                :total-items="tableWellness.length"
+                :items-per-page="itemsPerPage"
+                @update:page="changePage"
+              />
+            </UiFold>
+          </div>
         </div>
       </ClientOnly>
     </template>
@@ -300,6 +194,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartAlpha, chartColors, type ChartColor } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Line, Bar } from 'vue-chartjs'
   import ChartDataLabels from 'chartjs-plugin-datalabels'
@@ -307,6 +202,7 @@
   import FitnessHrvRhrSettingsModal from '~/components/fitness/FitnessHrvRhrSettingsModal.vue'
   import FitnessChartSettingsModal from '~/components/fitness/FitnessChartSettingsModal.vue'
   import FitnessSummaryCards from '~/components/fitness/FitnessSummaryCards.vue'
+  import FitnessToday from '~/components/fitness/FitnessToday.vue'
   import FitnessTrendChart from '~/components/fitness/FitnessTrendChart.vue'
   import FitnessWellnessTable from '~/components/fitness/FitnessWellnessTable.vue'
   import FitnessHrvRhrDualChart from '~/components/fitness/HrvRhrDualChart.vue'
@@ -364,17 +260,10 @@
   const toast = useToast()
   const theme = useTheme()
   const userStore = useUserStore()
-  const integrationStore = useIntegrationStore()
   const loading = ref(true)
   const allWellness = ref<any[]>([])
   const currentPage = ref(1)
   const itemsPerPage = 20
-  const isGarminConnected = computed(() => {
-    return (
-      integrationStore.integrationStatus?.integrations?.some((i: any) => i.provider === 'garmin') ??
-      false
-    )
-  })
 
   const isSettingsModalOpen = ref(false)
   const isHrvRhrSettingsModalOpen = ref(false)
@@ -388,7 +277,7 @@
       showPoints: false,
       showWellnessEvents: true,
       showDailyCheckins: false,
-      opacity: 0.5,
+      opacity: 0.08,
       yScale: 'dynamic',
       yMin: 0
     },
@@ -399,7 +288,7 @@
       showPoints: false,
       showWellnessEvents: true,
       showDailyCheckins: false,
-      opacity: 0.5,
+      opacity: 0.08,
       yScale: 'dynamic',
       yMin: 0
     },
@@ -410,7 +299,7 @@
       showPoints: false,
       showWellnessEvents: true,
       showDailyCheckins: false,
-      opacity: 0.8,
+      opacity: 0.08,
       yScale: 'dynamic',
       yMin: 0
     },
@@ -421,7 +310,7 @@
       showPoints: false,
       showWellnessEvents: true,
       showDailyCheckins: false,
-      opacity: 0.5,
+      opacity: 0.08,
       yScale: 'dynamic',
       yMin: 0
     },
@@ -432,7 +321,7 @@
       showPoints: false,
       showWellnessEvents: true,
       showDailyCheckins: false,
-      opacity: 0.5,
+      opacity: 0.08,
       yScale: 'dynamic',
       yMin: 0
     },
@@ -441,7 +330,7 @@
       visible: true,
       smooth: true,
       showPoints: false,
-      opacity: 0.5,
+      opacity: 0.08,
       yScale: 'dynamic',
       yMin: 0
     },
@@ -450,7 +339,7 @@
       visible: true,
       smooth: true,
       showPoints: false,
-      opacity: 0.5,
+      opacity: 0.08,
       yScale: 'dynamic',
       yMin: 0
     }
@@ -473,6 +362,14 @@
     }
     return merged
   })
+
+  const hrvSettings = computed(
+    () => userStore.user?.dashboardSettings?.fitnessCharts?.hrvRhrDual ?? {}
+  )
+  watch(
+    () => hrvSettings.value.baselineDays,
+    () => void fetchWellness()
+  )
 
   function openChartSettings(key: string, title: string) {
     activeMetricSettings.value = { key, title }
@@ -522,22 +419,6 @@
     }))
   })) as any
 
-  const { data: zonesData, pending: loadingZones } = (await (useFetch as any)(
-    '/api/analytics/weekly-zones',
-    {
-      query: computed(() => ({
-        weeks:
-          selectedPeriod.value === 'YTD'
-            ? 'YTD'
-            : Math.ceil(
-                (typeof selectedPeriod.value === 'string'
-                  ? parseInt(selectedPeriod.value)
-                  : selectedPeriod.value) / 30
-              )
-      }))
-    }
-  )) as any
-
   // Trend Calculations
   const ctlChange = computed(() => {
     if (!pmcData.value?.data?.length) return 0
@@ -563,8 +444,7 @@
   })
 
   const hrvTrend = computed(() => {
-    if (!allWellness.value.length) return 0
-    const recent = filteredWellness.value.filter((w) => w.hrv)
+    const recent = periodWellness.value.filter((w) => w.hrv)
     if (recent.length < 2) return 0
 
     const avgRecent = recent.reduce((sum, w) => sum + w.hrv, 0) / recent.length
@@ -624,9 +504,12 @@
     if (import.meta.server) return
     try {
       const { startDate, endDate } = getSelectedPeriodRange()
+      // The usual range needs its whole window, also when a shorter period is shown.
+      const baselineStart = new Date(endDate)
+      baselineStart.setUTCDate(endDate.getUTCDate() - (hrvSettings.value.baselineDays || 30))
       const wellness = await $fetch<any, string & {}>('/api/wellness', {
         query: {
-          startDate: startDate.toISOString(),
+          startDate: (startDate < baselineStart ? startDate : baselineStart).toISOString(),
           endDate: endDate.toISOString()
         }
       })
@@ -645,15 +528,17 @@
   }
 
   // Computed properties
-  const filteredWellness = computed(() => {
-    let wellness = [...allWellness.value]
-
+  const periodWellness = computed(() => {
     const { startDate, endDate } = getSelectedPeriodRange()
-
-    wellness = wellness.filter((w) => {
+    return allWellness.value.filter((w) => {
       const wellnessDate = new Date(w.date)
       return wellnessDate <= endDate && wellnessDate >= startDate
     })
+  })
+
+  // The filters narrow the table; the charts show the whole period.
+  const tableWellness = computed(() => {
+    let wellness = [...periodWellness.value]
 
     if (filterRecovery.value) {
       wellness = wellness.filter((w) => {
@@ -682,19 +567,8 @@
     return wellness
   })
 
-  const totalDays = computed(() => filteredWellness.value.length)
-  const avgRecovery = computed(() => {
-    const withRecovery = filteredWellness.value.filter((w) => w.recoveryScore)
-    if (withRecovery.length === 0) return null
-    return withRecovery.reduce((sum, w) => sum + w.recoveryScore, 0) / withRecovery.length
-  })
-  const avgSleep = computed(() => {
-    const withSleep = filteredWellness.value.filter((w) => w.sleepHours)
-    if (withSleep.length === 0) return null
-    return withSleep.reduce((sum, w) => sum + w.sleepHours, 0) / withSleep.length
-  })
   const avgHRV = computed(() => {
-    const withHRV = filteredWellness.value.filter((w) => w.hrv)
+    const withHRV = periodWellness.value.filter((w) => w.hrv)
     if (withHRV.length === 0) return null
     return withHRV.reduce((sum, w) => sum + w.hrv, 0) / withHRV.length
   })
@@ -717,7 +591,7 @@
   const paginatedWellness = computed(() => {
     const start = (currentPage.value - 1) * itemsPerPage
     const end = start + itemsPerPage
-    return filteredWellness.value.slice(start, end)
+    return tableWellness.value.slice(start, end)
   })
 
   const wellnessEvents = computed<WellnessOverlayEvent[]>(() => recoveryContextItems.value || [])
@@ -746,7 +620,7 @@
 
   // Chart data computations
   const recoveryTrendData = computed(() => {
-    const recentWellness = [...filteredWellness.value]
+    const recentWellness = [...periodWellness.value]
       .filter((w) => w.recoveryScore)
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
 
@@ -761,8 +635,13 @@
         type: settings.type || 'line',
         label: t.value('overview_recovery_score'),
         data: recentWellness.map((w) => w.recoveryScore),
-        borderColor: 'rgb(34, 197, 94)',
-        backgroundColor: `rgba(34, 197, 94, ${settings.opacity ?? 0.5})`,
+        borderColor: chartColors.green,
+        backgroundColor:
+          settings.type === 'bar'
+            ? chartColors.green
+            : chartAlpha('green', settings.opacity ?? 0.08),
+        cubicInterpolationMode: settings.smooth ? 'monotone' : 'default',
+        borderRadius: 3,
         tension: settings.smooth ? 0.4 : 0,
         borderWidth: 2,
         pointRadius: settings.showPoints ? 3 : 0,
@@ -785,7 +664,7 @@
         type: 'line',
         label: t.value('overview_avg_7d'),
         data: avgData,
-        borderColor: 'rgba(34, 197, 94, 0.4)',
+        borderColor: chartAlpha('green', 0.4),
         backgroundColor: 'transparent',
         borderDash: [5, 5],
         borderWidth: 2,
@@ -810,7 +689,7 @@
           type: 'line',
           label: t.value('overview_avg_30d'),
           data: avgData,
-          borderColor: 'rgba(34, 197, 94, 0.3)',
+          borderColor: chartAlpha('green', 0.3),
           backgroundColor: 'transparent',
           borderDash: [2, 2],
           borderWidth: 1.5,
@@ -840,7 +719,7 @@
           label: t.value('overview_range_upper'),
           data: upperBand,
           borderColor: 'transparent',
-          backgroundColor: 'rgba(34, 197, 94, 0.2)',
+          backgroundColor: chartAlpha('green', 0.2),
           pointRadius: 0,
           tension: settings.smooth ? 0.4 : 0,
           fill: false,
@@ -852,7 +731,7 @@
           label: t.value('overview_normal_range'),
           data: lowerBand,
           borderColor: 'transparent',
-          backgroundColor: 'rgba(34, 197, 94, 0.2)',
+          backgroundColor: chartAlpha('green', 0.2),
           pointRadius: 0,
           tension: settings.smooth ? 0.4 : 0,
           fill: '-1',
@@ -867,7 +746,7 @@
         type: 'line',
         label: t.value('overview_target'),
         data: new Array(labels.length).fill(settings.targetValue),
-        borderColor: 'rgba(255, 255, 255, 0.5)',
+        borderColor: theme.colors.value.chartMuted,
         borderDash: [2, 2],
         borderWidth: 1,
         pointRadius: 0,
@@ -884,7 +763,7 @@
   })
 
   const readinessEstimateTrendData = computed(() => {
-    const recentWellness = [...filteredWellness.value]
+    const recentWellness = [...periodWellness.value]
       .filter((w) => w.hrv && w.restingHr)
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
 
@@ -918,24 +797,28 @@
       datasets: getChartDataset(
         'readinessEstimate',
         estimates,
-        'rgb(16, 185, 129)',
+        'green',
         t.value('chart_label_readiness')
       )
     }
   })
 
   // Helper to build datasets based on per-chart settings
-  function getChartDataset(key: string, data: any[], color: string, label: string) {
+  function getChartDataset(key: string, data: any[], tone: ChartColor, label: string) {
     const settings = chartSettings.value[key] || defaultChartSettings[key] || {}
+    const color = chartColors[tone]
+    const isBar = settings.type === 'bar'
     const datasets: any[] = [
       {
         type: settings.type || 'line',
         label,
         data,
         borderColor: color,
-        backgroundColor: color.replace('rgb', 'rgba').replace(')', `, ${settings.opacity ?? 0.5})`),
+        backgroundColor: isBar ? color : chartAlpha(tone, settings.opacity ?? 0.08),
         tension: settings.smooth ? 0.4 : 0,
-        borderWidth: 2,
+        cubicInterpolationMode: settings.smooth ? 'monotone' : 'default',
+        borderWidth: isBar ? 0 : 2,
+        borderRadius: isBar ? 3 : 0,
         pointRadius: settings.showPoints ? 3 : 0,
         pointHoverRadius: 6,
         fill: settings.type === 'line' ? 'origin' : false,
@@ -956,7 +839,7 @@
         type: 'line',
         label: t.value('overview_avg_7d'),
         data: avgData,
-        borderColor: color.replace('rgb', 'rgba').replace(')', ', 0.4)'),
+        borderColor: chartAlpha(tone, 0.4),
         backgroundColor: 'transparent',
         borderDash: [5, 5],
         borderWidth: 2,
@@ -981,7 +864,7 @@
           type: 'line',
           label: t.value('overview_avg_30d'),
           data: avgData,
-          borderColor: color.replace('rgb', 'rgba').replace(')', ', 0.3)'),
+          borderColor: chartAlpha(tone, 0.3),
           backgroundColor: 'transparent',
           borderDash: [2, 2],
           borderWidth: 1.5,
@@ -1010,7 +893,7 @@
           label: t.value('overview_range_upper'),
           data: upperBand,
           borderColor: 'transparent',
-          backgroundColor: color.replace('rgb', 'rgba').replace(')', ', 0.2)'),
+          backgroundColor: chartAlpha(tone, 0.1),
           pointRadius: 0,
           tension: settings.smooth ? 0.4 : 0,
           fill: false,
@@ -1022,7 +905,7 @@
           label: t.value('overview_normal_range'),
           data: lowerBand,
           borderColor: 'transparent',
-          backgroundColor: color.replace('rgb', 'rgba').replace(')', ', 0.2)'),
+          backgroundColor: chartAlpha(tone, 0.1),
           pointRadius: 0,
           tension: settings.smooth ? 0.4 : 0,
           fill: '-1',
@@ -1046,7 +929,7 @@
         type: 'line',
         label: t.value('overview_target'),
         data: new Array(data.length).fill(targetValue),
-        borderColor: 'rgba(255, 255, 255, 0.5)',
+        borderColor: theme.colors.value.chartMuted,
         borderDash: [2, 2],
         borderWidth: 1,
         pointRadius: 0,
@@ -1059,7 +942,7 @@
   }
 
   const sleepTrendData = computed(() => {
-    const recentWellness = [...filteredWellness.value]
+    const recentWellness = [...periodWellness.value]
       .filter((w) => w.sleepHours)
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
 
@@ -1073,14 +956,14 @@
       datasets: getChartDataset(
         'sleep',
         recentWellness.map((w) => w.sleepHours),
-        'rgb(59, 130, 246)',
+        'blue',
         t.value('overview_hours')
       )
     }
   })
 
   const hrvTrendData = computed(() => {
-    const recentWellness = [...filteredWellness.value]
+    const recentWellness = [...periodWellness.value]
       .filter((w) => w.hrv)
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
 
@@ -1094,14 +977,14 @@
       datasets: getChartDataset(
         'hrv',
         recentWellness.map((w) => w.hrv),
-        'rgb(168, 85, 247)',
+        'purple',
         'HRV (rMSSD)'
       )
     }
   })
 
   const restingHrTrendData = computed(() => {
-    const recentWellness = [...filteredWellness.value]
+    const recentWellness = [...periodWellness.value]
       .filter((w) => w.restingHr)
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
 
@@ -1115,14 +998,14 @@
       datasets: getChartDataset(
         'restingHr',
         recentWellness.map((w) => w.restingHr),
-        'rgb(239, 68, 68)',
+        'red',
         t.value('overview_rhr_bpm')
       )
     }
   })
 
   const weightTrendData = computed(() => {
-    const recentWellness = [...filteredWellness.value]
+    const recentWellness = [...periodWellness.value]
       .filter((w) => w.weight)
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
 
@@ -1143,14 +1026,14 @@
       datasets: getChartDataset(
         'weight',
         weights,
-        'rgb(249, 115, 22)',
+        'orange',
         t.value('weight_trend_label', { unit: userStore.weightUnitLabel })
       )
     }
   })
 
   const bpTrendData = computed(() => {
-    const recentWellness = [...filteredWellness.value]
+    const recentWellness = [...periodWellness.value]
       .filter((w) => w.systolic || w.diastolic)
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
 
@@ -1165,9 +1048,9 @@
       type: settings.type || 'line',
       label: t.value('overview_systolic'),
       data: recentWellness.map((w) => w.systolic),
-      borderColor: 'rgb(236, 72, 153)',
-      backgroundColor: `rgba(236, 72, 153, ${settings.opacity ?? 0.5})`,
-      tension: settings.smooth ? 0.4 : 0,
+      borderColor: chartColors.pink,
+      backgroundColor: chartAlpha('pink', settings.opacity ?? 0.08),
+      cubicInterpolationMode: settings.smooth ? 'monotone' : 'default',
       borderWidth: 2,
       pointRadius: settings.showPoints ? 3 : 0,
       pointHoverRadius: 6,
@@ -1179,9 +1062,9 @@
       type: settings.type || 'line',
       label: t.value('overview_diastolic'),
       data: recentWellness.map((w) => w.diastolic),
-      borderColor: 'rgb(14, 165, 233)',
-      backgroundColor: `rgba(14, 165, 233, ${settings.opacity ?? 0.5})`,
-      tension: settings.smooth ? 0.4 : 0,
+      borderColor: chartColors.cyan,
+      backgroundColor: chartAlpha('cyan', settings.opacity ?? 0.08),
+      cubicInterpolationMode: settings.smooth ? 'monotone' : 'default',
       borderWidth: 2,
       pointRadius: settings.showPoints ? 3 : 0,
       pointHoverRadius: 6,
@@ -1194,7 +1077,7 @@
         type: 'line',
         label: t.value('overview_target'),
         data: new Array(labels.length).fill(settings.targetValue),
-        borderColor: 'rgba(255, 255, 255, 0.5)',
+        borderColor: theme.colors.value.chartMuted,
         borderDash: [2, 2],
         borderWidth: 1,
         pointRadius: 0,
@@ -1259,17 +1142,6 @@
     () => chartSettings.value.bp?.visible !== false && (loading.value || hasBpChartData.value)
   )
 
-  const showSecondaryChartsGrid = computed(
-    () =>
-      showRecoveryChart.value ||
-      showReadinessEstimateChart.value ||
-      showSleepChart.value ||
-      showHrvChart.value ||
-      showRestingHrChart.value ||
-      showWeightChart.value ||
-      showBpChart.value
-  )
-
   // Chart options
   const baseChartOptions = computed(() => ({
     responsive: true,
@@ -1280,14 +1152,9 @@
     plugins: {
       legend: { display: false },
       tooltip: {
-        backgroundColor: theme.isDark.value ? '#111827' : '#ffffff',
-        titleColor: theme.isDark.value ? '#f3f4f6' : '#111827',
-        bodyColor: theme.isDark.value ? '#d1d5db' : '#374151',
-        borderColor: theme.isDark.value ? '#374151' : '#e5e7eb',
-        borderWidth: 1,
-        padding: 12,
-        titleFont: { size: 12, weight: 'bold' as const },
-        bodyFont: { size: 11 },
+        ...theme.colors.value.chartTooltip,
+        titleFont: { size: 12, weight: 500 },
+        bodyFont: { size: 12 },
         displayColors: true
       }
     },
@@ -1295,8 +1162,7 @@
       x: {
         grid: { display: false },
         ticks: {
-          color: '#94a3b8',
-          font: { size: 10, weight: 'bold' as const },
+          font: { size: 12, weight: 500 },
           maxTicksLimit: 7,
           maxRotation: 0,
           autoSkip: true
@@ -1306,12 +1172,10 @@
       y: {
         position: 'right' as const,
         grid: {
-          color: theme.isDark.value ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)',
           drawTicks: false
         },
         ticks: {
-          color: '#94a3b8',
-          font: { size: 10, weight: 'bold' as const },
+          font: { size: 12, weight: 500 },
           maxTicksLimit: 6
         },
         border: { display: false }
@@ -1343,8 +1207,7 @@
       display: !!hasOverlays,
       position: 'bottom',
       labels: {
-        color: '#94a3b8',
-        font: { size: 10, weight: 'bold' as const },
+        font: { size: 12, weight: 500 },
         usePointStyle: true,
         boxWidth: 6
       }
@@ -1363,13 +1226,12 @@
 
         return true
       },
-      color: theme.isDark.value ? '#94a3b8' : '#64748b',
       align: 'top' as const,
       anchor: 'end' as const,
       offset: 4,
       font: {
-        size: 9,
-        weight: 'bold' as const
+        size: 12,
+        weight: 500
       },
       formatter: (value: any) => {
         if (value === null || value === undefined) return ''
@@ -1435,49 +1297,20 @@
     }
 
     if (key === 'recovery' || key === 'readinessEstimate') {
-      opts.scales.y.title = {
-        display: true,
-        text: key === 'recovery' ? t.value('chart_y_recovery') : t.value('chart_y_readiness'),
-        color: '#94a3b8',
-        font: { size: 10, weight: 'bold' }
-      }
       opts.scales.y.min = settings.yScale === 'fixed' ? settings.yMin || 0 : undefined
       opts.scales.y.suggestedMax = settings.yScale === 'fixed' ? 100 : undefined
     } else if (key === 'sleep') {
-      opts.scales.y.title = {
-        display: true,
-        text: t.value('chart_y_sleep'),
-        color: '#94a3b8',
-        font: { size: 10, weight: 'bold' }
-      }
       opts.scales.y.min = settings.yScale === 'fixed' ? settings.yMin || 0 : undefined
       opts.scales.y.suggestedMax = settings.yScale === 'fixed' ? 12 : undefined
-      opts.scales.y.beginAtZero = false
+      // Bars have to start at zero, or their lengths mislead
+      opts.scales.y.beginAtZero = type === 'bar'
     } else if (key === 'hrv') {
-      opts.scales.y.title = {
-        display: true,
-        text: t.value('chart_y_hrv'),
-        color: '#94a3b8',
-        font: { size: 10, weight: 'bold' }
-      }
       opts.scales.y.min = settings.yScale === 'fixed' ? settings.yMin || 0 : undefined
       opts.scales.y.beginAtZero = false
     } else if (key === 'restingHr') {
-      opts.scales.y.title = {
-        display: true,
-        text: t.value('overview_rhr_bpm'),
-        color: '#94a3b8',
-        font: { size: 10, weight: 'bold' }
-      }
       opts.scales.y.min = settings.yScale === 'fixed' ? settings.yMin || 0 : undefined
       opts.scales.y.beginAtZero = false
     } else if (key === 'weight') {
-      opts.scales.y.title = {
-        display: true,
-        text: t.value('overview_mass_axis', { unit: userStore.weightUnitLabel }),
-        color: '#94a3b8',
-        font: { size: 10, weight: 'bold' }
-      }
       opts.scales.y.min = settings.yScale === 'fixed' ? settings.yMin || 0 : undefined
       opts.scales.y.beginAtZero = false
       opts.scales.y.ticks.maxTicksLimit = 8
@@ -1485,7 +1318,7 @@
 
       // If showing target, ensure it's visible in dynamic scale
       if (settings.showTarget && targetValue !== undefined && settings.yScale !== 'fixed') {
-        const weights = filteredWellness.value
+        const weights = periodWellness.value
           .filter((w) => w.weight)
           .map((w) => {
             if (userStore.profile?.weightUnits === 'Pounds') {
@@ -1504,12 +1337,6 @@
         }
       }
     } else if (key === 'bp') {
-      opts.scales.y.title = {
-        display: true,
-        text: t.value('overview_pressure_axis'),
-        color: '#94a3b8',
-        font: { size: 10, weight: 'bold' }
-      }
       opts.scales.y.beginAtZero = false
     }
 
@@ -1531,6 +1358,96 @@
 
   function changePage(page: number) {
     currentPage.value = page
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    document.getElementById('records')?.scrollIntoView({ behavior: 'smooth' })
   }
+
+  const hrvNote = computed(() => {
+    if (avgHRV.value === null) return ''
+    const average = t.value('hrv_chart_average', { value: avgHRV.value.toFixed(0) })
+    if (!hrvTrend.value) return average
+    const change = `${hrvTrend.value > 0 ? '+' : ''}${hrvTrend.value.toFixed(1)}`
+    return `${average}, ${t.value('summary_vs_baseline', { change })}`
+  })
+
+  const sleepSummary = computed(() => {
+    const values = periodWellness.value.flatMap((w) => (w.sleepHours ? [w.sleepHours] : []))
+    if (!values.length) return ''
+    const average = values.reduce((sum, value) => sum + value, 0) / values.length
+    return t.value('sleep_average', { value: average.toFixed(1) })
+  })
+
+  // Latest reading and average of a chart, readable while it is folded.
+  function chartSummary(key: string, unit: string, digits = 0) {
+    const values: number[] = (
+      (chartDataByKey.value as Record<string, any>)[key]?.datasets[0]?.data ?? []
+    ).filter((value: unknown) => value != null)
+    if (!values.length) return ''
+    const average = values.reduce((sum, value) => sum + value, 0) / values.length
+    return t.value('chart_summary', {
+      latest: `${values.at(-1)!.toFixed(digits)}${unit}`,
+      average: `${average.toFixed(digits)}${unit}`
+    })
+  }
+
+  const foldedCharts = computed(() =>
+    [
+      {
+        key: 'recovery' as const,
+        show: showRecoveryChart.value,
+        title: t.value('chart_recovery_title'),
+        settingsTitle: t.value('chart_label_recovery'),
+        summary: chartSummary('recovery', '%')
+      },
+      {
+        key: 'readinessEstimate' as const,
+        show: showReadinessEstimateChart.value,
+        title: t.value('chart_readiness_title'),
+        settingsTitle: t.value('chart_label_readiness'),
+        summary: chartSummary('readinessEstimate', '%')
+      },
+      {
+        key: 'hrv' as const,
+        show: showHrvChart.value,
+        title: t.value('chart_hrv_title'),
+        settingsTitle: t.value('chart_label_hrv'),
+        summary: chartSummary('hrv', ' ms')
+      },
+      {
+        key: 'restingHr' as const,
+        show: showRestingHrChart.value,
+        title: t.value('chart_rhr_title'),
+        settingsTitle: t.value('chart_label_rhr'),
+        summary: chartSummary('restingHr', ' bpm')
+      },
+      {
+        key: 'weight' as const,
+        show: showWeightChart.value,
+        title: t.value('chart_weight_title'),
+        settingsTitle: t.value('chart_label_weight'),
+        summary: chartSummary('weight', ` ${userStore.weightUnitLabel}`, 1)
+      },
+      {
+        key: 'bp' as const,
+        show: showBpChart.value,
+        title: t.value('chart_bp_title'),
+        settingsTitle: t.value('chart_label_bp'),
+        summary: chartSummary('bp', ' mmHg')
+      }
+    ].filter((chart) => chart.show)
+  )
+
+  const menuItems = computed(() => [
+    {
+      label: t.value('recovery_page_title'),
+      icon: 'i-ph-handshake-bold',
+      to: '/recovery'
+    },
+    {
+      label: t.value('nav_customize'),
+      icon: 'i-ph-sliders-horizontal-bold',
+      onSelect: () => {
+        isSettingsModalOpen.value = true
+      }
+    }
+  ])
 </script>

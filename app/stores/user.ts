@@ -334,7 +334,7 @@ export const useUserStore = defineStore('user', () => {
           title: 'Profile Generation Started',
           description: 'Creating your comprehensive athlete profile. This may take a minute...',
           color: 'success',
-          icon: 'i-heroicons-check-circle'
+          icon: 'i-ph-check-circle-bold'
         },
         'user.profile.start'
       )
@@ -354,7 +354,7 @@ export const useUserStore = defineStore('user', () => {
         title: 'Generation Failed',
         description: error.data?.message || 'Failed to generate profile',
         color: 'error',
-        icon: 'i-heroicons-exclamation-circle'
+        icon: 'i-ph-warning-circle-bold'
       })
     }
   }
@@ -380,7 +380,7 @@ export const useUserStore = defineStore('user', () => {
         title: 'Success',
         description: 'Your thresholds and zones have been updated.',
         color: 'success',
-        icon: 'i-heroicons-check-circle'
+        icon: 'i-ph-check-circle-bold'
       })
       return true
     } catch (error: any) {
@@ -425,7 +425,7 @@ export const useUserStore = defineStore('user', () => {
         title: 'Profile Ready',
         description: 'Your athlete profile has been generated',
         color: 'success',
-        icon: 'i-heroicons-check-badge',
+        icon: 'i-ph-seal-check-bold',
         duration: 2500
       },
       'user.profile.complete'
@@ -438,7 +438,7 @@ export const useUserStore = defineStore('user', () => {
       title: 'Generation Failed',
       description: run.error?.message || 'The AI could not generate your athlete profile.',
       color: 'error',
-      icon: 'i-heroicons-exclamation-circle'
+      icon: 'i-ph-warning-circle-bold'
     })
   })
 

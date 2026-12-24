@@ -1,13 +1,13 @@
 <template>
   <div class="space-y-6">
-    <UCard :ui="{ ...profileSettingsCardUi, body: 'hidden' }">
-      <template #header>
-        <h2 class="text-lg font-semibold text-highlighted">{{ t('ai_coach_header') }}</h2>
-        <p class="text-sm text-muted">
-          {{ t('ai_coach_description') }}
-        </p>
-      </template>
-    </UCard>
+    <header class="px-1 sm:px-0">
+      <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+        {{ t('ai_coach_header') }}
+      </h1>
+      <p class="text-sm text-muted">
+        {{ t('ai_coach_description') }}
+      </p>
+    </header>
 
     <UCard
       v-if="showUpgradeBanner && !hasSuccessBypass && !userStore.hasMinimumTier('SUPPORTER')"
@@ -15,7 +15,7 @@
       class="mb-6"
     >
       <div class="flex items-start gap-4">
-        <UIcon name="i-heroicons-sparkles" class="w-10 h-10 text-primary shrink-0 mt-1" />
+        <UIcon name="i-ph-sparkle-bold" class="w-10 h-10 text-primary shrink-0 mt-1" />
         <div class="flex-1 flex justify-between items-start">
           <div>
             <h3 class="text-base font-semibold text-highlighted">
@@ -30,14 +30,14 @@
                 color="primary"
                 size="sm"
                 :label="t('upgrade_banner_button')"
-                icon="i-heroicons-arrow-right"
+                icon="i-ph-arrow-right-bold"
                 trailing
               />
             </div>
           </div>
           <UButton
             :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
-            icon="i-heroicons-x-mark"
+            icon="i-ph-x-bold"
             color="neutral"
             variant="ghost"
             size="sm"
@@ -55,7 +55,7 @@
       v-if="aiConsent?.granted === false && !coachingStore.isCoachingMode"
       color="warning"
       variant="subtle"
-      icon="i-heroicons-shield-exclamation"
+      icon="i-ph-shield-warning-bold"
       :title="t('ai_consent_withdrawn_title')"
       :description="t('ai_consent_withdrawn_desc')"
       :actions="[
@@ -70,20 +70,17 @@
       ]"
     />
 
-    <!-- Three-column layout for settings, analytics, and charts -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <SettingsAiCoachSettings
-        v-if="aiSettings"
-        :settings="aiSettings as any"
-        :force-unlocked="hasSuccessBypass"
-        @save="saveAiSettings"
-      />
-
-      <div class="flex flex-col gap-6">
-        <SettingsAiAutomationSettings
+    <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+      <div class="flex min-w-0 flex-col gap-6">
+        <SettingsAiCoachSettings
           v-if="aiSettings"
           :settings="aiSettings as any"
           :force-unlocked="hasSuccessBypass"
+          @save="saveAiSettings"
+        />
+        <SettingsAiIdentitySettings
+          v-if="aiSettings"
+          :settings="aiSettings"
           @save="saveAiSettings"
         />
         <ClientOnly>
@@ -91,13 +88,18 @@
         </ClientOnly>
       </div>
 
-      <ClientOnly>
-        <SettingsAiQuotas />
-      </ClientOnly>
+      <div class="flex min-w-0 flex-col gap-6">
+        <SettingsAiAutomationSettings
+          v-if="aiSettings"
+          :settings="aiSettings as any"
+          :force-unlocked="hasSuccessBypass"
+          @save="saveAiSettings"
+        />
+        <ClientOnly>
+          <SettingsAiQuotas />
+        </ClientOnly>
+      </div>
     </div>
-
-    <!-- Identity & Context -->
-    <SettingsAiIdentitySettings v-if="aiSettings" :settings="aiSettings" @save="saveAiSettings" />
 
     <!-- Full-width history table below -->
     <ClientOnly>

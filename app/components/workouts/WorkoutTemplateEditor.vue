@@ -47,7 +47,7 @@
         <UButton
           color="neutral"
           variant="ghost"
-          icon="i-heroicons-plus"
+          icon="i-ph-plus-bold"
           size="xs"
           @click="
             () => {
@@ -69,7 +69,7 @@
         <div
           v-for="(step, index) in localTemplate.structuredWorkout.steps"
           :key="index"
-          class="flex items-center gap-2 bg-default p-3 rounded-lg border border-default shadow-sm group"
+          class="flex items-center gap-2 bg-default p-3 rounded-lg border border-default group"
         >
           <div class="flex-none text-2xs font-semibold text-muted w-4">
             {{ Number(index) + 1 }}
@@ -102,7 +102,7 @@
             :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
             color="error"
             variant="ghost"
-            icon="i-heroicons-trash"
+            icon="i-ph-trash-bold"
             size="xs"
             class="opacity-0 group-hover:opacity-100 transition-opacity"
             @click="
@@ -118,7 +118,7 @@
     <div class="flex justify-end gap-3 pt-4 border-t border-default">
       <UButton
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             void $emit('cancel')

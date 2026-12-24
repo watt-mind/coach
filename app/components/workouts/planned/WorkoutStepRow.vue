@@ -9,7 +9,7 @@
         <div
           class="flex items-center justify-center cursor-grab active:cursor-grabbing text-dimmed hover:text-muted drag-handle pt-1"
         >
-          <UIcon name="i-heroicons-bars-2" class="w-4 h-4" />
+          <UIcon name="i-ph-dots-six-bold" class="w-4 h-4" />
         </div>
 
         <!-- Col 1: Combined Content (Dot, Name, Type) -->
@@ -71,11 +71,11 @@
               size="xs"
               variant="none"
               placeholder="--"
-              class="w-12 p-0 text-blue-500 font-semibold text-center text-sm"
+              class="w-12 p-0 text-info font-semibold text-center text-sm"
               :ui="{ base: 'px-0 py-0' }"
               @update:model-value="emitUpdate"
             />
-            <span class="text-xs text-blue-400 font-semibold">{{ cadenceUnit }}</span>
+            <span class="text-xs text-info font-semibold">{{ cadenceUnit }}</span>
           </div>
         </div>
 
@@ -157,17 +157,17 @@
               [
                 {
                   label: t('steps_menu_add_after'),
-                  icon: 'i-heroicons-plus',
+                  icon: 'i-ph-plus-bold',
                   onSelect: () => $emit('add-after')
                 },
                 {
                   label: t('steps_menu_add_nested'),
-                  icon: 'i-heroicons-chevron-double-right',
+                  icon: 'i-ph-caret-double-right-bold',
                   onSelect: () => $emit('add-nested')
                 },
                 {
                   label: t('steps_menu_remove'),
-                  icon: 'i-heroicons-trash',
+                  icon: 'i-ph-trash-bold',
                   color: 'error' as const,
                   onSelect: () => $emit('remove')
                 }
@@ -179,7 +179,7 @@
               color="neutral"
               variant="ghost"
               size="xs"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-ph-dots-three-vertical-bold"
             />
           </UDropdownMenu>
         </div>
@@ -190,7 +190,7 @@
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2 min-w-0 flex-1">
             <div class="cursor-grab active:cursor-grabbing text-dimmed drag-handle">
-              <UIcon name="i-heroicons-bars-2" class="w-4 h-4" />
+              <UIcon name="i-ph-dots-six-bold" class="w-4 h-4" />
             </div>
             <div
               class="w-2.5 h-2.5 rounded-full flex-shrink-0"
@@ -223,7 +223,7 @@
               color="neutral"
               variant="ghost"
               size="xs"
-              icon="i-heroicons-trash"
+              icon="i-ph-trash-bold"
               @click="
                 () => {
                   void $emit('remove')
@@ -281,10 +281,10 @@
               v-model.number="localCadence"
               type="number"
               size="xs"
-              class="w-16 text-center font-semibold text-blue-500"
+              class="w-16 text-center font-semibold text-info"
               @update:model-value="emitUpdate"
             />
-            <span class="text-xs text-blue-400 font-semibold">{{ cadenceUnit }}</span>
+            <span class="text-xs text-info font-semibold">{{ cadenceUnit }}</span>
           </div>
         </div>
         <!-- For repeats on mobile, just show the type/reps if it has children -->
@@ -313,7 +313,7 @@
     </div>
 
     <!-- Nested Steps -->
-    <div v-if="hasNestedSteps" class="ml-2 border-l border-primary-500/20 pl-2 mt-1 space-y-1">
+    <div v-if="hasNestedSteps" class="ml-2 border-l border-primary/25 pl-2 mt-1 space-y-1">
       <draggable
         :model-value="step.steps"
         item-key="uid"
@@ -344,6 +344,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
 
   import draggable from 'vuedraggable'
@@ -479,7 +480,7 @@
     else if (intensity <= 1.2) colorIdx = 4
     else colorIdx = 5
 
-    return ZONE_COLORS[colorIdx] || '#9ca3af'
+    return ZONE_COLORS[colorIdx] || chartColors.gray
   })
 
   const formattedValue = computed(() => {

@@ -22,7 +22,7 @@
           <UButton
             aria-label="Back"
             to="/admin/stats/developers"
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             color="neutral"
             variant="ghost"
           />
@@ -32,11 +32,11 @@
 
     <template #body>
       <div v-if="pending" class="flex items-center justify-center p-12">
-        <UIcon name="i-lucide-loader-2" class="animate-spin h-8 w-8 text-gray-400" />
+        <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-gray-400" />
       </div>
 
       <div v-else-if="error" class="p-12 text-center">
-        <UIcon name="i-lucide-alert-circle" class="h-12 w-12 text-red-500 mx-auto mb-4" />
+        <UIcon name="i-ph-warning-circle-bold" class="h-12 w-12 text-red-500 mx-auto mb-4" />
         <h2 class="text-xl font-semibold text-gray-900 dark:text-white">
           Failed to load application
         </h2>
@@ -221,7 +221,7 @@
                       :to="`/admin/users/${user.id}`"
                       color="neutral"
                       variant="ghost"
-                      icon="i-lucide-eye"
+                      icon="i-ph-eye-bold"
                       size="xs"
                     />
                   </td>

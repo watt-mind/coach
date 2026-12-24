@@ -33,7 +33,7 @@
           <UButton
             aria-label="Back"
             to="/admin/stats/llm"
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             color="neutral"
             variant="ghost"
           />
@@ -41,7 +41,7 @@
         <template #trailing>
           <UButton
             :label="showAll ? 'Show Only Near Limits' : 'Show All Active Usage'"
-            :icon="showAll ? 'i-lucide-filter-x' : 'i-lucide-filter'"
+            :icon="showAll ? 'i-ph-funnel-x-bold' : 'i-ph-funnel-bold'"
             variant="ghost"
             color="neutral"
             @click="
@@ -57,12 +57,12 @@
     <template #body>
       <div class="p-6 space-y-6">
         <div v-if="pending" class="flex items-center justify-center p-12">
-          <UIcon name="i-lucide-loader-2" class="animate-spin h-8 w-8 text-gray-400" />
+          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-gray-400" />
         </div>
 
         <template v-else>
           <div v-if="!stats?.nearLimits?.length" class="text-center py-12">
-            <UIcon name="i-lucide-check-circle" class="w-12 h-12 text-green-500 mx-auto mb-4" />
+            <UIcon name="i-ph-check-circle-bold" class="w-12 h-12 text-green-500 mx-auto mb-4" />
             <h3 class="text-lg font-medium">All clear!</h3>
             <p class="text-gray-500">No users are currently nearing their LLM quotas.</p>
           </div>
@@ -150,7 +150,7 @@
                         <UButton
                           aria-label="View"
                           :to="`/admin/users/${user.userId}`"
-                          icon="i-lucide-user"
+                          icon="i-ph-user-bold"
                           variant="ghost"
                           color="neutral"
                           size="xs"

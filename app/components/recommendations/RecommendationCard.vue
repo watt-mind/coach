@@ -1,8 +1,8 @@
 <template>
   <!-- eslint-disable vue/no-v-html -->
   <UCard
-    class="flex flex-col h-full transition-all duration-200 cursor-pointer hover:ring-2 hover:ring-primary-500/50"
-    :class="[recommendation.isPinned ? 'ring-2 ring-primary-500 bg-primary-50/10' : '']"
+    class="flex flex-col h-full transition-all duration-200 cursor-pointer hover:ring-2 hover:ring-primary/25"
+    :class="[recommendation.isPinned ? 'ring-primary/60' : '']"
     :ui="{
       ...mobileListCardUi,
       header: 'py-3 px-4',
@@ -34,13 +34,11 @@
           <UTooltip :text="t(recommendation.isPinned ? 'card_unpin' : 'card_pin_to_focus')">
             <UButton
               :aria-label="t(recommendation.isPinned ? 'card_unpin' : 'card_pin_to_focus')"
-              :icon="
-                recommendation.isPinned ? 'i-heroicons-paper-clip-solid' : 'i-heroicons-paper-clip'
-              "
+              :icon="recommendation.isPinned ? 'i-ph-push-pin-fill' : 'i-ph-push-pin-bold'"
               color="neutral"
               variant="ghost"
               size="sm"
-              class="hover:text-primary-500 p-1"
+              class="hover:text-primary p-1"
               @click="
                 () => {
                   void $emit('toggle-pin', recommendation)
@@ -51,7 +49,7 @@
           <UDropdownMenu :items="menuItems">
             <UButton
               :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
-              icon="i-heroicons-ellipsis-vertical"
+              icon="i-ph-dots-three-vertical-bold"
               color="neutral"
               variant="ghost"
               size="sm"
@@ -103,10 +101,10 @@
               "
             >
               <template #leading>
-                <UIcon name="i-heroicons-check" class="w-5 h-5 group-hover/btn:hidden" />
+                <UIcon name="i-ph-check-bold" class="w-5 h-5 group-hover/btn:hidden" />
                 <UIcon
-                  name="i-heroicons-check-solid"
-                  class="w-5 h-5 hidden group-hover/btn:block text-green-600"
+                  name="i-ph-check-bold"
+                  class="w-5 h-5 hidden group-hover/btn:block text-success"
                 />
               </template>
             </UButton>
@@ -126,9 +124,9 @@
               "
             >
               <template #leading>
-                <UIcon name="i-heroicons-eye-slash" class="w-5 h-5 group-hover/btn:hidden" />
+                <UIcon name="i-ph-eye-slash-bold" class="w-5 h-5 group-hover/btn:hidden" />
                 <UIcon
-                  name="i-heroicons-eye-slash-solid"
+                  name="i-ph-eye-slash-bold"
                   class="w-5 h-5 hidden group-hover/btn:block text-toned"
                 />
               </template>
@@ -205,8 +203,7 @@
       [
         {
           label: t.value(isDismissed || isCompleted ? 'card_restore' : 'detail_dismiss'),
-          icon:
-            isDismissed || isCompleted ? 'i-heroicons-arrow-uturn-left' : 'i-heroicons-eye-slash',
+          icon: isDismissed || isCompleted ? 'i-ph-arrow-u-up-left-bold' : 'i-ph-eye-slash-bold',
           onSelect: () =>
             emit(
               'update-status',
@@ -216,7 +213,7 @@
         },
         {
           label: t.value('card_view_details'),
-          icon: 'i-heroicons-clock',
+          icon: 'i-ph-clock-bold',
           to: `/recommendations/${props.recommendation.id}`
         }
       ]

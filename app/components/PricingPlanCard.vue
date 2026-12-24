@@ -54,7 +54,7 @@
         :class="compact ? 'text-xs' : 'text-sm'"
       >
         <UIcon
-          name="i-heroicons-check"
+          name="i-ph-check-bold"
           :class="compact ? 'w-4 h-4' : 'w-5 h-5'"
           class="text-primary flex-shrink-0"
         />

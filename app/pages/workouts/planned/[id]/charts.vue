@@ -8,7 +8,7 @@
               <UButton
                 color="neutral"
                 variant="ghost"
-                icon="i-heroicons-arrow-left"
+                icon="i-ph-arrow-left-bold"
                 @click="
                   () => {
                     void navigateTo(`/workouts/planned/${route.params.id}`)
@@ -28,7 +28,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              icon="i-heroicons-eye"
+              icon="i-ph-eye-bold"
               @click="
                 () => {
                   void openViewModal()
@@ -42,7 +42,7 @@
       </template>
 
       <template #body>
-        <div class="max-w-6xl mx-auto w-full p-4 sm:p-6 space-y-6">
+        <div class="max-w-6xl mx-auto w-full space-y-6">
           <div v-if="pending" class="space-y-4">
             <USkeleton class="h-10 w-64" />
             <USkeleton class="h-80 w-full rounded-xl" />
@@ -52,7 +52,7 @@
           </div>
 
           <div v-else-if="loadError || !workout" class="text-center py-20 space-y-4">
-            <UIcon name="i-heroicons-exclamation-circle" class="w-12 h-12 text-red-500 mx-auto" />
+            <UIcon name="i-ph-warning-circle-bold" class="w-12 h-12 text-error mx-auto" />
             <h3 class="text-base font-semibold text-highlighted">
               {{
                 loadError?.statusCode === 404 || (!loadError && !workout)
@@ -100,9 +100,9 @@
                   <UButton
                     :aria-label="$t({ key: 'a11y_previous', ns: 'common' })"
                     color="neutral"
-                    variant="subtle"
+                    variant="outline"
                     size="sm"
-                    icon="i-heroicons-chevron-left"
+                    icon="i-ph-caret-left-bold"
                     class="rounded-lg"
                     :disabled="!previousWorkout"
                     @click="
@@ -111,10 +111,8 @@
                       }
                     "
                   />
-                  <div
-                    class="px-3 py-2 rounded-lg bg-muted border border-default text-center min-w-[132px]"
-                  >
-                    <div class="text-xs font-semibold text-primary-500">
+                  <div class="text-center min-w-[132px]">
+                    <div class="text-xs font-semibold text-primary">
                       {{ formatLocalizedDate(workout.date, { weekday: 'long', timeZone: 'UTC' }) }}
                     </div>
                     <div class="text-sm font-semibold text-highlighted">
@@ -131,9 +129,9 @@
                   <UButton
                     :aria-label="$t({ key: 'a11y_next', ns: 'common' })"
                     color="neutral"
-                    variant="subtle"
+                    variant="outline"
                     size="sm"
-                    icon="i-heroicons-chevron-right"
+                    icon="i-ph-caret-right-bold"
                     class="rounded-lg"
                     :disabled="!nextWorkout"
                     @click="
@@ -147,7 +145,7 @@
 
               <div class="flex flex-wrap items-center gap-2 mb-3">
                 <UBadge color="neutral" variant="soft" class="font-semibold capitalize">
-                  {{ workout.type }}
+                  {{ activityTypeLabel(workout.type) }}
                 </UBadge>
                 <UBadge color="primary" variant="subtle" class="font-semibold">
                   {{ t('charts_preference') }} {{ t(`charts_pref_${preference}`) }}
@@ -165,7 +163,7 @@
                 </UBadge>
               </div>
 
-              <h1 class="text-2xl font-bold tracking-tight text-highlighted">
+              <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
                 {{ workout.title }}
               </h1>
               <p v-if="workout.description" class="mt-2 whitespace-pre-wrap text-sm text-muted">
@@ -181,10 +179,10 @@
               </div>
 
               <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <div class="rounded-lg border border-default bg-default overflow-hidden">
+                <div class="overflow-hidden">
                   <div class="p-4 border-b border-default">
                     <div class="flex items-center gap-2">
-                      <UIcon name="i-heroicons-light-bulb" class="w-5 h-5 text-primary-500" />
+                      <UIcon name="i-ph-lightbulb-bold" class="w-5 h-5 text-muted" />
                       <div class="text-sm font-semibold">
                         {{ t('charts_recommendation') }}
                       </div>
@@ -192,7 +190,7 @@
                   </div>
 
                   <div class="p-4">
-                    <div class="bg-muted/50 p-3 rounded-lg border border-default">
+                    <div>
                       <div class="flex items-center justify-between mb-3">
                         <span class="text-xs font-medium text-muted">
                           {{ t('charts_todays_plan') }}
@@ -201,7 +199,7 @@
                           size="xs"
                           color="neutral"
                           variant="ghost"
-                          icon="i-heroicons-sparkles"
+                          icon="i-ph-plus-bold"
                           :label="t('charts_new')"
                           class="-my-1 h-6 text-2xs"
                           disabled
@@ -210,18 +208,7 @@
 
                       <div class="relative flex items-center justify-between gap-3 pt-0">
                         <div class="flex items-start gap-3 min-w-0 z-10">
-                          <div
-                            class="p-2 rounded-lg shrink-0 bg-primary-500/10 dark:bg-primary-500/20 text-primary-500"
-                          >
-                            <UIcon
-                              :name="
-                                workout?.type?.toLowerCase().includes('run')
-                                  ? 'i-heroicons-fire'
-                                  : 'i-heroicons-bolt'
-                              "
-                              class="w-5 h-5"
-                            />
-                          </div>
+                          <UiSportIcon :type="workout?.type" size="sm" />
                           <div class="min-w-0 flex-1">
                             <div class="flex items-center gap-2">
                               <h4 class="text-sm font-semibold text-highlighted break-words">
@@ -238,13 +225,13 @@
                                 ><span v-if="workout.durationSec">•</span>
                                 {{ Math.round(workout.tss) }} TSS</span
                               >
-                              <span>• {{ workout.type }}</span>
+                              <span>• {{ activityTypeLabel(workout.type) }}</span>
                             </div>
                           </div>
                         </div>
 
                         <UIcon
-                          name="i-heroicons-chevron-right"
+                          name="i-ph-caret-right-bold"
                           class="w-5 h-5 text-dimmed transition-colors shrink-0 z-10"
                         />
 
@@ -262,7 +249,7 @@
                   </div>
                 </div>
 
-                <div class="rounded-lg border border-default bg-muted p-4">
+                <div>
                   <div class="text-xs font-medium text-muted mb-3">
                     {{ t('charts_todays_plan') }}
                   </div>
@@ -277,7 +264,7 @@
                   </div>
                 </div>
 
-                <div class="rounded-lg border border-default bg-muted p-4">
+                <div>
                   <div class="text-xs font-medium text-muted mb-3">
                     {{ t('charts_calendar_size') }}
                   </div>
@@ -289,7 +276,7 @@
                   />
                 </div>
 
-                <div class="rounded-lg border border-default bg-muted p-4">
+                <div>
                   <div class="text-xs font-medium text-muted mb-3">
                     {{ t('charts_card_size') }}
                   </div>
@@ -301,7 +288,7 @@
                   />
                 </div>
 
-                <div class="rounded-lg border border-default bg-muted p-4 md:col-span-2">
+                <div class="md:col-span-2">
                   <div class="text-xs font-medium text-muted mb-3">
                     {{ t('charts_wide') }}
                   </div>
@@ -347,7 +334,7 @@
       :description="t('detail_view_desc')"
     >
       <template #body>
-        <div class="p-6 space-y-4">
+        <div class="space-y-4">
           <UTabs v-model="viewTab" :items="viewTabs" />
 
           <div v-if="viewTab === 'intervals'" class="space-y-3">
@@ -361,7 +348,7 @@
               color="error"
               variant="soft"
               :title="viewPreviewError"
-              icon="i-heroicons-exclamation-triangle"
+              icon="i-ph-warning-bold"
             />
             <pre
               v-else
@@ -371,8 +358,8 @@
               <UButton
                 size="xs"
                 color="neutral"
-                variant="soft"
-                icon="i-heroicons-clipboard-document"
+                variant="outline"
+                icon="i-ph-clipboard-bold"
                 :disabled="!intervalsPreviewText"
                 @click="
                   () => {
@@ -393,8 +380,8 @@
               <UButton
                 size="xs"
                 color="neutral"
-                variant="soft"
-                icon="i-heroicons-clipboard-document"
+                variant="outline"
+                icon="i-ph-clipboard-bold"
                 @click="
                   () => {
                     void copyViewContent('raw')
@@ -422,6 +409,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import WorkoutChart from '~/components/workouts/WorkoutChart.vue'
@@ -432,6 +420,8 @@
     getWorkoutChartPreference,
     resolveWorkoutChartSportSettings
   } from '~/utils/workoutChartContext'
+
+  const { activityTypeLabel } = useEnumLabel()
 
   const { t } = useTranslate('planned-workout')
   const { formatLocalizedDate } = useLocalizedDate()

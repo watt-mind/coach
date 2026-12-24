@@ -10,13 +10,13 @@
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
             <UBadge color="neutral" variant="subtle" size="sm" class="font-semibold">
-              {{ note.category }}
+              {{ enumLabel(note.category) }}
             </UBadge>
             <span
               v-if="note.isWeeklyNote"
-              class="text-xs text-primary-500 font-medium flex items-center gap-1"
+              class="text-xs text-primary font-medium flex items-center gap-1"
             >
-              <UIcon name="i-heroicons-calendar-days" class="w-4 h-4" />{{ t('note_weekly') }}</span
+              <UIcon name="i-ph-calendar-dots-bold" class="w-4 h-4" />{{ t('note_weekly') }}</span
             >
           </div>
           <div class="text-sm text-muted">
@@ -25,7 +25,7 @@
         </div>
 
         <!-- Description -->
-        <div v-if="note.description" class="max-w-none border-t dark:border-gray-800 pt-4">
+        <div v-if="note.description" class="max-w-none border-t pt-4">
           <MDC :value="note.description" />
         </div>
         <div v-else class="text-sm text-muted py-4">{{ t('note_no_description') }}</div>
@@ -40,7 +40,7 @@
         </div>
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           @click="
             () => {
               isOpen = false
@@ -54,7 +54,10 @@
 </template>
 
 <script setup lang="ts">
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
+
+  const { enumLabel } = useEnumLabel()
 
   const { t } = useTranslate('activities')
 

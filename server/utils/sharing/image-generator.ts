@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { Resvg } from '@resvg/resvg-js'
+import { getGarminCredit } from '../../../shared/garmin'
 import { formatPace } from '../pacing'
 import { buildHeartRateChartSvg } from './hr-chart'
 import { buildStaticMapSvg } from './static-map'
@@ -7,6 +8,8 @@ import { buildStaticMapSvg } from './static-map'
 interface WorkoutData {
   title: string
   type: string | null
+  source?: string | null
+  deviceName?: string | null
   date: Date
   durationSec: number
   distanceMeters: number | null
@@ -211,7 +214,7 @@ export const imageGenerator = {
     return {
       titleLine1: fittedTitle.line1,
       titleLine2: fittedTitle.line2,
-      subtitle: workout.type || 'Activity',
+      subtitle: [workout.type || 'Activity', getGarminCredit(workout)].filter(Boolean).join(' · '),
       heroLabel: 'Total Distance',
       heroValue: distanceKm,
       heroUnit: 'KM',

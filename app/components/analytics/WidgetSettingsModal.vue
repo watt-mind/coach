@@ -114,7 +114,7 @@
           <div class="space-y-2">
             <div class="flex items-center justify-between">
               <div class="text-sm font-medium">{{ t('settings_fill_opacity') }}</div>
-              <span class="text-xs font-semibold text-primary-500"
+              <span class="text-xs font-semibold text-primary"
                 >{{ Math.round(settings.opacity * 100) }}%</span
               >
             </div>

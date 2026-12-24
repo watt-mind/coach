@@ -93,7 +93,7 @@
       <UButton
         aria-label="Back"
         to="/admin/stats"
-        icon="i-lucide-arrow-left"
+        icon="i-ph-arrow-left-bold"
         color="neutral"
         variant="ghost"
       />
@@ -102,7 +102,7 @@
 
     <div class="p-6 space-y-6">
       <div v-if="pending" class="flex items-center justify-center p-12">
-        <UIcon name="i-lucide-loader-2" class="animate-spin h-8 w-8 text-gray-400" />
+        <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-gray-400" />
       </div>
 
       <template v-else>
@@ -111,7 +111,7 @@
           <UCard class="bg-gray-50 dark:bg-gray-800/50">
             <template #header>
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-key" class="w-5 h-5" />
+                <UIcon name="i-ph-key-bold" class="w-5 h-5" />
                 <h3 class="font-semibold">API Keys</h3>
               </div>
             </template>
@@ -136,7 +136,7 @@
           <UCard class="bg-gray-50 dark:bg-gray-800/50">
             <template #header>
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-box" class="w-5 h-5" />
+                <UIcon name="i-ph-package-bold" class="w-5 h-5" />
                 <h3 class="font-semibold">OAuth Apps</h3>
               </div>
             </template>
@@ -159,7 +159,7 @@
           <UCard class="bg-gray-50 dark:bg-gray-800/50">
             <template #header>
               <div class="flex items-center gap-2">
-                <UIcon name="i-lucide-shield-check" class="w-5 h-5" />
+                <UIcon name="i-ph-shield-check-bold" class="w-5 h-5" />
                 <h3 class="font-semibold">User Authorizations</h3>
               </div>
             </template>
@@ -234,7 +234,7 @@
                         :src="app.logoUrl ?? undefined"
                         :alt="app.name"
                         size="sm"
-                        :icon="!app.logoUrl ? 'i-lucide-box' : undefined"
+                        :icon="!app.logoUrl ? 'i-ph-package-bold' : undefined"
                       />
                       <div>
                         <div
@@ -263,7 +263,7 @@
                     <div class="flex items-center justify-center gap-2">
                       <UTooltip text="Public Listing">
                         <UIcon
-                          :name="app.isPublic ? 'i-lucide-globe' : 'i-lucide-lock'"
+                          :name="app.isPublic ? 'i-ph-globe-bold' : 'i-ph-lock-simple-bold'"
                           :class="app.isPublic ? 'text-blue-500' : 'text-gray-400'"
                           class="w-4 h-4"
                         />
@@ -271,7 +271,7 @@
                       <UTooltip text="Trusted App">
                         <UIcon
                           v-if="app.isTrusted"
-                          name="i-lucide-shield-check"
+                          name="i-ph-shield-check-bold"
                           class="text-green-500 w-4 h-4"
                         />
                       </UTooltip>
@@ -290,7 +290,7 @@
                         :to="`/admin/oauth/apps/${app.id}`"
                         color="neutral"
                         variant="ghost"
-                        icon="i-lucide-eye"
+                        icon="i-ph-eye-bold"
                         size="xs"
                       />
                     </div>

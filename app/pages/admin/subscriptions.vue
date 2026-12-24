@@ -151,7 +151,7 @@
           <UButton
             aria-label="Back"
             to="/admin"
-            icon="i-lucide-arrow-left"
+            icon="i-ph-arrow-left-bold"
             color="neutral"
             variant="ghost"
           />
@@ -162,7 +162,7 @@
     <template #body>
       <div class="p-6 space-y-6">
         <div v-if="pending" class="flex items-center justify-center p-12">
-          <UIcon name="i-lucide-loader-2" class="animate-spin h-8 w-8 text-gray-400" />
+          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-gray-400" />
         </div>
 
         <div v-else-if="error" class="text-center text-red-500">
@@ -242,7 +242,7 @@
                     <th class="px-6 py-3">Status</th>
                     <th class="px-6 py-3 flex items-center gap-1">
                       Subscribed
-                      <UIcon name="i-lucide-arrow-down" class="h-3 w-3" />
+                      <UIcon name="i-ph-arrow-down-bold" class="h-3 w-3" />
                     </th>
                     <th class="px-6 py-3">Joined</th>
                     <th class="px-6 py-3 text-right">Actions</th>
@@ -308,14 +308,14 @@
                           :to="`/admin/users/${user.id}`"
                           color="neutral"
                           variant="ghost"
-                          icon="i-lucide-eye"
+                          icon="i-ph-eye-bold"
                           size="xs"
                           aria-label="View Details"
                         />
                         <UButton
                           color="neutral"
                           variant="ghost"
-                          icon="i-lucide-user-cog"
+                          icon="i-ph-user-gear-bold"
                           label="Impersonate"
                           size="xs"
                           :loading="impersonating === user.id"

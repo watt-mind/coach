@@ -19,7 +19,7 @@
 
     <template #body>
       <div class="w-full p-0 sm:p-6" :class="isFullWidth ? 'max-w-full' : 'max-w-4xl mx-auto'">
-        <div class="px-4 sm:px-0">
+        <div class="px-1 sm:px-0">
           <NuxtPage />
         </div>
       </div>
@@ -38,27 +38,27 @@
     {
       id: '/settings/apps',
       label: tSettings.value('apps_header'),
-      icon: 'i-lucide-plug'
+      icon: 'i-ph-plug-bold'
     },
     {
       id: '/settings/ai',
       label: t.value('navigation_settings_ai_coach'),
-      icon: 'i-heroicons-sparkles'
+      icon: 'i-ph-sparkle-bold'
     },
     {
       id: '/settings/billing',
       label: t.value('navigation_settings_billing'),
-      icon: 'i-heroicons-credit-card'
+      icon: 'i-ph-credit-card-bold'
     },
     {
       id: '/settings/developer',
       label: t.value('navigation_settings_developer'),
-      icon: 'i-heroicons-code-bracket'
+      icon: 'i-ph-code-bold'
     },
     {
       id: '/settings/danger',
       label: t.value('navigation_settings_danger_zone'),
-      icon: 'i-lucide-alert-triangle'
+      icon: 'i-ph-warning-bold'
     }
   ])
 

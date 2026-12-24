@@ -23,7 +23,7 @@
             v-if="coachProfile.settings.enabled && !isProfilePublic"
             color="warning"
             variant="soft"
-            icon="i-heroicons-eye-slash"
+            icon="i-ph-eye-slash-bold"
             :title="t('public_presence_offline_title', 'This page is offline')"
             :description="
               t(
@@ -311,13 +311,13 @@
             />
           </UFormField>
 
-          <div class="space-y-3">
+          <div class="divide-y divide-default">
             <div class="text-sm font-semibold text-highlighted">{{ t('public_join_steps') }}</div>
             <div class="text-xs text-muted">{{ t('public_join_steps_default_hint') }}</div>
             <div
               v-for="(step, index) in coachJoinPage.steps"
               :key="step.id"
-              class="rounded-xl border border-default/70 p-4"
+              class="py-3 first:pt-0 last:pb-0"
             >
               <div class="text-xs font-semibold text-primary">
                 {{ t('public_join_step_number', { number: index + 1 }) }}
@@ -338,7 +338,7 @@
             </div>
           </div>
 
-          <div class="space-y-3">
+          <div class="divide-y divide-default">
             <div class="flex items-center justify-between gap-3">
               <div>
                 <div class="text-sm font-semibold text-highlighted">{{ t('public_join_faq') }}</div>
@@ -348,7 +348,7 @@
               </div>
               <UButton
                 color="neutral"
-                variant="soft"
+                variant="outline"
                 size="sm"
                 @click="
                   () => {
@@ -362,7 +362,7 @@
             <div
               v-for="item in coachJoinPage.faq"
               :key="item.id"
-              class="space-y-3 rounded-xl border border-default/70 p-4"
+              class="space-y-3 py-3 first:pt-0 last:pb-0"
             >
               <UInput
                 v-model="item.question"
@@ -444,7 +444,7 @@
             v-if="athleteProfile.settings.enabled && !isProfilePublic"
             color="warning"
             variant="soft"
-            icon="i-heroicons-eye-slash"
+            icon="i-ph-eye-slash-bold"
             :title="t('public_presence_offline_title', 'This page is offline')"
             :description="
               t(
@@ -563,7 +563,7 @@
       </template>
 
       <div class="grid gap-4 md:grid-cols-3">
-        <div class="rounded-xl border border-default/70 bg-muted/10 p-4">
+        <div class="">
           <div class="text-xs font-semibold text-primary">
             {{ t('public_how_step1') }}
           </div>
@@ -571,7 +571,7 @@
             {{ t('public_how_step1_desc') }}
           </p>
         </div>
-        <div class="rounded-xl border border-default/70 bg-muted/10 p-4">
+        <div class="">
           <div class="text-xs font-semibold text-primary">
             {{ t('public_how_step2') }}
           </div>
@@ -579,7 +579,7 @@
             {{ t('public_how_step2_desc') }}
           </p>
         </div>
-        <div class="rounded-xl border border-default/70 bg-muted/10 p-4">
+        <div class="">
           <div class="text-xs font-semibold text-primary">
             {{ t('public_how_step3') }}
           </div>

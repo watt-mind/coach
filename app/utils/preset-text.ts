@@ -28,6 +28,14 @@ for (const preset of ANALYTICS_SYSTEM_PRESETS) {
 for (const category of ANALYTICS_PRESET_CATEGORIES) {
   PRESET_TEXT_KEYS.set(category.label, `preset_category_${category.value}`)
 }
-for (const source of ['Metrics', 'Streams', 'Splits']) {
-  PRESET_TEXT_KEYS.set(`Workout ${source}`, `preset_source_${source.toLowerCase()}`)
+for (const source of ['metrics', 'streams', 'splits']) {
+  PRESET_TEXT_KEYS.set(`Workout ${source}`, `preset_source_${source}`)
 }
+
+const KEYS_IGNORING_CASE = new Map(
+  [...PRESET_TEXT_KEYS].map(([english, key]) => [english.toLowerCase(), key])
+)
+
+/** Widgets saved earlier kept the preset's name in title case, so case does not count. */
+export const presetTextKey = (english: string) =>
+  PRESET_TEXT_KEYS.get(english) ?? KEYS_IGNORING_CASE.get(english.toLowerCase())

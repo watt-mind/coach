@@ -5,9 +5,9 @@
         {{ t('dashboard_edit_plan_structure') }}
       </h3>
       <UButton
-        color="primary"
-        variant="soft"
-        icon="i-heroicons-plus"
+        color="neutral"
+        variant="outline"
+        icon="i-ph-plus-bold"
         size="sm"
         @click="
           () => {
@@ -32,7 +32,7 @@
           <UButton
             v-if="index > 0"
             :aria-label="$t({ key: 'a11y_move_up', ns: 'common' })"
-            icon="i-heroicons-chevron-up"
+            icon="i-ph-caret-up-bold"
             size="xs"
             color="neutral"
             variant="ghost"
@@ -45,7 +45,7 @@
           <UButton
             v-if="index < localBlocks.length - 1"
             :aria-label="$t({ key: 'a11y_move_down', ns: 'common' })"
-            icon="i-heroicons-chevron-down"
+            icon="i-ph-caret-down-bold"
             size="xs"
             color="neutral"
             variant="ghost"
@@ -97,7 +97,7 @@
           <UButton
             color="error"
             variant="ghost"
-            icon="i-heroicons-trash"
+            icon="i-ph-trash-bold"
             size="xs"
             @click="
               () => {
@@ -114,7 +114,7 @@
     <div class="flex justify-end gap-3 pt-4 border-t border-default">
       <UButton
         color="neutral"
-        variant="ghost"
+        variant="outline"
         @click="
           () => {
             void emit('cancel')

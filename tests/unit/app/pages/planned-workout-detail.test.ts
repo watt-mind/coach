@@ -88,7 +88,7 @@ async function mountPage() {
     global: {
       // Shallow-stubbed components render nothing at all by default; this
       // makes them render their *default* slot, which is needed so
-      // UButton/UBadge labels ("Build Structure", "Structure generation
+      // UButton/UBadge labels ("Build structure", "Structure generation
       // running", ...) still show up in the rendered text.
       renderStubDefaultSlot: true,
       stubs: {
@@ -154,7 +154,7 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
 
     expect(wrapper.text()).toContain('Structure generation running')
     expect(wrapper.text()).toContain('Generating...')
-    expect(wrapper.text()).not.toContain('Build Structure')
+    expect(wrapper.text()).not.toContain('Build structure')
   })
 
   it('restores the adjusting state (not generating) when the active run is an adjustment', async () => {
@@ -177,7 +177,7 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
     const wrapper = await mountPage()
 
     expect(wrapper.text()).not.toContain('Structure generation running')
-    expect(wrapper.text()).toContain('Build Structure')
+    expect(wrapper.text()).toContain('Build structure')
   })
 
   it('ignores active runs tagged for a different workout', async () => {
@@ -194,7 +194,7 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
     const wrapper = await mountPage()
 
     expect(wrapper.text()).not.toContain('Structure generation running')
-    expect(wrapper.text()).toContain('Build Structure')
+    expect(wrapper.text()).toContain('Build structure')
   })
 
   it('ejects a workout from its plan through the unlink route', async () => {

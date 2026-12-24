@@ -283,7 +283,7 @@
                     {{ stats?.systemStatus?.database || 'Checking...' }}
                   </span>
                   <UIcon
-                    name="i-lucide-chevron-right"
+                    name="i-ph-caret-right-bold"
                     class="w-4 h-4 text-gray-400 group-hover:text-gray-600"
                   />
                 </div>
@@ -305,7 +305,7 @@
                     {{ stats?.systemStatus?.trigger || 'Checking...' }}
                   </span>
                   <UIcon
-                    name="i-lucide-chevron-right"
+                    name="i-ph-caret-right-bold"
                     class="w-4 h-4 text-gray-400 group-hover:text-gray-600"
                   />
                 </div>
@@ -327,7 +327,7 @@
                     {{ stats?.systemStatus?.queues || 'Checking...' }}
                   </span>
                   <UIcon
-                    name="i-lucide-chevron-right"
+                    name="i-ph-caret-right-bold"
                     class="w-4 h-4 text-gray-400 group-hover:text-gray-600"
                   />
                 </div>
@@ -349,7 +349,7 @@
                     {{ stats?.systemStatus?.nearLimitUsers ?? 0 }} near limit
                   </span>
                   <UIcon
-                    name="i-lucide-chevron-right"
+                    name="i-ph-caret-right-bold"
                     class="w-4 h-4 text-gray-400 group-hover:text-gray-600"
                   />
                 </div>

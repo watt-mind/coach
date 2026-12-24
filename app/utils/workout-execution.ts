@@ -1,0 +1,162 @@
+import { flattenWorkoutSteps, getStepDuration } from '~/utils/workout-analytics'
+import { resolveWorkoutChartSportSettings } from '~/utils/workoutChartContext'
+import { resolveStepChartIntensity, type ChartMetric } from '#shared/workout-render-model'
+
+export interface PlannedBlock {
+  /** Seconds from the start of the plan. */
+  start: number
+  end: number
+  /** Target at the start and at the end of the block, in watts, bpm or m/s. */
+  from: number
+  to: number
+  isWork: boolean
+}
+
+const EASY_STEPS = /^(warm|cool|rest|recover)/i
+// Two targets this close belong to the same set of intervals.
+const SAME_SET_RATIO = 0.92
+
+function asTarget(target: any) {
+  return typeof target === 'number' ? { value: target } : target
+}
+
+/**
+ * The targets of a structured plan over time, for drawing them behind a recording. Steps without a
+ * target for the metric leave a gap. A plan with an untimed step (lap button, distance) returns
+ * nothing, because the position of every later step would be a guess.
+ */
+export function getPlannedBlocks(
+  plannedWorkout: any,
+  metric: ChartMetric,
+  sportSettings?: any
+): PlannedBlock[] {
+  const steps = flattenWorkoutSteps(plannedWorkout?.structuredWorkout?.steps ?? [])
+  if (steps.some((step) => getStepDuration(step) <= 0)) return []
+
+  const settings = resolveWorkoutChartSportSettings(plannedWorkout, sportSettings)
+  const zones = {
+    power: { unit: 'watts' as const, ranges: settings.powerZones },
+    heartRate: { unit: 'bpm' as const, ranges: settings.hrZones },
+    pace: {
+      unit: 'm/s' as const,
+      ranges: settings.paceZones,
+      thresholdMps: settings.thresholdPace
+    }
+  }
+  const references = { power: settings.ftp, hr: settings.lthr, pace: settings.thresholdPace }
+
+  const blocks: PlannedBlock[] = []
+  let start = 0
+  for (const step of steps) {
+    const end = start + getStepDuration(step)
+    const targets = {
+      ...step,
+      power: asTarget(step.power),
+      heartRate: asTarget(step.heartRate ?? step.hr),
+      pace: asTarget(step.pace)
+    }
+    const target = { power: targets.power, hr: targets.heartRate, pace: targets.pace }[metric]
+    const isShareOfMaxHr = metric === 'hr' && /max/i.test(String(target?.units ?? ''))
+    const middle =
+      resolveStepChartIntensity(targets, metric, settings, zones) *
+      (isShareOfMaxHr ? settings.maxHr : references[metric])
+
+    if (middle > 0) {
+      const { start: low, end: high } = target?.range ?? {}
+      const isRamp = Boolean(step.ramp || target?.ramp) && low + high > 0
+      blocks.push({
+        start,
+        end,
+        from: isRamp ? (middle * 2 * low) / (low + high) : middle,
+        to: isRamp ? (middle * 2 * high) / (low + high) : middle,
+        isWork: !EASY_STEPS.test(String(step.type ?? ''))
+      })
+    }
+    start = end
+  }
+  return blocks
+}
+
+export function getPlannedValueAt(blocks: PlannedBlock[], seconds: number): number | null {
+  const block = blocks.find(({ start, end }) => seconds >= start && seconds < end)
+  if (!block) return null
+  return (
+    block.from + ((block.to - block.from) * (seconds - block.start)) / (block.end - block.start)
+  )
+}
+
+/** Mechanical work of a power plan. */
+export function getPlannedKilojoules(blocks: PlannedBlock[]): number {
+  return Math.round(
+    blocks.reduce((sum, { start, end, from, to }) => sum + ((from + to) / 2) * (end - start), 0) /
+      1000
+  )
+}
+
+/**
+ * The target of each recorded work interval. Only a plan with the same number of work steps says
+ * which step an interval was, so any other plan gives no targets.
+ */
+export function matchIntervalTargets(blocks: PlannedBlock[], intervalCount: number): number[] {
+  const targets = blocks.filter(({ isWork }) => isWork).map(({ from, to }) => (from + to) / 2)
+  if (targets.length === intervalCount) return targets
+
+  const hardest = Math.max(...targets)
+  const mainSet = targets.filter((target) => target >= hardest * SAME_SET_RATIO)
+  return mainSet.length === intervalCount ? mainSet : []
+}
+
+/** The metric that shows best whether the workout went as planned. */
+export function getExecutionMetric(
+  streams: Partial<Record<'watts' | 'heartrate' | 'velocity', unknown>> | null | undefined,
+  isPaceSport: boolean,
+  hasTargets: (metric: ChartMetric) => boolean
+): ChartMetric | null {
+  const isRecorded = (values: unknown) =>
+    Array.isArray(values) && values.some((value) => Number(value) > 0)
+
+  const recorded = (
+    [
+      ['power', streams?.watts],
+      ...(isPaceSport
+        ? ([
+            ['pace', streams?.velocity],
+            ['hr', streams?.heartrate]
+          ] as const)
+        : ([
+            ['hr', streams?.heartrate],
+            ['pace', streams?.velocity]
+          ] as const))
+    ] as const
+  )
+    .filter(([, values]) => isRecorded(values))
+    .map(([metric]) => metric)
+
+  return recorded.find(hasTargets) ?? recorded[0] ?? null
+}
+
+/** Average over the last `windowSeconds`, so that a line shows the effort and not every pedal stroke. */
+export function smoothOverTime(
+  time: number[],
+  values: (number | null)[],
+  windowSeconds: number
+): (number | null)[] {
+  let first = 0
+  let sum = 0
+  let count = 0
+  const add = (index: number, sign: 1 | -1) => {
+    const value = values[index]
+    if (typeof value !== 'number' || !Number.isFinite(value)) return
+    sum += sign * value
+    count += sign
+  }
+
+  return time.map((now, index) => {
+    add(index, 1)
+    while (time[first]! < now - windowSeconds) {
+      add(first, -1)
+      first += 1
+    }
+    return count > 0 ? sum / count : null
+  })
+}

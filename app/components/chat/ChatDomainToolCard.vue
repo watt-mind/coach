@@ -178,46 +178,46 @@
   const iconName = computed(() => {
     switch (domain.value) {
       case 'workouts':
-        return 'i-heroicons-bolt'
+        return 'i-ph-person-simple-bike-bold'
       case 'planning':
-        return 'i-heroicons-calendar-days'
+        return 'i-ph-calendar-dots-bold'
       case 'recommendations':
-        return 'i-heroicons-light-bulb'
+        return 'i-ph-lightbulb-bold'
       case 'nutrition':
-        return 'i-heroicons-cake'
+        return 'i-ph-fork-knife-bold'
       case 'wellness':
-        return 'i-heroicons-heart'
+        return 'i-ph-heart-bold'
       case 'profile':
-        return 'i-heroicons-user-circle'
+        return 'i-ph-user-circle-bold'
       case 'availability':
-        return 'i-heroicons-clock'
+        return 'i-ph-clock-bold'
       case 'utility':
-        return 'i-heroicons-calculator'
+        return 'i-ph-calculator-bold'
       default:
-        return 'i-heroicons-wrench-screwdriver'
+        return 'i-ph-wrench-bold'
     }
   })
 
   const accentClass = computed(() => {
     switch (domain.value) {
       case 'workouts':
-        return 'text-sky-600 dark:text-sky-300'
+        return 'text-info'
       case 'planning':
-        return 'text-indigo-600 dark:text-indigo-300'
+        return 'text-info'
       case 'recommendations':
-        return 'text-amber-600 dark:text-amber-300'
+        return 'text-warning'
       case 'nutrition':
-        return 'text-emerald-600 dark:text-emerald-300'
+        return 'text-success'
       case 'wellness':
-        return 'text-rose-600 dark:text-rose-300'
+        return 'text-error'
       case 'profile':
-        return 'text-violet-600 dark:text-violet-300'
+        return 'text-muted'
       case 'availability':
-        return 'text-cyan-600 dark:text-cyan-300'
+        return 'text-info'
       case 'utility':
-        return 'text-gray-600 dark:text-gray-300'
+        return 'text-toned'
       default:
-        return 'text-primary-600 dark:text-primary-300'
+        return 'text-primary'
     }
   })
 
@@ -982,15 +982,15 @@
     class="my-3 overflow-hidden rounded-lg border"
     :class="
       hasError
-        ? 'border-red-200 bg-red-50/50 dark:border-red-900 dark:bg-red-950/20'
+        ? 'border-error/25 bg-error/10'
         : isCancelled
-          ? 'border-amber-200 bg-amber-50/50 dark:border-amber-900 dark:bg-amber-950/20'
-          : 'border-default bg-default/70'
+          ? 'border-warning/25 bg-warning/10'
+          : 'border-default bg-default'
     "
   >
     <button
       type="button"
-      class="flex w-full items-start justify-between gap-3 px-4 py-3 text-left transition hover:bg-muted/70"
+      class="flex w-full items-start justify-between gap-3 px-4 py-3 text-left transition hover:bg-muted"
       :class="{ 'border-b border-default': isExpanded }"
       @click="
         () => {
@@ -1002,13 +1002,13 @@
         <UIcon
           :name="
             hasError
-              ? 'i-heroicons-exclamation-circle'
+              ? 'i-ph-warning-circle-bold'
               : isCancelled
-                ? 'i-heroicons-minus-circle'
+                ? 'i-ph-minus-circle-bold'
                 : iconName
           "
           class="mt-0.5 size-5 shrink-0"
-          :class="hasError ? 'text-red-500' : isCancelled ? 'text-amber-500' : accentClass"
+          :class="hasError ? 'text-error' : isCancelled ? 'text-warning' : accentClass"
         />
         <div class="min-w-0">
           <p class="truncate text-sm font-semibold text-highlighted">
@@ -1016,13 +1016,7 @@
           </p>
           <p
             class="mt-1 text-xs whitespace-pre-wrap break-words"
-            :class="
-              hasError
-                ? 'text-red-700 dark:text-red-300'
-                : isCancelled
-                  ? 'text-amber-700 dark:text-amber-300'
-                  : 'text-toned'
-            "
+            :class="hasError ? 'text-error' : isCancelled ? 'text-warning' : 'text-toned'"
           >
             {{ summaryText }}
           </p>
@@ -1048,7 +1042,7 @@
           {{ t(`tool_status_${isCancelled ? 'cancelled' : status}`) }}
         </UBadge>
         <UIcon
-          :name="isExpanded ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'"
+          :name="isExpanded ? 'i-ph-caret-up-bold' : 'i-ph-caret-down-bold'"
           class="mt-0.5 size-4 shrink-0 text-dimmed"
         />
       </div>
@@ -1060,11 +1054,7 @@
         class="grid gap-2"
         :class="stats.length > 3 ? 'grid-cols-2 md:grid-cols-3' : 'grid-cols-2 md:grid-cols-4'"
       >
-        <div
-          v-for="stat in stats"
-          :key="stat.label"
-          class="rounded-md border border-default bg-default/80 px-3 py-2"
-        >
+        <div v-for="stat in stats" :key="stat.label">
           <p class="text-xs text-muted">
             {{ stat.label }}
           </p>
@@ -1074,11 +1064,11 @@
         </div>
       </div>
 
-      <div v-if="items.length > 0" class="space-y-2">
+      <div v-if="items.length > 0" class="divide-y divide-default">
         <div
           v-for="item in items.slice(0, 5)"
           :key="item.id || item.title"
-          class="rounded-md border border-default bg-default/80 px-3 py-3"
+          class="py-3 first:pt-0 last:pb-0"
         >
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
@@ -1116,10 +1106,7 @@
         </p>
       </div>
 
-      <div
-        v-if="detailRows.length > 0"
-        class="rounded-md border border-default bg-default/80 px-3 py-3"
-      >
+      <div v-if="detailRows.length > 0">
         <div
           v-for="row in detailRows"
           :key="`${row.label}-${row.value}`"
@@ -1146,7 +1133,7 @@
 
       <pre
         v-if="showRaw"
-        class="max-h-96 max-w-full overflow-x-auto break-all whitespace-pre-wrap rounded-md border border-default bg-gray-950 px-3 py-3 text-xs text-gray-100"
+        class="max-h-96 max-w-full overflow-x-auto break-all whitespace-pre-wrap rounded-md border border-default bg-muted px-3 py-3 text-xs text-default"
       ><code>{{ rawJson }}</code></pre>
     </div>
   </div>

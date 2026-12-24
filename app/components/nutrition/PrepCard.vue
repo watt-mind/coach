@@ -1,18 +1,13 @@
 <template>
-  <div
-    v-bind="attrs"
-    class="bg-orange-50 dark:bg-orange-900/20 rounded-xl p-4 sm:p-6 border border-orange-100 dark:border-orange-800 space-y-4 shadow-sm"
-  >
+  <div v-bind="attrs" class="bg-default border border-default rounded-xl p-4 sm:p-5 space-y-4">
     <div class="flex items-center justify-between">
       <div class="flex items-center gap-3">
-        <div class="p-2 bg-orange-100 dark:bg-orange-800 rounded-full flex-shrink-0">
-          <UIcon name="i-heroicons-beaker" class="w-6 h-6 text-orange-600 dark:text-orange-300" />
-        </div>
+        <UIcon name="i-ph-flask-bold" class="size-5 shrink-0 text-muted" />
         <div>
-          <h3 class="text-base font-semibold text-orange-900 dark:text-orange-100">
+          <h3 class="text-base font-semibold text-highlighted">
             {{ t('prep_title') }}
           </h3>
-          <div class="text-xs text-orange-700 dark:text-orange-300 font-medium">
+          <div class="text-sm text-muted">
             {{ fuelingPlan.notes?.[0] || t('prep_default_note') }}
           </div>
         </div>
@@ -62,34 +57,27 @@
 
     <!-- Hydration & Sodium Grid -->
     <div class="grid grid-cols-2 gap-4">
-      <div class="bg-default/50 p-3 rounded-lg border border-orange-100 dark:border-orange-800">
-        <div class="text-xs font-semibold text-orange-600 dark:text-orange-400 mb-1">
+      <div class="">
+        <div class="text-xs font-medium text-muted mb-1">
           {{ t('target_fluid') }}
         </div>
-        <div class="text-xl font-bold text-orange-900 dark:text-orange-100">
+        <div class="text-xl font-semibold text-highlighted">
           {{ (intraWindow?.targetFluid / 1000).toFixed(1) }} L
         </div>
       </div>
-      <div class="bg-default/50 p-3 rounded-lg border border-orange-100 dark:border-orange-800">
-        <div class="text-xs font-semibold text-orange-600 dark:text-orange-400 mb-1">
+      <div class="">
+        <div class="text-xs font-medium text-muted mb-1">
           {{ t('target_sodium') }}
         </div>
-        <div class="text-xl font-bold text-orange-900 dark:text-orange-100">
-          {{ intraWindow?.targetSodium }} mg
-        </div>
+        <div class="text-xl font-semibold text-highlighted">{{ intraWindow?.targetSodium }} mg</div>
       </div>
     </div>
 
     <!-- Intra-Workout Script -->
-    <div
-      v-if="intraWindow?.targetCarbs > 0"
-      class="space-y-2 pt-2 border-t border-orange-100 dark:border-orange-800/50"
-    >
+    <div v-if="intraWindow?.targetCarbs > 0" class="space-y-2 pt-2 border-t border-warning/25">
       <div class="flex items-center justify-between">
-        <div
-          class="text-xs font-semibold text-orange-700 dark:text-orange-300 flex items-center gap-1"
-        >
-          <UIcon name="i-heroicons-list-bullet" class="w-4 h-4" />
+        <div class="text-xs font-medium text-muted flex items-center gap-1">
+          <UIcon name="i-ph-list-bullets-bold" class="w-4 h-4" />
           {{ t('intra_script_total', { grams: intraWindow.targetCarbs }) }}
         </div>
         <UBadge
@@ -103,9 +91,7 @@
           {{ strategyLabel }}
         </UBadge>
       </div>
-      <div
-        class="bg-default/50 rounded-lg p-3 text-sm text-orange-900 dark:text-orange-100 leading-relaxed"
-      >
+      <div class="text-sm text-toned leading-relaxed">
         {{ intraWindow.description }}
       </div>
 
@@ -114,37 +100,29 @@
         <div
           v-for="supp in intraWindow.supplements"
           :key="supp"
-          class="flex items-center gap-1.5 px-2 py-1 bg-orange-100 dark:bg-orange-800/50 rounded text-xs font-semibold text-orange-700 dark:text-orange-200"
+          class="flex items-center gap-1.5 px-2 py-1 bg-muted rounded text-xs font-medium text-default"
         >
-          <UIcon name="i-heroicons-plus-circle" class="w-3.5 h-3.5" />
+          <UIcon name="i-ph-plus-circle-bold" class="w-3.5 h-3.5" />
           {{ supp }}
         </div>
       </div>
     </div>
 
     <!-- Pre & Post Workout Targets -->
-    <div
-      class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-orange-100 dark:border-orange-800/50"
-    >
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-warning/25">
       <!-- Pre-Workout -->
       <div v-if="preWindow" class="space-y-2">
-        <div
-          class="text-xs font-semibold text-orange-600 dark:text-orange-400 flex items-center gap-1"
-        >
-          <UIcon name="i-heroicons-sun" class="w-3.5 h-3.5" />
+        <div class="text-xs font-medium text-muted flex items-center gap-1">
+          <UIcon name="i-ph-sun-bold" class="w-3.5 h-3.5" />
           {{ t('pre_target') }}
         </div>
         <div class="flex items-center gap-4">
-          <div
-            class="flex items-center gap-1.5 text-sm font-semibold text-orange-900 dark:text-orange-100"
-          >
-            <UIcon name="i-tabler-bread" class="w-4 h-4 text-yellow-500" />
+          <div class="flex items-center gap-1.5 text-sm font-semibold text-highlighted">
+            <UIcon name="i-ph-bread-bold" class="w-4 h-4 text-muted" />
             {{ preWindow.targetCarbs }}g
           </div>
-          <div
-            class="flex items-center gap-1.5 text-sm font-semibold text-orange-900 dark:text-orange-100"
-          >
-            <UIcon name="i-tabler-egg" class="w-4 h-4 text-blue-500" />
+          <div class="flex items-center gap-1.5 text-sm font-semibold text-highlighted">
+            <UIcon name="i-ph-egg-bold" class="w-4 h-4 text-muted" />
             {{ preWindow.targetProtein }}g
           </div>
         </div>
@@ -152,23 +130,17 @@
 
       <!-- Post-Workout -->
       <div v-if="postWindow" class="space-y-2">
-        <div
-          class="text-xs font-semibold text-orange-600 dark:text-orange-400 flex items-center gap-1"
-        >
-          <UIcon name="i-heroicons-sparkles" class="w-3.5 h-3.5" />
+        <div class="text-xs font-medium text-muted flex items-center gap-1">
+          <UIcon name="i-ph-battery-charging-bold" class="w-3.5 h-3.5" />
           {{ t('window_post') }}
         </div>
         <div class="flex items-center gap-4">
-          <div
-            class="flex items-center gap-1.5 text-sm font-semibold text-orange-900 dark:text-orange-100"
-          >
-            <UIcon name="i-tabler-bread" class="w-4 h-4 text-yellow-500" />
+          <div class="flex items-center gap-1.5 text-sm font-semibold text-highlighted">
+            <UIcon name="i-ph-bread-bold" class="w-4 h-4 text-muted" />
             {{ postWindow.targetCarbs }}g
           </div>
-          <div
-            class="flex items-center gap-1.5 text-sm font-semibold text-orange-900 dark:text-orange-100"
-          >
-            <UIcon name="i-tabler-egg" class="w-4 h-4 text-blue-500" />
+          <div class="flex items-center gap-1.5 text-sm font-semibold text-highlighted">
+            <UIcon name="i-ph-egg-bold" class="w-4 h-4 text-muted" />
             {{ postWindow.targetProtein }}g
           </div>
         </div>
@@ -271,20 +243,18 @@
           </div>
         </div>
 
-        <div
-          class="bg-primary-50 dark:bg-primary-950/20 p-4 rounded-xl border border-primary-100 dark:border-primary-900"
-        >
-          <p class="text-xs font-semibold text-primary-700 dark:text-primary-300">
+        <div class="bg-muted p-4 rounded-xl">
+          <p class="text-xs font-semibold text-primary">
             {{ t('what_to_change') }}
           </p>
-          <p class="text-xs text-primary-600 dark:text-primary-400 mt-1 leading-relaxed">
+          <p class="text-xs text-primary mt-1 leading-relaxed">
             {{ t('what_to_change_desc') }}
           </p>
         </div>
 
         <UButton
           color="neutral"
-          variant="soft"
+          variant="outline"
           block
           class="font-semibold text-xs"
           @click="

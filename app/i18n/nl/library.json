@@ -27,7 +27,6 @@
   "plans_new": "Nieuw plan",
   "plans_new_folder": "Nieuwe map",
   "plans_no_description": "Geen beschrijving.",
-  "plans_subtitle": "De blauwdruk voor je seizoen",
   "plans_search": "Plannen zoeken...",
   "plans_selected": "{count, plural, one {# plan geselecteerd} other {# plannen geselecteerd}}",
   "plans_select": "Plan selecteren",
@@ -299,7 +298,6 @@
   "workouts_sort_updated": "Recent bijgewerkt",
   "workouts_sort_title": "Titel",
   "workouts_sort_duration": "Duur",
-  "workouts_subtitle": "Jouw verzameling herbruikbare gestructureerde sessies",
   "workouts_toast_folder_save_failed": "Map opslaan mislukt",
   "workouts_toast_folder_save_desc": "Kon map niet opslaan.",
   "workouts_toast_folder_delete_failed": "Map verwijderen mislukt",
@@ -407,7 +405,6 @@
   "exercises_sort_title": "Titel",
   "exercises_sort_updated": "Recent bijgewerkt",
   "exercises_sort_pattern": "Bewegingspatroon",
-  "exercises_subtitle": "Jouw bibliotheek met herbruikbare krachtoefeningen",
   "exercises_search": "Oefeningen zoeken...",
   "exercises_select_muscles": "Kies doelspiergroepen",
   "exercises_set_count": "{count, plural, one {# set} other {# sets}}",
@@ -515,5 +512,6 @@
   "exercises_youtube_only": "Alleen geldige YouTube-URL's worden ondersteund",
   "scope_modal_source": "Bibliotheekbron",
   "scope_modal_folder": "Mapbereik",
-  "scope_modal_close": "Sluiten"
+  "scope_modal_close": "Sluiten",
+  "overview_block_weeks": "{count, plural, one {# week} other {# weken}}"
 }

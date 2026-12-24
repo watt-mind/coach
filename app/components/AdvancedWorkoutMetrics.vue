@@ -1,12 +1,8 @@
 <template>
-  <div
-    class="bg-default rounded-none sm:rounded-xl shadow-none sm:shadow p-6 border-x-0 sm:border-x border-y border-default"
-  >
+  <div class="bg-default rounded-xl p-6 border border-default">
     <!-- Loading State -->
     <div v-if="loading" class="flex flex-col items-center justify-center py-12">
-      <div
-        class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500 mb-4"
-      />
+      <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary mb-4" />
       <p class="text-xs font-medium text-muted">
         {{ t('advanced_loading') }}
       </p>
@@ -17,8 +13,7 @@
       <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
         <!-- 1. Aerobic Decoupling (Drift) & EF Decay -->
         <div
-          class="bg-muted rounded-xl p-5 border border-default border-l-4 cursor-pointer hover:border-primary-500/50 transition-all active:scale-[0.98] group"
-          :class="getDriftColor(data.advanced.decoupling)"
+          class="rounded-lg p-3 cursor-pointer group hover:bg-muted transition-colors"
           @click="
             () => {
               data.advanced.decoupling !== null &&
@@ -37,10 +32,7 @@
             </h3>
             <div class="flex items-center gap-2">
               <UPopover mode="hover">
-                <UIcon
-                  name="i-heroicons-information-circle"
-                  class="w-4 h-4 text-dimmed cursor-help"
-                />
+                <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
                 <template #content>
                   <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
                     {{ t('advanced_decoupling_info') }}
@@ -48,31 +40,27 @@
                 </template>
               </UPopover>
               <UIcon
-                name="i-heroicons-magnifying-glass-circle"
+                name="i-ph-magnifying-glass-bold"
                 class="w-4 h-4 text-dimmed opacity-0 group-hover:opacity-100 transition-opacity"
               />
             </div>
           </div>
 
           <div v-if="data.advanced.decoupling !== null">
-            <div class="text-3xl font-bold text-highlighted tracking-tight">
+            <div class="text-3xl font-semibold text-highlighted tracking-tight">
               {{ (data.advanced.decoupling || 0).toFixed(1) }}%
             </div>
             <div class="text-xs font-semibold mt-2">
-              <span
-                v-if="data.advanced.decoupling < 5"
-                class="text-emerald-600 dark:text-emerald-400"
-                >{{ t('advanced_finish_good') }}</span
-              >
-              <span v-else class="text-amber-600 dark:text-amber-400">{{
-                t('advanced_finish_drift')
+              <span v-if="data.advanced.decoupling < 5" class="text-success">{{
+                t('advanced_finish_good')
               }}</span>
+              <span v-else class="text-warning">{{ t('advanced_finish_drift') }}</span>
             </div>
 
             <!-- EF Decay Chart -->
             <div
               v-if="data.chartData && data.chartData.ef && data.chartData.ef.length > 0"
-              class="mt-6 h-24 bg-default/50 rounded-lg p-2"
+              class="mt-6 h-24 bg-default rounded-lg p-2"
             >
               <Line
                 v-if="isChartActive"
@@ -90,7 +78,7 @@
 
         <!-- 2. W' Balance (Anaerobic Battery) -->
         <div
-          class="bg-muted rounded-xl p-5 border border-default border-l-4 border-purple-500 cursor-pointer hover:border-purple-500/50 transition-all active:scale-[0.98] group"
+          class="rounded-lg p-3 cursor-pointer group hover:bg-muted transition-colors"
           @click="
             () => {
               emit('open-metric', {
@@ -107,19 +95,13 @@
               <h3 class="text-base font-semibold text-highlighted">
                 {{ t('advanced_wprime_title') }}
               </h3>
-              <div
-                v-if="data.advanced.ftpUsed"
-                class="text-2xs text-purple-500/70 font-semibold mt-0.5"
-              >
+              <div v-if="data.advanced.ftpUsed" class="text-2xs text-muted font-semibold mt-0.5">
                 {{ t('advanced_wprime_model', { ftp: data.advanced.ftpUsed }) }}
               </div>
             </div>
             <div class="flex items-center gap-2">
               <UPopover mode="hover">
-                <UIcon
-                  name="i-heroicons-information-circle"
-                  class="w-4 h-4 text-dimmed cursor-help"
-                />
+                <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
                 <template #content>
                   <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
                     {{ t('advanced_wprime_info') }}
@@ -127,25 +109,25 @@
                 </template>
               </UPopover>
               <UIcon
-                name="i-heroicons-magnifying-glass-circle"
-                class="w-4 h-4 text-purple-400 opacity-0 group-hover:opacity-100 transition-opacity"
+                name="i-ph-magnifying-glass-bold"
+                class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
               />
             </div>
           </div>
 
           <div v-if="data.advanced.wPrime">
-            <div class="text-3xl font-bold text-highlighted tracking-tight tabular-nums">
+            <div class="text-3xl font-semibold text-highlighted tracking-tight tabular-nums">
               {{ Math.round(data.advanced.wPrime.minWPrimeBalance / 1000) }}
               <span class="text-xs font-medium text-muted">kJ</span>
             </div>
-            <div class="text-xs font-semibold text-purple-500 mt-2">
+            <div class="text-xs font-semibold text-muted mt-2">
               {{ t('advanced_wprime_peak') }}
             </div>
 
             <!-- W' Balance Chart -->
             <div
               v-if="data.chartData && data.chartData.wPrime && data.chartData.wPrime.length > 0"
-              class="mt-6 h-24 bg-default/50 rounded-lg p-2"
+              class="mt-6 h-24 bg-default rounded-lg p-2"
             >
               <Line
                 v-if="isChartActive"
@@ -163,7 +145,7 @@
 
         <!-- 3. Quadrant Analysis (Pedaling Style) -->
         <div
-          class="bg-muted rounded-xl p-5 border border-default border-l-4 border-orange-500 cursor-pointer hover:border-orange-500/50 transition-all active:scale-[0.98] group"
+          class="rounded-lg p-3 cursor-pointer group hover:bg-muted transition-colors"
           @click="
             () => {
               void emit('open-metric', {
@@ -180,10 +162,7 @@
             </h3>
             <div class="flex items-center gap-2">
               <UPopover mode="hover">
-                <UIcon
-                  name="i-heroicons-information-circle"
-                  class="w-4 h-4 text-dimmed cursor-help"
-                />
+                <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
                 <template #content>
                   <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
                     {{ t('advanced_quadrant_info') }}
@@ -191,8 +170,8 @@
                 </template>
               </UPopover>
               <UIcon
-                name="i-heroicons-magnifying-glass-circle"
-                class="w-4 h-4 text-orange-400 opacity-0 group-hover:opacity-100 transition-opacity"
+                name="i-ph-magnifying-glass-bold"
+                class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
               />
             </div>
           </div>
@@ -211,7 +190,7 @@
               </div>
               <div class="w-full bg-accented rounded-full h-1">
                 <div
-                  class="bg-red-500 h-1 rounded-full transition-all duration-1000"
+                  class="bg-data-red h-1 rounded-full transition-all duration-1000"
                   :style="{ width: `${data.advanced.quadrants.distribution.q1 || 0}%` }"
                 />
               </div>
@@ -227,7 +206,7 @@
               </div>
               <div class="w-full bg-accented rounded-full h-1">
                 <div
-                  class="bg-orange-500 h-1 rounded-full transition-all duration-1000"
+                  class="bg-data-orange h-1 rounded-full transition-all duration-1000"
                   :style="{ width: `${data.advanced.quadrants.distribution.q2 || 0}%` }"
                 />
               </div>
@@ -243,7 +222,7 @@
               </div>
               <div class="w-full bg-accented rounded-full h-1">
                 <div
-                  class="bg-yellow-400 h-1 rounded-full transition-all duration-1000"
+                  class="bg-data-amber h-1 rounded-full transition-all duration-1000"
                   :style="{ width: `${data.advanced.quadrants.distribution.q4 || 0}%` }"
                 />
               </div>
@@ -264,7 +243,7 @@
 
         <!-- 4. Coasting Analysis -->
         <div
-          class="bg-muted rounded-xl p-5 border border-default border-l-4 border-blue-500 cursor-pointer hover:border-blue-500/50 transition-all active:scale-[0.98] group"
+          class="rounded-lg p-3 cursor-pointer group hover:bg-muted transition-colors"
           @click="
             () => {
               data.advanced.coasting &&
@@ -284,10 +263,7 @@
             </h3>
             <div class="flex items-center gap-2">
               <UPopover mode="hover">
-                <UIcon
-                  name="i-heroicons-information-circle"
-                  class="w-4 h-4 text-dimmed cursor-help"
-                />
+                <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
                 <template #content>
                   <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
                     {{ t('advanced_coasting_info') }}
@@ -295,25 +271,25 @@
                 </template>
               </UPopover>
               <UIcon
-                name="i-heroicons-magnifying-glass-circle"
-                class="w-4 h-4 text-blue-400 opacity-0 group-hover:opacity-100 transition-opacity"
+                name="i-ph-magnifying-glass-bold"
+                class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
               />
             </div>
           </div>
 
           <div v-if="data.advanced.coasting">
             <div class="flex items-baseline gap-2">
-              <span class="text-3xl font-bold text-highlighted tabular-nums tracking-tight">
+              <span class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
                 {{ formatDuration(data.advanced.coasting.totalTime) }}
               </span>
-              <span class="text-xs font-semibold text-blue-500">
+              <span class="text-xs font-semibold text-info">
                 ({{ (data.advanced.coasting.percentTime || 0).toFixed(1) }}%)
               </span>
             </div>
 
             <div class="w-full bg-accented rounded-full h-1 mt-4">
               <div
-                class="bg-blue-600 h-1 rounded-full transition-all duration-1000"
+                class="bg-data-blue h-1 rounded-full transition-all duration-1000"
                 :style="{ width: `${Math.min(100, data.advanced.coasting.percentTime || 0)}%` }"
               />
             </div>
@@ -329,7 +305,7 @@
 
         <!-- 5. Matches Burnt -->
         <div
-          class="bg-muted rounded-xl p-5 border border-default border-l-4 border-red-500 cursor-pointer hover:border-red-500/50 transition-all active:scale-[0.98] group"
+          class="rounded-lg p-3 cursor-pointer group hover:bg-muted transition-colors"
           @click="
             () => {
               void emit('open-metric', {
@@ -346,10 +322,7 @@
             </h3>
             <div class="flex items-center gap-2">
               <UPopover mode="hover">
-                <UIcon
-                  name="i-heroicons-information-circle"
-                  class="w-4 h-4 text-dimmed cursor-help"
-                />
+                <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
                 <template #content>
                   <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
                     {{ t('advanced_surges_info') }}
@@ -357,18 +330,18 @@
                 </template>
               </UPopover>
               <UIcon
-                name="i-heroicons-magnifying-glass-circle"
-                class="w-4 h-4 text-red-400 opacity-0 group-hover:opacity-100 transition-opacity"
+                name="i-ph-magnifying-glass-bold"
+                class="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity"
               />
             </div>
           </div>
 
           <div v-if="data.advanced.surges">
             <div class="flex items-baseline gap-2">
-              <div class="text-3xl font-bold text-highlighted tabular-nums tracking-tight">
+              <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
                 {{ data.advanced.surges.length }}
               </div>
-              <div class="text-xs font-semibold text-red-500">
+              <div class="text-xs font-semibold text-error">
                 {{ t('advanced_surges_matches') }}
               </div>
             </div>
@@ -392,8 +365,7 @@
 
         <!-- 6. Fatigue Sensitivity (Late Fade) -->
         <div
-          class="bg-muted rounded-xl p-5 border border-default border-l-4 cursor-pointer hover:border-primary-500/50 transition-all active:scale-[0.98] group"
-          :class="getFadeColor(data.advanced.fatigueSensitivity?.decay)"
+          class="rounded-lg p-3 cursor-pointer group hover:bg-muted transition-colors"
           @click="
             () => {
               data.advanced.fatigueSensitivity &&
@@ -413,10 +385,7 @@
             </h3>
             <div class="flex items-center gap-2">
               <UPopover mode="hover">
-                <UIcon
-                  name="i-heroicons-information-circle"
-                  class="w-4 h-4 text-dimmed cursor-help"
-                />
+                <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
                 <template #content>
                   <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
                     {{ t('advanced_fade_info') }}
@@ -424,30 +393,24 @@
                 </template>
               </UPopover>
               <UIcon
-                name="i-heroicons-magnifying-glass-circle"
+                name="i-ph-magnifying-glass-bold"
                 class="w-4 h-4 text-dimmed opacity-0 group-hover:opacity-100 transition-opacity"
               />
             </div>
           </div>
 
           <div v-if="data.advanced.fatigueSensitivity">
-            <div class="text-3xl font-bold text-highlighted tabular-nums tracking-tight">
+            <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
               {{ data.advanced.fatigueSensitivity.decay.toFixed(1) }}%
             </div>
             <div class="text-xs font-semibold mt-2">
-              <span
-                v-if="data.advanced.fatigueSensitivity.decay < 5"
-                class="text-emerald-600 dark:text-emerald-400"
-                >{{ t('advanced_fade_elite') }}</span
-              >
-              <span
-                v-else-if="data.advanced.fatigueSensitivity.decay < 10"
-                class="text-amber-600 dark:text-amber-400"
-                >{{ t('advanced_fade_moderate') }}</span
-              >
-              <span v-else class="text-red-600 dark:text-red-400">{{
-                t('advanced_fade_critical')
+              <span v-if="data.advanced.fatigueSensitivity.decay < 5" class="text-success">{{
+                t('advanced_fade_elite')
               }}</span>
+              <span v-else-if="data.advanced.fatigueSensitivity.decay < 10" class="text-warning">{{
+                t('advanced_fade_moderate')
+              }}</span>
+              <span v-else class="text-error">{{ t('advanced_fade_critical') }}</span>
             </div>
           </div>
           <div v-else class="text-muted text-xs font-medium py-4">
@@ -458,16 +421,13 @@
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6 pt-6 border-t border-default">
         <!-- 7. Stability Metrics -->
-        <div class="bg-muted rounded-xl p-6 border border-default border-l-4 border-emerald-500">
+        <div>
           <div class="flex items-center justify-between mb-8">
             <h3 class="text-base font-semibold text-highlighted">
               {{ t('advanced_stability_title') }}
             </h3>
             <UPopover mode="hover">
-              <UIcon
-                name="i-heroicons-information-circle"
-                class="w-4 h-4 text-dimmed cursor-help"
-              />
+              <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
               <template #content>
                 <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
                   {{ t('advanced_stability_info') }}
@@ -479,7 +439,7 @@
           <div v-if="data.advanced.powerStability || data.advanced.paceStability">
             <div class="flex items-baseline gap-10">
               <div v-if="data.advanced.powerStability">
-                <div class="text-3xl font-bold text-highlighted tabular-nums tracking-tight">
+                <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
                   {{ data.advanced.powerStability.overallCoV.toFixed(1) }}%
                 </div>
                 <div class="text-xs font-medium text-muted mt-1">
@@ -487,7 +447,7 @@
                 </div>
               </div>
               <div v-if="data.advanced.paceStability">
-                <div class="text-3xl font-bold text-highlighted tabular-nums tracking-tight">
+                <div class="text-3xl font-semibold text-highlighted tabular-nums tracking-tight">
                   {{ data.advanced.paceStability.overallCoV.toFixed(1) }}%
                 </div>
                 <div class="text-xs font-medium text-muted mt-1">
@@ -502,8 +462,8 @@
                   data.advanced.powerStability || data.advanced.paceStability
                 ).intervalStability.slice(0, 10)"
                 :key="i.index"
-                class="flex-1 rounded-sm shadow-sm transition-all hover:scale-y-110 cursor-help"
-                :class="i.cov < 5 ? 'bg-emerald-500' : i.cov < 10 ? 'bg-amber-500' : 'bg-red-500'"
+                class="flex-1 rounded-sm transition-all hover:scale-y-110 cursor-help"
+                :class="i.cov < 5 ? 'bg-success' : i.cov < 10 ? 'bg-warning' : 'bg-error'"
                 :title="t('advanced_stability_bar', { label: i.label, value: i.cov.toFixed(1) })"
               />
             </div>
@@ -519,17 +479,14 @@
         <!-- 8. Recovery Rate Trend -->
         <div
           v-if="data.advanced.recoveryTrend && data.advanced.recoveryTrend.length > 0"
-          class="bg-muted rounded-xl p-6 border border-default border-l-4 border-emerald-400"
+          class="border-l-4 border-success/25"
         >
           <div class="flex items-center justify-between mb-8">
             <h3 class="text-base font-semibold text-highlighted">
               {{ t('advanced_recovery_title') }}
             </h3>
             <UPopover mode="hover">
-              <UIcon
-                name="i-heroicons-information-circle"
-                class="w-4 h-4 text-dimmed cursor-help"
-              />
+              <UIcon name="i-ph-info-bold" class="w-4 h-4 text-dimmed cursor-help" />
               <template #content>
                 <div class="p-3 text-xs font-semibold leading-relaxed max-w-xs">
                   {{ t('advanced_recovery_info') }}
@@ -538,7 +495,7 @@
             </UPopover>
           </div>
 
-          <div class="h-40 bg-default/50 rounded-xl p-3 border border-default shadow-inner">
+          <div class="h-40">
             <Line
               v-if="isChartActive"
               :data="getRecoveryTrendChartData()"
@@ -565,13 +522,13 @@
               {{ t('advanced_ledger_title') }}
             </h3>
             <UIcon
-              :name="showMatches ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'"
-              class="w-4 h-4 text-dimmed group-hover:text-primary-500 transition-colors"
+              :name="showMatches ? 'i-ph-caret-up-bold' : 'i-ph-caret-down-bold'"
+              class="w-4 h-4 text-dimmed group-hover:text-primary transition-colors"
             />
           </div>
         </div>
 
-        <div v-if="showMatches" class="overflow-hidden rounded-xl border border-default">
+        <div v-if="showMatches" class="overflow-hidden">
           <table class="min-w-full divide-y divide-default">
             <thead class="bg-muted">
               <tr>
@@ -596,7 +553,7 @@
               <tr
                 v-for="(surge, idx) in data.advanced.surges"
                 :key="idx"
-                class="hover:bg-muted/50 transition-colors"
+                class="hover:bg-muted transition-colors"
               >
                 <td class="px-5 py-4 whitespace-nowrap text-xs font-medium text-muted tabular-nums">
                   {{ formatTime(surge.start_time) }}
@@ -607,7 +564,7 @@
                   {{ surge.duration }}<span class="text-xs ml-0.5 opacity-50 font-semibold">s</span>
                 </td>
                 <td
-                  class="px-5 py-4 whitespace-nowrap text-xs text-amber-600 font-semibold tabular-nums"
+                  class="px-5 py-4 whitespace-nowrap text-xs text-warning font-semibold tabular-nums"
                 >
                   {{ surge.avg_power
                   }}<span class="text-xs ml-0.5 opacity-50 font-semibold">W</span>
@@ -633,6 +590,7 @@
 </template>
 
 <script setup lang="ts">
+  import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
   import {
@@ -666,6 +624,8 @@
   const props = defineProps<{
     workoutId: string
     publicToken?: string
+    /** The answer of the intervals endpoint, when the page already has it. */
+    analysis?: Record<string, any> | null
   }>()
 
   const emit = defineEmits(['open-metric'])
@@ -678,6 +638,11 @@
 
   async function fetchData() {
     if (!metricsActive) return
+    if (props.analysis) {
+      data.value = props.analysis
+      loading.value = false
+      return
+    }
     loading.value = true
     try {
       const endpoint = props.publicToken
@@ -694,20 +659,6 @@
         loading.value = false
       }
     }
-  }
-
-  function getDriftColor(val: number | null) {
-    if (val === null) return 'border-default'
-    if (val < 5) return 'border-green-500' // Good
-    if (val < 10) return 'border-yellow-500' // Moderate
-    return 'border-red-500' // High
-  }
-
-  function getFadeColor(val: number | null | undefined) {
-    if (val === undefined || val === null) return 'border-default'
-    if (val < 5) return 'border-green-500' // Excellent
-    if (val < 10) return 'border-amber-500' // Warning
-    return 'border-red-500' // Heavy Fade
   }
 
   function formatDuration(seconds: number) {
@@ -772,8 +723,8 @@
         {
           label: t.value('advanced_wprime_balance'),
           data: values,
-          borderColor: 'rgb(168, 85, 247)', // Purple
-          backgroundColor: 'rgba(168, 85, 247, 0.1)',
+          borderColor: chartColors.purple, // Purple
+          backgroundColor: chartAlpha('purple', 0.1),
           fill: true,
           tension: 0.1
         }
@@ -793,8 +744,8 @@
         {
           label: t.value('advanced_ef'),
           data: values,
-          borderColor: 'rgb(34, 197, 94)', // Green
-          backgroundColor: 'rgba(34, 197, 94, 0.1)',
+          borderColor: chartColors.green, // Green
+          backgroundColor: chartAlpha('green', 0.1),
           fill: false,
           tension: 0.4
         }
@@ -817,8 +768,8 @@
         {
           label: t.value('advanced_recovery_drop'),
           data: drops,
-          borderColor: 'rgb(34, 197, 94)',
-          backgroundColor: 'rgba(34, 197, 94, 0.1)',
+          borderColor: chartColors.green,
+          backgroundColor: chartAlpha('green', 0.1),
           fill: true,
           tension: 0.3,
           pointRadius: 4,
@@ -829,8 +780,6 @@
   }
 
   function getRecoveryChartOptions() {
-    const isDark = import.meta.client && document.documentElement.classList.contains('dark')
-
     return {
       responsive: true,
       maintainAspectRatio: false,
@@ -844,17 +793,13 @@
       },
       scales: {
         x: {
-          ticks: { color: isDark ? '#9CA3AF' : '#4B5563' },
           grid: { display: false }
         },
         y: {
           beginAtZero: true,
-          ticks: { color: isDark ? '#9CA3AF' : '#4B5563' },
-          grid: { color: isDark ? 'rgba(75, 85, 99, 0.2)' : 'rgba(209, 213, 219, 0.4)' },
           title: {
             display: true,
-            text: t.value('advanced_recovery_axis'),
-            color: isDark ? '#9CA3AF' : '#4B5563'
+            text: t.value('advanced_recovery_axis')
           }
         }
       }

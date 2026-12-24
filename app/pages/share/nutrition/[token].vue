@@ -11,10 +11,7 @@
 
     <div v-else-if="error" class="text-center py-12">
       <div class="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-8 max-w-md mx-auto">
-        <UIcon
-          name="i-heroicons-exclamation-triangle"
-          class="w-12 h-12 text-red-500 mx-auto mb-4"
-        />
+        <UIcon name="i-ph-warning-bold" class="w-12 h-12 text-red-500 mx-auto mb-4" />
         <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-2">
           {{ t('common_unavailable') }}
         </h3>
@@ -44,7 +41,7 @@
             </h1>
             <div class="flex flex-wrap gap-3 text-sm text-gray-600 dark:text-gray-400">
               <div class="flex items-center gap-1">
-                <UIcon name="i-heroicons-calendar" class="w-4 h-4" />
+                <UIcon name="i-ph-calendar-blank-bold" class="w-4 h-4" />
                 {{ formatDate(nutrition.date) }}
               </div>
             </div>
@@ -151,7 +148,7 @@
       >
         <template #header>
           <div class="flex items-center gap-2">
-            <UIcon name="i-heroicons-cpu-chip" class="size-4 text-primary-500" />
+            <UIcon name="i-ph-sparkle-bold" class="size-4 text-primary-500" />
             <h2
               class="text-base font-black uppercase tracking-widest text-gray-900 dark:text-white"
             >

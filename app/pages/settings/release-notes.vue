@@ -1,27 +1,25 @@
 <template>
   <div class="space-y-6">
-    <UCard :ui="{ ...profileSettingsCardUi, body: 'hidden' }">
-      <template #header>
-        <div class="flex items-center gap-4">
-          <UButton
-            :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            to="/settings/developer"
-            color="neutral"
-            variant="ghost"
-            icon="i-heroicons-arrow-left"
-            size="sm"
-          />
-          <div>
-            <h2 class="text-lg font-semibold text-highlighted">
-              {{ t('release_notes_header') }}
-            </h2>
-            <p class="text-sm text-muted">
-              {{ t('release_notes_description') }}
-            </p>
-          </div>
+    <header class="px-1 sm:px-0">
+      <div class="flex items-center gap-4">
+        <UButton
+          :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
+          to="/settings/developer"
+          color="neutral"
+          variant="ghost"
+          icon="i-ph-arrow-left-bold"
+          size="sm"
+        />
+        <div>
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+            {{ t('release_notes_header') }}
+          </h1>
+          <p class="text-sm text-muted">
+            {{ t('release_notes_description') }}
+          </p>
         </div>
-      </template>
-    </UCard>
+      </div>
+    </header>
 
     <div v-if="pending" class="space-y-6">
       <UCard v-for="i in 3" :key="i" :ui="profileSettingsCardUi">
@@ -40,7 +38,7 @@
     </div>
 
     <div v-else-if="error" class="py-12 text-center">
-      <UIcon name="i-heroicons-exclamation-circle" class="w-12 h-12 text-red-500 mx-auto mb-4" />
+      <UIcon name="i-ph-warning-circle-bold" class="w-12 h-12 text-error mx-auto mb-4" />
       <p class="text-highlighted font-semibold">{{ t('release_notes_load_failed') }}</p>
       <UButton
         :label="t('release_notes_try_again')"
@@ -52,10 +50,7 @@
     </div>
 
     <div v-else-if="!data || data.length === 0" class="py-12 text-center">
-      <UIcon
-        name="i-heroicons-sparkles"
-        class="w-12 h-12 text-gray-300 dark:text-gray-700 mx-auto mb-4"
-      />
+      <UIcon name="i-ph-megaphone-bold" class="w-12 h-12 text-dimmed mx-auto mb-4" />
       <p class="text-muted">{{ t('release_notes_empty') }}</p>
     </div>
 
@@ -64,7 +59,7 @@
         <template #header>
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2">
-              <UIcon name="i-heroicons-tag" class="w-5 h-5 text-primary-500" />
+              <UIcon name="i-ph-tag-bold" class="w-5 h-5 text-primary" />
               <h3 class="text-base font-semibold text-highlighted">
                 {{ release.version }}
               </h3>
@@ -75,7 +70,7 @@
           </div>
         </template>
 
-        <div class="max-w-none text-default">
+        <div class="max-w-none text-default [&_h1]:hidden">
           <MDC :value="release.content || ''" :components="components" />
         </div>
       </UCard>

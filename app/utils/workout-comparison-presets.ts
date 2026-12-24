@@ -12,7 +12,7 @@ export interface WorkoutComparisonPreset {
   visualType: 'line' | 'bar' | 'scatter'
   insightCopy: string
   flagship?: boolean
-  sourceLabel: 'Workout Metrics' | 'Workout Streams' | 'Workout Splits'
+  sourceLabel: 'Workout metrics' | 'Workout streams' | 'Workout splits'
   summary?: {
     chartType: 'bar' | 'scatter' | 'line'
     sortMode: 'selected_order' | 'chronological' | 'metric_desc'
@@ -43,13 +43,13 @@ export const WORKOUT_COMPARISON_CATEGORIES: Array<{
 export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   {
     id: 'threshold-progression',
-    name: 'Threshold Progression',
+    name: 'Threshold progression',
     description: 'Track threshold-oriented workout quality across selected sessions.',
     category: 'power',
     mode: 'summary',
     visualType: 'bar',
     flagship: true,
-    sourceLabel: 'Workout Metrics',
+    sourceLabel: 'Workout metrics',
     summary: {
       chartType: 'bar',
       sortMode: 'chronological',
@@ -61,12 +61,12 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   },
   {
     id: 'normalized-power-benchmark',
-    name: 'Normalized Power Benchmark',
+    name: 'Normalized power benchmark',
     description: 'Rank the selected sessions by normalized power with training load context.',
     category: 'power',
     mode: 'summary',
     visualType: 'bar',
-    sourceLabel: 'Workout Metrics',
+    sourceLabel: 'Workout metrics',
     summary: {
       chartType: 'bar',
       sortMode: 'metric_desc',
@@ -78,12 +78,12 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   },
   {
     id: 'power-vs-heart-rate',
-    name: 'Power vs Heart Rate',
+    name: 'Power vs heart rate',
     description: 'Compare average power against average heart rate across selected workouts.',
     category: 'efficiency',
     mode: 'summary',
     visualType: 'scatter',
-    sourceLabel: 'Workout Metrics',
+    sourceLabel: 'Workout metrics',
     summary: {
       chartType: 'scatter',
       sortMode: 'selected_order',
@@ -95,13 +95,13 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   },
   {
     id: 'efficiency-comparison',
-    name: 'Efficiency Comparison',
+    name: 'Efficiency comparison',
     description: 'Compare efficiency factor against decoupling for steady-state rides.',
     category: 'efficiency',
     mode: 'summary',
     visualType: 'scatter',
     flagship: true,
-    sourceLabel: 'Workout Metrics',
+    sourceLabel: 'Workout metrics',
     summary: {
       chartType: 'scatter',
       sortMode: 'selected_order',
@@ -113,12 +113,12 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   },
   {
     id: 'cardiac-drift-check',
-    name: 'Cardiac Drift Check',
+    name: 'Cardiac drift check',
     description: 'Compare decoupling against efficiency factor to spot aerobic stability issues.',
     category: 'efficiency',
     mode: 'summary',
     visualType: 'scatter',
-    sourceLabel: 'Workout Metrics',
+    sourceLabel: 'Workout metrics',
     summary: {
       chartType: 'scatter',
       sortMode: 'selected_order',
@@ -130,12 +130,12 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   },
   {
     id: 'power-heart-ratio-benchmark',
-    name: 'Power / HR Ratio',
+    name: 'Power / HR ratio',
     description: 'Rank sessions by power-to-heart-rate ratio to compare economy across workouts.',
     category: 'efficiency',
     mode: 'summary',
     visualType: 'bar',
-    sourceLabel: 'Workout Metrics',
+    sourceLabel: 'Workout metrics',
     summary: {
       chartType: 'bar',
       sortMode: 'metric_desc',
@@ -147,12 +147,12 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   },
   {
     id: 'recovery-ride-correlation',
-    name: 'Recovery Ride Correlation',
+    name: 'Recovery ride correlation',
     description: 'Use average heart rate and power together to compare low-intensity execution.',
     category: 'efficiency',
     mode: 'summary',
     visualType: 'scatter',
-    sourceLabel: 'Workout Metrics',
+    sourceLabel: 'Workout metrics',
     summary: {
       chartType: 'scatter',
       sortMode: 'selected_order',
@@ -164,13 +164,13 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   },
   {
     id: 'intensity-vs-load',
-    name: 'Intensity vs Load',
+    name: 'Intensity vs load',
     description:
       'Compare workout intensity against total load to separate hard-short from big-long sessions.',
     category: 'summary',
     mode: 'summary',
     visualType: 'scatter',
-    sourceLabel: 'Workout Metrics',
+    sourceLabel: 'Workout metrics',
     summary: {
       chartType: 'scatter',
       sortMode: 'selected_order',
@@ -182,12 +182,12 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   },
   {
     id: 'squad-benchmark',
-    name: 'Squad Benchmark',
+    name: 'Squad benchmark',
     description: 'Use training load as the anchor ranking metric for the selected sessions.',
     category: 'benchmarking',
     mode: 'summary',
     visualType: 'bar',
-    sourceLabel: 'Workout Metrics',
+    sourceLabel: 'Workout metrics',
     summary: {
       chartType: 'bar',
       sortMode: 'metric_desc',
@@ -199,12 +199,12 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   },
   {
     id: 'training-load-comparison',
-    name: 'Training Load Comparison',
+    name: 'Training load comparison',
     description: 'Compare TSS and training load across the selected workouts.',
     category: 'summary',
     mode: 'summary',
     visualType: 'bar',
-    sourceLabel: 'Workout Metrics',
+    sourceLabel: 'Workout metrics',
     summary: {
       chartType: 'bar',
       sortMode: 'selected_order',
@@ -216,12 +216,12 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   },
   {
     id: 'duration-vs-distance',
-    name: 'Duration vs Distance',
+    name: 'Duration vs distance',
     description: 'Compare how long each session took relative to the total distance covered.',
     category: 'summary',
     mode: 'summary',
     visualType: 'scatter',
-    sourceLabel: 'Workout Metrics',
+    sourceLabel: 'Workout metrics',
     summary: {
       chartType: 'scatter',
       sortMode: 'selected_order',
@@ -233,12 +233,12 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   },
   {
     id: 'calories-vs-load',
-    name: 'Calories vs Load',
+    name: 'Calories vs load',
     description: 'See whether higher-energy sessions were also the biggest training stressors.',
     category: 'summary',
     mode: 'summary',
     visualType: 'scatter',
-    sourceLabel: 'Workout Metrics',
+    sourceLabel: 'Workout metrics',
     summary: {
       chartType: 'scatter',
       sortMode: 'selected_order',
@@ -250,12 +250,12 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   },
   {
     id: 'kilojoule-comparison',
-    name: 'Kilojoule Comparison',
+    name: 'Kilojoule comparison',
     description: 'Compare total work done in kilojoules with training load as supporting context.',
     category: 'power',
     mode: 'summary',
     visualType: 'bar',
-    sourceLabel: 'Workout Metrics',
+    sourceLabel: 'Workout metrics',
     summary: {
       chartType: 'bar',
       sortMode: 'metric_desc',
@@ -267,12 +267,12 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   },
   {
     id: 'work-above-threshold',
-    name: 'Work Above Threshold',
+    name: 'Work above threshold',
     description: 'Compare how much work each session accumulated above FTP.',
     category: 'power',
     mode: 'summary',
     visualType: 'bar',
-    sourceLabel: 'Workout Metrics',
+    sourceLabel: 'Workout metrics',
     summary: {
       chartType: 'bar',
       sortMode: 'metric_desc',
@@ -284,12 +284,12 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   },
   {
     id: 'trimp-vs-hr-load',
-    name: 'TRIMP vs HR Load',
+    name: 'TRIMP vs HR load',
     description: 'Compare two heart-rate-driven load models across the selected sessions.',
     category: 'benchmarking',
     mode: 'summary',
     visualType: 'scatter',
-    sourceLabel: 'Workout Metrics',
+    sourceLabel: 'Workout metrics',
     summary: {
       chartType: 'scatter',
       sortMode: 'selected_order',
@@ -301,13 +301,13 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   },
   {
     id: 'power-overlay',
-    name: 'Power Overlay',
+    name: 'Power overlay',
     description: 'Overlay power traces across selected workouts with aligned pacing context.',
     category: 'power',
     mode: 'stream',
     visualType: 'line',
     flagship: true,
-    sourceLabel: 'Workout Streams',
+    sourceLabel: 'Workout streams',
     stream: {
       field: 'watts',
       alignment: 'elapsed_time'
@@ -317,13 +317,13 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   },
   {
     id: 'power-distance-overlay',
-    name: 'Power by Distance',
+    name: 'Power by distance',
     description:
       'Overlay power traces aligned by distance to compare pacing across routes or repeated segments.',
     category: 'power',
     mode: 'stream',
     visualType: 'line',
-    sourceLabel: 'Workout Streams',
+    sourceLabel: 'Workout streams',
     stream: {
       field: 'watts',
       alignment: 'distance'
@@ -333,12 +333,12 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   },
   {
     id: 'heart-rate-overlay',
-    name: 'Heart Rate Overlay',
+    name: 'Heart rate overlay',
     description: 'Compare heart rate traces across workouts to see how the body responded.',
     category: 'streams',
     mode: 'stream',
     visualType: 'line',
-    sourceLabel: 'Workout Streams',
+    sourceLabel: 'Workout streams',
     stream: {
       field: 'heartrate',
       alignment: 'elapsed_time'
@@ -348,12 +348,12 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   },
   {
     id: 'heart-rate-percent-overlay',
-    name: 'Heart Rate by Completion',
+    name: 'Heart rate by completion',
     description: 'Compare heart-rate response normalized to workout completion percentage.',
     category: 'streams',
     mode: 'stream',
     visualType: 'line',
-    sourceLabel: 'Workout Streams',
+    sourceLabel: 'Workout streams',
     stream: {
       field: 'heartrate',
       alignment: 'percent_complete'
@@ -363,12 +363,12 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   },
   {
     id: 'cadence-overlay',
-    name: 'Cadence Overlay',
+    name: 'Cadence overlay',
     description: 'Overlay cadence traces to compare rhythm and execution across sessions.',
     category: 'streams',
     mode: 'stream',
     visualType: 'line',
-    sourceLabel: 'Workout Streams',
+    sourceLabel: 'Workout streams',
     stream: {
       field: 'cadence',
       alignment: 'elapsed_time'
@@ -378,12 +378,12 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   },
   {
     id: 'speed-overlay',
-    name: 'Speed Overlay',
+    name: 'Speed overlay',
     description: 'Overlay speed traces across workouts to compare pacing and terrain response.',
     category: 'streams',
     mode: 'stream',
     visualType: 'line',
-    sourceLabel: 'Workout Streams',
+    sourceLabel: 'Workout streams',
     stream: {
       field: 'velocity',
       alignment: 'distance'
@@ -393,12 +393,12 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   },
   {
     id: 'altitude-profile-overlay',
-    name: 'Altitude Profile Overlay',
+    name: 'Altitude profile overlay',
     description: 'Compare altitude traces aligned by distance for route and climb context.',
     category: 'power',
     mode: 'stream',
     visualType: 'line',
-    sourceLabel: 'Workout Streams',
+    sourceLabel: 'Workout streams',
     stream: {
       field: 'altitude',
       alignment: 'distance'
@@ -408,12 +408,12 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   },
   {
     id: 'grade-overlay',
-    name: 'Grade Overlay',
+    name: 'Grade overlay',
     description: 'Overlay grade percentage by distance to compare terrain demands across sessions.',
     category: 'streams',
     mode: 'stream',
     visualType: 'line',
-    sourceLabel: 'Workout Streams',
+    sourceLabel: 'Workout streams',
     stream: {
       field: 'grade',
       alignment: 'distance'
@@ -423,13 +423,13 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   },
   {
     id: 'interval-power-comparison',
-    name: 'Interval Power Comparison',
+    name: 'Interval power comparison',
     description: 'Compare lap or interval average power across the selected workouts.',
     category: 'intervals',
     mode: 'interval',
     visualType: 'line',
     flagship: true,
-    sourceLabel: 'Workout Splits',
+    sourceLabel: 'Workout splits',
     interval: {
       field: 'avgPower'
     },
@@ -438,12 +438,12 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   },
   {
     id: 'interval-hr-comparison',
-    name: 'Interval HR Comparison',
+    name: 'Interval HR comparison',
     description: 'Compare split-level heart rate responses across selected workouts.',
     category: 'intervals',
     mode: 'interval',
     visualType: 'line',
-    sourceLabel: 'Workout Splits',
+    sourceLabel: 'Workout splits',
     interval: {
       field: 'avgHr'
     },
@@ -452,13 +452,13 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   },
   {
     id: 'interval-power-vs-hr',
-    name: 'Interval Power vs HR',
+    name: 'Interval power vs HR',
     description:
       'Compare split-level power and heart-rate response together across repeated workouts.',
     category: 'intervals',
     mode: 'interval',
     visualType: 'line',
-    sourceLabel: 'Workout Splits',
+    sourceLabel: 'Workout splits',
     interval: {
       field: 'avgPower'
     },
@@ -467,12 +467,12 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   },
   {
     id: 'split-duration-comparison',
-    name: 'Split Duration Comparison',
+    name: 'Split duration comparison',
     description: 'Compare lap or interval durations across selected workouts.',
     category: 'intervals',
     mode: 'interval',
     visualType: 'line',
-    sourceLabel: 'Workout Splits',
+    sourceLabel: 'Workout splits',
     interval: {
       field: 'duration'
     },
@@ -481,12 +481,12 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   },
   {
     id: 'split-distance-comparison',
-    name: 'Split Distance Comparison',
+    name: 'Split distance comparison',
     description: 'Compare lap or split distances across selected workouts.',
     category: 'intervals',
     mode: 'interval',
     visualType: 'line',
-    sourceLabel: 'Workout Splits',
+    sourceLabel: 'Workout splits',
     interval: {
       field: 'distance'
     },
@@ -495,12 +495,12 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   },
   {
     id: 'interval-duration-consistency',
-    name: 'Interval Duration Consistency',
+    name: 'Interval duration consistency',
     description: 'Check whether split durations stay stable across repeated structured sessions.',
     category: 'intervals',
     mode: 'interval',
     visualType: 'line',
-    sourceLabel: 'Workout Splits',
+    sourceLabel: 'Workout splits',
     interval: {
       field: 'duration'
     },
@@ -509,13 +509,13 @@ export const WORKOUT_COMPARISON_PRESETS: WorkoutComparisonPreset[] = [
   },
   {
     id: 'interval-distance-consistency',
-    name: 'Interval Distance Consistency',
+    name: 'Interval distance consistency',
     description:
       'Compare split distances to see whether intervals covered similar ground each time.',
     category: 'intervals',
     mode: 'interval',
     visualType: 'line',
-    sourceLabel: 'Workout Splits',
+    sourceLabel: 'Workout splits',
     interval: {
       field: 'distance'
     },

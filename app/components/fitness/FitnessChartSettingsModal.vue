@@ -97,7 +97,7 @@
               <div class="text-sm font-medium text-highlighted">
                 {{ t('chart_modal_axis_min') }}
               </div>
-              <span class="text-xs font-semibold text-primary-500"
+              <span class="text-xs font-semibold text-primary"
                 >{{ settings.yMin || 0 }}{{ unitLabel }}</span
               >
             </div>
@@ -144,7 +144,7 @@
               </div>
               <p
                 v-if="metricKey === 'weight' && displayedWeightGoal && !settings.targetValue"
-                class="text-xs text-primary-500 font-semibold"
+                class="text-xs text-primary font-semibold"
               >
                 {{
                   t('chart_modal_using_goal', {
@@ -276,7 +276,7 @@
     smooth: true,
     showPoints: false,
     showLabels: false,
-    opacity: 0.5,
+    opacity: 0.08,
     yScale: 'dynamic',
     yMin: 0,
     showWellnessEvents: true,
