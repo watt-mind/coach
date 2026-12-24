@@ -111,18 +111,17 @@ export function useStripe() {
       }
 
       if (data.value?.status === 'requires_action') {
-        // If SCA is required, we notify the user clearly before redirecting
         toast.add({
-          title: 'Verification Required',
+          title: 'Payment Not Finished',
           description:
-            'Your bank requires a quick security confirmation. We are taking you to a secure page to finish this.',
+            'Your plan changes once this payment goes through. We are taking you to a secure page where you can confirm it or use another card.',
           color: 'info'
         })
 
         // Short delay to let the user read the message before the page changes
         await new Promise((resolve) => setTimeout(resolve, 2000))
 
-        await openCustomerPortal(window.location.href)
+        window.location.href = data.value.paymentUrl
         return false // Return false because it's not "finished" yet
       }
 
