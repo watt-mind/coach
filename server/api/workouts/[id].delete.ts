@@ -4,6 +4,7 @@ import { recalculateStressAfterDate } from '../../utils/calculate-workout-stress
 import { metabolicService } from '../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../utils/nutrition/feature'
 import { resetPlanWithoutActivities } from '../../utils/planned-workout-linking'
+import { promoteBestDuplicate } from '../../utils/duplicate-promotion'
 import { pbDetectionService } from '../../utils/services/pbDetectionService'
 
 defineRouteMeta({
@@ -72,6 +73,7 @@ export default defineEventHandler(async (event) => {
     // IMPLICATION: If the activity exists on the external provider (Strava, etc.),
     // it WILL be re-ingested during the next full sync or webhook event.
     let pbTypes: string[] = []
+    let recalculateFrom: Date | null = null
     await prisma.$transaction(async (tx) => {
       // Delete associated FitFile if it exists to allow re-upload
       // Note: We use deleteMany to avoid errors if no FitFile is associated
@@ -79,6 +81,7 @@ export default defineEventHandler(async (event) => {
         where: { workoutId: id }
       })
 
+      recalculateFrom = await promoteBestDuplicate(tx, workout)
       pbTypes = await pbDetectionService.removeForWorkout(userId, id, tx)
 
       const { plannedWorkoutId } = await tx.workout.delete({
@@ -89,9 +92,9 @@ export default defineEventHandler(async (event) => {
 
     await pbDetectionService.rebuildPBs(userId, pbTypes)
 
-    if (!workout.isDuplicate) {
+    if (recalculateFrom) {
       try {
-        await recalculateStressAfterDate(userId, workout.date)
+        await recalculateStressAfterDate(userId, recalculateFrom)
       } catch (err) {
         console.error('[WorkoutDelete] Failed to recalculate training load:', err)
       }

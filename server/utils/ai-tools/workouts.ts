@@ -19,6 +19,7 @@ import { metabolicService } from '../services/metabolicService'
 import { isNutritionTrackingEnabled } from '../nutrition/feature'
 import { enqueueWorkoutAnalysis } from '../workout-analysis-enqueue'
 import { isAnalysisInProgress } from '../../../shared/analysis-status'
+import { getStressScore } from '../../../shared/training-load'
 import { getQuotaStatus } from '../quotas/engine'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { resolveIntervalArbitrationRefs } from '../services/workout-analysis-prompt'
@@ -693,7 +694,10 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
           }
         }
 
-        if (!workout.isDuplicate && (date !== undefined || tss !== undefined)) {
+        if (
+          !workout.isDuplicate &&
+          (date !== undefined || getStressScore(updatedWorkout) !== getStressScore(workout))
+        ) {
           try {
             await recalculateStressAfterDate(
               userId,

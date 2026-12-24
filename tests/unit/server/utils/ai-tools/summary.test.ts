@@ -1,0 +1,86 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { summaryTools } from '../../../../../server/utils/ai-tools/summary'
+
+const db = vi.hoisted(() => ({ wellness: [] as any[], workouts: [] as any[] }))
+
+vi.mock('../../../../../server/utils/db', () => {
+  const before = (row: any, { date }: any) =>
+    !date || ((!date.lt || row.date < date.lt) && (!date.gte || row.date >= date.gte))
+  const table = (rows: () => any[]) => {
+    const findMany = async ({ where }: any) =>
+      rows()
+        .filter((row) => before(row, where))
+        .sort((a, b) => b.date - a.date)
+    return { findMany, findFirst: async (args: any) => (await findMany(args))[0] ?? null }
+  }
+  return {
+    prisma: {
+      user: { findUnique: vi.fn() },
+      plannedWorkout: { findMany: async () => [] },
+      workout: table(() => db.workouts),
+      wellness: table(() => db.wellness)
+    }
+  }
+})
+vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
+  workoutRepository: {
+    getForUser: async (_userId: string, { where }: any) =>
+      db.workouts.filter((row) => row.date < where.date.lt).slice(-1)
+  }
+}))
+vi.mock('../../../../../server/utils/repositories/activityRecommendationRepository', () => ({
+  activityRecommendationRepository: { findToday: async () => null }
+}))
+vi.mock('../../../../../server/utils/repositories/recommendationRepository', () => ({
+  recommendationRepository: { list: async () => [] }
+}))
+
+const summary = (date?: string) =>
+  summaryTools('user-1', 'America/Los_Angeles').get_daily_summary.execute!(
+    { date },
+    {
+      toolCallId: '1',
+      messages: [],
+      context: {}
+    }
+  ) as Promise<any>
+
+describe('get_daily_summary training load', () => {
+  beforeEach(() => {
+    Object.assign(db, { wellness: [], workouts: [] })
+    vi.useFakeTimers({ now: new Date('2026-12-24T20:00:00.000Z') })
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('decays the loads over the rest days up to today and up to a past day', async () => {
+    db.wellness.push({ date: new Date('2026-12-17'), ctl: 50, atl: 80 })
+    // 18:00 on December 16 in Los Angeles.
+    db.workouts.push({
+      id: 'w1',
+      title: 'Ride',
+      date: new Date('2026-12-17T02:00:00.000Z'),
+      tss: 100,
+      ctl: 49,
+      atl: 75
+    })
+
+    const today = await summary()
+    expect(today.training_load).toMatchObject({ ctl: 42.2, atl: 27.2, tsb: 15 })
+    expect(today.training_load.as_of_workout.date).toBe('2026-12-16')
+
+    // One rest day: 50 * 41/42 and 80 * 6/7
+    expect((await summary('2026-12-18')).training_load).toMatchObject({ ctl: 48.8, atl: 68.6 })
+    expect((await summary('2026-12-25')).training_load.ctl).toBeNull()
+  })
+
+  it('has no loads when nothing is recorded', async () => {
+    for (const date of [undefined, '2026-12-18']) {
+      expect((await summary(date)).training_load).toEqual({
+        ctl: null,
+        atl: null,
+        tsb: null,
+        as_of_workout: null
+      })
+    }
+  })
+})

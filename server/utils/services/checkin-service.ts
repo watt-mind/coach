@@ -16,7 +16,7 @@ import { prisma } from '../db'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { wellnessRepository } from '../repositories/wellnessRepository'
 import { formatPromptWeight, formatPromptHeight, formatPromptDistance } from '../ai-prompt-format'
-import { calculateProjectedPMC, getCurrentFitnessSummary } from '../training-stress'
+import { addOpenLoad, calculateProjectedPMC, getCurrentFitnessSummary } from '../training-stress'
 import { getUserAiSettings } from '../ai-user-settings'
 import { checkQuota } from '../quotas/engine'
 import { filterGoalsForContext } from '../goal-context'
@@ -273,7 +273,9 @@ export async function runGenerateDailyCheckin(
       currentPlan,
       upcomingEvents,
       calendarNotes,
-      journeyEvents
+      journeyEvents,
+      completedFitness,
+      openWorkouts
     ] = await Promise.all([
       prisma.plannedWorkout.findFirst({
         where: { userId, date: today },
@@ -410,6 +412,15 @@ export async function runGenerateDailyCheckin(
         },
         orderBy: { timestamp: 'desc' },
         take: 10
+      }),
+
+      getCurrentFitnessSummary(userId, undefined, {
+        adjustForTodayUncompletedPlannedTSS: true
+      }),
+
+      prisma.plannedWorkout.findMany({
+        where: { userId, date: today, completed: { not: true }, completedWorkouts: { none: {} } },
+        select: { tss: true }
       })
     ])
 
@@ -421,11 +432,13 @@ export async function runGenerateDailyCheckin(
       return displayEndDate >= today
     })
 
+    // The projection starts after today, so it counts today's completed and open workouts.
+    const endOfToday = addOpenLoad(completedFitness, openWorkouts)
     const projectedMetrics = calculateProjectedPMC(
-      today,
+      new Date(today.getTime() + 24 * 60 * 60 * 1000),
       new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000),
-      currentFitness.ctl,
-      currentFitness.atl,
+      endOfToday.ctl,
+      endOfToday.atl,
       futureWorkouts.map((w) => ({ date: w.date, tss: w.tss }))
     )
 

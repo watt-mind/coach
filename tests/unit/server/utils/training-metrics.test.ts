@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
   calculateTSS,
   getZoneIndex,
@@ -50,11 +50,13 @@ describe('Training Metrics Utils', () => {
     vi.clearAllMocks()
     vi.mocked(prisma.workout.findFirst).mockResolvedValue(null as any)
     vi.mocked(prisma.wellness.findFirst).mockResolvedValue(null as any)
+    vi.mocked(prisma.wellness.findMany).mockResolvedValue([])
   })
 
   describe('calculateTSS', () => {
     it('should calculate TSS from fields in priority order', () => {
       expect(calculateTSS({ tss: 100, trimp: 50, plannedTss: 20 })).toBe(100)
+      expect(calculateTSS({ hrLoad: 70, trimp: 50, plannedTss: 20 })).toBe(70)
       expect(calculateTSS({ trimp: 50, plannedTss: 20 })).toBe(50)
       expect(calculateTSS({ plannedTss: 20 })).toBe(20)
       expect(calculateTSS({})).toBe(0)
@@ -285,6 +287,8 @@ describe('Training Metrics Utils', () => {
   })
 
   describe('generateTrainingContext', () => {
+    afterEach(() => vi.useRealTimers())
+
     it('should generate comprehensive context', async () => {
       const userId = 'user1'
       const startDate = new Date('2023-01-01')
@@ -316,7 +320,12 @@ describe('Training Metrics Utils', () => {
         }
       ] as any)
 
-      vi.mocked(prisma.wellness.findFirst).mockResolvedValue(null)
+      vi.useFakeTimers({ now: new Date('2023-01-07T20:00:00Z') })
+      vi.mocked(prisma.workout.findFirst).mockResolvedValue({
+        date: new Date('2023-01-07'),
+        ctl: 50,
+        atl: 50
+      } as any)
 
       const context = await generateTrainingContext(userId, startDate, endDate, {
         includeZones: false
@@ -333,6 +342,12 @@ describe('Training Metrics Utils', () => {
         { id: 'w1', date: new Date('2023-01-07'), ctl: 56, atl: 50, durationSec: 100 },
         { id: 'w2', date: new Date('2023-01-01'), ctl: 50, atl: 45, durationSec: 100 }
       ] as any)
+      vi.useFakeTimers({ now: new Date('2023-01-07T20:00:00Z') })
+      vi.mocked(prisma.workout.findFirst).mockResolvedValue({
+        date: new Date('2023-01-07'),
+        ctl: 56,
+        atl: 50
+      } as any)
 
       const context = await generateTrainingContext('user1', new Date(), new Date())
       expect(context.loadTrend.trend).toBe('increasing')
@@ -369,8 +384,11 @@ describe('Training Metrics Utils', () => {
         ] as any)
         .mockResolvedValueOnce([
           {
+            date: today,
             tss: 30,
-            trimp: null
+            trimp: null,
+            ctl: 70,
+            atl: 90
           }
         ] as any)
 
@@ -426,6 +444,7 @@ describe('Training Metrics Utils', () => {
         ctl: 53.2,
         atl: 42.5
       } as any)
+      vi.useFakeTimers({ now: endDate })
 
       const context = await generateTrainingContext('user1', startDate, endDate, {
         includeZones: false,

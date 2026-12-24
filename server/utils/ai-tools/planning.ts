@@ -1680,11 +1680,14 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
           })
           if (!existingWorkout) throw new Error('Workout not found', { cause: e })
 
-          await workoutRepository.delete(args.workout_id, userId)
+          const deleted = await workoutRepository.delete(args.workout_id, userId)
 
           if (!existingWorkout.isDuplicate) {
             try {
-              await recalculateStressAfterDate(userId, existingWorkout.date)
+              await recalculateStressAfterDate(
+                userId,
+                deleted?.recalculateFrom ?? existingWorkout.date
+              )
             } catch (stressError) {
               console.error(
                 '[PlanningTools] Failed to recalculate training load after workout delete:',

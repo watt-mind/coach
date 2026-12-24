@@ -58,7 +58,8 @@ vi.mock('../../../server/utils/date', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../server/utils/date')>()),
   getUserTimezone: async () => 'UTC'
 }))
-vi.mock('../../../server/utils/training-stress', () => ({
+vi.mock('../../../server/utils/training-stress', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../server/utils/training-stress')>()),
   getCurrentFitnessSummary: async () => ({ ctl: 0, atl: 0 }),
   calculateProjectedPMC: () => []
 }))

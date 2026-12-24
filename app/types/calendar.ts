@@ -36,6 +36,7 @@ export interface CalendarActivity {
   plannedWorkoutId?: string | null
   trimp?: number
   trainingLoad?: number
+  hrLoad?: number | null
   sessionRpe?: number
   normalizedPower?: number
   weightedAvgWatts?: number

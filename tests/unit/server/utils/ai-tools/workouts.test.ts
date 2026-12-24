@@ -717,6 +717,22 @@ describe('workoutTools', () => {
     })
 
     it.each([
+      ['a workout without TSS', null, 1],
+      ['a workout whose TSS overrides it', 50, 0]
+    ])('recalculates after a training load edit to %s', async (_label, tss, calls) => {
+      const stored = { id: 'w1', date: new Date('2026-07-24T08:00:00Z'), tss, trainingLoad: 40 }
+      vi.mocked(workoutRepository.getById).mockResolvedValue(stored as any)
+      vi.mocked(workoutRepository.update).mockResolvedValue({ ...stored, trainingLoad: 70 } as any)
+
+      await tools.update_workout.execute(
+        { workout_id: 'w1', training_load: 70 },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(recalculateStressAfterDate).toHaveBeenCalledTimes(calls)
+    })
+
+    it.each([
       ['duration only', { duration_seconds: 1800 }, { rpe: 6 }, 180],
       ['RPE only', { rpe: 8 }, { rpe: 6 }, 480],
       ['both', { duration_seconds: 1800, rpe: 8 }, { rpe: 6 }, 240],
