@@ -248,6 +248,7 @@ export default defineNuxtConfig({
     // Gzipping every server chunk just to print its size takes ~10s.
     logging: { compressedSizes: process.env.SOURCEMAP !== 'false' },
     routeRules: {
+      '/stories': { redirect: { to: '/', statusCode: 301 } },
       '/media/**': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } },
       '/images/**': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } },
       '/_nuxt/**': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } }
