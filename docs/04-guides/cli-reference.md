@@ -98,6 +98,7 @@ A large collection of specialized scripts for fixing data issues, migrating sche
 - `intervals-parsing`, `max-watts`: Fix specific data parsing errors.
 - `profile`, `wellness-oura`, `plan-indices`: Sync or fix user profile/wellness/plan data.
 - `hidden-duplicates [--user <email_or_id>] [--batch-size <n>] [--apply] [--prod]`: Show workouts again that are hidden as duplicates without a visible copy. Lists the changes unless `--apply` is given; read `--help` before running it on production.
+- `missing-loads [--user <email_or_id>] [--apply] [--prod]`: Calculate the training load of Garmin and Polar workouts that have none, then recalculate fitness and fatigue. Only counts them unless `--apply` is given.
 - `chat-rooms`: Maintain or migrate chat room data.
 
 #### 5. Nutrition & Metabolism (`nutrition`)

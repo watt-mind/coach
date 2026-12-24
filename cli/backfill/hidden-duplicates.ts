@@ -43,7 +43,7 @@ type AccountResult = {
 }
 
 /** The merge code logs workout titles, which must not end up in the output of this command. */
-async function withoutConsoleLog<T>(run: () => Promise<T>): Promise<T> {
+export async function withoutConsoleLog<T>(run: () => Promise<T>): Promise<T> {
   const { log } = console
   console.log = () => {}
   try {

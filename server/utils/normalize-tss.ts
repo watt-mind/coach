@@ -94,6 +94,17 @@ async function calculateHRSSFromHRStream(
 }
 
 /**
+ * Whether the TSS is only the rough estimate from duration and heart rate, which any other value
+ * beats. A TSS from elsewhere differs from the estimate, so writers don't have to reset anything.
+ */
+export function isEstimatedTSS(workout: {
+  tss?: number | null
+  tssEstimate?: number | null
+}): boolean {
+  return Boolean(workout.tss) && workout.tss === workout.tssEstimate
+}
+
+/**
  * Estimate TSS from duration and average heart rate
  * Less accurate but better than nothing
  */
@@ -285,15 +296,18 @@ export async function normalizeTSS(
       }
 
       const tss = await calculateTSSFromPowerStream(wattsData, workout.durationSec, effectiveFtp)
-      await prisma.workout.update({
-        where: { id: workoutId },
-        data: { tss }
-      })
-      return {
-        tss,
-        source: 'calculated_power',
-        confidence: 'high',
-        method: `Calculated from power stream (NP/IF) using FTP ${effectiveFtp}W`
+      // Only zeros mean that the sensor sent nothing.
+      if (tss > 0) {
+        await prisma.workout.update({
+          where: { id: workoutId },
+          data: { tss }
+        })
+        return {
+          tss,
+          source: 'calculated_power',
+          confidence: 'high',
+          method: `Calculated from power stream (NP/IF) using FTP ${effectiveFtp}W`
+        }
       }
     }
   }
@@ -308,15 +322,17 @@ export async function normalizeTSS(
         user.maxHr,
         user.restingHr
       )
-      await prisma.workout.update({
-        where: { id: workoutId },
-        data: { tss: hrss }
-      })
-      return {
-        tss: hrss,
-        source: 'calculated_hr',
-        confidence: 'medium',
-        method: 'Calculated from HR stream (HRSS)'
+      if (hrss > 0) {
+        await prisma.workout.update({
+          where: { id: workoutId },
+          data: { tss: hrss }
+        })
+        return {
+          tss: hrss,
+          source: 'calculated_hr',
+          confidence: 'medium',
+          method: 'Calculated from HR stream (HRSS)'
+        }
       }
     }
   }
@@ -348,7 +364,7 @@ export async function normalizeTSS(
     if (estimatedTSS > 0 && estimatedTSS < 500) {
       await prisma.workout.update({
         where: { id: workoutId },
-        data: { tss: estimatedTSS }
+        data: { tss: estimatedTSS, tssEstimate: estimatedTSS }
       })
       return {
         tss: estimatedTSS,

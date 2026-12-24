@@ -2,6 +2,8 @@ import { Prisma } from '@prisma/client'
 import type { Integration } from '@prisma/client'
 import { registerTaskHandler } from '../task-registry'
 import { prisma } from '../db'
+import { calculateWorkoutStress } from '../calculate-workout-stress'
+import { isEstimatedTSS, normalizeTSS } from '../normalize-tss'
 import { writeSyncStatus } from '../integration-sync-status'
 import { GARMIN_HISTORY_NOT_SHARED_MESSAGE } from '../../../shared/garmin'
 import { toPrismaInputJsonValue } from '../prisma-json'
@@ -875,6 +877,7 @@ export const GarminService = {
     integration: any,
     pullToken?: string | null
   ) {
+    const storedIds: string[] = []
     for (const record of data) {
       const startDate = new Date(record.startTimeInSeconds * 1000)
       const externalId = record.summaryId
@@ -950,6 +953,8 @@ export const GarminService = {
         }
       }
 
+      if (upserted.record) storedIds.push(upserted.record.id)
+
       // Try to fetch streams (FIT file) if not already present
       if (upserted.record) {
         const existingStream = await workoutStreamRepository.existsByWorkoutId(upserted.record.id)
@@ -992,6 +997,7 @@ export const GarminService = {
     }
 
     if (data.some(isMultisportSummary)) await this.splitWholeFiles(userId)
+    for (const id of storedIds) await this.updateTrainingLoad(userId, id)
     if (data.length > 0) {
       await triggerWorkoutDeduplicationIfEnabled(userId)
     }
@@ -1393,7 +1399,8 @@ export const GarminService = {
           averageWatts: null,
           maxWatts: null,
           normalizedPower: null,
-          tss: fitMetrics?.tss ?? null
+          tss: fitMetrics?.tss ?? null,
+          hrLoad: null
         }),
       ...(fitDeviceName && { deviceName: fitDeviceName }),
       ...(fitMetrics?.averageWatts && { averageWatts: fitMetrics.averageWatts }),
@@ -1409,6 +1416,34 @@ export const GarminService = {
       extrasMeta,
       ...(replacesOtherSession && { powerZoneTimes: Prisma.DbNull })
     })
+    await this.updateTrainingLoad(userId, workoutId, fitMetrics?.tss)
+  },
+
+  /**
+   * Garmin sends no training load, so calculate it. The summary only allows an estimate, which the
+   * streams of the file replace. Any other value, such as one from another provider, stays.
+   */
+  async updateTrainingLoad(userId: string, workoutId: string, deviceTss?: number | null) {
+    try {
+      const workout = await prisma.workout.findUnique({
+        where: { id: workoutId },
+        select: { tss: true, tssEstimate: true }
+      })
+      if (!workout) return
+
+      const isEstimate = isEstimatedTSS(workout)
+      if (!workout.tss || isEstimate) {
+        if (deviceTss && deviceTss > 0) {
+          await prisma.workout.update({ where: { id: workoutId }, data: { tss: deviceTss } })
+        } else {
+          // Forced for an estimate, so that a corrected summary updates it too.
+          await normalizeTSS(workoutId, userId, isEstimate)
+        }
+      }
+      await calculateWorkoutStress(workoutId, userId)
+    } catch (e) {
+      console.error(`[GarminService] Failed to update the training load of ${workoutId}`, e)
+    }
   },
 
   /**

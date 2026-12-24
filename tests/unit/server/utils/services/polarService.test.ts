@@ -4,7 +4,8 @@ import { polarService } from '../../../../../server/utils/services/polarService'
 import { listPolarExercises } from '../../../../../server/utils/polar'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 
-const { prismaMock } = vi.hoisted(() => ({
+const { calculateWorkoutStress, prismaMock } = vi.hoisted(() => ({
+  calculateWorkoutStress: vi.fn(),
   prismaMock: {
     integration: {
       findFirst: vi.fn(),
@@ -16,6 +17,8 @@ const { prismaMock } = vi.hoisted(() => ({
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: prismaMock
 }))
+
+vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({ calculateWorkoutStress }))
 
 vi.mock('../../../../../server/utils/polar', () => ({
   listPolarExercises: vi.fn(),
@@ -155,7 +158,18 @@ describe('polarService.syncExercises', () => {
     vi.mocked(workoutRepository.create).mockReset()
   })
 
+  it('calculates the training load, and imports the rest if that fails (CW-1212)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    calculateWorkoutStress.mockReset().mockRejectedValueOnce(new Error('timeout'))
+    vi.mocked(workoutRepository.create).mockResolvedValue({ id: 'workout-1' } as any)
+
+    await expect(polarService.syncExercises(baseIntegration as any)).resolves.toBe(2)
+    expect(calculateWorkoutStress).toHaveBeenCalledTimes(2)
+    expect(calculateWorkoutStress).toHaveBeenCalledWith('workout-1', 'user-1')
+  })
+
   it('skips an exercise created concurrently and imports the rest', async () => {
+    vi.mocked(workoutRepository.create).mockResolvedValue({ id: 'workout-1' } as any)
     vi.mocked(workoutRepository.create).mockRejectedValueOnce(
       Object.assign(new Error('Unique constraint failed'), { code: 'P2002' })
     )
