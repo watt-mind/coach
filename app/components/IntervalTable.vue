@@ -63,7 +63,7 @@
                         : 'border-zinc-500/30 text-muted bg-zinc-500/5'
                 ]"
               >
-                {{ interval.type }}
+                {{ enumLabel(interval.type) }}
               </div>
             </td>
             <td
