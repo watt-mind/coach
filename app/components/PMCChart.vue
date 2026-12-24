@@ -158,7 +158,7 @@
   } from 'chart.js'
 
   const { enumLabel } = useEnumLabel()
-  const { serverError } = useServerMessage()
+  const { errorText } = useServerMessage()
 
   ChartJS.register(
     CategoryScale,
@@ -341,7 +341,7 @@
       wellnessEvents.value = (eventData as WellnessOverlayEvent[]) || []
     } catch (e: any) {
       console.error('Error fetching PMC data:', e)
-      error.value = serverError(e) || e.message || t.value('pmc_load_error')
+      error.value = errorText(e) || t.value('pmc_load_error')
     } finally {
       loading.value = false
     }

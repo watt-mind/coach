@@ -422,7 +422,7 @@
   } from '~/utils/workoutChartContext'
 
   const { activityTypeLabel } = useEnumLabel()
-  const { serverError } = useServerMessage()
+  const { serverError, errorText } = useServerMessage()
 
   const { t } = useTranslate('planned-workout')
   const { formatLocalizedDate } = useLocalizedDate()
@@ -451,7 +451,7 @@
     const err = workoutFetchError.value as any
     return {
       statusCode: err.statusCode || err.data?.statusCode,
-      message: serverError(err) || err.message
+      message: errorText(err)
     }
   })
 

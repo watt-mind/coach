@@ -171,7 +171,7 @@
   import { useTranslate } from '@tolgee/vue'
 
   const { t } = useTranslate('dashboard')
-  const { serverError } = useServerMessage()
+  const { errorText } = useServerMessage()
 
   definePageMeta({
     middleware: 'auth'
@@ -219,9 +219,7 @@
     watch: [selectedSport, limit, offset]
   })) as any
 
-  const fetchErrorMessage = computed(
-    () => serverError(error.value) || (error.value as any)?.message || t.value('feed_error_generic')
-  )
+  const fetchErrorMessage = computed(() => errorText(error.value) || t.value('feed_error_generic'))
 
   function retryFeed() {
     offset.value = 0

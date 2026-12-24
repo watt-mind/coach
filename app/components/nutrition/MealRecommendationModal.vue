@@ -205,7 +205,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { useUserRunsState } from '~/composables/useUserRuns'
 
-  const { serverError } = useServerMessage()
+  const { errorText } = useServerMessage()
 
   const { t } = useTranslate('nutrition')
 
@@ -810,7 +810,7 @@
       console.error('Failed to confirm selection:', e)
       toast.add({
         title: t.value('apply_failed'),
-        description: serverError(e) || e?.message || t.value('apply_failed_desc'),
+        description: errorText(e) || t.value('apply_failed_desc'),
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })

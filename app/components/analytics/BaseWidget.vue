@@ -10,7 +10,7 @@
   import MapRenderer from './MapRenderer.vue'
   import DensityHeatmap from './DensityHeatmap.vue'
 
-  const { serverError } = useServerMessage()
+  const { errorText } = useServerMessage()
 
   interface WidgetDataset {
     label: string
@@ -746,10 +746,10 @@
           requestId,
           name: props.config?.name,
           endpoint: props.config?.endpoint || '/api/analytics/query',
-          message: serverError(e) || e?.message || e
+          message: errorText(e) || e
         })
       }
-      error.value = serverError(e) || e.message || t.value('chart_load_failed')
+      error.value = errorText(e) || t.value('chart_load_failed')
       wellnessEvents.value = []
     } finally {
       if (requestId === activeRequestId.value) {

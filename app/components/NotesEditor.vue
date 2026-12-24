@@ -245,7 +245,7 @@
   import { marked } from 'marked'
   import { renderSafeMarkdown } from '~/utils/publicRichText'
 
-  const { serverError } = useServerMessage()
+  const { errorText } = useServerMessage()
 
   const { t } = useTranslate('workout')
 
@@ -365,7 +365,7 @@
       console.error('Error saving notes:', e)
       toast.add({
         title: t.value('notes_save_failed_title'),
-        description: serverError(e) || e.message || t.value('notes_save_failed'),
+        description: errorText(e) || t.value('notes_save_failed'),
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })

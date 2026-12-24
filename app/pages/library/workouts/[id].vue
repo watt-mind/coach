@@ -266,7 +266,7 @@
   import StrengthView from '~/components/workouts/planned/StrengthView.vue'
   import TriggerMonitorButton from '~/components/dashboard/TriggerMonitorButton.vue'
 
-  const { serverError } = useServerMessage()
+  const { serverError, errorText } = useServerMessage()
 
   const { t } = useTranslate('library')
 
@@ -333,7 +333,7 @@
       const statusCode = error?.statusCode || error?.status
       loadError.value = {
         statusCode,
-        message: serverError(error) || error?.message || t.value('workout_load_template_failed')
+        message: errorText(error) || t.value('workout_load_template_failed')
       }
       template.value = null
       console.error('Failed to fetch template', error)

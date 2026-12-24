@@ -8,7 +8,7 @@
   import { hasRenderableStructure } from '~/utils/workout-structure'
 
   const { activityTypeLabel } = useEnumLabel()
-  const { serverError } = useServerMessage()
+  const { errorText } = useServerMessage()
 
   const props = defineProps<{
     toolName: string
@@ -435,7 +435,7 @@
       }
       pollError.value = null
     } catch (error: any) {
-      pollError.value = serverError(error) || error?.message || t.value('planned_refresh_failed')
+      pollError.value = errorText(error) || t.value('planned_refresh_failed')
     }
   }
 
@@ -451,7 +451,7 @@
       runError.value =
         typeof run?.error === 'string' ? run.error : run?.error?.message || run?.error?.name || null
     } catch (error: any) {
-      runError.value = serverError(error) || error?.message || t.value('planned_run_read_failed')
+      runError.value = errorText(error) || t.value('planned_run_read_failed')
       clearRunPolling()
     }
   }

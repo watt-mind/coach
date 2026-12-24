@@ -8,7 +8,10 @@ import { usePlanArchitect } from '../../../../app/composables/usePlanArchitect'
 const api = vi.hoisted(() => ({ response: null as any, refresh: vi.fn() }))
 
 mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
-mockNuxtImport('useServerMessage', () => () => ({ serverError: () => undefined }))
+mockNuxtImport('useServerMessage', () => () => ({
+  serverError: () => undefined,
+  errorText: () => undefined
+}))
 vi.mock('@tolgee/vue', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tolgee/vue')>()),
   useTranslate: () => ({ t: ref((key: string) => key) })

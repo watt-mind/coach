@@ -488,7 +488,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { z } from 'zod'
 
-  const { serverError } = useServerMessage()
+  const { errorText } = useServerMessage()
 
   const props = defineProps<{
     wellness: Record<string, any> | null
@@ -680,8 +680,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('wellness_edit_toast_failed_title'),
-        description:
-          serverError(error) || error?.message || t.value('wellness_edit_toast_failed_description'),
+        description: errorText(error) || t.value('wellness_edit_toast_failed_description'),
         color: 'error'
       })
     } finally {

@@ -552,7 +552,7 @@
   import { fetchAllPages } from '~/utils/fetch-all-pages'
 
   const { activityTypeLabel } = useEnumLabel()
-  const { serverError } = useServerMessage()
+  const { errorText } = useServerMessage()
 
   // Register Chart.js components
   ChartJS.register(
@@ -1074,7 +1074,7 @@
       analyzingWorkouts.value = false
       toast.add({
         title: t.value('analyzing_failed_title'),
-        description: serverError(error) || error.message || t.value('index_start_failed'),
+        description: errorText(error) || t.value('index_start_failed'),
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })
@@ -1138,7 +1138,7 @@
       generatingExplanations.value = false
       toast.add({
         title: t.value('index_generation_failed'),
-        description: serverError(error) || error.message || t.value('index_generate_failed_desc'),
+        description: errorText(error) || t.value('index_generate_failed_desc'),
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })

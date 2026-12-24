@@ -3,7 +3,7 @@ import { useTranslate } from '@tolgee/vue'
 export function useStripe() {
   const toast = useToast()
   const { t } = useTranslate('settings')
-  const { serverError } = useServerMessage()
+  const { errorText } = useServerMessage()
   const fetchAny = useFetch as any
 
   /** Prefer the server's reason (e.g. store-subscriber 409) over ofetch's generic status text. */
@@ -11,7 +11,7 @@ export function useStripe() {
     error: { message?: string } | null | undefined,
     fallback: string
   ) {
-    return serverError(error) || error?.message || fallback
+    return errorText(error) || fallback
   }
 
   /**
@@ -35,14 +35,16 @@ export function useStripe() {
       })
 
       if (error.value) {
-        throw new Error(stripeFetchErrorMessage(error.value, 'Failed to create checkout session'))
+        throw new Error(
+          stripeFetchErrorMessage(error.value, t.value('stripe_checkout_failed_desc'))
+        )
       }
 
       if (data.value?.url) {
         // Redirect to Stripe Checkout
         window.location.href = data.value.url
       } else {
-        throw new Error('No checkout URL returned')
+        throw new Error(t.value('stripe_checkout_failed_desc'))
       }
     } catch (err: any) {
       console.error('Checkout error:', err)
@@ -75,14 +77,14 @@ export function useStripe() {
         return
       }
       if (error.value) {
-        throw new Error(stripeFetchErrorMessage(error.value, 'Failed to create portal session'))
+        throw new Error(stripeFetchErrorMessage(error.value, t.value('stripe_portal_failed_desc')))
       }
 
       if (data.value?.url) {
         // Redirect to Stripe Customer Portal
         window.location.href = data.value.url
       } else {
-        throw new Error('No portal URL returned')
+        throw new Error(t.value('stripe_portal_failed_desc'))
       }
     } catch (err: any) {
       console.error('Portal error:', err)

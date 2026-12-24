@@ -307,7 +307,7 @@
   import PlanOverviewModal from '~/components/plans/PlanOverviewModal.vue'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
-  const { serverError } = useServerMessage()
+  const { errorText } = useServerMessage()
 
   const { t } = useTranslate('plans')
 
@@ -388,7 +388,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('page_error'),
-        description: serverError(error) || error.message || t.value('index_load_failed'),
+        description: errorText(error) || t.value('index_load_failed'),
         color: 'error'
       })
       isPlanDetailOpen.value = false
@@ -433,7 +433,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('page_error'),
-        description: serverError(error) || error.message || t.value('index_delete_failed'),
+        description: errorText(error) || t.value('index_delete_failed'),
         color: 'error'
       })
     } finally {
@@ -469,7 +469,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('page_error'),
-        description: serverError(error) || error.message || t.value('index_start_failed'),
+        description: errorText(error) || t.value('index_start_failed'),
         color: 'error'
       })
     } finally {

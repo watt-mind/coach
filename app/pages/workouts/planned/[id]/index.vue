@@ -1232,7 +1232,8 @@
   import { downloadFile } from '~/utils/download-file'
 
   const { activityTypeLabel } = useEnumLabel()
-  const { serverError } = useServerMessage()
+  const { serverError, errorText } = useServerMessage()
+  const { t: tCommon } = useTranslate('common')
 
   const { t } = useTranslate('planned-workout')
   const { formatLocalizedDate } = useLocalizedDate()
@@ -2574,7 +2575,7 @@
       console.error('Failed to fetch workout', error)
       workout.value = null
       const statusCode = (error as any)?.statusCode || (error as any)?.data?.statusCode
-      const message = serverError(error as any) || (error as any)?.message
+      const message = errorText(error)
       loadError.value = { statusCode, message }
     } finally {
       if (!options.silent) {
@@ -2623,7 +2624,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('detail_toast_conflict_failed'),
-        description: serverError(error) || error?.message,
+        description: errorText(error) || tCommon.value('please_try_again'),
         color: 'error'
       })
     }

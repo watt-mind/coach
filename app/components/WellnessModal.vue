@@ -786,7 +786,7 @@
   import { getMoodLabel, getStressLabel, normalizeStressScore } from '~/utils/wellness'
   import { isAnalysisProcessing } from '#shared/analysis-status'
 
-  const { serverError } = useServerMessage()
+  const { serverError, errorText } = useServerMessage()
 
   const props = defineProps<{
     open: boolean
@@ -961,8 +961,7 @@
       customFieldDefinitions.value = fieldsData.filter((f) => f.entityType === 'WELLNESS')
     } catch (error: any) {
       console.error('Error fetching wellness data:', error)
-      fetchError.value =
-        serverError(error) || error?.message || t.value('wellness_modal_load_failed')
+      fetchError.value = errorText(error) || t.value('wellness_modal_load_failed')
       wellnessData.value = null
       trendData.value = []
     } finally {

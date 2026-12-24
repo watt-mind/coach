@@ -32,7 +32,19 @@ function serverMessages(t: Translate) {
     return serverText(message)
   }
 
-  return { serverError, serverText }
+  /**
+   * Like `serverError`, but also gives the text of an error the app threw itself. Never the
+   * request line of a failed request, such as `[GET] "/api/x": 500 Server Error`.
+   */
+  function errorText(error: unknown): string | undefined {
+    const reason = serverError(error)
+    if (reason) return reason
+    const message = (error as { message?: unknown } | null | undefined)?.message
+    if (typeof message !== 'string' || !message || /^\[[A-Z]+\] "/.test(message)) return undefined
+    return message.startsWith('{') ? undefined : message
+  }
+
+  return { serverError, errorText, serverText }
 }
 
 /** Translates the English texts the server writes; unknown texts are shown as they came. */

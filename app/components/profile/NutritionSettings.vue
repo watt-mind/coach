@@ -894,7 +894,8 @@
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
   import { ftInToCm, cmToFtIn, LBS_TO_KG } from '~/utils/metrics'
 
-  const { serverError } = useServerMessage()
+  const { errorText } = useServerMessage()
+  const { t: tCommon } = useTranslate('common')
 
   const { t } = useTranslate('profile')
 
@@ -1385,7 +1386,7 @@
       localSettings.value.nutritionTrackingEnabled = previousNutritionTrackingEnabled
       toast.add({
         title: t.value('nutrition_toast_save_failed_title'),
-        description: serverError(err) || err.message,
+        description: errorText(err) || tCommon.value('please_try_again'),
         color: 'error'
       })
     } finally {

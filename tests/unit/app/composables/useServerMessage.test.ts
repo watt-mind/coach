@@ -14,7 +14,7 @@ vi.mock('@tolgee/vue', async (importOriginal) => ({
 mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
 
 describe('useServerMessage (CW-1176)', () => {
-  const { serverError, serverText } = useServerMessage()
+  const { serverError, errorText, serverText } = useServerMessage()
 
   it('translates by the code of the response', () => {
     const error = { data: { message: 'reworded since', data: { code: 'share_link_expired' } } }
@@ -33,6 +33,17 @@ describe('useServerMessage (CW-1176)', () => {
   it('shows an unknown message as it came', () => {
     expect(serverError({ data: { message: 'Something new' } })).toBe('Something new')
     expect(serverText('Something new')).toBe('Something new')
+  })
+
+  it('keeps the text of an error the app threw, but not the request line of a failed request', () => {
+    expect(errorText(new Error('Own text'))).toBe('Own text')
+    expect(errorText({ data: { data: { code: 'share_link_expired' } } })).toBe('share_link_expired')
+    expect(
+      errorText({
+        message: '[POST] "/api/workouts/1/analyze": 500 Server Error',
+        data: { message: 'Server Error' }
+      })
+    ).toBeUndefined()
   })
 
   it('gives nothing when the server gave no reason, so the caller can use its own text', () => {

@@ -24,7 +24,7 @@
     dispatchChatOutgoing
   } from '~/utils/chat-outgoing-queue'
 
-  const { serverError, serverText } = useServerMessage()
+  const { serverError, errorText, serverText } = useServerMessage()
 
   const { t } = useTranslate('chat')
 
@@ -556,7 +556,7 @@
         if (roomId === currentRoomId.value) awaitingTurnStart.value = false
         toast.add({
           title: t.value('toast_send_failed'),
-          description: serverError(error) || error?.message || t.value('toast_send_queued_failed'),
+          description: errorText(error) || t.value('toast_send_queued_failed'),
           color: 'error'
         })
       },
@@ -942,7 +942,7 @@
           if (outgoingMessage.roomId === currentRoomId.value) input.value = ''
           toast.add({
             title: t.value('toast_send_failed'),
-            description: serverError(error) || error?.message || t.value('toast_send_failed_desc'),
+            description: errorText(error) || t.value('toast_send_failed_desc'),
             color: 'error'
           })
         }
@@ -996,7 +996,7 @@
       ) as any
       toast.add({
         title: t.value('toast_approval_failed'),
-        description: serverError(error) || error?.message || t.value('toast_approval_failed_desc'),
+        description: errorText(error) || t.value('toast_approval_failed_desc'),
         color: 'error'
       })
       throw error
@@ -1375,7 +1375,7 @@
       }
     } catch (err: any) {
       console.error('Failed to load rooms:', err)
-      roomsLoadError.value = serverError(err) || err?.message || t.value('error_load_rooms')
+      roomsLoadError.value = errorText(err) || t.value('error_load_rooms')
     } finally {
       loadingRooms.value = false
     }
@@ -1429,7 +1429,7 @@
       messagesLoadError.value = null
     } catch (err: any) {
       console.error('Failed to load messages:', err)
-      messagesLoadError.value = serverError(err) || err?.message || t.value('error_load_messages')
+      messagesLoadError.value = errorText(err) || t.value('error_load_messages')
     } finally {
       loadMessagesInFlight[roomId] = false
       if (!silent) {

@@ -1064,7 +1064,7 @@
   } from '~/utils/strengthWorkout'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
-  const { serverError } = useServerMessage()
+  const { serverError, errorText } = useServerMessage()
 
   definePageMeta({
     middleware: ['auth']
@@ -1719,7 +1719,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('exercises_toast_save_failed'),
-        description: serverError(error) || error.message || t.value('exercises_toast_save_desc'),
+        description: errorText(error) || t.value('exercises_toast_save_desc'),
         color: 'error'
       })
     } finally {

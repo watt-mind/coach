@@ -519,7 +519,7 @@
   import { normalizeStressScore } from '~/utils/wellness'
   import { isAnalysisProcessing } from '#shared/analysis-status'
 
-  const { serverError } = useServerMessage()
+  const { serverError, errorText } = useServerMessage()
 
   definePageMeta({
     middleware: 'auth',
@@ -671,7 +671,7 @@
       wellness.value = await $fetch<any, string & {}>(`/api/wellness/${id}`)
     } catch (e: any) {
       console.error('Error fetching wellness:', e)
-      error.value = serverError(e) || e.message || t.value('detail_load_failed')
+      error.value = errorText(e) || t.value('detail_load_failed')
     } finally {
       loading.value = false
     }

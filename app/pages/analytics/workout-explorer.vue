@@ -15,7 +15,7 @@
   import { workoutExplorerMetricUnits } from '#shared/workout-explorer-metrics'
 
   const { activityTypeLabel } = useEnumLabel()
-  const { serverError } = useServerMessage()
+  const { errorText } = useServerMessage()
 
   const { t } = useTranslate('analytics')
   const { presetText, categoryText } = usePresetText()
@@ -335,7 +335,7 @@
         console.error('[WorkoutExplorer] workout:fetch:error', {
           requestId,
           workoutId: selectedWorkoutId.value,
-          message: serverError(error) || error?.message || error
+          message: errorText(error) || error
         })
       }
     } finally {

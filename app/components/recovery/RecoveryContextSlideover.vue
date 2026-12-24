@@ -320,7 +320,7 @@
   import type { RecoveryContextItem } from '~/types/recovery-context'
   import type { JourneyEventCategory, JourneyEventType } from '~/types/nutrition'
 
-  const { serverError } = useServerMessage()
+  const { errorText } = useServerMessage()
 
   const props = defineProps<{
     open: boolean
@@ -692,7 +692,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('recovery_context_toast_save_failed'),
-        description: serverError(error) || error?.message || t.value('recovery_context_try_again'),
+        description: errorText(error) || t.value('recovery_context_try_again'),
         color: 'error'
       })
     } finally {
@@ -729,7 +729,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('recovery_context_toast_delete_failed'),
-        description: serverError(error) || error?.message || t.value('recovery_context_try_again'),
+        description: errorText(error) || t.value('recovery_context_try_again'),
         color: 'error'
       })
     } finally {

@@ -8,7 +8,7 @@
     shouldShowAssistantStatusRow
   } from '~/utils/chat-message-state'
 
-  const { serverError, serverText } = useServerMessage()
+  const { errorText, serverText } = useServerMessage()
 
   const props = defineProps<{
     messages: any[]
@@ -552,7 +552,7 @@
       stopPlayback()
       toast.add({
         title: t.value('msg_speech_failed'),
-        description: serverError(error) || error?.message || t.value('msg_speech_failed_desc'),
+        description: errorText(error) || t.value('msg_speech_failed_desc'),
         color: 'error'
       })
     } finally {
@@ -585,7 +585,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('msg_voice_save_failed'),
-        description: serverError(error) || error?.message || t.value('msg_voice_save_failed_desc'),
+        description: errorText(error) || t.value('msg_voice_save_failed_desc'),
         color: 'error'
       })
     }

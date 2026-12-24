@@ -224,7 +224,12 @@
         confirmEvent.value = events.value[0]
       }
     } catch (err: any) {
-      const reason = err.data?.reason || err.data?.data?.reason || serverError(err) || 'unknown'
+      const reason =
+        err.data?.reason ||
+        err.data?.data?.reason ||
+        err.data?.data?.code ||
+        err.data?.message ||
+        'unknown'
       trackPartnerRedemption(slug.value, 'rejected', reason)
       toast.add({
         title: t.value('toast_redeem_failed'),

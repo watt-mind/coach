@@ -646,7 +646,7 @@
   import draggable from 'vuedraggable'
   import StreamChart from '~/components/charts/streams/BaseStreamChart.vue'
 
-  const { serverError } = useServerMessage()
+  const { errorText } = useServerMessage()
 
   const { t } = useTranslate('workout')
   const { formatLocalizedDate } = useLocalizedDate()
@@ -1178,8 +1178,7 @@
     } catch (e: any) {
       console.error('Failed to calculate segment metrics:', e)
       selectedSegmentSummary.value = null
-      selectedSegmentError.value =
-        serverError(e) || e?.message || t.value('map_segment_unavailable')
+      selectedSegmentError.value = errorText(e) || t.value('map_segment_unavailable')
     } finally {
       selectedSegmentLoading.value = false
     }

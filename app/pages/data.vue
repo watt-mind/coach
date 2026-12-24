@@ -892,7 +892,7 @@
 
   const { activityTypeLabel } = useEnumLabel()
 
-  const { serverError } = useServerMessage()
+  const { errorText } = useServerMessage()
 
   const { t } = useTranslate('dashboard')
   const { t: te } = useTranslate('events')
@@ -1194,9 +1194,7 @@
       toast.add({
         title: tr('data_analysis_failed_title', 'Analysis Failed'),
         description:
-          serverError(error) ||
-          error.message ||
-          tr('data_analysis_start_failed', 'Failed to start analysis'),
+          errorText(error) || tr('data_analysis_start_failed', 'Failed to start analysis'),
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })
@@ -1228,9 +1226,7 @@
       toast.add({
         title: tr('data_analysis_failed_title', 'Analysis Failed'),
         description:
-          serverError(error) ||
-          error.message ||
-          tr('data_analysis_start_failed', 'Failed to start analysis'),
+          errorText(error) || tr('data_analysis_start_failed', 'Failed to start analysis'),
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })

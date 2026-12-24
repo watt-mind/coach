@@ -189,7 +189,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
 
-  const { serverError } = useServerMessage()
+  const { errorText } = useServerMessage()
 
   const { t } = useTranslate('dashboard')
   const props = defineProps<{
@@ -331,7 +331,7 @@
       optimisticWaterMl.value = previousWaterMl
       toast?.add({
         title: t.value('hydration_card_failed'),
-        description: serverError(error) || error?.message || t.value('recovery_context_try_again'),
+        description: errorText(error) || t.value('recovery_context_try_again'),
         color: 'error'
       })
     } finally {

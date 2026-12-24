@@ -135,7 +135,7 @@ describe('useStripe', () => {
     expect(toastAdd).toHaveBeenCalledWith(
       expect.objectContaining({
         title: 'Checkout failed',
-        description: '[POST] "/api/stripe/checkout-session": 500 Internal Server Error',
+        description: 'The checkout could not be started.',
         color: 'error'
       })
     )

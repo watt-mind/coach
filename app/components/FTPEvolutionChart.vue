@@ -66,7 +66,7 @@
     Filler
   } from 'chart.js'
 
-  const { serverError } = useServerMessage()
+  const { errorText } = useServerMessage()
 
   ChartJS.register(
     CategoryScale,
@@ -118,7 +118,7 @@
       ftpData.value = data
     } catch (e: any) {
       console.error('Error fetching FTP data:', e)
-      error.value = serverError(e) || e.message || t.value('ftp_load_error')
+      error.value = errorText(e) || t.value('ftp_load_error')
     } finally {
       loading.value = false
     }
