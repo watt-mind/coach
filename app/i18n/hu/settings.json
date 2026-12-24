@@ -659,5 +659,9 @@
   "availability_template_hiit": "HIIT / Crossfit",
   "availability_template_yoga": "Jóga / mobilitás",
   "availability_template_walk": "Regeneráló séta",
-  "availability_template_commute": "Ingázás"
+  "availability_template_commute": "Ingázás",
+  "ai_consent_withdrawn_title": "Az AI-engedély visszavonva",
+  "ai_consent_withdrawn_desc": "Visszavontad az engedélyt, hogy megosszuk az adataidat a Google Geminivel, az AI-szolgáltatónkkal. Az automatikus elemzések szünetelnek. Ha te indítasz el egy AI-funkciót, az adataidat továbbra is elküldjük.",
+  "ai_consent_allow_again": "Újbóli engedélyezés",
+  "ai_consent_allowed_toast": "AI-engedély megadva"
 }

@@ -14,6 +14,7 @@ import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { checkQuota } from '../server/utils/quotas/engine'
 
 import { registerTaskHandler } from '../server/utils/task-registry'
+import { userAllowsAutomaticAi } from '../server/utils/ai-consent'
 import {
   BACKGROUND_AI_RETRY,
   isRetryAttempt,
@@ -270,7 +271,7 @@ const nutritionAnalysisSchema = {
 }
 
 export async function runAnalyzeNutrition(
-  payload: { nutritionId: string },
+  payload: { nutritionId: string; source?: 'AUTOMATIC' },
   context?: TaskAttemptContext
 ) {
   const { nutritionId } = payload
@@ -297,6 +298,17 @@ export async function runAnalyzeNutrition(
 
     if (!nutrition) {
       throw new AbortTaskRunError('Nutrition record not found')
+    }
+
+    if (payload.source === 'AUTOMATIC' && !(await userAllowsAutomaticAi(nutrition.userId))) {
+      logger.log('Skipping nutrition analysis: AI permission withdrawn', { nutritionId })
+      // A first attempt has written nothing, and the athlete may have started one themselves.
+      if (isRetryAttempt(context)) {
+        await nutritionRepository.updateAnalysis(nutritionId, ['PROCESSING'], {
+          aiAnalysisStatus: 'NOT_STARTED'
+        })
+      }
+      return { success: true, skipped: true, reason: 'AI_PERMISSION_WITHDRAWN' }
     }
 
     const timezone = await getUserTimezone(nutrition.userId)
@@ -489,7 +501,7 @@ export const analyzeNutritionTask = task({
   retry: BACKGROUND_AI_RETRY,
   maxDuration: 300,
   queue: userAnalysisQueue,
-  run: async (payload: { nutritionId: string }, context) => {
+  run: async (payload: { nutritionId: string; source?: 'AUTOMATIC' }, context) => {
     return runAnalyzeNutrition(payload, context)
   }
 })

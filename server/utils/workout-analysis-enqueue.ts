@@ -2,6 +2,7 @@ import { prisma } from './db'
 import { dispatchTask } from './task-dispatcher'
 import { auditLogRepository } from './repositories/auditLogRepository'
 import { isWorkoutEligibleForAutomaticInsights } from './automatic-workout-insights'
+import { allowsAutomaticAi } from './ai-consent'
 import { isAnalysisInProgress } from '../../shared/analysis-status'
 
 type AnalysisSource = 'AUTOMATIC' | 'MANUAL'
@@ -88,10 +89,10 @@ export async function enqueueWorkoutAnalysis(input: {
 export async function enqueueAutomaticWorkoutAnalysesForUser(userId: string) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { aiAutoAnalyzeWorkouts: true }
+    select: { aiAutoAnalyzeWorkouts: true, aiConsentGranted: true }
   })
 
-  if (!user?.aiAutoAnalyzeWorkouts) return { enabled: false, queued: 0 }
+  if (!user?.aiAutoAnalyzeWorkouts || !allowsAutomaticAi(user)) return { enabled: false, queued: 0 }
 
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
   const candidates = await prisma.workout.findMany({

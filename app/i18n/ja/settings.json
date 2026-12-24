@@ -659,5 +659,9 @@
   "availability_template_hiit": "HIIT / Crossfit",
   "availability_template_yoga": "ヨガ／モビリティ",
   "availability_template_walk": "回復ウォーク",
-  "availability_template_commute": "通勤"
+  "availability_template_commute": "通勤",
+  "ai_consent_withdrawn_title": "AIの利用許可が取り消されています",
+  "ai_consent_withdrawn_desc": "AIプロバイダーであるGoogle Geminiとのデータ共有の許可を取り消しました。自動分析は停止しています。ご自身でAI機能を開始した場合、データは引き続き送信されます。",
+  "ai_consent_allow_again": "再度許可",
+  "ai_consent_allowed_toast": "AIの利用を許可しました"
 }

@@ -25,6 +25,7 @@ import { isWithinPreferredEmailTime } from '../server/utils/email-schedule'
 import { getCurrentFitnessSummary } from '../server/utils/training-stress'
 import { evaluateFitbitRecoveryAlert } from '../server/utils/wellness'
 import { dispatchTask } from '../server/utils/task-dispatcher'
+import { allowsAutomaticAi } from '../server/utils/ai-consent'
 import { formatPromptHeight, formatPromptWeight } from '../server/utils/ai-prompt-format'
 
 const suggestionSchema = {
@@ -133,7 +134,8 @@ export const dailyCoachTask = task({
           heightUnits: true,
           maxHr: true,
           language: true,
-          aiAutoAnalyzeReadiness: true
+          aiAutoAnalyzeReadiness: true,
+          aiConsentGranted: true
         }
       }),
 
@@ -198,7 +200,7 @@ export const dailyCoachTask = task({
     })
 
     // Logic Check: If AUTOMATIC, ensure aiAutoAnalyzeReadiness is enabled
-    if (source === 'AUTOMATIC' && !user?.aiAutoAnalyzeReadiness) {
+    if (source === 'AUTOMATIC' && !(user?.aiAutoAnalyzeReadiness && allowsAutomaticAi(user))) {
       logger.log('EXIT: Auto-analyze readiness disabled for user.')
       return { success: true, skipped: true, reason: 'AUTO_ANALYZE_DISABLED' }
     }

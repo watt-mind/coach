@@ -162,6 +162,25 @@ describe('recommendTodayActivityTask', () => {
     generateStructuredAnalysis.mockRejectedValue(new Error('Gemini unavailable'))
   })
 
+  it('skips an automatic run after the AI permission was withdrawn', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      timezone: 'UTC',
+      aiAutoAnalyzeReadiness: true,
+      aiConsentGranted: false
+    } as any)
+    const { recommendTodayActivityTask } = await import('../../../trigger/recommend-today-activity')
+
+    await expect(
+      recommendTodayActivityTask.run({
+        userId: 'user-1',
+        date: new Date('2026-03-10T00:00:00.000Z'),
+        source: 'AUTOMATIC'
+      })
+    ).resolves.toMatchObject({ skipped: true })
+    expect(generateStructuredAnalysis).not.toHaveBeenCalled()
+  })
+
   it('marks the recommendation FAILED when generation fails outside the quota handler', async () => {
     const { recommendTodayActivityTask } = await import('../../../trigger/recommend-today-activity')
 

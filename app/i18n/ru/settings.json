@@ -659,5 +659,9 @@
   "availability_template_hiit": "HIIT / Кроссфит",
   "availability_template_yoga": "Йога / Мобильность",
   "availability_template_walk": "Восстановительная прогулка",
-  "availability_template_commute": "Дорога на работу"
+  "availability_template_commute": "Дорога на работу",
+  "ai_consent_withdrawn_title": "Разрешение на ИИ отозвано",
+  "ai_consent_withdrawn_desc": "Вы отозвали разрешение на передачу ваших данных Google Gemini, нашему поставщику ИИ. Автоматический анализ приостановлен. Если вы сами запускаете функцию ИИ, данные по-прежнему отправляются.",
+  "ai_consent_allow_again": "Разрешить снова",
+  "ai_consent_allowed_toast": "Разрешение на ИИ дано"
 }

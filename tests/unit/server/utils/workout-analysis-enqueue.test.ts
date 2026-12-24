@@ -132,6 +132,19 @@ describe('workout analysis enqueue', () => {
     })
   })
 
+  it('queues nothing after the AI permission was withdrawn', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      aiAutoAnalyzeWorkouts: true,
+      aiConsentGranted: false
+    } as any)
+
+    await expect(enqueueAutomaticWorkoutAnalysesForUser('user-1')).resolves.toEqual({
+      enabled: false,
+      queued: 0
+    })
+    expect(prisma.workout.findMany).not.toHaveBeenCalled()
+  })
+
   it('runs independently for users with automatic analysis enabled', async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ aiAutoAnalyzeWorkouts: true } as any)
     vi.mocked(prisma.workout.findMany).mockResolvedValue([

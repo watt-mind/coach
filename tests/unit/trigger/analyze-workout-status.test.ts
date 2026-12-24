@@ -98,6 +98,18 @@ describe('analysis status when automatic analysis is disabled after enqueue', ()
     expect(updateStatus).not.toHaveBeenCalled()
   })
 
+  it('skips a queued automatic job after the AI permission was withdrawn', async () => {
+    prisma.user.findUnique.mockResolvedValue({
+      aiAutoAnalyzeWorkouts: true,
+      aiConsentGranted: false
+    })
+
+    const result = await analyzeWorkoutTask.run({ workoutId: 'workout-1', source: 'AUTOMATIC' })
+
+    expect(result).toEqual({ success: true, skipped: true, reason: 'AUTO_ANALYZE_DISABLED' })
+    expect(status).toBe('NOT_STARTED')
+  })
+
   it.each(['PROCESSING', 'COMPLETED', 'FAILED'])(
     'preserves a concurrent %s status',
     async (next) => {

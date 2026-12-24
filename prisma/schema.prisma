@@ -63,6 +63,9 @@ model User {
   isAdmin                            Boolean                      @default(false)
   lthr                               Int?
   healthConsentAcceptedAt            DateTime?
+  aiConsentGranted                   Boolean?
+  aiConsentVersion                   String?
+  aiConsentUpdatedAt                 DateTime?
   privacyPolicyVersion               String?
   termsAcceptedAt                    DateTime?
   termsVersion                       String?

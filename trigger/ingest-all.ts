@@ -8,6 +8,7 @@ import { auditLogRepository } from '../server/utils/repositories/auditLogReposit
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import type { IngestionResult } from './types'
 import { enqueueAutomaticWorkoutAnalysesForUser } from '../server/utils/workout-analysis-enqueue'
+import { userAllowsAutomaticAi } from '../server/utils/ai-consent'
 import {
   dispatchTask,
   dispatchTaskAndWait,
@@ -340,7 +341,9 @@ export const ingestAllTask = task({
 
     // CHAIN: Trigger Athlete Profile Generation
     let profileTriggered = false
-    if (newWorkoutsIngested) {
+    if (newWorkoutsIngested && !(await userAllowsAutomaticAi(userId))) {
+      logger.log('ℹ️ Skipping Athlete Profile Generation: AI permission withdrawn.')
+    } else if (newWorkoutsIngested) {
       // 5-day freshness check for Athlete Profile to save tokens
       const fiveDaysAgo = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000)
       const latestProfile = await prisma.report.findFirst({
@@ -374,7 +377,8 @@ export const ingestAllTask = task({
             'generate-athlete-profile',
             {
               userId,
-              reportId: report.id
+              reportId: report.id,
+              source: 'AUTOMATIC'
             },
             {
               concurrencyKey: userId,
@@ -418,7 +422,7 @@ export const ingestAllTask = task({
             for (const record of unanalyzedNutrition) {
               await dispatchTask(
                 'analyze-nutrition',
-                { nutritionId: record.id },
+                { nutritionId: record.id, source: 'AUTOMATIC' },
                 { tags: [`user:${userId}`] }
               )
               // Log the action

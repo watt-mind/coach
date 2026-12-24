@@ -51,6 +51,25 @@
       </div>
     </UCard>
 
+    <UAlert
+      v-if="aiConsent?.granted === false && !coachingStore.isCoachingMode"
+      color="warning"
+      variant="subtle"
+      icon="i-heroicons-shield-exclamation"
+      :title="t('ai_consent_withdrawn_title')"
+      :description="t('ai_consent_withdrawn_desc')"
+      :actions="[
+        {
+          label: t('ai_consent_allow_again'),
+          color: 'warning',
+          loading: allowingAi,
+          onClick: () => {
+            void allowAi()
+          }
+        }
+      ]"
+    />
+
     <!-- Three-column layout for settings, analytics, and charts -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <SettingsAiCoachSettings
@@ -113,6 +132,7 @@
   )
 
   const userStore = useUserStore()
+  const coachingStore = useCoachingStore()
   const showUpgradeBanner = useLocalStorage('ai-settings-upgrade-banner', true)
   const hasSuccessBypass = computed(() => route.query.success === 'true')
 
@@ -121,6 +141,30 @@
     lazy: true,
     server: false
   })
+
+  // The mobile app asks for this permission and lets the athlete withdraw it.
+  const { data: aiConsent } = await useFetch('/api/user/ai-consent', { lazy: true, server: false })
+  const allowingAi = ref(false)
+
+  async function allowAi() {
+    if (!aiConsent.value?.version) return
+    allowingAi.value = true
+    try {
+      aiConsent.value = await $fetch('/api/user/ai-consent', {
+        method: 'PUT',
+        body: { granted: true, version: aiConsent.value.version }
+      })
+      toast.add({ title: t.value('ai_consent_allowed_toast'), color: 'success' })
+    } catch (error: any) {
+      toast.add({
+        title: t.value('toast_save_failed_title'),
+        description: error.data?.message || t.value('toast_ai_save_failed_desc'),
+        color: 'error'
+      })
+    } finally {
+      allowingAi.value = false
+    }
+  }
 
   async function saveAiSettings(settings: any) {
     try {

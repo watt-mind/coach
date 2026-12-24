@@ -36,6 +36,7 @@ import {
 } from '../recommendation-guardrails'
 import { registerTaskHandler } from '../task-registry'
 import { dispatchTask } from '../task-dispatcher'
+import { userAllowsAutomaticAi } from '../ai-consent'
 import { isRetryAttempt, type TaskAttemptContext } from '../task-retry'
 import {
   ANALYSIS_RESULT_STATUSES,
@@ -87,6 +88,10 @@ export type GenerateDailyCheckinPayload = {
  */
 export async function triggerDailyCheckinIfNeeded(userId: string) {
   try {
+    if (!(await userAllowsAutomaticAi(userId))) {
+      return { triggered: false, reason: 'AI permission withdrawn' }
+    }
+
     const timezone = await getUserTimezone(userId)
     const today = getUserLocalDate(timezone)
 
@@ -197,6 +202,16 @@ export async function runGenerateDailyCheckin(
 
     if (!checkinId) {
       checkinId = (await dailyCheckinRepository.getByDate(userId, today))?.id
+    }
+
+    if (source === 'auto' && !(await userAllowsAutomaticAi(userId))) {
+      // A first attempt has written nothing yet; a retry left its row in progress.
+      if (checkinId && isRetryAttempt(context)) {
+        await dailyCheckinRepository.updateIfStatus(checkinId, getOwnedAnalysisStatuses(context), {
+          status: 'FAILED'
+        })
+      }
+      return { success: true, skipped: true, reason: 'AI_PERMISSION_WITHDRAWN' }
     }
 
     // The questions this run replaces. Once they differ, someone else has written the row.
