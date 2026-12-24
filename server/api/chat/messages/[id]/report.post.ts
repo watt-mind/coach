@@ -2,7 +2,6 @@ import { z } from 'zod'
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
 import { issuesRepository } from '../../../../utils/repositories/issuesRepository'
-import { chatService } from '../../../../utils/services/chatService'
 
 const REASON_LABELS = {
   offensive: 'Harmful or offensive',
@@ -56,11 +55,24 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Message not found' })
   }
 
-  await chatService.validateRoomAccess(user.id, message.roomId)
+  // Not chatService.validateRoomAccess: it refuses old read-only chats, which can still be reported.
+  const participant = await prisma.chatParticipant.findUnique({
+    where: { userId_roomId: { userId: user.id, roomId: message.roomId } },
+    select: { room: { select: { deletedAt: true } } }
+  })
+  if (!participant || participant.room.deletedAt) {
+    throw createError({ statusCode: 404, message: 'Message not found' })
+  }
 
   if (message.senderId !== 'ai_agent') {
     throw createError({ statusCode: 400, message: 'Only answers from the coach can be reported.' })
   }
+
+  const existing = await prisma.bugReport.findFirst({
+    where: { userId: user.id, context: { path: ['messageId'], equals: message.id } },
+    select: { id: true }
+  })
+  if (existing) return { success: true }
 
   const label = REASON_LABELS[body.data.reason]
   await issuesRepository.create(user.id, {

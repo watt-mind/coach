@@ -6,20 +6,22 @@ vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message),
 vi.stubGlobal('getRouterParam', (event: any, name: string) => event.params[name])
 vi.stubGlobal('readBody', async (event: any) => event.body)
 
-const { findUnique, createIssue, validateRoomAccess, requireAuth } = vi.hoisted(() => ({
+const { findUnique, findParticipant, findIssue, createIssue, requireAuth } = vi.hoisted(() => ({
   findUnique: vi.fn(),
   createIssue: vi.fn(),
-  validateRoomAccess: vi.fn(),
+  findParticipant: vi.fn(),
+  findIssue: vi.fn(),
   requireAuth: vi.fn(async () => ({ id: 'user-1' }))
 }))
 
 vi.mock('../../../../../../server/utils/db', () => ({
-  prisma: { chatMessage: { findUnique } }
+  prisma: {
+    chatMessage: { findUnique },
+    chatParticipant: { findUnique: findParticipant },
+    bugReport: { findFirst: findIssue }
+  }
 }))
 vi.mock('../../../../../../server/utils/auth-guard', () => ({ requireAuth }))
-vi.mock('../../../../../../server/utils/services/chatService', () => ({
-  chatService: { validateRoomAccess }
-}))
 vi.mock('../../../../../../server/utils/repositories/issuesRepository', () => ({
   issuesRepository: { create: createIssue }
 }))
@@ -31,7 +33,8 @@ const report = (reason?: string) => handler({ params: { id: 'message-1' }, body:
 describe('POST /api/chat/messages/:id/report', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    validateRoomAccess.mockResolvedValue(undefined)
+    findParticipant.mockResolvedValue({ room: { deletedAt: null } })
+    findIssue.mockResolvedValue(null)
     findUnique.mockResolvedValue({
       id: 'message-1',
       roomId: 'room-1',
@@ -58,15 +61,25 @@ describe('POST /api/chat/messages/:id/report', () => {
     })
   })
 
-  it('refuses a message from a room the athlete is not in', async () => {
-    validateRoomAccess.mockRejectedValue(
-      Object.assign(new Error('Access denied'), { statusCode: 404 })
-    )
-    await expect(report('offensive')).rejects.toMatchObject({ statusCode: 404 })
+  it('files an answer only once', async () => {
+    findIssue.mockResolvedValue({ id: 'issue-1' })
+    await expect(report('offensive')).resolves.toEqual({ success: true })
     expect(createIssue).not.toHaveBeenCalled()
   })
 
   it.each([
+    [
+      'a room the athlete is not in',
+      () => findParticipant.mockResolvedValue(null),
+      'offensive',
+      404
+    ],
+    [
+      'a deleted room',
+      () => findParticipant.mockResolvedValue({ room: { deletedAt: new Date() } }),
+      'offensive',
+      404
+    ],
     ['a missing message', () => findUnique.mockResolvedValue(null), 'offensive', 404],
     [
       'a message the athlete wrote',
